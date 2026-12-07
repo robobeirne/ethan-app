@@ -237,7 +237,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             versions = if (it.isSeries) emptyList() else listOf(
                 Version(
                     "f-${it.id}", it.overlay?.resolution, hdr = it.overlay?.hdr != null, durationSeconds = it.durationSeconds, trickplayAvailable = true,
-                    intro = it.intro, credits = it.credits, recap = it.recap,
+                    intro = it.intro, credits = it.credits, recap = it.recap, chapters = chaptersFor(it),
                     audioTracks = listOf(AudioTrack("eac3", it.originalLanguage ?: "eng", null, 6, "5.1", true), AudioTrack("aac", "eng", "English (Audio Description)", 2, "stereo")),
                 )
             ),
@@ -274,8 +274,88 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             HomeSection("wl", "My List", "watchlist", items = list.mapNotNull { items[it] }.map(::live)),
             HomeSection("sw", "Under 100 Minutes", "short_watches", items = visible(movies.filter { (it.runtime ?: 999) < 100 }).map(::live)),
             HomeSection("fl", "International Films", "genre", items = visible(titles.filter { it.originalLanguage != "en" }).map(::live)),
-        ).filter { it.items.isNotEmpty() }
+        ).let { all -> rowOrder?.let { o -> all.sortedBy { o.indexOf(it.id).let { i -> if (i < 0) 999 else i } } } ?: all }
+            .filter { it.items.isNotEmpty() && it.id !in hiddenRows }
     }
+
+    // ---------- extras: chapters, requests, home rows, subtitles ----------
+
+    private var rowOrder: List<String>? = null
+    private val hiddenRows = mutableSetOf<String>()
+    private val requests = mutableListOf(
+        MediaRequest("r1", 9001, "movie", "Salt Flats", 2025, status = "downloading", download = RequestDownload("downloading", 43), posterPath = art("poster", 41, "Salt Flats")),
+        MediaRequest("r2", 9002, "series", "The Quiet Year", 2024, status = "pending", posterPath = art("poster", 42, "The Quiet Year")),
+    )
+    private var subtitleStyle = SubtitleStyle()
+
+    private val chapterNames = listOf("Opening", "Arrival", "First Night", "The Letter", "Crossing", "Turning Point", "The Storm", "Aftermath", "Last Light")
+
+    private fun chaptersFor(it: Item): List<Chapter> {
+        val d = it.durationSeconds ?: return emptyList()
+        val n = 6 + it.id.length % 3
+        return (0 until n).map { i ->
+            Chapter(i, chapterNames[(i + it.id.length) % chapterNames.size].let { t -> if (i == 0) "Opening" else t }, d * i / n, d * (i + 1) / n, art("still", 60 + i * 7 + it.id.hashCode().mod(20), it.title))
+        }
+    }
+
+    private val requestable = listOf(
+        RequestMedia(9001, "movie", "Salt Flats", 2025, "A land-speed team races one last summer before the lake floods.", art("poster", 41, "Salt Flats"), art("backdrop", 41, "Salt Flats"), 7.4),
+        RequestMedia(9002, "series", "The Quiet Year", 2024, "A village agrees to a year without phones. Then a stranger brings one.", art("poster", 42, "The Quiet Year"), art("backdrop", 42, "The Quiet Year"), 8.1),
+        RequestMedia(9003, "movie", "Northern Line", 2023, "Two night-shift drivers share one train and never meet.", art("poster", 43, "Northern Line"), art("backdrop", 43, "Northern Line"), 7.0),
+        RequestMedia(9004, "movie", "Nightfall Protocol", 2022, "A satellite engineer finds the outage was planned.", art("poster", 44, "Nightfall Protocol"), art("backdrop", 44, "Nightfall Protocol"), 6.8),
+        RequestMedia(9005, "series", "Harbour Lights", 2021, "A port town, a missing trawler and four families with secrets.", art("poster", 45, "Harbour Lights"), art("backdrop", 45, "Harbour Lights"), 7.9),
+        RequestMedia(9006, "movie", "Paper Tigers", 2020, "Three retired martial artists take on one more student.", art("poster", 46, "Paper Tigers"), art("backdrop", 46, "Paper Tigers"), 7.2),
+    )
+
+    override suspend fun requestStatus() = wait { FeatureState(allowed = true, state = "available", requestsEnabled = true) }
+
+    override suspend fun searchRequests(text: String) = wait {
+        val q = text.lowercase().trim()
+        val onServer = textSearch(q).take(3).map { RequestMedia(10_000L + it.id.hashCode().mod(5000), if (it.isSeries) "series" else "movie", it.title, it.year, it.overview, it.posterUrl, it.backdropUrl, availability = "available", libraryContentId = it.id) }
+        val off = requestable.filter { r -> q.isEmpty() || r.title.lowercase().split(' ').any { w -> w.startsWith(q) } || r.title.lowercase().startsWith(q) }
+            .map { r -> r.copy(request = requests.firstOrNull { it.tmdbId == r.tmdbId && it.outcome == "active" }) }
+        off + onServer
+    }
+
+    override suspend fun createRequest(media: RequestMedia) = wait {
+        val r = MediaRequest("r${requests.size + 1}", media.tmdbId, media.mediaType, media.title, media.year, posterPath = media.posterPath)
+        requests.add(0, r); r
+    }
+
+    override suspend fun myRequests() = wait { requests.toList() }
+    override suspend fun cancelRequest(id: String) = wait { requests.replaceAll { if (it.id == id) it.copy(outcome = "cancelled") else it }; Unit }
+
+    override suspend fun homeRowSettings() = wait {
+        val ids = listOf("cw" to "Continue Watching", "tp" to "Top Picks for You", "t10" to "Top 10 on Your Server Today", "nu" to "Next Up",
+            "ra" to "New on Your Server", "ca" to "Critically Acclaimed", "bw" to "Because You Watched", "nn" to "Nordic Noir",
+            "sb" to "Slow-Burn Mysteries", "wl" to "My List", "sw" to "Under 100 Minutes", "fl" to "International Films")
+        val order = rowOrder ?: ids.map { it.first }
+        ids.sortedBy { order.indexOf(it.first) }.mapIndexed { i, (id, t) -> SectionSetting(id, title = t, hidden = id in hiddenRows, position = i) }
+    }
+
+    override suspend fun saveHomeRows(rows: List<SectionSetting>) = wait {
+        rowOrder = rows.map { it.id }; hiddenRows.clear(); hiddenRows += rows.filter { it.hidden }.map { it.id }; Unit
+    }
+
+    override suspend fun resetHomeRows() = wait { rowOrder = null; hiddenRows.clear(); Unit }
+
+    override suspend fun subtitleProvidersOn() = true
+
+    override suspend fun searchSubtitles(fileId: String, languages: List<String>) = wait {
+        val title = items[fileId.removePrefix("f-")]?.title ?: "Title"
+        val rel = title.replace(' ', '.') + "." + ((items[fileId.removePrefix("f-")]?.year) ?: 2020)
+        SubtitleSearch(languages.flatMap { l ->
+            listOf(
+                SubtitleResult("$l-1", "opensubtitles", l, "$rel.1080p.WEB-DL", "srt", 9.4, 18240),
+                SubtitleResult("$l-2", "opensubtitles", l, "$rel.2160p.BluRay.REMUX", "srt", 8.7, 9120),
+                SubtitleResult("$l-3", "podnapisi", l, "$rel.720p.HDTV", "srt", 6.1, 2311, hearingImpaired = true),
+            )
+        })
+    }
+
+    override suspend fun downloadSubtitle(fileId: String, result: SubtitleResult) = wait { Unit }
+    override suspend fun subtitleStyle() = wait { subtitleStyle }
+    override suspend fun saveSubtitleStyle(style: SubtitleStyle) = wait { subtitleStyle = style }
 
     override suspend fun libraries() = wait { listOf(Library("L1", "Films", "movies", 0), Library("L2", "Series", "series", 1)) }
 

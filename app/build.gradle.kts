@@ -15,8 +15,19 @@ android {
         applicationId = "app.ethan.tv"
         minSdk = 25 // Fire OS 6 (Android 7.1) and later: every Fire TV Stick and Cube still sold or supported
         targetSdk = 34 // Fire OS 14
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    // One key for every build, kept in the repo, so each APK installs over the last
+    // one and the in-app updater works. A debug-strength key: fine for a home app.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

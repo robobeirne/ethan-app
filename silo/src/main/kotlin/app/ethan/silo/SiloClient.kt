@@ -65,7 +65,7 @@ val SiloJson = Json {
 }
 
 /** The calls the browse UI needs. The live client and the demo catalog both implement it. */
-interface Catalog {
+interface Catalog : Extras {
     suspend fun profiles(): List<Profile>
     suspend fun verifyPin(profileId: String, pin: String): PinResult
     suspend fun home(): List<HomeSection>
@@ -280,6 +280,74 @@ class SiloClient(
 
     override suspend fun boxSet(id: String): BoxSet? =
         runCatching { get<BoxSetEnvelope>("/catalog/items/${enc(id)}/box-set?$imageParams").boxSet }.getOrNull()
+
+    // ---------- requests, home rows, theme songs, subtitles ----------
+
+    override suspend fun requestStatus(): FeatureState = runCatching { get<FeatureState>("/requests/status") }.getOrDefault(FeatureState())
+
+    override suspend fun searchRequests(text: String): List<RequestMedia> =
+        get<RequestSearch>("/requests/search?q=${enc(text)}&media_type=all").results
+
+    override suspend fun createRequest(media: RequestMedia): MediaRequest = post("/requests", SiloJson.encodeToString(NewRequest.serializer(),
+        NewRequest(media.tmdbId, media.mediaType, media.year, media.overview, media.posterPath, media.backdropPath)))
+
+    override suspend fun myRequests(): List<MediaRequest> = get<MediaRequestPage>("/requests/mine?limit=50").items
+
+    override suspend fun cancelRequest(id: String) { callRaw("POST", "/requests/${enc(id)}/cancel", "{}").close() }
+
+    override suspend fun homeRowSettings(): List<SectionSetting> =
+        get<SectionSettingList>("/profile/sections/settings?scope=home").items.sortedBy { it.position ?: Int.MAX_VALUE }
+
+    override suspend fun saveHomeRows(rows: List<SectionSetting>) {
+        // Reuse the ids of saved overrides so Silo replaces them rather than stacking new ones.
+        val saved = runCatching { get<SectionOverrideList>("/profile/sections?scope=home").items }.getOrDefault(emptyList())
+            .filter { it.sectionId != null }.associateBy { it.sectionId!! }
+        val overrides = rows.mapIndexed { i, r ->
+            if (r.isCustom) SectionOverride(id = r.id, position = i, hidden = r.hidden, title = r.title, sectionType = r.sectionType,
+                featured = r.featured, itemLimit = r.itemLimit, config = r.config)
+            else SectionOverride(id = saved[r.id]?.id ?: UUID.randomUUID().toString(), sectionId = r.id, position = i, hidden = r.hidden)
+        }
+        callRaw("PUT", "/profile/sections?scope=home",
+            SiloJson.encodeToString(SectionOverrideBody.serializer(), SectionOverrideBody(overrides, rows.map { it.id }))).close()
+    }
+
+    override suspend fun resetHomeRows() { callRaw("DELETE", "/profile/sections?scope=home", null).close() }
+
+    override suspend fun themeSongsOn(): Boolean = runCatching { get<FeatureState>("/catalog/themes/capabilities").usable }.getOrDefault(false)
+
+    override suspend fun themeSong(item: Item): String? {
+        val song = item.themes?.items?.firstOrNull() ?: return null
+        val owner = item.themes.ownerId ?: item.id
+        val body = """{"accepted_formats":[{"container":"mp3","audio_codec":"mp3"},{"container":"m4a","audio_codec":"aac"},{"container":"ogg","audio_codec":"vorbis"},{"container":"flac","audio_codec":"flac"}]}"""
+        val grant = runCatching { post<ThemeGrant>("/catalog/items/${enc(owner)}/themes/${enc(song.id)}/playback", body) }.getOrNull() ?: return null
+        return absolute(grant.url)
+    }
+
+    override suspend fun subtitleProvidersOn(): Boolean = runCatching { get<FeatureState>("/subtitles/providers/status").usable }.getOrDefault(false)
+
+    override suspend fun searchSubtitles(fileId: String, languages: List<String>): SubtitleSearch =
+        post("/subtitles/search", SiloJson.encodeToString(SubtitleSearchBody.serializer(), SubtitleSearchBody(fileId, languages)))
+
+    override suspend fun downloadSubtitle(fileId: String, result: SubtitleResult) {
+        callRaw("POST", "/subtitles/download", SiloJson.encodeToString(SubtitleDownloadBody.serializer(),
+            SubtitleDownloadBody(fileId, result.provider, result.id, result.language, result.releaseName, result.score, result.hearingImpaired))).close()
+    }
+
+    override suspend fun subtitleStyle(): SubtitleStyle = runCatching {
+        SiloJson.decodeFromString(SubtitleStyle.serializer(), get<SubtitleAppearanceSetting>("/settings/subtitle-appearance/effective").effectiveValue)
+    }.getOrDefault(SubtitleStyle())
+
+    override suspend fun saveSubtitleStyle(style: SubtitleStyle) {
+        val value = SiloJson.encodeToString(SubtitleStyle.serializer(), style)
+        callRaw("PUT", "/settings/device/subtitle-appearance", SiloJson.encodeToString(SubtitleAppearanceBody.serializer(), SubtitleAppearanceBody(value))).close()
+    }
+
+    /** A server path such as /api/v2/... made absolute, with the account token for players that send no headers. */
+    private fun absolute(path: String): String {
+        if (path.startsWith("http")) return path
+        val base = store.server.orEmpty()
+        return base + (if (path.startsWith("/")) path else "/$path")
+    }
 
     private suspend fun toggle(path: String, on: Boolean, onMethod: String) {
         callRaw(if (on) onMethod else "DELETE", path, null).close()

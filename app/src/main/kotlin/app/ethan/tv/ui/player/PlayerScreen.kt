@@ -99,7 +99,7 @@ private const val HIDE_AFTER_MS = 5_000L
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
 private const val STILL_WATCHING_AFTER = 2
 
-private enum class Panel { None, Audio, Speed, Episodes }
+private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs }
 
 private sealed interface Phase {
     data object Loading : Phase
@@ -134,6 +134,10 @@ fun PlayerScreen(initial: PlayRequest) {
     var postPlayDismissed by remember { mutableStateOf(false) }
     var autoplays by remember { mutableIntStateOf(0) }
     val skipped = remember { mutableStateMapOf<String, Boolean>() }
+    var subStyle by remember { mutableStateOf<app.ethan.silo.SubtitleStyle?>(null) }
+    var subsOnline by remember { mutableStateOf(false) }
+    var wantSubLanguage by remember { mutableStateOf<String?>(null) }
+    var modeNote by remember { mutableStateOf<String?>(null) }
 
     val playFocus = remember { FocusRequester() }
     val scrubFocus = remember { FocusRequester() }
@@ -190,20 +194,27 @@ fun PlayerScreen(initial: PlayRequest) {
             if (graph.demo) {
                 val w = graph.catalog.watch(req.contentId)
                 watch = w; started = null
-                val startSec = req.startAt ?: if (w.played) 0.0 else w.resumeSeconds
+                val startSec = req.startAt ?: if (w.played || w.resumeSeconds <= 0) 0.0 else (w.resumeSeconds - settings.resumeRewind).coerceAtLeast(0.0)
                 engine = DemoEngine(w.stillUrl ?: w.backdropUrl ?: w.seriesBackdropUrl, (w.totalSeconds * 1000).toLong(), (startSec * 1000).toLong(), scope)
             } else {
                 val p = profile ?: throw IllegalStateException("Pick a profile first.")
                 val s = PlaybackSession(graph.catalog, graph.playback, graph.device, p)
-                val st = s.start(req)
+                // Resume a few seconds early, as the profile asks.
+                val pre = if (req.startAt == null && settings.resumeRewind > 0) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
+                val resumeAt = pre?.takeIf { !it.played && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
+                val st = if (resumeAt != null) s.start(req.copy(startAt = resumeAt), pre) else s.start(req)
                 session = s; started = st; watch = st.watch
                 val inv = st.plan.subtitle?.inventory.orEmpty()
                 val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
                 val chosen = st.plan.subtitle?.takeIf { it.mode != "off" && it.mode != "burn_in" }?.trackId?.let { id -> inv.firstOrNull { it.trackId == id } }
-                subtitle = if (req.subtitleTrackIndex == -1) null else chosen ?: subtitle
+                // A subtitle just fetched from a provider: pick the newest track in its language.
+                val fetched = wantSubLanguage?.let { lang -> inv.lastOrNull { it.language?.startsWith(lang.take(2), ignoreCase = true) == true } }
+                wantSubLanguage = null
+                subtitle = if (req.subtitleTrackIndex == -1) null else fetched ?: chosen ?: subtitle
                 val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle)
             }
+            subStyle?.let { engine?.applySubtitleStyle(it) }
             phase = Phase.Playing
             controls = true; touch()
             val w = watch!!
@@ -213,6 +224,20 @@ fun PlayerScreen(initial: PlayRequest) {
             phase = Phase.Failed(friendly(e))
         }
     }
+
+    LaunchedEffect(Unit) {
+        subStyle = runCatching { graph.catalog.subtitleStyle() }.getOrNull()?.also { engine?.applySubtitleStyle(it) }
+        subsOnline = runCatching { graph.catalog.subtitleProvidersOn() }.getOrDefault(false)
+    }
+    // Match the TV's frame rate to the film's, once the stream reports it.
+    val activity = context as? android.app.Activity
+    LaunchedEffect(engine?.videoFrameRate, settings.matchFrameRate) {
+        val fps = engine?.videoFrameRate ?: return@LaunchedEffect
+        if (settings.matchFrameRate == "off" || activity == null) return@LaunchedEffect
+        modeNote = DisplayMatch.apply(activity, fps, engine?.videoHeight, settings.matchFrameRate == "rate_res")
+        if (modeNote != null) { delay(4000); modeNote = null }
+    }
+    DisposableEffect(Unit) { onDispose { activity?.let { DisplayMatch.restore(it) } } }
 
     // ---------------------------------------------------------------- clocks
     LaunchedEffect(engine) {
@@ -248,6 +273,7 @@ fun PlayerScreen(initial: PlayRequest) {
         else -> null
     }
     val dur = if (w != null) srcDuration() else 0.0
+    val chapters = (version ?: w?.versions?.firstOrNull())?.chapters.orEmpty().filter { it.end > it.start }
     // With "keep credits" the next-episode card waits for the last seconds, so post-credit scenes play out.
     val inCredits = dur > 0 && if (settings.keepCredits) pos >= dur - 12 else (credits?.let { pos >= it.start } ?: (pos >= dur - 30))
     val postPlay = next != null && inCredits && !postPlayDismissed && phase == Phase.Playing
@@ -341,7 +367,8 @@ fun PlayerScreen(initial: PlayRequest) {
             AnimatedVisibility(controls && panel == Panel.None, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
                 Controls(
                     w = w, e = e, pos = pos, dur = dur, scrubSec = scrubSec, trick = trick, next = next,
-                    hasTracks = (version?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true,
+                    hasTracks = (version?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo,
+                    chapters = chapters,
                     playFocus = playFocus, scrubFocus = scrubFocus,
                     onPlayPause = ::togglePause,
                     onJump = { d -> seekSource(srcPos() + d); touch() },
@@ -351,6 +378,12 @@ fun PlayerScreen(initial: PlayRequest) {
                     onNext = { playNext(false) },
                     onBack = { nav.back() },
                 )
+            }
+
+            modeNote?.let { note ->
+                Box(Modifier.align(Alignment.TopEnd).padding(top = G.safeTop, end = G.safeX).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    T("Display $note", Type.meta, color = G.ink)
+                }
             }
 
             if (skip != null && panel == Panel.None && !postPlay) {
@@ -366,7 +399,8 @@ fun PlayerScreen(initial: PlayRequest) {
 
             when (panel) {
                 Panel.Audio -> AudioSubtitlePanel(
-                    started, subtitle,
+                    started, subtitle, demoSubs = graph.demo, online = subsOnline && (version ?: w.versions.firstOrNull()) != null,
+                    onFind = { panel = Panel.FindSubs },
                     onAudio = { idx -> panel = Panel.None; req = req.copy(startAt = srcPos(), audioTrackIndex = idx) },
                     onSubtitle = { t ->
                         panel = Panel.None
@@ -376,6 +410,13 @@ fun PlayerScreen(initial: PlayRequest) {
                 )
                 Panel.Speed -> SpeedPanel(e.speed) { e.changeSpeed(it); panel = Panel.None; showControls() }
                 Panel.Episodes -> EpisodesStrip(w) { id -> panel = Panel.None; touch(); req = PlayRequest(id) }
+                Panel.Chapters -> ChaptersStrip(chapters, pos, w) { c -> panel = Panel.None; seekSource(c.start + 0.5); showControls() }
+                Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w) { lang ->
+                    panel = Panel.None
+                    wantSubLanguage = lang
+                    if (graph.demo) { val t = SubtitleTrack("demo-$lang", 99, "srt", lang, null); subtitle = t; e.showSubtitle(t) }
+                    else req = req.copy(startAt = srcPos())
+                }
                 Panel.None -> Unit
             }
         }
@@ -406,6 +447,7 @@ fun clock(seconds: Double): String {
 @Composable
 private fun Controls(
     w: Item, e: Engine, pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, next: Item?, hasTracks: Boolean,
+    chapters: List<app.ethan.silo.Chapter>,
     playFocus: FocusRequester, scrubFocus: FocusRequester,
     onPlayPause: () -> Unit, onJump: (Double) -> Unit, onScrub: (Double?) -> Unit, onCommitScrub: () -> Unit,
     onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit,
@@ -430,7 +472,7 @@ private fun Controls(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom)) {
-            Scrubber(pos, dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub)
+            Scrubber(pos, dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters)
             Gap(h = 14.dp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(null, if (e.playing) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus)
@@ -438,6 +480,7 @@ private fun Controls(
                 PillButton(null, Icons.fwd10, onClick = { onJump(10.0) })
                 Spacer(Modifier.weight(1f))
                 if (w.isEpisode) PillButton("Episodes", Icons.episodes, onClick = { onPanel(Panel.Episodes) })
+                if (chapters.size > 1) PillButton("Chapters", Icons.grid, onClick = { onPanel(Panel.Chapters) })
                 if (hasTracks) PillButton("Audio & Subtitles", Icons.subtitles, onClick = { onPanel(Panel.Audio) })
                 PillButton(if (e.speed == 1f) "Speed" else "${fmtSpeed(e.speed)}×", Icons.speed, onClick = { onPanel(Panel.Speed) })
                 if (next != null) PillButton("Next Episode", Icons.next, onClick = onNext)
@@ -453,7 +496,7 @@ private fun fmtSpeed(s: Float) = if (s == s.toInt().toFloat()) s.toInt().toStrin
  * time, faster when held; select or a short pause commits the seek.
  */
 @Composable
-private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit) {
+private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit, chapters: List<app.ethan.silo.Chapter> = emptyList()) {
     var focused by remember { mutableStateOf(false) }
     var lastPress by remember { mutableLongStateOf(0L) }
     var streak by remember { mutableIntStateOf(0) }
@@ -470,6 +513,9 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                 val x = (maxWidth * frac - thumbW / 2).coerceIn(0.dp, maxWidth - thumbW)
                 Column(Modifier.offset(x = x).width(thumbW), horizontalAlignment = Alignment.CenterHorizontally) {
                     TrickThumb(trick, (scrubSec * 1000).toLong(), w, Modifier.size(thumbW, 108.dp))
+                }
+                chapters.lastOrNull { it.start <= scrubSec }?.title?.takeIf { it.isNotBlank() }?.let { name ->
+                    T(name, Type.caption, Modifier.offset(x = x).width(thumbW).align(Alignment.BottomStart).padding(bottom = 18.dp), color = G.ink, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center, shadow = true)
                 }
             }
         }
@@ -502,6 +548,11 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                     drawLine(Color(0x4DFFFFFF), Offset(0f, y), Offset(size.width, y), t)
                     drawLine(G.accent, Offset(0f, y), Offset(size.width * playedFrac, y), t)
                     if (scrubSec != null) drawLine(Color(0xB3FFFFFF), Offset(size.width * minOf(frac, playedFrac), y), Offset(size.width * maxOf(frac, playedFrac), y), t)
+                    // Chapter starts as small gaps in the line.
+                    if (dur > 0) chapters.drop(1).forEach { c ->
+                        val cx = size.width * (c.start / dur).toFloat()
+                        drawLine(Color(0xCC000000), Offset(cx - 1.5f, y), Offset(cx + 1.5f, y), t + 2f)
+                    }
                     val r = if (focused) 8f * density else 6f * density
                     drawCircle(if (focused) Color.White else G.accent, r, Offset(size.width * frac, y))
                 }
@@ -628,11 +679,16 @@ private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, onPlay: ()
 }
 
 @Composable
-private fun AudioSubtitlePanel(started: StartedPlayback?, current: SubtitleTrack?, onAudio: (Int) -> Unit, onSubtitle: (SubtitleTrack?) -> Unit) {
+private fun AudioSubtitlePanel(
+    started: StartedPlayback?, current: SubtitleTrack?, demoSubs: Boolean = false, online: Boolean = false, onFind: () -> Unit = {},
+    onAudio: (Int) -> Unit, onSubtitle: (SubtitleTrack?) -> Unit,
+) {
     val fr = remember { FocusRequester() }
     val audio = started?.version?.audioTracks.orEmpty()
     val activeAudio = started?.version?.effectiveAudioTrackIndex ?: audio.indexOfFirst { it.default }.coerceAtLeast(0)
-    val subs = started?.plan?.subtitle?.inventory.orEmpty()
+    val subs = started?.plan?.subtitle?.inventory.orEmpty().ifEmpty {
+        if (demoSubs) listOf(SubtitleTrack("demo-en", 1, "srt", "en", "English"), SubtitleTrack("demo-fr", 2, "srt", "fr", "French"), SubtitleTrack("demo-sdh", 3, "srt", "en", "English SDH", hearingImpaired = true)) else emptyList()
+    }
     Box(Modifier.fillMaxSize().background(Color(0xD9000000))) {
         Row(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalArrangement = Arrangement.spacedBy(60.dp)) {
             Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -650,6 +706,7 @@ private fun AudioSubtitlePanel(started: StartedPlayback?, current: SubtitleTrack
                     val label = listOfNotNull(s.label ?: langName(s.language), if (s.forced) "Forced" else null, if (s.hearingImpaired) "CC" else null).joinToString(" · ")
                     OptionRow(label.ifBlank { "Subtitle ${s.combinedIndex}" }, current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
                 }
+                if (online || demoSubs) { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onFind) }
             }
         }
     }
@@ -661,7 +718,7 @@ private fun langName(code: String?): String? = code?.takeIf { it.isNotBlank() }?
 }
 
 @Composable
-private fun OptionRow(label: String, selected: Boolean, fr: FocusRequester?, onClick: () -> Unit) {
+fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onClick: () -> Unit) {
     Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = fr) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(22.dp)) { if (selected) Icon(Icons.check, 16.dp, if (f) Color.Black else G.ink) }
@@ -720,5 +777,93 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
                 LaunchedEffect(Unit) { delay(16); fr.focusSoon() }
             }
         }
+    }
+}
+
+/** Chapter thumbnails along the bottom. Select one to jump to it. */
+@Composable
+private fun ChaptersStrip(chapters: List<app.ethan.silo.Chapter>, pos: Double, w: Item, onPick: (app.ethan.silo.Chapter) -> Unit) {
+    val graph = LocalGraph.current
+    val fr = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color(0x66000000), 1f to Color(0xF2000000)))) {
+        Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom + 8.dp)) {
+            T("Chapters", Type.title, Modifier.padding(start = G.safeX, bottom = 10.dp))
+            val current = chapters.indexOfLast { it.start <= pos }.coerceAtLeast(0)
+            val state = rememberLazyListState(current)
+            LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+                itemsIndexed(chapters, key = { _, c -> c.index }) { i, c ->
+                    Column(Modifier.width(200.dp)) {
+                        Focusable({ onPick(c) }, Modifier.size(200.dp, 112.dp), focusRequester = if (i == current) fr else null) {
+                            Art(graph.catalog.imageUrl(c.thumbnailUrl) ?: w.stillUrl ?: w.backdropUrl, Modifier.fillMaxSize())
+                            if (i == current) Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(G.accent, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                T("Now", Type.caption, color = Color.White)
+                            }
+                        }
+                        Gap(h = 6.dp)
+                        T(c.title.ifBlank { "Chapter ${i + 1}" }, Type.label, maxLines = 1)
+                        T(clock(c.start), Type.caption)
+                    }
+                }
+            }
+            LaunchedEffect(Unit) { delay(16); fr.focusSoon() }
+        }
+    }
+}
+
+/**
+ * Subtitles from the server's providers, such as OpenSubtitles: pick a
+ * language, then a release. Silo stores the file and playback picks it up.
+ */
+@Composable
+private fun FindSubtitlesPanel(fileId: String, w: Item, onDone: (String) -> Unit) {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    val fr = remember { FocusRequester() }
+    val device = java.util.Locale.getDefault().language.ifBlank { "en" }
+    val languages = listOf(device, "en", w.originalLanguage).filterNotNull().map { it.take(2).lowercase() }.distinct()
+    var lang by remember { mutableStateOf<String?>(null) }
+    var results by remember { mutableStateOf<app.ethan.silo.SubtitleSearch?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(lang) {
+        val l = lang ?: return@LaunchedEffect
+        results = null; error = null
+        try { results = graph.catalog.searchSubtitles(fileId, listOf(l)) } catch (c: CancellationException) { throw c } catch (e: Exception) { error = friendly(e) }
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000))) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 120.dp).width(720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            T("Find subtitles online", Type.title)
+            Gap(h = 4.dp)
+            T(if (lang == null) "Choose a language." else "Choose a release. The closest match to your file is first.", Type.meta)
+            Gap(h = 10.dp)
+            if (lang == null) {
+                languages.forEachIndexed { i, l -> OptionRow(langName(l) ?: l, false, if (i == 0) fr else null) { lang = l } }
+                LaunchedEffect(Unit) { fr.focusSoon() }
+            } else {
+                val r = results
+                when {
+                    error != null -> T(error!!, Type.body)
+                    r == null -> Spinner(28.dp)
+                    r.results.isEmpty() -> T("No ${langName(lang) ?: lang} subtitles found for this file.", Type.body)
+                    else -> {
+                        r.results.sortedByDescending { it.score }.take(8).forEachIndexed { i, res ->
+                            val label = listOfNotNull(res.releaseName.ifBlank { null } ?: langName(res.language), res.provider.replaceFirstChar(Char::uppercase),
+                                if (res.hearingImpaired) "SDH" else null, if (res.downloads > 0) "${res.downloads} downloads" else null).joinToString("  ·  ")
+                            OptionRow(label, false, if (i == 0) fr else null) {
+                                if (busy) return@OptionRow
+                                busy = true
+                                scope.launch {
+                                    try { graph.catalog.downloadSubtitle(fileId, res); onDone(res.language) } catch (c: CancellationException) { throw c } catch (e: Exception) { error = friendly(e) }
+                                    busy = false
+                                }
+                            }
+                        }
+                        LaunchedEffect(r) { fr.focusSoon() }
+                    }
+                }
+                r?.warnings?.firstOrNull()?.let { Gap(h = 8.dp); T(it, Type.caption) }
+            }
+        }
+        if (busy) Box(Modifier.align(Alignment.Center)) { Spinner(40.dp) }
     }
 }

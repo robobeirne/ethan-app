@@ -228,6 +228,7 @@ data class Version(
     val credits: TimeRange? = null,
     val recap: TimeRange? = null,
     val preview: TimeRange? = null,
+    val chapters: List<Chapter> = emptyList(),
 )
 
 @Serializable
@@ -301,6 +302,7 @@ data class Item(
     val networks: List<String> = emptyList(),
     val extras: List<Extra> = emptyList(),
     val versions: List<Version> = emptyList(),
+    val themes: ThemeSongSet? = null,
     val intro: TimeRange? = null,
     val credits: TimeRange? = null,
     val recap: TimeRange? = null,

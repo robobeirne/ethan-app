@@ -112,7 +112,7 @@ private val ROWS_TOP = 300.dp
 @Composable
 fun MainScreen(start: Tab) {
     val graph = LocalGraph.current
-    var tab by rememberSaveable { mutableStateOf(start) }
+    var tab by rememberSaveable(start) { mutableStateOf(start) }
     var railOpen by remember { mutableStateOf(false) }
     val railFocus = remember { Tab.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
@@ -359,13 +359,26 @@ private fun HomeTab() {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> {
-            val sections = l.value
+            val merge = graph.settings.mergeRows
+            val sections = remember(l.value, merge) { if (merge) mergeResumeRows(l.value) else l.value }
             val featured = remember(sections) { featuredOf(sections) }
             if (sections.all { it.items.isEmpty() }) Centered {
                 EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here.")
             } else RowsPage(sections, featured, "home", loader::retry)
         }
     }
+}
+
+/**
+ * Continue Watching and Next Up as one row in the first one's place: titles
+ * in progress first, then next episodes, one card per series.
+ */
+fun mergeResumeRows(sections: List<HomeSection>): List<HomeSection> {
+    val cw = sections.firstOrNull { it.isResumeRow && !it.isNextUpRow } ?: return sections
+    val nu = sections.firstOrNull { it.isNextUpRow } ?: return sections
+    val items = (cw.items.sortedByDescending { it.progressUpdatedAt.orEmpty() } + nu.items).distinctBy { it.seriesId ?: it.id }
+    val merged = cw.copy(id = app.ethan.tv.ui.components.MERGED_ROW, title = cw.title.ifBlank { "Continue Watching" }, items = items)
+    return sections.mapNotNull { s -> when (s) { cw -> merged; nu -> null; else -> s } }
 }
 
 fun featuredOf(sections: List<HomeSection>): Item? =
@@ -433,6 +446,10 @@ fun buildRows(all: List<Item>, kind: String): List<HomeSection> {
 private fun MyListTab() {
     val graph = LocalGraph.current
     var sort by rememberSaveable { mutableStateOf("added") }
+    var tick by remember { mutableStateOf(0) }
+    var open by remember { mutableStateOf<app.ethan.silo.RequestMedia?>(null) }
+    val requestsOn = rememberLoader(graph.demo) { runCatching { graph.catalog.requestStatus().usable }.getOrDefault(false) }
+    val showRequests = sort == "requests"
     val loader = rememberLoader(graph.store.profile?.id to graph.demo) {
         val home = graph.catalog.home()
         val s = home.firstOrNull { it.sectionType.contains("watchlist") || it.title.equals("My List", true) || it.title.equals("Watchlist", true) }
@@ -442,24 +459,42 @@ private fun MyListTab() {
             else -> s.items
         }
     }
-    when (val l = loader.load) {
-        Load.Loading -> RowsSkeleton()
-        is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> if (l.value.isEmpty()) Centered {
-            EmptyNote("Your list is empty", "Hold OK on any title, or press My List on its page, to save it here.")
-        } else {
-            val items = when (sort) {
-                "az" -> l.value.sortedBy { it.title.removePrefix("The ").lowercase() }
-                "score" -> l.value.sortedByDescending { it.ratingImdb ?: 0.0 }
-                "unwatched" -> l.value.filter { !it.played }
-                else -> l.value
-            }
-            PosterGrid("My List", items, loader::retry) {
-                listOf("added" to "Order added", "az" to "A to Z", "score" to "Highest rated", "unwatched" to "Not watched").forEach { (k, label) ->
-                    Chip(label, selected = sort == k) { sort = k }
+    val requests = rememberLoader(Triple(graph.demo, tick, showRequests)) { if (showRequests) graph.catalog.myRequests() else emptyList() }
+    val chips: @Composable () -> Unit = {
+        listOf("added" to "Order added", "az" to "A to Z", "score" to "Highest rated", "unwatched" to "Not watched").forEach { (k, label) ->
+            Chip(label, selected = sort == k) { sort = k }
+        }
+        if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
+    }
+    // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
+            T("My List", Type.headline, Modifier.padding(start = G.contentX, bottom = 10.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (showRequests) when (val l = requests.load) {
+                    Load.Loading -> RowsSkeleton()
+                    is Load.Failed -> Centered { ErrorPanel(l.error, requests::retry) }
+                    is Load.Ready -> RequestsGrid(l.value, 0.dp, onOpen = { open = it.asMedia() }, chips = null)
+                } else when (val l = loader.load) {
+                    Load.Loading -> RowsSkeleton()
+                    is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+                    is Load.Ready -> if (l.value.isEmpty()) {
+                        Centered { EmptyNote("Your list is empty", "Hold OK on any title, or press My List on its page, to save it here.") }
+                    } else {
+                        val items = when (sort) {
+                            "az" -> l.value.sortedBy { it.title.removePrefix("The ").lowercase() }
+                            "score" -> l.value.sortedByDescending { it.ratingImdb ?: 0.0 }
+                            "unwatched" -> l.value.filter { !it.played }
+                            else -> l.value
+                        }
+                        PosterGrid(null, items, loader::retry, topPad = 0.dp)
+                    }
                 }
             }
         }
+        RequestPanel(open, onClose = { open = null }, onChanged = { tick++ })
     }
 }
 

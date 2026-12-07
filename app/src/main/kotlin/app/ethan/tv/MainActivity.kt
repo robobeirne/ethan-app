@@ -1,6 +1,20 @@
 package app.ethan.tv
 
 import android.os.Bundle
+import android.app.SearchManager
+import android.content.Intent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import app.ethan.silo.PlayRequest
+import app.ethan.tv.ui.components.Screensaver
+import app.ethan.tv.ui.nav.Tab
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -22,6 +36,8 @@ import app.ethan.tv.ui.nav.Route
 import app.ethan.tv.ui.screens.BrowseScreen
 import app.ethan.tv.ui.screens.ConnectScreen
 import app.ethan.tv.ui.screens.PersonScreen
+import app.ethan.tv.ui.screens.HomeRowsScreen
+import app.ethan.tv.ui.screens.SubtitleStyleScreen
 import app.ethan.tv.ui.screens.DetailsScreen
 import app.ethan.tv.ui.screens.MainScreen
 import app.ethan.tv.ui.screens.ProfilesScreen
@@ -30,11 +46,41 @@ import app.ethan.tv.ui.player.PlayerScreen
 import app.ethan.tv.ui.theme.G
 
 class MainActivity : ComponentActivity() {
+    private val link = mutableStateOf<Route?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val graph = (application as EthanApp).graph
-        setContent { EthanRoot(graph) }
+        if (savedInstanceState == null) link.value = linkRoute(intent, graph)
+        setContent { EthanRoot(graph, link = link.value, onLinkUsed = { link.value = null }) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        link.value = linkRoute(intent, (application as EthanApp).graph)
+    }
+}
+
+/**
+ * Where a link or a voice search asks to go: ethan://search?query=..,
+ * ethan://item/<id>, ethan://play/<id>, or the system search action.
+ */
+fun linkRoute(intent: Intent?, graph: Graph): Route? {
+    intent ?: return null
+    if (intent.action == Intent.ACTION_SEARCH) {
+        graph.pendingSearch = intent.getStringExtra(SearchManager.QUERY) ?: intent.getStringExtra("query")
+        return Route.Main(Tab.Search)
+    }
+    val uri = intent.data ?: return null
+    if (uri.scheme != "ethan") return null
+    val id = uri.pathSegments.firstOrNull() ?: uri.getQueryParameter("id")
+    return when (uri.host) {
+        "search" -> { graph.pendingSearch = uri.getQueryParameter("query"); Route.Main(Tab.Search) }
+        "item" -> id?.let { Route.Details(it) }
+        "play" -> id?.let { Route.Player(PlayRequest(it)) }
+        "home" -> Route.Main()
+        else -> null
     }
 }
 
@@ -48,13 +94,35 @@ fun startRoute(graph: Graph): Route = when {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }) {
+fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link: Route? = null, onLinkUsed: () -> Unit = {}) {
     val nav = remember { Navigator(start) }
+    // Links open only once someone is signed in and a profile is chosen.
+    LaunchedEffect(link) {
+        if (link != null && start is Route.Main) nav.go(link)
+        if (link != null) onLinkUsed()
+    }
+    var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var saver by remember { mutableStateOf(false) }
+    var swallowUp by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(10_000)
+            val m = graph.settings.screensaverMinutes
+            if (!saver && m > 0 && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > m * 60_000L) saver = true
+        }
+    }
     // A remote drives everything: D-pad focus must work even when the system reports touch mode.
     val inputMode = LocalInputModeManager.current
     DisposableEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); onDispose { } }
     CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav) {
-        Box(Modifier.fillMaxSize().background(G.ground)) {
+        Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { e ->
+            lastInput = System.currentTimeMillis()
+            when {
+                saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
+                swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
+                else -> false
+            }
+        }) {
             NavHost(nav) { route ->
                 when (route) {
                     Route.Connect -> ConnectScreen()
@@ -65,8 +133,11 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }) {
                     is Route.Player -> PlayerScreen(route.request)
                     is Route.Browse -> BrowseScreen(route.filter)
                     is Route.Person -> PersonScreen(route.id, route.name)
+                    Route.HomeRows -> HomeRowsScreen()
+                    Route.SubtitleStyle -> SubtitleStyleScreen()
                 }
             }
+            if (saver) Screensaver()
         }
     }
 }

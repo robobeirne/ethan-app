@@ -1,0 +1,240 @@
+package app.ethan.tv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.ethan.silo.SectionSetting
+import app.ethan.silo.SubtitleStyle
+import app.ethan.tv.LocalGraph
+import app.ethan.tv.ui.components.Art
+import app.ethan.tv.ui.components.Centered
+import app.ethan.tv.ui.components.ErrorPanel
+import app.ethan.tv.ui.components.Gap
+import app.ethan.tv.ui.components.Load
+import app.ethan.tv.ui.components.OptionPanel
+import app.ethan.tv.ui.components.Spinner
+import app.ethan.tv.ui.components.focusSoon
+import app.ethan.tv.ui.components.rememberLoader
+import app.ethan.tv.ui.theme.G
+import app.ethan.tv.ui.theme.T
+import app.ethan.tv.ui.theme.Type
+import kotlinx.coroutines.launch
+
+/**
+ * Hide and reorder the Home rows. Silo stores the result per profile, so the
+ * same order shows on every device the profile uses.
+ */
+@Composable
+fun HomeRowsScreen() {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    val loader = rememberLoader(graph.store.profile?.id to graph.demo) { graph.catalog.homeRowSettings() }
+    var rows by remember { mutableStateOf<List<SectionSetting>?>(null) }
+    var open by remember { mutableStateOf<SectionSetting?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    (loader.load as? Load.Ready)?.value?.let { if (rows == null) rows = it }
+
+    fun save(next: List<SectionSetting>) {
+        rows = next
+        saving = true
+        scope.launch {
+            runCatching { graph.catalog.saveHomeRows(next) }
+            graph.forgetHome()
+            saving = false
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(G.ground)) {
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                T("Home rows", Type.headline)
+                if (saving) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
+            }
+            Gap(h = 4.dp)
+            T("Press OK on a row to hide it or move it. Saved to your profile on the server, so every screen matches.", Type.meta)
+            Gap(h = 14.dp)
+            when (val l = loader.load) {
+                Load.Loading -> Spinner(28.dp)
+                is Load.Failed -> ErrorPanel(l.error, loader::retry)
+                is Load.Ready -> {
+                    val list = rows.orEmpty()
+                    if (list.isEmpty()) T("This server doesn't let profiles change their rows.", Type.body)
+                    LazyColumn(Modifier.width(640.dp), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+                        itemsIndexed(list, key = { _, r -> r.id }) { i, r ->
+                            Box(if (i == 0) Modifier.focusRequester(first) else Modifier) {
+                                SettingRow("${i + 1}.  ${r.label}", if (r.hidden) "Hidden from Home" else r.sectionType.replace('_', ' '), if (r.hidden) "Hidden" else "Shown") { open = r }
+                            }
+                        }
+                        item {
+                            Gap(h = 12.dp)
+                            SettingRow("Reset to the server's layout", "Shows every row in the order your Silo admin set.", "") {
+                                scope.launch { runCatching { graph.catalog.resetHomeRows() }; graph.forgetHome(); rows = null; loader.retry() }
+                            }
+                        }
+                    }
+                    LaunchedEffect(Unit) { first.focusSoon() }
+                }
+            }
+        }
+        val o = open
+        val list = rows.orEmpty()
+        val at = o?.let { r -> list.indexOfFirst { it.id == r.id } } ?: -1
+        val options = buildList {
+            if (o != null) add("toggle" to if (o.hidden) "Show this row" else "Hide this row")
+            if (at > 0) { add("up" to "Move up"); add("top" to "Move to the top") }
+            if (at in 0 until list.lastIndex) { add("down" to "Move down"); add("bottom" to "Move to the bottom") }
+        }
+        OptionPanel(o?.label, options, null, onPick = { v ->
+            if (o == null || at < 0) return@OptionPanel
+            val m = list.toMutableList()
+            when (v) {
+                "toggle" -> m[at] = o.copy(hidden = !o.hidden)
+                "up" -> m.add(at - 1, m.removeAt(at))
+                "down" -> m.add(at + 1, m.removeAt(at))
+                "top" -> m.add(0, m.removeAt(at))
+                "bottom" -> m.add(m.removeAt(at))
+            }
+            save(m)
+        }) { open = null }
+    }
+}
+
+private val SIZES = listOf("small" to "Small", "medium" to "Medium", "large" to "Large", "xlarge" to "Extra large", "xxlarge" to "Largest")
+private val FONTS = listOf("sans-serif" to "Sans serif", "serif" to "Serif", "monospace" to "Monospace")
+private val COLOURS = listOf("#ffffff" to "White", "#f5e663" to "Yellow", "#7fe0ff" to "Cyan", "#9be37f" to "Green", "#cccccc" to "Grey")
+private val BACKGROUNDS = listOf("box" to "Box behind the text", "shadow" to "Drop shadow", "outline" to "Outline", "none" to "None")
+private val OPACITY = listOf("25" to "25%", "50" to "50%", "75" to "75%", "100" to "100%")
+private val POSITIONS = listOf("bottom" to "Bottom", "lower-third" to "Higher, clear of on-screen text", "top" to "Top")
+
+/**
+ * Subtitle size, font, colour, background and position, with a live preview.
+ * The style is Silo's shared one, so a change here shows in the web player too.
+ */
+@Composable
+fun SubtitleStyleScreen() {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    val loader = rememberLoader(graph.store.profile?.id to graph.demo) { graph.catalog.subtitleStyle() }
+    var style by remember { mutableStateOf<SubtitleStyle?>(null) }
+    var open by remember { mutableStateOf<String?>(null) }
+    val first = remember { FocusRequester() }
+    (loader.load as? Load.Ready)?.value?.let { if (style == null) style = it }
+
+    fun set(next: SubtitleStyle) { style = next; scope.launch { runCatching { graph.catalog.saveSubtitleStyle(next) } } }
+
+    Box(Modifier.fillMaxSize().background(G.ground)) {
+        val s = style
+        if (s == null) {
+            when (val l = loader.load) { is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }; else -> Centered { Spinner(28.dp) } }
+            return@Box
+        }
+        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX)) {
+            Column(Modifier.width(520.dp)) {
+                T("Subtitles", Type.headline)
+                Gap(h = 4.dp)
+                T("Applies to text subtitles on this Fire TV. Image subtitles from discs keep their own look.", Type.meta)
+                Gap(h = 14.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.focusRequester(first)) { SettingRow("Size", "", SIZES.label(s.fontSize)) { open = "size" } }
+                    SettingRow("Font", "", FONTS.label(s.fontFamily)) { open = "font" }
+                    SettingRow("Text colour", "", COLOURS.label(s.fontColor)) { open = "colour" }
+                    SettingRow("Background", "", BACKGROUNDS.label(s.backgroundStyle)) { open = "bg" }
+                    if (s.backgroundStyle == "box") SettingRow("Background opacity", "", "${s.backgroundOpacity}%") { open = "opacity" }
+                    SettingRow("Position", "", POSITIONS.label(s.position)) { open = "position" }
+                    SettingRow("Reset", "Large white text on a dark box.", "") { set(SubtitleStyle()) }
+                }
+            }
+            Gap(w = 40.dp)
+            Box(Modifier.weight(1f).aspectRatio(16f / 9f).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(6.dp))) {
+                Art("demo:still/23/Preview", Modifier.fillMaxSize())
+                SubtitlePreview(s, "I said I'd come back for you.\nI never said when.", Modifier.fillMaxSize())
+            }
+        }
+        LaunchedEffect(Unit) { first.focusSoon() }
+        val (title, options, current) = when (open) {
+            "size" -> Triple("Size", SIZES, s.fontSize)
+            "font" -> Triple("Font", FONTS, s.fontFamily)
+            "colour" -> Triple("Text colour", COLOURS, s.fontColor)
+            "bg" -> Triple("Background", BACKGROUNDS, s.backgroundStyle)
+            "opacity" -> Triple("Background opacity", OPACITY, s.backgroundOpacity.toString())
+            "position" -> Triple("Position", POSITIONS, s.position)
+            else -> Triple(null, emptyList(), null)
+        }
+        OptionPanel(title, options, current, onPick = { v ->
+            set(when (open) {
+                "size" -> s.copy(fontSize = v)
+                "font" -> s.copy(fontFamily = v)
+                "colour" -> s.copy(fontColor = v)
+                "bg" -> s.copy(backgroundStyle = v, textOutline = v == "outline")
+                "opacity" -> s.copy(backgroundOpacity = v.toInt())
+                "position" -> s.copy(position = v)
+                else -> s
+            })
+        }) { open = null }
+    }
+}
+
+private fun List<Pair<String, String>>.label(v: String) = firstOrNull { it.first.equals(v, true) }?.second ?: v
+
+fun parseHex(hex: String, alpha: Float = 1f): Color = runCatching {
+    val c = android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
+    Color(c).copy(alpha = alpha)
+}.getOrDefault(Color.White.copy(alpha = alpha))
+
+/** Draws one subtitle the way the player will, sized to the box it sits in. */
+@Composable
+fun SubtitlePreview(s: SubtitleStyle, text: String, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val px = maxHeight.value * s.heightFraction
+        val family = when (s.fontFamily) { "serif" -> FontFamily.Serif; "monospace" -> FontFamily.Monospace; else -> FontFamily.SansSerif }
+        val ink = parseHex(s.fontColor, s.textOpacity / 100f)
+        val base = TextStyle(color = ink, fontSize = px.sp, lineHeight = (px * 1.25f).sp, fontFamily = family, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            shadow = if (s.backgroundStyle == "shadow") Shadow(Color(0xE6000000), Offset(2f, 2f), 6f) else null)
+        val align = when (s.position) { "top" -> Alignment.TopCenter; else -> Alignment.BottomCenter }
+        val pad: Dp = when (s.position) { "lower-third" -> maxHeight * 0.22f; else -> maxHeight * 0.07f }
+        Box(Modifier.fillMaxSize().padding(top = if (s.position == "top") pad else 0.dp, bottom = if (s.position != "top") pad else 0.dp), contentAlignment = align) {
+            val boxBg = if (s.backgroundStyle == "box") parseHex(s.backgroundColor, s.backgroundOpacity / 100f) else Color.Transparent
+            Box(Modifier.background(boxBg, RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                if (s.backgroundStyle == "outline" || s.textOutline) BasicText(text, style = base.copy(color = parseHex(s.textOutlineColor), drawStyle = Stroke(width = px / 7f), shadow = null))
+                BasicText(text, style = base)
+            }
+        }
+    }
+}

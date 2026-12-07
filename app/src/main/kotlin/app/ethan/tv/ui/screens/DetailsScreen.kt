@@ -98,7 +98,10 @@ fun DetailsScreen(id: String) {
     when (val l = loader.load) {
         Load.Loading -> Centered { Spinner() }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> Details(l.value.first, l.value.second, l.value.third)
+        is Load.Ready -> {
+            Details(l.value.first, l.value.second, l.value.third)
+            app.ethan.tv.ui.components.ThemeMusic(l.value.first)
+        }
     }
 }
 

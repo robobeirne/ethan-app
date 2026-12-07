@@ -32,6 +32,16 @@ class Settings(private val prefs: SharedPreferences) {
     var okAction by Pref("details")
     /** Show critic and audience scores on the billboard and title pages. */
     var showScores by Pref(true)
+    /** One row for Continue Watching and Next Up, most recent first. */
+    var mergeRows by Pref(false)
+    /** Play a title's theme song softly on its page, when Silo has one. */
+    var themeMusic by Pref(false)
+    /** Minutes without a button press before the artwork screensaver. 0 leaves it to Fire OS. */
+    var screensaverMinutes by Pref(3)
+    /** Seconds to go back when resuming, so you catch the line you stopped on. */
+    var resumeRewind by Pref(5)
+    /** "off", "rate" (match the film's frame rate) or "rate_res" (frame rate and resolution). */
+    var matchFrameRate by Pref("off")
     /** The browse page's last filter, so it opens the way you left it. */
     var browseFilter by Pref("")
 

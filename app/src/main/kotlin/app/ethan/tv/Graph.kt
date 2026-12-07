@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import app.ethan.tv.update.Updater
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.UUID
@@ -117,6 +118,15 @@ class Graph(context: Context) {
         if (demo) return null
         return runCatching { SiloJson.decodeFromString(ListSerializer(HomeSection.serializer()), homeFile.readText()) }.getOrNull()
     }
+
+    /** A search a link or voice asked for, picked up by the Search page when it opens. */
+    var pendingSearch: String? = null
+
+    /** Checks GitHub for newer releases of Ethan. */
+    val updater by lazy { Updater(app, http, BuildConfig.VERSION_NAME) }
+
+    /** Drops the cached Home so the next visit reloads it, after the rows change. */
+    fun forgetHome() { memHome = null; runCatching { homeFile.delete() } }
 
     fun saveHome(sections: List<HomeSection>) {
         memHome = homeKey to sections

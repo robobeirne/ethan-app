@@ -62,18 +62,30 @@ import kotlinx.coroutines.delay
 fun SearchTab() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(graph.pendingSearch?.also { graph.pendingSearch = null } ?: "") }
     var results by remember { mutableStateOf<List<Item>?>(null) }
     var suggestions by remember { mutableStateOf<List<Item>>(emptyList()) }
     var genres by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val firstKey = remember { FocusRequester() }
+    var requestsOn by remember { mutableStateOf(false) }
+    var requestable by remember { mutableStateOf<List<app.ethan.silo.RequestMedia>>(emptyList()) }
+    var open by remember { mutableStateOf<app.ethan.silo.RequestMedia?>(null) }
+    var requestTick by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
         firstKey.focusSoon()
         suggestions = runCatching { featuredRow(graph.cachedHome() ?: graph.catalog.home()) }.getOrDefault(emptyList())
         genres = runCatching { graph.catalog.facets(null).genres }.getOrDefault(emptyList())
+        requestsOn = runCatching { graph.catalog.requestStatus().usable }.getOrDefault(false)
+    }
+    // Titles the server could fetch, from Silo's request service. Asked after the library search, a little later.
+    LaunchedEffect(query, requestsOn, requestTick) {
+        val q = query.trim()
+        if (!requestsOn || q.length < 2) { requestable = emptyList(); return@LaunchedEffect }
+        delay(500)
+        requestable = runCatching { graph.catalog.searchRequests(q).filter { !it.onServer } }.getOrDefault(emptyList())
     }
     LaunchedEffect(query) {
         val q = query.trim()
@@ -117,7 +129,7 @@ fun SearchTab() {
                         Column(Modifier.width(440.dp)) {
                             T("“${query.trim()}” isn't on your server", Type.title)
                             Gap(h = 6.dp)
-                            T("Ethan only searches your own library. Try another spelling, an actor, or a mood such as slow burn.", Type.body)
+                            T(if (requestsOn) "Titles your server can fetch are below. Press one to request it." else "Try another spelling, an actor, or a mood such as slow burn.", Type.body)
                         }
                     }
                     if (titles.isNotEmpty()) {
@@ -138,6 +150,16 @@ fun SearchTab() {
                             }
                         }
                     }
+                    if (requestable.isNotEmpty()) {
+                        item { T("Not on your server", Type.title) }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(requestable, key = { it.mediaType + it.tmdbId }) { r ->
+                                    RequestCard(r.title, r.posterUrl, r.request?.takeIf { it.outcome == "active" }?.statusText, r.request?.download?.percent?.let { it / 100f }, { open = r })
+                                }
+                            }
+                        }
+                    }
                     if (genreHits.isNotEmpty()) {
                         item { T(if (query.isBlank()) "Browse by genre" else "Genres", Type.title) }
                         item {
@@ -151,6 +173,7 @@ fun SearchTab() {
             if (busy && shown != null) Box(Modifier.align(Alignment.TopEnd).padding(end = G.safeX)) { Spinner(20.dp, G.muted) }
         }
     }
+    RequestPanel(open, onClose = { open = null }, onChanged = { requestTick++ })
 }
 
 /** A round photo with a name and a role. Opens the person's page. */

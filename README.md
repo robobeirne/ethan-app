@@ -37,6 +37,26 @@ Player
 - "Still watching?" after 2, 4 or 8 hours, or never.
 - Reads the codecs, HDR and surround formats of your Fire TV and TV, so Silo plays direct and transcodes only when it must.
 
+Ideas taken from Wholphin (new in 0.3.0)
+
+Wholphin is a well-liked Android TV client for Jellyfin, and Silo also serves Jellyfin apps. Ethan takes the features people praise in it and builds them on Silo's own API. No Wholphin code is used: Wholphin is GPL-2.0, Ethan is written from scratch.
+- Requests: search shows titles not on your server, with Request. Silo's built-in request service fetches them. My List > Requests shows progress, and you cancel from there.
+- Home rows: hide rows and reorder them in Settings > Home rows. Saved to your Silo profile, so every screen matches.
+- One row for Continue Watching and Next Up, sorted by when you last watched. Optional.
+- Theme music on title pages, soft, when Silo has a theme song. Off by default.
+- Subtitle style: size, font, colour, background, opacity and position, with a live preview. Stored on Silo per device.
+- Find subtitles online from the player, through the providers set up on Silo, such as OpenSubtitles.
+- Chapters in the player, with thumbnails, and chapter marks on the scrub bar.
+- Go back a few seconds on resume, so you catch the line you stopped on.
+- Match frame rate, and optionally resolution, so 24p films play without judder.
+- Screensaver with artwork from your library and a clock, after 2 to 10 minutes idle.
+- Links and voice: ethan://search?query=, ethan://item/<id> and ethan://play/<id>, plus the system search intent.
+- In-app updates from GitHub releases: Settings > Check for updates. Sign-in and settings stay.
+
+Not taken: the MPV player (too large for a Fire TV Stick, and GPL), Live TV and music (Silo has no routes for them yet).
+
+![New in 0.3.0](docs/screens-0.3.png)
+
 Setup
 - Finds Silo on your network, or takes an address. Sign in with a code, a QR scan, or a password.
 - Profiles with PIN lock. Every setting above is per profile.
@@ -82,6 +102,15 @@ Rendered by `ScreensTest` against the demo library at 1920x1080. All 21 are in `
 | ![](docs/screenshots/17-browse.png) | ![](docs/screenshots/19-person.png) |
 | ![](docs/screenshots/07-search.png) | ![](docs/screenshots/20-settings.png) |
 | ![](docs/screenshots/21-collection.png) | ![](docs/screenshots/12-next-episode.png) |
+| ![](docs/screenshots/22-search-requests.png) | ![](docs/screenshots/23-request-panel.png) |
+| ![](docs/screenshots/25-home-rows-editor.png) | ![](docs/screenshots/26-subtitle-style.png) |
+| ![](docs/screenshots/27-player-chapters.png) | ![](docs/screenshots/30-screensaver.png) |
+
+## Updates
+
+Settings > Check for updates reads the releases of github.com/robobeirne/Ethan, downloads the newest APK and opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan to install apps.
+
+To publish an update: raise versionCode and versionName in app/build.gradle.kts, build the release APK, and attach it to a GitHub release tagged v<version>. Every build is signed with app/debug.keystore, so new versions install over old ones. Keep that file. A build signed with another key will not install over Ethan without uninstalling it first, which loses sign-in and settings.
 
 ## Credits
 

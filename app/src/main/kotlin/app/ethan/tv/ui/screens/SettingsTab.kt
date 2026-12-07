@@ -43,6 +43,7 @@ fun SettingsTab() {
     val nav = LocalNav.current
     val s = graph.settings
     var open by remember { mutableStateOf<Choice?>(null) }
+    var update by remember { mutableStateOf(false) }
     val onOff = listOf("on" to "On", "off" to "Off")
     fun b(v: Boolean) = if (v) "on" else "off"
     val choices = listOf(
@@ -58,6 +59,14 @@ fun SettingsTab() {
             listOf("2" to "After 2 hours", "4" to "After 4 hours", "8" to "After 8 hours", "0" to "Never"), s.stillWatchingHours.toString()) { s.stillWatchingHours = it.toInt() },
         Choice("intro", "Skip intros", "Ask shows a Skip Intro button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipIntro) { s.skipIntro = it },
         Choice("recap", "Skip recaps", "Ask shows a Skip Recap button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipRecap) { s.skipRecap = it },
+        Choice("rewind", "Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
+            listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), s.resumeRewind.toString()) { s.resumeRewind = it.toInt() },
+        Choice("rate", "Match frame rate", "Switches the TV to the film's own frame rate, so pans stay smooth. The screen blanks for a second when it switches.",
+            listOf("off" to "Off", "rate" to "Frame rate", "rate_res" to "Frame rate and resolution"), s.matchFrameRate) { s.matchFrameRate = it },
+        Choice("merge", "One row for Continue Watching and Next Up", "Titles you're part way through, then the next episodes, in one row.", onOff, b(s.mergeRows)) { s.mergeRows = it == "on" },
+        Choice("theme", "Theme music on title pages", "Plays the title's theme song softly while you read about it, when Silo has one.", onOff, b(s.themeMusic)) { s.themeMusic = it == "on" },
+        Choice("saver", "Screensaver", "Artwork from your library after a while with no button pressed.",
+            listOf("2" to "After 2 minutes", "3" to "After 3 minutes", "5" to "After 5 minutes", "10" to "After 10 minutes", "0" to "Off"), s.screensaverMinutes.toString()) { s.screensaverMinutes = it.toInt() },
     )
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
@@ -73,25 +82,30 @@ fun SettingsTab() {
                 }
                 item {
                     Gap(h = 12.dp)
+                    SettingRow("Home rows", "Hide rows you never use and put your favourites first.", "") { nav.go(Route.HomeRows) }
+                    SettingRow("Subtitle style", "Size, font, colour, background and position.", "") { nav.go(Route.SubtitleStyle) }
+                    Gap(h = 12.dp)
                     SettingRow("Switch profile", "Choose who's watching.", "") { nav.go(Route.Profiles) }
                     SettingRow(if (graph.demo) "Leave the demo library" else "Server", if (graph.demo) "Connect to your own Silo server." else graph.store.server.orEmpty(), "") {
                         if (graph.demo) { graph.enterDemo(false); nav.reset(Route.Connect) }
                     }
+                    SettingRow("Check for updates", "Installs the newest Ethan from GitHub. Sign-in and settings stay.", "Version ${app.ethan.tv.BuildConfig.VERSION_NAME}") { update = true }
                 }
             }
         }
         val o = open
         OptionPanel(o?.title, o?.options.orEmpty(), o?.current, onPick = { v -> o?.set?.invoke(v) }) { open = null }
+        if (update) UpdatePanel { update = false }
     }
 }
 
 @Composable
-private fun SettingRow(title: String, help: String, value: String, onClick: () -> Unit) {
+fun SettingRow(title: String, help: String, value: String, onClick: () -> Unit) {
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color(0x0DF5F5F2)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T(title, Type.label, color = if (f) Color.Black else G.ink)
-                T(help, Type.caption, color = if (f) Color(0xFF4A4A4A) else G.muted, maxLines = 2)
+                if (help.isNotBlank()) T(help, Type.caption, color = if (f) Color(0xFF4A4A4A) else G.muted, maxLines = 2)
             }
             Gap(w = 16.dp)
             T(value, Type.label, color = if (f) Color.Black else G.inkDim)

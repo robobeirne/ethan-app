@@ -44,6 +44,9 @@ import app.ethan.tv.ui.theme.Type
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/** The id of the row that joins Continue Watching and Next Up. */
+const val MERGED_ROW = "ethan-merged-continue"
+
 class MenuAction(val label: String, val icon: ImageVector?, val run: () -> Unit)
 
 /**
@@ -120,8 +123,10 @@ fun cardActions(
         scope.launch { runCatching { catalog.setWatchlist(item.detailTarget, !inList) }; refresh() }
     })
     if (row != null && (row.isResumeRow || row.isNextUpRow)) {
-        val surface = if (row.isNextUpRow) "next_up" else "continue_watching"
-        add(MenuAction(if (row.isNextUpRow) "Remove from Next Up" else "Remove from Continue Watching", Icons.close) {
+        // A merged row holds both kinds: a card with no progress came from Next Up.
+        val nextUp = row.isNextUpRow || (row.id == MERGED_ROW && item.resumeSeconds <= 0.0)
+        val surface = if (nextUp) "next_up" else "continue_watching"
+        add(MenuAction(if (nextUp) "Remove from Next Up" else "Remove from Continue Watching", Icons.close) {
             hide("${row.id}|${item.id}")
             scope.launch { runCatching { catalog.dismiss(surface, item) }; refresh() }
         })

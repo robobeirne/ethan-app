@@ -1,5 +1,7 @@
 package app.ethan.tv
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -156,4 +158,78 @@ class ScreensTest {
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.Enter))
         snap("21-collection")
     }
+
+    // ---- Added in 0.3.0 ----
+
+    @Test fun searchRequests() {
+        graph.pendingSearch = "harbour"
+        show(Route.Main(Tab.Search))
+        snap("22-search-requests")
+    }
+
+    @Test fun requestPanel() {
+        graph.pendingSearch = "salt"
+        show(Route.Main(Tab.Search))
+        keys(listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionDown, Key.Enter))
+        snap("23-request-panel")
+    }
+
+    @Test fun myRequests() {
+        show(Route.Main(Tab.MyList))
+        keys(listOf(Key.DirectionUp, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.Enter))
+        snap("24-my-requests")
+    }
+
+    @Test fun homeRowsEditor() { show(Route.HomeRows); snap("25-home-rows-editor") }
+
+    @Test fun subtitleStyle() { show(Route.SubtitleStyle); snap("26-subtitle-style") }
+
+    @Test fun chapters() {
+        show(Route.Player(PlayRequest("m0", startAt = 1500.0)))
+        keys(listOf(Key.Enter, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.Enter), after = 2000)
+        snap("27-player-chapters")
+    }
+
+    @Test fun findSubtitles() {
+        show(Route.Player(PlayRequest("m0", startAt = 600.0)))
+        keys(listOf(Key.Enter, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.Enter), after = 1500)
+        keys(listOf(Key.DirectionRight, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.Enter), after = 1500)
+        keys(listOf(Key.Enter), after = 2500)
+        snap("28-find-subtitles")
+    }
+
+    @Test fun mergedRow() {
+        graph.settings.mergeRows = true
+        show(Route.Main())
+        keys(listOf(Key.DirectionDown))
+        snap("29-merged-row")
+        graph.settings.mergeRows = false
+    }
+
+    @Test fun screensaver() {
+        graph.saveHome(kotlinx.coroutines.runBlocking { graph.catalog.home() })
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph) { app.ethan.tv.ui.components.Screensaver() }
+        }
+        settle()
+        snap("30-screensaver")
+    }
+
+    @Test fun update() {
+        val apk = app.ethan.tv.update.ReleaseAsset("ethan-0.4.0.apk", "https://example.invalid/ethan.apk", 21_400_000)
+        val rel = app.ethan.tv.update.Release("v0.4.0", body = "- Faster Home on the Fire TV Stick Lite\n- Profile pictures\n- Fixes for subtitle timing")
+        rule.setContent {
+            val input = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph, app.ethan.tv.ui.nav.LocalNav provides app.ethan.tv.ui.nav.Navigator(Route.Main())) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(app.ethan.tv.ui.theme.G.ground)) {
+                    app.ethan.tv.ui.screens.SettingsTab()
+                    app.ethan.tv.ui.screens.UpdatePanel(app.ethan.tv.update.UpdateCheck.Available(rel, apk)) {}
+                }
+            }
+        }
+        settle(1500)
+        snap("31-update")
+    }
 }
+

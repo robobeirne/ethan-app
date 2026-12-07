@@ -38,6 +38,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import app.ethan.silo.SubtitleStyle
 import app.ethan.silo.SubtitleTrack
 import app.ethan.tv.ui.components.Art
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +72,12 @@ interface Engine {
     /** Pulls position from the engine into observable state. Called on a short timer. */
     fun tick()
 
+    /** Text subtitles drawn in the profile's style from Silo. */
+    fun applySubtitleStyle(style: SubtitleStyle) {}
+    /** The video's frame rate and size once known, for matching the TV's display mode. */
+    val videoFrameRate: Float? get() = null
+    val videoHeight: Int? get() = null
+
     @Composable
     fun Surface(modifier: Modifier)
 }
@@ -93,6 +100,12 @@ class ExoEngine(
     override var ended by mutableStateOf(false); private set
     override var error by mutableStateOf<String?>(null); private set
     override var speed by mutableFloatStateOf(1f); private set
+    override var videoFrameRate by mutableStateOf<Float?>(null); private set
+    override var videoHeight by mutableStateOf<Int?>(null); private set
+    private var style = SubtitleStyle()
+    private var view: PlayerView? = null
+
+    override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style) } }
 
     init {
         val data = OkHttpDataSource.Factory(http)
@@ -143,7 +156,14 @@ class ExoEngine(
     override fun pause() = player.pause()
     override fun seekTo(ms: Long) { player.seekTo(ms.coerceAtLeast(0)); positionMs = ms }
     override fun changeSpeed(s: Float) { player.playbackParameters = PlaybackParameters(s); speed = s }
-    override fun tick() { positionMs = player.currentPosition; if (player.duration != C.TIME_UNSET) durationMs = player.duration }
+    override fun tick() {
+        positionMs = player.currentPosition
+        if (player.duration != C.TIME_UNSET) durationMs = player.duration
+        player.videoFormat?.let { f ->
+            if (f.frameRate > 0 && videoFrameRate != f.frameRate) videoFrameRate = f.frameRate
+            if (f.height > 0 && videoHeight != f.height) videoHeight = f.height
+        }
+    }
     override fun release() = player.release()
 
     override fun showSubtitle(track: SubtitleTrack?): Boolean {
@@ -179,15 +199,12 @@ class ExoEngine(
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     keepScreenOn = true
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    subtitleView?.apply {
-                        setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, 0, 0, CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, 0xCC000000.toInt(), Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)))
-                        setFractionalTextSize(0.058f)
-                        setBottomPaddingFraction(0.08f)
-                    }
+                    styleSubtitles(this, style)
+                    view = this
                     player = this@ExoEngine.player
                 }
             },
-            onRelease = { it.player = null },
+            onRelease = { it.player = null; view = null },
             modifier = modifier,
         )
     }
@@ -232,7 +249,10 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override fun pause() { playing = false }
     override fun seekTo(ms: Long) { positionMs = ms.coerceIn(0, duration); run() }
     override fun changeSpeed(s: Float) { speed = s }
-    override fun showSubtitle(track: SubtitleTrack?) = true
+    private var demoSub by mutableStateOf<SubtitleTrack?>(null)
+    private var demoStyle by mutableStateOf(SubtitleStyle())
+    override fun showSubtitle(track: SubtitleTrack?): Boolean { demoSub = track; return true }
+    override fun applySubtitleStyle(style: SubtitleStyle) { demoStyle = style }
     override fun tick() {}
     override fun release() { job?.cancel() }
 
@@ -242,6 +262,35 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
         val s by t.animateFloat(1.04f, 1.14f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "demo-scale")
         Box(modifier.fillMaxSize()) {
             Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s }, placeholder = androidx.compose.ui.graphics.Color.Black)
+            if (demoSub != null) app.ethan.tv.ui.screens.SubtitlePreview(demoStyle, "We were never meant to find this place.", Modifier.fillMaxSize())
         }
     }
+}
+
+/** Silo's shared subtitle style mapped onto Media3's caption view. */
+fun styleSubtitles(view: PlayerView, s: SubtitleStyle) {
+    val sv = view.subtitleView ?: return
+    fun argb(hex: String, opacity: Int): Int {
+        val c = runCatching { android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex") }.getOrDefault(android.graphics.Color.WHITE)
+        return (c and 0x00FFFFFF) or ((opacity.coerceIn(0, 100) * 255 / 100) shl 24)
+    }
+    val face = when (s.fontFamily) { "serif" -> Typeface.SERIF; "monospace" -> Typeface.MONOSPACE; else -> Typeface.SANS_SERIF }
+    val box = s.backgroundStyle == "box"
+    val edge = when {
+        s.backgroundStyle == "outline" || s.textOutline -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        s.backgroundStyle == "shadow" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+        box -> CaptionStyleCompat.EDGE_TYPE_NONE
+        else -> CaptionStyleCompat.EDGE_TYPE_NONE
+    }
+    sv.setApplyEmbeddedStyles(true)
+    sv.setApplyEmbeddedFontSizes(false)
+    sv.setStyle(CaptionStyleCompat(
+        argb(s.fontColor, s.textOpacity),
+        if (box) argb(s.backgroundColor, s.backgroundOpacity) else 0,
+        0, edge,
+        if (s.backgroundStyle == "outline" || s.textOutline) argb(s.textOutlineColor, 100) else 0xCC000000.toInt(),
+        Typeface.create(face, Typeface.BOLD),
+    ))
+    sv.setFractionalTextSize(s.heightFraction)
+    sv.setBottomPaddingFraction(when (s.position) { "lower-third" -> 0.22f; "top" -> 0.85f; else -> 0.08f })
 }

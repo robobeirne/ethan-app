@@ -49,6 +49,11 @@ class SiloClientTest {
                     "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[],"selected_tracks":{},"transformations":[]}}""", 201)
                     "/api/v2/playback/S1/progress", "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
                     "/api/v2/watched/m1" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/profile/sections/settings" -> json("""{"items":[{"id":"s-continue","section_type":"continue_watching","title":"Keep watching","default_title":"Continue Watching","featured":false,"item_limit":20,"hidden":true,"is_custom":false,"customized":true,"position":0},{"id":"u-gems","section_type":"hidden_gems","title":"Hidden gems","default_title":"","featured":false,"item_limit":12,"hidden":false,"is_custom":true,"customized":false,"position":1,"config":{"library_ids":[3]}}]}""")
+                    "/api/v2/profile/sections" -> if (request.method == "PUT") MockResponse.Builder().code(204).build()
+                        else json("""{"items":[{"id":"o-1","section_id":"s-continue","position":2,"hidden":true,"removed":false,"section_type":"","title":"Keep watching","is_user_added":false}]}""")
+                    "/api/v2/requests/search" -> json("""{"page":1,"total_pages":1,"total_results":1,"results":[{"tmdb_id":949,"media_type":"movie","title":"Heat","year":1995,"poster_path":"/p.jpg","availability":"unavailable","popularity":1.0}]}""")
+                    "/api/v2/settings/subtitle-appearance/effective" -> json("""{"key":"subtitle_appearance","profile_id":"p","global_value":"{}","effective_value":"{\"fontSize\":\"xxlarge\"}","has_device_override":true}""")
                     else -> json("""{"title":"Not found","status":404}""", 404)
                 }
             }
@@ -208,6 +213,37 @@ class SiloClientTest {
         val i = Item("x", ratingImdb = 7.25, ratingRtCritic = 91)
         assertEquals(listOf("imdb", "rt_critic"), i.allRatings.map { it.source })
         assertEquals("7.3", i.rating("imdb")!!.display)
+    }
+    @Test
+    fun homeRowsRequestsAndSubtitleStyle() = runTest {
+        client.login(base, "robin", "pw")
+        val rows = client.homeRowSettings()
+        assertEquals(listOf("s-continue", "u-gems"), rows.map { it.id })
+        assertEquals("Keep watching", rows.first().label)
+        client.saveHomeRows(rows.reversed().map { if (it.id == "s-continue") it.copy(hidden = false) else it })
+        val put = seen.last { it.method == "PUT" }.body!!.utf8()
+        assertTrue(put, "\"listed_ids\":[\"u-gems\",\"s-continue\"]" in put)
+        assertTrue(put, "\"id\":\"o-1\",\"section_id\":\"s-continue\",\"position\":1,\"hidden\":false" in put)
+        val heat = client.searchRequests("heat").single()
+        assertEquals("https://image.tmdb.org/t/p/w342/p.jpg", heat.posterUrl)
+        assertFalse(heat.onServer)
+        assertEquals("xxlarge", client.subtitleStyle().fontSize)
+        assertEquals("box", client.subtitleStyle().backgroundStyle)
+    }
+
+    @Test
+    fun demoExtras() = runTest {
+        val d = DemoCatalog(0)
+        val rows = d.homeRowSettings()
+        d.saveHomeRows(rows.map { if (it.id == "cw") it.copy(hidden = true) else it }.let { listOf(it.last()) + it.dropLast(1) })
+        val home = d.home()
+        assertTrue(home.none { it.id == "cw" })
+        assertEquals("fl", home.first().id)
+        assertTrue(d.watch("m0").versions.first().chapters.size >= 6)
+        val salt = d.searchRequests("salt").first()
+        assertEquals("Downloading 43%", salt.request!!.statusText)
+        d.createRequest(d.searchRequests("paper").first { !it.onServer })
+        assertEquals("Waiting for approval", d.myRequests().first().statusText)
     }
 }
 
