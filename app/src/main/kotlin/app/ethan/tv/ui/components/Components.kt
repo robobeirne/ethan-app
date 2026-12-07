@@ -37,6 +37,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -54,6 +60,8 @@ import app.ethan.tv.ui.theme.Type
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.allowHardware
+import coil3.toBitmap
 
 /**
  * The one focus treatment used everywhere: a scale-up and a white ring.
@@ -68,15 +76,21 @@ fun Focusable(
     ring: Boolean = true,
     focusRequester: FocusRequester? = null,
     onFocus: (Boolean) -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+    onPlay: (() -> Unit)? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    var longFired by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (focused) scale else 1f, tween(G.normal), label = "focus-scale")
     val src = remember { MutableInteractionSource() }
     Box(
         modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+            .then(if (onLongClick == null && onPlay == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+                remoteKeys(e, onLongClick, onPlay, longFired) { longFired = it }
+            })
             .graphicsLayer { scaleX = s; scaleY = s }
             .then(if (focused && ring) Modifier.border(G.focusRing, G.focus, shape) else Modifier)
             .clip(shape)
@@ -84,23 +98,78 @@ fun Focusable(
     ) { content(focused) }
 }
 
-/** Remote artwork with a quiet placeholder. `demo:` URLs are drawn locally. */
+/**
+ * Long-press OK or the Menu key opens a card's actions; the Play key plays
+ * at once. A long press swallows the key-up so it never also clicks.
+ */
+private fun remoteKeys(e: KeyEvent, onLong: (() -> Unit)?, onPlay: (() -> Unit)?, fired: Boolean, setFired: (Boolean) -> Unit): Boolean {
+    val down = e.type == KeyEventType.KeyDown
+    return when (e.key) {
+        Key.Menu -> { if (down && onLong != null) onLong(); onLong != null }
+        Key.MediaPlay, Key.MediaPlayPause -> { if (down && onPlay != null) onPlay(); onPlay != null }
+        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
+            onLong == null -> false
+            down && e.nativeKeyEvent.repeatCount > 0 -> { if (!fired) { setFired(true); onLong() }; true }
+            !down && fired -> { setFired(false); true }
+            else -> false
+        }
+        else -> false
+    }
+}
+
+/**
+ * Remote artwork with a quiet placeholder. `demo:` URLs are drawn locally.
+ * [obscure] loads a tiny copy and stretches it, a blur that works on every
+ * Fire OS version (RenderEffect blur needs Android 12). [onColor] reports the
+ * picture's mood colour, for tinting the page behind it.
+ */
 @Composable
-fun Art(url: String?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, placeholder: Color = G.surface) {
+fun Art(
+    url: String?,
+    modifier: Modifier = Modifier,
+    scale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
+    placeholder: Color = G.surface,
+    obscure: Boolean = false,
+    onColor: ((Color) -> Unit)? = null,
+) {
     val graph = LocalGraph.current
     val resolved = remember(url) { graph.catalog.imageUrl(url) }
+    val ctx = LocalContext.current
     Box(modifier.background(placeholder)) {
         if (resolved != null) {
+            val request = remember(resolved, obscure, onColor != null) {
+                ImageRequest.Builder(ctx).data(resolved).crossfade(G.normal)
+                    .apply { if (obscure) size(24, 14) }
+                    .apply { if (onColor != null) allowHardware(false) }
+                    .memoryCacheKey(if (obscure) "$resolved#obscure" else resolved)
+                    .build()
+            }
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(resolved).crossfade(G.normal).build(),
+                model = request,
                 contentDescription = null,
                 contentScale = scale,
                 alignment = alignment,
+                filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
+                onSuccess = if (onColor == null) null else { s -> moodColor(s.result.image)?.let(onColor) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
+
+/** The average of a 3 x 3 shrink, pushed darker and more saturated: a backlight colour, not a swatch. */
+private fun moodColor(image: coil3.Image): Color? = runCatching {
+    val bmp = image.toBitmap()
+    val small = android.graphics.Bitmap.createScaledBitmap(bmp, 3, 3, true)
+    var r = 0; var g = 0; var b = 0
+    for (y in 0 until 3) for (x in 0 until 3) { val c = small.getPixel(x, y); r += c shr 16 and 0xFF; g += c shr 8 and 0xFF; b += c and 0xFF }
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV(r / 9, g / 9, b / 9, hsv)
+    hsv[1] = (hsv[1] * 1.3f).coerceIn(0.25f, 0.85f)
+    hsv[2] = hsv[2].coerceIn(0.28f, 0.5f)
+    Color(android.graphics.Color.HSVToColor(hsv))
+}.getOrNull()
 
 /** White when focused, translucent when not: the pattern every big streaming app uses on TV. */
 @Composable
@@ -155,49 +224,11 @@ fun Skeleton(modifier: Modifier, shape: Shape = RoundedCornerShape(G.cardRadius)
     Box(modifier.clip(shape).background(G.surfaceHi.copy(alpha = a)))
 }
 
-/** Netflix-style landscape box art: backdrop, the title's logo or name over it, progress under it. */
-@Composable
-fun TitleCard(
-    item: Item,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    showProgress: Boolean = true,
-    episodeStill: Boolean = false,
-    onFocus: (Boolean) -> Unit = {},
-) {
-    Column(modifier.width(G.cardW)) {
-        Focusable(onClick, Modifier.size(G.cardW, G.cardH), onFocus = onFocus) {
-            val img = if (episodeStill) item.stillUrl ?: item.backdropUrl else item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl ?: item.posterUrl
-            Art(img, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xB3000000))))
-            val logo = item.logoUrl
-            if (logo != null && !episodeStill) {
-                Art(logo, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth(0.62f).height(30.dp),
-                    scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
-            } else {
-                T(if (item.isEpisode && !episodeStill) item.seriesTitle ?: item.title else item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 2, shadow = true)
-            }
-            if (item.played && !item.isSeries) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
-        }
-        val p = item.progress
-        if (showProgress && p != null) {
-            ProgressLine(p, Modifier.fillMaxWidth().padding(top = 6.dp))
-        }
-    }
-}
-
-@Composable
-private fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.padding(6.dp).size(20.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center, content = content)
-}
-
-/** A row heading plus horizontally scrolling content, aligned to the safe area. */
+/** A row heading, aligned with the first card. */
 @Composable
 fun RowHeading(text: String, modifier: Modifier = Modifier) {
-    T(text, Type.title, modifier.padding(start = G.safeX, bottom = 8.dp), maxLines = 1)
+    T(text, Type.title, modifier.padding(start = G.contentX, bottom = 6.dp), maxLines = 1)
 }
-
-val SafeRowPadding = PaddingValues(horizontal = G.safeX)
 
 @Composable
 fun Gap(h: Dp = 0.dp, w: Dp = 0.dp) = Spacer(Modifier.height(h).width(w))

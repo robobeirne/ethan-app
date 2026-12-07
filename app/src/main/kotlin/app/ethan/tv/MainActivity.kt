@@ -19,7 +19,9 @@ import app.ethan.tv.ui.nav.LocalNav
 import app.ethan.tv.ui.nav.NavHost
 import app.ethan.tv.ui.nav.Navigator
 import app.ethan.tv.ui.nav.Route
+import app.ethan.tv.ui.screens.BrowseScreen
 import app.ethan.tv.ui.screens.ConnectScreen
+import app.ethan.tv.ui.screens.PersonScreen
 import app.ethan.tv.ui.screens.DetailsScreen
 import app.ethan.tv.ui.screens.MainScreen
 import app.ethan.tv.ui.screens.ProfilesScreen
@@ -61,6 +63,8 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }) {
                     is Route.Main -> MainScreen(route.tab)
                     is Route.Details -> DetailsScreen(route.id)
                     is Route.Player -> PlayerScreen(route.request)
+                    is Route.Browse -> BrowseScreen(route.filter)
+                    is Route.Person -> PersonScreen(route.id, route.name)
                 }
             }
         }

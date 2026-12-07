@@ -23,27 +23,33 @@ import app.ethan.tv.R
  * 2 px. Sizes below are chosen for a viewer about three metres away.
  */
 object G {
-    // Colour: warm black ground, bone ink, one accent for progress and the active state.
-    val ground = Color(0xFF0B0A09)
-    val surface = Color(0xFF1A1816)
-    val surfaceHi = Color(0xFF26231F)
-    val scrim = Color(0xCC0B0A09)
-    val ink = Color(0xFFF3EFE9)
-    val inkDim = Color(0xFFC9C2B8)
-    val muted = Color(0xFF8C877F)
-    val line = Color(0x33F3EFE9)
-    val accent = Color(0xFFFF5A3C)
+    // Colour: near-black ground, white ink, one red accent for progress, badges and Top 10.
+    val ground = Color(0xFF0F0F10)
+    val surface = Color(0xFF1C1C1E)
+    val surfaceHi = Color(0xFF2A2A2D)
+    val scrim = Color(0xD90F0F10)
+    val ink = Color(0xFFF5F5F2)
+    val inkDim = Color(0xFFBEBEB9)
+    val muted = Color(0xFF85858A)
+    val line = Color(0x33F5F5F2)
+    val accent = Color(0xFFE8473B)
     val focus = Color(0xFFFFFFFF)
-    val good = Color(0xFF5FD08A)
+    val good = Color(0xFF46C96E)
+    val fair = Color(0xFFF0B43C)
+    val poor = Color(0xFFE5574B)
 
-    // Layout: TV safe area is 5% of each edge.
+    // Layout: TV safe area is 5% of each edge. Content starts right of the collapsed rail.
     val safeX = 48.dp
     val safeTop = 27.dp
     val safeBottom = 27.dp
+    val railW = 64.dp
+    val contentX = 84.dp
 
-    // Cards
-    val cardW = 176.dp
-    val cardH = 99.dp // 16:9
+    // Cards: five and a half landscape tiles per row at rest, the density people asked for.
+    val cardW = 164.dp
+    val cardH = 92.dp // 16:9
+    val posterW = 104.dp
+    val posterH = 156.dp // 2:3
     val cardGap = 10.dp
     val cardRadius = 6.dp
     val focusScale = 1.1f

@@ -1,0 +1,177 @@
+package app.ethan.tv.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import app.ethan.silo.Catalog
+import app.ethan.silo.HomeSection
+import app.ethan.silo.Item
+import app.ethan.silo.PlayRequest
+import app.ethan.tv.ui.nav.Navigator
+import app.ethan.tv.ui.nav.Route
+import app.ethan.tv.ui.theme.G
+import app.ethan.tv.ui.theme.T
+import app.ethan.tv.ui.theme.Type
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+class MenuAction(val label: String, val icon: ImageVector?, val run: () -> Unit)
+
+/**
+ * A side panel of actions for one title, opened by holding OK or pressing
+ * Menu. Back or any action closes it. Every list in the app offers the same
+ * actions, so a title can always be tidied away from where it is.
+ */
+@Composable
+fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
+    AnimatedVisibility(item != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
+        Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+    }
+    AnimatedVisibility(
+        item != null, Modifier.fillMaxSize(),
+        enter = slideInHorizontally(tween(G.normal)) { it / 3 } + fadeIn(tween(G.normal)),
+        exit = slideOutHorizontally(tween(G.fast)) { it / 3 } + fadeOut(tween(G.fast)),
+    ) {
+        val it = item ?: return@AnimatedVisibility
+        val first = remember { FocusRequester() }
+        BackHandler { onClose() }
+        Row(Modifier.fillMaxSize()) {
+            Spacer(Modifier.weight(1f))
+            Column(
+                Modifier.fillMaxHeight().width(340.dp)
+                    .background(Brush.horizontalGradient(listOf(Color(0xF21C1C1E), Color(0xFA161618))))
+                    .padding(horizontal = 28.dp, vertical = G.safeTop + 8.dp)
+                    .focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TitleArt(it, maxWidth = 220.dp, height = 56.dp)
+                Gap(h = 4.dp)
+                MetaLine(it, audio = false)
+                Gap(h = 14.dp)
+                actions.forEachIndexed { i, a ->
+                    Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
+                        focusRequester = if (i == 0) first else null) { f ->
+                        Row(
+                            Modifier.fillMaxWidth().height(42.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { a.icon?.let { ic -> Icon(ic, 18.dp, if (f) Color.Black else G.inkDim) } }
+                            Gap(w = 12.dp)
+                            T(a.label, Type.label, color = if (f) Color.Black else G.ink, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(it.id) { first.focusSoon() }
+    }
+}
+
+/**
+ * The actions for a card. [row] tells which list it sits in, so a Continue
+ * Watching card can be removed from that row. [hide] takes the card off the
+ * screen at once; [refresh] reloads the page after the server agrees.
+ */
+fun cardActions(
+    item: Item,
+    row: HomeSection?,
+    catalog: Catalog,
+    nav: Navigator,
+    scope: CoroutineScope,
+    hide: (String) -> Unit,
+    refresh: () -> Unit,
+): List<MenuAction> = buildList {
+    val resumable = item.progress != null
+    val ep = item.episodeLabel?.let { " $it" } ?: ""
+    add(MenuAction((if (resumable) "Resume" else "Play") + ep, Icons.play) { nav.go(Route.Player(PlayRequest(item.playTarget))) })
+    if (resumable) add(MenuAction("Start from the beginning", Icons.restart) { nav.go(Route.Player(PlayRequest(item.playTarget, startAt = 0.0))) })
+    add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
+    val inList = item.userState?.inWatchlist == true
+    add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) {
+        scope.launch { runCatching { catalog.setWatchlist(item.detailTarget, !inList) }; refresh() }
+    })
+    if (row != null && (row.isResumeRow || row.isNextUpRow)) {
+        val surface = if (row.isNextUpRow) "next_up" else "continue_watching"
+        add(MenuAction(if (row.isNextUpRow) "Remove from Next Up" else "Remove from Continue Watching", Icons.close) {
+            hide("${row.id}|${item.id}")
+            scope.launch { runCatching { catalog.dismiss(surface, item) }; refresh() }
+        })
+    }
+    val watched = item.played
+    add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check) {
+        scope.launch { runCatching { catalog.setWatched(item.id, !watched) }; refresh() }
+    })
+    if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff) {
+        hide("*|${item.detailTarget}")
+        scope.launch { runCatching { catalog.setNotInterested(item.detailTarget, true) }; refresh() }
+    })
+}
+
+/**
+ * A side panel listing the values of one filter or setting. The current
+ * value has a check and takes focus first.
+ */
+@Composable
+fun OptionPanel(title: String?, options: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit, onClose: () -> Unit) {
+    AnimatedVisibility(title != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
+        Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+    }
+    AnimatedVisibility(
+        title != null, Modifier.fillMaxSize(),
+        enter = slideInHorizontally(tween(G.normal)) { it / 3 } + fadeIn(tween(G.normal)),
+        exit = slideOutHorizontally(tween(G.fast)) { it / 3 } + fadeOut(tween(G.fast)),
+    ) {
+        val sel = remember { FocusRequester() }
+        BackHandler { onClose() }
+        Row(Modifier.fillMaxSize()) {
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.fillMaxHeight().width(320.dp).background(Color(0xFA18181A)).padding(top = G.safeTop + 8.dp, start = 24.dp, end = 24.dp)) {
+                T(title.orEmpty(), Type.title)
+                Gap(h = 12.dp)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
+                    items(options.size) { i ->
+                        val (value, label) = options[i]
+                        val isSel = value == selected || (selected == null && i == 0)
+                        Focusable({ onPick(value); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
+                            focusRequester = if (isSel) sel else null) { f ->
+                            Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                T(label, Type.label, color = if (f) Color.Black else if (isSel) G.ink else G.inkDim, modifier = Modifier.weight(1f), maxLines = 1)
+                                if (isSel) Icon(Icons.check, 16.dp, if (f) Color.Black else G.accent)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(title) { sel.focusSoon() }
+    }
+}

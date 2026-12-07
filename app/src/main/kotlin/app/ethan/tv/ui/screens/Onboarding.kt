@@ -208,6 +208,7 @@ fun SignInScreen(server: String, name: String?) {
         val only = runCatching { graph.silo.profiles() }.getOrDefault(emptyList()).singleOrNull()
         if (only != null && !only.hasPin) {
             graph.store.profile = only
+            graph.profileChanged()
             nav.reset(Route.Main())
         } else nav.reset(Route.Profiles)
     }
@@ -233,6 +234,7 @@ fun SignInScreen(server: String, name: String?) {
                         if (p.profileId.isNotEmpty() && p.profileToken.isNotEmpty()) {
                             graph.store.profileToken = p.profileToken
                             graph.store.profile = runCatching { graph.silo.profiles().firstOrNull { it.id == p.profileId } }.getOrNull()
+                            graph.profileChanged()
                         }
                         finish(); return@LaunchedEffect
                     }
@@ -330,6 +332,7 @@ fun ProfilesScreen() {
     fun choose(p: Profile, token: String? = null) {
         graph.store.profileToken = token
         graph.store.profile = p
+        graph.profileChanged()
         nav.reset(Route.Main())
     }
 

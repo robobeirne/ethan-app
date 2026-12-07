@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import app.ethan.silo.BoxSet
+import app.ethan.silo.CastMember
 import app.ethan.silo.Item
 import app.ethan.silo.PlayRequest
 import app.ethan.silo.Season
@@ -52,6 +54,8 @@ import app.ethan.tv.ui.components.Icon
 import app.ethan.tv.ui.components.Icons
 import app.ethan.tv.ui.components.Load
 import app.ethan.tv.ui.components.MetaLine
+import app.ethan.tv.ui.components.RatingsStrip
+import app.ethan.tv.ui.components.moodLine
 import app.ethan.tv.ui.components.PillButton
 import app.ethan.tv.ui.components.PivotSpec
 import app.ethan.tv.ui.components.ProgressLine
@@ -67,7 +71,9 @@ import app.ethan.tv.ui.theme.T
 import app.ethan.tv.ui.theme.Type
 import kotlinx.coroutines.launch
 
-private enum class Section(val label: String) { Episodes("Episodes"), More("More Like This"), Extras("Trailers & More"), About("Details") }
+private enum class Section(val label: String) {
+    Episodes("Episodes"), Collection("Collection"), More("More Like This"), Cast("Cast & Crew"), Extras("Trailers & More"), About("Details"),
+}
 
 /** Thumbs as Silo's 1 to 10 scale: not for me, I like this, I love this. */
 enum class Thumb(val label: String, val score: Int) { Down("Not for me", 2), Up("I like this", 7), Love("Love this!", 10) }
@@ -86,17 +92,18 @@ fun DetailsScreen(id: String) {
         val item = graph.catalog.item(id)
         // A series plays its next-up episode: fetch it for the button label and resume point.
         val next = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { graph.catalog.item(it) }.getOrNull() }
-        item to next
+        val box = if (item.isSeries) null else runCatching { graph.catalog.boxSet(item.id) }.getOrNull()
+        Triple(item, next, box)
     }
     when (val l = loader.load) {
         Load.Loading -> Centered { Spinner() }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> Details(l.value.first, l.value.second) { loader.set(it to l.value.second) }
+        is Load.Ready -> Details(l.value.first, l.value.second, l.value.third)
     }
 }
 
 @Composable
-private fun Details(item: Item, next: Item?, update: (Item) -> Unit) {
+private fun Details(item: Item, next: Item?, box: BoxSet?) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -107,6 +114,7 @@ private fun Details(item: Item, next: Item?, update: (Item) -> Unit) {
     var rateOpen by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
 
+    var notInterested by remember(item.id) { mutableStateOf(item.userState?.notInterested == true) }
     BackHandler(enabled = section != null || rateOpen) { if (rateOpen) rateOpen = false else section = null }
 
     val target = next ?: item
@@ -120,11 +128,14 @@ private fun Details(item: Item, next: Item?, update: (Item) -> Unit) {
     Box(Modifier.fillMaxSize().background(G.ground)) {
         Backdrop(item.backdropUrl, widthFraction = 0.86f, heightFraction = 1f)
         if (section == null) {
-            Column(Modifier.fillMaxHeight().padding(start = G.safeX, top = G.safeTop + 40.dp, bottom = G.safeBottom).width(520.dp)) {
-                TitleArt(item, maxWidth = 360.dp, height = 110.dp)
-                Gap(h = 14.dp)
+            Column(Modifier.fillMaxHeight().padding(start = G.safeX + 16.dp, top = G.safeTop + 18.dp, bottom = G.safeBottom).width(540.dp)) {
+                TitleArt(item, maxWidth = 360.dp, height = 100.dp)
+                Gap(h = 12.dp)
+                val rank = app.ethan.tv.ui.components.calloutOf(item)
+                if (rank != null) { T(rank.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold); Gap(h = 6.dp) }
                 MetaLine(item)
-                item.genres.takeIf { it.isNotEmpty() }?.let { Gap(h = 6.dp); T(it.take(3).joinToString(" · "), Type.caption) }
+                if (graph.settings.showScores) { Gap(h = 10.dp); RatingsStrip(item, full = true, max = 5) }
+                moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.inkDim) }
                 Gap(h = 12.dp)
                 if (item.isSeries && next != null) {
                     T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label)
@@ -139,6 +150,8 @@ private fun Details(item: Item, next: Item?, update: (Item) -> Unit) {
                 }
                 val people = item.cast.take(3).joinToString(", ") { it.name }
                 if (people.isNotEmpty()) { Gap(h = 10.dp); T("Starring: $people", Type.caption, maxLines = 1) }
+                val makers = item.crew.filter { it.job.equals("Director", true) || it.job.equals("Creator", true) }
+                if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, maxLines = 1)
                 Gap(h = 22.dp)
                 if (!rateOpen) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id))) }, focusRequester = playFocus)
@@ -153,6 +166,10 @@ private fun Details(item: Item, next: Item?, update: (Item) -> Unit) {
                         val on = !watched; watched = on
                         scope.launch { runCatching { graph.catalog.setWatched(item.id, on) }.onFailure { watched = !on } }
                     })
+                    PillButton(null, Icons.eyeOff, active = notInterested, onClick = {
+                        val on = !notInterested; notInterested = on
+                        scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on } }
+                    })
                 } else RateRow(thumbOf(rating)) { chosen ->
                     rateOpen = false
                     val before = rating
@@ -164,7 +181,9 @@ private fun Details(item: Item, next: Item?, update: (Item) -> Unit) {
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val tabs = buildList {
                         if (item.isSeries) add(Section.Episodes)
+                        if (box != null && box.items.size > 1) add(Section.Collection)
                         add(Section.More)
+                        if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
                         if (item.extras.isNotEmpty()) add(Section.Extras)
                         add(Section.About)
                     }
@@ -182,6 +201,8 @@ private fun Details(item: Item, next: Item?, update: (Item) -> Unit) {
                 }
                 when (section!!) {
                     Section.Episodes -> EpisodesPanel(item, next)
+                    Section.Collection -> CollectionPanel(box!!, item)
+                    Section.Cast -> CastPanel(item)
                     Section.More -> MorePanel(item)
                     Section.Extras -> ExtrasPanel(item)
                     Section.About -> AboutPanel(item)
@@ -244,10 +265,13 @@ private fun EpisodesPanel(series: Item, next: Item?) {
                     val list = l.value
                     val state = rememberLazyListState(initialFirstVisibleItemIndex = list.indexOfFirst { it.id == next?.id }.coerceAtLeast(0))
                     val pivot = remember(density) { PivotSpec(with(density) { 80.dp.toPx() }) }
+                    val spoilerSafe = graph.settings.spoilerSafe
+                    // Episodes after the next one stay hidden until reached, unless the profile turned this off.
+                    val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) list.indexOfLast { e -> e.played } + 1 else it }
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
                         LazyColumn(state = state, contentPadding = PaddingValues(start = 12.dp, end = G.safeX, top = 6.dp, bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            itemsIndexed(list, key = { _, e -> e.id }) { _, e ->
-                                EpisodeRow(e, Modifier.then(if (e.id == next?.id || next == null && e == list.first()) Modifier.focusRequester(epFocus) else Modifier)) {
+                            itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
+                                EpisodeRow(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, Modifier.then(if (e.id == next?.id || next == null && e == list.first()) Modifier.focusRequester(epFocus) else Modifier)) {
                                     nav.go(Route.Player(PlayRequest(e.id)))
                                 }
                             }
@@ -273,11 +297,14 @@ private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onClick
 }
 
 @Composable
-private fun EpisodeRow(e: Item, modifier: Modifier, onClick: () -> Unit) {
+private fun EpisodeRow(e: Item, hideSpoilers: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Focusable(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1.02f) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) Color(0x26F3EFE9) else Color.Transparent).padding(8.dp)) {
             Box(Modifier.size(176.dp, 99.dp)) {
-                Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize())
+                Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
+                if (hideSpoilers && !f) Box(Modifier.align(Alignment.Center).size(30.dp).background(Color(0x80000000), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.eyeOff, 16.dp, G.inkDim)
+                }
                 if (f) Box(Modifier.align(Alignment.Center).size(36.dp).background(Color(0x99000000), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.play, 18.dp, Color.White)
                 }
@@ -293,7 +320,9 @@ private fun EpisodeRow(e: Item, modifier: Modifier, onClick: () -> Unit) {
                     T(runtimeText(e.totalSeconds), Type.caption)
                 }
                 Gap(h = 6.dp)
-                T(e.overview.orEmpty(), Type.meta, maxLines = 3)
+                if (hideSpoilers) T("Description hidden until you reach this episode. Turn this off in Settings.", Type.meta, color = G.muted, maxLines = 2)
+                else T(e.overview.orEmpty(), Type.meta, maxLines = 3)
+                e.airDate?.take(10)?.let { Gap(h = 4.dp); T("Aired ${it}", Type.caption) }
             }
         }
     }
@@ -311,7 +340,7 @@ private fun MorePanel(item: Item) {
         is Load.Failed -> ErrorPanel(s.error, l::retry, Modifier.padding(start = G.safeX))
         is Load.Ready -> if (s.value.isEmpty()) T("No similar titles on your server yet.", Type.body, Modifier.padding(start = G.safeX))
         else {
-            CardGrid(null, s.value, onTop = {}, topPad = 4.dp, firstFocus = first)
+            CardGrid(null, s.value, topPad = 4.dp, firstFocus = first)
             LaunchedEffect(Unit) { first.focusSoon() }
         }
     }
@@ -348,10 +377,15 @@ private fun AboutPanel(item: Item) {
                 Fact("Directed by", item.crew.filter { it.job.equals("Director", true) }.joinToString(", ") { it.name })
                 Fact("Written by", item.crew.filter { it.job.contains("Writ", true) || it.job.contains("Screenplay", true) }.joinToString(", ") { it.name })
             }
-            Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Fact("Genres", item.genres.joinToString(", "))
                 Fact(if (item.isSeries) "Network" else "Studio", (item.networks + item.studios).distinct().take(3).joinToString(", "))
-                Fact("Ratings", listOfNotNull(item.ratingTmdb?.let { "TMDB %.1f".format(it) }, item.ratingImdb?.let { "IMDb %.1f".format(it) }).joinToString("   "))
+                Fact("Scores", item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" })
+                Fact("Moods and themes", item.keywords.take(8).joinToString(", "))
+                Fact("Country", item.countries.joinToString(", ") { countryName(it) })
+                Fact("Original language", item.originalLanguage?.let { languageName(it) }.orEmpty())
+                if (item.originalTitle != null && item.originalTitle != item.title) Fact("Original title", item.originalTitle!!)
+                if (item.isSeries) Fact("Status", item.showStatus.orEmpty())
                 if (v != null) {
                     Fact("Video", listOfNotNull(v.resolution, v.codecVideo?.uppercase(), if (v.hdr) "HDR" else null, v.container?.uppercase()).joinToString(" · "))
                     Fact("Audio", v.audioTracks.take(4).joinToString("\n") { a ->
@@ -373,4 +407,48 @@ private fun Fact(label: String, value: String) {
         Gap(h = 3.dp)
         T(value, Type.meta, color = G.ink, maxLines = 6)
     }
+}
+
+// ---------------------------------------------------------------- Collection and cast
+
+/** A franchise in release order, numbered, so the order to watch is never a guess. */
+@Composable
+private fun CollectionPanel(box: BoxSet, current: Item) {
+    val nav = LocalNav.current
+    val first = remember { FocusRequester() }
+    Column(Modifier.padding(start = G.safeX)) {
+        T(listOfNotNull(box.title, box.firstYear?.let { f -> if (box.lastYear != null && box.lastYear != f) "$f to ${box.lastYear}" else "$f" }).joinToString("  ·  "), Type.meta)
+        Gap(h = 12.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+            box.items.sortedBy { it.releaseDate ?: it.year?.toString() }.forEachIndexed { i, it ->
+                Column(Modifier.width(G.cardW + 20.dp)) {
+                    app.ethan.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.id)) }, width = G.cardW + 20.dp,
+                        modifier = if (it.id == current.id) Modifier.focusRequester(first) else Modifier)
+                    Gap(h = 6.dp)
+                    T("${i + 1}. ${it.title}", Type.label, maxLines = 1, color = if (it.id == current.id) G.ink else G.inkDim)
+                    T(listOfNotNull(it.year?.toString(), if (it.played) "Watched" else null).joinToString(" · "), Type.caption)
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { first.focusSoon() }
+}
+
+/** Everyone in front of and behind the camera. Each opens their page and what else of theirs is on the server. */
+@Composable
+private fun CastPanel(item: Item) {
+    val nav = LocalNav.current
+    val first = remember { FocusRequester() }
+    val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p ->
+            Box(if (i == 0) Modifier.focusRequester(first) else Modifier) {
+                PersonChip(p) { p.personId?.let { nav.go(Route.Person(it, p.name)) } }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { first.focusSoon() }
 }

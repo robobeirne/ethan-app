@@ -1,0 +1,17 @@
+package app.ethan.silo
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Builders for the catalog query rules the filter browser uses. Field names follow Silo's query definition. */
+object Rules {
+    fun genre(name: String) = QueryRule("genre", "is", JsonPrimitive(name))
+    fun country(code: String) = QueryRule("country", "is", JsonPrimitive(code))
+    fun language(code: String) = QueryRule("original_language", "is", JsonPrimitive(code))
+    fun years(from: Int, to: Int) = QueryRule("year", "between", JsonArray(listOf(JsonPrimitive(from), JsonPrimitive(to))))
+    fun imdbAtLeast(score: Double) = QueryRule("rating_imdb", "gte", JsonPrimitive(score))
+    fun watched(on: Boolean) = QueryRule("watched", "is", JsonPrimitive(on))
+    fun inProgress(on: Boolean) = QueryRule("in_progress", "is", JsonPrimitive(on))
+    fun hdr() = QueryRule("hdr", "is", JsonPrimitive(true))
+    fun resolution(value: String) = QueryRule("resolution", "is", JsonPrimitive(value))
+}

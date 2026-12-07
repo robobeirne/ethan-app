@@ -82,6 +82,15 @@ interface Catalog {
     suspend fun setWatched(id: String, on: Boolean)
     suspend fun setRating(id: String, rating: Int?)
     suspend fun trickplay(id: String, fileId: String): Trickplay?
+    /** Every genre, country and language the catalog holds, for filter menus. */
+    suspend fun facets(type: String? = null): Facets
+    /** A structured catalog query: genre, decade, country, score, watched state, sort. */
+    suspend fun query(q: CatalogQuery): ItemPage
+    /** Hides a card from Continue Watching or Next Up without touching its progress. */
+    suspend fun dismiss(surface: String, item: Item)
+    suspend fun setNotInterested(id: String, on: Boolean)
+    suspend fun person(id: String): Person
+    suspend fun boxSet(id: String): BoxSet?
     fun imageUrl(path: String?): String?
 }
 
@@ -105,6 +114,23 @@ data class BrowseQuery(
     val type: String? = null,
     val genre: String? = null,
     val text: String? = null,
+    val cursor: String? = null,
+    val limit: Int = 60,
+)
+
+/**
+ * A catalog query the filter browser builds. [rules] combine with AND;
+ * [sort] is a Silo sort field (title, added_at, release_date, rating_imdb,
+ * rating_rt_critic, rating_rt_audience, runtime, random) and [desc] its order.
+ */
+data class CatalogQuery(
+    val type: String? = null,
+    val rules: List<QueryRule> = emptyList(),
+    val sort: String = "added_at",
+    val desc: Boolean = true,
+    val personId: String? = null,
+    val libraryId: String? = null,
+    val namePrefix: String? = null,
     val cursor: String? = null,
     val limit: Int = 60,
 )
@@ -202,8 +228,10 @@ class SiloClient(
     override suspend fun watch(id: String): Item = get("/watch/${enc(id)}?$imageParams")
 
     override suspend fun moreLikeThis(id: String): List<Item> =
-        runCatching { get<ItemPage>("/recommendations/because-watched/${enc(id)}?limit=24&$imageParams").items }
-            .getOrDefault(emptyList())
+        runCatching { get<ItemPage>("/recommendations/similar/${enc(id)}?limit=24&$imageParams").items }
+            .getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: runCatching { get<ItemPage>("/recommendations/because-watched/${enc(id)}?limit=24&$imageParams").items }
+                .getOrDefault(emptyList())
 
     override suspend fun setFavorite(id: String, on: Boolean) = toggle("/favorites/${enc(id)}", on, "PUT")
     override suspend fun setWatchlist(id: String, on: Boolean) = toggle("/watchlist/${enc(id)}", on, "PUT")
@@ -216,6 +244,42 @@ class SiloClient(
 
     override suspend fun trickplay(id: String, fileId: String): Trickplay? =
         runCatching { get<Trickplay>("/watch/${enc(id)}/trickplay?file_id=${enc(fileId)}") }.getOrNull()
+
+    override suspend fun facets(type: String?): Facets =
+        get("/catalog/filters?skip_technical=true" + (type?.let { "&type=${enc(it)}" } ?: ""))
+
+    override suspend fun query(q: CatalogQuery): ItemPage {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("source", kotlinx.serialization.json.JsonPrimitive(if (q.personId != null) "person" else "query"))
+            q.personId?.let { put("person_id", kotlinx.serialization.json.JsonPrimitive(it)) }
+            q.libraryId?.let { put("library_id", kotlinx.serialization.json.JsonPrimitive(it)) }
+            q.type?.let { put("type", kotlinx.serialization.json.JsonPrimitive(it)) }
+            q.namePrefix?.let { put("name_prefix", kotlinx.serialization.json.JsonPrimitive(it)) }
+            q.cursor?.let { put("cursor", kotlinx.serialization.json.JsonPrimitive(it)) }
+            put("sort", kotlinx.serialization.json.JsonPrimitive(q.sort))
+            put("order", kotlinx.serialization.json.JsonPrimitive(if (q.desc) "desc" else "asc"))
+            put("limit", kotlinx.serialization.json.JsonPrimitive(q.limit))
+            put("match", kotlinx.serialization.json.JsonPrimitive("all"))
+            if (q.rules.isNotEmpty()) put("groups", SiloJson.encodeToJsonElement(
+                kotlinx.serialization.builtins.ListSerializer(QueryGroup.serializer()), listOf(QueryGroup("all", q.rules))))
+        }
+        return post("/catalog/query?$imageParams", body.toString())
+    }
+
+    override suspend fun dismiss(surface: String, item: Item) {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            item.progressUpdatedAt?.let { put("progress_updated_at", kotlinx.serialization.json.JsonPrimitive(it)) }
+            item.seriesId?.let { put("series_id", kotlinx.serialization.json.JsonPrimitive(it)) }
+        }
+        callRaw("PUT", "/home/dismissals/${enc(surface)}/${enc(item.id)}", body.toString()).close()
+    }
+
+    override suspend fun setNotInterested(id: String, on: Boolean) = toggle("/not-interested/${enc(id)}", on, "PUT")
+
+    override suspend fun person(id: String): Person = get("/catalog/people/${enc(id)}")
+
+    override suspend fun boxSet(id: String): BoxSet? =
+        runCatching { get<BoxSetEnvelope>("/catalog/items/${enc(id)}/box-set?$imageParams").boxSet }.getOrNull()
 
     private suspend fun toggle(path: String, on: Boolean, onMethod: String) {
         callRaw(if (on) onMethod else "DELETE", path, null).close()

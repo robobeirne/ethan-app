@@ -1,0 +1,233 @@
+package app.ethan.tv.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.ethan.silo.ExternalRating
+import app.ethan.silo.Item
+import app.ethan.tv.ui.theme.G
+import app.ethan.tv.ui.theme.Inter
+import app.ethan.tv.ui.theme.T
+import app.ethan.tv.ui.theme.Type
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/** Rank of each title in the server's Top 10 today, filled by Home. Cards show a TOP 10 mark. */
+val LocalTopTen = compositionLocalOf<Map<String, Int>> { emptyMap() }
+
+/** What a card shouts about, in the order that matters most. */
+enum class Callout(val short: String) {
+    NewSeries("New Series"), NewSeason("New Season"), NewEpisode("New Episode"), Finale("Season Finale"), Added("Recently Added"),
+}
+
+fun calloutOf(item: Item, today: LocalDate = LocalDate.now()): Callout? {
+    val b = item.badges
+    return when {
+        "series_premiere" in b -> Callout.NewSeries
+        "season_premiere" in b -> Callout.NewSeason
+        "finale" in b -> Callout.Finale
+        "new_episode" in b || "returning" in b -> Callout.NewEpisode
+        "new" in b -> Callout.Added
+        item.addedAt != null && runCatching { ChronoUnit.DAYS.between(LocalDate.parse(item.addedAt!!.take(10)), today) in 0..10 }.getOrDefault(false) -> Callout.Added
+        else -> null
+    }
+}
+
+/**
+ * Landscape box art: backdrop, the title's logo over it, a callout strip
+ * along the bottom, a TOP 10 mark in the corner and progress inside the
+ * frame. Long-press or Menu opens [onMenu]; the Play key calls [onPlay].
+ */
+@Composable
+fun TitleCard(
+    item: Item,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showProgress: Boolean = true,
+    episodeStill: Boolean = false,
+    onFocus: (Boolean) -> Unit = {},
+    onMenu: (() -> Unit)? = null,
+    onPlay: (() -> Unit)? = null,
+    width: Dp = G.cardW,
+) {
+    val height = width * 9 / 16
+    val rank = LocalTopTen.current[item.detailTarget]
+    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay) { f ->
+        val img = when {
+            episodeStill -> item.stillUrl ?: item.backdropUrl
+            item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
+            else -> item.backdropUrl ?: item.posterUrl
+        }
+        Art(img, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
+        val logo = item.logoUrl
+        val bottomPad = if (showProgress && item.progress != null) 12.dp else 8.dp
+        if (logo != null && !episodeStill) {
+            Art(logo, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f),
+                scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
+        } else {
+            T(if (item.isEpisode && !episodeStill) item.seriesTitle ?: item.title else item.title, Type.label,
+                Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = bottomPad), maxLines = 2, shadow = true)
+        }
+        if (item.isEpisode && !episodeStill) item.episodeLabel?.let {
+            T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPad), color = G.ink, shadow = true)
+        }
+        if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
+        else if (item.played && !item.isSeries) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
+        val callout = calloutOf(item)
+        if (callout != null && item.progress == null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
+        val p = item.progress
+        if (showProgress && p != null) {
+            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), height = 3.dp)
+        }
+    }
+}
+
+/** A 2:3 poster for grids that need density: browse, a person's films, My List. */
+@Composable
+fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}) {
+    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus) {
+        Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
+        if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 3, shadow = true)
+        if (LocalTopTen.current[item.detailTarget] != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
+        else if (item.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
+        calloutOf(item)?.let { CalloutStrip(it, Modifier.align(Alignment.BottomCenter).offset(y = 5.dp)) }
+        item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
+    }
+}
+
+/** A Top 10 entry: a tall outlined numeral with the poster overlapping it. */
+@Composable
+fun TopTenCard(rank: Int, item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onMenu: (() -> Unit)? = null) {
+    val digits = rank.toString()
+    val numeralW = if (digits.length > 1) 112.dp else 66.dp
+    Box(modifier.width(numeralW + G.posterW - 16.dp).height(G.posterH)) {
+        Numeral(digits, Modifier.align(Alignment.BottomStart).offset(y = 22.dp))
+        // The numeral already says Top 10, so the badge stays off here.
+        androidx.compose.runtime.CompositionLocalProvider(LocalTopTen provides emptyMap()) {
+            PosterCard(item, onClick, Modifier.align(Alignment.BottomEnd), onMenu = onMenu, onFocus = onFocus)
+        }
+    }
+}
+
+@Composable
+private fun Numeral(text: String, modifier: Modifier) {
+    val style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Black, fontSize = 150.sp, lineHeight = 150.sp, letterSpacing = (-14).sp)
+    Box(modifier) {
+        androidx.compose.foundation.text.BasicText(text, style = style.copy(color = G.ground))
+        androidx.compose.foundation.text.BasicText(text, style = style.copy(color = Color(0xFF8E8E92), drawStyle = Stroke(width = 5f)))
+    }
+}
+
+@Composable
+fun TopTenMark(modifier: Modifier) {
+    Column(
+        modifier.padding(5.dp).size(22.dp, 26.dp).clip(RoundedCornerShape(2.dp)).background(G.accent),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        T("TOP", Type.caption, color = Color.White, size = 7.sp, weight = FontWeight.Black)
+        T("10", Type.caption, color = Color.White, size = 12.sp, weight = FontWeight.Black)
+    }
+}
+
+@Composable
+fun CalloutStrip(c: Callout, modifier: Modifier) {
+    Box(modifier.padding(5.dp).clip(RoundedCornerShape(3.dp)).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 6.dp, vertical = 2.dp)) {
+        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else Color.White, size = 10.sp, weight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.padding(6.dp).size(20.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center, content = content)
+}
+
+// ---------------------------------------------------------------- ratings
+
+/** Colour for a 0 to 100 score: green, amber or red, the way review sites band them. */
+fun scoreColor(r: ExternalRating): Color {
+    val s = r.score
+    return if (r.source == "metacritic") when { s >= 61 -> G.good; s >= 40 -> G.fair; else -> G.poor }
+    else when { s >= 75 -> G.good; s >= 60 -> G.fair; else -> G.poor }
+}
+
+/** The sources shown, in the order people read them, with short and long names. */
+private val SOURCES = listOf(
+    Triple("imdb", "IMDb", "IMDb"),
+    Triple("rt_critic", "Critics", "Tomatometer"),
+    Triple("rt_audience", "Audience", "Popcornmeter"),
+    Triple("metacritic", "Metacritic", "Metacritic"),
+    Triple("letterboxd", "Letterboxd", "Letterboxd"),
+    Triple("trakt", "Trakt", "Trakt"),
+    Triple("tmdb", "TMDB", "TMDB"),
+)
+
+/**
+ * Outside scores as plain marks: a coloured value and the source's name. No
+ * third-party logos, as Silo's own clients do. TMDB shows only when nothing
+ * else is known.
+ */
+@Composable
+fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4) {
+    val all = item.allRatings
+    val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
+    val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)
+    if (shown.isEmpty()) return
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (full) 18.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short, full) }
+    }
+}
+
+@Composable
+private fun RatingMark(r: ExternalRating, label: String, big: Boolean) {
+    val c = scoreColor(r)
+    val value = r.display.ifBlank { r.score.toInt().toString() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (r.source) {
+            "metacritic" -> Box(Modifier.size(if (big) 24.dp else 20.dp).clip(RoundedCornerShape(3.dp)).background(c), contentAlignment = Alignment.Center) {
+                T(value, Type.caption, color = Color.Black, size = if (big) 12.sp else 11.sp, weight = FontWeight.Black)
+            }
+            "imdb" -> Box(Modifier.clip(RoundedCornerShape(3.dp)).border(1.dp, c, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
+                T(value, Type.label, color = c, size = if (big) 15.sp else 13.sp, weight = FontWeight.ExtraBold)
+            }
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(c))
+                T(" $value", Type.label, color = G.ink, size = if (big) 15.sp else 13.sp, weight = FontWeight.Bold)
+            }
+        }
+        T(label, Type.caption, color = G.inkDim, size = if (big) 12.sp else 11.sp, maxLines = 1)
+    }
+}
+
+/** "Science Fiction · Mystery · Mind-bending": real genres first, then the moods from keywords. */
+fun moodLine(item: Item, max: Int = 4): String =
+    (item.genres.take(3) + item.keywords.filter { it.length in 4..18 && it != "franchise" }.take(2).map { k -> k.split(' ').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } })
+        .distinctBy { it.lowercase() }.take(max).joinToString("  ·  ")

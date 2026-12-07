@@ -82,6 +82,11 @@ class Graph(context: Context) {
 
     val silo = SiloClient(store, info, http)
 
+    val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id) }
+
+    /** Call after choosing a profile: settings and caches are per profile. */
+    fun profileChanged() { settings.load(store.profile?.id); memHome = null }
+
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val demoCatalog by lazy { DemoCatalog() }
@@ -99,6 +104,7 @@ class Graph(context: Context) {
         store.demo = on
         demo = on
         if (on) store.profile = null
+        profileChanged()
     }
 
     // ---- Home cache: memory for going back, disk for an instant first screen ----

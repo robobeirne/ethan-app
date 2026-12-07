@@ -1,0 +1,70 @@
+package app.ethan.tv
+
+import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateOf
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/**
+ * Per-profile viewing preferences. Each one answers a standing complaint
+ * about big streaming apps: spoilers in episode lists, prompts that cannot be
+ * turned off, credits cut short, watched titles crowding the rows.
+ * Assigning a value saves it for the current profile.
+ */
+class Settings(private val prefs: SharedPreferences) {
+    private var profile = "none"
+    private val all = mutableListOf<Pref<*>>()
+
+    /** Blur stills and hide synopses of episodes after the one you're on. */
+    var spoilerSafe by Pref(true)
+    /** Leave titles you've finished out of Home and genre rows. */
+    var hideWatched by Pref(false)
+    /** Seconds before the next episode starts. 0 turns autoplay off. */
+    var nextCountdown by Pref(10)
+    /** Keep the credits full screen; offer Next Episode in the corner instead. */
+    var keepCredits by Pref(false)
+    /** Hours of no input before "Still watching?". 0 never asks. */
+    var stillWatchingHours by Pref(4)
+    /** "ask" shows a Skip button; "auto" skips by itself. */
+    var skipIntro by Pref("ask")
+    var skipRecap by Pref("ask")
+    /** The OK button on a card: "details" opens the title page, "play" starts it. */
+    var okAction by Pref("details")
+    /** Show critic and audience scores on the billboard and title pages. */
+    var showScores by Pref(true)
+    /** The browse page's last filter, so it opens the way you left it. */
+    var browseFilter by Pref("")
+
+    fun load(profileId: String?) {
+        profile = profileId ?: "none"
+        all.forEach { it.reload() }
+    }
+
+    private inner class Pref<T : Any>(private val default: T) : ReadWriteProperty<Settings, T> {
+        private val state = mutableStateOf(default)
+        private var name = ""
+        init { all += this }
+
+        operator fun provideDelegate(thisRef: Settings, property: KProperty<*>): Pref<T> { name = property.name; reload(); return this }
+
+        @Suppress("UNCHECKED_CAST")
+        fun reload() {
+            if (name.isEmpty()) return
+            val k = "$profile.$name"
+            state.value = when (default) {
+                is Boolean -> prefs.getBoolean(k, default)
+                is Int -> prefs.getInt(k, default)
+                else -> prefs.getString(k, default as String) ?: default
+            } as T
+        }
+
+        override fun getValue(thisRef: Settings, property: KProperty<*>): T = state.value
+        override fun setValue(thisRef: Settings, property: KProperty<*>, value: T) {
+            state.value = value
+            val k = "$profile.$name"
+            prefs.edit().apply {
+                when (value) { is Boolean -> putBoolean(k, value); is Int -> putInt(k, value); else -> putString(k, value.toString()) }
+            }.apply()
+        }
+    }
+}

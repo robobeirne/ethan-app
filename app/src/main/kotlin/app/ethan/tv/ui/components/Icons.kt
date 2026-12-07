@@ -45,6 +45,20 @@ object Icons {
     val back = icon("back", stroke = "M15 5l-7 7 7 7", width = 2.4f)
     val backspace = icon("backspace", stroke = "M8 5h12v14H8l-6-7zM12 9.5l5 5M17 9.5l-5 5")
     val space = icon("space", stroke = "M4 10v4h16v-4")
+    val home = icon("home", stroke = "M4 11l8-7 8 7v9h-5v-6H9v6H4z", width = 2f)
+    val film = icon("film", stroke = "M4 4h16v16H4zM8 4v16M16 4v16M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4", width = 1.8f)
+    val tv = icon("tv", stroke = "M3 7h18v12H3zM8 3l4 4 4-4", width = 2f)
+    val grid = icon("grid", stroke = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", width = 2f)
+    val bookmark = icon("bookmark", stroke = "M6 3h12v18l-6-4-6 4z", width = 2f)
+    val gear = icon("gear", stroke = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z", width = 1.6f)
+    val more = icon("more", fill = "M5 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM19 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z")
+    val eyeOff = icon("eyeOff", stroke = "M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-2.6 3.2M6.6 6.6C4.3 8.2 3 12 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2")
+    val shuffle = icon("shuffle", stroke = "M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5")
+    val chevronDown = icon("chevronDown", stroke = "M6 9l6 6 6-6", width = 2.4f)
+    val chevronRight = icon("chevronRight", stroke = "M9 6l6 6-6 6", width = 2.4f)
+    val close = icon("close", stroke = "M6 6l12 12M18 6L6 18", width = 2.4f)
+    val calendar = icon("calendar", stroke = "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5")
+    val sort = icon("sort", stroke = "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4")
 }
 
 @Composable

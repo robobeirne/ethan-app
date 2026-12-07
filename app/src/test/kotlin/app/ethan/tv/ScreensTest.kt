@@ -10,6 +10,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import app.ethan.silo.PlayRequest
 import app.ethan.silo.Profile
+import app.ethan.tv.ui.nav.BrowseFilter
 import app.ethan.tv.ui.nav.Route
 import app.ethan.tv.ui.nav.Tab
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -117,5 +118,42 @@ class ScreensTest {
     @Test fun postPlay() {
         show(Route.Player(PlayRequest("s0e1x4", startAt = 2570.0)))
         snap("12-next-episode")
+    }
+
+    @Test fun rail() {
+        show(Route.Main())
+        keys(listOf(Key.DirectionLeft))
+        snap("13-rail")
+    }
+
+    @Test fun topTen() {
+        show(Route.Main())
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        snap("14-top-ten")
+    }
+
+    @Test fun cardMenu() {
+        show(Route.Main())
+        keys(listOf(Key.DirectionDown, Key.Menu))
+        snap("15-card-menu")
+    }
+
+    @Test fun films() { show(Route.Main(Tab.Films)); snap("16-films") }
+
+    @Test fun browse() { show(Route.Main(Tab.Browse)); snap("17-browse") }
+
+    @Test fun browseFiltered() {
+        show(Route.Browse(BrowseFilter(type = "movie", language = "ko", sort = "rating_imdb")))
+        snap("18-browse-filtered")
+    }
+
+    @Test fun person() { show(Route.Person("p0")); snap("19-person") }
+
+    @Test fun settings() { show(Route.Main(Tab.Settings)); snap("20-settings") }
+
+    @Test fun collection() {
+        show(Route.Details("m15"))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.Enter))
+        snap("21-collection")
     }
 }

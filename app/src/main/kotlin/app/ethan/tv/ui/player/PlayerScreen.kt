@@ -96,8 +96,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private const val HIDE_AFTER_MS = 5_000L
-private const val POSTPLAY_SECONDS = 10
-private const val STILL_WATCHING_AFTER = 3
+/** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
+private const val STILL_WATCHING_AFTER = 2
 
 private enum class Panel { None, Audio, Speed, Episodes }
 
@@ -115,6 +115,7 @@ fun PlayerScreen(initial: PlayRequest) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile = graph.store.profile
+    val settings = graph.settings
 
     var req by remember { mutableStateOf(initial) }
     var phase by remember { mutableStateOf<Phase>(Phase.Loading) }
@@ -247,20 +248,23 @@ fun PlayerScreen(initial: PlayRequest) {
         else -> null
     }
     val dur = if (w != null) srcDuration() else 0.0
-    val inCredits = dur > 0 && (credits?.let { pos >= it.start } ?: (pos >= dur - 30))
+    // With "keep credits" the next-episode card waits for the last seconds, so post-credit scenes play out.
+    val inCredits = dur > 0 && if (settings.keepCredits) pos >= dur - 12 else (credits?.let { pos >= it.start } ?: (pos >= dur - 30))
     val postPlay = next != null && inCredits && !postPlayDismissed && phase == Phase.Playing
 
     // Auto-skip, as the profile asks.
     LaunchedEffect(skip?.first) {
         val sk = skip ?: return@LaunchedEffect
-        val auto = if (sk.first == "Skip Intro") profile?.autoSkipIntro == true else profile?.autoSkipRecap == true
+        val auto = if (sk.first == "Skip Intro") settings.skipIntro == "auto" || profile?.autoSkipIntro == true
+        else settings.skipRecap == "auto" || profile?.autoSkipRecap == true
         if (auto && skipped[sk.first] != true) { skipped[sk.first] = true; seekSource(sk.second.end) }
     }
     LaunchedEffect(skip != null, controls) { if (skip != null && !controls) skipFocus.focusSoon() }
 
     fun playNext(auto: Boolean) {
         val n = next ?: return
-        if (auto && autoplays + 1 >= STILL_WATCHING_AFTER && System.currentTimeMillis() - lastInput > 60 * 60_000L) {
+        val hours = settings.stillWatchingHours
+        if (auto && hours > 0 && autoplays + 1 >= STILL_WATCHING_AFTER && System.currentTimeMillis() - lastInput > hours * 3_600_000L) {
             engine?.pause(); phase = Phase.StillWatching; return
         }
         if (auto) autoplays++ else touch()
@@ -355,7 +359,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
             }
 
-            if (postPlay) PostPlay(next!!, autoPlay = profile?.autoPlayNext != false, focus = nextFocus,
+            if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false } ?: 0, focus = nextFocus,
                 onPlay = { playNext(false) },
                 onAuto = { playNext(true) },
                 onCredits = { postPlayDismissed = true; touch(); runCatching { rootFocus.requestFocus() } })
@@ -587,8 +591,9 @@ private fun StillWatching(w: Item?, onContinue: () -> Unit, onBack: () -> Unit) 
 
 /** Next episode card with a filling countdown. Plays itself when the profile allows. */
 @Composable
-private fun PostPlay(next: Item, autoPlay: Boolean, focus: FocusRequester, onPlay: () -> Unit, onAuto: () -> Unit, onCredits: () -> Unit) {
-    var left by remember(next.id) { mutableIntStateOf(POSTPLAY_SECONDS) }
+private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, onPlay: () -> Unit, onAuto: () -> Unit, onCredits: () -> Unit) {
+    val autoPlay = seconds > 0
+    var left by remember(next.id) { mutableIntStateOf(seconds) }
     LaunchedEffect(next.id, autoPlay) {
         if (!autoPlay) return@LaunchedEffect
         while (left > 0) { delay(1000); left-- }
@@ -607,7 +612,7 @@ private fun PostPlay(next: Item, autoPlay: Boolean, focus: FocusRequester, onPla
                 Gap(h = 8.dp)
                 T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label, maxLines = 1)
                 Gap(h = 8.dp)
-                val frac = if (autoPlay) 1f - left / POSTPLAY_SECONDS.toFloat() else 0f
+                val frac = if (autoPlay) 1f - left / seconds.toFloat() else 0f
                 Focusable(onPlay, Modifier.fillMaxWidth().height(40.dp), RoundedCornerShape(6.dp), scale = 1.03f, ring = false, focusRequester = focus) { f ->
                     Box(Modifier.fillMaxSize().background(if (f) Color(0xCCFFFFFF) else Color(0x40FFFFFF)))
                     Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White))

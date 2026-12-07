@@ -179,9 +179,35 @@ class SiloClientTest {
         assertTrue(home.size >= 6)
         assertTrue(home.first().isResumeRow)
         val s = d.item("s0")
-        assertEquals("s0e1x4", s.playContentId)
-        d.setWatched("s0e1x4", true)
-        assertEquals("s0e1x5", d.item("s0").playContentId)
+        assertEquals("s0e3x4", s.playContentId)
+        d.setWatched("s0e3x4", true)
+        assertEquals("s0e3x5", d.item("s0").playContentId)
+    }
+
+    @Test
+    fun demoQueryFiltersSortsAndDismisses() = runTest {
+        val d = DemoCatalog(0)
+        val drama = d.query(CatalogQuery(type = "movie", rules = listOf(Rules.genre("Drama"), Rules.imdbAtLeast(7.5)), sort = "rating_imdb"))
+        assertTrue(drama.items.isNotEmpty())
+        assertTrue(drama.items.all { "Drama" in it.genres && (it.ratingImdb ?: 0.0) >= 7.5 })
+        assertEquals(drama.items.maxOf { it.ratingImdb!! }, drama.items.first().ratingImdb)
+        val unseen = d.query(CatalogQuery(rules = listOf(Rules.watched(false))))
+        assertTrue(unseen.items.none { it.played })
+        val cw = d.home().first { it.isResumeRow }
+        d.dismiss("continue_watching", cw.items.first())
+        assertTrue(d.home().first { it.isResumeRow }.items.none { it.id == cw.items.first().id })
+        assertEquals(3, d.boxSet("m16")!!.items.size)
+        assertTrue(d.query(CatalogQuery(personId = "p5")).items.isNotEmpty())
+        val m = d.item("m0")
+        assertEquals("8.1", m.rating("imdb")!!.display)
+        assertEquals("84", m.rating("metacritic")!!.display)
+    }
+
+    @Test
+    fun cardRatingsFallBackToCardFields() {
+        val i = Item("x", ratingImdb = 7.25, ratingRtCritic = 91)
+        assertEquals(listOf("imdb", "rt_critic"), i.allRatings.map { it.source })
+        assertEquals("7.3", i.rating("imdb")!!.display)
     }
 }
 

@@ -25,9 +25,42 @@ sealed interface Route {
     data class Main(val tab: Tab = Tab.Home) : Route { override val key = "main" }
     data class Details(val id: String) : Route { override val key = "details:$id" }
     data class Player(val request: PlayRequest) : Route { override val key = "player:${request.contentId}" }
+    data class Browse(val filter: BrowseFilter) : Route { override val key = "browse:${filter.encode()}" }
+    data class Person(val id: String, val name: String = "") : Route { override val key = "person:$id" }
 }
 
-enum class Tab(val label: String) { Search("Search"), Home("Home"), Films("Films"), Series("Series"), MyList("My List") }
+enum class Tab(val label: String) {
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Browse"), MyList("My List"), Settings("Settings"),
+}
+
+/**
+ * Everything the browse grid can filter and sort by. Saved per profile so the
+ * grid opens the way it was left.
+ */
+data class BrowseFilter(
+    val type: String? = null,
+    val genre: String? = null,
+    val decade: Int? = null,
+    val country: String? = null,
+    val language: String? = null,
+    val minImdb: Double? = null,
+    val watched: String = "all", // all, unwatched, inprogress, watched
+    val sort: String = "added_at",
+    val title: String? = null,
+) {
+    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title).joinToString("\u001f") { it?.toString() ?: "" }
+
+    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb).size + if (watched != "all") 1 else 0
+
+    companion object {
+        fun decode(s: String): BrowseFilter? = runCatching {
+            val p = s.split("\u001f")
+            if (p.size < 8) return null
+            BrowseFilter(p[0].ifEmpty { null }, p[1].ifEmpty { null }, p[2].toIntOrNull(), p[3].ifEmpty { null }, p[4].ifEmpty { null },
+                p[5].toDoubleOrNull(), p[6].ifEmpty { "all" }, p[7].ifEmpty { "added_at" }, p.getOrNull(8)?.ifEmpty { null })
+        }.getOrNull()
+    }
+}
 
 /**
  * A plain back stack. TV apps go deep and come back the same way, so a stack

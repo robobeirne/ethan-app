@@ -21,7 +21,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -45,29 +52,38 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - pivotPx
 }
 
-/** The backdrop behind Home and Details: art to the top right, fading into the ground on the left and below. */
+/**
+ * The backdrop behind Home and Details: art to the top right, fading into the
+ * ground on the left and below. The page underneath takes a soft wash of the
+ * art's own colour, so each title lights the room a little differently.
+ */
 @Composable
-fun Backdrop(url: String?, modifier: Modifier = Modifier, widthFraction: Float = 0.78f, heightFraction: Float = 0.82f) {
+fun Backdrop(url: String?, modifier: Modifier = Modifier, widthFraction: Float = 0.8f, heightFraction: Float = 0.8f) {
+    var mood by remember { mutableStateOf(G.ground) }
+    val tint by animateColorAsState(mood, tween(700), label = "mood")
     Box(modifier.fillMaxSize()) {
         Crossfade(url, Modifier.align(Alignment.TopEnd).fillMaxWidth(widthFraction).fillMaxHeight(heightFraction), tween(G.slow), label = "backdrop") { u ->
             Box(Modifier.fillMaxSize()) {
-                Art(u, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = G.ground)
+                Art(u, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onColor = { mood = it })
             }
         }
         Box(
             Modifier.align(Alignment.TopEnd).fillMaxWidth(widthFraction).fillMaxHeight(heightFraction)
-                .background(Brush.horizontalGradient(0f to G.ground, 0.32f to G.ground.copy(alpha = 0.55f), 0.6f to Color.Transparent))
+                .background(Brush.horizontalGradient(0f to G.ground, 0.3f to G.ground.copy(alpha = 0.6f), 0.62f to Color.Transparent))
         )
         Box(
             Modifier.align(Alignment.TopEnd).fillMaxWidth(widthFraction).fillMaxHeight(heightFraction)
-                .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to G.ground))
+                .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to G.ground.copy(alpha = 0.92f)))
         )
+        // The mood tint sits over the scrims, so no scrim edge cuts through it.
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.42f), Color.Transparent), center = Offset(1500f, 1100f), radius = 1500f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.26f), Color.Transparent), center = Offset(0f, 900f), radius = 1100f)))
     }
 }
 
 /** Year, age rating, length and picture badges: the line under every title. */
 @Composable
-fun MetaLine(item: Item, modifier: Modifier = Modifier) {
+fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (item.isEpisode) {
             item.episodeLabel?.let { T(it, Type.meta, color = G.ink) }
@@ -83,6 +99,13 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier) {
         }
         qualityBadge(item)?.let { Badge(it) }
         item.overlay?.hdr?.let { Badge(if (it.contains("dolby", true) || it.contains("dv", true)) "Dolby Vision" else "HDR") }
+        if (audio) item.overlay?.audio?.let { a ->
+            when {
+                a.contains("atmos", true) -> Badge("Atmos")
+                a.contains("7.1") || a.contains("5.1") || a.contains("dts", true) -> Badge(a.replace("Dolby ", ""))
+                else -> null
+            }
+        }
     }
 }
 
@@ -122,16 +145,30 @@ fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Mo
     }
 }
 
-/** The left-hand info block of the billboard. Changes with focus, cross-fading. */
+/**
+ * The billboard's info block: logo, why it's here (Top 10, new season),
+ * the facts line, outside scores, the synopsis and the moods. Follows focus,
+ * cross-fading, so details never need a separate page to judge a title.
+ */
 @Composable
-fun HeroInfo(item: Item?, modifier: Modifier = Modifier, extra: @Composable (Item) -> Unit = {}) {
+fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = true, extra: @Composable (Item) -> Unit = {}) {
+    val topTen = LocalTopTen.current
     AnimatedContent(item, modifier, transitionSpec = { fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast)) }, contentKey = { it?.id }, label = "hero") { it ->
         if (it == null) return@AnimatedContent
-        Column(Modifier.width(430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TitleArt(it, height = 80.dp)
+        Column(Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            TitleArt(it, height = 84.dp)
+            val rank = topTen[it.detailTarget]
+            val callout = calloutOf(it)
+            if (rank != null || callout != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (rank != null) { TopTenMark(Modifier.offset(x = (-5).dp)); T("#$rank on your server today", Type.label, color = G.ink) }
+                else if (callout != null) T(callout.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
             MetaLine(it)
+            if (showScores) RatingsStrip(it)
             val text = it.overview ?: it.tagline
             if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (remainingText(it) != null) 2 else 3)
+            val mood = moodLine(it)
+            if (mood.isNotEmpty() && remainingText(it) == null) T(mood, Type.caption, color = G.inkDim)
             extra(it)
         }
     }

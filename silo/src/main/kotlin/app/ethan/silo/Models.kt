@@ -126,7 +126,72 @@ data class CastMember(
 )
 
 @Serializable
-data class CrewMember(val name: String, val job: String = "")
+data class CrewMember(
+    val name: String,
+    val job: String = "",
+    @SerialName("photo_url") val photoUrl: String? = null,
+    @SerialName("person_id") val personId: String? = null,
+)
+
+/**
+ * One outside score as a title page shows it. Silo formats [display] on the
+ * source's own scale ("8.4", "93%"); [score] is always 0 to 100.
+ * Sources: imdb, tmdb, rt_critic, rt_audience, metacritic, letterboxd, trakt.
+ */
+@Serializable
+data class ExternalRating(
+    val source: String,
+    val name: String = "",
+    val score: Double = 0.0,
+    val display: String = "",
+)
+
+@Serializable
+data class Availability(val have: Int = 0, val total: Int = 0)
+
+/** The values a catalog filter can take, for building genre and filter menus. */
+@Serializable
+data class Facets(
+    val genres: List<String> = emptyList(),
+    val countries: List<String> = emptyList(),
+    @SerialName("original_languages") val originalLanguages: List<String> = emptyList(),
+    @SerialName("content_ratings") val contentRatings: List<String> = emptyList(),
+    val studios: List<String> = emptyList(),
+    val networks: List<String> = emptyList(),
+)
+
+@Serializable
+data class Person(
+    val id: String,
+    val name: String,
+    val bio: String? = null,
+    @SerialName("birth_date") val birthDate: String? = null,
+    @SerialName("death_date") val deathDate: String? = null,
+    val birthplace: String? = null,
+    @SerialName("photo_url") val photoUrl: String? = null,
+)
+
+/** A film franchise in release order, as Silo groups it. */
+@Serializable
+data class BoxSet(
+    val id: String,
+    val title: String = "",
+    val overview: String? = null,
+    @SerialName("backdrop_url") val backdropUrl: String? = null,
+    @SerialName("first_year") val firstYear: Int? = null,
+    @SerialName("last_year") val lastYear: Int? = null,
+    val items: List<Item> = emptyList(),
+)
+
+@Serializable
+data class BoxSetEnvelope(@SerialName("box_set") val boxSet: BoxSet? = null)
+
+/** One condition of a catalog query: {"field":"genre","op":"is","value":"Drama"}. */
+@Serializable
+data class QueryRule(val field: String, val op: String, val value: kotlinx.serialization.json.JsonElement)
+
+@Serializable
+data class QueryGroup(val match: String = "all", val rules: List<QueryRule>)
 
 @Serializable
 data class Extra(
@@ -189,6 +254,21 @@ data class Item(
     @SerialName("content_rating") val contentRating: String? = null,
     @SerialName("rating_tmdb") val ratingTmdb: Double? = null,
     @SerialName("rating_imdb") val ratingImdb: Double? = null,
+    @SerialName("rating_rt_critic") val ratingRtCritic: Int? = null,
+    @SerialName("rating_rt_audience") val ratingRtAudience: Int? = null,
+    val ratings: List<ExternalRating> = emptyList(),
+    val keywords: List<String> = emptyList(),
+    val badges: List<String> = emptyList(),
+    val countries: List<String> = emptyList(),
+    @SerialName("original_language") val originalLanguage: String? = null,
+    @SerialName("original_title") val originalTitle: String? = null,
+    @SerialName("show_status") val showStatus: String? = null,
+    @SerialName("advisory_age") val advisoryAge: Int? = null,
+    val availability: Availability? = null,
+    @SerialName("last_air_date") val lastAirDate: String? = null,
+    @SerialName("air_date") val airDate: String? = null,
+    @SerialName("progress_updated_at") val progressUpdatedAt: String? = null,
+    @SerialName("backdrop_urls") val backdropUrls: List<String> = emptyList(),
     val runtime: Int? = null,
     @SerialName("duration_seconds") val durationSeconds: Double? = null,
     @SerialName("position_seconds") val positionSeconds: Double? = null,
@@ -254,6 +334,20 @@ data class Item(
 
     /** The page More info opens: an episode opens its series. */
     val detailTarget: String get() = if (isEpisode && seriesId != null) seriesId else id
+
+    /** Every outside score this read carries, detail list first, card fields as fallback. */
+    val allRatings: List<ExternalRating>
+        get() {
+            if (ratings.isNotEmpty()) return ratings
+            val out = mutableListOf<ExternalRating>()
+            ratingImdb?.let { out += ExternalRating("imdb", "IMDb", it * 10, fmt1(it)) }
+            ratingRtCritic?.let { out += ExternalRating("rt_critic", "RT", it.toDouble(), "$it%") }
+            ratingRtAudience?.let { out += ExternalRating("rt_audience", "RT Audience", it.toDouble(), "$it%") }
+            if (out.isEmpty()) ratingTmdb?.let { out += ExternalRating("tmdb", "TMDB", it * 10, fmt1(it)) }
+            return out
+        }
+
+    fun rating(source: String): ExternalRating? = allRatings.firstOrNull { it.source == source }
 
     val episodeLabel: String?
         get() = if (seasonNumber != null && episodeNumber != null) "S$seasonNumber:E$episodeNumber" else null
@@ -348,3 +442,5 @@ data class Problem(
     val detail: String? = null,
     val status: Int? = null,
 )
+
+private fun fmt1(v: Double): String = (Math.round(v * 10) / 10.0).toString()
