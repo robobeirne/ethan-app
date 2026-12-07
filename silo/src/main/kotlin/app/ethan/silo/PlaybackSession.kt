@@ -1,0 +1,127 @@
+package app.ethan.silo
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+/** What the player asked for. */
+data class PlayRequest(
+    val contentId: String,
+    /** null resumes where Silo says; 0 starts over; any other value seeks there. */
+    val startAt: Double? = null,
+    val audioTrackIndex: Int? = null,
+    val subtitleTrackIndex: Int? = null,
+)
+
+/** A started stream, ready for the player. */
+data class StartedPlayback(
+    val watch: Item,
+    val version: Version,
+    val plan: PlaybackPlan,
+    val sessionId: String,
+    val installationId: String,
+    val url: String,
+    /** Where the player should seek after load, in player time. */
+    val playerStartSeconds: Double,
+)
+
+class PlaybackUnavailable(message: String) : Exception(message)
+
+/**
+ * Starts a Silo playback session and keeps its progress reports in order.
+ * One instance per played title; the player calls [report] while playing and
+ * [stop] once when leaving.
+ */
+class PlaybackSession(
+    private val catalog: Catalog,
+    private val api: PlaybackApi,
+    private val device: DeviceProfile,
+    private val profile: Profile,
+) {
+    private val lock = Mutex()
+    private var sequence = 0L
+    private var stopped = false
+    lateinit var started: StartedPlayback
+        private set
+
+    suspend fun start(req: PlayRequest, watch: Item? = null): StartedPlayback {
+        val w = watch ?: catalog.watch(req.contentId)
+        val version = w.versions.firstOrNull { it.fileId == w.userData?.lastFileId } ?: w.versions.firstOrNull()
+            ?: throw PlaybackUnavailable("This title has no playable file on your server.")
+        val cap = api.capabilities()
+        if (cap.state == "not_configured") throw PlaybackUnavailable("Playback is not set up on your Silo server yet.")
+        if (cap.state != "available" || !cap.allowed || cap.installationId == null)
+            throw PlaybackUnavailable("Your Silo account is not allowed to play video.")
+        if (PROTOCOL_V3 !in cap.protocolVersions)
+            throw PlaybackUnavailable("This Silo version uses a newer playback protocol. Update Ethan.")
+        val features = buildList {
+            add("playback_plan_v3")
+            if ("playback_plan_summary_v1" in cap.features) add("playback_plan_summary_v1")
+        }
+        val start = when {
+            req.startAt != null -> req.startAt
+            w.played -> 0.0
+            else -> null // Silo applies its own resume rule
+        }
+        val decision = api.start(
+            StartRequest(
+                clientFeatures = features,
+                fileId = version.fileId,
+                installationId = cap.installationId,
+                profileId = profile.id,
+                attemptId = UUID.randomUUID().toString(),
+                qualityPreference = normalizeQuality(profile.qualityPreference),
+                startPosition = start,
+                audioTrackIndex = req.audioTrackIndex,
+                subtitleTrackIndex = req.subtitleTrackIndex,
+                capabilities = device.capabilities,
+                context = device.context,
+            )
+        )
+        val plan = decision.plan
+            ?: throw PlaybackUnavailable(decision.terminal?.message?.ifBlank { null } ?: "Silo found no way to play this file on this device.")
+        val sid = plan.sessionId ?: decision.sessionId ?: throw PlaybackUnavailable("Silo did not open a playback session.")
+        sequence = 0; stopped = false
+        started = StartedPlayback(w, version, plan, sid, cap.installationId, api.streamUrl(plan.stream.url), plan.timeline.playerStartSeconds)
+        return started
+    }
+
+    /** Source position for a player position. Transcodes that start mid-file have an offset. */
+    fun sourceSeconds(playerSeconds: Double) = playerSeconds + started.plan.timeline.offsetSeconds
+
+    fun playerSeconds(sourceSeconds: Double) = sourceSeconds - started.plan.timeline.offsetSeconds
+
+    /** True when a seek target lies outside what this stream holds, so a new session must start there. */
+    fun needsRestartFor(sourceSeconds: Double): Boolean {
+        val t = started.plan.timeline
+        if (t.canSeekAnywhere) return false
+        val lo = t.seekWindowStart ?: return false
+        val hi = t.seekWindowEnd ?: return false
+        return sourceSeconds < lo || sourceSeconds > hi
+    }
+
+    suspend fun report(playerSeconds: Double, paused: Boolean) = lock.withLock {
+        if (stopped) return@withLock
+        val r = ProgressReport(started.installationId, paused, sourceSeconds(playerSeconds).coerceAtLeast(0.0), ++sequence)
+        runCatching { api.progress(started.sessionId, r) }
+    }
+
+    suspend fun stop(playerSeconds: Double, paused: Boolean) = lock.withLock {
+        if (stopped) return@withLock
+        stopped = true
+        val r = StopReport(started.installationId, UUID.randomUUID().toString(), paused, sourceSeconds(playerSeconds).coerceAtLeast(0.0), ++sequence)
+        runCatching { api.stop(started.sessionId, r) }
+    }
+
+    /** The next episode after this one, across season boundaries. */
+    suspend fun nextEpisode(): Item? {
+        val w = started.watch
+        if (!w.isEpisode || w.seriesId == null || w.seasonNumber == null) return null
+        return runCatching {
+            val last = w.episodeNumberEnd ?: w.episodeNumber ?: 0
+            catalog.episodes(w.seriesId, w.seasonNumber).firstOrNull { (it.episodeNumber ?: 0) > last }
+                ?: catalog.seasons(w.seriesId).map { it.number }.filter { it > w.seasonNumber }.minOrNull()
+                    ?.let { catalog.episodes(w.seriesId, it).firstOrNull() }
+        }.getOrNull()
+    }
+}

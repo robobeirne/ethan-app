@@ -1,0 +1,80 @@
+package app.ethan.tv.ui.nav
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.ethan.silo.PlayRequest
+import app.ethan.tv.ui.theme.G
+
+/** Every place the app can be. Keys keep each screen's saved state apart. */
+sealed interface Route {
+    val key: String
+
+    data object Connect : Route { override val key = "connect" }
+    data class SignIn(val server: String, val name: String? = null) : Route { override val key = "signin:$server" }
+    data object Profiles : Route { override val key = "profiles" }
+    data class Main(val tab: Tab = Tab.Home) : Route { override val key = "main" }
+    data class Details(val id: String) : Route { override val key = "details:$id" }
+    data class Player(val request: PlayRequest) : Route { override val key = "player:${request.contentId}" }
+}
+
+enum class Tab(val label: String) { Search("Search"), Home("Home"), Films("Films"), Series("Series"), MyList("My List") }
+
+/**
+ * A plain back stack. TV apps go deep and come back the same way, so a stack
+ * with per-entry saved state covers every journey, and Back always lands on
+ * the card the person left from.
+ */
+@Stable
+class Navigator(start: Route) {
+    val stack = mutableStateListOf(start)
+    val current: Route get() = stack.last()
+
+    fun go(route: Route) {
+        // Re-entering a page already on the stack returns to it instead of stacking a copy.
+        val at = stack.indexOfFirst { it.key == route.key }
+        if (at >= 0) { while (stack.size > at + 1) stack.removeAt(stack.lastIndex); stack[at] = route } else stack += route
+    }
+
+    /** Swap the current page, for flows such as sign-in that should not come back on Back. */
+    fun replace(route: Route) { stack[stack.lastIndex] = route }
+
+    /** Start over at [route], forgetting everything before. */
+    fun reset(route: Route) { stack.clear(); stack += route }
+
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        return true
+    }
+}
+
+val LocalNav = staticCompositionLocalOf<Navigator> { error("Navigator not provided") }
+
+@Composable
+fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
+    val holder = rememberSaveableStateHolder()
+    val keys = remember { mutableSetOf<String>() }
+    BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+    AnimatedContent(
+        targetState = nav.current,
+        contentKey = { it.key },
+        transitionSpec = { fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast)) },
+        label = "nav",
+    ) { route ->
+        holder.SaveableStateProvider(route.key) { content(route) }
+    }
+    // Drop saved state for pages that left the stack, so memory stays flat on long sessions.
+    val live = nav.stack.map { it.key }.toSet()
+    (keys - live).forEach { holder.removeState(it) }
+    keys.clear(); keys += live
+}

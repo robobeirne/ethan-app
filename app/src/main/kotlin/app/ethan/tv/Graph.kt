@@ -1,0 +1,132 @@
+package app.ethan.tv
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.ethan.silo.Account
+import app.ethan.silo.Catalog
+import app.ethan.silo.ClientInfo
+import app.ethan.silo.DemoCatalog
+import app.ethan.silo.DeviceProfile
+import app.ethan.silo.HomeSection
+import app.ethan.silo.PlaybackApi
+import app.ethan.silo.Profile
+import app.ethan.silo.SessionStore
+import app.ethan.silo.SiloClient
+import app.ethan.silo.SiloJson
+import app.ethan.tv.device.DeviceCapabilities
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** Session state kept in SharedPreferences. Survives app restarts and updates. */
+class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
+    private fun str(k: String) = prefs.getString(k, null)
+    private fun put(k: String, v: String?) = prefs.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
+
+    override var server: String? get() = str("server"); set(v) = put("server", v)
+    override var accessToken: String? get() = str("access"); set(v) = put("access", v)
+    override var refreshToken: String? get() = str("refresh"); set(v) = put("refresh", v)
+    override var profileToken: String? get() = str("ptoken"); set(v) = put("ptoken", v)
+    override var account: Account?
+        get() = str("account")?.let { runCatching { SiloJson.decodeFromString(Account.serializer(), it) }.getOrNull() }
+        set(v) = put("account", v?.let { SiloJson.encodeToString(Account.serializer(), it) })
+    override var profile: Profile?
+        get() = str("profile")?.let { runCatching { SiloJson.decodeFromString(Profile.serializer(), it) }.getOrNull() }
+        set(v) = put("profile", v?.let { SiloJson.encodeToString(Profile.serializer(), it) })
+    override val deviceId: String = str("device") ?: ("ethan-" + UUID.randomUUID()).also { put("device", it) }
+
+    var demo: Boolean
+        get() = prefs.getBoolean("demo", false)
+        set(v) = prefs.edit().putBoolean("demo", v).apply()
+}
+
+/**
+ * The app's single object graph: HTTP, the Silo client, the demo catalog and
+ * the measured device profile. Screens reach it through [LocalGraph].
+ */
+class Graph(context: Context) {
+    private val app = context.applicationContext
+    val store = PrefsSessionStore(app.getSharedPreferences("ethan", Context.MODE_PRIVATE))
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS) // playback start can wait for a transcoder
+        .retryOnConnectionFailure(true)
+        .addInterceptor { chain ->
+            // Artwork, trickplay sheets and media come from the same server: sign them like API calls.
+            val req = chain.request()
+            val server = store.server?.toHttpUrlOrNull()
+            val token = store.accessToken
+            if (server != null && token != null && req.header("Authorization") == null && req.url.host == server.host && req.url.port == server.port) {
+                chain.proceed(req.newBuilder().header("Authorization", "Bearer $token").build())
+            } else chain.proceed(req)
+        }
+        .build()
+
+    val info = ClientInfo(
+        deviceName = deviceName(),
+        platform = "firetv",
+        version = BuildConfig.VERSION_NAME,
+    )
+
+    val silo = SiloClient(store, info, http)
+
+    /** Outlives any screen: used for reports that must reach the server after a page closes. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val demoCatalog by lazy { DemoCatalog() }
+
+    var demo by mutableStateOf(store.demo)
+        private set
+
+    val catalog: Catalog get() = if (demo) demoCatalog else silo
+    val playback: PlaybackApi get() = silo
+
+    /** Measured once; codec support does not change while the app runs. */
+    val device: DeviceProfile by lazy { DeviceCapabilities.measure(app, BuildConfig.VERSION_NAME) }
+
+    fun enterDemo(on: Boolean) {
+        store.demo = on
+        demo = on
+        if (on) store.profile = null
+    }
+
+    // ---- Home cache: memory for going back, disk for an instant first screen ----
+    private var memHome: Pair<String, List<HomeSection>>? = null
+    private val homeKey get() = (if (demo) "demo-" else "") + (store.profile?.id ?: "none")
+    private val homeFile get() = File(app.cacheDir, "home-${store.profile?.id ?: "none"}.json")
+
+    fun cachedHome(): List<HomeSection>? {
+        memHome?.takeIf { it.first == homeKey }?.let { return it.second }
+        if (demo) return null
+        return runCatching { SiloJson.decodeFromString(ListSerializer(HomeSection.serializer()), homeFile.readText()) }.getOrNull()
+    }
+
+    fun saveHome(sections: List<HomeSection>) {
+        memHome = homeKey to sections
+        if (demo) return
+        runCatching { homeFile.writeText(SiloJson.encodeToString(ListSerializer(HomeSection.serializer()), sections)) }
+    }
+
+    private fun deviceName(): String {
+        val m = Build.MODEL.orEmpty()
+        // Fire TV model codes: AFT* — give people a name they recognise in Silo's device list.
+        return when {
+            m.startsWith("AFTA") || m.startsWith("AFTR") || m.startsWith("AFTGAZL") -> "Fire TV Cube"
+            m.startsWith("AFT") -> "Fire TV"
+            else -> Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + m
+        }
+    }
+}
+
+val LocalGraph = staticCompositionLocalOf<Graph> { error("Graph not provided") }

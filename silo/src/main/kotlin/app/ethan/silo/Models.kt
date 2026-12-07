@@ -1,0 +1,350 @@
+package app.ethan.silo
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/*
+ * Wire models for Silo's native API v2. Field names follow the server's JSON.
+ * Every field the UI does not strictly need is optional, because Silo is
+ * pre-release and adds fields often; unknown fields are ignored on decode.
+ */
+
+@Serializable
+data class Account(
+    val id: String = "",
+    val username: String = "",
+    val email: String = "",
+    val role: String = "user",
+    @SerialName("password_change_required") val passwordChangeRequired: Boolean = false,
+)
+
+@Serializable
+data class TokenPair(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String,
+    @SerialName("expires_in") val expiresIn: Long = 0,
+    val user: Account? = null,
+)
+
+@Serializable
+data class ServerIdentity(@SerialName("server_id") val serverId: String)
+
+@Serializable
+data class DeviceLoginStart(
+    @SerialName("device_code") val deviceCode: String,
+    @SerialName("user_code") val userCode: String,
+    @SerialName("verification_uri") val verificationUri: String,
+    @SerialName("verification_uri_complete") val verificationUriComplete: String,
+    @SerialName("expires_in") val expiresIn: Int = 900,
+    val interval: Int = 5,
+)
+
+@Serializable
+data class DeviceLoginPoll(
+    val status: String,
+    val opened: Boolean = false,
+    @SerialName("poll_after") val pollAfter: Int = 5,
+    @SerialName("profile_id") val profileId: String = "",
+    @SerialName("profile_token") val profileToken: String = "",
+    val tokens: TokenPair? = null,
+)
+
+@Serializable
+data class Profile(
+    val id: String,
+    val name: String,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("has_pin") val hasPin: Boolean = false,
+    @SerialName("is_child") val isChild: Boolean = false,
+    @SerialName("is_primary") val isPrimary: Boolean = false,
+    @SerialName("auto_skip_intro") val autoSkipIntro: Boolean = false,
+    @SerialName("auto_skip_recap") val autoSkipRecap: Boolean = false,
+    @SerialName("auto_skip_credits") val autoSkipCredits: Boolean = false,
+    @SerialName("auto_play_next_preview") val autoPlayNext: Boolean = true,
+    @SerialName("quality_preference") val qualityPreference: String = "",
+    @SerialName("subtitle_language") val subtitleLanguage: String = "",
+    @SerialName("subtitle_mode") val subtitleMode: String = "",
+)
+
+@Serializable
+data class PinResult(
+    val valid: Boolean,
+    @SerialName("profile_token") val profileToken: String? = null,
+)
+
+@Serializable
+data class PageInfo(
+    @SerialName("has_more") val hasMore: Boolean = false,
+    @SerialName("next_cursor") val nextCursor: String? = null,
+)
+
+@Serializable
+data class ItemPage(
+    val items: List<Item> = emptyList(),
+    val page: PageInfo? = null,
+    val total: Int? = null,
+    @SerialName("total_exact") val totalExact: Boolean = true,
+)
+
+@Serializable
+data class UserState(
+    val played: Boolean = false,
+    @SerialName("is_favorite") val isFavorite: Boolean = false,
+    @SerialName("in_watchlist") val inWatchlist: Boolean = false,
+    @SerialName("not_interested") val notInterested: Boolean = false,
+    @SerialName("unplayed_count") val unplayedCount: Int? = null,
+)
+
+@Serializable
+data class UserData(
+    @SerialName("position_seconds") val positionSeconds: Double? = null,
+    @SerialName("duration_seconds") val durationSeconds: Double? = null,
+    val played: Boolean = false,
+    @SerialName("last_file_id") val lastFileId: String? = null,
+    @SerialName("unplayed_count") val unplayedCount: Int? = null,
+)
+
+@Serializable
+data class OverlaySummary(
+    val resolution: String? = null,
+    val hdr: String? = null,
+    val audio: String? = null,
+    @SerialName("audio_channels") val audioChannels: String? = null,
+    @SerialName("video_codec") val videoCodec: String? = null,
+    val edition: String? = null,
+)
+
+@Serializable
+data class TimeRange(val start: Double, val end: Double)
+
+@Serializable
+data class CastMember(
+    val name: String,
+    val character: String = "",
+    @SerialName("photo_url") val photoUrl: String? = null,
+    @SerialName("person_id") val personId: String? = null,
+)
+
+@Serializable
+data class CrewMember(val name: String, val job: String = "")
+
+@Serializable
+data class Extra(
+    @SerialName("content_id") val contentId: String,
+    val kind: String = "",
+    val title: String? = null,
+    @SerialName("still_url") val stillUrl: String? = null,
+    @SerialName("duration_seconds") val durationSeconds: Int? = null,
+)
+
+@Serializable
+data class AudioTrack(
+    val codec: String? = null,
+    val language: String? = null,
+    val title: String? = null,
+    val channels: Int? = null,
+    val layout: String? = null,
+    val default: Boolean = false,
+)
+
+@Serializable
+data class Version(
+    @SerialName("file_id") val fileId: String,
+    val resolution: String? = null,
+    val hdr: Boolean = false,
+    @SerialName("codec_video") val codecVideo: String? = null,
+    @SerialName("codec_audio") val codecAudio: String? = null,
+    val container: String? = null,
+    @SerialName("duration_seconds") val durationSeconds: Double? = null,
+    @SerialName("audio_tracks") val audioTracks: List<AudioTrack> = emptyList(),
+    @SerialName("effective_audio_track_index") val effectiveAudioTrackIndex: Int? = null,
+    @SerialName("trickplay_available") val trickplayAvailable: Boolean = false,
+    val intro: TimeRange? = null,
+    val credits: TimeRange? = null,
+    val recap: TimeRange? = null,
+    val preview: TimeRange? = null,
+)
+
+@Serializable
+data class UpcomingEvent(
+    @SerialName("air_date") val airDate: String,
+    @SerialName("season_number") val seasonNumber: Int? = null,
+    @SerialName("episode_number") val episodeNumber: Int? = null,
+    @SerialName("episode_title") val episodeTitle: String? = null,
+)
+
+/**
+ * One title as every catalog read returns it: a home card, a browse result,
+ * an item detail, an episode row and a watch state share these fields.
+ */
+@Serializable
+data class Item(
+    @SerialName("content_id") val id: String,
+    val type: String = "movie",
+    val title: String = "",
+    val year: Int? = null,
+    val overview: String? = null,
+    val tagline: String? = null,
+    val genres: List<String> = emptyList(),
+    @SerialName("content_rating") val contentRating: String? = null,
+    @SerialName("rating_tmdb") val ratingTmdb: Double? = null,
+    @SerialName("rating_imdb") val ratingImdb: Double? = null,
+    val runtime: Int? = null,
+    @SerialName("duration_seconds") val durationSeconds: Double? = null,
+    @SerialName("position_seconds") val positionSeconds: Double? = null,
+    @SerialName("release_date") val releaseDate: String? = null,
+    @SerialName("first_air_date") val firstAirDate: String? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
+    @SerialName("poster_thumbhash") val posterThumbhash: String? = null,
+    @SerialName("backdrop_url") val backdropUrl: String? = null,
+    @SerialName("backdrop_thumbhash") val backdropThumbhash: String? = null,
+    @SerialName("logo_url") val logoUrl: String? = null,
+    @SerialName("still_url") val stillUrl: String? = null,
+    @SerialName("series_id") val seriesId: String? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    @SerialName("series_backdrop_url") val seriesBackdropUrl: String? = null,
+    @SerialName("series_poster_url") val seriesPosterUrl: String? = null,
+    @SerialName("season_number") val seasonNumber: Int? = null,
+    @SerialName("episode_number") val episodeNumber: Int? = null,
+    @SerialName("episode_number_end") val episodeNumberEnd: Int? = null,
+    @SerialName("season_count") val seasonCount: Int? = null,
+    @SerialName("episode_count") val episodeCount: Int? = null,
+    @SerialName("play_content_id") val playContentId: String? = null,
+    @SerialName("play_season_number") val playSeasonNumber: Int? = null,
+    @SerialName("overlay_summary") val overlay: OverlaySummary? = null,
+    @SerialName("user_state") val userState: UserState? = null,
+    @SerialName("user_data") val userData: UserData? = null,
+    @SerialName("user_rating") val userRating: Int? = null,
+    val cast: List<CastMember> = emptyList(),
+    val crew: List<CrewMember> = emptyList(),
+    val studios: List<String> = emptyList(),
+    val networks: List<String> = emptyList(),
+    val extras: List<Extra> = emptyList(),
+    val versions: List<Version> = emptyList(),
+    val intro: TimeRange? = null,
+    val credits: TimeRange? = null,
+    val recap: TimeRange? = null,
+    val preview: TimeRange? = null,
+    @SerialName("upcoming_event") val upcomingEvent: UpcomingEvent? = null,
+    @SerialName("added_at") val addedAt: String? = null,
+) {
+    val isSeries get() = type == "series"
+    val isEpisode get() = type == "episode"
+
+    /** Seconds watched, from whichever field this read filled in. */
+    val resumeSeconds: Double get() = positionSeconds ?: userData?.positionSeconds ?: 0.0
+
+    /** Full runtime in seconds, from whichever field this read filled in. */
+    val totalSeconds: Double
+        get() = durationSeconds ?: userData?.durationSeconds ?: versions.firstOrNull()?.durationSeconds
+            ?: (runtime?.times(60.0) ?: 0.0)
+
+    /** 0 to 1, or null when nothing is in progress. */
+    val progress: Float?
+        get() {
+            val d = totalSeconds
+            val p = resumeSeconds
+            return if (d > 0 && p > 0) (p / d).coerceIn(0.0, 1.0).toFloat() else null
+        }
+
+    val played: Boolean get() = userState?.played ?: userData?.played ?: false
+
+    /** The id Play acts on: a series plays its next-up episode. */
+    val playTarget: String get() = playContentId ?: id
+
+    /** The page More info opens: an episode opens its series. */
+    val detailTarget: String get() = if (isEpisode && seriesId != null) seriesId else id
+
+    val episodeLabel: String?
+        get() = if (seasonNumber != null && episodeNumber != null) "S$seasonNumber:E$episodeNumber" else null
+}
+
+@Serializable
+data class Collection(
+    val id: String,
+    val title: String,
+    @SerialName("poster_url") val posterUrl: String? = null,
+    @SerialName("backdrop_url") val backdropUrl: String? = null,
+    @SerialName("item_count") val itemCount: Int = 0,
+    val source: String = "library",
+)
+
+@Serializable
+data class HomeSection(
+    val id: String,
+    val title: String,
+    @SerialName("section_type") val sectionType: String = "",
+    val featured: Boolean = false,
+    val items: List<Item> = emptyList(),
+    val collections: List<Collection> = emptyList(),
+    @SerialName("has_more") val hasMore: Boolean = false,
+    @SerialName("total_count") val totalCount: Int = 0,
+    @SerialName("library_id") val libraryId: String? = null,
+) {
+    /** Rows that resume playback show progress and play on select. */
+    val isResumeRow: Boolean
+        get() = Regex("continue|resume|in_progress").containsMatchIn(sectionType) ||
+            title.contains("continue", ignoreCase = true)
+    val isNextUpRow: Boolean get() = sectionType.contains("next_up")
+}
+
+@Serializable
+data class HomeSections(val sections: List<HomeSection> = emptyList())
+
+@Serializable
+data class Library(
+    val id: String,
+    val name: String,
+    val type: String = "",
+    @SerialName("sort_order") val sortOrder: Int = 0,
+)
+
+@Serializable
+data class LibraryList(val items: List<Library> = emptyList())
+
+@Serializable
+data class ProfileList(val items: List<Profile> = emptyList())
+
+@Serializable
+data class Season(
+    @SerialName("season_number") val number: Int,
+    val title: String = "",
+    @SerialName("episode_count") val episodeCount: Int = 0,
+    @SerialName("is_specials") val isSpecials: Boolean = false,
+    @SerialName("poster_url") val posterUrl: String? = null,
+)
+
+@Serializable
+data class SeasonList(val items: List<Season> = emptyList())
+
+@Serializable
+data class TrickplaySheet(val index: Int, val url: String)
+
+@Serializable
+data class Trickplay(
+    @SerialName("interval_ms") val intervalMs: Long,
+    @SerialName("thumbnail_width") val width: Int,
+    @SerialName("thumbnail_height") val height: Int,
+    @SerialName("tile_columns") val columns: Int,
+    @SerialName("tile_rows") val rows: Int,
+    @SerialName("thumbnail_count") val count: Int,
+    val sheets: List<TrickplaySheet>,
+    @SerialName("expires_at") val expiresAt: String = "",
+) {
+    /** Sheet, column and row of the thumbnail covering [positionMs]. */
+    fun locate(positionMs: Long): Triple<TrickplaySheet, Int, Int>? {
+        if (count == 0 || intervalMs <= 0) return null
+        val i = (positionMs / intervalMs).toInt().coerceIn(0, count - 1)
+        val perSheet = columns * rows
+        val sheet = sheets.firstOrNull { it.index == i / perSheet } ?: return null
+        return Triple(sheet, i % columns, (i % perSheet) / columns)
+    }
+}
+
+@Serializable
+data class Problem(
+    val type: String? = null,
+    val title: String? = null,
+    val detail: String? = null,
+    val status: Int? = null,
+)

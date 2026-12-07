@@ -1,0 +1,360 @@
+package app.ethan.silo
+
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.util.UUID
+import kotlin.coroutines.resumeWithException
+
+/** Everything the app keeps between launches. Implemented on Android with DataStore. */
+interface SessionStore {
+    var server: String?
+    var accessToken: String?
+    var refreshToken: String?
+    var account: Account?
+    var profile: Profile?
+    var profileToken: String?
+    val deviceId: String
+}
+
+class InMemorySessionStore(override val deviceId: String = "ethan-" + UUID.randomUUID()) : SessionStore {
+    override var server: String? = null
+    override var accessToken: String? = null
+    override var refreshToken: String? = null
+    override var account: Account? = null
+    override var profile: Profile? = null
+    override var profileToken: String? = null
+}
+
+/** Identifies this app to Silo in its device and session lists. */
+data class ClientInfo(
+    val deviceName: String,
+    val platform: String = "firetv",
+    val clientName: String = "Ethan",
+    val version: String,
+)
+
+class SiloException(
+    val status: Int,
+    override val message: String,
+    val problemType: String? = null,
+) : IOException(message) {
+    val isAuth get() = status == 401
+    val isOffline get() = status == 0
+    val code: String? get() = problemType?.substringBefore('?')?.substringAfterLast('/')?.substringBefore('#')
+}
+
+val SiloJson = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    coerceInputValues = true
+    encodeDefaults = true
+}
+
+/** The calls the browse UI needs. The live client and the demo catalog both implement it. */
+interface Catalog {
+    suspend fun profiles(): List<Profile>
+    suspend fun verifyPin(profileId: String, pin: String): PinResult
+    suspend fun home(): List<HomeSection>
+    suspend fun libraries(): List<Library>
+    suspend fun browse(query: BrowseQuery): ItemPage
+    suspend fun search(text: String): List<Item>
+    suspend fun item(id: String): Item
+    suspend fun seasons(seriesId: String): List<Season>
+    suspend fun episodes(seriesId: String, season: Int): List<Item>
+    suspend fun watch(id: String): Item
+    suspend fun moreLikeThis(id: String): List<Item>
+    suspend fun setFavorite(id: String, on: Boolean)
+    suspend fun setWatchlist(id: String, on: Boolean)
+    suspend fun setWatched(id: String, on: Boolean)
+    suspend fun setRating(id: String, rating: Int?)
+    suspend fun trickplay(id: String, fileId: String): Trickplay?
+    fun imageUrl(path: String?): String?
+}
+
+/** The calls the player needs. */
+interface PlaybackApi {
+    suspend fun capabilities(): PlaybackCapabilities
+    suspend fun start(request: StartRequest): PlaybackDecision
+    suspend fun progress(sessionId: String, report: ProgressReport)
+    suspend fun stop(sessionId: String, report: StopReport)
+    /** Absolute URL for a plan's stream path, carrying the account token as the web client does. */
+    fun streamUrl(path: String): String
+}
+
+data class BrowseQuery(
+    val libraryId: String? = null,
+    val sectionId: String? = null,
+    val collectionId: String? = null,
+    val collectionSource: String? = null,
+    val source: String = "query",
+    val sort: String? = "title",
+    val type: String? = null,
+    val genre: String? = null,
+    val text: String? = null,
+    val cursor: String? = null,
+    val limit: Int = 60,
+)
+
+class SiloClient(
+    private val store: SessionStore,
+    private val info: ClientInfo,
+    private val http: OkHttpClient = OkHttpClient(),
+) : Catalog, PlaybackApi {
+
+    private val jsonType = "application/json".toMediaType()
+    private val refreshLock = Mutex()
+
+    /** Image widths sized for a 1080p TV: cards, the full-screen billboard and title logos. */
+    private val imageParams = "image_size=large&poster_width=500&backdrop_width=1920&logo_width=900&still_width=720&photo_width=300"
+
+    // ---------- sign-in (no session needed) ----------
+
+    suspend fun identity(server: String): ServerIdentity =
+        call("GET", "/system/identity", null, serializer(), server = server, auth = false)
+
+    suspend fun login(server: String, username: String, password: String): TokenPair {
+        val body = SiloJson.encodeToString(LoginBody.serializer(), LoginBody(username, password))
+        val pair: TokenPair = call("POST", "/auth/login", body, serializer(), server = server, auth = false)
+        adopt(server, pair)
+        return pair
+    }
+
+    suspend fun startDeviceLogin(server: String): DeviceLoginStart {
+        val body = SiloJson.encodeToString(DeviceStartBody.serializer(), DeviceStartBody(info.deviceName, info.platform))
+        return call("POST", "/auth/device/start", body, serializer(), server = server, auth = false)
+    }
+
+    /** Polls once. On approval the session is stored and `tokens` is set. */
+    suspend fun pollDeviceLogin(server: String, deviceCode: String): DeviceLoginPoll {
+        val body = SiloJson.encodeToString(DevicePollBody.serializer(), DevicePollBody(deviceCode))
+        val poll: DeviceLoginPoll = call("POST", "/auth/device/poll", body, serializer(), server = server, auth = false)
+        poll.tokens?.let { adopt(server, it) }
+        return poll
+    }
+
+    suspend fun cancelDeviceLogin(server: String, deviceCode: String) {
+        val body = SiloJson.encodeToString(DevicePollBody.serializer(), DevicePollBody(deviceCode))
+        runCatching { callRaw("POST", "/auth/device/cancel", body, server = server, auth = false).close() }
+    }
+
+    suspend fun logout() {
+        runCatching { callRaw("POST", "/auth/logout", null, retry = false).close() }
+        store.accessToken = null; store.refreshToken = null; store.account = null
+        store.profile = null; store.profileToken = null
+    }
+
+    private fun adopt(server: String, pair: TokenPair) {
+        store.server = server
+        store.accessToken = pair.accessToken
+        store.refreshToken = pair.refreshToken
+        pair.user?.let { store.account = it }
+        store.profile = null
+        store.profileToken = null
+    }
+
+    // ---------- catalog ----------
+
+    override suspend fun profiles(): List<Profile> = get<ProfileList>("/profiles").items
+
+    override suspend fun verifyPin(profileId: String, pin: String): PinResult =
+        post("/profiles/${enc(profileId)}/verify-pin", SiloJson.encodeToString(PinBody.serializer(), PinBody(pin)))
+
+    override suspend fun home(): List<HomeSection> = get<HomeSections>("/home/sections?$imageParams").sections
+
+    override suspend fun libraries(): List<Library> = get<LibraryList>("/user/libraries").items.sortedBy { it.sortOrder }
+
+    override suspend fun browse(query: BrowseQuery): ItemPage {
+        val p = linkedMapOf(
+            "source" to query.source, "library_id" to query.libraryId, "section_id" to query.sectionId,
+            "collection_id" to query.collectionId, "sort" to query.sort, "type" to query.type,
+            "genre" to query.genre, "q" to query.text, "cursor" to query.cursor, "limit" to query.limit.toString(),
+            "scope" to if (query.source == "section") "home" else null,
+        ).filterValues { !it.isNullOrBlank() }
+        val qs = p.entries.joinToString("&") { "${it.key}=${enc(it.value!!)}" }
+        return get("/catalog?$qs&$imageParams")
+    }
+
+    override suspend fun search(text: String): List<Item> =
+        browse(BrowseQuery(text = text, sort = null, limit = 48)).items
+
+    override suspend fun item(id: String): Item = get("/catalog/items/${enc(id)}?$imageParams")
+
+    override suspend fun seasons(seriesId: String): List<Season> =
+        get<SeasonList>("/catalog/series/${enc(seriesId)}/seasons?image_size=medium").items
+
+    override suspend fun episodes(seriesId: String, season: Int): List<Item> =
+        get<ItemPage>("/catalog/series/${enc(seriesId)}/seasons/$season/episodes?$imageParams").items
+
+    override suspend fun watch(id: String): Item = get("/watch/${enc(id)}?$imageParams")
+
+    override suspend fun moreLikeThis(id: String): List<Item> =
+        runCatching { get<ItemPage>("/recommendations/because-watched/${enc(id)}?limit=24&$imageParams").items }
+            .getOrDefault(emptyList())
+
+    override suspend fun setFavorite(id: String, on: Boolean) = toggle("/favorites/${enc(id)}", on, "PUT")
+    override suspend fun setWatchlist(id: String, on: Boolean) = toggle("/watchlist/${enc(id)}", on, "PUT")
+    override suspend fun setWatched(id: String, on: Boolean) = toggle("/watched/${enc(id)}", on, "POST")
+
+    override suspend fun setRating(id: String, rating: Int?) {
+        if (rating == null) callRaw("DELETE", "/ratings/${enc(id)}", null).close()
+        else callRaw("PUT", "/ratings/${enc(id)}", """{"rating":$rating}""").close()
+    }
+
+    override suspend fun trickplay(id: String, fileId: String): Trickplay? =
+        runCatching { get<Trickplay>("/watch/${enc(id)}/trickplay?file_id=${enc(fileId)}") }.getOrNull()
+
+    private suspend fun toggle(path: String, on: Boolean, onMethod: String) {
+        callRaw(if (on) onMethod else "DELETE", path, null).close()
+    }
+
+    override fun imageUrl(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("demo:")) return path
+        val base = store.server ?: return null
+        return base + (if (path.startsWith("/")) path else "/$path")
+    }
+
+    // ---------- playback ----------
+
+    override suspend fun capabilities(): PlaybackCapabilities = get("/playback/capabilities")
+
+    override suspend fun start(request: StartRequest): PlaybackDecision =
+        post("/playback/start", SiloJson.encodeToString(StartRequest.serializer(), request))
+
+    override suspend fun progress(sessionId: String, report: ProgressReport) {
+        callRaw("POST", "/playback/${enc(sessionId)}/progress", SiloJson.encodeToString(ProgressReport.serializer(), report)).close()
+    }
+
+    override suspend fun stop(sessionId: String, report: StopReport) {
+        callRaw("DELETE", "/playback/${enc(sessionId)}", SiloJson.encodeToString(StopReport.serializer(), report)).close()
+    }
+
+    override fun streamUrl(path: String): String {
+        if (path.startsWith("http://") || path.startsWith("https://")) return path
+        val p = path.replace(Regex("^(?:/api/v1)?/(stream/|playback/transcode/)"), "/api/v2/$1")
+        val base = store.server.orEmpty()
+        val url = base + if (p.startsWith("/api/v")) p else "/api/v2$p"
+        val token = store.accessToken ?: return url
+        return url + (if ('?' in url) "&" else "?") + "token=" + enc(token)
+    }
+
+    // ---------- transport ----------
+
+    private suspend inline fun <reified T> get(path: String): T = call("GET", path, null, serializer())
+    private suspend inline fun <reified T> post(path: String, body: String): T = call("POST", path, body, serializer())
+
+    private suspend fun <T> call(
+        method: String, path: String, body: String?, de: KSerializer<T>,
+        server: String? = null, auth: Boolean = true,
+    ): T {
+        val res = callRaw(method, path, body, server = server, auth = auth)
+        val text = res.use { it.body.string() }
+        return try {
+            SiloJson.decodeFromString(de, text)
+        } catch (e: Exception) {
+            throw SiloException(res.code, "The server sent a reply this app does not understand.", "decode")
+        }
+    }
+
+    /** Sends one request; on 401 refreshes the tokens once and repeats it. Returns a successful response. */
+    private suspend fun callRaw(
+        method: String, path: String, body: String?,
+        server: String? = null, auth: Boolean = true, retry: Boolean = true,
+    ): Response {
+        val base = server ?: store.server ?: throw SiloException(0, "No server is set.")
+        val url: HttpUrl = "$base/api/v2$path".toHttpUrlOrNull() ?: throw SiloException(0, "The server address is not valid.")
+        val b = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("X-Silo-Device-Id", store.deviceId)
+            .header("X-Silo-Device-Name", info.deviceName)
+            .header("X-Silo-Device-Platform", info.platform)
+            .header("X-Silo-Client", info.clientName)
+            .header("X-Silo-Client-Version", info.version)
+        if (auth) {
+            store.accessToken?.let { b.header("Authorization", "Bearer $it") }
+            store.profile?.let { b.header("X-Profile-Id", it.id) }
+            store.profileToken?.let { b.header("X-Profile-Token", it) }
+        }
+        val rb = body?.toRequestBody(jsonType) ?: if (method == "POST" || method == "PUT") ByteArray(0).toRequestBody(null) else null
+        b.method(method, rb)
+        val sentToken = store.accessToken
+        val res = try { http.newCall(b.build()).await() } catch (e: IOException) {
+            throw SiloException(0, "Cannot reach your Silo server. Check it is running and on the same network.")
+        }
+        if (res.code == 401 && auth && retry && store.refreshToken != null) {
+            res.close()
+            if (refresh(sentToken)) return callRaw(method, path, body, server, auth, retry = false)
+            store.accessToken = null; store.refreshToken = null
+            throw SiloException(401, "Your sign-in has ended. Sign in again.")
+        }
+        if (!res.isSuccessful) {
+            val text = res.use { it.body.string() }
+            val problem = runCatching { SiloJson.decodeFromString(Problem.serializer(), text) }.getOrNull()
+            if (res.code == 403 && problem?.type?.contains("profile") == true) store.profileToken = null
+            throw SiloException(res.code, problem?.detail ?: problem?.title ?: "The server answered ${res.code}.", problem?.type)
+        }
+        return res
+    }
+
+    /** One refresh at a time; a caller whose token already changed skips the network. */
+    private suspend fun refresh(staleToken: String?): Boolean = refreshLock.withLock {
+        if (store.accessToken != null && store.accessToken != staleToken) return@withLock true
+        val rt = store.refreshToken ?: return@withLock false
+        val base = store.server ?: return@withLock false
+        val req = Request.Builder().url("$base/api/v2/auth/refresh")
+            .header("Accept", "application/json")
+            .post(SiloJson.encodeToString(RefreshBody.serializer(), RefreshBody(rt)).toRequestBody(jsonType)).build()
+        val res = try { http.newCall(req).await() } catch (e: IOException) { return@withLock false }
+        res.use {
+            if (!it.isSuccessful) return@withLock false
+            val pair = runCatching { SiloJson.decodeFromString(TokenPair.serializer(), it.body.string()) }.getOrNull()
+                ?: return@withLock false
+            store.accessToken = pair.accessToken
+            store.refreshToken = pair.refreshToken
+            true
+        }
+    }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+}
+
+@kotlinx.serialization.Serializable
+private data class LoginBody(val username: String, val password: String)
+
+@kotlinx.serialization.Serializable
+private data class RefreshBody(@kotlinx.serialization.SerialName("refresh_token") val refreshToken: String)
+
+@kotlinx.serialization.Serializable
+private data class PinBody(val pin: String)
+
+@kotlinx.serialization.Serializable
+private data class DeviceStartBody(
+    @kotlinx.serialization.SerialName("device_name") val deviceName: String,
+    @kotlinx.serialization.SerialName("device_platform") val devicePlatform: String,
+)
+
+@kotlinx.serialization.Serializable
+private data class DevicePollBody(@kotlinx.serialization.SerialName("device_code") val deviceCode: String)
+
+/** Suspends until OkHttp answers; cancelling the coroutine cancels the call. */
+suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) { cont.resume(response) { _, r, _ -> r.close() } }
+        override fun onFailure(call: Call, e: IOException) { cont.resumeWithException(e) }
+    })
+    cont.invokeOnCancellation { runCatching { cancel() } }
+}

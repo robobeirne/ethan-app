@@ -1,0 +1,31 @@
+package app.ethan.tv
+
+import android.app.Application
+import app.ethan.tv.ui.components.DemoArtFetcher
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.allowRgb565
+import okio.Path.Companion.toOkioPath
+
+class EthanApp : Application(), SingletonImageLoader.Factory {
+    val graph by lazy { Graph(this) }
+
+    /**
+     * Fire TV sticks have 1 to 2 GB of RAM shared with the video decoder, so
+     * the image cache is capped and opaque art decodes at 16 bits per pixel.
+     */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { graph.http }))
+                add(DemoArtFetcher.Factory())
+            }
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.18).build() }
+            .diskCache { DiskCache.Builder().directory(cacheDir.resolve("art").toOkioPath()).maxSizeBytes(256L * 1024 * 1024).build() }
+            .allowRgb565(true)
+            .build()
+}
