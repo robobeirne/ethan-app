@@ -1,5 +1,14 @@
 package app.ethan.tv.ui.screens
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import app.ethan.tv.ui.components.cardActions
+import app.ethan.tv.ui.components.ActionPanel
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import app.ethan.tv.ui.components.fadeEdges
 import app.ethan.tv.ui.components.Toast
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -127,7 +136,16 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     val playFocus = remember { FocusRequester() }
 
     var notInterested by remember(item.id) { mutableStateOf(item.userState?.notInterested == true) }
-    BackHandler(enabled = section != null || rateOpen) { if (rateOpen) rateOpen = false else section = null }
+    var menu by remember { mutableStateOf<Item?>(null) }
+    val page = rememberScrollState()
+    BackHandler(enabled = section != null || rateOpen || page.value > 0) {
+        when {
+            rateOpen -> rateOpen = false
+            section != null -> section = null
+            // Down among the episodes: Back returns to the buttons first.
+            else -> scope.launch { page.animateScrollTo(0); playFocus.focusSoon() }
+        }
+    }
 
     val target = next ?: item
     val resumable = target.progress != null
@@ -139,8 +157,12 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
         Backdrop(item.backdropUrl, widthFraction = 0.86f, heightFraction = 1f)
-        if (section == null) {
-            Column(Modifier.fillMaxHeight().padding(start = G.safeX + 16.dp, top = G.safeTop + 18.dp, bottom = G.safeBottom).width(540.dp)) {
+        if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
+          val screenH = maxHeight
+          // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
+          // episodes sit under the buttons, as on Netflix, Max and Disney+.
+          Column(Modifier.fillMaxSize().verticalScroll(page)) {
+            Column(Modifier.heightIn(min = if (item.isSeries) screenH - 56.dp else screenH).padding(start = G.safeX + 16.dp, top = G.safeTop + 18.dp, bottom = G.safeBottom).width(540.dp)) {
                 TitleArt(item, maxWidth = 360.dp, height = 100.dp)
                 Gap(h = 12.dp)
                 val rank = app.ethan.tv.ui.components.calloutOf(item)
@@ -218,13 +240,15 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     if (item.extras.isNotEmpty()) add(Section.Extras)
                     add(Section.About)
                 }
-                // Down past the last row opens the first section: a series' episodes, a film's More Like This.
+                // A film: Down past the tabs opens More Like This. A series scrolls on to its episodes.
                 Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { section = tabs.first(); true } else false
+                    if (!item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { section = tabs.first(); true } else false
                 }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tabs.forEach { s -> SectionTab(s.label) { section = s } }
+                    tabs.forEach { s -> SectionTab(if (s == Section.Episodes) "All episodes" else s.label) { section = s } }
                 }
             }
+            if (item.isSeries) InlineEpisodes(item, next) { menu = it }
+          }
             LaunchedEffect(rateOpen) { if (!rateOpen) playFocus.focusSoon() }
         } else {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.ground, 0.7f to G.ground.copy(alpha = 0.92f), 1f to G.ground.copy(alpha = 0.75f))))
@@ -244,6 +268,81 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 }
             }
         }
+        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}) }.orEmpty()) { menu = null }
+    }
+}
+
+/**
+ * A series' episodes under its buttons: season chips, then a row of episodes that opens
+ * on the one you're up to. OK plays; Menu or a long press marks one watched.
+ */
+@Composable
+private fun InlineEpisodes(series: Item, next: Item?, onMenu: (Item) -> Unit) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val seasons = rememberLoader(series.id to "inline") { graph.catalog.seasons(series.id).sortedBy { if (it.isSpecials) 9999 else it.number } }
+    var season by rememberSaveable(series.id) { mutableStateOf(next?.seasonNumber ?: series.playSeasonNumber) }
+    val seasonList = (seasons.load as? Load.Ready)?.value
+    LaunchedEffect(seasonList) {
+        if (season == null || seasonList?.none { it.number == season } == true) season = seasonList?.firstOrNull { !it.isSpecials }?.number ?: seasonList?.firstOrNull()?.number
+    }
+    val episodes = rememberLoader(series.id to season) { season?.let { graph.catalog.episodes(series.id, it) } ?: emptyList() }
+    val upTo = remember { FocusRequester() }
+    val pad = G.safeX + 16.dp
+    // Focus on a card alone would scroll just the picture into view; show the whole shelf, labels included.
+    val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth()
+        .bringIntoViewRequester(whole)
+        .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
+        .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to G.ground.copy(alpha = 0.94f), 1f to G.ground)).padding(top = 10.dp, bottom = 48.dp)) {
+        T("Episodes", Type.title, Modifier.padding(start = pad, bottom = 10.dp))
+        if (seasonList != null && seasonList.size > 1) {
+            androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 12.dp).focusRestorer(), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(seasonList.size) { i ->
+                    val s = seasonList[i]
+                    Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == season) { season = s.number }
+                }
+            }
+        }
+        when (val l = episodes.load) {
+            Load.Loading -> Box(Modifier.height(196.dp).padding(start = pad)) { Spinner(24.dp) }
+            is Load.Failed -> ErrorPanel(l.error, episodes::retry, Modifier.padding(start = pad))
+            is Load.Ready -> {
+                val list = l.value
+                val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) (list.indexOfLast { e -> e.played } + 1).coerceAtMost(list.lastIndex) else it }.coerceAtLeast(0)
+                val state = rememberLazyListState((nextAt - 1).coerceAtLeast(0))
+                val spoilerSafe = graph.settings.spoilerSafe
+                androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
+                        EpisodeCard(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (i == nextAt) upTo else null, onMenu = { onMenu(e) }) {
+                            nav.go(Route.Player(PlayRequest(e.id)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onMenu: () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.width(248.dp)) {
+        Focusable(onClick, Modifier.size(248.dp, 140.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick,
+            label = "Episode ${e.episodeNumber ?: ""}, ${e.title}") { f ->
+            Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
+            if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.play, 20.dp, Color.White)
+            }
+            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+            if (e.played) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(G.accent, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.check, 11.dp, Color.White)
+            }
+        }
+        Gap(h = 8.dp)
+        T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 1)
+        T(listOfNotNull(runtimeText(e.totalSeconds).ifBlank { null }, e.airDate?.take(10)?.let { "Aired " + shortDate(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
+        if (!hideSpoilers) e.overview?.let { Gap(h = 4.dp); T(it, Type.caption, maxLines = 2, color = G.inkDim) }
     }
 }
 
@@ -285,11 +384,18 @@ private fun EpisodesPanel(series: Item, next: Item?) {
     val epFocus = remember { FocusRequester() }
 
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(180.dp).padding(start = G.safeX - 8.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.width(180.dp).fillMaxHeight().padding(start = G.safeX - 8.dp, top = 6.dp)) {
             when (val l = seasons.load) {
                 Load.Loading -> Spinner(24.dp)
                 is Load.Failed -> T("Couldn't load seasons.", Type.meta)
-                is Load.Ready -> l.value.forEach { s -> SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null) { season = s.number } }
+                // Scrolls: a soap with 30 seasons keeps the chosen one on screen.
+                is Load.Ready -> {
+                    val at = l.value.indexOfFirst { it.number == season }
+                    val state = androidx.compose.foundation.lazy.rememberLazyListState((at - 4).coerceAtLeast(0))
+                    androidx.compose.foundation.lazy.LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 60.dp)) {
+                        items(l.value.size) { i -> val s = l.value[i]; SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null) { season = s.number } }
+                    }
+                }
             }
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -385,8 +491,8 @@ private fun MorePanel(item: Item) {
 private fun ExtrasPanel(item: Item) {
     val nav = LocalNav.current
     val first = remember { FocusRequester() }
-    Row(Modifier.padding(start = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
-        item.extras.take(5).forEachIndexed { i, x ->
+    androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+        items(item.extras.size) { i -> val x = item.extras[i]
             Column(Modifier.width(G.cardW)) {
                 Focusable({ nav.go(Route.Player(PlayRequest(x.contentId))) }, Modifier.size(G.cardW, G.cardH), focusRequester = if (i == 0) first else null, label = "Play ${x.title}") {
                     Art(x.stillUrl ?: item.backdropUrl, Modifier.fillMaxSize())
@@ -454,8 +560,11 @@ private fun CollectionPanel(box: BoxSet, current: Item) {
     Column(Modifier.padding(start = G.safeX)) {
         T(listOfNotNull(box.title, box.firstYear?.let { f -> if (box.lastYear != null && box.lastYear != f) "$f to ${box.lastYear}" else "$f" }).joinToString("  ·  "), Type.meta)
         Gap(h = 12.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
-            box.items.sortedBy { it.releaseDate ?: it.year?.toString() }.forEachIndexed { i, it ->
+        // Scrolls: a franchise of ten films keeps every one reachable.
+        val films = box.items.sortedBy { it.releaseDate ?: it.year?.toString() }
+        val state = androidx.compose.foundation.lazy.rememberLazyListState((films.indexOfFirst { it.id == current.id } - 1).coerceAtLeast(0))
+        androidx.compose.foundation.lazy.LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+            items(films.size) { i -> val it = films[i]
                 Column(Modifier.width(G.cardW + 20.dp)) {
                     app.ethan.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.id)) }, width = G.cardW + 20.dp,
                         modifier = if (it.id == current.id) Modifier.focusRequester(first) else Modifier)

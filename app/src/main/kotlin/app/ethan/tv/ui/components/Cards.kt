@@ -80,7 +80,7 @@ fun TitleCard(
 ) {
     val height = width * 9 / 16
     val rank = LocalTopTen.current[item.detailTarget]
-    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay, label = spokenTitle(item, rank)) { f ->
+    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank)) { f ->
         val img = when {
             episodeStill -> item.stillUrl ?: item.backdropUrl
             item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
@@ -122,8 +122,8 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 
 /** A 2:3 poster for grids that need density: browse, a person's films, My List. */
 @Composable
-fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}) {
-    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, label = spokenTitle(item, null)) {
+fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null) {
+    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null)) {
         Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 3, shadow = true)
         if (LocalTopTen.current[item.detailTarget] != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
@@ -131,6 +131,13 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
         calloutOf(item)?.let { CalloutStrip(it, Modifier.align(Alignment.BottomCenter).offset(y = 5.dp)) }
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
     }
+}
+
+/** The remote's Play key on any card plays the title at once, as Settings promises. */
+@Composable
+fun playKey(item: Item): () -> Unit {
+    val nav = app.ethan.tv.ui.nav.LocalNav.current
+    return { nav.go(app.ethan.tv.ui.nav.Route.Player(app.ethan.silo.PlayRequest(item.playTarget))) }
 }
 
 /** A Top 10 entry: a tall outlined numeral with the poster overlapping it. */
@@ -170,7 +177,7 @@ fun TopTenMark(modifier: Modifier) {
 @Composable
 fun CalloutStrip(c: Callout, modifier: Modifier) {
     Box(modifier.padding(5.dp).clip(RoundedCornerShape(3.dp)).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else Color.White, size = 12.sp, weight = FontWeight.Bold, maxLines = 1)
+        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else Color.White, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -222,7 +229,7 @@ private fun RatingMark(r: ExternalRating, label: String, big: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         when (r.source) {
             "metacritic" -> Box(Modifier.size(if (big) 24.dp else 20.dp).clip(RoundedCornerShape(3.dp)).background(c), contentAlignment = Alignment.Center) {
-                T(value, Type.caption, color = Color.Black, size = if (big) 12.sp else 11.sp, weight = FontWeight.Black)
+                T(value, Type.caption, color = Color.Black, size = if (big) 14.sp else 13.sp, weight = FontWeight.Black)
             }
             "imdb" -> Box(Modifier.clip(RoundedCornerShape(3.dp)).border(1.dp, c, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
                 T(value, Type.label, color = c, size = if (big) 15.sp else 13.sp, weight = FontWeight.ExtraBold)
@@ -232,7 +239,7 @@ private fun RatingMark(r: ExternalRating, label: String, big: Boolean) {
                 T(" $value", Type.label, color = G.ink, size = if (big) 15.sp else 13.sp, weight = FontWeight.Bold)
             }
         }
-        T(label, Type.caption, color = G.inkDim, size = if (big) 12.sp else 11.sp, maxLines = 1)
+        T(label, Type.caption, color = G.inkDim, size = if (big) 14.sp else 13.sp, maxLines = 1)
     }
 }
 

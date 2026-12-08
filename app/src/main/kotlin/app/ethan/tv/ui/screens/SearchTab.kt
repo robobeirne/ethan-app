@@ -1,5 +1,9 @@
 package app.ethan.tv.ui.screens
 
+import app.ethan.tv.ui.components.cardActions
+import app.ethan.tv.ui.components.ActionPanel
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +68,12 @@ fun SearchTab() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var query by rememberSaveable { mutableStateOf(graph.pendingSearch?.also { graph.pendingSearch = null } ?: "") }
-    var results by remember { mutableStateOf<List<Item>?>(null) }
+    var results by remember { mutableStateOf(SearchMemo.results.takeIf { SearchMemo.query == query && query.isNotBlank() }) }
+    // Back from a result lands on that result, not on the keyboard.
+    var lastId by rememberSaveable { mutableStateOf<String?>(null) }
+    val back = remember { FocusRequester() }
+    var menu by remember { mutableStateOf<Item?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var suggestions by remember { mutableStateOf<List<Item>>(emptyList()) }
     var genres by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
@@ -76,7 +85,7 @@ fun SearchTab() {
     var requestTick by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
-        firstKey.focusSoon()
+        if (lastId != null && results?.any { it.id == lastId } == true) back.focusSoon() else firstKey.focusSoon()
         suggestions = runCatching { featuredRow(graph.cachedHome() ?: graph.catalog.home()) }.getOrDefault(emptyList())
         genres = runCatching { graph.catalog.facets(null).genres }.getOrDefault(emptyList())
         requestsOn = runCatching { graph.catalog.requestStatus().usable }.getOrDefault(false)
@@ -93,7 +102,8 @@ fun SearchTab() {
         if (q.isEmpty()) { results = null; busy = false; error = null; return@LaunchedEffect }
         delay(260) // wait for a pause in typing before asking the server
         busy = true
-        try { results = graph.catalog.search(q); error = null } catch (c: CancellationException) { throw c } catch (e: Exception) { error = friendly(e) }
+        if (SearchMemo.query == q && SearchMemo.results != null && results != null) { busy = false; return@LaunchedEffect }
+        try { results = graph.catalog.search(q); SearchMemo.query = q; SearchMemo.results = results; error = null } catch (c: CancellationException) { throw c } catch (e: Exception) { error = friendly(e) }
         busy = false
     }
 
@@ -117,7 +127,7 @@ fun SearchTab() {
                 T(query.ifEmpty { "Titles, people, genres, moods" }, Type.label, color = if (query.isEmpty()) G.muted else G.ink, maxLines = 1)
             }
             Gap(h = 12.dp)
-            Keyboard(onKey = { if (query.length < 60) query += it }, onBackspace = { query = query.dropLast(1) }, firstKey = firstKey)
+            Keyboard(onKey = { if (query.length < 60) query += it }, onBackspace = { query = query.dropLast(1) }, firstKey = firstKey, onClear = { query = "" })
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             val shown = results
@@ -148,7 +158,12 @@ fun SearchTab() {
                         titles.chunked(3).forEach { row ->
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                                    row.forEach { TitleCard(it, onClick = { graph.settings.rememberSearch(query); nav.go(Route.Details(it.detailTarget)) }, width = 176.dp) }
+                                    row.forEach { item ->
+                                        Box(Modifier.onFocusChanged { if (it.hasFocus) lastId = item.id }) {
+                                            TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp,
+                                                modifier = if (item.id == lastId) Modifier.focusRequester(back) else Modifier, onMenu = { menu = item })
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -157,7 +172,7 @@ fun SearchTab() {
                         item { T("People", Type.title) }
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                items(people) { p -> PersonChip(p) { p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
+                                items(people) { p -> PersonChip(p) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
                             }
                         }
                     }
@@ -185,7 +200,11 @@ fun SearchTab() {
         }
     }
     RequestPanel(open, onClose = { open = null }, onChanged = { requestTick++ })
+    ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = { SearchMemo.results = null }) }.orEmpty()) { menu = null }
 }
+
+/** The last search and its titles, so Back from a result shows them at once. */
+object SearchMemo { var query = ""; var results: List<Item>? = null }
 
 /** A round photo with a name and a role. Opens the person's page. */
 @Composable

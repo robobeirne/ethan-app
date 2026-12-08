@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.screens
 
+import app.ethan.tv.ui.components.modal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Settings > Check for updates: check, show what's new, download, install. */
+/** An update found in the background, shown at the top of Settings until it is installed. */
+object PendingUpdate { var offer by androidx.compose.runtime.mutableStateOf<UpdateCheck.Available?>(null) }
+
 @Composable
 fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
     val graph = LocalGraph.current
@@ -53,7 +57,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
         Column(
             Modifier.align(Alignment.CenterEnd).width(520.dp).fillMaxHeight().background(G.surface)
-                .padding(horizontal = 40.dp, vertical = G.safeTop + 10.dp),
+                .padding(horizontal = 40.dp, vertical = G.safeTop + 10.dp).modal(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             T("Updates", Type.title)

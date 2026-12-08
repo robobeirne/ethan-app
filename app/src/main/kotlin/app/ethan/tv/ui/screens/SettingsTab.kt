@@ -88,6 +88,9 @@ fun SettingsTab() {
             T("For ${graph.store.profile?.name ?: "this profile"}. Changes apply at once.", Type.meta)
             Gap(h = 14.dp)
             LazyColumn(Modifier.width(640.dp), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+                PendingUpdate.offer?.let { o ->
+                    item { SettingRow("Update ready: Ethan Aura ${o.release.version.removePrefix("v")}", "Press OK to see what's new and install it.", "Install") { update = true } }
+                }
                 items(choices.size) { i ->
                     val c = choices[i]
                     val shown = c.options.firstOrNull { it.first == c.current }?.second ?: c.current
@@ -111,7 +114,7 @@ fun SettingsTab() {
         }
         val o = open
         OptionPanel(o?.title, o?.options.orEmpty(), o?.current, onPick = { v -> o?.set?.invoke(v) }) { open = null }
-        if (update) UpdatePanel { update = false }
+        if (update) UpdatePanel(PendingUpdate.offer) { update = false }
         OptionPanel(if (server) "Change server?" else null,
             listOf("change" to "Sign out and enter a new address", "keep" to "Keep this server"), null, onPick = { v ->
                 if (v == "change") scope.launch {
@@ -130,7 +133,7 @@ fun SettingRow(title: String, help: String, value: String, onClick: () -> Unit) 
         Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color(0x0DF5F5F2)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T(title, Type.label, color = if (f) Color.Black else G.ink)
-                if (help.isNotBlank()) T(help, Type.caption, color = if (f) Color(0xFF4A4A4A) else G.muted, maxLines = 2)
+                if (help.isNotBlank()) T(help, Type.caption, color = if (f) Color(0xFF4A4A4A) else G.muted, maxLines = 3)
             }
             Gap(w = 16.dp)
             T(value, Type.label, color = if (f) Color.Black else G.inkDim)

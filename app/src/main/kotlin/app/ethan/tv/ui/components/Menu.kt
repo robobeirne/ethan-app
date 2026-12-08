@@ -73,7 +73,7 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
                 Modifier.fillMaxHeight().width(340.dp)
                     .background(Brush.horizontalGradient(listOf(Color(0xF21C1C1E), Color(0xFA161618))))
                     .padding(horizontal = 28.dp, vertical = G.safeTop + 8.dp)
-                    .focusGroup(),
+                    .modal(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 TitleArt(it, maxWidth = 220.dp, height = 56.dp)
@@ -162,7 +162,7 @@ fun OptionPanel(title: String?, options: List<Pair<String, String>>, selected: S
             Column(Modifier.fillMaxHeight().width(320.dp).background(Color(0xFA18181A)).padding(top = G.safeTop + 8.dp, start = 24.dp, end = 24.dp)) {
                 T(title.orEmpty(), Type.title)
                 Gap(h = 12.dp)
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.modal(), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
                     items(options.size) { i ->
                         val (value, label) = options[i]
                         val isSel = value == selected || (selected == null && i == 0)

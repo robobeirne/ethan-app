@@ -115,6 +115,8 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
     var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var saver by remember { mutableStateOf(false) }
     var swallowUp by remember { mutableStateOf(false) }
+    // A film that ends by itself lands on Details with no key pressed for two hours: count any page change as activity.
+    LaunchedEffect(nav.current) { lastInput = System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         while (true) {
             delay(10_000)

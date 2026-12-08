@@ -1,5 +1,7 @@
 package app.ethan.tv.ui.screens
 
+import androidx.compose.ui.focus.onFocusChanged
+import app.ethan.tv.ui.components.modal
 import app.ethan.tv.ui.components.focusSoon
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -149,7 +151,8 @@ fun ConnectScreen() {
     ) {
         if (!manual) {
             val family = app.ethan.tv.BuildConfig.DEFAULT_SERVER
-            Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            var inList by remember { mutableStateOf(false) }
+            Column(Modifier.width(420.dp).onFocusChanged { inList = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (found.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Spinner(18.dp, G.muted); Gap(w = 10.dp); T("Searching your network…", Type.meta)
                 }
@@ -163,7 +166,8 @@ fun ConnectScreen() {
                 }
                 error?.let { T(it, Type.meta, color = G.accent) }
             }
-            LaunchedEffect(found.size) { first.focusSoon() }
+            // A server found later never pulls focus off the row you are on.
+            LaunchedEffect(found.size) { if (!inList) first.focusSoon() }
         } else {
             val key = remember { FocusRequester() }
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -460,7 +464,7 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
         if (knownLength != null && pin.length == knownLength) submit()
     }
     Box(Modifier.fillMaxSize().background(Color(0xF20B0A09)), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
             T(message ?: "Enter ${p.name}'s PIN", Type.headline, color = if (message != null) G.accent else G.ink)
             Gap(h = 22.dp)
             Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} digits entered" }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -491,7 +495,7 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
                 Gap(h = 8.dp)
             }
             Gap(h = 10.dp)
-            T(if (busy) "Checking…" else "Press OK to unlock. Back cancels.", Type.caption)
+            T(if (busy) "Checking…" else "Choose Unlock when done. Back cancels.", Type.caption)
         }
     }
     LaunchedEffect(Unit) { first.focusSoon() }

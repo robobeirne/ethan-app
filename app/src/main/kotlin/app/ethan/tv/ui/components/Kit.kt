@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,6 +104,27 @@ fun <T> rememberLoader(key: Any?, initial: T? = null, block: suspend () -> T): L
  * Moves focus here once the node is attached, retrying for a few frames: a
  * screen's first request can land before layout or before key mode is on.
  */
+/** The last thing the remote focused, so a closing panel can hand focus back to what opened it. */
+object FocusTrail {
+    var last: FocusRequester? = null
+    /** Panels open now. Page-level Back handlers stand aside while one is, so Back closes the panel first. */
+    var panels by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+/**
+ * For a panel over a page: the D-pad can't wander onto the page behind it,
+ * and when the panel goes, focus returns to the card, chip or row that opened it.
+ */
+@Composable
+fun Modifier.modal(): Modifier {
+    val opener = remember { FocusTrail.last }
+    DisposableEffect(Unit) {
+        FocusTrail.panels++
+        onDispose { FocusTrail.panels--; opener?.let { o -> kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch { o.focusSoon() } } }
+    }
+    return this.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+}
+
 suspend fun FocusRequester.focusSoon() {
     repeat(4) {
         androidx.compose.runtime.withFrameNanos { }
@@ -183,6 +208,8 @@ fun Keyboard(
     extended: Boolean = false,
     firstKey: FocusRequester? = null,
     columns: Int = 6,
+    /** Shown as a Clear key, and on a long press of Delete. */
+    onClear: (() -> Unit)? = null,
 ) {
     var shift by remember { mutableStateOf(false) }
     var symbols by remember { mutableStateOf(false) }
@@ -192,14 +219,21 @@ fun Keyboard(
     val keyW = 40.dp
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            KeyCap(null, Icons.space, keyW * 3 + 8.dp, firstKey) { onKey(" ") }
-            KeyCap(null, Icons.backspace, keyW * 3 + 8.dp) { onBackspace() }
+            if (onClear != null) {
+                KeyCap(null, Icons.space, keyW * 2 + 4.dp) { onKey(" ") }
+                KeyCap(null, Icons.backspace, keyW * 2 + 4.dp, onLong = onClear) { onBackspace() }
+                KeyCap("Clear", null, keyW * 2 + 4.dp) { onClear() }
+            } else {
+                KeyCap(null, Icons.space, keyW * 3 + 8.dp) { onKey(" ") }
+                KeyCap(null, Icons.backspace, keyW * 3 + 8.dp) { onBackspace() }
+            }
         }
         keys.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { k ->
                     val shown = if (shift && !symbols) k.uppercase() else k
-                    KeyCap(shown, null, keyW) { onKey(shown) }
+                    // Focus starts on a letter, so the first OK types something you can see.
+                    KeyCap(shown, null, keyW, if (k == keys.first()) firstKey else null) { onKey(shown) }
                 }
             }
         }
@@ -213,8 +247,9 @@ fun Keyboard(
 }
 
 @Composable
-private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusRequester? = null, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.width(width).height(36.dp), shape = RoundedCornerShape(4.dp), scale = 1f, ring = false, focusRequester = fr) { f ->
+private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusRequester? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.width(width).height(36.dp), shape = RoundedCornerShape(4.dp), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong,
+        label = label ?: if (icon == Icons.space) "Space" else "Delete") { f ->
         Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
             val c = if (f) Color.Black else G.ink
             if (label != null) T(label, Type.label, color = c, size = 16.sp, weight = FontWeight.SemiBold)

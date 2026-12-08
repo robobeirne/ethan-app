@@ -1,5 +1,13 @@
 package app.ethan.tv.ui.screens
 
+import app.ethan.tv.ui.components.modal
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
@@ -62,10 +70,17 @@ fun DiagnosticsPanel(onClose: () -> Unit) {
     }
     val sections = remember(latency) { report(context, graph.device, graph.store.server, latency) }
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
-        Column(Modifier.align(Alignment.CenterEnd).width(620.dp).fillMaxHeight().background(G.surface).padding(top = G.safeTop + 6.dp, start = 28.dp, end = 28.dp)) {
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val scroll = androidx.compose.runtime.rememberCoroutineScope()
+        Column(Modifier.align(Alignment.CenterEnd).width(620.dp).fillMaxHeight().background(G.surface).padding(top = G.safeTop + 6.dp, start = 28.dp, end = 28.dp).modal()) {
             T("About this Fire TV", Type.headline)
             T("What Ethan Aura measured here and tells your server.", Type.meta)
-            LazyColumn(Modifier.fillMaxWidth().focusRequester(fr).focusable(), contentPadding = PaddingValues(top = 14.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().focusRequester(fr).focusable().onPreviewKeyEvent { e ->
+                // One focusable report: Up and Down scroll it.
+                val step = when (e.key) { Key.DirectionDown -> 240f; Key.DirectionUp -> -240f; else -> 0f }
+                if (step != 0f && e.type == KeyEventType.KeyDown) scroll.launch { list.animateScrollBy(step) }
+                step != 0f
+            }, state = list, contentPadding = PaddingValues(top = 14.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(sections) { (title, rows) ->
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         T(title, Type.title)
