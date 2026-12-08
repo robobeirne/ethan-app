@@ -31,7 +31,7 @@ Films and Series pages (new in 0.4.0)
 
 Scores and genres
 - IMDb, Rotten Tomatoes Tomatometer and Popcornmeter, and Metacritic on the billboard and title page, coloured by the bands each site uses. Letterboxd and Trakt show when a Silo plugin supplies them. Plain text marks, no third-party logos.
-- Browse grid with filters Netflix never offered: type, genre, decade, language or country, minimum IMDb score, watched state. Sort by date added, release, IMDb, Tomatometer, Popcornmeter, runtime, title or random. Remembered per profile.
+- Browse grid with filters Netflix never offered: type, genre, decade, language or country, IMDb, Tomatometer and audience score ranges, watched state. Sort by date added, release, IMDb, Tomatometer, Popcornmeter, runtime, title or random. Remembered per profile.
 - Search returns titles, people and genres in groups, and says plainly when a title is not on your server.
 
 Title page
@@ -142,6 +142,20 @@ Award lists such as Oscar Winners come from Silo collections. Apply the "Awards 
 The recommendation engine runs on the Fire TV. Nothing leaves your server. It reads your watch history, thumbs, favourites, My List and Not interested, then builds a taste profile from genres, keywords, networks, countries, language and decade. Rare traits count more than common ones, and recent viewing counts more than old. Each unwatched title gets a score: 65% fit with your taste, 25% critic and audience quality, 10% freshness. You see it as a match percentage with a reason, such as "Because you loved Meridian. Science Fiction, Franchise".
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
+
+## New in 0.9.0
+
+The rest of the 0.8 roadmap. Scores and the path to 10 are in [docs/usability-0.9.md](docs/usability-0.9.md).
+
+- A to Z rail. Sort any grid A to Z and press Right to jump by letter. Back returns to the start of the list.
+- Titles under posters, in Settings.
+- Tomatometer and audience score ranges in Filter: 90% and up, 75% and up, Fresh, Rotten. They show when your server holds those scores.
+- Your audio and subtitle choice carries to the next episode when the language matches. Subtitles Off stays off.
+- A film paused under the Fire TV screensaver picks up where you left it.
+- Home keeps focus when a row refreshes. Back on a row scrolled right returns to its first card.
+- Title pages open at once on Back. Mark watched, Not interested and My List confirm or say when Silo failed.
+- Episodes panel in the player with season chips. Voice search fills the search box.
+- Faster on a Fire TV Stick: lighter hero art, fewer art queries on Categories, cheaper fades, a Baseline Profile.
 
 ## New in 0.8.0
 

@@ -103,15 +103,29 @@ fun thumbOf(rating: Int?): Thumb? = when {
     else -> Thumb.Love
 }
 
+/**
+ * The last few title pages, so Back from the player or a cast page draws at
+ * once and refreshes behind the scenes instead of showing a spinner.
+ */
+object DetailsMemo {
+    private val map = object : LinkedHashMap<String, Triple<Item, Item?, BoxSet?>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Triple<Item, Item?, BoxSet?>>?) = size > 16
+    }
+    @Synchronized operator fun get(k: String) = map[k]
+    @Synchronized operator fun set(k: String, v: Triple<Item, Item?, BoxSet?>) { map[k] = v }
+    @Synchronized fun clear() = map.clear()
+}
+
 @Composable
 fun DetailsScreen(id: String) {
     val graph = LocalGraph.current
-    val loader = rememberLoader(id to graph.demo) {
+    val memoKey = "$id|${graph.demo}|${graph.store.profile?.id}"
+    val loader = rememberLoader(id to graph.demo, initial = remember(memoKey) { DetailsMemo[memoKey] }) {
         val item = graph.catalog.item(id)
         // A series plays its next-up episode: fetch it for the button label and resume point.
         val next = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { graph.catalog.item(it) }.getOrNull() }
         val box = if (item.isSeries) null else runCatching { graph.catalog.boxSet(item.id) }.getOrNull()
-        Triple(item, next, box)
+        Triple(item, next, box).also { DetailsMemo[memoKey] = it }
     }
     when (val l = loader.load) {
         Load.Loading -> Centered { Spinner() }
@@ -134,6 +148,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var watched by remember(item.id) { mutableStateOf(item.played) }
     var rateOpen by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
+    // Back from a section or the rating row lands on the tab or button that opened it, not on Play.
+    var cameFrom by rememberSaveable { mutableStateOf<String?>(null) }
+    val tabFocus = remember { Section.entries.associateWith { FocusRequester() } }
+    val rateFocus = remember { FocusRequester() }
+    var tabFocused by remember { mutableStateOf<Section?>(null) }
 
     var notInterested by remember(item.id) { mutableStateOf(item.userState?.notInterested == true) }
     var menu by remember { mutableStateOf<Item?>(null) }
@@ -215,14 +234,16 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                         scope.launch { runCatching { graph.catalog.setWatchlist(item.id, on) }.onFailure { inList = !on; Toast.show("Couldn't update My List") } }
                     })
                     val t = thumbOf(rating)
-                    PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { rateOpen = true }, label = "Rate")
+                    PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { cameFrom = "rate"; rateOpen = true }, label = "Rate", focusRequester = rateFocus)
                     PillButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.check else null, active = watched, onClick = {
                         val on = !watched; watched = on
-                        scope.launch { runCatching { graph.catalog.setWatched(item.id, on) }.onFailure { watched = !on } }
+                        Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
+                        scope.launch { runCatching { graph.catalog.setWatched(item.id, on) }.onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") } }
                     })
                     PillButton(null, Icons.eyeOff, active = notInterested, label = if (notInterested) "Show in recommendations again" else "Not interested", onClick = {
                         val on = !notInterested; notInterested = on
-                        scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on } }
+                        Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
+                        scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn't reach Silo. Try again.") } }
                     })
                 } else RateRow(thumbOf(rating)) { chosen ->
                     rateOpen = false
@@ -242,14 +263,28 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 }
                 // A film: Down past the tabs opens More Like This. A series scrolls on to its episodes.
                 Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { e ->
-                    if (!item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { section = tabs.first(); true } else false
+                    if (!item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                        val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
+                    } else false
                 }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tabs.forEach { s -> SectionTab(if (s == Section.Episodes) "All episodes" else s.label) { section = s } }
+                    tabs.forEach { s ->
+                        SectionTab(if (s == Section.Episodes) "All episodes" else s.label, tabFocus.getValue(s), onFocus = { if (it) tabFocused = s }) { cameFrom = s.name; section = s }
+                    }
                 }
             }
             if (item.isSeries) InlineEpisodes(item, next) { menu = it }
           }
-            LaunchedEffect(rateOpen) { if (!rateOpen) playFocus.focusSoon() }
+            LaunchedEffect(rateOpen) {
+                if (!rateOpen) {
+                    val back = when (val c = cameFrom) {
+                        null -> playFocus
+                        "rate" -> rateFocus
+                        else -> runCatching { tabFocus[Section.valueOf(c)] }.getOrNull() ?: playFocus
+                    }
+                    cameFrom = null
+                    back.focusSoon()
+                }
+            }
         } else {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.ground, 0.7f to G.ground.copy(alpha = 0.92f), 1f to G.ground.copy(alpha = 0.75f))))
             Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
@@ -347,8 +382,8 @@ private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onM
 }
 
 @Composable
-private fun SectionTab(label: String, onClick: () -> Unit) {
-    Focusable(onClick, shape = RoundedCornerShape(16.dp), scale = 1.04f, ring = false) { f ->
+private fun SectionTab(label: String, fr: FocusRequester, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.onFocusChanged { onFocus(it.hasFocus) }, shape = RoundedCornerShape(16.dp), scale = 1.04f, ring = false, focusRequester = fr) { f ->
         Box(Modifier.background(if (f) G.focus else Color(0x1FF3EFE9)).padding(horizontal = 14.dp, vertical = 7.dp)) {
             T(label, Type.meta, color = if (f) Color.Black else G.ink)
         }

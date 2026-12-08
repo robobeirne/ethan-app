@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,12 +158,19 @@ fun Art(
     val ctx = LocalContext.current
     Box(modifier.background(placeholder)) {
         if (resolved != null) {
-            val request = remember(resolved, obscure, onColor != null) {
+            val request = remember(resolved, obscure) {
                 ImageRequest.Builder(ctx).data(resolved).crossfade(G.normal)
                     .apply { if (obscure) size(24, 14) }
-                    .apply { if (onColor != null) allowHardware(false) }
                     .memoryCacheKey(if (obscure) "$resolved#obscure" else resolved)
                     .build()
+            }
+            // The mood colour comes from its own 24 px copy, read off the main thread. The full-size
+            // backdrop stays a hardware bitmap: a software copy would double its memory on a 1 GB stick.
+            if (onColor != null) LaunchedEffect(resolved) {
+                val small = ImageRequest.Builder(ctx).data(resolved).size(24, 14).allowHardware(false)
+                    .memoryCacheKey("$resolved#mood").build()
+                val img = (coil3.SingletonImageLoader.get(ctx).execute(small) as? coil3.request.SuccessResult)?.image ?: return@LaunchedEffect
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { moodColor(img) }?.let(onColor)
             }
             AsyncImage(
                 model = request,
@@ -170,7 +178,6 @@ fun Art(
                 contentScale = scale,
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
-                onSuccess = if (onColor == null) null else { s -> moodColor(s.result.image)?.let(onColor) },
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -168,7 +168,16 @@ data class CatalogQuery(
     val anyOf: List<List<QueryRule>> = emptyList(),
     /** Skips Silo's exact count, which costs a full scan on a big library. */
     val skipTotal: Boolean = false,
+    /** Start the result at this zero-based position, for an A to Z jump. */
+    val seek: Int? = null,
 )
+
+/** One letter of an A to Z jump bar: where its first title sits in a title-sorted query. */
+@kotlinx.serialization.Serializable
+data class Letter(val letter: String, val count: Int = 0, val position: Int = 0)
+
+@kotlinx.serialization.Serializable
+internal data class LetterIndex(val total: Int = 0, val letters: List<Letter> = emptyList())
 
 private const val BROWSE_PAGE = 200
 private const val QUERY_PAGE = 100
@@ -345,18 +354,35 @@ class SiloClient(
             q.type?.let { put("type", kotlinx.serialization.json.JsonPrimitive(it)) }
             q.namePrefix?.let { put("name_prefix", kotlinx.serialization.json.JsonPrimitive(it)) }
             q.cursor?.let { put("cursor", kotlinx.serialization.json.JsonPrimitive(it)) }
+            if (q.cursor == null) q.seek?.takeIf { it > 0 }?.let { put("seek", kotlinx.serialization.json.JsonPrimitive(it)) }
             put("sort", kotlinx.serialization.json.JsonPrimitive(q.sort))
             put("order", kotlinx.serialization.json.JsonPrimitive(if (q.desc) "desc" else "asc"))
             put("limit", kotlinx.serialization.json.JsonPrimitive(q.limit))
             put("match", kotlinx.serialization.json.JsonPrimitive("all"))
             if (q.skipTotal) put("skip_total", kotlinx.serialization.json.JsonPrimitive(true))
-            val groups = (if (q.rules.isNotEmpty()) listOf(QueryGroup("all", q.rules)) else emptyList()) +
-                q.anyOf.filter { it.isNotEmpty() }.map { QueryGroup("any", it) }
-            if (groups.isNotEmpty()) put("groups", SiloJson.encodeToJsonElement(
-                kotlinx.serialization.builtins.ListSerializer(QueryGroup.serializer()), groups))
+            groupsOf(q)?.let { put("groups", it) }
         }
         return post("/catalog/query?$imageParams", body.toString())
     }
+
+    private fun groupsOf(q: CatalogQuery): kotlinx.serialization.json.JsonElement? {
+        val groups = (if (q.rules.isNotEmpty()) listOf(QueryGroup("all", q.rules)) else emptyList()) +
+            q.anyOf.filter { it.isNotEmpty() }.map { QueryGroup("any", it) }
+        return if (groups.isEmpty()) null
+        else SiloJson.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(QueryGroup.serializer()), groups)
+    }
+
+    /** Silo's letter index for a title-sorted query. Older servers answer 404 or 501: no jump bar then. */
+    override suspend fun letters(q: CatalogQuery): List<Letter> = runCatching {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            q.libraryId?.let { put("library_id", kotlinx.serialization.json.JsonPrimitive(it)) }
+            q.type?.let { put("type", kotlinx.serialization.json.JsonPrimitive(it)) }
+            put("match", kotlinx.serialization.json.JsonPrimitive("all"))
+            put("order", kotlinx.serialization.json.JsonPrimitive(if (q.desc) "desc" else "asc"))
+            groupsOf(q)?.let { put("groups", it) }
+        }
+        post<LetterIndex>("/catalog/letters", body.toString()).letters
+    }.getOrDefault(emptyList())
 
     override suspend fun myRatings(): Map<String, Int> {
         val out = HashMap<String, Int>()

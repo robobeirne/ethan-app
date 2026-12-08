@@ -1,5 +1,6 @@
 package app.ethan.tv
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.key.Key
@@ -22,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -121,6 +123,13 @@ class ScreensTest {
         show(Route.Player(PlayRequest("s0e1x4")))
         keys(listOf(Key.Enter), after = 1000) // pause: controls come back
         snap("09-player")
+    }
+
+    @Test fun playerEpisodes() {
+        show(Route.Player(PlayRequest("s0e1x4", startAt = 900.0)))
+        keys(listOf(Key.Enter), after = 1000) // pause: controls come back
+        rule.onNodeWithContentDescription("Episodes").performClick(); settle(3000)
+        snap("48-player-episodes")
     }
 
     @Test fun playerScrub() {
@@ -309,6 +318,24 @@ class ScreensTest {
         org.junit.Assert.assertTrue("focus stayed on the rail", focused().single().left > 100f)
     }
 
+    /** All Films A to Z: the letter rail jumps the grid, and Back returns to the start of the list. */
+    @Test fun gridLetterRail() {
+        graph.settings.posterTitles = true
+        try {
+            show(Route.Main(Tab.Films))
+            rule.onNodeWithText("All Films").performClick(); settle()
+            rule.onNodeWithText("A to Z").performClick(); settle()
+            val rail = rule.onAllNodesWithContentDescription("Jump to", substring = true)
+            org.junit.Assert.assertTrue("no letter rail", rail.fetchSemanticsNodes().size >= 4)
+            rail[3].performClick(); settle()
+            rule.onNodeWithText(", from ", substring = true).assertExists()
+            org.junit.Assert.assertFalse("focus left the grid", focusedLabel().startsWith("Jump to"))
+            snap("47-all-films-jump")
+            back()
+            rule.onNodeWithText(", from ", substring = true).assertDoesNotExist()
+        } finally { graph.settings.posterTitles = false }
+    }
+
     /** All Films: choosing the chosen sort again turns it round. */
     @Test fun gridSortTurnsRound() {
         show(Route.Main(Tab.Films))
@@ -317,6 +344,17 @@ class ScreensTest {
         rule.onNodeWithText("Added to server, newest first").performClick(); settle()
         rule.onNodeWithText("Added to server, oldest first").assertExists()
         snap("42-all-films-oldest-first")
+    }
+
+    /** Tomatometer range: the panel offers Fresh, and 90% and up leaves the eight demo films that score it. */
+    @Test fun browseTomatometer() {
+        show(Route.Browse(BrowseFilter(type = "movie", sort = "rating_rt_critic")))
+        rule.onNodeWithText("Any Tomatometer").performClick(); settle(1500)
+        rule.onNodeWithText("Fresh: 60% and up").assertExists()
+        rule.onNodeWithText("90% and up").performClick(); settle()
+        rule.onNodeWithText("Tomatometer 90% and up").assertExists()
+        rule.onNodeWithText("8 titles").assertExists()
+        snap("49-browse-tomatometer")
     }
 
     /** The filter page with an IMDb range and a turned-round sort. */

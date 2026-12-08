@@ -30,6 +30,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import app.ethan.silo.CatalogQuery
 import app.ethan.silo.Facets
+import app.ethan.silo.Letter
+import app.ethan.tv.ui.components.FocusTrail
 import app.ethan.silo.QueryRule
 import app.ethan.silo.Rules
 import app.ethan.tv.LocalGraph
@@ -71,6 +73,8 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
         minImdb != null -> add(Rules.imdbAtLeast(minImdb))
         maxImdb != null -> add(Rules.imdbBelow(maxImdb))
     }
+    critics?.let { pctRange("rating_rt_critic", it) }?.let(::add)
+    audience?.let { pctRange("rating_rt_audience", it) }?.let(::add)
     when (watched) {
         "unwatched" -> add(Rules.watched(false))
         "watched" -> add(Rules.watched(true))
@@ -88,13 +92,25 @@ val SCORE_RANGES = listOf("-" to "Any score", "8.0-" to "8 and up", "7.0-" to "7
     "7.0-8.0" to "7 to 8", "6.0-7.0" to "6 to 7", "-6.0" to "Under 6")
 val SCORE_STEPS = listOf(1.0, 2.0, 3.0, 4.0, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0)
 
+/** Rotten Tomatoes ranges in percent, as "from-to" with either end open. 60% is the Fresh line. */
+val PCT_RANGES = listOf("" to "Any score", "90-" to "90% and up", "75-" to "75% and up", "60-" to "Fresh: 60% and up", "-60" to "Rotten: under 60%")
+
+private fun pctRange(field: String, key: String): QueryRule? =
+    key.split('-').takeIf { it.size == 2 }?.let { (a, b) -> Rules.scoreRange(field, a.toDoubleOrNull(), b.toDoubleOrNull()) }
+
+fun pctLabel(name: String, key: String?): String = when {
+    key == null -> "Any $name"
+    key.startsWith("-") -> "$name under ${key.drop(1)}%"
+    else -> "$name ${key.substringBefore('-')}% and up"
+}
+
 fun rangeKey(min: Double?, max: Double?) = "${min ?: ""}-${max ?: ""}"
 
 fun scoreLabel(min: Double?, max: Double?): String = when {
     min != null && max != null -> "IMDb ${trim(min)} to ${trim(max)}"
     min != null -> "IMDb ${trim(min)} and up"
     max != null -> "IMDb under ${trim(max)}"
-    else -> "Any score"
+    else -> "Any IMDb score"
 }
 
 private fun trim(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
@@ -118,7 +134,12 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     // Set when a pick opens the next panel (a custom range's top), so the panel's close leaves it open.
     var chained by remember { mutableStateOf(false) }
     val facets = rememberLoader(f.type to graph.demo) { graph.catalog.facets(f.type?.takeIf { it != "video" }) }
-    val results = rememberLoader(f.encode() to graph.demo) { graph.catalog.query(f.toQuery()) }
+    // A to Z jump on a title sort: the letter's position seeks the server's list.
+    var jump by rememberSaveable(f.encode()) { mutableStateOf<Letter?>(null) }
+    val gridFirst = remember { FocusRequester() }
+    androidx.activity.compose.BackHandler(enabled = jump != null && FocusTrail.panels == 0) { jump = null }
+    val letters = if (f.sort == "title") rememberLoader(f.encode() to graph.demo) { graph.catalog.letters(f.toQuery()) }.load.let { (it as? Load.Ready)?.value } else null
+    val results = rememberLoader(Triple(f.encode(), graph.demo, jump?.position)) { graph.catalog.query(f.toQuery().copy(seek = jump?.position)) }
     val firstChip = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
@@ -139,6 +160,9 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(f.decade?.let { "${it}s" } ?: "Any year", f.decade != null, Icons.chevronDown) { open = "decade" }
             Chip(f.language?.let(::languageName) ?: f.country?.let(::countryName) ?: "Any language", f.language != null || f.country != null, Icons.chevronDown) { open = "language" }
             Chip(scoreLabel(f.minImdb, f.maxImdb), f.minImdb != null || f.maxImdb != null, Icons.chevronDown) { open = "score" }
+            // Rotten Tomatoes ranges show only where most titles carry the score, or a filter is already set.
+            if (scores?.contains("rating_rt_critic") == true || f.critics != null) Chip(pctLabel("Tomatometer", f.critics), f.critics != null, Icons.chevronDown) { open = "critics" }
+            if (scores?.contains("rating_rt_audience") == true || f.audience != null) Chip(pctLabel("Audience", f.audience), f.audience != null, Icons.chevronDown) { open = "audience" }
             Chip(when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }, f.watched != "all", Icons.chevronDown) { open = "watched" }
             Chip(sortChipLabel(f.sort, sorts.firstOrNull { it.first == f.sort }?.second ?: "Sort", f.flip), true, Icons.sort) { open = "sort" }
             // One press turns the sort round: newest to oldest, highest to lowest.
@@ -153,7 +177,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
             Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
                 T(heading, Type.headline)
-                if (count != null) { Gap(w = 12.dp); T(titlesLabel(count), Type.meta, Modifier.padding(bottom = 4.dp)) }
+                if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
@@ -165,9 +189,11 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
                     is Load.Ready -> if (l.value.items.isEmpty()) {
                         EmptyNote("Nothing matches", "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
-                    } else {
-                        val paged = rememberPaged("browse|${f.encode()}", l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
-                        PosterGrid(null, paged.items, results::retry, topPad = 0.dp, onNearEnd = paged::more)
+                    } else Row(Modifier.fillMaxSize()) {
+                        val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
+                        PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, onNearEnd = paged::more)
+                        if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked -> jump = picked.takeIf { it.position > 0 } }
+                        if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }
                     }
                 }
             }
@@ -181,6 +207,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             "score" -> Triple("IMDb score", SCORE_RANGES + ("custom" to "Choose a range…"), rangeKey(f.minImdb, f.maxImdb))
             "from" -> Triple("IMDb score from", SCORE_STEPS.dropLast(1).map { "$it" to "$it" }, f.minImdb?.toString())
             "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
+            "critics" -> Triple("Tomatometer", PCT_RANGES, f.critics.orEmpty())
+            "audience" -> Triple("Audience score", PCT_RANGES, f.audience.orEmpty())
             "watched" -> Triple("Watched", listOf("all" to "Watched or not", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched"), f.watched)
             "sort" -> Triple("Sort by", sorts, f.sort)
             else -> Triple(null, emptyList(), null)
@@ -196,6 +224,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                 "language" -> f.copy(language = v.removePrefix("lang:").takeIf { v.startsWith("lang:") }, country = v.removePrefix("country:").takeIf { v.startsWith("country:") })
                 "score" -> v.split('-').let { (a, b) -> f.copy(minImdb = a.toDoubleOrNull(), maxImdb = b.toDoubleOrNull()) }
                 "to" -> f.copy(maxImdb = v.toDoubleOrNull())
+                "critics" -> f.copy(critics = v.ifEmpty { null })
+                "audience" -> f.copy(audience = v.ifEmpty { null })
                 "watched" -> f.copy(watched = v)
                 "sort" -> f.copy(sort = v, flip = false)
                 else -> f

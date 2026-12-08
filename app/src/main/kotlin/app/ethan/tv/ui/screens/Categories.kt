@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.screens
 
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -209,14 +210,35 @@ private fun LibrariesRow(kind: String) {
     } else TileRow("Libraries", tiles)
 }
 
+/**
+ * Each tile's artwork, kept for the session. Categories holds a few hundred tiles;
+ * without this, every scroll back up asked Silo again, and a fast scroll fired dozens at once.
+ */
+object TileArt {
+    class Found(val item: Item?)
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Found>()
+    /** At most four artwork queries in flight, so tiles never crowd out the page's own requests. */
+    val gate = kotlinx.coroutines.sync.Semaphore(4)
+    operator fun get(k: String): Found? = map[k]
+    operator fun set(k: String, v: Found) { map[k] = v }
+    fun clear() = map.clear()
+}
+
 /** A library as a wide tile, with the artwork of its newest title. */
 @Composable
 private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: FocusRequester? = null, onClick: () -> Unit) {
     val graph = LocalGraph.current
-    val art = rememberLoader("lib-art" to filter.encode() to graph.demo) {
-        runCatching { graph.catalog.query(filter.toQuery().copy(limit = 1)).items.firstOrNull() }.getOrNull()
+    val key = "${filter.encode()}|${graph.demo}|${graph.store.profile?.id}"
+    val art = rememberLoader("lib-art" to key, initial = remember(key) { TileArt[key] }) {
+        TileArt[key] ?: run {
+            // Tiles skimmed past at speed never ask: the wait is cancelled when the tile leaves the screen.
+            kotlinx.coroutines.delay(150)
+            TileArt.gate.withPermit {
+                TileArt.Found(runCatching { graph.catalog.query(filter.toQuery().copy(limit = 1, skipTotal = true)).items.firstOrNull() }.getOrNull())
+            }
+        }.also { TileArt[key] = it }
     }
-    val top = (art.load as? Load.Ready)?.value
+    val top = (art.load as? Load.Ready)?.value?.item
     val empty = art.load is Load.Ready && top == null
     val url = top?.backdropUrl ?: top?.posterUrl
     // An empty tile says so instead of opening an empty grid.

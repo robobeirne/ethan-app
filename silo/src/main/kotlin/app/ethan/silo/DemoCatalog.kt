@@ -450,15 +450,39 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                     val a = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
                     if (a.size == 2) l.filter { (it.year ?: 0) in a[0]..a[1] } else l
                 }
-                "rating_imdb" -> l.filter { (it.ratingImdb ?: 0.0) >= ((v as? JsonPrimitive)?.doubleOrNull ?: 0.0) }
+                "rating_imdb", "rating_rt_critic", "rating_rt_audience" -> {
+                    fun score(i: Item): Double? = when (r.field) { "rating_imdb" -> i.ratingImdb; "rating_rt_critic" -> i.ratingRtCritic?.toDouble(); else -> i.ratingRtAudience?.toDouble() }
+                    val one = (v as? JsonPrimitive)?.doubleOrNull
+                    val two = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
+                    l.filter { i ->
+                        val s = score(i) ?: return@filter false
+                        when (r.op) {
+                            "gte" -> s >= (one ?: 0.0); "gt" -> s > (one ?: 0.0)
+                            "lt" -> s < (one ?: Double.MAX_VALUE); "lte" -> s <= (one ?: Double.MAX_VALUE)
+                            "between" -> two.size == 2 && s >= two[0] && s <= two[1]
+                            else -> true
+                        }
+                    }
+                }
                 "watched" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { live(it).played == want } }
                 "in_progress" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { (it.id in pos) == want } }
                 else -> l
             }
         }
         val sorted = sortItems(visible(l), q.sort, q.desc)
-        ItemPage(sorted.take(q.limit).map(::live), PageInfo(false), sorted.size)
+        ItemPage(sorted.drop(q.seek ?: 0).take(q.limit).map(::live), PageInfo(false), sorted.size)
     }
+
+    override suspend fun letters(q: CatalogQuery): List<Letter> {
+        val sorted = query(q.copy(sort = "title", seek = null, limit = Int.MAX_VALUE)).items
+        return sorted.mapIndexed { i, it -> initial(it.title) to i }
+            .groupBy({ it.first }, { it.second })
+            .map { (k, v) -> Letter(k, v.size, v.min()) }
+            .sortedBy { it.position }
+    }
+
+    private fun initial(title: String): String =
+        title.removePrefix("The ").firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' }?.toString() ?: "#"
 
     private val demoCollections = mapOf(
         "c-oscar" to ("Oscar Winners" to listOf("m15", "m1", "m3", "m17", "m13", "m10", "m8")),

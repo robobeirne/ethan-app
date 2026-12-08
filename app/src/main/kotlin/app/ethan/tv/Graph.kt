@@ -2,6 +2,8 @@ package app.ethan.tv
 
 import app.ethan.tv.ui.screens.PagedCache
 import app.ethan.tv.ui.screens.RowsMemo
+import app.ethan.tv.ui.screens.DetailsMemo
+import app.ethan.tv.ui.screens.TileArt
 import app.ethan.tv.ui.screens.SearchMemo
 import app.ethan.tv.ui.theme.Motion
 import android.content.Context
@@ -106,7 +108,7 @@ class Graph(context: Context) {
     val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); SearchMemo.results = null }
+    fun profileChanged() { settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -122,7 +124,7 @@ class Graph(context: Context) {
     val device: DeviceProfile by lazy { DeviceCapabilities.measure(app, BuildConfig.VERSION_NAME) }
 
     fun enterDemo(on: Boolean) {
-        PagedCache.clear(); RowsMemo.clear()
+        PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()
         store.demo = on
         demo = on
         if (on) store.profile = null
@@ -134,6 +136,10 @@ class Graph(context: Context) {
     private val homeKey get() = (if (demo) "demo-" else "") + (store.profile?.id ?: "none")
     private val homeFile get() = File(app.cacheDir, "home-${store.profile?.id ?: "none"}.json")
 
+    /** The Home already in memory, for use during composition: never touches the disk. */
+    fun memoryHome(): List<HomeSection>? = memHome?.takeIf { it.first == homeKey }?.second
+
+    /** Memory, else the saved copy on disk. Reads a file: call it off the main thread. */
     fun cachedHome(): List<HomeSection>? {
         memHome?.takeIf { it.first == homeKey }?.let { return it.second }
         if (demo) return null
@@ -151,7 +157,7 @@ class Graph(context: Context) {
     }
 
     /** A search a link or voice asked for, picked up by the Search page when it opens. */
-    var pendingSearch: String? = null
+    var pendingSearch: String? by mutableStateOf(null)
 
     // ---- Discovery: the whole library, its lists and the profile's taste, shared by every page ----
 

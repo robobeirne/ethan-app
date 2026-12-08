@@ -220,6 +220,9 @@ fun tmdbImage(path: String?, size: String): String? = when {
 
 /** Extra Silo features the app shows only when the server says they are on. */
 interface Extras {
+    /** A to Z jump positions for a title-sorted query; empty when the server has no letter index. */
+    suspend fun letters(q: CatalogQuery): List<Letter> = emptyList()
+
     /** The profile's thumbs ratings, item id to 1 to 10. */
     suspend fun myRatings(): Map<String, Int> = emptyMap()
 

@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.components
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -140,7 +141,12 @@ fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Mo
         Art(logo, modifier.width(maxWidth).height(height), scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
     } else {
         Box(modifier.widthIn(max = maxWidth + 120.dp).height(height), contentAlignment = Alignment.BottomStart) {
-            T(name, Type.display, maxLines = 2, shadow = true)
+            // Sized to the box: a short name fills one line, a long one gets two lines that both fit.
+            val oneLine = (height.value / 1.15f).coerceIn(14f, 40f)
+            val twoLines = (height.value / 2.2f).coerceIn(13f, 40f)
+            val long = name.length > 16
+            val size = if (long) twoLines else oneLine
+            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp), maxLines = if (long) 2 else 1, shadow = true)
         }
     }
 }
