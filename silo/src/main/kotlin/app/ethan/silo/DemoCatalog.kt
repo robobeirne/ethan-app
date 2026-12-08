@@ -1,0 +1,515 @@
+package app.ethan.silo
+
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * A made-up library for trying the app without a server and for screenshot
+ * tests. Every title, person and score here is invented. Artwork URLs use
+ * the `demo:` scheme, which the app draws itself: `demo:<kind>/<seed>/<title>`.
+ */
+class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
+
+    private data class F(
+        val title: String, val year: Int, val genres: List<String>, val minutes: Int, val cert: String,
+        val imdb: Double, val rt: Int?, val rtAud: Int?, val mc: Int?,
+        val overview: String, val tagline: String, val keywords: List<String>,
+        val country: String = "GB", val lang: String = "en", val director: Int = 0, val cast: List<Int> = listOf(0, 1, 2, 3),
+    )
+
+    private data class S(
+        val title: String, val year: Int, val genres: List<String>, val cert: String,
+        val imdb: Double, val rt: Int?, val rtAud: Int?, val mc: Int?,
+        val overview: String, val keywords: List<String>, val seasons: List<Int>,
+        val network: String, val status: String = "Returning Series", val country: String = "GB", val lang: String = "en",
+        val cast: List<Int> = listOf(4, 5, 6, 7), val badges: List<String> = emptyList(),
+    )
+
+    private val people = listOf(
+        "Mara Ellison", "Tomas Vey", "June Okafor", "Rui Andrade", "Isla Brandt", "Noor Haddad", "Callum Reiss", "Sana Mirza",
+        "Petra Lund", "Ove Halvorsen", "Mi-rae Seo", "Léa Fontaine", "Dario Cortese", "Aoife Kearney", "Bram de Wit", "Yusuf Tan",
+    )
+    private val roles = listOf("Wren", "Callum", "Ada", "The Keeper", "Dr. Hale", "Sal", "Inspector Moss", "Nell", "Jonah", "Ilse", "Kit", "Marguerite")
+
+    private val films = listOf(
+        F("Ninefold", 2018, listOf("Science Fiction", "Mystery"), 125, "15", 8.1, 94, 89, 84,
+            "Nine strangers wake in a hotel where every floor is the same day of a different year.", "Every floor is a different year.",
+            listOf("time loop", "mind-bending", "ensemble"), director = 8, cast = listOf(0, 1, 5, 6)),
+        F("The Lantern Keeper", 2023, listOf("Thriller", "Mystery"), 107, "12", 7.4, 88, 81, 74,
+            "A lighthouse keeper finds a logbook that predicts every storm. Then the entries start naming people.", "The sea keeps records.",
+            listOf("slow burn", "isolation", "coastal"), director = 8, cast = listOf(3, 0, 7)),
+        F("A Quiet Harbour", 2019, listOf("Drama"), 111, "PG", 7.8, 97, 90, 88,
+            "A fishing town votes on whether to sell its harbour. One family holds the deciding share.", "One vote. One family.",
+            listOf("small town", "family", "feel-good"), director = 13, cast = listOf(2, 4, 6)),
+        F("Glass Orchard", 2024, listOf("Fantasy", "Family"), 103, "12", 7.6, 91, 93, 79,
+            "Three siblings inherit an orchard where the trees grow fruit made of glass.", "Handle with care.",
+            listOf("siblings", "magical realism", "inheritance"), director = 11, cast = listOf(7, 2, 9)),
+        F("Undercurrent", 2025, listOf("Thriller", "Action"), 112, "15", 7.2, 82, 77, 70,
+            "A diver hired to recover a sunken car finds a second one underneath it.", "Some things sink for a reason.",
+            listOf("underwater", "conspiracy", "tense"), director = 12, cast = listOf(1, 3, 5)),
+        F("Northbound", 2021, listOf("Drama", "Comedy"), 118, "15", 7.1, 86, 84, 72,
+            "Two estranged sisters drive north to scatter their father's ashes and dig up why they stopped speaking.", "A long way to say sorry.",
+            listOf("road trip", "sisters", "grief"), director = 13, cast = listOf(0, 4)),
+        F("Salt & Static", 2024, listOf("Mystery", "Science Fiction"), 99, "12", 6.9, 79, 70, 66,
+            "A late-night radio host takes a call from a listener who sounds like her, twenty years older.", "Stay on the line.",
+            listOf("radio", "time travel", "slow burn"), director = 8, cast = listOf(7, 1)),
+        F("Paper Moons", 2022, listOf("Fantasy", "Romance"), 95, "PG", 7.0, 85, 88, 71,
+            "An illustrator draws the moon wrong for a children's book, and the tides begin to follow the drawing.", "Draw carefully.",
+            listOf("artist", "whimsical", "feel-good"), director = 11, cast = listOf(2, 6)),
+        F("The Long Field", 2020, listOf("Drama", "Western"), 122, "15", 7.3, 90, 76, 80,
+            "A farmer refuses to sell the last field in a valley of new houses, and the town takes sides.", "Hold the line.",
+            listOf("rural", "stubborn hero", "land"), country = "IE", director = 13, cast = listOf(3, 9, 4)),
+        F("Ember Road", 2023, listOf("Adventure", "Thriller"), 105, "12", 6.8, 74, 80, 63,
+            "A courier on a desert road picks up a passenger who will not say where she is going.", "Don't ask. Drive.",
+            listOf("road movie", "desert", "chase"), country = "US", director = 12, cast = listOf(1, 7)),
+        F("The Night Ferry", 2022, listOf("Mystery", "Crime"), 101, "12", 7.0, 83, 79, 69,
+            "Every passenger on the last crossing of the season has a reason to want the captain gone.", "Nobody leaves until morning.",
+            listOf("whodunit", "ensemble", "locked room"), director = 8, cast = listOf(6, 0, 2, 5)),
+        F("Small Hours", 2021, listOf("Comedy", "Romance"), 94, "12", 6.6, 81, 85, 64,
+            "A night-shift baker and an insomniac poet run the only open shop in a sleeping city.", "Open all night.",
+            listOf("night", "city", "feel-good"), director = 14, cast = listOf(4, 1)),
+        F("Hanul", 2022, listOf("Drama", "Thriller"), 128, "15", 8.0, 96, 91, 87,
+            "A Seoul cab driver learns that his regular passenger is the judge in his brother's trial.", "Every fare has a price.",
+            listOf("class", "moral dilemma", "slow burn"), country = "KR", lang = "ko", director = 10, cast = listOf(10, 15)),
+        F("La Grève", 2020, listOf("Drama", "History"), 116, "12", 7.5, 93, 82, 81,
+            "Paris, 1968. A seamstress organises a strike at the factory her father founded.", "She stopped the machines.",
+            listOf("period piece", "workers", "based on true events"), country = "FR", lang = "fr", director = 11, cast = listOf(11, 12)),
+        F("Stille Vand", 2024, listOf("Crime", "Thriller"), 109, "15", 7.4, 89, 78, 77,
+            "A Danish ferry pilot finds a body in the ice and a policeman who wants it to stay there.", "Still water hides.",
+            listOf("nordic noir", "winter", "corruption"), country = "DK", lang = "da", director = 9, cast = listOf(9, 14)),
+        F("Meridian", 2016, listOf("Science Fiction", "Adventure"), 131, "12", 7.7, 87, 90, 76,
+            "A navigator on the first ship to circle a tidally locked world maps the border between endless day and night.", "Cross the line.",
+            listOf("space", "exploration", "franchise"), director = 12, cast = listOf(5, 1, 3)),
+        F("Meridian: Low Sun", 2019, listOf("Science Fiction", "Adventure"), 138, "12", 7.3, 78, 85, 68,
+            "The colony on the twilight line splits in two when the sun starts to move.", "The light is leaving.",
+            listOf("space", "colony", "franchise"), director = 12, cast = listOf(5, 1, 7)),
+        F("Meridian: Equinox", 2023, listOf("Science Fiction", "Action"), 142, "12", 7.9, 91, 94, 79,
+            "The last crossing of the line, and the choice between day and night for good.", "Choose a side.",
+            listOf("space", "finale", "franchise"), director = 12, cast = listOf(5, 1, 3, 7)),
+        F("Wolfsbane Hill", 2021, listOf("Horror", "Mystery"), 97, "18", 6.7, 72, 58, 61,
+            "A family moves into a farmhouse where the previous owners left every door locked from the outside.", "Lock it behind you.",
+            listOf("haunted house", "folk horror", "slow burn"), director = 9, cast = listOf(4, 6, 2)),
+        F("The Understudy", 2025, listOf("Comedy", "Drama"), 102, "12", 7.1, 92, 86, 78,
+            "An understudy gets one night on stage and spends it trying to make sure the star never comes back.", "Break a leg.",
+            listOf("theatre", "ambition", "dark comedy"), country = "US", director = 14, cast = listOf(0, 7, 6)),
+    )
+
+    private val shows = listOf(
+        S("Lowtide", 2022, listOf("Drama", "Mystery"), "15", 8.2, 95, 90, 85,
+            "A coastal town learns to live with a sea that rises a little more each season.", listOf("coastal", "climate", "slow burn"),
+            listOf(6, 6, 6), "Northlight", badges = listOf("season_premiere")),
+        S("The Cartographers", 2023, listOf("Mystery", "Science Fiction"), "15", 8.0, 92, 88, 82,
+            "A team of mapmakers is hired to chart a valley that is not on any satellite image.", listOf("mind-bending", "exploration"),
+            listOf(8, 8), "Northlight", cast = listOf(1, 7, 3, 0)),
+        S("Hollow Pines", 2021, listOf("Comedy", "Mystery"), "15", 7.7, 89, 87, 74,
+            "The overnight staff of a small-town motel handle guests who check in for the strangest reasons.", listOf("small town", "quirky", "ensemble"),
+            listOf(5, 5, 5), "Halcyon", status = "Ended", cast = listOf(4, 6, 2)),
+        S("Signal Fires", 2024, listOf("Drama", "Thriller"), "15", 7.9, 93, 85, 80,
+            "Rival radio stations in a mountain town fight over one frequency and one secret.", listOf("radio", "rivalry", "slow burn"),
+            listOf(10), "Northlight", badges = listOf("series_premiere"), cast = listOf(7, 5, 6)),
+        S("The Ninth Precinct", 2020, listOf("Crime", "Drama"), "15", 8.4, 96, 94, 88,
+            "Seven detectives, one cold case, and a precinct that was supposed to be closed in 1994.", listOf("police procedural", "cold case"),
+            listOf(8, 8, 8, 8), "Halcyon", cast = listOf(6, 2, 9, 1)),
+        S("Ice Road", 2023, listOf("Crime", "Thriller"), "15", 8.1, 94, 89, 83,
+            "A Norwegian tow-truck driver hauls a car off the ice with its engine still running and no one inside.", listOf("nordic noir", "winter"),
+            listOf(6, 6), "Fjordline", country = "NO", lang = "no", cast = listOf(9, 14, 15)),
+        S("Kitchen Brigade", 2025, listOf("Comedy", "Drama"), "15", 8.3, 98, 92, 89,
+            "A sous-chef inherits a failing restaurant, its debts, and a brigade that answers to nobody.", listOf("workplace", "food", "chaotic"),
+            listOf(8), "Halcyon", badges = listOf("series_premiere"), cast = listOf(12, 4, 0)),
+        S("Fernhill", 2019, listOf("Family", "Fantasy"), "PG", 7.4, 88, 91, 71,
+            "Four cousins spend a summer on their grandmother's farm, where the hedges move at night.", listOf("children", "summer", "magical realism"),
+            listOf(6, 6), "Halcyon", status = "Ended", cast = listOf(2, 7, 13)),
+    )
+
+    private val epTitles = listOf(
+        "Pilot", "The Flood Line", "Ashore", "Weather Report", "Ballast", "Undertow", "Inland", "The Survey",
+        "Margins", "Lost Bearings", "North Star", "Last Light", "Dead Reckoning", "High Water",
+    )
+    private val epBlurbs = listOf(
+        "An old promise comes due, and someone new arrives in town with questions nobody wants to answer.",
+        "A storm cuts the town off for a night, and three people use the dark to settle old scores.",
+        "A letter from twenty years ago reaches the wrong house, and the right person reads it.",
+        "The survey team finds a road on the ground that is on no map, and follows it.",
+        "A favour asked in season one is called in, at the worst possible moment.",
+    )
+
+    private val items = linkedMapOf<String, Item>()
+    private val eps = linkedMapOf<String, List<Item>>()
+    private val pos = mutableMapOf("m0" to 2410.0, "s0e3x4" to 1300.0, "s1e1x2" to 610.0, "m15" to 5200.0, "s4e2x3" to 900.0)
+    private val seen = mutableSetOf("m2", "m12", "s2e1x1", "s2e1x2")
+    private val fav = mutableSetOf("m2", "s2")
+    private val list = mutableSetOf("m3", "s1", "m13", "m19", "s5", "m8")
+    // Two thumbs up for Meridian, a like for The Ninth Precinct, not for me on Wolfsbane Hill.
+    private val ratings = mutableMapOf("m15" to 10, "s4" to 7, "m18" to 2)
+    private val dismissed = mutableSetOf<String>()
+    private val notInterested = mutableSetOf<String>()
+
+    private fun art(kind: String, i: Int, title: String) = "demo:$kind/$i/${title.replace('/', ' ')}"
+
+    private fun outside(imdb: Double, rt: Int?, rtAud: Int?, mc: Int?) = buildList {
+        add(ExternalRating("imdb", "IMDb", imdb * 10, "$imdb"))
+        rt?.let { add(ExternalRating("rt_critic", "Tomatometer", it.toDouble(), "$it%")) }
+        rtAud?.let { add(ExternalRating("rt_audience", "Popcornmeter", it.toDouble(), "$it%")) }
+        mc?.let { add(ExternalRating("metacritic", "Metascore", it.toDouble(), "$it")) }
+    }
+
+    private fun cast(ids: List<Int>, seed: Int) = ids.mapIndexed { n, p ->
+        CastMember(people[p], roles[(p + seed + n) % roles.size], photoUrl = art("face", p, people[p]), personId = "p$p")
+    }
+
+    private fun daysAgo(n: Int): String {
+        val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.DAY_OF_YEAR, -n)
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(c.time)
+    }
+
+    // Three films out in the last few months, and when each series last aired, so "New on" rows fill.
+    private val recentFilms = mapOf(19 to 12, 4 to 34, 6 to 61)
+    private val lastAired = listOf(9, 23, 41, 15, 66, 160, 4, 900)
+    private fun studioOf(i: Int) = when (i) { 1, 4, 6, 9, 19 -> "Lantern Films"; 3, 7, 11, 17, 18 -> "Greyhound"; else -> "Harbour Pictures" }
+
+    init {
+        films.forEachIndexed { i, f ->
+            val id = "m$i"
+            items[id] = Item(
+                id = id, type = "movie", title = f.title, year = recentFilms[i]?.let { daysAgo(it).take(4).toInt() } ?: f.year, overview = f.overview, tagline = f.tagline, genres = f.genres,
+                contentRating = f.cert, ratingImdb = f.imdb, ratingRtCritic = f.rt, ratingRtAudience = f.rtAud,
+                ratings = outside(f.imdb, f.rt, f.rtAud, f.mc), keywords = f.keywords, countries = listOf(f.country), originalLanguage = f.lang,
+                runtime = f.minutes, durationSeconds = f.minutes * 60.0,
+                posterUrl = art("poster", i, f.title), backdropUrl = art("backdrop", i, f.title), logoUrl = art("logo", i, f.title),
+                overlay = OverlaySummary(
+                    resolution = if (i % 3 != 1) "4K" else "1080p", hdr = if (i % 3 == 0) "Dolby Vision" else if (i % 3 == 2) "HDR10" else null,
+                    audio = if (i % 2 == 0) "Dolby Atmos" else "5.1", audioChannels = if (i % 2 == 0) "7.1" else "5.1",
+                ),
+                cast = cast(f.cast, i), crew = listOf(CrewMember(people[f.director], "Director", art("face", f.director, people[f.director]), "p${f.director}")),
+                studios = listOf(studioOf(i)),
+                releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = "2026-${if (i >= 17) 12 else 10 + i % 2}-${10 + i % 18}",
+                preview = TimeRange(600.0, 630.0),
+                badges = if (i == 19 || i == 4) listOf("new") else emptyList(),
+            )
+        }
+        shows.forEachIndexed { i, sh ->
+            val id = "s$i"; val k = i + films.size
+            items[id] = Item(
+                id = id, type = "series", title = sh.title, year = sh.year, overview = sh.overview, genres = sh.genres,
+                contentRating = sh.cert, ratingImdb = sh.imdb, ratingRtCritic = sh.rt, ratingRtAudience = sh.rtAud,
+                ratings = outside(sh.imdb, sh.rt, sh.rtAud, sh.mc), keywords = sh.keywords, countries = listOf(sh.country), originalLanguage = sh.lang,
+                seasonCount = sh.seasons.size, episodeCount = sh.seasons.sum(), showStatus = sh.status,
+                posterUrl = art("poster", k, sh.title), backdropUrl = art("backdrop", k, sh.title), logoUrl = art("logo", k, sh.title),
+                cast = cast(sh.cast, k), crew = listOf(CrewMember(people[8 + i % 6], "Creator", art("face", 8 + i % 6, people[8 + i % 6]), "p${8 + i % 6}")),
+                networks = listOf(sh.network), firstAirDate = "${sh.year}-03-0${1 + i}", lastAirDate = daysAgo(lastAired[i % lastAired.size]),
+                overlay = OverlaySummary(resolution = "4K", hdr = if (i % 2 == 0) "Dolby Vision" else "HDR10", audio = "5.1"),
+                addedAt = "2026-11-2$i", badges = sh.badges,
+            )
+            sh.seasons.forEachIndexed { si, n ->
+                eps["$id-${si + 1}"] = (1..n).map { e ->
+                    val eid = "${id}e${si + 1}x$e"
+                    Item(
+                        id = eid, type = "episode", title = epTitles[(e - 1 + si * 3 + i) % epTitles.size], seriesId = id, seriesTitle = sh.title,
+                        seasonNumber = si + 1, episodeNumber = e, runtime = 44 + (e % 3) * 4, durationSeconds = (44 + (e % 3) * 4) * 60.0,
+                        overview = epBlurbs[(e + si + i) % epBlurbs.size], contentRating = sh.cert,
+                        stillUrl = art("still", k * 7 + e + si * 3, "${sh.title} $eid"), backdropUrl = art("backdrop", k, sh.title), seriesBackdropUrl = art("backdrop", k, sh.title),
+                        logoUrl = art("logo", k, sh.title), intro = TimeRange(30.0, 95.0), credits = TimeRange(2560.0, 2640.0),
+                        recap = if (e > 1) TimeRange(0.0, 28.0) else null, airDate = "${sh.year + si}-0${1 + (e % 9)}-1$e",
+                    ).also { items[eid] = it }
+                }
+            }
+        }
+        // Earlier seasons of the shows in progress count as watched.
+        listOf("s0" to 3, "s4" to 2).forEach { (sid, upTo) ->
+            allEps(sid).filter { (it.seasonNumber ?: 0) < upTo || ((it.seasonNumber ?: 0) == upTo && (it.episodeNumber ?: 0) < 3) }.forEach { seen += it.id }
+        }
+        seen -= "s0e3x4"
+    }
+
+    private fun allEps(sid: String) = eps.filterKeys { it.startsWith("$sid-") }.values.flatten()
+
+    private fun nextUp(sid: String): Item {
+        val e = allEps(sid)
+        e.firstOrNull { pos.containsKey(it.id) }?.let { return it }
+        val last = e.indexOfLast { it.id in seen }
+        return e.getOrNull(last + 1) ?: e.first()
+    }
+
+    private fun live(it: Item): Item {
+        val p = pos[it.id]
+        val unplayed = if (it.isSeries) allEps(it.id).count { e -> e.id !in seen } else null
+        val play = if (it.isSeries) nextUp(it.id) else null
+        val played = if (it.isSeries) unplayed == 0 else it.id in seen
+        return it.copy(
+            positionSeconds = p,
+            userState = UserState(played = played, isFavorite = it.id in fav, inWatchlist = it.id in list, notInterested = it.id in notInterested, unplayedCount = unplayed),
+            userData = UserData(positionSeconds = p, durationSeconds = it.durationSeconds, played = played),
+            playContentId = play?.id ?: it.id, playSeasonNumber = play?.seasonNumber,
+            userRating = ratings[it.id], progressUpdatedAt = if (p != null) "2026-12-0${1 + it.id.length % 6}T21:00:00Z" else null,
+            versions = if (it.isSeries) emptyList() else listOf(
+                Version(
+                    "f-${it.id}", it.overlay?.resolution, hdr = it.overlay?.hdr != null, durationSeconds = it.durationSeconds, trickplayAvailable = true,
+                    intro = it.intro, credits = it.credits, recap = it.recap, chapters = chaptersFor(it),
+                    audioTracks = listOf(AudioTrack("eac3", it.originalLanguage ?: "eng", null, 6, "5.1", true), AudioTrack("aac", "eng", "English (Audio Description)", 2, "stereo")),
+                )
+            ),
+        )
+    }
+
+    private val movies get() = items.values.filter { it.type == "movie" }
+    private val series get() = items.values.filter { it.isSeries }
+    private val titles get() = movies + series
+    private fun visible(l: List<Item>) = l.filter { it.id !in notInterested }
+
+    private suspend fun <T> wait(v: () -> T): T { if (latencyMs > 0) delay(latencyMs); return v() }
+
+    override suspend fun profiles() = wait {
+        listOf(Profile("p1", "Alex", isPrimary = true), Profile("p2", "Sam", hasPin = true), Profile("p3", "Jamie"), Profile("p4", "Kids", isChild = true))
+    }
+
+    override suspend fun verifyPin(profileId: String, pin: String) = wait { PinResult(pin == "1234", "demo") }
+
+    override suspend fun home() = wait {
+        val cw = pos.keys.filter { it !in dismissed }.mapNotNull { items[it] }.map(::live)
+        val nu = series.map { nextUp(it.id) }.filter { it.id !in pos && it.id !in seen && it.id !in dismissed && (it.episodeNumber ?: 1) > 1 }.map(::live)
+        val top = listOf("s4", "m17", "s0", "m0", "s6", "m12", "m3", "s1", "m1", "m19").map { items[it]!! }
+        listOf(
+            HomeSection("cw", "Continue Watching for Alex", "continue_watching", items = cw),
+            HomeSection("tp", "Top Picks for You", "recommended_for_you", featured = true, items = visible(listOf("m17", "s1", "m3", "m13", "s5", "m19", "m1").map { items[it]!! }).map(::live)),
+            HomeSection("t10", "Top 10 on Your Server Today", "trending_on_server", items = visible(top).map(::live)),
+            HomeSection("nu", "Next Up", "next_up", items = nu),
+            HomeSection("ra", "New on Your Server", "recently_added", items = visible(titles.sortedByDescending { it.addedAt }.take(12)).map(::live)),
+            HomeSection("ca", "Critically Acclaimed", "critically_acclaimed", items = visible(titles.filter { (it.ratingRtCritic ?: 0) >= 93 }).map(::live)),
+            HomeSection("bw", "Because You Watched A Quiet Harbour", "because_you_watched", items = visible(listOf("m5", "m8", "s0", "m11", "m13", "s6").map { items[it]!! }).map(::live)),
+            HomeSection("nn", "Nordic Noir", "genre", items = visible(titles.filter { "nordic noir" in it.keywords || "winter" in it.keywords }).map(::live)),
+            HomeSection("sb", "Slow-Burn Mysteries", "genre", items = visible(titles.filter { "slow burn" in it.keywords }).map(::live)),
+            HomeSection("wl", "My List", "watchlist", items = list.mapNotNull { items[it] }.map(::live)),
+            HomeSection("sw", "Under 100 Minutes", "short_watches", items = visible(movies.filter { (it.runtime ?: 999) < 100 }).map(::live)),
+            HomeSection("fl", "International Films", "genre", items = visible(titles.filter { it.originalLanguage != "en" }).map(::live)),
+        ).let { all -> rowOrder?.let { o -> all.sortedBy { o.indexOf(it.id).let { i -> if (i < 0) 999 else i } } } ?: all }
+            .filter { it.items.isNotEmpty() && it.id !in hiddenRows }
+    }
+
+    // ---------- extras: chapters, requests, home rows, subtitles ----------
+
+    private var rowOrder: List<String>? = null
+    private val hiddenRows = mutableSetOf<String>()
+    private val requests = mutableListOf(
+        MediaRequest("r1", 9001, "movie", "Salt Flats", 2025, status = "downloading", download = RequestDownload("downloading", 43), posterPath = art("poster", 41, "Salt Flats")),
+        MediaRequest("r2", 9002, "series", "The Quiet Year", 2024, status = "pending", posterPath = art("poster", 42, "The Quiet Year")),
+    )
+    private var subtitleStyle = SubtitleStyle()
+
+    private val chapterNames = listOf("Opening", "Arrival", "First Night", "The Letter", "Crossing", "Turning Point", "The Storm", "Aftermath", "Last Light")
+
+    private fun chaptersFor(it: Item): List<Chapter> {
+        val d = it.durationSeconds ?: return emptyList()
+        val n = 6 + it.id.length % 3
+        return (0 until n).map { i ->
+            Chapter(i, chapterNames[(i + it.id.length) % chapterNames.size].let { t -> if (i == 0) "Opening" else t }, d * i / n, d * (i + 1) / n, art("still", 60 + i * 7 + it.id.hashCode().mod(20), it.title))
+        }
+    }
+
+    private val requestable = listOf(
+        RequestMedia(9001, "movie", "Salt Flats", 2025, "A land-speed team races one last summer before the lake floods.", art("poster", 41, "Salt Flats"), art("backdrop", 41, "Salt Flats"), 7.4),
+        RequestMedia(9002, "series", "The Quiet Year", 2024, "A village agrees to a year without phones. Then a stranger brings one.", art("poster", 42, "The Quiet Year"), art("backdrop", 42, "The Quiet Year"), 8.1),
+        RequestMedia(9003, "movie", "Northern Line", 2023, "Two night-shift drivers share one train and never meet.", art("poster", 43, "Northern Line"), art("backdrop", 43, "Northern Line"), 7.0),
+        RequestMedia(9004, "movie", "Nightfall Protocol", 2022, "A satellite engineer finds the outage was planned.", art("poster", 44, "Nightfall Protocol"), art("backdrop", 44, "Nightfall Protocol"), 6.8),
+        RequestMedia(9005, "series", "Harbour Lights", 2021, "A port town, a missing trawler and four families with secrets.", art("poster", 45, "Harbour Lights"), art("backdrop", 45, "Harbour Lights"), 7.9),
+        RequestMedia(9006, "movie", "Paper Tigers", 2020, "Three retired martial artists take on one more student.", art("poster", 46, "Paper Tigers"), art("backdrop", 46, "Paper Tigers"), 7.2),
+    )
+
+    override suspend fun requestStatus() = wait { FeatureState(allowed = true, state = "available", requestsEnabled = true) }
+
+    override suspend fun searchRequests(text: String) = wait {
+        val q = text.lowercase().trim()
+        val onServer = textSearch(q).take(3).map { RequestMedia(10_000L + it.id.hashCode().mod(5000), if (it.isSeries) "series" else "movie", it.title, it.year, it.overview, it.posterUrl, it.backdropUrl, availability = "available", libraryContentId = it.id) }
+        val off = requestable.filter { r -> q.isEmpty() || r.title.lowercase().split(' ').any { w -> w.startsWith(q) } || r.title.lowercase().startsWith(q) }
+            .map { r -> r.copy(request = requests.firstOrNull { it.tmdbId == r.tmdbId && it.outcome == "active" }) }
+        off + onServer
+    }
+
+    override suspend fun createRequest(media: RequestMedia) = wait {
+        val r = MediaRequest("r${requests.size + 1}", media.tmdbId, media.mediaType, media.title, media.year, posterPath = media.posterPath)
+        requests.add(0, r); r
+    }
+
+    override suspend fun myRequests() = wait { requests.toList() }
+    override suspend fun cancelRequest(id: String) = wait { requests.replaceAll { if (it.id == id) it.copy(outcome = "cancelled") else it }; Unit }
+
+    override suspend fun homeRowSettings() = wait {
+        val ids = listOf("cw" to "Continue Watching", "tp" to "Top Picks for You", "t10" to "Top 10 on Your Server Today", "nu" to "Next Up",
+            "ra" to "New on Your Server", "ca" to "Critically Acclaimed", "bw" to "Because You Watched", "nn" to "Nordic Noir",
+            "sb" to "Slow-Burn Mysteries", "wl" to "My List", "sw" to "Under 100 Minutes", "fl" to "International Films")
+        val order = rowOrder ?: ids.map { it.first }
+        ids.sortedBy { order.indexOf(it.first) }.mapIndexed { i, (id, t) -> SectionSetting(id, title = t, hidden = id in hiddenRows, position = i) }
+    }
+
+    override suspend fun saveHomeRows(rows: List<SectionSetting>) = wait {
+        rowOrder = rows.map { it.id }; hiddenRows.clear(); hiddenRows += rows.filter { it.hidden }.map { it.id }; Unit
+    }
+
+    override suspend fun resetHomeRows() = wait { rowOrder = null; hiddenRows.clear(); Unit }
+
+    override suspend fun subtitleProvidersOn() = true
+
+    override suspend fun searchSubtitles(fileId: String, languages: List<String>) = wait {
+        val title = items[fileId.removePrefix("f-")]?.title ?: "Title"
+        val rel = title.replace(' ', '.') + "." + ((items[fileId.removePrefix("f-")]?.year) ?: 2020)
+        SubtitleSearch(languages.flatMap { l ->
+            listOf(
+                SubtitleResult("$l-1", "opensubtitles", l, "$rel.1080p.WEB-DL", "srt", 9.4, 18240),
+                SubtitleResult("$l-2", "opensubtitles", l, "$rel.2160p.BluRay.REMUX", "srt", 8.7, 9120),
+                SubtitleResult("$l-3", "podnapisi", l, "$rel.720p.HDTV", "srt", 6.1, 2311, hearingImpaired = true),
+            )
+        })
+    }
+
+    override suspend fun downloadSubtitle(fileId: String, result: SubtitleResult) = wait { Unit }
+    override suspend fun subtitleStyle() = wait { subtitleStyle }
+    override suspend fun saveSubtitleStyle(style: SubtitleStyle) = wait { subtitleStyle = style }
+
+    override suspend fun libraries() = wait { listOf(Library("L1", "Films", "movies", 0), Library("L2", "Series", "series", 1)) }
+
+    override suspend fun browse(query: BrowseQuery) = wait {
+        var l = when (query.libraryId) { "L1" -> movies; "L2" -> series; else -> titles }
+        if (query.source == "watchlist") l = list.mapNotNull { items[it] }
+        query.genre?.let { g -> l = l.filter { g in it.genres } }
+        query.text?.takeIf { it.isNotBlank() }?.lowercase()?.let { q -> l = textSearch(q) }
+        ItemPage(sortItems(l, query.sort?.trimStart('-') ?: "", query.sort?.startsWith("-") == true).map(::live), PageInfo(false), l.size)
+    }
+
+    private fun textSearch(q: String): List<Item> = titles.filter { t ->
+        t.title.lowercase().contains(q) || t.genres.any { it.lowercase().contains(q) } || t.keywords.any { it.contains(q) } ||
+            t.cast.any { it.name.lowercase().contains(q) } || t.crew.any { it.name.lowercase().contains(q) }
+    }.sortedBy { if (it.title.lowercase().startsWith(q)) 0 else if (it.title.lowercase().contains(q)) 1 else 2 }
+
+    private fun sortItems(l: List<Item>, field: String, desc: Boolean): List<Item> {
+        val s = when (field) {
+            "title" -> l.sortedBy { it.title.removePrefix("The ").lowercase() }
+            "year" -> l.sortedBy { it.year }
+            "release_date" -> l.sortedBy { it.releaseDate ?: it.firstAirDate ?: "${it.year}" }
+            "rating_imdb", "rating" -> l.sortedBy { it.ratingImdb }
+            "rating_rt_critic" -> l.sortedBy { it.ratingRtCritic }
+            "rating_rt_audience" -> l.sortedBy { it.ratingRtAudience }
+            "runtime" -> l.sortedBy { it.runtime ?: ((it.episodeCount ?: 0) * 45) }
+            "added_at" -> l.sortedBy { it.addedAt }
+            "last_air_date" -> l.sortedBy { it.lastAirDate ?: it.releaseDate ?: it.firstAirDate }
+            "latest_episode_added" -> l.sortedBy { it.lastAirDate ?: it.addedAt }
+            "random" -> l.shuffled(kotlin.random.Random(7))
+            else -> return l
+        }
+        return if (desc && field != "random") s.reversed() else s
+    }
+
+    override suspend fun search(text: String) = wait { visible(textSearch(text.lowercase())).map(::live) }
+
+    override suspend fun item(id: String) = wait { live(items[id] ?: throw SiloException(404, "Not found")) }
+    override suspend fun seasons(seriesId: String) = wait {
+        eps.keys.filter { it.startsWith("$seriesId-") }.map { k -> val n = k.substringAfter('-').toInt(); Season(n, "Season $n", eps[k]!!.size) }
+    }
+    override suspend fun episodes(seriesId: String, season: Int) = wait { eps["$seriesId-$season"].orEmpty().map(::live) }
+    override suspend fun watch(id: String) = item(id)
+    override suspend fun moreLikeThis(id: String) = wait {
+        val me = items[id]
+        titles.filter { it.id != id }
+            .sortedByDescending { o -> if (me == null) 0 else o.genres.count { it in me.genres } * 2 + o.keywords.count { it in me.keywords } }
+            .take(12).map(::live)
+    }
+    override suspend fun setFavorite(id: String, on: Boolean) = wait { if (on) fav += id else fav -= id; Unit }
+    override suspend fun setWatchlist(id: String, on: Boolean) = wait { if (on) list += id else list -= id; Unit }
+    override suspend fun setWatched(id: String, on: Boolean) = wait {
+        val ids = if (items[id]?.isSeries == true) allEps(id).map { it.id } else listOf(id)
+        ids.forEach { if (on) seen += it else seen -= it; pos -= it }
+    }
+    override suspend fun setRating(id: String, rating: Int?) = wait { if (rating == null) ratings -= id else ratings[id] = rating; Unit }
+    override suspend fun trickplay(id: String, fileId: String): Trickplay? = null
+    override fun imageUrl(path: String?) = path
+
+    override suspend fun facets(type: String?) = wait {
+        val l = when (type) { "movie" -> movies; "series" -> series; else -> titles }
+        Facets(
+            genres = l.flatMap { it.genres }.distinct().sorted(),
+            countries = l.flatMap { it.countries }.distinct().sorted(),
+            originalLanguages = l.mapNotNull { it.originalLanguage }.distinct().sorted(),
+            contentRatings = l.mapNotNull { it.contentRating }.distinct(),
+        )
+    }
+
+    override suspend fun query(q: CatalogQuery) = wait {
+        var l = when (q.type) { "movie" -> movies; "series" -> series; else -> titles }
+        q.personId?.let { p -> l = titles.filter { t -> t.cast.any { it.personId == p } || t.crew.any { it.personId == p } } }
+        q.namePrefix?.let { p -> l = l.filter { it.title.removePrefix("The ").startsWith(p, true) } }
+        for (r in q.rules) {
+            val v = r.value
+            fun str() = (v as? JsonPrimitive)?.content
+            l = when (r.field) {
+                "genre" -> l.filter { str() in it.genres }
+                "country" -> l.filter { str() in it.countries }
+                "original_language" -> l.filter { it.originalLanguage == str() }
+                "year" -> {
+                    val a = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
+                    if (a.size == 2) l.filter { (it.year ?: 0) in a[0]..a[1] } else l
+                }
+                "rating_imdb" -> l.filter { (it.ratingImdb ?: 0.0) >= ((v as? JsonPrimitive)?.doubleOrNull ?: 0.0) }
+                "watched" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { live(it).played == want } }
+                "in_progress" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { (it.id in pos) == want } }
+                else -> l
+            }
+        }
+        val sorted = sortItems(visible(l), q.sort, q.desc)
+        ItemPage(sorted.take(q.limit).map(::live), PageInfo(false), sorted.size)
+    }
+
+    private val demoCollections = mapOf(
+        "c-oscar" to ("Oscar Winners" to listOf("m15", "m1", "m3", "m17", "m13", "m10", "m8")),
+        "c-top" to ("IMDb Top 250" to emptyList()),
+        "c-emmy" to ("Emmy Winners" to listOf("s2", "s6", "s4", "s1")),
+    )
+
+    override suspend fun myRatings() = wait { ratings.toMap() }
+
+    override suspend fun history(limit: Int) = wait {
+        // In progress first (most recent), then finished titles and episodes.
+        (pos.keys.toList() + seen.toList()).mapNotNull { id -> items[id] ?: eps.values.flatten().firstOrNull { it.id == id } }.take(limit).map(::live)
+    }
+
+    override suspend fun serverCollections() = wait {
+        fun card(id: String) = demoCollections.getValue(id).let { (t, l) -> CollectionCard(id, t, itemCount = l.size) }
+        ServerCollections(listOf(
+            ServerCollectionLibrary("L1", "Films", listOf(card("c-oscar"), card("c-top"))),
+            ServerCollectionLibrary("L2", "Series", listOf(card("c-emmy"))),
+        ))
+    }
+
+    override suspend fun collectionItems(id: String, limit: Int) = wait {
+        val (_, ids) = demoCollections[id] ?: return@wait emptyList()
+        val l = if (id == "c-top") movies.sortedByDescending { it.ratingImdb } else ids.mapNotNull { items[it] }
+        visible(l).take(limit).map(::live)
+    }
+
+    override suspend fun dismiss(surface: String, item: Item) = wait { dismissed += item.id; Unit }
+    override suspend fun setNotInterested(id: String, on: Boolean) = wait { if (on) notInterested += id else notInterested -= id; Unit }
+
+    override suspend fun person(id: String) = wait {
+        val n = id.removePrefix("p").toIntOrNull() ?: throw SiloException(404, "Not found")
+        val name = people.getOrNull(n) ?: throw SiloException(404, "Not found")
+        Person(
+            id, name, birthDate = "19${70 + n}-0${1 + n % 9}-1${n % 9}", birthplace = listOf("Bristol", "Lisbon", "Lagos", "Porto", "Hamburg", "Beirut", "Glasgow", "Lahore", "Malmö", "Bergen", "Busan", "Lyon", "Turin", "Cork", "Utrecht", "Izmir")[n],
+            bio = "$name works across film and television, in English and in translation. Known for patient, close-up performances and long collaborations with the same directors.",
+            photoUrl = art("face", n, name),
+        )
+    }
+
+    override suspend fun boxSet(id: String) = wait {
+        val trilogy = listOf("m15", "m16", "m17")
+        if (id !in trilogy) null
+        else BoxSet("bs1", "Meridian Collection", "Three films on the line between day and night.", art("backdrop", 15, "Meridian"), 2016, 2023, trilogy.map { live(items[it]!!) })
+    }
+
+    /** Demo playback writes progress straight into the catalog. */
+    fun recordPosition(id: String, seconds: Double) {
+        val d = items[id]?.durationSeconds ?: return
+        dismissed -= id
+        if (seconds > d * 0.92) { seen += id; pos -= id } else if (seconds > 15) pos[id] = seconds
+    }
+}

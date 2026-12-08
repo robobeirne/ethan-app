@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Home servers usually speak plain HTTP on the local network, so cleartext stays allowed.
+  The Silo client refuses to send a sign-in over HTTP to an address outside the home
+  network (see SiloClient.requireSafeTransport). Only the system's certificate authorities
+  are trusted: a certificate a user or another app installed cannot intercept HTTPS.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

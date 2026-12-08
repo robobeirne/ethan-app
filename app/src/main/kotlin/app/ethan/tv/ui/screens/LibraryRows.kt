@@ -1,0 +1,137 @@
+package app.ethan.tv.ui.screens
+
+import app.ethan.silo.HomeSection
+import app.ethan.silo.Item
+import app.ethan.silo.discover.brandOf
+import app.ethan.silo.discover.newDate
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+/** The date [days] ago as YYYY-MM-DD, the form Silo dates come in, so strings compare in date order. */
+fun cutoffDate(days: Int, now: Calendar = Calendar.getInstance()): String {
+    val c = now.clone() as Calendar
+    c.add(Calendar.DAY_OF_YEAR, -days)
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
+}
+
+/**
+ * Rows by network for series and by studio for films:
+ * "New on HBO" holds what aired or came out since [cutoff], newest first,
+ * and "HBO Series" or "From A24" holds the rest. Only brands with at least
+ * three titles get rows, at most [brands] of them, biggest first.
+ */
+fun brandRows(all: List<Item>, kind: String, cutoff: String, brands: Int = 4): Pair<List<HomeSection>, List<HomeSection>> {
+    val series = kind != "movies"
+    val names: (Item) -> List<String> = { (if (series) it.networks else it.studios).map(::brandOf).distinct() }
+    val byBrand = all.flatMap { t -> names(t).map { it to t } }.groupBy({ it.first }, { it.second })
+        .filterValues { it.size >= 3 }.entries.sortedByDescending { it.value.size }.take(brands)
+    val fresh = mutableListOf<HomeSection>()
+    val full = mutableListOf<HomeSection>()
+    for ((brand, titles) in byBrand) {
+        val slug = brand.lowercase().filter(Char::isLetterOrDigit)
+        val recent = titles.filter { (it.newDate ?: "") >= cutoff }.sortedByDescending { it.newDate }
+        if (recent.size >= 2) fresh += HomeSection("new-$slug-$kind", if (series) "New on $brand" else "New from $brand", "brand_new", items = recent.take(30))
+        if (titles.size >= 4) full += HomeSection("brand-$slug-$kind", if (series) "$brand Series" else "From $brand", "brand",
+            items = titles.sortedByDescending { it.newDate ?: "" }.take(30))
+    }
+    return fresh to full
+}
+
+/** Every title new since [cutoff], newest first: "New Episodes" for series, "New Releases" for films. */
+fun newRow(all: List<Item>, kind: String, cutoff: String): HomeSection? {
+    val l = all.filter { (it.newDate ?: "") >= cutoff }.sortedByDescending { it.newDate }
+    if (l.size < 3) return null
+    return HomeSection("fresh-$kind", if (kind == "movies") "New Releases" else "New Episodes", "recently_released", items = l.take(30))
+}
+
+/** Sorts for the All Films and All Series grids: Silo sort field to label. */
+fun gridSorts(kind: String): List<Pair<String, String>> = if (kind == "movies") listOf(
+    "added_at" to "Recently added",
+    "release_date" to "Release date",
+    "title" to "A to Z",
+    "rating_imdb" to "IMDb score",
+    "rating_rt_critic" to "Tomatometer",
+    "runtime" to "Shortest first",
+) else listOf(
+    "last_air_date" to "Latest episode",
+    "latest_episode_added" to "New episodes on server",
+    "added_at" to "Recently added",
+    "release_date" to "First aired",
+    "title" to "A to Z",
+    "rating_imdb" to "IMDb score",
+)
+
+/** A to Z and Shortest first run upwards, every other sort newest or highest first. */
+fun sortDescending(field: String) = field !in setOf("title", "runtime")
+
+/**
+ * The Films or Series page, built for this profile from the whole library:
+ *
+ * Continue Watching, Top Picks for You, New on Your Server, New Episodes,
+ * Because You Watched, New on each network, More of the lists you like most,
+ * Silo's award collections, Hidden Gems, a daily mix of the other lists,
+ * Something Different, and A to Z. Every list's titles are ordered for you.
+ */
+fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: Int): List<HomeSection> {
+    val all = d.titles(kind).sortedByDescending { it.addedAt ?: "" }
+    if (all.isEmpty()) return emptyList()
+    val t = d.taste
+    val word = if (kind == "movies") "Films" else "Series"
+    val rows = mutableListOf<HomeSection>()
+    fun add(id: String, title: String, items: List<Item>, type: String = "genre", min: Int = 3, featured: Boolean = false) {
+        if (items.size >= min && rows.none { it.id == "$id-$kind" }) rows += HomeSection("$id-$kind", title, type, featured = featured, items = items.take(30))
+    }
+    val lists = d.lists(kind)
+    val because = t.becauseYouWatched(kind, rows = 3)
+    val favourites = t.favouriteLists(lists, 4)
+
+    add("cw", "Continue Watching", all.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }, "continue_watching", 1)
+    if (t.personal) add("picks", "Top Picks for You", t.topPicks(kind, 20), "recommended_for_you", 4, featured = true)
+    add("new", "New on Your Server", all.take(20), "recently_added", 1, featured = !t.personal)
+    newRow(all, kind, cutoff)?.let { add(it.id.removeSuffix("-$kind"), it.title, it.items, it.sectionType) }
+    because.getOrNull(0)?.let { (a, l) -> add("byw-${a.id}", "Because You Watched ${a.title}", l, "because_you_watched") }
+    val (fresh, _) = brandRows(all, kind, cutoff)
+    fresh.forEach { add(it.id.removeSuffix("-$kind"), it.title, it.items, it.sectionType, 2) }
+    favourites.getOrNull(0)?.let { add("more-${it.id}", "More ${it.title}", it.items) }
+    lists.filter { it.group == app.ethan.silo.discover.ListGroup.Awards }.forEach { add(it.id, it.title, it.items, "collection") }
+    because.getOrNull(1)?.let { (a, l) -> add("byw-${a.id}", "Because You Watched ${a.title}", l, "because_you_watched") }
+    favourites.getOrNull(1)?.let { add("more-${it.id}", "More ${it.title}", it.items) }
+    lists.firstOrNull { it.id == "gems" }?.let { g -> add("gems", if (t.personal) "Hidden Gems for You" else "Hidden Gems", g.items.filter { !it.played }, min = 4) }
+
+    // A daily mix of the other lists, one group at a time so no kind of list crowds the page.
+    val skip = setOf(app.ethan.silo.discover.ListGroup.Yours, app.ethan.silo.discover.ListGroup.Picture, app.ethan.silo.discover.ListGroup.Awards)
+    val taken = favourites.map { it.id }.toSet() + "gems"
+    val pool = lists.filter { it.group !in skip && it.id !in taken && it.items.size >= 4 && it.items.size < all.size }
+        .shuffled(kotlin.random.Random(seed)).groupBy { it.group }.values.map { it.toMutableList() }
+    val mix = mutableListOf<app.ethan.silo.discover.TitleList>()
+    while (mix.size < 16 && pool.any { it.isNotEmpty() }) for (g in pool) if (g.isNotEmpty() && mix.size < 16) mix += g.removeAt(0)
+    mix.forEachIndexed { i, l ->
+        add("list-${l.id}", l.title, l.items)
+        if (i == 5) because.getOrNull(2)?.let { (a, items) -> add("byw-${a.id}", "Because You Watched ${a.title}", items, "because_you_watched") }
+        if (i == 9) favourites.drop(2).forEach { f -> add("more-${f.id}", "More ${f.title}", f.items) }
+    }
+    if (kind == "movies") add("quick", if (t.personal) "Quick Watches for You" else "Under 90 Minutes", t.rank(all.filter { (it.runtime ?: 999) < 95 && !it.played }), min = 4)
+    add("different", "Something Different", t.somethingDifferent(kind), min = 4)
+    add("az", "All $word A to Z", all.sortedBy { it.title.removePrefix("The ").lowercase() }, "library", 1)
+    return rows
+}
+
+/**
+ * Ethan's picks added to Silo's Home: up to two Because You Watched rows,
+ * after the first two rows, across films and series.
+ */
+fun withRecommendations(sections: List<HomeSection>, d: app.ethan.tv.Discovery): List<HomeSection> {
+    if (!d.taste.personal) return sections
+    val extra = d.taste.becauseYouWatched(null, rows = 2).map { (a, l) -> HomeSection("ethan-byw-${a.id}", "Because You Watched ${a.title}", "because_you_watched", items = l) }
+        .filter { r -> sections.none { it.title.equals(r.title, true) } }
+    if (extra.isEmpty()) return sections
+    val at = minOf(2, sections.size)
+    return sections.take(at) + extra + sections.drop(at)
+}
+
+/** Changes once a day and per profile, so the mix of rows stays put through a day and differs between people. */
+fun dailySeed(profile: String?): Int = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) * 31 + (profile?.hashCode() ?: 0)
+
+/** "1 title", "12 titles". */
+fun titlesLabel(n: Int) = if (n == 1) "1 title" else "$n titles"

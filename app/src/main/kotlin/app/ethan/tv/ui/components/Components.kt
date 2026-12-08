@@ -1,0 +1,255 @@
+package app.ethan.tv.ui.components
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.ethan.silo.Item
+import app.ethan.tv.LocalGraph
+import app.ethan.tv.ui.theme.Motion
+import app.ethan.tv.ui.theme.G
+import app.ethan.tv.ui.theme.T
+import app.ethan.tv.ui.theme.Type
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.request.allowHardware
+import coil3.toBitmap
+
+/**
+ * The one focus treatment used everywhere: a scale-up and a white ring.
+ * D-pad Enter and the remote's select button both trigger [onClick].
+ */
+@Composable
+fun Focusable(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(G.cardRadius),
+    scale: Float = G.focusScale,
+    ring: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocus: (Boolean) -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+    onPlay: (() -> Unit)? = null,
+    /** What a screen reader says. Text inside is read anyway; artwork-only targets need this. */
+    label: String? = null,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    var longFired by remember { mutableStateOf(false) }
+    // Reduced motion keeps the ring and drops the zoom.
+    val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, tween(Motion.ms(G.normal)), label = "focus-scale")
+    val src = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+            .then(if (onLongClick == null && onPlay == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+                remoteKeys(e, onLongClick, onPlay, longFired) { longFired = it }
+            })
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (label != null) contentDescription = label
+                if (onLongClick != null) customActions = listOf(CustomAccessibilityAction("More actions") { onLongClick(); true })
+            }
+            .graphicsLayer { scaleX = s; scaleY = s }
+            .then(if (focused && ring) Modifier.border(G.focusRing, G.focus, shape) else Modifier)
+            .clip(shape)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+    ) { content(focused) }
+}
+
+/**
+ * Long-press OK or the Menu key opens a card's actions; the Play key plays
+ * at once. A long press swallows the key-up so it never also clicks.
+ */
+private fun remoteKeys(e: KeyEvent, onLong: (() -> Unit)?, onPlay: (() -> Unit)?, fired: Boolean, setFired: (Boolean) -> Unit): Boolean {
+    val down = e.type == KeyEventType.KeyDown
+    return when (e.key) {
+        Key.Menu -> { if (down && onLong != null) onLong(); onLong != null }
+        Key.MediaPlay, Key.MediaPlayPause -> { if (down && onPlay != null) onPlay(); onPlay != null }
+        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
+            onLong == null -> false
+            down && e.nativeKeyEvent.repeatCount > 0 -> { if (!fired) { setFired(true); onLong() }; true }
+            !down && fired -> { setFired(false); true }
+            else -> false
+        }
+        else -> false
+    }
+}
+
+/**
+ * Remote artwork with a quiet placeholder. `demo:` URLs are drawn locally.
+ * [obscure] loads a tiny copy and stretches it, a blur that works on every
+ * Fire OS version (RenderEffect blur needs Android 12). [onColor] reports the
+ * picture's mood colour, for tinting the page behind it.
+ */
+@Composable
+fun Art(
+    url: String?,
+    modifier: Modifier = Modifier,
+    scale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
+    placeholder: Color = G.surface,
+    obscure: Boolean = false,
+    onColor: ((Color) -> Unit)? = null,
+) {
+    val graph = LocalGraph.current
+    val resolved = remember(url) { graph.catalog.imageUrl(url) }
+    val ctx = LocalContext.current
+    Box(modifier.background(placeholder)) {
+        if (resolved != null) {
+            val request = remember(resolved, obscure, onColor != null) {
+                ImageRequest.Builder(ctx).data(resolved).crossfade(G.normal)
+                    .apply { if (obscure) size(24, 14) }
+                    .apply { if (onColor != null) allowHardware(false) }
+                    .memoryCacheKey(if (obscure) "$resolved#obscure" else resolved)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = scale,
+                alignment = alignment,
+                filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
+                onSuccess = if (onColor == null) null else { s -> moodColor(s.result.image)?.let(onColor) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/** The average of a 3 x 3 shrink, pushed darker and more saturated: a backlight colour, not a swatch. */
+private fun moodColor(image: coil3.Image): Color? = runCatching {
+    val bmp = image.toBitmap()
+    val small = android.graphics.Bitmap.createScaledBitmap(bmp, 3, 3, true)
+    var r = 0; var g = 0; var b = 0
+    for (y in 0 until 3) for (x in 0 until 3) { val c = small.getPixel(x, y); r += c shr 16 and 0xFF; g += c shr 8 and 0xFF; b += c and 0xFF }
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV(r / 9, g / 9, b / 9, hsv)
+    hsv[1] = (hsv[1] * 1.3f).coerceIn(0.25f, 0.85f)
+    hsv[2] = hsv[2].coerceIn(0.28f, 0.5f)
+    Color(android.graphics.Color.HSVToColor(hsv))
+}.getOrNull()
+
+/** White when focused, translucent when not: the pattern every big streaming app uses on TV. */
+@Composable
+fun PillButton(
+    text: String?,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    active: Boolean = false,
+    progress: Float? = null,
+    onFocus: (Boolean) -> Unit = {},
+    /** Spoken name for an icon-only button. */
+    label: String? = null,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Focusable(onClick, modifier, shape = shape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = onFocus, label = label ?: text) { f ->
+        val bg = if (f) G.focus else Color(0x4DF3EFE9)
+        val fg = if (f) Color.Black else G.ink
+        Column(Modifier.background(bg)) {
+            Row(
+                Modifier.height(40.dp).padding(horizontal = if (text == null) 10.dp else 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (icon != null) Icon(icon, 20.dp, if (active && !f) G.accent else fg)
+                if (text != null) T(text, Type.label, color = fg, maxLines = 1)
+            }
+            if (progress != null) ProgressLine(progress, Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 6.dp), track = if (f) Color(0x33000000) else Color(0x33FFFFFF))
+        }
+    }
+}
+
+@Composable
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 3.dp, track: Color = Color(0x4DFFFFFF)) {
+    Box(modifier.height(height).clip(RoundedCornerShape(height)).background(track)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(G.accent))
+    }
+}
+
+/** A small outlined label for quality and rating facts: 4K, HDR10, Atmos, 15. */
+@Composable
+fun Badge(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.border(1.dp, Color(0x80F3EFE9), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+        T(text, Type.caption, color = G.inkDim, maxLines = 1)
+    }
+}
+
+/** A grey block that breathes while content loads. No spinners on TV. */
+@Composable
+fun Skeleton(modifier: Modifier, shape: Shape = RoundedCornerShape(G.cardRadius)) {
+    val t = rememberInfiniteTransition(label = "skeleton")
+    val a by t.animateFloat(0.35f, 0.7f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "skeleton-alpha")
+    Box(modifier.clip(shape).background(G.surfaceHi.copy(alpha = a)))
+}
+
+/** A row heading, aligned with the first card. */
+@Composable
+fun RowHeading(text: String, modifier: Modifier = Modifier, position: Int? = null, count: Int = 0) {
+    Row(modifier.padding(start = G.contentX, end = G.safeX, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        T(text, Type.title, Modifier.weight(1f, fill = false), maxLines = 1)
+        // Where focus is in a long row, like the page marks other TV apps draw.
+        if (position != null && count > 6) { Gap(w = 12.dp); T("${position + 1} of $count", Type.meta, color = G.muted) }
+    }
+}
+
+@Composable
+fun Gap(h: Dp = 0.dp, w: Dp = 0.dp) = Spacer(Modifier.height(h).width(w))

@@ -1,0 +1,103 @@
+package app.ethan.tv
+
+import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateOf
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/**
+ * Per-profile viewing preferences. Each one answers a standing complaint
+ * about big streaming apps: spoilers in episode lists, prompts that cannot be
+ * turned off, credits cut short, watched titles crowding the rows.
+ * Assigning a value saves it for the current profile.
+ */
+class Settings(private val prefs: SharedPreferences) {
+    private var profile = "none"
+    private val all = mutableListOf<Pref<*>>()
+
+    /** Blur stills and hide synopses of episodes after the one you're on. */
+    var spoilerSafe by Pref(true)
+    /** Leave titles you've finished out of Home and genre rows. */
+    var hideWatched by Pref(false)
+    /** Seconds before the next episode starts. 0 turns autoplay off. */
+    var nextCountdown by Pref(10)
+    /** Keep the credits full screen; offer Next Episode in the corner instead. */
+    var keepCredits by Pref(false)
+    /** Hours of no input before "Still watching?". 0 never asks. */
+    var stillWatchingHours by Pref(4)
+    /** "ask" shows a Skip button; "auto" skips by itself. */
+    var skipIntro by Pref("ask")
+    var skipRecap by Pref("ask")
+    /** The OK button on a card: "details" opens the title page, "play" starts it. */
+    var okAction by Pref("details")
+    /** Show critic and audience scores on the billboard and title pages. */
+    var showScores by Pref(true)
+    /** Show "92% match" and the reason for a pick on the billboard and title pages. */
+    var showMatch by Pref(true)
+    /** Add Ethan's Because You Watched rows to Home. */
+    var recsOnHome by Pref(true)
+    /** How far back "New on" and "New Episodes" rows look, in days. */
+    var newWindowDays by Pref(90)
+    /** Sort for the All Series grid: latest episode aired first by default. */
+    var seriesSort by Pref("last_air_date")
+    /** Sort for the All Films grid. */
+    var filmsSort by Pref("added_at")
+    /** One row for Continue Watching and Next Up, most recent first. */
+    var mergeRows by Pref(false)
+    /** Play a title's theme song softly on its page, when Silo has one. */
+    var themeMusic by Pref(false)
+    /** Minutes without a button press before the artwork screensaver. 0 leaves it to Fire OS. */
+    var screensaverMinutes by Pref(3)
+    /** Seconds to go back when resuming, so you catch the line you stopped on. */
+    var resumeRewind by Pref(5)
+    /** "off", "rate" (match the film's frame rate) or "rate_res" (frame rate and resolution). */
+    var matchFrameRate by Pref("off")
+    /** No focus zoom, drifting artwork or autoplaying previews. */
+    var reduceMotion by Pref(false)
+    /** The last few searches that led somewhere, newest first, one per line. */
+    var recentSearches by Pref("")
+
+    fun rememberSearch(q: String) {
+        val t = q.trim().takeIf { it.length >= 2 } ?: return
+        recentSearches = (listOf(t) + recentSearches.lines().filter { it.isNotBlank() && !it.equals(t, ignoreCase = true) }).take(6).joinToString("\n")
+    }
+    /** The browse page's last filter, so it opens the way you left it. */
+    var browseFilter by Pref("")
+
+    /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
+    fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }
+    fun rememberPinLength(profileId: String, length: Int) = prefs.edit().putInt("pinlen:$profileId", length).apply()
+
+    fun load(profileId: String?) {
+        profile = profileId ?: "none"
+        all.forEach { it.reload() }
+    }
+
+    private inner class Pref<T : Any>(private val default: T) : ReadWriteProperty<Settings, T> {
+        private val state = mutableStateOf(default)
+        private var name = ""
+        init { all += this }
+
+        operator fun provideDelegate(thisRef: Settings, property: KProperty<*>): Pref<T> { name = property.name; reload(); return this }
+
+        @Suppress("UNCHECKED_CAST")
+        fun reload() {
+            if (name.isEmpty()) return
+            val k = "$profile.$name"
+            state.value = when (default) {
+                is Boolean -> prefs.getBoolean(k, default)
+                is Int -> prefs.getInt(k, default)
+                else -> prefs.getString(k, default as String) ?: default
+            } as T
+        }
+
+        override fun getValue(thisRef: Settings, property: KProperty<*>): T = state.value
+        override fun setValue(thisRef: Settings, property: KProperty<*>, value: T) {
+            state.value = value
+            val k = "$profile.$name"
+            prefs.edit().apply {
+                when (value) { is Boolean -> putBoolean(k, value); is Int -> putInt(k, value); else -> putString(k, value.toString()) }
+            }.apply()
+        }
+    }
+}

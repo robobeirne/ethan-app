@@ -1,0 +1,154 @@
+package app.ethan.tv
+
+import android.os.Bundle
+import android.app.SearchManager
+import android.content.Intent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import app.ethan.tv.ui.components.Screensaver
+import app.ethan.tv.ui.nav.Tab
+import kotlinx.coroutines.delay
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import app.ethan.tv.ui.nav.LocalNav
+import app.ethan.tv.ui.nav.NavHost
+import app.ethan.tv.ui.nav.Navigator
+import app.ethan.tv.ui.nav.Route
+import app.ethan.tv.ui.screens.BrowseScreen
+import app.ethan.tv.ui.screens.ConnectScreen
+import app.ethan.tv.ui.screens.PersonScreen
+import app.ethan.tv.ui.screens.HomeRowsScreen
+import app.ethan.tv.ui.screens.SubtitleStyleScreen
+import app.ethan.tv.ui.screens.DetailsScreen
+import app.ethan.tv.ui.screens.MainScreen
+import app.ethan.tv.ui.screens.ProfilesScreen
+import app.ethan.tv.ui.screens.SignInScreen
+import app.ethan.tv.ui.player.PlayerScreen
+import app.ethan.tv.ui.theme.G
+
+class MainActivity : ComponentActivity() {
+    private val link = mutableStateOf<Route?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val graph = (application as EthanApp).graph
+        if (savedInstanceState == null) link.value = linkRoute(intent, graph)
+        setContent { EthanRoot(graph, link = link.value, onLinkUsed = { link.value = null }) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        link.value = linkRoute(intent, (application as EthanApp).graph)
+    }
+}
+
+/**
+ * Where a link or a voice search asks to go: ethan://search?query=..,
+ * ethan://item/<id>, ethan://play/<id>, or the system search action.
+ */
+fun linkRoute(intent: Intent?, graph: Graph): Route? {
+    intent ?: return null
+    if (intent.action == Intent.ACTION_SEARCH) {
+        graph.pendingSearch = intent.getStringExtra(SearchManager.QUERY) ?: intent.getStringExtra("query")
+        return Route.Main(Tab.Search)
+    }
+    val uri = intent.data ?: return null
+    if (uri.scheme != "ethan") return null
+    val id = uri.pathSegments.firstOrNull() ?: uri.getQueryParameter("id")
+    return when (uri.host) {
+        "search" -> { graph.pendingSearch = uri.getQueryParameter("query"); Route.Main(Tab.Search) }
+        "item" -> id?.let { Route.Details(it) }
+        // A link from outside Ethan (a web page, another app) never starts playback by itself:
+        // it opens the title page, where Play is one press away.
+        "play" -> id?.let { Route.Details(it) }
+        "home" -> Route.Main()
+        else -> null
+    }
+}
+
+/** Where a launch begins: sign-in when there is no server, profiles when no one is picked, else Home. */
+fun startRoute(graph: Graph): Route = when {
+    graph.demo -> if (graph.store.profile == null) Route.Profiles else Route.Main()
+    graph.store.server == null || graph.store.accessToken == null -> Route.Connect
+    graph.store.profile == null -> Route.Profiles
+    else -> Route.Main()
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link: Route? = null, onLinkUsed: () -> Unit = {}) {
+    val nav = remember { Navigator(start) }
+    // Links open only once someone is signed in and a profile is chosen.
+    LaunchedEffect(link) {
+        if (link != null && start is Route.Main) nav.go(link)
+        if (link != null) onLinkUsed()
+    }
+    // The server ended the session (refresh token revoked or expired): back to sign-in, once.
+    LaunchedEffect(graph.signedOut) {
+        if (graph.signedOut) {
+            graph.signedOut = false
+            val server = graph.store.server
+            nav.reset(if (server != null) Route.SignIn(server) else Route.Connect)
+        }
+    }
+    var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var saver by remember { mutableStateOf(false) }
+    var swallowUp by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(10_000)
+            val m = graph.settings.screensaverMinutes
+            if (!saver && m > 0 && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > m * 60_000L) saver = true
+        }
+    }
+    // A remote drives everything: D-pad focus must work even when the system reports touch mode.
+    val inputMode = LocalInputModeManager.current
+    DisposableEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); onDispose { } }
+    CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav) {
+        Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { e ->
+            lastInput = System.currentTimeMillis()
+            when {
+                saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
+                swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
+                else -> false
+            }
+        }) {
+            NavHost(nav) { route ->
+                when (route) {
+                    Route.Connect -> ConnectScreen()
+                    is Route.SignIn -> SignInScreen(route.server, route.name)
+                    Route.Profiles -> ProfilesScreen()
+                    is Route.Main -> MainScreen(route.tab)
+                    is Route.Details -> DetailsScreen(route.id)
+                    is Route.Player -> PlayerScreen(route.request)
+                    is Route.Browse -> BrowseScreen(route.filter)
+                    is Route.Lists -> app.ethan.tv.ui.screens.ListScreen(route.kind, route.id)
+                    is Route.Person -> PersonScreen(route.id, route.name)
+                    Route.HomeRows -> HomeRowsScreen()
+                    Route.SubtitleStyle -> SubtitleStyleScreen()
+                }
+            }
+            if (saver) Screensaver()
+            app.ethan.tv.ui.components.Toast.Host()
+        }
+    }
+}

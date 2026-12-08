@@ -1,1 +1,200 @@
-# ethan-app
+# Ethan
+
+A Fire TV app for the Silo media server. Runs on every Fire TV Stick and Fire TV Cube on Fire OS 6 or later.
+
+Not on Vega OS. The Fire TV Stick 4K Select (2025) and the 2026 Fire TV Stick 4K and HD run Amazon's Vega OS, which cannot install Android apps. A Vega version needs a separate React Native app.
+
+![Screens](docs/screens-overview.png)
+
+## What it does
+
+Ethan follows the Netflix TV layout and fixes the things people complain about in it. Each line below names the complaint and the fix.
+
+Navigation and Home
+- Left rail with icons, opens to labels on focus. Netflix moved nav to the top in 2025 and is now testing a rail again. Plex had to restore its sidebar after removing it.
+- Billboard describes the focused card: logo, Top 10 rank, year, age rating, length, 4K, HDR, Dolby Vision, Atmos, scores, synopsis, genres and moods.
+- Five to six cards per row instead of three or four. The 2025 Netflix tiles were the top complaint about that redesign.
+- Top 10 on your server today, with the large numerals, from Silo's own watch data.
+- Callouts on cards: New Series, New Season, New Episode, Finale, Recently Added.
+- Hold OK or press Menu on any card: Play, Start from the beginning, More info, My List, Remove from Continue Watching, Mark watched, Not interested. Netflix hides most of these or has none.
+- Play key on a card plays at once. OK opens the title page, or plays, per profile.
+- Rows from real data: Critically Acclaimed, Hidden Gems, genre rows, mood rows from keywords, International, Under 100 Minutes, by decade, Unwatched, A to Z.
+
+Films and Series pages (new in 0.4.0)
+- Two views on each page. Rows to browse, as on Home, and All Films or All Series: every title in one grid.
+- All Series sorts by Latest episode, New episodes on server, Recently added, First aired, A to Z or IMDb score. All Films sorts by Recently added, Release date, A to Z, IMDb, Tomatometer or length. The date or score you sort by shows under each poster. Your sort is remembered per profile.
+- Rows by network and studio, from Silo's own metadata: New on HBO (series with an episode in the last 90 days, newest first), HBO Series, New from A24, From A24. HBO, HBO Max and Max count as one. Brands with fewer than three titles get no row.
+- New Episodes and New Releases rows. Settings > What counts as new sets the window: 30 days, 90 days, 6 months or a year.
+- Collections from Silo as rows, such as Oscar Winners, Golden Globe Winners or IMDb Top 250. Silo builds these from its collection templates: in Silo's admin, apply the "Awards & Yearly Picks" bundle, or any single template. The award lists come from MDBList, so Silo needs a free MDBList API key in its settings first.
+
+Scores and genres
+- IMDb, Rotten Tomatoes Tomatometer and Popcornmeter, and Metacritic on the billboard and title page, coloured by the bands each site uses. Letterboxd and Trakt show when a Silo plugin supplies them. Plain text marks, no third-party logos.
+- Browse grid with filters Netflix never offered: type, genre, decade, language or country, minimum IMDb score, watched state. Sort by date added, release, IMDb, Tomatometer, Popcornmeter, runtime, title or random. Remembered per profile.
+- Search returns titles, people and genres in groups, and says plainly when a title is not on your server.
+
+Title page
+- Episodes with spoiler protection: stills of unwatched episodes blurred, descriptions hidden, on by default.
+- Collections in release order, numbered.
+- Cast and crew open a person page with every title of theirs on your server.
+- About: country, original language, original title, show status, studios, all scores.
+- Not interested removes a title from every row.
+
+Player
+- Scrubbing with preview thumbnails, Skip Intro and Skip Recap, audio and subtitle choice, speed.
+- Next-episode countdown of 5, 10 or 20 seconds, or off.
+- Keep credits full screen, for post-credit scenes.
+- "Still watching?" after 2, 4 or 8 hours, or never.
+- Reads the codecs, HDR and surround formats of your Fire TV and TV, so Silo plays direct and transcodes only when it must.
+
+Ideas taken from Wholphin (new in 0.3.0)
+
+Wholphin is a well-liked Android TV client for Jellyfin, and Silo also serves Jellyfin apps. Ethan takes the features people praise in it and builds them on Silo's own API. No Wholphin code is used: Wholphin is GPL-2.0, Ethan is written from scratch.
+- Requests: search shows titles not on your server, with Request. Silo's built-in request service fetches them. My List > Requests shows progress, and you cancel from there.
+- Home rows: hide rows and reorder them in Settings > Home rows. Saved to your Silo profile, so every screen matches.
+- One row for Continue Watching and Next Up, sorted by when you last watched. Optional.
+- Theme music on title pages, soft, when Silo has a theme song. Off by default.
+- Subtitle style: size, font, colour, background, opacity and position, with a live preview. Stored on Silo per device.
+- Find subtitles online from the player, through the providers set up on Silo, such as OpenSubtitles.
+- Chapters in the player, with thumbnails, and chapter marks on the scrub bar.
+- Go back a few seconds on resume, so you catch the line you stopped on.
+- Match frame rate, and optionally resolution, so 24p films play without judder.
+- Screensaver with artwork from your library and a clock, after 2 to 10 minutes idle.
+- Links and voice: ethan://search?query=, ethan://item/<id> and ethan://play/<id>, plus the system search intent.
+- In-app updates from GitHub releases: Settings > Check for updates. Sign-in and settings stay.
+
+Not taken: the MPV player (too large for a Fire TV Stick, and GPL), Live TV and music (Silo has no routes for them yet).
+
+![New in 0.3.0](docs/screens-0.3.png)
+
+Setup
+- Finds Silo on your network, or takes an address. Sign in with a code, a QR scan, or a password.
+- Profiles with PIN lock. Every setting above is per profile.
+- Demo mode with sample titles, no server needed.
+
+## Install on a Fire TV
+
+1. On the Fire TV: Settings > My Fire TV > Developer options. Turn on "Install unknown apps" for Downloader (or "Apps from Unknown Sources" on older models).
+2. Install Downloader from the Amazon Appstore.
+3. In Downloader, enter the APK's download link and install.
+
+From a computer instead: turn on ADB debugging in Developer options, then
+
+```
+adb connect <fire-tv-ip>:5555
+adb install app-release.apk
+```
+
+## Build
+
+Needs JDK 21 and the Android SDK (platform 37.2).
+
+```
+./gradlew :app:assembleRelease      # app/build/outputs/apk/release/app-release.apk
+./gradlew :silo:test :app:testDebugUnitTest  # unit tests
+./gradlew :app:lintDebug            # Android lint
+./gradlew :app:recordRoborazziDebug # screenshots of every screen at 1920x1080
+```
+
+## Layout
+
+- `silo/`: the Silo v2 API client, playback protocol v3, demo library. Plain Kotlin, tested on the JVM.
+- `app/`: the Fire TV app. Jetpack Compose, Media3 ExoPlayer, Coil.
+
+## Screens
+
+Rendered by `ScreensTest` against the demo library at 1920x1080. All 40 are in `docs/screenshots`.
+
+| | |
+|---|---|
+| ![](docs/screenshots/03-home.png) | ![](docs/screenshots/14-top-ten.png) |
+| ![](docs/screenshots/15-card-menu.png) | ![](docs/screenshots/13-rail.png) |
+| ![](docs/screenshots/05-details.png) | ![](docs/screenshots/06-episodes.png) |
+| ![](docs/screenshots/17-browse.png) | ![](docs/screenshots/19-person.png) |
+| ![](docs/screenshots/07-search.png) | ![](docs/screenshots/20-settings.png) |
+| ![](docs/screenshots/21-collection.png) | ![](docs/screenshots/12-next-episode.png) |
+| ![](docs/screenshots/22-search-requests.png) | ![](docs/screenshots/23-request-panel.png) |
+| ![](docs/screenshots/25-home-rows-editor.png) | ![](docs/screenshots/26-subtitle-style.png) |
+| ![](docs/screenshots/27-player-chapters.png) | ![](docs/screenshots/30-screensaver.png) |
+| ![](docs/screenshots/32-series-new-on.png) | ![](docs/screenshots/33-all-series.png) |
+| ![](docs/screenshots/34-films-collections.png) | ![](docs/screenshots/31-update.png) |
+| ![](docs/screenshots/35-categories-films.png) | ![](docs/screenshots/37-list-thrillers.png) |
+| ![](docs/screenshots/38-films-for-you.png) | ![](docs/screenshots/39-details-match.png) |
+
+## Categories and recommendations
+
+The Categories tab holds every list your library supports, for films and for series, about 100 in all. A list appears only when at least a few of your titles fit it.
+
+- Your library: not watched yet, started, watched, favourites, My List.
+- Channels and streaming services: Netflix, HBO, BBC, Sky, ITV, Channel 4, Apple TV+, Disney+, Prime Video and any other network or studio Silo knows. Built from your files, so new services show up by themselves.
+- Genres: around 24, split for TV where Silo combines them, such as Sci-Fi and Fantasy.
+- Stories and themes: heists, time travel, true crime, revenge, road trips and about 45 more, from keywords and plots.
+- Around the world: British crime, comedy and drama, Nordic noir, K-dramas, anime, plus one list per spoken language.
+- Acclaim and awards: IMDb 8+, certified fresh, audience favourites, cult classics, hidden gems, and Silo award collections.
+- Eras, length and picture: decades, classics, under 100 minutes, epics, miniseries, long runners, complete series, 4K, Dolby Vision, HDR, Atmos.
+- Family: kids and family night.
+
+Open a list to sort it by best for you, newest, recently added, A to Z, IMDb or Tomatometer.
+
+Award lists such as Oscar Winners come from Silo collections. Apply the "Awards & Yearly Picks" bundle in Silo admin and add an MDBList key to fill them.
+
+The recommendation engine runs on the Fire TV. Nothing leaves your server. It reads your watch history, thumbs, favourites, My List and Not interested, then builds a taste profile from genres, keywords, networks, countries, language and decade. Rare traits count more than common ones, and recent viewing counts more than old. Each unwatched title gets a score: 65% fit with your taste, 25% critic and audience quality, 10% freshness. You see it as a match percentage with a reason, such as "Because you loved Meridian. Science Fiction, Franchise".
+
+It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
+
+## New in 0.6.0
+
+Security
+- Releases are signed with a private key. The old public debug key is gone. Uninstall 0.5.x once before installing 0.6.0: Fire OS refuses an update signed with a different key. Sign in again afterwards.
+- The updater installs only an APK whose SHA-256 matches the checksum published with the release, whose package and signer match the installed app, and whose version is newer.
+- User-installed certificates are no longer trusted. Stream addresses no longer carry your account token.
+
+Playback
+- Styled ASS and SSA subtitles drawn by libass on the Fire TV.
+- Dolby Vision profile 7, and Dolby Vision files that also carry HDR10+ on the Stick 4K, 4K Max and 4K Plus, play as HDR10 instead of freezing or turning purple.
+- Frame-rate matching switches the TV before the picture starts, and tells 23.976 from 24.
+- Subtitles and audio pick the exact track. On a direct stream, audio changes without restarting.
+- A paused film keeps its session. If Silo drops it, playback reopens where you were.
+- Alexa can play, pause and seek. Night mode softens loud scenes. Playback > Stream shows direct play or transcode, and why.
+
+Everywhere
+- Larger text, Reduce motion, screen reader labels, My List confirmations, row positions, genre and category jumps, recent searches, calibrated match scores, and Settings > About this Fire TV.
+- Films, Series and Browse page through any size of library.
+- Fixed a crash on Fire OS 6 (Fire TV Stick 4K, 2018).
+
+## Updates
+
+Settings > Check for updates reads the releases of github.com/robobeirne/ethan-app. It downloads the newest APK, checks it against the release's .sha256 file, its package name, version and signing key, then opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan to install apps.
+
+To publish an update, push a tag:
+
+```
+git tag v0.6.1 && git push origin v0.6.1
+```
+
+The Release workflow runs the tests, builds and signs the APK, and publishes it with its .sha256. It needs four repository secrets (Settings > Secrets and variables > Actions):
+
+| Secret | Value |
+|---|---|
+| ETHAN_KEYSTORE_BASE64 | `base64 -w0 ethan-release.jks` |
+| ETHAN_KEYSTORE_PASSWORD | from keystore.properties |
+| ETHAN_KEY_ALIAS | ethan |
+| ETHAN_KEY_PASSWORD | from keystore.properties |
+
+To build a signed APK locally, put keystore.properties in the project root (git ignores it):
+
+```
+storeFile=/path/to/ethan-release.jks
+storePassword=...
+keyAlias=ethan
+keyPassword=...
+```
+
+Keep the keystore and its passwords safe and private. Lose them and no later version installs over Ethan. Publish them and anyone can ship an update that Ethan accepts.
+
+Signing certificate SHA-256: `7B:57:90:B8:5A:7C:BF:84:51:E1:41:49:EF:E6:45:6C:B7:67:47:30:6E:39:EF:1B:3C:A1:11:66:32:77:F0:41`
+
+## Credits
+
+The demo title logos use fonts from Google Fonts under the SIL Open Font License 1.1: Abril Fatface, Archivo Black, Bebas Neue, Cinzel, DM Serif Display, Fraunces, Oswald, Space Grotesk and Syne. Inter is the interface font, also OFL.
+
+Scores come from Silo's metadata. IMDb, Rotten Tomatoes, Metacritic, Letterboxd and Trakt are trademarks of their owners. Ethan is not affiliated with them, or with Netflix.

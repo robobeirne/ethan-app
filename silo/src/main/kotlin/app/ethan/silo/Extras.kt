@@ -1,0 +1,274 @@
+package app.ethan.silo
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+// Requests, home row settings, theme songs, chapters and subtitle tools.
+// All of these are native Silo v2 features; the calls live on [Extras].
+
+/** A chapter of one file. Times are source seconds. */
+@Serializable
+data class Chapter(
+    val index: Int = 0,
+    val title: String = "",
+    @SerialName("start_seconds") val start: Double = 0.0,
+    @SerialName("end_seconds") val end: Double = 0.0,
+    @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
+)
+
+@Serializable
+data class ThemeSong(val id: String, val title: String? = null, val container: String? = null, @SerialName("duration_seconds") val durationSeconds: Int? = null)
+
+@Serializable
+data class ThemeSongSet(val items: List<ThemeSong> = emptyList(), @SerialName("owner_id") val ownerId: String? = null)
+
+@Serializable
+data class FeatureState(val allowed: Boolean = false, val state: String = "unsupported", @SerialName("requests_enabled") val requestsEnabled: Boolean? = null, val enabled: Boolean? = null) {
+    val usable: Boolean get() = allowed && state == "available" && requestsEnabled != false && enabled != false
+}
+
+@Serializable
+data class ThemeGrant(val url: String, @SerialName("content_type") val contentType: String? = null)
+
+/** A title from the request provider (TMDB), on the server or not. */
+@Serializable
+data class RequestMedia(
+    @SerialName("tmdb_id") val tmdbId: Long,
+    @SerialName("media_type") val mediaType: String,
+    val title: String = "",
+    val year: Int? = null,
+    val overview: String? = null,
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("backdrop_path") val backdropPath: String? = null,
+    @SerialName("vote_average") val voteAverage: Double? = null,
+    /** available, partially_available, requested, unavailable and the like. */
+    val availability: String? = null,
+    @SerialName("library_content_id") val libraryContentId: String? = null,
+    val request: MediaRequest? = null,
+) {
+    val posterUrl: String? get() = tmdbImage(posterPath, "w342")
+    val backdropUrl: String? get() = tmdbImage(backdropPath, "w1280")
+    val onServer: Boolean get() = libraryContentId != null || availability == "available"
+}
+
+@Serializable
+data class RequestSearch(val results: List<RequestMedia> = emptyList())
+
+@Serializable
+data class RequestDownload(val phase: String = "", val percent: Int? = null, @SerialName("estimated_completion_at") val eta: String? = null)
+
+@Serializable
+data class MediaRequest(
+    val id: String,
+    @SerialName("tmdb_id") val tmdbId: Long = 0,
+    @SerialName("media_type") val mediaType: String = "movie",
+    val title: String? = null,
+    val year: Int? = null,
+    val status: String = "pending",
+    val outcome: String = "active",
+    val state: String = "",
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("poster_url") val posterUrlRaw: String? = null,
+    @SerialName("library_content_id") val libraryContentId: String? = null,
+    @SerialName("last_error") val lastError: String? = null,
+    val download: RequestDownload? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+) {
+    val posterUrl: String? get() = posterUrlRaw ?: tmdbImage(posterPath, "w342")
+
+    /** One short line for a card: Waiting for approval, Downloading 43%, Ready to watch. */
+    val statusText: String get() = when {
+        outcome == "declined" -> "Declined"
+        outcome == "cancelled" -> "Cancelled"
+        outcome == "failed" -> "Failed" + (lastError?.let { ": $it" } ?: "")
+        status == "completed" || libraryContentId != null -> "Ready to watch"
+        status == "downloading" -> "Downloading" + (download?.percent?.let { " $it%" } ?: "")
+        status == "queued" -> "Queued"
+        status == "approved" -> "Approved"
+        else -> "Waiting for approval"
+    }
+}
+
+@Serializable
+data class MediaRequestPage(val items: List<MediaRequest> = emptyList())
+
+@Serializable
+data class NewRequest(
+    @SerialName("tmdb_id") val tmdbId: Long,
+    @SerialName("media_type") val mediaType: String,
+    val year: Int? = null,
+    val overview: String? = null,
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("backdrop_path") val backdropPath: String? = null,
+)
+
+/** One home row as the acting profile sees it, with its own hide flag and position. */
+@Serializable
+data class SectionSetting(
+    val id: String,
+    @SerialName("section_type") val sectionType: String = "",
+    val title: String = "",
+    @SerialName("default_title") val defaultTitle: String? = null,
+    val hidden: Boolean = false,
+    val position: Int? = null,
+    @SerialName("is_custom") val isCustom: Boolean = false,
+    val featured: Boolean? = null,
+    @SerialName("item_limit") val itemLimit: Int? = null,
+    val config: JsonObject? = null,
+) {
+    val label: String get() = title.ifBlank { defaultTitle.orEmpty() }.ifBlank { sectionType.replace('_', ' ').replaceFirstChar(Char::uppercase) }
+}
+
+@Serializable
+data class SectionSettingList(val items: List<SectionSetting> = emptyList())
+
+@Serializable
+data class SectionOverride(
+    val id: String? = null,
+    @SerialName("section_id") val sectionId: String? = null,
+    val position: Int? = null,
+    val hidden: Boolean = false,
+    val title: String? = null,
+    @SerialName("section_type") val sectionType: String? = null,
+    val featured: Boolean? = null,
+    @SerialName("item_limit") val itemLimit: Int? = null,
+    val config: JsonObject? = null,
+)
+
+@Serializable
+data class SectionOverrideList(val items: List<SectionOverride> = emptyList())
+
+@Serializable
+data class SectionOverrideBody(val overrides: List<SectionOverride>, @SerialName("listed_ids") val listedIds: List<String>)
+
+/** A subtitle a provider such as OpenSubtitles offers for one file. */
+@Serializable
+data class SubtitleResult(
+    val id: String,
+    val provider: String = "",
+    val language: String = "",
+    @SerialName("release_name") val releaseName: String = "",
+    val format: String? = null,
+    val score: Double = 0.0,
+    val downloads: Int = 0,
+    @SerialName("hearing_impaired") val hearingImpaired: Boolean = false,
+)
+
+@Serializable
+data class SubtitleSearch(val results: List<SubtitleResult> = emptyList(), val warnings: List<String> = emptyList())
+
+@Serializable
+data class SubtitleSearchBody(@SerialName("media_file_id") val mediaFileId: String, val languages: List<String>)
+
+@Serializable
+data class SubtitleDownloadBody(
+    @SerialName("media_file_id") val mediaFileId: String,
+    val provider: String,
+    @SerialName("subtitle_id") val subtitleId: String,
+    val language: String,
+    @SerialName("release_name") val releaseName: String,
+    val score: Double,
+    @SerialName("hearing_impaired") val hearingImpaired: Boolean,
+)
+
+/**
+ * How subtitles look, in Silo's shared format, so a style set in the web app
+ * follows the profile to the TV. Sizes run small to xxlarge.
+ */
+@Serializable
+data class SubtitleStyle(
+    val fontSize: String = "large",
+    val fontFamily: String = "sans-serif",
+    val fontColor: String = "#ffffff",
+    val textOpacity: Int = 100,
+    val backgroundColor: String = "#000000",
+    /** box, shadow, outline or none. */
+    val backgroundStyle: String = "box",
+    val backgroundOpacity: Int = 75,
+    val textOutline: Boolean = false,
+    val textOutlineColor: String = "#000000",
+    /** bottom, lower-third or top. */
+    val position: String = "bottom",
+) {
+    /** Text size as a fraction of the video height, the way Android captions measure it. */
+    val heightFraction: Float get() = when (fontSize) {
+        "small" -> 0.040f; "medium" -> 0.048f; "xlarge" -> 0.068f; "xxlarge" -> 0.080f; else -> 0.057f
+    }
+}
+
+@Serializable
+data class SubtitleAppearanceSetting(@SerialName("effective_value") val effectiveValue: String = "{}")
+
+@Serializable
+data class SubtitleAppearanceBody(val value: String)
+
+fun tmdbImage(path: String?, size: String): String? = when {
+    path.isNullOrBlank() -> null
+    path.startsWith("http") || path.startsWith("demo:") || path.startsWith("/api/") -> path
+    else -> "https://image.tmdb.org/t/p/$size$path"
+}
+
+/** Extra Silo features the app shows only when the server says they are on. */
+interface Extras {
+    /** The profile's thumbs ratings, item id to 1 to 10. */
+    suspend fun myRatings(): Map<String, Int> = emptyMap()
+
+    /** Titles and episodes the profile watched, most recent first. */
+    suspend fun history(limit: Int = 200): List<Item> = emptyList()
+
+    /** Collections the server shows each library, grouped by library. Empty when Silo has none. */
+    suspend fun serverCollections(): ServerCollections = ServerCollections()
+
+    /** The titles in one server collection, in the collection's own order. */
+    suspend fun collectionItems(id: String, limit: Int = 30): List<Item> = emptyList()
+
+    suspend fun requestStatus(): FeatureState = FeatureState()
+    suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
+    suspend fun createRequest(media: RequestMedia): MediaRequest = throw SiloException(501, "Requests are off on this server.")
+    suspend fun myRequests(): List<MediaRequest> = emptyList()
+    suspend fun cancelRequest(id: String) {}
+
+    suspend fun homeRowSettings(): List<SectionSetting> = emptyList()
+    /** Saves the profile's row order and hidden rows. [rows] is the full list in the new order. */
+    suspend fun saveHomeRows(rows: List<SectionSetting>) {}
+    suspend fun resetHomeRows() {}
+
+    suspend fun themeSongsOn(): Boolean = false
+    /** A playable URL for the title's first theme song, or null. */
+    suspend fun themeSong(item: Item): String? = null
+
+    suspend fun subtitleProvidersOn(): Boolean = false
+    suspend fun searchSubtitles(fileId: String, languages: List<String>): SubtitleSearch = SubtitleSearch()
+    suspend fun downloadSubtitle(fileId: String, result: SubtitleResult) {}
+
+    suspend fun subtitleStyle(): SubtitleStyle = SubtitleStyle()
+    suspend fun saveSubtitleStyle(style: SubtitleStyle) {}
+}
+
+// ---- Server collections: lists an admin built in Silo, such as Oscar winners or IMDb Top 250 ----
+
+@Serializable
+data class CollectionCard(
+    val id: String,
+    val title: String,
+    @SerialName("poster_url") val posterUrl: String? = null,
+    @SerialName("item_count") val itemCount: Int = 0,
+    val featured: Boolean = false,
+)
+
+@Serializable
+data class ServerCollectionLibrary(
+    @SerialName("library_id") val libraryId: String,
+    @SerialName("library_name") val libraryName: String = "",
+    val collections: List<CollectionCard> = emptyList(),
+)
+
+@Serializable
+data class ServerCollections(val libraries: List<ServerCollectionLibrary> = emptyList())
+
+@Serializable
+data class RatingEntry(@SerialName("item_id") val itemId: String, val rating: Int)
+
+@Serializable
+data class RatingPage(val items: List<RatingEntry> = emptyList(), val page: PageInfo? = null)

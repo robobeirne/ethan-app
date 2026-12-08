@@ -1,0 +1,349 @@
+package app.ethan.silo
+
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class SiloClientTest {
+    private val server = MockWebServer()
+    private val store = InMemorySessionStore("ethan-test")
+    private val client = SiloClient(store, ClientInfo("Living room", version = "test"))
+    private val seen = mutableListOf<RecordedRequest>()
+    private var accessValid = "AT1"
+    private var refreshAnswer = 200
+    private var progressAnswer = 200
+
+    private fun json(body: String, code: Int = 200) =
+        MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
+
+    @Before
+    fun up() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                seen += request
+                val path = request.url.encodedPath
+                val body = request.body?.utf8() ?: ""
+                if (path != "/api/v2/auth/login" && path != "/api/v2/auth/refresh" && !path.startsWith("/api/v2/auth/device") &&
+                    request.headers["Authorization"] != "Bearer $accessValid"
+                ) return json("""{"type":"https://silo/problems/unauthorized","title":"Unauthorized","status":401}""", 401)
+                return when (path) {
+                    "/api/v2/auth/login" ->
+                        if ("\"pw\"" in body) json("""{"access_token":"AT1","refresh_token":"RT1","expires_in":900,"user":{"id":"1","username":"robin","role":"admin","extra":"ignored"}}""")
+                        else json("""{"title":"Unauthorized","detail":"Wrong username or password.","status":401}""", 401)
+                    "/api/v2/auth/refresh" -> if (refreshAnswer != 200) json("""{"title":"No","status":$refreshAnswer}""", refreshAnswer)
+                        else json("""{"access_token":"AT2","refresh_token":"RT2","expires_in":900}""").also { accessValid = "AT2" }
+                    "/api/v2/auth/device/start" -> json("""{"device_code":"dc","user_code":"48217730","verification_uri":"http://s/activate","verification_uri_complete":"http://s/activate?code=48217730","expires_in":900,"interval":5,"client_purpose":"device_login","device_name":"x","device_platform":"firetv","expires_at":"t","match_code":"m","temporary":false}""", 201)
+                    "/api/v2/auth/device/poll" -> json("""{"status":"approved","opened":true,"poll_after":5,"profile_id":"","profile_token":"","temporary":false,"tokens":{"access_token":"AT1","refresh_token":"RT1","expires_in":900}}""")
+                    "/api/v2/profiles" -> json("""{"items":[{"id":"7","name":"Robin","has_pin":true,"auto_skip_intro":true,"created_at":"x"}],"avatar_upload_enabled":true}""")
+                    "/api/v2/home/sections" -> json("""{"sections":[{"id":"cw","title":"Continue watching","section_type":"continue_watching","featured":false,"customized":false,"is_custom":false,"item_limit":20,"total_count":1,
+                        "items":[{"content_id":"e1","type":"episode","title":"Pilot","series_id":"s1","series_title":"Show","season_number":1,"episode_number":1,"position_seconds":600,"duration_seconds":2400,"genres":[],"keywords":[],"status":"available"}]}]}""")
+                    "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1"],"deliveries":[],"revision":"r"}""")
+                    "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start":10,"end":70}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
+                    "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[],"selected_tracks":{},"transformations":[]}}""", 201)
+                    "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
+                    "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
+                    "/api/v2/watched/m1" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/profile/sections/settings" -> json("""{"items":[{"id":"s-continue","section_type":"continue_watching","title":"Keep watching","default_title":"Continue Watching","featured":false,"item_limit":20,"hidden":true,"is_custom":false,"customized":true,"position":0},{"id":"u-gems","section_type":"hidden_gems","title":"Hidden gems","default_title":"","featured":false,"item_limit":12,"hidden":false,"is_custom":true,"customized":false,"position":1,"config":{"library_ids":[3]}}]}""")
+                    "/api/v2/profile/sections" -> if (request.method == "PUT") MockResponse.Builder().code(204).build()
+                        else json("""{"items":[{"id":"o-1","section_id":"s-continue","position":2,"hidden":true,"removed":false,"section_type":"","title":"Keep watching","is_user_added":false}]}""")
+                    "/api/v2/requests/search" -> json("""{"page":1,"total_pages":1,"total_results":1,"results":[{"tmdb_id":949,"media_type":"movie","title":"Heat","year":1995,"poster_path":"/p.jpg","availability":"unavailable","popularity":1.0}]}""")
+                    "/api/v2/settings/subtitle-appearance/effective" -> json("""{"key":"subtitle_appearance","profile_id":"p","global_value":"{}","effective_value":"{\"fontSize\":\"xxlarge\"}","has_device_override":true}""")
+                    // 450 titles served 200 a page, the most Silo allows; a bigger limit is a 422 there.
+                    "/api/v2/catalog" -> {
+                        val limit = request.url.queryParameter("limit")!!.toInt()
+                        if (limit > 200) json("""{"title":"Unprocessable","status":422}""", 422) else {
+                            val from = request.url.queryParameter("cursor")?.toInt() ?: 0
+                            val to = minOf(450, from + limit)
+                            val items = (from until to).joinToString(",") { """{"content_id":"m$it","type":"movie","title":"T$it","genres":[],"keywords":[]}""" }
+                            json("""{"items":[$items],"page":{"has_more":${to < 450},"next_cursor":"$to"}}""")
+                        }
+                    }
+                    "/api/v2/collections/server" -> json("""{"libraries":[{"library_id":"1","library_name":"Films","total_count":1,"collections":[{"id":"c9","title":"Oscar Winners","poster_url":"","item_count":12,"poster_is_collage":false}]}]}""")
+                    else -> json("""{"title":"Not found","status":404}""", 404)
+                }
+            }
+        }
+        server.start()
+    }
+
+    @After
+    fun down() = server.close()
+
+    private val base get() = server.url("/").toString().trimEnd('/')
+
+    @Test
+    fun largeBrowsesArePagedAndCollectionsRead() = runTest {
+        client.login(base, "robin", "pw")
+        val page = client.browse(BrowseQuery(libraryId = "1", sort = "-added_at", limit = 1000))
+        assertEquals(450, page.items.size)
+        assertEquals("m449", page.items.last().id)
+        assertTrue(seen.filter { it.url.encodedPath == "/api/v2/catalog" }.all { it.url.queryParameter("limit")!!.toInt() <= 200 })
+        val c = client.serverCollections().libraries.single()
+        assertEquals("1", c.libraryId)
+        assertEquals("Oscar Winners", c.collections.single().title)
+    }
+
+    @Test
+    fun loginStoresSessionAndSendsDeviceHeaders() = runTest {
+        client.login(base, "robin", "pw")
+        assertEquals("AT1", store.accessToken)
+        assertEquals("robin", store.account?.username)
+        val r = seen.last()
+        assertEquals("ethan-test", r.headers["X-Silo-Device-Id"])
+        assertEquals("firetv", r.headers["X-Silo-Device-Platform"])
+    }
+
+    @Test
+    fun wrongPasswordSurfacesServerDetail() = runTest {
+        val e = runCatching { client.login(base, "robin", "nope") }.exceptionOrNull() as SiloException
+        assertEquals(401, e.status)
+        assertEquals("Wrong username or password.", e.message)
+        assertNull(store.accessToken)
+    }
+
+    @Test
+    fun deviceSignInAdoptsTokens() = runTest {
+        val s = client.startDeviceLogin(base)
+        assertEquals("48217730", s.userCode)
+        val p = client.pollDeviceLogin(base, s.deviceCode)
+        assertEquals("approved", p.status)
+        assertEquals("AT1", store.accessToken)
+    }
+
+    @Test
+    fun expiredTokenRefreshesOnceAndRetries() = runTest {
+        client.login(base, "robin", "pw")
+        accessValid = "AT-NEW" // server now rejects AT1; refresh hands out AT2
+        val refreshCalls = { seen.count { it.url.encodedPath == "/api/v2/auth/refresh" } }
+        val profiles = runCatching { client.profiles() }
+        // AT2 is accepted after refresh, because the refresh handler sets it valid
+        assertTrue(profiles.isSuccess)
+        assertEquals(1, refreshCalls())
+        assertEquals("AT2", store.accessToken)
+        assertEquals("RT2", store.refreshToken)
+    }
+
+    @Test
+    fun profileHeadersFollowTheChosenProfile() = runTest {
+        client.login(base, "robin", "pw")
+        val p = client.profiles().single()
+        assertTrue(p.hasPin); assertTrue(p.autoSkipIntro)
+        store.profile = p; store.profileToken = "PT"
+        client.home()
+        val r = seen.last()
+        assertEquals("7", r.headers["X-Profile-Id"])
+        assertEquals("PT", r.headers["X-Profile-Token"])
+        assertTrue(r.url.query!!.contains("backdrop_width=1920"))
+    }
+
+    @Test
+    fun homeParsesResumeRows() = runTest {
+        client.login(base, "robin", "pw")
+        val s = client.home().single()
+        assertTrue(s.isResumeRow)
+        val it = s.items.single()
+        assertEquals(0.25f, it.progress!!, 0.001f)
+        assertEquals("s1", it.detailTarget)
+        assertEquals("S1:E1", it.episodeLabel)
+    }
+
+    @Test
+    fun playbackStartsReportsAndStopsInSequence() = runTest {
+        client.login(base, "robin", "pw")
+        val profile = Profile("7", "Robin", qualityPreference = "original")
+        val session = PlaybackSession(client, client, TestDevice.profile, profile)
+        val started = session.start(PlayRequest("m1"))
+        assertEquals("S1", started.sessionId)
+        assertTrue(started.url == "$base/api/v2/playback/transcode/S1/master.m3u8?st=x")
+        val startBody = seen.first { it.url.encodedPath == "/api/v2/playback/start" }.body!!.utf8()
+        assertTrue(startBody.contains("\"file_id\":\"55\""))
+        assertTrue(startBody.contains("\"quality_preference\":\"auto\""))
+        assertTrue(startBody.contains("\"video_evidence\":\"exact\""))
+        assertFalse("resume is left to the server", startBody.contains("start_position"))
+
+        // a transcode that starts at 300 s reports source time
+        assertEquals(310.0, session.sourceSeconds(10.0), 0.0)
+        assertTrue(session.needsRestartFor(2500.0))
+        assertFalse(session.needsRestartFor(400.0))
+
+        session.report(10.0, paused = false)
+        session.report(20.0, paused = true)
+        session.stop(25.0, paused = true)
+        session.stop(25.0, paused = true) // second stop is ignored
+        val sent = seen.filter { it.url.encodedPath.startsWith("/api/v2/playback/S1") }.map { it.method + " " + it.body!!.utf8() }
+        assertEquals(3, sent.size)
+        assertTrue(sent[0].contains("\"sequence\":1") && sent[0].contains("\"position\":310.0"))
+        assertTrue(sent[2].startsWith("DELETE") && sent[2].contains("\"sequence\":3") && sent[2].contains("stop_id"))
+    }
+
+    @Test
+    fun expiredSessionsAreReportedSoThePlayerCanReopen() = runTest {
+        client.login(base, "robin", "pw")
+        val session = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin"))
+        assertEquals(ReportOutcome.Skipped, session.report(1.0, paused = false)) // not started yet
+        session.start(PlayRequest("m1"))
+        assertEquals(ReportOutcome.Sent, session.report(1.0, paused = true))
+        progressAnswer = 410
+        assertEquals(ReportOutcome.Expired, session.report(2.0, paused = true))
+        progressAnswer = 404
+        assertEquals(ReportOutcome.Expired, session.report(3.0, paused = true))
+        progressAnswer = 503
+        assertEquals(ReportOutcome.Failed, session.report(4.0, paused = false))
+        session.stop(5.0, paused = false)
+        assertEquals(ReportOutcome.Skipped, session.report(6.0, paused = false))
+    }
+
+    @Test
+    fun markWatchedSendsNoBody() = runTest {
+        client.login(base, "robin", "pw")
+        client.setWatched("m1", true)
+        val r = seen.last()
+        assertEquals("POST", r.method)
+        assertEquals(0L, r.bodySize)
+    }
+
+    @Test
+    fun trickplayLocatesTiles() {
+        val t = Trickplay(10_000, 320, 180, 10, 10, 250, listOf(TrickplaySheet(0, "a"), TrickplaySheet(1, "b"), TrickplaySheet(2, "c")))
+        val (sheet, col, row) = t.locate(1_234_000)!!
+        assertEquals("b", sheet.url) // thumbnail 123 is on sheet 1
+        assertEquals(3, col); assertEquals(2, row)
+        assertNotNull(t.locate(99_999_999)) // clamps past the end
+    }
+
+    @Test
+    fun demoCatalogHasAFullHome() = runTest {
+        val d = DemoCatalog(0)
+        val home = d.home()
+        assertTrue(home.size >= 6)
+        assertTrue(home.first().isResumeRow)
+        val s = d.item("s0")
+        assertEquals("s0e3x4", s.playContentId)
+        d.setWatched("s0e3x4", true)
+        assertEquals("s0e3x5", d.item("s0").playContentId)
+    }
+
+    @Test
+    fun demoQueryFiltersSortsAndDismisses() = runTest {
+        val d = DemoCatalog(0)
+        val drama = d.query(CatalogQuery(type = "movie", rules = listOf(Rules.genre("Drama"), Rules.imdbAtLeast(7.5)), sort = "rating_imdb"))
+        assertTrue(drama.items.isNotEmpty())
+        assertTrue(drama.items.all { "Drama" in it.genres && (it.ratingImdb ?: 0.0) >= 7.5 })
+        assertEquals(drama.items.maxOf { it.ratingImdb!! }, drama.items.first().ratingImdb)
+        val unseen = d.query(CatalogQuery(rules = listOf(Rules.watched(false))))
+        assertTrue(unseen.items.none { it.played })
+        val cw = d.home().first { it.isResumeRow }
+        d.dismiss("continue_watching", cw.items.first())
+        assertTrue(d.home().first { it.isResumeRow }.items.none { it.id == cw.items.first().id })
+        assertEquals(3, d.boxSet("m16")!!.items.size)
+        assertTrue(d.query(CatalogQuery(personId = "p5")).items.isNotEmpty())
+        val m = d.item("m0")
+        assertEquals("8.1", m.rating("imdb")!!.display)
+        assertEquals("84", m.rating("metacritic")!!.display)
+    }
+
+    @Test
+    fun cardRatingsFallBackToCardFields() {
+        val i = Item("x", ratingImdb = 7.25, ratingRtCritic = 91)
+        assertEquals(listOf("imdb", "rt_critic"), i.allRatings.map { it.source })
+        assertEquals("7.3", i.rating("imdb")!!.display)
+    }
+    @Test
+    fun homeRowsRequestsAndSubtitleStyle() = runTest {
+        client.login(base, "robin", "pw")
+        val rows = client.homeRowSettings()
+        assertEquals(listOf("s-continue", "u-gems"), rows.map { it.id })
+        assertEquals("Keep watching", rows.first().label)
+        client.saveHomeRows(rows.reversed().map { if (it.id == "s-continue") it.copy(hidden = false) else it })
+        val put = seen.last { it.method == "PUT" }.body!!.utf8()
+        assertTrue(put, "\"listed_ids\":[\"u-gems\",\"s-continue\"]" in put)
+        assertTrue(put, "\"id\":\"o-1\",\"section_id\":\"s-continue\",\"position\":1,\"hidden\":false" in put)
+        val heat = client.searchRequests("heat").single()
+        assertEquals("https://image.tmdb.org/t/p/w342/p.jpg", heat.posterUrl)
+        assertFalse(heat.onServer)
+        assertEquals("xxlarge", client.subtitleStyle().fontSize)
+        assertEquals("box", client.subtitleStyle().backgroundStyle)
+    }
+
+    @Test
+    fun demoExtras() = runTest {
+        val d = DemoCatalog(0)
+        val rows = d.homeRowSettings()
+        d.saveHomeRows(rows.map { if (it.id == "cw") it.copy(hidden = true) else it }.let { listOf(it.last()) + it.dropLast(1) })
+        val home = d.home()
+        assertTrue(home.none { it.id == "cw" })
+        assertEquals("fl", home.first().id)
+        assertTrue(d.watch("m0").versions.first().chapters.size >= 6)
+        val salt = d.searchRequests("salt").first()
+        assertEquals("Downloading 43%", salt.request!!.statusText)
+        d.createRequest(d.searchRequests("paper").first { !it.onServer })
+        assertEquals("Waiting for approval", d.myRequests().first().statusText)
+    }
+
+    @Test
+    fun serverDownDuringRefreshKeepsTheSession() = runTest {
+        client.login(base, "robin", "pw")
+        accessValid = "AT-new"; refreshAnswer = 503
+        var signedOut = false
+        client.onSignedOut = { signedOut = true }
+        val e = runCatching { client.profiles() }.exceptionOrNull() as SiloException
+        assertTrue(e.isOffline)
+        assertEquals("AT1", store.accessToken)
+        assertEquals("RT1", store.refreshToken)
+        assertFalse(signedOut)
+    }
+
+    @Test
+    fun revokedRefreshEndsTheSessionOnce() = runTest {
+        client.login(base, "robin", "pw")
+        accessValid = "AT-new"; refreshAnswer = 401
+        var signedOut = 0
+        client.onSignedOut = { signedOut++ }
+        val e = runCatching { client.profiles() }.exceptionOrNull() as SiloException
+        assertTrue(e.isAuth)
+        assertNull(store.accessToken)
+        assertNull(store.refreshToken)
+        assertEquals(1, signedOut)
+    }
+
+    @Test
+    fun plainHttpOutsideHomeIsRefused() = runTest {
+        val e = runCatching { client.login("http://silo.example.com", "robin", "pw") }.exceptionOrNull() as SiloException
+        assertTrue(e.isInsecure)
+        assertNull(store.accessToken)
+    }
+
+    @Test
+    fun privateHostsAreRecognised() {
+        for (h in listOf("localhost", "nas", "192.168.1.20", "10.0.0.5", "172.20.1.1", "100.101.102.103", "silo.local", "box.lan", "media.home.arpa", "tv.tailnet.ts.net", "[fd12::1]", "::1"))
+            assertTrue(h, isPrivateHost(h))
+        for (h in listOf("silo.example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2001:db8::1"))
+            assertFalse(h, isPrivateHost(h))
+    }
+}
+
+object TestDevice {
+    private val hdr = HdrDetails(hdr10 = true, dolbyVisionProfiles = listOf(5, 8))
+    private val subs = SubtitleCapabilities()
+    private fun d(containers: List<String>) = DeliveryCapability(
+        containers = containers, videoCodecs = listOf("h264", "hevc"), audioDecodeCodecs = listOf("aac", "ac3", "eac3"),
+        audioPassthroughCodecs = listOf("ac3", "eac3"), hdrDetails = hdr, subtitles = subs,
+    )
+    val profile = DeviceProfile(
+        ClientCapabilities("exact", "exact", listOf("h264", "hevc"), listOf("h264", "hevc"), listOf("aac", "ac3", "eac3"),
+            listOf("mp4", "mkv"), "2160p", true, hdr),
+        PlaybackContext(appVersion = "test", device = DeviceContext("firetv", model = "AFTKA"), output = OutputContext(hdr),
+            deliveries = mapOf("original_http" to d(listOf("mp4", "mkv")), "progressive" to d(listOf("mp4")), "hls" to d(listOf("hls")))),
+    )
+
+}
