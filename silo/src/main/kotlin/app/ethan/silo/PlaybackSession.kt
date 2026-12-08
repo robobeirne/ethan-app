@@ -81,8 +81,9 @@ class PlaybackSession(
                 attemptId = UUID.randomUUID().toString(),
                 qualityPreference = normalizeQuality(profile.qualityPreference),
                 startPosition = start,
-                audioTrackIndex = req.audioTrackIndex,
-                subtitleTrackIndex = req.subtitleTrackIndex,
+                // -1 means "subtitles off" inside the app. Silo reads off as no index at all and refuses a negative one.
+                subtitleTrackIndex = req.subtitleTrackIndex?.takeIf { it >= 0 },
+                audioTrackIndex = req.audioTrackIndex?.takeIf { it >= 0 },
                 capabilities = device.capabilities,
                 context = device.context,
             )

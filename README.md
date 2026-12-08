@@ -143,6 +143,11 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.6.3
+
+- When Silo refuses to play a title, the screen shows Silo's own reason and code instead of "can't reach your server".
+- Turning subtitles off during a film no longer breaks playback. Ethan Aura sent Silo a track number of -1, which Silo refuses.
+
 ## New in 0.6.2
 
 - Films, Series and Categories open on libraries of 5,000 titles and more. The first load shows a running count, later launches open at once from a copy saved on the TV and refresh in the background.

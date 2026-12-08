@@ -182,6 +182,12 @@ class SiloClientTest {
         assertTrue(startBody.contains("\"video_evidence\":\"exact\""))
         assertFalse("resume is left to the server", startBody.contains("start_position"))
 
+        // "Subtitles off" (-1 inside the app) is sent as no index: Silo refuses negative ones.
+        PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m1", subtitleTrackIndex = -1, audioTrackIndex = -1))
+        val offBody = seen.last { it.url.encodedPath == "/api/v2/playback/start" }.body!!.utf8()
+        assertFalse(offBody.contains("subtitle_track_index"))
+        assertFalse(offBody.contains("audio_track_index"))
+
         // a transcode that starts at 300 s reports source time
         assertEquals(310.0, session.sourceSeconds(10.0), 0.0)
         assertTrue(session.needsRestartFor(2500.0))

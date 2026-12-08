@@ -196,7 +196,8 @@ class ExoEngine(
                 error = when (e.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
                         "The connection to your server dropped."
-                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Your server refused the stream."
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Your server refused the stream" +
+                        ((e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.let { " (${it.responseCode})." } ?: ".")
                     PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ->
                         "This Fire TV can't decode this file."
                     else -> "Playback stopped (${e.errorCodeName})."
