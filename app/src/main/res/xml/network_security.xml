@@ -5,8 +5,8 @@
   network (see SiloClient.requireSafeTransport). Only the system's certificate authorities
   are trusted: a certificate a user or another app installed cannot intercept HTTPS.
 -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

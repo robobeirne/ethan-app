@@ -940,7 +940,7 @@ private fun FindSubtitlesPanel(fileId: String, w: Item, onDone: (String) -> Unit
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     val fr = remember { FocusRequester() }
-    val device = java.util.Locale.getDefault().language.ifBlank { "en" }
+    val device = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language?.ifBlank { null } ?: "en"
     val languages = listOf(device, "en", w.originalLanguage).filterNotNull().map { it.take(2).lowercase() }.distinct()
     var lang by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<app.ethan.silo.SubtitleSearch?>(null) }

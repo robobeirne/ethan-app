@@ -64,6 +64,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // java.time on Fire OS 6 (API 25) needs the desugared library.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -79,6 +81,7 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(project(":silo"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
