@@ -92,6 +92,7 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true) {
         } else {
             (item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull())?.let { T("$it", Type.meta) }
             item.contentRating?.let { Badge(it) }
+            if (app.ethan.tv.LocalGraph.current.features.showAdvisoryAge) advisoryText(item)?.let { T(it, Type.meta) }
             val len = when {
                 item.isSeries && item.seasonCount != null -> if (item.seasonCount == 1) "1 Season" else "${item.seasonCount} Seasons"
                 else -> runtimeText(item.totalSeconds)
@@ -216,3 +217,14 @@ fun MatchLine(item: Item, full: Boolean = false) {
 }
 
 val MATCH_GREEN = Color(0xFF4CC66A)
+
+/** Age advice from Common Sense Media or MDBList. Advice, never a certificate: the source is always named. */
+fun advisoryText(item: Item): String? {
+    val age = item.advisoryAge ?: return null
+    return when (item.advisorySource?.lowercase()) {
+        "commonsense", "common_sense", "csm" -> "Common Sense $age+"
+        "mdblist" -> "Age $age+ (MDBList)"
+        null, "" -> "Advised $age+"
+        else -> "Advised $age+ (${item.advisorySource})"
+    }
+}

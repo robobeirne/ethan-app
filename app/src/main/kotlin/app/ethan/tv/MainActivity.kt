@@ -55,6 +55,10 @@ class MainActivity : ComponentActivity() {
         setContent { EthanRoot(graph, link = link.value, onLinkUsed = { link.value = null }) }
     }
 
+    override fun onStart() { super.onStart(); (application as EthanApp).graph.onScreen(true) }
+
+    override fun onStop() { (application as EthanApp).graph.onScreen(false); super.onStop() }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         link.value = linkRoute(intent, (application as EthanApp).graph)

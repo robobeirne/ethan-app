@@ -463,6 +463,60 @@ class SiloClient(
     override suspend fun serverCollectionItems(id: String, cursor: String?, limit: Int): ItemPage =
         browsePage(BrowseQuery(source = "library_collection", collectionId = id, sort = null, cursor = cursor, limit = limit))
 
+    override suspend fun watchHistory(cursor: String?, limit: Int): ItemPage =
+        get("/history?limit=$limit" + (cursor?.let { "&cursor=${enc(it)}" } ?: "") + "&$imageParams")
+
+    // Not retry-safe on the server. Sent once.
+    override suspend fun removeFromHistory(contentId: String, scope: String) {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("targets", kotlinx.serialization.json.buildJsonArray {
+                add(kotlinx.serialization.json.buildJsonObject {
+                    put("content_id", kotlinx.serialization.json.JsonPrimitive(contentId)); put("scope", kotlinx.serialization.json.JsonPrimitive(scope))
+                })
+            })
+        }
+        callRaw("POST", "/history/remove", body.toString()).close()
+    }
+
+    override suspend fun notificationsOn(): Boolean = runCatching {
+        get<NotificationCapability>("/notifications/capabilities").let { it.allowed && it.state == "available" && it.inApp.enabled }
+    }.getOrDefault(false)
+
+    override suspend fun notifications(unreadOnly: Boolean, cursor: String?): NotificationPage =
+        get("/notifications?limit=50&status=" + (if (unreadOnly) "unread" else "all") + (cursor?.let { "&cursor=${enc(it)}" } ?: ""))
+
+    override suspend fun unreadNotifications(): Int = get<UnreadCount>("/notifications/unread-count").count
+
+    override suspend fun markNotificationRead(id: String) { callRaw("POST", "/notifications/${enc(id)}/read", null).close() }
+
+    override suspend fun markAllNotificationsRead(through: String) {
+        callRaw("POST", "/notifications/read-all", kotlinx.serialization.json.buildJsonObject { put("through", kotlinx.serialization.json.JsonPrimitive(through)) }.toString()).close()
+    }
+
+    override suspend fun saveProfileSetting(key: String, value: kotlinx.serialization.json.JsonElement) {
+        callRaw("PUT", "/settings/values/${enc(key)}?scope=profile", kotlinx.serialization.json.buildJsonObject { put("value", value) }.toString()).close()
+    }
+
+    /** A one-use pass for the live events socket, bound to the current profile. */
+    suspend fun eventsTicket(): EventsTicket = post("/events/ws-ticket", "")
+
+    /**
+     * Opens Silo's live events socket. The ticket rides in the subprotocol list, never in the URL.
+     * The socket lives at most [EventsTicket.maxConnectionSeconds]; open a new one with a fresh ticket after.
+     */
+    fun openEvents(ticket: EventsTicket, channels: List<String>, listener: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val base = store.server ?: throw SiloException(0, "No server is set.")
+        val url = "$base/api/v2/events/ws?channels=" + channels.joinToString(",") { enc(it) }
+        val req = Request.Builder().url(url)
+            .header("Sec-WebSocket-Protocol", "${ticket.protocol}, silo.ticket.${ticket.ticket}")
+            .header("X-Silo-Device-Id", store.deviceId)
+            .header("X-Silo-Client", info.clientName)
+            .header("X-Silo-Client-Version", info.version)
+            .header("X-Silo-Client-Family", "tv")
+            .build()
+        return http.newWebSocket(req, listener)
+    }
+
     override suspend fun profileSettings(keys: List<String>): Map<String, kotlinx.serialization.json.JsonElement> {
         if (keys.isEmpty()) return emptyMap()
         val q = keys.joinToString("&") { "keys=${enc(it)}" }

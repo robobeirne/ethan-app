@@ -250,8 +250,22 @@ data class Version(
     val recap: TimeRange? = null,
     val preview: TimeRange? = null,
     val chapters: List<Chapter> = emptyList(),
+    /** Names the cut: "extended", "directors" and so on. [editionRaw] is the name to show. */
+    @SerialName("edition_key") val editionKey: String? = null,
+    @SerialName("edition_raw") val editionRaw: String? = null,
+    val bitrate: Long? = null,
+    @SerialName("file_size") val fileSize: Long? = null,
     /** Every intro, recap, credits and preview range in source order. A kind can repeat. */
     @SerialName("marker_segments") val markerSegments: List<MarkerSegment> = emptyList(),
+)
+
+/** One play in the profile's history. For a series card, [mediaItemId] names the episode. */
+@Serializable
+data class HistoryWatch(
+    @SerialName("media_item_id") val mediaItemId: String,
+    @SerialName("watched_at") val watchedAt: String,
+    @SerialName("duration_seconds") val durationSeconds: Double = 0.0,
+    val completed: Boolean = false,
 )
 
 /** One marked range in a file: a cold-open recap, one of two intros, the end credits. */
@@ -296,6 +310,8 @@ data class Item(
     @SerialName("original_title") val originalTitle: String? = null,
     @SerialName("show_status") val showStatus: String? = null,
     @SerialName("advisory_age") val advisoryAge: Int? = null,
+    /** Who advised the age: commonsense or mdblist. Present only with [advisoryAge]. */
+    @SerialName("advisory_source") val advisorySource: String? = null,
     val availability: Availability? = null,
     @SerialName("last_air_date") val lastAirDate: String? = null,
     @SerialName("air_date") val airDate: String? = null,
@@ -342,6 +358,8 @@ data class Item(
     val preview: TimeRange? = null,
     @SerialName("upcoming_event") val upcomingEvent: UpcomingEvent? = null,
     @SerialName("added_at") val addedAt: String? = null,
+    /** On a history card: the play it records. */
+    val watch: HistoryWatch? = null,
     /** On a Watch Tonight pick: continue_watching, next_up or recommendation. */
     @SerialName("watch_tonight_source") val watchTonightSource: String? = null,
     /** Episode stills drawn in place of a series image: hide them on unwatched episodes. */

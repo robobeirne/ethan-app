@@ -58,6 +58,7 @@ object Icons {
     val chevronDown = icon("chevronDown", stroke = "M6 9l6 6 6-6", width = 2.4f)
     val chevronRight = icon("chevronRight", stroke = "M9 6l6 6-6 6", width = 2.4f)
     val close = icon("close", stroke = "M6 6l12 12M18 6L6 18", width = 2.4f)
+    val bell = icon("bell", stroke = "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0")
     val calendar = icon("calendar", stroke = "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5")
     val sort = icon("sort", stroke = "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4")
 }

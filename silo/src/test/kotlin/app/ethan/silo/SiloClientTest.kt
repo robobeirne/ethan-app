@@ -83,6 +83,13 @@ class SiloClientTest {
                     "/api/v2/progress/capabilities" -> json("""{"allowed":true,"revision":"1","state":"available","clear_resume_position":true,"mark_watched_records_rewatch":true}""")
                     "/api/v2/progress/m1/position" -> MockResponse.Builder().code(204).build()
                     "/api/v2/settings/values/effective" -> json("""{"revision":4,"items":[{"key":"catalog.hide_unwatched_episode_images","value":true,"source":"profile","definition_revision":17},{"key":"playback.intro_skip_mode","value":"never","source":"profile","definition_revision":7}]}""")
+                    "/api/v2/history" -> json("""{"items":[{"content_id":"m4","type":"movie","title":"Four","watch":{"media_item_id":"m4","watched_at":"2026-12-07T21:00:00Z","duration_seconds":5400,"completed":true}}],"page":{"has_more":false}}""")
+                    "/api/v2/history/remove" -> json("""{"removed":1}""")
+                    "/api/v2/notifications/capabilities" -> json("""{"allowed":true,"state":"available","in_app":{"enabled":true}}""")
+                    "/api/v2/notifications" -> json("""{"items":[{"id":"n1","type":"episode.available","created_at":"t","series_id":"s1","series_title":"Show","season_number":1,"episode_number":3}],"page":{"has_more":false},"read_cutoff":"c9"}""")
+                    "/api/v2/notifications/unread-count" -> json("""{"count":2}""")
+                    "/api/v2/notifications/read-all" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/settings/values/catalog.show_advisory_age" -> json("""{"key":"catalog.show_advisory_age","value":true}""")
                     else -> json("""{"title":"Not found","status":404}""", 404)
                 }
             }
@@ -131,6 +138,28 @@ class SiloClientTest {
         assertEquals(listOf("catalog.hide_unwatched_episode_images", "playback.intro_skip_mode"), seen.last().url.queryParameterValues("keys"))
         assertEquals("true", v.getValue("catalog.hide_unwatched_episode_images").toString())
         assertEquals("tv", seen.last().headers["X-Silo-Client-Family"])
+    }
+
+    @Test
+    fun historyNotificationsAndSettingsWrites() = runTest {
+        client.login(base, "robin", "pw")
+        val h = client.watchHistory(null, 40).items.single()
+        assertEquals("2026-12-07T21:00:00Z", h.watch?.watchedAt)
+        assertTrue(h.watch!!.completed)
+        client.removeFromHistory("s1", "series")
+        assertEquals("POST", seen.last().method)
+        assertEquals("""{"targets":[{"content_id":"s1","scope":"series"}]}""", seen.last().body!!.utf8())
+        assertTrue(client.notificationsOn())
+        val page = client.notifications(false, null)
+        assertEquals("all", seen.last().url.queryParameter("status"))
+        assertTrue(page.items.single().unread)
+        assertEquals(2, client.unreadNotifications())
+        client.markAllNotificationsRead(page.readCutoff)
+        assertEquals("""{"through":"c9"}""", seen.last().body!!.utf8())
+        client.saveProfileSetting("catalog.show_advisory_age", kotlinx.serialization.json.JsonPrimitive(true))
+        assertEquals("PUT", seen.last().method)
+        assertEquals("profile", seen.last().url.queryParameter("scope"))
+        assertEquals("""{"value":true}""", seen.last().body!!.utf8())
     }
 
     @Test

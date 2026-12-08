@@ -11,6 +11,8 @@ data class PlayRequest(
     val startAt: Double? = null,
     val audioTrackIndex: Int? = null,
     val subtitleTrackIndex: Int? = null,
+    /** A version picked by hand. Null plays the one last watched, else Silo's first. */
+    val fileId: String? = null,
     /** Set while a Silo shuffle plays: the next item comes from the shuffle, not the series order. */
     val shuffleId: String? = null,
 )
@@ -54,7 +56,7 @@ class PlaybackSession(
 
     suspend fun start(req: PlayRequest, watch: Item? = null): StartedPlayback {
         val w = watch ?: catalog.watch(req.contentId)
-        val version = w.versions.firstOrNull { it.fileId == w.userData?.lastFileId } ?: w.versions.firstOrNull()
+        val version = w.versions.firstOrNull { it.fileId == req.fileId } ?: w.versions.firstOrNull { it.fileId == w.userData?.lastFileId } ?: w.versions.firstOrNull()
             ?: throw PlaybackUnavailable("This title has no playable file on your server.")
         val cap = api.capabilities()
         if (cap.state == "not_configured") throw PlaybackUnavailable("Playback is not set up on your Silo server yet.")
