@@ -72,7 +72,7 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
 }
 
 fun BrowseFilter.toQuery() = CatalogQuery(
-    type = type ?: "video", rules = rules(), sort = sort, desc = sort !in setOf("title", "runtime"), limit = GRID_PAGE,
+    type = type ?: "video", rules = rules(), sort = sort, desc = sort !in setOf("title", "runtime"), limit = GRID_PAGE, libraryId = libraryId,
 )
 
 /** A browse screen opened from a genre button, a keyword or a details page. */
@@ -109,7 +109,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(f.minImdb?.let { "IMDb $it+" } ?: "Any score", f.minImdb != null, Icons.chevronDown) { open = "score" }
             Chip(when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }, f.watched != "all", Icons.chevronDown) { open = "watched" }
             Chip(SORTS.first { it.first == f.sort }.second, true, Icons.sort) { open = "sort" }
-            if (f.activeCount > 0) Chip("Clear", false, Icons.close) { update(BrowseFilter(type = f.type, sort = f.sort, title = f.title)) }
+            if (f.activeCount > 0) Chip("Clear", false, Icons.close) { update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId)) }
         }
         // Heading and chips stay put while results reload, so focus on a chip survives every filter change.
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {

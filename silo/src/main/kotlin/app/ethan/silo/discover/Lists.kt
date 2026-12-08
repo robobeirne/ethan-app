@@ -48,11 +48,27 @@ class ListDef(
 
 // ---------------------------------------------------------------- matching helpers
 
-private val wordCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
-private fun word(t: String) = wordCache.getOrPut(t) { Regex("(^|[^a-z])" + Regex.escape(t.lowercase()) + "($|[^a-z])") }
+/** True when [text] holds [term] with no letter a to z directly before or after it. */
+internal fun containsWord(text: String, term: String): Boolean {
+    if (term.isEmpty()) return false
+    var from = 0
+    while (true) {
+        val i = text.indexOf(term, from)
+        if (i < 0) return false
+        val before = if (i == 0) ' ' else text[i - 1]
+        val end = i + term.length
+        val after = if (end >= text.length) ' ' else text[end]
+        if (before !in 'a'..'z' && after !in 'a'..'z') return true
+        from = i + 1
+    }
+}
 
 /** True when any keyword holds any of [terms] as whole words: "space" matches "outer space", not "spaceship". */
-fun Item.kw(vararg terms: String): Boolean = keywords.any { k -> val l = k.lowercase(); terms.any { word(it).containsMatchIn(l) } }
+fun Item.kw(vararg terms: String): Boolean {
+    val text = keywordText
+    if (text.isEmpty()) return false
+    return terms.any { t -> containsWord(text, if (t.any(Char::isUpperCase)) t.lowercase() else t) }
+}
 
 /** True when any genre is one of [names]. TV's combined genres count for both halves. */
 fun Item.g(vararg names: String): Boolean = genres.any { gn -> names.any { gn.equals(it, ignoreCase = true) } }
@@ -306,14 +322,7 @@ object ListEngine {
     }
 
     /** 0 to 1 from IMDb, Tomatometer and Popcornmeter, 0.5 when none are known. */
-    fun quality(it: Item): Double {
-        val parts = buildList {
-            it.ratingImdb?.let { r -> add(((r - 5.0) / 4.0).coerceIn(0.0, 1.0)) }
-            it.ratingRtCritic?.let { r -> add(r / 100.0) }
-            it.ratingRtAudience?.let { r -> add(r / 100.0) }
-        }
-        return if (parts.isEmpty()) 0.5 else parts.average()
-    }
+    fun quality(it: Item): Double = it.quality
 
     fun slug(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
 }

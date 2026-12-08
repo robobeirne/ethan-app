@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -133,6 +134,17 @@ fun MainScreen(start: Tab) {
         if (!contentFocused && !railOpen) runCatching { contentFocus.requestFocus() }
     }
 
+    // Once a day the app looks for a newer Ethan Aura on GitHub and offers it. Nothing installs without OK.
+    var offer by remember { mutableStateOf<app.ethan.tv.update.UpdateCheck.Available?>(null) }
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        if (app.ethan.tv.BuildConfig.DEBUG || now - graph.store.updateCheckedAt < 20 * 3_600_000L) return@LaunchedEffect
+        delay(5_000) // let Home load first
+        val found = runCatching { graph.updater.check() }.getOrNull() ?: return@LaunchedEffect
+        graph.store.updateCheckedAt = now
+        offer = found as? app.ethan.tv.update.UpdateCheck.Available
+    }
+
     // Back from a page opens the rail; Back on the rail returns Home, then leaves the app.
     BackHandler(enabled = !railOpen) { focusRail() }
     BackHandler(enabled = railOpen && tab != Tab.Home) { tab = Tab.Home; scope.launch { railFocus[Tab.Home]!!.focusSoon() } }
@@ -154,6 +166,7 @@ fun MainScreen(start: Tab) {
                 if (t == tab) return@SideRail
                 tab = t
             }
+            offer?.let { UpdatePanel(it) { offer = null } }
         }
     }
 }
@@ -404,6 +417,19 @@ fun featuredOf(sections: List<HomeSection>): Item? =
         ?: sections.firstOrNull { !it.isResumeRow && it.items.isNotEmpty() }?.items?.first()
         ?: sections.firstOrNull { it.items.isNotEmpty() }?.items?.first()
 
+/**
+ * What a first library load is doing. A big library takes a while the first time; after
+ * that the saved copy opens these pages at once and refreshes in the background.
+ */
+@Composable
+fun LibraryProgress(modifier: Modifier = Modifier) {
+    val n = LocalGraph.current.discoveryProgress.intValue
+    Column(modifier.widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        T(if (n > 0) "Loading your library: ${"%,d".format(n)} titles so far" else "Loading your library…", Type.label, align = TextAlign.Center)
+        T("The first time takes a while on a big library. After that this page opens straight away.", Type.meta, align = TextAlign.Center)
+    }
+}
+
 /** Films or Series: rows built from the library's own genres, moods, decades and scores, plus a Genres button. */
 @Composable
 private fun LibraryTab(kind: String) {
@@ -422,7 +448,7 @@ private fun LibraryTab(kind: String) {
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
     Box(Modifier.fillMaxSize()) {
         when (val l = loader.load) {
-            Load.Loading -> RowsSkeleton()
+            Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")

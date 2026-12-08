@@ -337,6 +337,24 @@ data class Item(
     /** The page More info opens: an episode opens its series. */
     val detailTarget: String get() = if (isEpisode && seriesId != null) seriesId else id
 
+    /**
+     * Keywords lower-cased and joined by line breaks, built once per card. Whole-word
+     * matching runs over this one string instead of a pattern per keyword, which keeps
+     * list building fast on a Fire TV Stick with a library of thousands of titles.
+     * Delegated, so it is never serialised and plays no part in equality.
+     */
+    val keywordText: String by lazy(LazyThreadSafetyMode.PUBLICATION) { keywords.joinToString("\n") { it.lowercase() } }
+
+    /** 0 to 1 from IMDb, Tomatometer and Popcornmeter, 0.5 when none are known. Computed once per card. */
+    val quality: Double by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val parts = buildList {
+            ratingImdb?.let { r -> add(((r - 5.0) / 4.0).coerceIn(0.0, 1.0)) }
+            ratingRtCritic?.let { r -> add(r / 100.0) }
+            ratingRtAudience?.let { r -> add(r / 100.0) }
+        }
+        if (parts.isEmpty()) 0.5 else parts.average()
+    }
+
     /** Every outside score this read carries, detail list first, card fields as fallback. */
     val allRatings: List<ExternalRating>
         get() {

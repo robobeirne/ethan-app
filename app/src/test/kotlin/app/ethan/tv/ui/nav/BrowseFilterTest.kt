@@ -1,0 +1,18 @@
+package app.ethan.tv.ui.nav
+
+import app.ethan.tv.ui.screens.toQuery
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BrowseFilterTest {
+    @Test fun libraryRoundTripsAndReachesTheQuery() {
+        val f = BrowseFilter(title = "Movies - 4K", libraryId = "7", sort = "title")
+        assertEquals(f, BrowseFilter.decode(f.encode()))
+        assertEquals("7", f.toQuery().libraryId)
+    }
+
+    @Test fun filtersSavedBeforeLibrariesStillLoad() {
+        val old = listOf("movie", "Drama", "", "", "", "", "all", "added_at", "").joinToString("\u001f")
+        assertEquals(BrowseFilter(type = "movie", genre = "Drama"), BrowseFilter.decode(old))
+    }
+}

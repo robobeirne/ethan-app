@@ -145,6 +145,8 @@ data class BrowseQuery(
     val text: String? = null,
     val cursor: String? = null,
     val limit: Int = 60,
+    /** Asks Silo for an estimated total instead of an exact count, which is far cheaper on big libraries. */
+    val skipTotal: Boolean = false,
 )
 
 /**
@@ -277,6 +279,7 @@ class SiloClient(
             "collection_id" to query.collectionId, "sort" to query.sort, "type" to query.type,
             "genre" to query.genre, "q" to query.text, "cursor" to query.cursor, "limit" to query.limit.toString(),
             "scope" to if (query.source == "section") "home" else null,
+            "skip_total" to if (query.skipTotal) "true" else null,
         ).filterValues { !it.isNullOrBlank() }
         val qs = p.entries.joinToString("&") { "${it.key}=${enc(it.value!!)}" }
         return get("/catalog?$qs&$imageParams")

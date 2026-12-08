@@ -8,5 +8,6 @@ captures/
 *.keystore
 *.apk
 keystore.properties
+family.properties
 *.jks
 tools/setup-guide/out/

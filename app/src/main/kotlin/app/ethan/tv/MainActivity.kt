@@ -88,6 +88,8 @@ fun linkRoute(intent: Intent?, graph: Graph): Route? {
 /** Where a launch begins: sign-in when there is no server, profiles when no one is picked, else Home. */
 fun startRoute(graph: Graph): Route = when {
     graph.demo -> if (graph.store.profile == null) Route.Profiles else Route.Main()
+    // A fresh install with the family server built in goes straight to the login.
+    graph.store.server == null && BuildConfig.DEFAULT_SERVER.isNotEmpty() -> Route.SignIn(BuildConfig.DEFAULT_SERVER)
     graph.store.server == null || graph.store.accessToken == null -> Route.Connect
     graph.store.profile == null -> Route.Profiles
     else -> Route.Main()

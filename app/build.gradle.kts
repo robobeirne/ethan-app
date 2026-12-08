@@ -17,8 +17,8 @@ android {
         applicationId = "app.ethan.tv"
         minSdk = 25 // Fire OS 6 (Android 7.1) and later: every Fire TV Stick and Cube still sold or supported
         targetSdk = 34 // Fire OS 14
-        versionCode = 8
-        versionName = "0.6.1"
+        versionCode = 9
+        versionName = "0.6.2"
         // Every Fire TV is ARM: 32-bit Fire OS, 64-bit only on newer sticks. Leaving out x86 saves about 8 MB.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
@@ -54,8 +54,20 @@ android {
         }
     }
 
+    // The family's Silo address, built into release APKs so people only type their login.
+    // Read from family.properties (server=...) or ETHAN_DEFAULT_SERVER, never from git.
+    val familyServer: String = run {
+        val f = rootProject.file("family.properties")
+        val fromFile = if (f.exists()) Properties().also { p -> f.inputStream().use { p.load(it) } }.getProperty("server") else null
+        (fromFile ?: System.getenv("ETHAN_DEFAULT_SERVER")).orEmpty().trim().trimEnd('/')
+    }
+
     buildTypes {
+        debug {
+            buildConfigField("String", "DEFAULT_SERVER", "\"\"")
+        }
         release {
+            buildConfigField("String", "DEFAULT_SERVER", "\"" + familyServer + "\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
