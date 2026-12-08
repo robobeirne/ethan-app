@@ -93,10 +93,15 @@ private fun OnboardingFrame(heading: String, help: String, right: @Composable ()
     }
 }
 
-/** Adds http:// when no scheme was typed and drops a trailing slash. */
+/**
+ * Drops a trailing slash and adds a scheme when none was typed: http:// for a home-network
+ * address, https:// for anything on the internet, which Ethan Aura only reaches encrypted.
+ */
 fun normalizeServer(raw: String): String {
     val s = raw.trim().trimEnd('/')
-    return if (s.startsWith("http://", true) || s.startsWith("https://", true)) s else "http://$s"
+    if (s.startsWith("http://", true) || s.startsWith("https://", true)) return s
+    val host = s.substringBefore('/').let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBeforeLast(':', it) }
+    return if (app.ethan.silo.isPrivateHost(host)) "http://$s" else "https://$s"
 }
 
 // ---------------------------------------------------------------- Connect
@@ -109,7 +114,7 @@ fun ConnectScreen() {
     val scope = rememberCoroutineScope()
     val found = remember { mutableStateListOf<FoundServer>() }
     var manual by rememberSaveable { mutableStateOf(false) }
-    var address by rememberSaveable { mutableStateOf(graph.store.server?.removePrefix("http://") ?: "") }
+    var address by rememberSaveable { mutableStateOf(graph.store.server?.removePrefix("http://")?.removePrefix("https://") ?: "") }
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
@@ -139,7 +144,7 @@ fun ConnectScreen() {
 
     OnboardingFrame(
         heading = if (manual) "Enter your server address" else "Choose your Silo server",
-        help = if (manual) "Type the address you use to open Silo in a browser, with its port. For example 192.168.1.20:8096."
+        help = if (manual) "Type the address you use to open Silo in a browser, for example silo.example.com, or 192.168.1.20:8096 at home."
         else "Ethan Aura looks for Silo on your home network. If yours is not listed, enter its address.",
     ) {
         if (!manual) {

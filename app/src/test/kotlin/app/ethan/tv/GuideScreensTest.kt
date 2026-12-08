@@ -1,0 +1,105 @@
+package app.ethan.tv
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.core.app.ApplicationProvider
+import app.ethan.silo.Profile
+import app.ethan.tv.ui.nav.Route
+import com.github.takahirom.roborazzi.captureRoboImage
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The sign-in screens as a new viewer sees them, for the setup guide sent to
+ * family and friends. Images land in app/build/outputs/roborazzi/guide-*.png.
+ * Set GUIDE_SERVER to show a real address; the code is a sample.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+class GuideScreensTest {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var graph: Graph
+    private val shown = System.getenv("GUIDE_SERVER") ?: "silo.example.com"
+    private val server = MockWebServer()
+
+    @OptIn(coil3.annotation.DelicateCoilApi::class)
+    @Before fun setUp() {
+        coil3.SingletonImageLoader.reset()
+        app.ethan.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
+        graph = (ApplicationProvider.getApplicationContext<EthanApp>()).graph
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v2/auth/device/start" -> json(
+                    """{"device_code":"dc","user_code":"48217730","verification_uri":"https://$shown/activate",
+                    "verification_uri_complete":"https://$shown/activate?code=48217730","expires_in":900,"interval":30,
+                    "client_purpose":"device_login","device_name":"Fire TV","device_platform":"firetv","expires_at":"t","match_code":"m","temporary":false}""", 201)
+                "/api/v2/auth/device/poll" -> json("""{"status":"pending","opened":false,"poll_after":30,"profile_id":"","profile_token":"","temporary":false}""")
+                else -> json("""{"title":"Not found","status":404}""", 404)
+            }
+        }
+        server.start()
+    }
+
+    @After fun tearDown() = server.close()
+
+    private fun json(body: String, code: Int = 200) =
+        MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
+
+    private fun show(route: Route) { rule.setContent { EthanRoot(graph, route) }; settle() }
+
+    private fun settle(ms: Long = 4000) {
+        repeat((ms / 100).toInt()) { i ->
+            Thread.sleep(100); rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            if (i % 5 == 4) rule.onRoot().captureToImage()
+        }
+    }
+
+    private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    @Test fun address() {
+        graph.enterDemo(false)
+        graph.store.server = "https://$shown"
+        show(Route.Connect)
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(2000)
+        snap("guide-1-address")
+    }
+
+    @Test fun code() {
+        graph.enterDemo(false)
+        show(Route.SignIn(server.url("/").toString().trimEnd('/'), "Silo"))
+        settle(3000)
+        snap("guide-2-code")
+    }
+
+    @Test fun profiles() {
+        graph.enterDemo(true)
+        graph.store.profile = null
+        show(Route.Profiles)
+        snap("guide-3-profiles")
+    }
+
+    @Test fun home() {
+        graph.enterDemo(true)
+        graph.store.profile = Profile("p1", "Alex", isPrimary = true)
+        show(Route.Main())
+        snap("guide-4-home")
+    }
+}
