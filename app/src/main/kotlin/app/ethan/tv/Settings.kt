@@ -32,6 +32,10 @@ class Settings(private val prefs: SharedPreferences) {
     var okAction by Pref("details")
     /** Show critic and audience scores on the billboard and title pages. */
     var showScores by Pref(true)
+    /** Show "92% match" and the reason for a pick on the billboard and title pages. */
+    var showMatch by Pref(true)
+    /** Add Ethan's Because You Watched rows to Home. */
+    var recsOnHome by Pref(true)
     /** How far back "New on" and "New Episodes" rows look, in days. */
     var newWindowDays by Pref(90)
     /** Sort for the All Series grid: latest episode aired first by default. */

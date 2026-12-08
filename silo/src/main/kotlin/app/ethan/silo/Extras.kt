@@ -211,6 +211,12 @@ fun tmdbImage(path: String?, size: String): String? = when {
 
 /** Extra Silo features the app shows only when the server says they are on. */
 interface Extras {
+    /** The profile's thumbs ratings, item id to 1 to 10. */
+    suspend fun myRatings(): Map<String, Int> = emptyMap()
+
+    /** Titles and episodes the profile watched, most recent first. */
+    suspend fun history(limit: Int = 200): List<Item> = emptyList()
+
     /** Collections the server shows each library, grouped by library. Empty when Silo has none. */
     suspend fun serverCollections(): ServerCollections = ServerCollections()
 
@@ -260,3 +266,9 @@ data class ServerCollectionLibrary(
 
 @Serializable
 data class ServerCollections(val libraries: List<ServerCollectionLibrary> = emptyList())
+
+@Serializable
+data class RatingEntry(@SerialName("item_id") val itemId: String, val rating: Int)
+
+@Serializable
+data class RatingPage(val items: List<RatingEntry> = emptyList(), val page: PageInfo? = null)

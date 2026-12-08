@@ -14,6 +14,15 @@ import okio.Path.Companion.toOkioPath
 class EthanApp : Application(), SingletonImageLoader.Factory {
     val graph by lazy { Graph(this) }
 
+    init { current = this }
+
+    companion object {
+        private var current: EthanApp? = null
+
+        /** A taste signal changed outside a screen with the graph at hand, such as Not interested on a card. */
+        fun forgetTaste() { current?.graph?.forgetDiscovery() }
+    }
+
     /**
      * Fire TV sticks have 1 to 2 GB of RAM shared with the video decoder, so
      * the image cache is capped and opaque art decodes at 16 bits per pixel.

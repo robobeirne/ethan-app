@@ -137,6 +137,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 val rank = app.ethan.tv.ui.components.calloutOf(item)
                 if (rank != null) { T(rank.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold); Gap(h = 6.dp) }
                 MetaLine(item)
+                app.ethan.tv.ui.components.MatchLine(item, full = true)
                 if (graph.settings.showScores) { Gap(h = 10.dp); RatingsStrip(item, full = true, max = 5) }
                 moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.inkDim) }
                 Gap(h = 12.dp)
@@ -178,7 +179,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     val before = rating
                     val score = if (chosen == thumbOf(before)) null else chosen.score // choosing the same thumb clears it
                     rating = score
-                    scope.launch { runCatching { graph.catalog.setRating(item.id, score) }.onFailure { rating = before } }
+                    scope.launch { runCatching { graph.catalog.setRating(item.id, score); graph.forgetDiscovery() }.onFailure { rating = before } }
                 }
                 Gap(h = 4.dp)
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

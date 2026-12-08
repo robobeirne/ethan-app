@@ -251,4 +251,26 @@ class ScreensTest {
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         snap("34-films-collections")
     }
+
+    // ---- Added in 0.5.0 ----
+
+    @Test fun categoriesFilms() { show(Route.Main(Tab.Browse)); keys(listOf(Key.DirectionDown, Key.DirectionDown)); snap("35-categories-films") }
+
+    @Test fun categoriesSeries() {
+        show(Route.Main(Tab.Browse))
+        keys(listOf(Key.DirectionRight, Key.Enter, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        snap("36-categories-series")
+    }
+
+    @Test fun listScreen() { show(Route.Lists("movies", "thriller")); snap("37-list-thrillers") }
+
+    @Test fun filmsForYou() { show(Route.Main(Tab.Films)); keys(listOf(Key.DirectionDown)); snap("38-films-for-you") }
+
+    @Test fun detailsMatch() { show(Route.Details("m16")); snap("39-details-match") }
+
+    @Test fun seriesForYou() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        snap("40-series-for-you")
+    }
 }

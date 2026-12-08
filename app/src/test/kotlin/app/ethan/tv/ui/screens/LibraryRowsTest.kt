@@ -1,6 +1,7 @@
 package app.ethan.tv.ui.screens
 
 import app.ethan.silo.Item
+import app.ethan.silo.discover.brandOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

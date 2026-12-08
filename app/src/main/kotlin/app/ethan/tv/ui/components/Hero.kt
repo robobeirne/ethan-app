@@ -164,6 +164,7 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
                 else if (callout != null) T(callout.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
             MetaLine(it)
+            MatchLine(it)
             if (showScores) RatingsStrip(it)
             val text = it.overview ?: it.tagline
             if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (remainingText(it) != null) 2 else 3)
@@ -186,3 +187,24 @@ fun EmptyNote(title: String, text: String, modifier: Modifier = Modifier) {
         T(text, Type.body)
     }
 }
+
+/**
+ * "94% match" and why: the title you watched that this one is most like,
+ * and the traits you share. Shown once Ethan knows the profile's taste.
+ */
+@Composable
+fun MatchLine(item: Item, full: Boolean = false) {
+    val graph = app.ethan.tv.LocalGraph.current
+    if (!graph.settings.showMatch) return
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (graph.discoveryState.value == null) runCatching { graph.discovery() } }
+    val d = graph.discoveryState.value ?: return
+    val own = d.find(item) ?: return
+    val match = d.taste.match(own) ?: return
+    val why = d.taste.reason(own)?.text()
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        T("$match% match", Type.label, color = MATCH_GREEN, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+        if (why != null) { Gap(w = 10.dp); T(why, Type.caption, color = G.inkDim, maxLines = if (full) 2 else 1) }
+    }
+}
+
+val MATCH_GREEN = Color(0xFF4CC66A)

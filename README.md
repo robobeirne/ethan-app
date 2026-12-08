@@ -99,7 +99,7 @@ Needs JDK 21 and the Android SDK (platform 37.2).
 
 ## Screens
 
-Rendered by `ScreensTest` against the demo library at 1920x1080. All 21 are in `docs/screenshots`.
+Rendered by `ScreensTest` against the demo library at 1920x1080. All 40 are in `docs/screenshots`.
 
 | | |
 |---|---|
@@ -114,6 +114,29 @@ Rendered by `ScreensTest` against the demo library at 1920x1080. All 21 are in `
 | ![](docs/screenshots/27-player-chapters.png) | ![](docs/screenshots/30-screensaver.png) |
 | ![](docs/screenshots/32-series-new-on.png) | ![](docs/screenshots/33-all-series.png) |
 | ![](docs/screenshots/34-films-collections.png) | ![](docs/screenshots/31-update.png) |
+| ![](docs/screenshots/35-categories-films.png) | ![](docs/screenshots/37-list-thrillers.png) |
+| ![](docs/screenshots/38-films-for-you.png) | ![](docs/screenshots/39-details-match.png) |
+
+## Categories and recommendations
+
+The Categories tab holds every list your library supports, for films and for series, about 100 in all. A list appears only when at least a few of your titles fit it.
+
+- Your library: not watched yet, started, watched, favourites, My List.
+- Channels and streaming services: Netflix, HBO, BBC, Sky, ITV, Channel 4, Apple TV+, Disney+, Prime Video and any other network or studio Silo knows. Built from your files, so new services show up by themselves.
+- Genres: around 24, split for TV where Silo combines them, such as Sci-Fi and Fantasy.
+- Stories and themes: heists, time travel, true crime, revenge, road trips and about 45 more, from keywords and plots.
+- Around the world: British crime, comedy and drama, Nordic noir, K-dramas, anime, plus one list per spoken language.
+- Acclaim and awards: IMDb 8+, certified fresh, audience favourites, cult classics, hidden gems, and Silo award collections.
+- Eras, length and picture: decades, classics, under 100 minutes, epics, miniseries, long runners, complete series, 4K, Dolby Vision, HDR, Atmos.
+- Family: kids and family night.
+
+Open a list to sort it by best for you, newest, recently added, A to Z, IMDb or Tomatometer.
+
+Award lists such as Oscar Winners come from Silo collections. Apply the "Awards & Yearly Picks" bundle in Silo admin and add an MDBList key to fill them.
+
+The recommendation engine runs on the Fire TV. Nothing leaves your server. It reads your watch history, thumbs, favourites, My List and Not interested, then builds a taste profile from genres, keywords, networks, countries, language and decade. Rare traits count more than common ones, and recent viewing counts more than old. Each unwatched title gets a score: 65% fit with your taste, 25% critic and audience quality, 10% freshness. You see it as a match percentage with a reason, such as "Because you loved Meridian. Science Fiction, Franchise".
+
+It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
 ## Fixed in 0.4.0
 

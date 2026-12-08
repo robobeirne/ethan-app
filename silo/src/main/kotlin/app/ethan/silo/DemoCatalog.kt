@@ -143,7 +143,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     private val seen = mutableSetOf("m2", "m12", "s2e1x1", "s2e1x2")
     private val fav = mutableSetOf("m2", "s2")
     private val list = mutableSetOf("m3", "s1", "m13", "m19", "s5", "m8")
-    private val ratings = mutableMapOf<String, Int>()
+    // Two thumbs up for Meridian, a like for The Ninth Precinct, not for me on Wolfsbane Hill.
+    private val ratings = mutableMapOf("m15" to 10, "s4" to 7, "m18" to 2)
     private val dismissed = mutableSetOf<String>()
     private val notInterested = mutableSetOf<String>()
 
@@ -464,6 +465,13 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         "c-top" to ("IMDb Top 250" to emptyList()),
         "c-emmy" to ("Emmy Winners" to listOf("s2", "s6", "s4", "s1")),
     )
+
+    override suspend fun myRatings() = wait { ratings.toMap() }
+
+    override suspend fun history(limit: Int) = wait {
+        // In progress first (most recent), then finished titles and episodes.
+        (pos.keys.toList() + seen.toList()).mapNotNull { id -> items[id] ?: eps.values.flatten().firstOrNull { it.id == id } }.take(limit).map(::live)
+    }
 
     override suspend fun serverCollections() = wait {
         fun card(id: String) = demoCollections.getValue(id).let { (t, l) -> CollectionCard(id, t, itemCount = l.size) }

@@ -27,12 +27,13 @@ sealed interface Route {
     data class Player(val request: PlayRequest) : Route { override val key = "player:${request.contentId}" }
     data class Browse(val filter: BrowseFilter) : Route { override val key = "browse:${filter.encode()}" }
     data class Person(val id: String, val name: String = "") : Route { override val key = "person:$id" }
+    data class Lists(val kind: String, val id: String) : Route { override val key = "list:$kind:$id" }
     data object HomeRows : Route { override val key = "home-rows" }
     data object SubtitleStyle : Route { override val key = "subtitle-style" }
 }
 
 enum class Tab(val label: String) {
-    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Browse"), MyList("My List"), Settings("Settings"),
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Settings("Settings"),
 }
 
 /**

@@ -140,7 +140,7 @@ fun MainScreen(start: Tab) {
                     Tab.Home -> HomeTab()
                     Tab.Films -> LibraryTab("movies")
                     Tab.Series -> LibraryTab("series")
-                    Tab.Browse -> BrowsePage(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter(), persist = true)
+                    Tab.Browse -> CategoriesTab()
                     Tab.MyList -> MyListTab()
                     Tab.Search -> SearchTab()
                     Tab.Settings -> SettingsTab()
@@ -359,12 +359,15 @@ private fun HomeTab() {
     val loader = rememberLoader(graph.store.profile?.id to graph.demo, initial = graph.cachedHome()) {
         graph.catalog.home().also { graph.saveHome(it) }
     }
+    // Learn the profile's taste in the background: match lines and Because You Watched rows appear once it's ready.
+    LaunchedEffect(graph.store.profile?.id to graph.demo) { runCatching { graph.discovery() } }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> {
             val merge = graph.settings.mergeRows
-            val sections = remember(l.value, merge) { if (merge) mergeResumeRows(l.value) else l.value }
+            val d = if (graph.settings.recsOnHome) graph.discoveryState.value else null
+            val sections = remember(l.value, merge, d) { (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d) else s } }
             val featured = remember(sections) { featuredOf(sections) }
             if (sections.all { it.items.isEmpty() }) Centered {
                 EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here.")
@@ -401,10 +404,8 @@ private fun LibraryTab(kind: String) {
     var grid by rememberSaveable(kind) { mutableStateOf(false) }
     if (grid) { LibraryGrid(kind) { grid = false }; return }
     val window = graph.settings.newWindowDays
-    val loader = rememberLoader(Triple(kind, graph.demo, window)) {
-        val libs = graph.catalog.libraries().filter { matchesKind(it.type, kind) }
-        val all = libs.flatMap { graph.catalog.browse(BrowseQuery(libraryId = it.id, sort = "-added_at", limit = 1000)).items }.distinctBy { it.id }
-        buildRows(all, kind, cutoffDate(window), collectionRows(graph.catalog, libs.map { it.id }))
+    val loader = rememberLoader(Triple(kind, graph.demo, window) to graph.store.profile?.id) {
+        libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id))
     }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
@@ -416,21 +417,6 @@ private fun LibraryTab(kind: String) {
             PillButton("Genres", Icons.chevronDown, onClick = { nav.go(Route.Browse(BrowseFilter(type = type))) })
         }
     }
-}
-
-/**
- * Collections an admin built in Silo for these libraries, such as Oscar
- * winners or IMDb Top 250, each as a row. Missing or failing ones drop out.
- */
-private suspend fun collectionRows(catalog: app.ethan.silo.Catalog, libraryIds: List<String>): List<HomeSection> {
-    val cards = runCatching { catalog.serverCollections().libraries }.getOrDefault(emptyList())
-        .filter { it.libraryId in libraryIds }.flatMap { it.collections }.distinctBy { it.id }
-        .sortedByDescending { it.featured }.take(8)
-    return kotlinx.coroutines.coroutineScope {
-        cards.map { c ->
-            async { runCatching { HomeSection("col-${c.id}", c.title, "collection", items = catalog.collectionItems(c.id)) }.getOrNull() }
-        }.awaitAll()
-    }.filterNotNull().filter { it.items.size >= 3 }
 }
 
 /** Every film or series in one grid, with sorts such as Latest episode. Back returns to the rows. */
@@ -449,7 +435,7 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             T("All $word", Type.headline)
-            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T("${it.value.size} titles", Type.meta, Modifier.padding(bottom = 4.dp)) }
+            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T(titlesLabel(it.value.size), Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -494,39 +480,6 @@ fun shortDate(iso: String): String {
 fun matchesKind(type: String, kind: String): Boolean = when (kind) {
     "movies" -> type.contains("movie", true) || type.contains("film", true)
     else -> type.contains("series", true) || type.contains("show", true) || type.contains("tv", true)
-}
-
-/**
- * Turns a flat library into browsable rows using the metadata Silo already
- * holds: real genres, keyword moods, decades, languages and outside scores.
- */
-fun buildRows(all: List<Item>, kind: String, cutoff: String = cutoffDate(90), collections: List<HomeSection> = emptyList()): List<HomeSection> {
-    if (all.isEmpty()) return emptyList()
-    val word = if (kind == "movies") "Films" else "Series"
-    val rows = mutableListOf<HomeSection>()
-    fun add(id: String, title: String, items: List<Item>, min: Int = 4, type: String = "genre") {
-        if (items.size >= min) rows += HomeSection("$id-$kind", title, type, items = items.take(30))
-    }
-    add("cw", "Continue Watching", all.filter { it.progress != null }, 1, "continue_watching")
-    rows += HomeSection("new-$kind", "New on Your Server", "recently_added", featured = true, items = all.take(20))
-    newRow(all, kind, cutoff)?.let { rows += it }
-    val (fresh, brands) = brandRows(all, kind, cutoff)
-    rows += fresh
-    rows += collections
-    add("acc", "Critically Acclaimed $word", all.filter { (it.ratingRtCritic ?: 0) >= 90 || (it.ratingImdb ?: 0.0) >= 8.0 }.sortedByDescending { it.ratingRtCritic ?: ((it.ratingImdb ?: 0.0) * 10).toInt() })
-    add("gem", "Hidden Gems You Haven't Seen", all.filter { !it.played && (it.ratingImdb ?: 0.0) >= 7.2 }.sortedBy { it.addedAt })
-    val genres = all.flatMap { it.genres }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-    genres.take(8).forEach { (g, _) -> add("g-$g", "$g $word".replace("Science Fiction", "Sci-Fi"), all.filter { g in it.genres }) }
-    val moods = all.flatMap { it.keywords }.filter { it.length in 4..18 && it != "franchise" }.groupingBy { it }.eachCount().entries.filter { it.value >= 3 }.sortedByDescending { it.value }
-    moods.take(4).forEach { (k, _) -> add("k-$k", k.split(' ').joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) } + " " + word, all.filter { k in it.keywords }, 3) }
-    rows += brands
-    add("intl", "International $word", all.filter { it.originalLanguage != null && it.originalLanguage != "en" }, 3)
-    if (kind == "movies") add("short", "Under 100 Minutes", all.filter { (it.runtime ?: 999) < 100 })
-    all.mapNotNull { it.year?.let { y -> y / 10 * 10 } }.groupingBy { it }.eachCount().entries.filter { it.value >= 5 }.sortedByDescending { it.key }.take(2)
-        .forEach { (d, _) -> add("d-$d", "$word from the ${d}s", all.filter { (it.year ?: 0) / 10 * 10 == d }) }
-    add("unseen", "Not Seen Yet", all.filter { !it.played && it.progress == null }.shuffled(kotlin.random.Random(all.size)), 6, "unwatched")
-    rows += HomeSection("az-$kind", "All $word A to Z", "library", items = all.sortedBy { it.title.removePrefix("The ").lowercase() })
-    return rows
 }
 
 /** My List as a dense poster grid with a sort that stays put. */

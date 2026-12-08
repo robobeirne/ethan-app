@@ -181,7 +181,7 @@ fun PersonScreen(id: String, name: String) {
             Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 200.dp)) { Spinner(28.dp) }
             is Load.Failed -> Box(Modifier.padding(top = 160.dp)) { ErrorPanel(l.error, credits::retry) }
             is Load.Ready -> {
-                PosterGrid("On your server", l.value, credits::retry, topPad = 150.dp, firstFocus = first, subtitle = "${l.value.size} titles")
+                PosterGrid("On your server", l.value, credits::retry, topPad = 150.dp, firstFocus = first, subtitle = titlesLabel(l.value.size))
                 LaunchedEffect(Unit) { first.focusSoon() }
             }
         }

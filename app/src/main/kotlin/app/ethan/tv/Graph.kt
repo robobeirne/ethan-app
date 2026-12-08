@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import app.ethan.tv.update.Updater
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.UUID
@@ -121,6 +122,29 @@ class Graph(context: Context) {
 
     /** A search a link or voice asked for, picked up by the Search page when it opens. */
     var pendingSearch: String? = null
+
+    // ---- Discovery: the whole library, its lists and the profile's taste, shared by every page ----
+
+    /** The last loaded discovery state. Composables read it to show match and reasons once ready. */
+    val discoveryState = androidx.compose.runtime.mutableStateOf<Discovery?>(null)
+    private var discoveryKey: String? = null
+    private var discoveryAt = 0L
+    private val discoveryLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Loads the library, history, ratings and collections once per profile, then reuses them for ten minutes. */
+    suspend fun discovery(force: Boolean = false): Discovery = discoveryLock.withLock {
+        val key = homeKey
+        val cur = discoveryState.value
+        if (!force && cur != null && discoveryKey == key && System.currentTimeMillis() - discoveryAt < 10 * 60_000) return cur
+        val d = Discovery.load(catalog)
+        discoveryState.value = d
+        discoveryKey = key
+        discoveryAt = System.currentTimeMillis()
+        d
+    }
+
+    /** Forces the next discovery read to reload, after a rating or a Not interested. */
+    fun forgetDiscovery() { discoveryKey = null }
 
     /** Checks GitHub for newer releases of Ethan. */
     val updater by lazy { Updater(app, http, BuildConfig.VERSION_NAME) }

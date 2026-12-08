@@ -304,6 +304,21 @@ class SiloClient(
         return post("/catalog/query?$imageParams", body.toString())
     }
 
+    override suspend fun myRatings(): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        var cursor: String? = null
+        repeat(10) {
+            val page: RatingPage = get("/ratings?limit=200" + (cursor?.let { "&cursor=${enc(it)}" } ?: ""))
+            page.items.forEach { out[it.itemId] = it.rating }
+            cursor = page.page?.nextCursor
+            if (page.page?.hasMore != true || cursor == null) return out
+        }
+        return out
+    }
+
+    override suspend fun history(limit: Int): List<Item> =
+        browse(BrowseQuery(source = "history", sort = null, limit = limit)).items
+
     override suspend fun serverCollections(): ServerCollections = get("/collections/server")
 
     override suspend fun collectionItems(id: String, limit: Int): List<Item> =

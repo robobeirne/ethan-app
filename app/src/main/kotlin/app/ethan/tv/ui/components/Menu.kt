@@ -137,7 +137,7 @@ fun cardActions(
     })
     if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff) {
         hide("*|${item.detailTarget}")
-        scope.launch { runCatching { catalog.setNotInterested(item.detailTarget, true) }; refresh() }
+        scope.launch { runCatching { catalog.setNotInterested(item.detailTarget, true) }; app.ethan.tv.EthanApp.forgetTaste(); refresh() }
     })
 }
 
