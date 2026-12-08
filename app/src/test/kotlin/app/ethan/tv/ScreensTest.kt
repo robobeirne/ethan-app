@@ -346,6 +346,23 @@ class ScreensTest {
         snap("42-all-films-oldest-first")
     }
 
+    /** My List, Collections: an MDBList list synced by Silo, a hand-made one, and lists on the account to add. */
+    @Test fun mdbListCollections() {
+        show(Route.Main(Tab.MyList))
+        rule.onNodeWithText("Collections").performClick(); settle()
+        rule.onNodeWithText("Weekend picks").assertExists()
+        rule.onNodeWithText("2 more on your account").assertExists()
+        snap("50-collections")
+        rule.onNodeWithText("Add from MDBList").performClick(); settle(1500)
+        snap("51-add-from-mdblist")
+        rule.onNodeWithText("Slow Sunday series · 4 series").performClick(); settle()
+        rule.onNodeWithText("Slow Sunday series").assertExists()
+        rule.onNodeWithText("1 more on your account").assertExists()
+        rule.onNodeWithText("Weekend picks").performClick(); settle()
+        rule.onNodeWithText("6 titles").assertExists()
+        snap("52-collection")
+    }
+
     /** Tomatometer range: the panel offers Fresh, and 90% and up leaves the eight demo films that score it. */
     @Test fun browseTomatometer() {
         show(Route.Browse(BrowseFilter(type = "movie", sort = "rating_rt_critic")))

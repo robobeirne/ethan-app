@@ -30,6 +30,8 @@ sealed interface Route {
     data class Browse(val filter: BrowseFilter) : Route { override val key = "browse:${filter.encode()}" }
     data class Person(val id: String, val name: String = "") : Route { override val key = "person:$id" }
     data class Lists(val kind: String, val id: String) : Route { override val key = "list:$kind:$id" }
+    /** A profile's own collection, such as a list synced from MDBList. */
+    data class Collection(val id: String, val name: String) : Route { override val key = "collection:$id" }
     data object HomeRows : Route { override val key = "home-rows" }
     data object SubtitleStyle : Route { override val key = "subtitle-style" }
 }

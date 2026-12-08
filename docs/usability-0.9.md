@@ -80,7 +80,7 @@ Silo's Watch Providers page shows MDBList connected for your profile. From Silo'
 - Ratings you give in Ethan Aura sync to MDBList. Silo merges local and remote ratings per profile.
 - "Last exported 0 sent" counts the bulk history export, not live scrobbles. A play on the TV after connecting is the real test: check MDBList's history after one episode.
 - The watch provider is separate from MDBList as a ratings source. Tomatometer, audience and Metacritic scores on titles come from a Silo ratings source, such as its MDBList metadata plugin, which an admin sets up with a server API key. If the Tomatometer chip never shows on your server, that plugin is the missing piece.
-- Silo can import your MDBList lists as personal collections (`/collections/import/mdblist/mine`). Ethan Aura does not show personal collections yet. That is the next feature this connection opens.
+- Silo can import your MDBList lists as personal collections. Since 0.10.0, My List has a Collections view: your collections as tiles, and Add from MDBList, which lists the account's lists not yet synced and imports the one you pick.
 
 ## 6. Tests
 
@@ -99,7 +99,7 @@ Silo's Watch Providers page shows MDBList connected for your profile. From Silo'
 2. Measure memory on the Stick Lite with `adb shell dumpsys meminfo app.ethan.tv` after 10 minutes of browsing. The ceiling is 280 MB.
 3. VoiceView pass from launch to playback with the screen covered.
 4. Fix whatever 1 to 3 find. Expected score after a clean device pass: 9.0 to 9.3.
-5. Personal collections, including MDBList lists imported in Silo, as rows and in Categories.
+5. Done in 0.10.0: personal collections and MDBList import in My List. Still open: collections as Home rows.
 6. Minor: the side rail's ground strip on wide grids (#68).
 
 Not possible on Silo today: Metacritic as a sort or a filter. Silo's query vocabulary has no Metacritic field.

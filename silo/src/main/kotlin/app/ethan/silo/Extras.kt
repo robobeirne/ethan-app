@@ -236,6 +236,16 @@ interface Extras {
     suspend fun collectionItems(id: String, limit: Int = 30): List<Item> = emptyList()
 
     /** Asks Silo to look for trailers for [id]: "queued", "cooldown" or "disabled". */
+    /** The profile's own collections, then those other profiles on the login share. */
+    suspend fun personalCollections(): List<PersonalCollection> = emptyList()
+    /** What this server's personal collections can do, MDBList account lists included. */
+    suspend fun collectionCapabilities(): CollectionCapabilities = CollectionCapabilities()
+    /** The lists of the profile's connected MDBList account, private ones included. */
+    suspend fun myMdbListLists(): List<MdbListAccountList> = emptyList()
+    /** Imports an MDBList list as a collection Silo keeps in sync. */
+    suspend fun importMdbList(list: MdbListAccountList): PersonalCollection = throw SiloException(501, "This server can't import MDBList lists.")
+    /** One page of a personal collection's titles, in the collection's own order. */
+    suspend fun personalCollectionItems(id: String, cursor: String? = null, limit: Int = 60): ItemPage = ItemPage(emptyList())
     suspend fun refreshTrailers(id: String): String = "disabled"
 
     suspend fun requestStatus(): FeatureState = FeatureState()
@@ -281,6 +291,56 @@ data class ServerCollectionLibrary(
 
 @Serializable
 data class ServerCollections(val libraries: List<ServerCollectionLibrary> = emptyList())
+
+/** A profile's own collection: made by hand, a smart query, or synced from MDBList or TMDB. */
+@Serializable
+data class PersonalCollection(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    @SerialName("collection_type") val type: String = "manual",
+    @SerialName("is_shared") val shared: Boolean = false,
+    @SerialName("creator_profile_id") val creatorProfileId: String? = null,
+    @SerialName("source_url") val sourceUrl: String = "",
+    @SerialName("item_count") val itemCount: Int = 0,
+    @SerialName("poster_url") val posterUrl: String = "",
+    @SerialName("last_sync_status") val lastSyncStatus: String = "",
+) {
+    val fromMdbList: Boolean get() = type == "mdblist"
+}
+
+@Serializable
+data class PersonalCollectionPage(val items: List<PersonalCollection> = emptyList())
+
+@Serializable
+data class CollectionCapabilities(
+    val imports: Boolean = false,
+    @SerialName("import_sources") val importSources: List<String> = emptyList(),
+    /** The profile has an MDBList connection Silo can read lists with. */
+    @SerialName("mdblist_account_lists") val mdbListAccountLists: Boolean = false,
+    /** Connecting MDBList in Silo's Watch Providers would turn [mdbListAccountLists] on. */
+    @SerialName("mdblist_account_lists_connectable") val mdbListConnectable: Boolean = false,
+)
+
+@Serializable
+data class MdbListAccountList(
+    val name: String,
+    val url: String,
+    @SerialName("media_types") val mediaTypes: List<String> = emptyList(),
+    val items: Int = 0,
+    val private: Boolean = false,
+    val dynamic: Boolean = false,
+    val owned: Boolean = true,
+)
+
+@Serializable
+data class MdbListAccountListPage(val items: List<MdbListAccountList> = emptyList(), val configured: Boolean = false)
+
+@Serializable
+internal data class MdbListImport(val title: String, val url: String)
+
+@Serializable
+internal data class CollectionImportResult(val collection: PersonalCollection)
 
 @Serializable
 data class RatingEntry(@SerialName("item_id") val itemId: String, val rating: Int)
