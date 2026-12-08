@@ -144,7 +144,7 @@ Silo serves at most 200 titles per page, and 100 for filtered queries. Earlier v
 
 ## Updates
 
-Settings > Check for updates reads the releases of github.com/robobeirne/Ethan, downloads the newest APK and opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan to install apps.
+Settings > Check for updates reads the releases of github.com/robobeirne/ethan-app, downloads the newest APK and opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan to install apps.
 
 To publish an update: raise versionCode and versionName in app/build.gradle.kts, build the release APK, and attach it to a GitHub release tagged v<version>. Every build is signed with app/debug.keystore, so new versions install over old ones. Keep that file. A build signed with another key will not install over Ethan without uninstalling it first, which loses sign-in and settings.
 

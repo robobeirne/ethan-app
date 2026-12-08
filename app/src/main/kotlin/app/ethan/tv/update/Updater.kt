@@ -106,7 +106,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
     }
 
     companion object {
-        const val REPO = "robobeirne/Ethan"
+        const val REPO = "robobeirne/ethan-app"
 
         /** The newest published, non-draft release with an APK, if newer than [current]. */
         fun pick(releases: List<Release>, current: String): UpdateCheck {
