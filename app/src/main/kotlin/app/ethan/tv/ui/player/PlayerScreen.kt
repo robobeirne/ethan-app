@@ -68,7 +68,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.ethan.silo.Catalog
+import app.ethan.tv.ui.components.Toast
 import app.ethan.silo.Item
+import app.ethan.silo.MarkerSegment
 import app.ethan.silo.PlayRequest
 import app.ethan.silo.PlaybackSession
 import app.ethan.silo.StartedPlayback
@@ -137,6 +139,7 @@ fun PlayerScreen(initial: PlayRequest) {
     var started by remember { mutableStateOf<StartedPlayback?>(null) }
     var watch by remember { mutableStateOf<Item?>(null) }
     var next by remember { mutableStateOf<Item?>(null) }
+    var shuffle by remember { mutableStateOf<app.ethan.silo.Shuffle?>(null) }
     var trick by remember { mutableStateOf<Trickplay?>(null) }
     var subtitle by remember { mutableStateOf<SubtitleTrack?>(null) }
 
@@ -280,7 +283,11 @@ fun PlayerScreen(initial: PlayRequest) {
             phase = Phase.Playing
             controls = true; touch()
             val w = watch!!
-            next = nextEpisodeOf(graph.catalog, w)
+            val sid = req.shuffleId
+            next = if (sid == null) nextEpisodeOf(graph.catalog, w) else runCatching {
+                // A shuffle plays Silo's pick next, never the following episode.
+                (shuffle?.takeIf { it.id == sid && it.current.id == w.id } ?: graph.catalog.shuffle(sid)).also { shuffle = it }.next.takeIf { it.id != w.id }
+            }.getOrNull()
             trick = started?.version?.takeIf { it.trickplayAvailable }?.let { v -> runCatching { graph.catalog.trickplay(w.id, v.fileId) }.getOrNull() }
         } catch (c: CancellationException) { throw c } catch (e: Exception) {
             phase = Phase.Failed(friendly(e))
@@ -354,15 +361,21 @@ fun PlayerScreen(initial: PlayRequest) {
     fun seg(v: TimeRange?, fallback: TimeRange?) = v ?: fallback
     val intro = seg(version?.intro, w?.intro)
     val recap = seg(version?.recap, w?.recap)
-    val credits = seg(version?.credits, w?.credits)
-    val skip: Pair<String, TimeRange>? by remember(intro, recap) {
+    // Every marked range in source order. Silo can mark a cold-open recap, two intros or a mid-credits scene;
+    // older servers send one range of each kind.
+    val segments = remember(version, intro, recap) {
+        version?.markerSegments?.filter { it.end > it.start }?.takeIf { it.isNotEmpty() }
+            ?: listOfNotNull(recap?.let { MarkerSegment("recap", it.start, it.end) }, intro?.let { MarkerSegment("intro", it.start, it.end) })
+    }
+    // The last credits range is the end credits: the next-episode card handles it. Earlier ones get a Skip button.
+    val endCredits = segments.lastOrNull { it.kind == "credits" }
+    val credits = endCredits?.let { TimeRange(it.start, it.end) } ?: seg(version?.credits, w?.credits)
+    val introMode = graph.features.introSkipMode
+    val skip: Pair<MarkerSegment, String>? by remember(segments, introMode) {
         derivedStateOf {
             val p = pos()
-            when {
-                intro != null && p >= intro.start && p < intro.end - 2 -> "Skip Intro" to intro
-                recap != null && p >= recap.start && p < recap.end - 2 -> "Skip Recap" to recap
-                else -> null
-            }
+            segments.firstOrNull { m -> p >= m.start && p < m.end - 2 && m !== endCredits && !(m.kind == "intro" && introMode == "never") }
+                ?.let { m -> m to skipLabel(m.kind) }
         }
     }
     val dur = if (w != null) srcDuration() else 0.0
@@ -374,12 +387,18 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     val postPlay = next != null && inCredits && !postPlayDismissed && phase == Phase.Playing
 
-    // Auto-skip, as the profile asks.
+    // Auto-skip, as the profile asks here or in Silo. Each range skips once, so seeking back into it lets it play.
     LaunchedEffect(skip?.first) {
-        val sk = skip ?: return@LaunchedEffect
-        val auto = if (sk.first == "Skip Intro") settings.skipIntro == "auto" || profile?.autoSkipIntro == true
-        else settings.skipRecap == "auto" || profile?.autoSkipRecap == true
-        if (auto && skipped[sk.first] != true) { skipped[sk.first] = true; seekSource(sk.second.end) }
+        val (m, _) = skip ?: return@LaunchedEffect
+        val f = graph.features
+        val auto = when (m.kind) {
+            "intro" -> f.introSkipMode == "always" || (f.introSkipMode != "never" && (settings.skipIntro == "auto" || profile?.autoSkipIntro == true))
+            "recap" -> settings.skipRecap == "auto" || profile?.autoSkipRecap == true || f.autoSkipRecap
+            "credits" -> f.autoSkipCredits
+            else -> false
+        }
+        val k = "${m.kind}@${m.start}"
+        if (auto && skipped[k] != true) { skipped[k] = true; seekSource(m.end) }
     }
     LaunchedEffect(skip != null, controls) { if (skip != null && !controls) skipFocus.focusSoon() }
 
@@ -390,7 +409,16 @@ fun PlayerScreen(initial: PlayRequest) {
             engine?.pause(); phase = Phase.StillWatching; return
         }
         if (auto) autoplays++ else touch()
-        req = PlayRequest(n.id)
+        val sid = req.shuffleId
+        if (sid == null) { req = PlayRequest(n.id); return }
+        val from = watch?.id ?: req.contentId
+        scope.launch {
+            // Advance names the item that played, so a retry after a lost reply moves on only once.
+            val sh = runCatching { graph.catalog.advanceShuffle(sid, from) }.getOrNull()
+            if (sh == null) { Toast.show("Couldn't reach Silo. Try again."); nav.back(); return@launch }
+            shuffle = sh
+            req = PlayRequest(sh.current.id, startAt = 0.0, shuffleId = sid)
+        }
     }
 
     // Ended: play on or go back to where the person came from.
@@ -495,7 +523,7 @@ fun PlayerScreen(initial: PlayRequest) {
             val sk = skip
             if (sk != null && panel == Panel.None && !postPlay) {
                 Box(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = if (controls) 150.dp else G.safeBottom + 24.dp)) {
-                    PillButton(sk.first, onClick = { skipped[sk.first] = true; seekSource(sk.second.end); touch() }, focusRequester = skipFocus)
+                    PillButton(sk.second, onClick = { skipped["${sk.first.kind}@${sk.first.start}"] = true; seekSource(sk.first.end); touch() }, focusRequester = skipFocus)
                 }
             }
 
@@ -543,6 +571,14 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     LaunchedEffect(phase) { if (phase == Phase.Playing) { delay(16); playFocus.focusSoon() } }
     LaunchedEffect(postPlay) { if (postPlay) { controls = false; nextFocus.focusSoon() } }
+}
+
+internal fun skipLabel(kind: String) = when (kind) {
+    "intro" -> "Skip Intro"
+    "recap" -> "Skip Recap"
+    "credits" -> "Skip Credits"
+    "preview" -> "Skip Preview"
+    else -> "Skip"
 }
 
 /** The episode after [w], crossing into the next season when a season ends. */
@@ -988,7 +1024,7 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
     val eps = app.ethan.tv.ui.components.rememberLoader(seriesId to season) { season?.let { graph.catalog.episodes(seriesId, it) } ?: emptyList() }
     val fr = remember { FocusRequester() }
     var placed by remember { mutableStateOf(false) }
-    val spoilerSafe = graph.settings.spoilerSafe
+    val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color(0x66000000), 1f to Color(0xF2000000)))) {
         Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom + 8.dp)) {
             val list = (seasons.load as? app.ethan.tv.ui.components.Load.Ready)?.value.orEmpty()

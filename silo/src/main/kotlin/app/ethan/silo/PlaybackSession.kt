@@ -11,6 +11,8 @@ data class PlayRequest(
     val startAt: Double? = null,
     val audioTrackIndex: Int? = null,
     val subtitleTrackIndex: Int? = null,
+    /** Set while a Silo shuffle plays: the next item comes from the shuffle, not the series order. */
+    val shuffleId: String? = null,
 )
 
 /** A started stream, ready for the player. */

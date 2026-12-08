@@ -241,7 +241,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val played = if (it.isSeries) unplayed == 0 else it.id in seen
         return it.copy(
             positionSeconds = p,
-            userState = UserState(played = played, isFavorite = it.id in fav, inWatchlist = it.id in list, notInterested = it.id in notInterested, unplayedCount = unplayed),
+            userState = UserState(played = played, isFavorite = it.id in fav, inWatchlist = it.id in list, notInterested = it.id in notInterested, unplayedCount = unplayed,
+                watchedCount = if (it.isSeries && !played) allEps(it.id).count { e -> e.id in seen }.takeIf { n -> n > 0 } else null),
             userData = UserData(positionSeconds = p, durationSeconds = it.durationSeconds, played = played),
             playContentId = play?.id ?: it.id, playSeasonNumber = play?.seasonNumber,
             userRating = ratings[it.id], progressUpdatedAt = if (p != null) "2026-12-0${1 + it.id.length % 6}T21:00:00Z" else null,
@@ -249,6 +250,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 Version(
                     "f-${it.id}", it.overlay?.resolution, hdr = it.overlay?.hdr != null, durationSeconds = it.durationSeconds, trickplayAvailable = true,
                     intro = it.intro, credits = it.credits, recap = it.recap, chapters = chaptersFor(it),
+                    markerSegments = listOfNotNull(it.recap?.let { r -> MarkerSegment("recap", r.start, r.end) }, it.intro?.let { r -> MarkerSegment("intro", r.start, r.end) },
+                        it.credits?.let { r -> MarkerSegment("credits", r.start, r.end) }),
                     audioTracks = listOf(AudioTrack("eac3", it.originalLanguage ?: "eng", null, 6, "5.1", true), AudioTrack("aac", "eng", "English (Audio Description)", 2, "stereo")),
                 )
             ),
@@ -278,6 +281,11 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             HomeSection("t10", "Top 10 on Your Server Today", "trending_on_server", items = visible(top).map(::live)),
             HomeSection("nu", "Next Up", "next_up", items = nu),
             HomeSection("ra", "New on Your Server", "recently_added", items = visible(titles.sortedByDescending { it.addedAt }.take(12)).map(::live)),
+            HomeSection("cp", "Award Collections", "collection_posters", collections = listOf(
+                Collection("c-oscar", "Oscar Winners", posterUrl = art("poster", 3, "Oscar Winners"), itemCount = 7, source = "library", libraryId = "L1"),
+                Collection("c-emmy", "Emmy Winners", posterUrl = art("poster", 22, "Emmy Winners"), itemCount = 4, source = "library", libraryId = "L2"),
+                Collection("u-weekend", "Weekend picks", posterUrl = art("poster", 13, "Weekend picks"), itemCount = 6, source = "user"),
+            ), totalCount = 3),
             HomeSection("ca", "Critically Acclaimed", "critically_acclaimed", items = visible(titles.filter { (it.ratingRtCritic ?: 0) >= 93 }).map(::live)),
             HomeSection("bw", "Because You Watched A Quiet Harbour", "because_you_watched", items = visible(listOf("m5", "m8", "s0", "m11", "m13", "s6").map { items[it]!! }).map(::live)),
             HomeSection("nn", "Nordic Noir", "genre", items = visible(titles.filter { "nordic noir" in it.keywords || "winter" in it.keywords }).map(::live)),
@@ -286,7 +294,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             HomeSection("sw", "Under 100 Minutes", "short_watches", items = visible(movies.filter { (it.runtime ?: 999) < 100 }).map(::live)),
             HomeSection("fl", "International Films", "genre", items = visible(titles.filter { it.originalLanguage != "en" }).map(::live)),
         ).let { all -> rowOrder?.let { o -> all.sortedBy { o.indexOf(it.id).let { i -> if (i < 0) 999 else i } } } ?: all }
-            .filter { it.items.isNotEmpty() && it.id !in hiddenRows }
+            .filter { (it.items.isNotEmpty() || it.collections.isNotEmpty()) && it.id !in hiddenRows }
     }
 
     // ---------- extras: chapters, requests, home rows, subtitles ----------
@@ -542,6 +550,83 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val l = visible(ids.mapNotNull { items[it] }).map(::live)
         ItemPage(l.take(limit), PageInfo(false), l.size)
     }
+
+    override suspend fun serverCollectionItems(id: String, cursor: String?, limit: Int) = ItemPage(collectionItems(id, limit))
+
+    // ---------- Watch Tonight, shuffle, server rows, progress, settings ----------
+
+    override suspend fun watchTonight(limit: Int) = wait {
+        val cw = pos.keys.filter { it !in dismissed }.mapNotNull { items[it] }.map { live(it).copy(watchTonightSource = "continue_watching") }
+        val recs = visible(listOf("m17", "s1", "m13").map { items[it]!! }).map { live(it).copy(watchTonightSource = "recommendation") }
+        WatchTonight((cw.take(2) + recs).take(limit))
+    }
+
+    override suspend fun watchTonightCards(mode: String, exclude: List<String>, limit: Int) = wait {
+        val pool = if (mode == "continue") pos.keys.filter { it !in dismissed }.mapNotNull { items[it] }.map { live(it).copy(watchTonightSource = "continue_watching") }
+        else visible(titles.filter { it.id !in seen && it.id !in pos }.sortedByDescending { it.ratingImdb ?: 0.0 }).map { live(it).copy(watchTonightSource = "recommendation") }
+        val left = pool.filter { it.id !in exclude }
+        WatchTonightCards(left.take(limit), hasMore = left.size > limit)
+    }
+
+    private val shuffles = mutableMapOf<String, Pair<ShuffleScope, MutableList<String>>>()
+    private val shuffleRng = kotlin.random.Random(7)
+
+    override suspend fun shuffleKinds() = setOf("library", "series", "season", "library_collection", "user_collection")
+
+    private fun shufflePool(kind: String, id: String): Pair<String, List<String>> = when (kind) {
+        "series" -> (items[id]?.title ?: "Series") to allEps(id).map { it.id }
+        "season" -> { val sid = id.substringBefore("-S"); val n = id.substringAfter("-S").toIntOrNull() ?: 1
+            "Season $n" to eps["$sid-$n"].orEmpty().map { it.id } }
+        "library" -> if (id == "L2") "Series" to eps.values.flatten().map { it.id } else "Films" to movies.map { it.id }
+        "library_collection" -> (demoCollections[id]?.first ?: "Collection") to demoCollections[id]?.second.orEmpty()
+        else -> (personal[id]?.first?.name ?: "Collection") to personal[id]?.second.orEmpty()
+    }
+
+    private fun shuffleOf(id: String): Shuffle {
+        val (scope, order) = shuffles[id] ?: throw SiloException(404, "Not found")
+        fun card(x: String) = live(items[x] ?: throw SiloException(409, "Nothing can play"))
+        return Shuffle(id, scope, card(order[0]), card(order.getOrElse(1) { order[0] }))
+    }
+
+    override suspend fun startShuffle(kind: String, id: String) = wait {
+        val (title, pool) = shufflePool(kind, id)
+        if (pool.isEmpty()) throw SiloException(409, "Nothing here can play.")
+        val sid = "sh${shuffles.size + 1}"
+        shuffles[sid] = ShuffleScope(kind, id, title) to pool.shuffled(shuffleRng).toMutableList()
+        shuffleOf(sid)
+    }
+
+    override suspend fun shuffle(id: String) = wait { shuffleOf(id) }
+
+    override suspend fun advanceShuffle(id: String, from: String) = wait {
+        val order = shuffles[id]?.second ?: throw SiloException(404, "Not found")
+        if (order.firstOrNull() == from && order.size > 1) { order.removeAt(0); order.add(from) }
+        shuffleOf(id)
+    }
+
+    override suspend fun skipShuffle(id: String, next: String) = wait {
+        val order = shuffles[id]?.second ?: throw SiloException(404, "Not found")
+        if (order.getOrNull(1) == next && order.size > 2) { order.removeAt(1); order.add(next) }
+        shuffleOf(id)
+    }
+
+    override suspend fun endShuffle(id: String) { shuffles.remove(id) }
+
+    override suspend fun forYouRows(limit: Int) = wait {
+        listOf(
+            RecommendationRow("cluster", "Because You Enjoy Slow-Burn Mysteries", "cluster", "0", visible(titles.filter { "slow burn" in it.keywords || "Mystery" in it.genres }).filter { it.id !in seen }.map(::live).take(limit)),
+            RecommendationRow("top_rated", "Top Rated for You", "top-rated", null, visible(titles.sortedByDescending { it.ratingImdb ?: 0.0 }).filter { it.id !in seen }.map(::live).take(limit)),
+        ).filter { it.items.isNotEmpty() }
+    }
+
+    override suspend fun recommendationSection(kind: String, key: String?, limit: Int) = forYouRows(limit).firstOrNull { it.kind == kind && it.key == key }
+
+    override suspend fun canClearProgress() = true
+    override suspend fun clearProgress(id: String) = wait { pos -= id; Unit }
+
+    /** Profile settings as Silo stores them. Tests flip these. */
+    val demoSettings = mutableMapOf<String, kotlinx.serialization.json.JsonElement>()
+    override suspend fun profileSettings(keys: List<String>) = wait { keys.mapNotNull { k -> demoSettings[k]?.let { k to it } }.toMap() }
 
     override suspend fun dismiss(surface: String, item: Item) = wait { dismissed += item.id; Unit }
     override suspend fun setNotInterested(id: String, on: Boolean) = wait { if (on) notInterested += id else notInterested -= id; Unit }

@@ -112,6 +112,7 @@ fun cardActions(
     scope: CoroutineScope,
     hide: (String) -> Unit,
     refresh: () -> Unit,
+    canClearProgress: Boolean = false,
 ): List<MenuAction> = buildList {
     // Every server action says how it went: a silent failure looks like a broken remote.
     fun send(done: String, block: suspend () -> Unit) = scope.launch {
@@ -136,6 +137,11 @@ fun cardActions(
             send(if (nextUp) "Removed from Next Up" else "Removed from Continue Watching") { catalog.dismiss(surface, item) }
         })
     }
+    if (resumable && !item.isSeries && canClearProgress) add(MenuAction("Clear progress", Icons.restart) {
+        // Keeps watched state and history: only the resume point goes, and the card leaves Continue Watching.
+        if (row != null && row.isResumeRow) hide("${row.id}|${item.id}")
+        send("Progress cleared") { catalog.clearProgress(item.id) }
+    })
     val watched = item.played
     add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check) {
         send(if (watched) "Marked as unwatched" else "Marked as watched") { catalog.setWatched(item.id, !watched) }

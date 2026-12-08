@@ -102,11 +102,26 @@ fun TitleCard(
         }
         if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
         else if (item.played && !item.isSeries) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
+        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
         val callout = calloutOf(item)
         if (callout != null && item.progress == null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
         val p = item.progress
         if (showProgress && p != null) {
             ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), height = 3.dp)
+        }
+    }
+}
+
+/** A collection on a row: its art, name and how many titles it holds. */
+@Composable
+fun CollectionCard(c: app.ethan.silo.Collection, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+    val count = if (c.itemCount == 1) "1 title" else "${c.itemCount} titles"
+    Focusable(onClick, modifier.size(G.cardW, G.cardH), onFocus = onFocus, label = "${c.title}, collection, $count") {
+        Art(c.backdropUrl ?: c.posterUrl, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xD8000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+            T(c.title, Type.label, maxLines = 2, shadow = true)
+            if (c.itemCount > 0) T(count, Type.caption, color = G.inkDim, shadow = true)
         }
     }
 }
@@ -117,6 +132,7 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
     add(item.title)
     item.year?.let { add(it.toString()) }
     if (rank != null) add("Number $rank in the Top 10")
+    episodesLeft(item)?.let { add(if (it == 1) "1 episode left" else "$it episodes left") }
     if (item.resumeSeconds > 0 && item.totalSeconds > 0) add("${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched")
 }.joinToString(", ")
 
@@ -128,6 +144,7 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 3, shadow = true)
         if (LocalTopTen.current[item.detailTarget] != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
         else if (item.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
+        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
         calloutOf(item)?.let { CalloutStrip(it, Modifier.align(Alignment.BottomCenter).offset(y = 5.dp)) }
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
     }
@@ -184,6 +201,22 @@ fun CalloutStrip(c: Callout, modifier: Modifier) {
 @Composable
 fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.padding(6.dp).size(20.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center, content = content)
+}
+
+/** Episodes still to watch on a series the profile has started, or null when it hasn't or has finished. */
+fun episodesLeft(item: Item): Int? {
+    val u = item.userState ?: return null
+    if (!item.isSeries || u.played) return null
+    val left = u.unplayedCount ?: return null
+    return left.takeIf { it > 0 && (u.watchedCount ?: 0) > 0 }
+}
+
+/** "3 left" in a card's corner. */
+@Composable
+fun LeftMark(left: Int, modifier: Modifier) {
+    Box(modifier.padding(6.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE0141414)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+        T("$left left", Type.caption, color = G.ink)
+    }
 }
 
 // ---------------------------------------------------------------- ratings

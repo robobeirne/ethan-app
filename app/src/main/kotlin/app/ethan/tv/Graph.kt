@@ -108,7 +108,7 @@ class Graph(context: Context) {
     val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -129,6 +129,27 @@ class Graph(context: Context) {
         demo = on
         if (on) store.profile = null
         profileChanged()
+    }
+
+    // ---- What this server and profile can do, read once per profile ----
+    var features by mutableStateOf(ServerFeatures())
+        private set
+    private var featuresKey: String? = null
+
+    /** Reads shuffle, progress and the profile's roaming settings. Cheap to call often: it runs once per profile. */
+    fun loadFeatures() {
+        val key = homeKey
+        if (featuresKey == key) return
+        featuresKey = key
+        val c = catalog
+        scope.launch {
+            val shuffle = runCatching { c.shuffleKinds() }.getOrDefault(emptySet())
+            val clear = runCatching { c.canClearProgress() }.getOrDefault(false)
+            // Two reads: an older server answers 422 for a key it doesn't know, and that must not take the others down.
+            val spoil = runCatching { c.profileSettings(listOf(ServerFeatures.HIDE_IMAGES, ServerFeatures.HIDE_TEXT)) }.getOrDefault(emptyMap())
+            val skip = runCatching { c.profileSettings(listOf(ServerFeatures.SKIP_MODE, ServerFeatures.SKIP_CREDITS, ServerFeatures.SKIP_RECAP)) }.getOrDefault(emptyMap())
+            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip)
+        }
     }
 
     // ---- Home cache: memory for going back, disk for an instant first screen ----

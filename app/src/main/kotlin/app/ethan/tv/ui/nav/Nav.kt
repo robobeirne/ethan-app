@@ -31,7 +31,9 @@ sealed interface Route {
     data class Person(val id: String, val name: String = "") : Route { override val key = "person:$id" }
     data class Lists(val kind: String, val id: String) : Route { override val key = "list:$kind:$id" }
     /** A profile's own collection, such as a list synced from MDBList. */
-    data class Collection(val id: String, val name: String) : Route { override val key = "collection:$id" }
+    /** A personal collection, or with [server] one an admin built in Silo. */
+    data class Collection(val id: String, val name: String, val server: Boolean = false) : Route { override val key = "collection:$id" }
+    data object WatchTonight : Route { override val key = "watch-tonight" }
     data object HomeRows : Route { override val key = "home-rows" }
     data object SubtitleStyle : Route { override val key = "subtitle-style" }
 }

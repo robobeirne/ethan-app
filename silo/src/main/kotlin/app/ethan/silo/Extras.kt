@@ -269,7 +269,85 @@ interface Extras {
 
     suspend fun subtitleStyle(): SubtitleStyle = SubtitleStyle()
     suspend fun saveSubtitleStyle(style: SubtitleStyle) {}
+
+    // ---- Watch Tonight: resume, next up and taste picks, best first ----
+    suspend fun watchTonight(limit: Int = 5): WatchTonight = WatchTonight()
+    /** A deck of picks. [mode] is continue or discover; [exclude] holds ids already passed over. */
+    suspend fun watchTonightCards(mode: String, exclude: List<String> = emptyList(), limit: Int = 12): WatchTonightCards = WatchTonightCards()
+
+    // ---- Shuffle: Silo picks every item, so nothing repeats until the whole scope played ----
+    /** The scope kinds this server shuffles: library, series, season, library_collection, user_collection. */
+    suspend fun shuffleKinds(): Set<String> = emptySet()
+    suspend fun startShuffle(kind: String, id: String): Shuffle = throw SiloException(501, "This server can't shuffle.")
+    suspend fun shuffle(id: String): Shuffle = throw SiloException(501, "This server can't shuffle.")
+    /** After [from] played: next becomes current and Silo picks a new next. */
+    suspend fun advanceShuffle(id: String, from: String): Shuffle = shuffle(id)
+    /** Swaps the announced [next] for another pick. */
+    suspend fun skipShuffle(id: String, next: String): Shuffle = shuffle(id)
+    suspend fun endShuffle(id: String) {}
+
+    // ---- Server recommendation rows, per profile ----
+    suspend fun forYouRows(limit: Int = 20): List<RecommendationRow> = emptyList()
+    suspend fun recommendationSection(kind: String, key: String?, limit: Int = 60): RecommendationRow? = null
+
+    // ---- Progress ----
+    /** True when the server clears a resume position without touching watched state. */
+    suspend fun canClearProgress(): Boolean = false
+    suspend fun clearProgress(id: String) {}
+
+    /** One page of a server collection, in its own order. */
+    suspend fun serverCollectionItems(id: String, cursor: String? = null, limit: Int = 60): ItemPage = ItemPage(emptyList())
+
+    /** The profile's effective values for [keys] from Silo's settings, as stored JSON. Missing keys are absent. */
+    suspend fun profileSettings(keys: List<String>): Map<String, kotlinx.serialization.json.JsonElement> = emptyMap()
 }
+
+@Serializable
+data class WatchTonight(
+    val items: List<Item> = emptyList(),
+    /** No taste yet and nothing in progress: the picks are generic. */
+    @SerialName("is_cold") val isCold: Boolean = false,
+)
+
+@Serializable
+data class WatchTonightCards(
+    val items: List<Item> = emptyList(),
+    @SerialName("has_more") val hasMore: Boolean = false,
+    /** The exclusion list is full: start again with none. */
+    @SerialName("paging_limited") val pagingLimited: Boolean = false,
+    @SerialName("is_cold") val isCold: Boolean = false,
+)
+
+@Serializable
+data class ShuffleScope(val kind: String, val id: String, val title: String = "", @SerialName("parent_title") val parentTitle: String? = null)
+
+@Serializable
+data class Shuffle(val id: String, val scope: ShuffleScope, val current: Item, val next: Item)
+
+@Serializable
+internal data class ShuffleCapability(val allowed: Boolean = false, val state: String = "", @SerialName("scope_kinds") val scopeKinds: List<String> = emptyList())
+
+@Serializable
+data class RecommendationRow(
+    val type: String = "",
+    val title: String = "",
+    /** With [key], names the full list: absent means no See all page. */
+    val kind: String? = null,
+    val key: String? = null,
+    val items: List<Item> = emptyList(),
+)
+
+@Serializable
+internal data class RecommendationRows(val items: List<RecommendationRow> = emptyList())
+
+@Serializable
+internal data class ProgressCapability(val allowed: Boolean = false, val state: String = "", @SerialName("clear_resume_position") val clearResumePosition: Boolean = false)
+
+@Serializable
+internal data class EffectiveSetting(val key: String, val value: kotlinx.serialization.json.JsonElement = kotlinx.serialization.json.JsonNull)
+
+@Serializable
+internal data class EffectiveSettings(val items: List<EffectiveSetting> = emptyList())
 
 // ---- Server collections: lists an admin built in Silo, such as Oscar winners or IMDb Top 250 ----
 

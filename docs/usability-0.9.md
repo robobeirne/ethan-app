@@ -99,7 +99,7 @@ Silo's Watch Providers page shows MDBList connected for your profile. From Silo'
 2. Measure memory on the Stick Lite with `adb shell dumpsys meminfo app.ethan.tv` after 10 minutes of browsing. The ceiling is 280 MB.
 3. VoiceView pass from launch to playback with the screen covered.
 4. Fix whatever 1 to 3 find. Expected score after a clean device pass: 9.0 to 9.3.
-5. Done in 0.10.0: personal collections and MDBList import in My List. Still open: collections as Home rows.
+5. Done in 0.10.0: personal collections and MDBList import in My List. Done in 0.11.0: collections as Home rows.
 6. Minor: the side rail's ground strip on wide grids (#68).
 
 Not possible on Silo today: Metacritic as a sort or a filter. Silo's query vocabulary has no Metacritic field.

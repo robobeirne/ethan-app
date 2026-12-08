@@ -417,6 +417,58 @@ class SiloClient(
     override suspend fun personalCollectionItems(id: String, cursor: String?, limit: Int): ItemPage =
         browsePage(BrowseQuery(source = "user_collection", collectionId = id, sort = null, cursor = cursor, limit = limit))
 
+    override suspend fun watchTonight(limit: Int): WatchTonight = get("/recommendations/watch-tonight?limit=$limit&$imageParams")
+
+    override suspend fun watchTonightCards(mode: String, exclude: List<String>, limit: Int): WatchTonightCards {
+        val ex = exclude.takeLast(200).joinToString("") { "&exclude_ids=${enc(it)}" }
+        return get("/recommendations/watch-tonight/cards?mode=${enc(mode)}&limit=$limit$ex&$imageParams")
+    }
+
+    override suspend fun shuffleKinds(): Set<String> = runCatching {
+        get<ShuffleCapability>("/shuffles/capabilities").takeIf { it.allowed && it.state == "available" }?.scopeKinds?.toSet()
+    }.getOrNull().orEmpty()
+
+    override suspend fun startShuffle(kind: String, id: String): Shuffle {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("scope", kotlinx.serialization.json.buildJsonObject {
+                put("kind", kotlinx.serialization.json.JsonPrimitive(kind)); put("id", kotlinx.serialization.json.JsonPrimitive(id))
+            })
+        }
+        return post("/shuffles", body.toString())
+    }
+
+    override suspend fun shuffle(id: String): Shuffle = get("/shuffles/${enc(id)}")
+
+    override suspend fun advanceShuffle(id: String, from: String): Shuffle =
+        post("/shuffles/${enc(id)}/advance", kotlinx.serialization.json.buildJsonObject { put("from_content_id", kotlinx.serialization.json.JsonPrimitive(from)) }.toString())
+
+    override suspend fun skipShuffle(id: String, next: String): Shuffle =
+        post("/shuffles/${enc(id)}/skip", kotlinx.serialization.json.buildJsonObject { put("next_content_id", kotlinx.serialization.json.JsonPrimitive(next)) }.toString())
+
+    override suspend fun endShuffle(id: String) { runCatching { callRaw("DELETE", "/shuffles/${enc(id)}", null).close() } }
+
+    override suspend fun forYouRows(limit: Int): List<RecommendationRow> =
+        get<RecommendationRows>("/recommendations/for-you/rows?limit=$limit&$imageParams").items.filter { it.items.isNotEmpty() }
+
+    override suspend fun recommendationSection(kind: String, key: String?, limit: Int): RecommendationRow? =
+        get<RecommendationRow>("/recommendations/section/${enc(kind)}?limit=$limit" + (key?.let { "&key=${enc(it)}" } ?: "") + "&$imageParams")
+
+    override suspend fun canClearProgress(): Boolean = runCatching {
+        get<ProgressCapability>("/progress/capabilities").let { it.allowed && it.state == "available" && it.clearResumePosition }
+    }.getOrDefault(false)
+
+    // Not retry-safe on the server: a second send could clear a position saved in between. The app never repeats it.
+    override suspend fun clearProgress(id: String) { callRaw("DELETE", "/progress/${enc(id)}/position", null).close() }
+
+    override suspend fun serverCollectionItems(id: String, cursor: String?, limit: Int): ItemPage =
+        browsePage(BrowseQuery(source = "library_collection", collectionId = id, sort = null, cursor = cursor, limit = limit))
+
+    override suspend fun profileSettings(keys: List<String>): Map<String, kotlinx.serialization.json.JsonElement> {
+        if (keys.isEmpty()) return emptyMap()
+        val q = keys.joinToString("&") { "keys=${enc(it)}" }
+        return get<EffectiveSettings>("/settings/values/effective?$q").items.associate { it.key to it.value }
+    }
+
     override suspend fun dismiss(surface: String, item: Item) {
         val body = kotlinx.serialization.json.buildJsonObject {
             item.progressUpdatedAt?.let { put("progress_updated_at", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -573,6 +625,7 @@ class SiloClient(
             .header("X-Silo-Device-Platform", info.platform)
             .header("X-Silo-Client", info.clientName)
             .header("X-Silo-Client-Version", info.version)
+            .header("X-Silo-Client-Family", "tv")
         if (auth) {
             store.accessToken?.let { b.header("Authorization", "Bearer $it") }
             store.profile?.let { b.header("X-Profile-Id", it.id) }

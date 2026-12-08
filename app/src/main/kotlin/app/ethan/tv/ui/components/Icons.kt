@@ -30,6 +30,7 @@ object Icons {
     val plus = icon("plus", stroke = "M12 5v14M5 12h14", width = 2.4f)
     val check = icon("check", stroke = "M5 12.5l4.5 4.5L19 7.5", width = 2.6f)
     val info = icon("info", stroke = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5", width = 2f)
+    val sparkle = icon("sparkle", stroke = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z", width = 1.7f)
     val restart = icon("restart", stroke = "M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5")
     val back10 = icon("back10", stroke = "M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5M10 10v5M13 10h2.5v5H13z", width = 1.8f)
     val fwd10 = icon("fwd10", stroke = "M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5M10 10v5M13 10h2.5v5H13z", width = 1.8f)

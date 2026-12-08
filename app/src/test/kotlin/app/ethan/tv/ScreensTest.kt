@@ -23,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -361,6 +362,53 @@ class ScreensTest {
         rule.onNodeWithText("Weekend picks").performClick(); settle()
         rule.onNodeWithText("6 titles").assertExists()
         snap("52-collection")
+    }
+
+    /** Can't decide?: Silo's picks one at a time, with why each is here. Next pick moves on. */
+    @Test fun watchTonight() {
+        show(Route.Main())
+        rule.onNodeWithText("Can't decide?").performClick(); settle()
+        rule.onNodeWithText("PICKED FOR YOUR TASTE").assertExists()
+        rule.onNodeWithText("1 of", substring = true).assertExists()
+        snap("53-watch-tonight")
+        rule.onNodeWithText("Next pick").performClick(); settle(1500)
+        rule.onNodeWithText("2 of", substring = true).assertExists()
+        rule.onNodeWithText("Pick up again").performClick(); settle()
+        rule.onNodeWithText("YOU STARTED THIS").assertExists()
+    }
+
+    /** Home: Silo's For You rows after the first row, and an admin's row of collections that opens a collection with Shuffle. */
+    @Test fun homeCollectionRowAndForYou() {
+        show(Route.Main())
+        fun page() = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
+        page().performScrollToNode(androidx.compose.ui.test.hasText("Because You Enjoy Slow-Burn Mysteries")); settle(1500)
+        rule.onNodeWithText("Because You Enjoy Slow-Burn Mysteries").assertExists()
+        page().performScrollToNode(androidx.compose.ui.test.hasText("Award Collections")); settle(1500)
+        rule.onNodeWithText("Oscar Winners").assertExists()
+        snap("54-home-collections")
+        rule.onNodeWithText("Oscar Winners").performClick(); settle()
+        rule.onNodeWithText("7 titles").assertExists()
+        rule.onNodeWithText("Shuffle").assertExists()
+        snap("55-server-collection")
+    }
+
+    /** A series page offers Shuffle when Silo shuffles series. */
+    @Test fun seriesShuffle() {
+        graph.loadFeatures()
+        show(Route.Details("s0"))
+        rule.onNodeWithText("Shuffle").assertExists()
+        snap("57-details-shuffle")
+    }
+
+    /** The card menu on a resumable title offers Clear progress, and the card leaves Continue Watching. */
+    @Test fun clearProgress() {
+        show(Route.Main())
+        keys(listOf(Key.DirectionDown, Key.Menu))
+        rule.onNodeWithText("Clear progress").assertExists()
+        snap("56-clear-progress")
+        rule.onNodeWithText("Clear progress").performClick(); settle(700)
+        rule.onNodeWithText("Progress cleared").assertExists()
     }
 
     /** Tomatometer range: the panel offers Fresh, and 90% and up leaves the eight demo films that score it. */
