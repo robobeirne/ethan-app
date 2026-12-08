@@ -143,6 +143,13 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.6.5
+
+- Emby-style loading: the TV no longer downloads your library. It keeps your newest 400 films and newest 400 series for recommendations and lists, read in pages of 200. The first load takes seconds on any server size.
+- Films and Series open with rows straight from Silo: Recently Added and New Releases for films, Latest Episodes, New Episodes on Your Server and Recently Added for series. These cover the whole server.
+- Every grid (All Films, All Series, categories, filters) shows 200 titles, then the next 200 as you scroll.
+- Search still covers everything.
+
 ## New in 0.6.4
 
 - Servers of any size: the TV keeps at most 12,000 titles for lists and recommendations, sampled evenly across every library. A 59,000 title server no longer stalls Categories, Films or Series. Lists build off the main thread, and the saved copy writes in the background.

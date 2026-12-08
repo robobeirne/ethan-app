@@ -182,6 +182,19 @@ class SiloClientTest {
         assertEquals(listOf("all", "any"), groups.map { it.getValue("match").jsonPrimitive.content })
         assertEquals("all", body.getValue("match").jsonPrimitive.content)
         assertTrue(groups[1].getValue("rules").jsonArray.size >= 3)
+        assertTrue("skip_total" !in body)
+    }
+
+    @Test
+    fun aQueryCanSkipTheExactCountAndAsksInPagesOf100() = runTest {
+        client.login(base, "robin", "pw")
+        client.query(CatalogQuery(type = "series", sort = "last_air_date", limit = 200, skipTotal = true))
+        val bodies = seen.filter { it.url.encodedPath == "/api/v2/catalog/query" }.map { kotlinx.serialization.json.Json.parseToJsonElement(it.body!!.utf8()).jsonObject }
+        // The mock server says has_more false, so one page of Silo's largest size.
+        assertEquals(1, bodies.size)
+        assertEquals("100", bodies[0].getValue("limit").jsonPrimitive.content)
+        assertEquals("true", bodies[0].getValue("skip_total").jsonPrimitive.content)
+        assertEquals("last_air_date", bodies[0].getValue("sort").jsonPrimitive.content)
     }
 
     @Test

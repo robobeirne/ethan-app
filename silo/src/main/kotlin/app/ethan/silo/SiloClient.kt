@@ -166,6 +166,8 @@ data class CatalogQuery(
     val limit: Int = 60,
     /** Each list is a group where one rule must hold, such as "any of these studios". */
     val anyOf: List<List<QueryRule>> = emptyList(),
+    /** Skips Silo's exact count, which costs a full scan on a big library. */
+    val skipTotal: Boolean = false,
 )
 
 private const val BROWSE_PAGE = 200
@@ -347,6 +349,7 @@ class SiloClient(
             put("order", kotlinx.serialization.json.JsonPrimitive(if (q.desc) "desc" else "asc"))
             put("limit", kotlinx.serialization.json.JsonPrimitive(q.limit))
             put("match", kotlinx.serialization.json.JsonPrimitive("all"))
+            if (q.skipTotal) put("skip_total", kotlinx.serialization.json.JsonPrimitive(true))
             val groups = (if (q.rules.isNotEmpty()) listOf(QueryGroup("all", q.rules)) else emptyList()) +
                 q.anyOf.filter { it.isNotEmpty() }.map { QueryGroup("any", it) }
             if (groups.isNotEmpty()) put("groups", SiloJson.encodeToJsonElement(

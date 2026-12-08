@@ -1,6 +1,6 @@
 package app.ethan.tv
 
-import app.ethan.silo.BrowseQuery
+import app.ethan.silo.CatalogQuery
 import app.ethan.silo.Catalog
 import app.ethan.silo.Item
 import app.ethan.silo.discover.ListEngine
@@ -13,18 +13,17 @@ import app.ethan.silo.discover.TitleList
 import app.ethan.tv.ui.screens.matchesKind
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.coroutineScope
 
 /**
- * The whole film and series library with the profile's taste: what the
- * Films, Series and Categories pages and every list draw on.
+ * The newest films and series with the profile's taste: what recommendations
+ * and the Films, Series and Categories lists draw on.
  */
 class Discovery(
     val library: List<Item>,
     val taste: Recommender,
     private val collections: List<TitleList>,
-    /** True when the server holds more than [CAP] titles and this copy is a sample of them. */
+    /** True when the server holds more than [PER_KIND] films or series and this copy holds only the newest. */
     val capped: Boolean = false,
 ) {
     private val cache = HashMap<String, List<TitleList>>()
@@ -58,14 +57,13 @@ class Discovery(
     data class SavedList(val id: String, val title: String, val kind: String, val items: List<Item>)
 
     companion object {
-        /** Silo's largest page. */
-        private const val PAGE = 200
         /**
-         * Most titles kept on the TV. A Fire TV Stick builds lists and taste from about this many
-         * in a few seconds; a 60,000 title server would exhaust its memory. Bigger servers are
-         * sampled evenly across libraries, newest first, and full-library pages come from Silo.
+         * Titles kept on the TV for each of films and series: Silo's newest, in two pages of 200.
+         * Taste and lists draw on these. Every row, grid and category asks Silo instead, 200 at a time,
+         * so the server's size never reaches the TV.
          */
-        const val CAP = 12_000
+        const val PER_KIND = 400
+        private const val PAGE = 200
 
         /** Builds the lists and taste from a snapshot. Lists for each kind are built when first asked for. */
         fun from(s: Snapshot): Discovery = Discovery(
@@ -83,40 +81,33 @@ class Discovery(
             }
 
         /**
-         * Films and series, 200 a page, newest first, in rounds: one page from every library per
-         * round, four requests at a time, so each library is represented when [cap] cuts the
-         * download short. Pages skip Silo's exact count, which costs a full scan on big libraries.
+         * The newest [perKind] films and the newest [perKind] series across the whole server, 200 a page,
+         * plus watch history, ratings and Silo's collections. Silo shares one id across libraries,
+         * so a film in Movies and Movies - 4K counts once. Pages skip Silo's exact count.
          */
-        suspend fun fetch(catalog: Catalog, cap: Int = CAP, progress: (Int) -> Unit = {}): Snapshot = coroutineScope {
+        suspend fun fetch(catalog: Catalog, perKind: Int = PER_KIND, progress: (Int) -> Unit = {}): Snapshot = coroutineScope {
             val libs = catalog.libraries().filter { matchesKind(it.type, MOVIES) || matchesKind(it.type, SERIES) }
             val history = async { runCatching { catalog.history() }.getOrDefault(emptyList()) }
             val ratings = async { runCatching { catalog.myRatings() }.getOrDefault(emptyMap()) }
             val collections = async { runCatching { collections(catalog, libs.associate { it.id to if (matchesKind(it.type, MOVIES)) MOVIES else SERIES }) }.getOrDefault(emptyList()) }
-            // Silo shares one id across libraries, so a film in Movies, Movies - 4K and Remux 4K counts once.
-            val kept = LinkedHashMap<String, Item>()
-            val cursor = HashMap<String, String?>()
-            val ownIds = libs.associate { it.id to HashSet<String>() }
-            val live = libs.map { it.id }.toMutableList()
-            val gate = kotlinx.coroutines.sync.Semaphore(4)
-            var capped = false
-            while (live.isNotEmpty() && !capped) {
-                val round = live.map { id ->
-                    async { gate.withPermit { id to catalog.browse(BrowseQuery(libraryId = id, sort = "-added_at", cursor = cursor[id], limit = PAGE, skipTotal = true)) } }
-                }.awaitAll()
-                for ((id, page) in round) {
-                    // A page with nothing new to this library means the server is repeating itself: stop it.
-                    val fresh = page.items.count { ownIds.getValue(id).add(it.id) }
-                    for (item in page.items) {
-                        if (kept.size >= cap) { capped = true; break }
-                        kept.putIfAbsent(item.id, item)
+            val read = java.util.concurrent.atomic.AtomicInteger()
+            val kinds = listOf("movie", "series").map { type ->
+                async {
+                    val kept = LinkedHashMap<String, Item>()
+                    var cursor: String? = null
+                    var more = true
+                    while (more && kept.size < perKind) {
+                        val page = catalog.query(CatalogQuery(type = type, sort = "added_at", cursor = cursor, limit = minOf(PAGE, perKind - kept.size), skipTotal = true))
+                        val fresh = page.items.count { kept.putIfAbsent(it.id, it) == null }
+                        progress(read.addAndGet(fresh))
+                        cursor = page.page?.nextCursor
+                        // A page with nothing new means the server is repeating itself: stop.
+                        more = page.page?.hasMore == true && cursor != null && fresh > 0
                     }
-                    cursor[id] = page.page?.nextCursor
-                    if (page.page?.hasMore != true || cursor[id] == null || fresh == 0) live.remove(id)
+                    kept.values.toList() to more
                 }
-                if (kept.size >= cap && live.isNotEmpty()) capped = true
-                progress(kept.size)
-            }
-            Snapshot(kept.values.toList(), history.await(), ratings.await(), collections.await(), capped)
+            }.awaitAll()
+            Snapshot(kinds.flatMap { it.first }.distinctBy { it.id }, history.await(), ratings.await(), collections.await(), kinds.any { it.second })
         }
 
         private suspend fun collections(catalog: Catalog, kindOf: Map<String, String>): List<SavedList> = coroutineScope {

@@ -108,8 +108,8 @@ fun CategoriesTab() {
                     is Load.Failed -> ErrorPanel(l.error, loader::retry)
                     is Load.Ready -> when {
                         groups.isEmpty() -> EmptyNote("Nothing here yet", "Add a ${if (kind == MOVIES) "film" else "series"} library in Silo to fill this page.", Modifier.padding(start = G.contentX - G.safeX))
-                        l.value.capped -> T("The lists below draw on ${"%,d".format(l.value.library.size)} of your newest titles, from every library. " +
-                            "Libraries, genres, decades and languages above cover everything.", Type.meta, Modifier.padding(start = G.contentX, end = G.safeX))
+                        l.value.capped -> T("The lists below draw on your newest ${"%,d".format(l.value.titles(kind).size)} ${word.lowercase()}. " +
+                            "Libraries, categories, genres, decades and languages above cover everything.", Type.meta, Modifier.padding(start = G.contentX, end = G.safeX))
                         else -> Gap(h = 0.dp)
                     }
                 }

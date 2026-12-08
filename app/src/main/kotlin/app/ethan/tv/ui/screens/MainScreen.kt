@@ -425,8 +425,8 @@ fun featuredOf(sections: List<HomeSection>): Item? =
 fun LibraryProgress(modifier: Modifier = Modifier) {
     val n = LocalGraph.current.discoveryProgress.intValue
     Column(modifier.widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        T(if (n > 0) "Loading your library: ${"%,d".format(n)} titles so far" else "Loading your library…", Type.label, align = TextAlign.Center)
-        T("The first time takes a while on a big library. After that this page opens straight away.", Type.meta, align = TextAlign.Center)
+        T(if (n > 0) "Loading your newest titles: ${"%,d".format(n)} so far" else "Loading your newest titles…", Type.label, align = TextAlign.Center)
+        T("After the first time this page opens straight away.", Type.meta, align = TextAlign.Center)
     }
 }
 
@@ -442,7 +442,10 @@ private fun LibraryTab(kind: String) {
     if (grid) { LibraryGrid(kind) { grid = false }; return }
     val window = graph.settings.newWindowDays
     val loader = rememberLoader(Triple(kind, graph.demo, window) to graph.store.profile?.id) {
-        libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id))
+        kotlinx.coroutines.coroutineScope {
+            val fresh = async { serverRows(graph.catalog, kind) }
+            libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await())
+        }
     }
     var genres by remember { mutableStateOf(false) }
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
@@ -509,8 +512,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
 private fun gridQuery(kind: String, sort: String) =
     CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort), limit = GRID_PAGE)
 
-/** Grids load this many titles, then the next page as focus nears the end. */
-const val GRID_PAGE = 120
+/** Grids load this many titles, then the next 200 as focus nears the end. */
+const val GRID_PAGE = 200
 
 /** A list that grows page by page from Silo's cursors. */
 class Paged(first: ItemPage, private val scope: kotlinx.coroutines.CoroutineScope, private val fetch: suspend (String) -> ItemPage) {

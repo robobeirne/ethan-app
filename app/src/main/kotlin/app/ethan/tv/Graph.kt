@@ -160,8 +160,8 @@ class Graph(context: Context) {
     private var discoveryJob: kotlinx.coroutines.Deferred<Discovery>? = null
     private var discoveryJobKey: String? = null
     private val discoveryLock = kotlinx.coroutines.sync.Mutex()
-    // "lib2": copies saved by 0.6.2 and 0.6.3 hold the whole library, too big for a Fire TV Stick to reopen.
-    private val discoveryFile get() = File(app.cacheDir, "lib2-${store.profile?.id ?: "none"}.json")
+    // "lib3": older copies hold up to the whole library, too big for a Fire TV Stick to reopen.
+    private val discoveryFile get() = File(app.cacheDir, "lib3-${store.profile?.id ?: "none"}.json")
 
     /**
      * The library, history, ratings and collections for this profile.
@@ -212,7 +212,7 @@ class Graph(context: Context) {
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private suspend fun readDiscovery(key: String): Discovery? = kotlinx.coroutines.withContext(loaderDispatcher) {
         val file = discoveryFile
-        app.cacheDir.listFiles { f -> f.name.startsWith("library-") }?.forEach { it.delete() }
+        app.cacheDir.listFiles { f -> f.name.startsWith("library-") || f.name.startsWith("lib2-") }?.forEach { it.delete() }
         if (!file.exists() || homeKey != key) return@withContext null
         runCatching { file.inputStream().buffered().use { Discovery.from(SiloJson.decodeFromStream(Discovery.Snapshot.serializer(), it)) } }
             .onFailure { file.delete() }.getOrNull()
