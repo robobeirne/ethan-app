@@ -12,6 +12,7 @@ import argparse
 import csv
 import os
 
+DOWNLOADER_CODE = "8022827"
 DOWNLOAD = "github.com/robobeirne/ethan-app/releases/latest/download/ethan-aura.apk"
 
 TEMPLATE = """Hi {first},
@@ -26,8 +27,8 @@ Silo address: {silo}
 
 The pictures below take you through it, about 15 minutes. Step 1 happens on your phone, the rest on the Fire TV.
 
-The app download address for step 4:
-{download}
+Downloader code for step 4: {code}
+(If the code fails, type aftv.news/{code} instead.)
 
 Any trouble, send me a photo of the TV screen."""
 
@@ -49,7 +50,7 @@ def main() -> None:
     for r in rows:
         name = r["username"]
         first = name.split()[0].split(".")[0].capitalize()
-        msg = TEMPLATE.format(first=first, username=name, password=r["temporary_password"], silo=silo, download=DOWNLOAD)
+        msg = TEMPLATE.format(first=first, username=name, password=r["temporary_password"], silo=silo, code=DOWNLOADER_CODE)
         blocks.append(f"==== {name} ====\n{msg}\n")
 
     fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

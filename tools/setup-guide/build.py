@@ -1,6 +1,7 @@
 import html
 import os
 SERVER=os.environ.get("GUIDE_SERVER","silo.example.com")
+CODE=os.environ.get("GUIDE_DOWNLOADER_CODE","8022827")
 URL="github.com/robobeirne/ethan-app/releases/latest/download/ethan-aura.apk"
 A="#FF5A3C"
 
@@ -76,16 +77,15 @@ cards.append(card(3,T,"tv","Let Downloader install apps",[
  f'<div class="two">{tv(m3)}{tv(m3b)}</div>',
  "No Developer options? In <b>My Fire TV</b> open <b>About</b>, then press Select on your Fire TV's name 7 times. Press Back and it appears."))
 
-# 4 type address
+# 4 type code
 dl4 = tv(f'''<div class="ftv"><div class="dlbar"><span class="dli s">↓</span> Downloader</div>
 <div class="muted sm">Enter a URL or Search Term:</div>
-<div class="urlbox">{URL}</div><div class="go">Go</div></div>''')
+<div class="urlbox code">{CODE}</div><div class="go">Go</div></div>''')
 cards.append(card(4,T,"tv","Download Ethan Aura",[
  "Open <b>Downloader</b>. Press <b>Allow</b> if it asks",
- "Select the address box and type exactly:",
- f"<b class='mono addr'>{URL}</b>",
- "Press <b>Go</b>"],dl4,
- "Type it with the on-screen keyboard. Dots and slashes sit on the second keyboard page."))
+ f"Select the address box and type the code:<br><b class='mono addr big'>{CODE}</b>",
+ "Press <b>Go</b>. The download starts by itself"],dl4,
+ f"Code not working? Type <b class='mono'>aftv.news/{CODE}</b> in the same box instead."))
 
 # 5 install
 inst = tv('''<div class="ftv center"><div class="appic"><img src="logo.png"></div>

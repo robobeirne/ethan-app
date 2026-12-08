@@ -62,3 +62,6 @@ ol li b{color:#fff;font-weight:700}
 .nh{font-size:26px;font-weight:700;color:#FF5A3C;text-transform:uppercase;letter-spacing:2px;margin-bottom:18px}
 .ni{font-size:33px;margin:10px 0;display:flex;align-items:center;gap:18px}.dot{width:14px;height:14px;border-radius:50%;background:#FF5A3C;flex:none}
 .small{font-size:28px;color:#A2A2A7;line-height:1.4}
+.urlbox.code{font-size:44px;font-weight:800;letter-spacing:6px;padding:10px 20px;display:inline-block}
+.addr.big{font-size:56px;letter-spacing:8px;display:inline-block;padding:8px 26px;margin-top:12px}
+.urlbox.code+.go{margin-left:18px;vertical-align:middle;margin-top:0}
