@@ -67,7 +67,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
     suspend fun check(): UpdateCheck = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("https://api.github.com/repos/$repo/releases?per_page=10")
-                .header("Accept", "application/vnd.github+json").header("User-Agent", "Ethan-TV").build()
+                .header("Accept", "application/vnd.github+json").header("User-Agent", "EthanAura-TV").build()
             http.newCall(req).execute().use { r ->
                 if (r.code == 404) return@withContext UpdateCheck.Failed("No releases published yet.")
                 if (!r.isSuccessful) return@withContext UpdateCheck.Failed("GitHub answered ${r.code}. Try again later.")
@@ -76,9 +76,9 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
         } catch (e: IOException) {
             UpdateCheck.Failed("Couldn't reach GitHub. Check the Fire TV's internet connection.")
         } catch (e: SerializationException) {
-            UpdateCheck.Failed("GitHub sent a reply Ethan doesn't understand. Try again later.")
+            UpdateCheck.Failed("GitHub sent a reply Ethan Aura doesn't understand. Try again later.")
         } catch (e: IllegalArgumentException) {
-            UpdateCheck.Failed("GitHub sent a reply Ethan doesn't understand. Try again later.")
+            UpdateCheck.Failed("GitHub sent a reply Ethan Aura doesn't understand. Try again later.")
         }
     }
 
@@ -88,19 +88,19 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
      */
     suspend fun download(release: Release, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val apk = release.apk ?: throw UpdateRejected("This release has no APK.")
-        val sumAsset = release.checksum ?: throw UpdateRejected("This release has no published checksum, so Ethan won't install it.")
+        val sumAsset = release.checksum ?: throw UpdateRejected("This release has no published checksum, so Ethan Aura won't install it.")
         val expected = fetchText(sumAsset.url).let { parseChecksum(it, apk.name) }
-            ?: throw UpdateRejected("The release checksum is unreadable, so Ethan won't install it.")
+            ?: throw UpdateRejected("The release checksum is unreadable, so Ethan Aura won't install it.")
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
         val out = File(dir, "ethan.apk")
         val digest = MessageDigest.getInstance("SHA-256")
         var done = 0L
         try {
-            val req = Request.Builder().url(apk.url).header("User-Agent", "Ethan-TV").build()
+            val req = Request.Builder().url(apk.url).header("User-Agent", "EthanAura-TV").build()
             http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) throw IOException("Download failed (${r.code}).")
                 val total = apk.size.takeIf { it > 0 } ?: r.body.contentLength()
-                if (total > MAX_APK_BYTES) throw UpdateRejected("The update is larger than any Ethan build. Not installed.")
+                if (total > MAX_APK_BYTES) throw UpdateRejected("The update is larger than any Ethan Aura build. Not installed.")
                 r.body.byteStream().use { input ->
                     out.outputStream().use { o ->
                         val buf = ByteArray(64 * 1024)
@@ -108,7 +108,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
                             val n = input.read(buf)
                             if (n < 0) break
                             done += n
-                            if (done > MAX_APK_BYTES) throw UpdateRejected("The update is larger than any Ethan build. Not installed.")
+                            if (done > MAX_APK_BYTES) throw UpdateRejected("The update is larger than any Ethan Aura build. Not installed.")
                             digest.update(buf, 0, n)
                             o.write(buf, 0, n)
                             if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
@@ -127,7 +127,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
     }
 
     private fun fetchText(url: String): String {
-        val req = Request.Builder().url(url).header("User-Agent", "Ethan-TV").build()
+        val req = Request.Builder().url(url).header("User-Agent", "EthanAura-TV").build()
         return http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Couldn't fetch the release checksum (${r.code}).")
             r.body.string().take(64 * 1024)
@@ -144,7 +144,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
         if (versionCode(archive) <= versionCode(installed)) throw UpdateRejected("The download is not newer than this version. Not installed.")
         val mine = signers(installed, current = true)
         val theirs = signers(archive, current = false)
-        if (!sameSigner(mine, theirs)) throw UpdateRejected("The download isn't signed with Ethan's key. Not installed.")
+        if (!sameSigner(mine, theirs)) throw UpdateRejected("The download isn't signed with Ethan Aura's key. Not installed.")
     }
 
     /** True when Fire OS lets Ethan install apps. Fire OS 7 and later ask once per app. */

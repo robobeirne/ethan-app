@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ethan.silo.SiloException
+import app.ethan.silo.TEMPORARY_PASSWORD
 import app.ethan.tv.ui.theme.G
 import app.ethan.tv.ui.theme.T
 import app.ethan.tv.ui.theme.Type
@@ -109,12 +110,13 @@ suspend fun FocusRequester.focusSoon() {
 /** Words a person can act on, never a stack trace. */
 fun friendly(t: Throwable): String = when {
     t is SiloException && t.isInsecure -> t.message
-    t is SiloException && t.isOffline -> "Ethan can't reach your Silo server. Check it is on and on the same network."
+    t is SiloException && t.needsNewPassword -> TEMPORARY_PASSWORD
+    t is SiloException && t.isOffline -> "Ethan Aura can't reach your Silo server. Check it is on and on the same network."
     t is SiloException && t.isAuth -> "Your sign-in has expired. Sign in again to continue."
     t is SiloException && t.status == 404 -> "This title is no longer on your server."
     t is SiloException && t.status >= 500 -> "Your Silo server had a problem. Try again in a moment."
     t is java.net.SocketTimeoutException -> "Your Silo server took too long to answer."
-    t is java.io.IOException -> "Ethan can't reach your Silo server. Check your network."
+    t is java.io.IOException -> "Ethan Aura can't reach your Silo server. Check your network."
     else -> t.message?.takeIf { it.length < 160 } ?: "Something went wrong."
 }
 

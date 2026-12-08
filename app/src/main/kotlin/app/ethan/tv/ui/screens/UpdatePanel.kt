@@ -57,7 +57,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             T("Updates", Type.title)
-            T("This is Ethan ${BuildConfig.VERSION_NAME}.", Type.meta)
+            T("This is Ethan Aura ${BuildConfig.VERSION_NAME}.", Type.meta)
             Gap(h = 12.dp)
             when (val c = check) {
                 null -> { T("Checking GitHub for a newer version…", Type.body); Spinner(28.dp) }
@@ -75,7 +75,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
                     LaunchedEffect(Unit) { fr.focusSoon() }
                 }
                 is UpdateCheck.Available -> {
-                    T("Ethan ${c.release.version} is ready.", Type.label)
+                    T("Ethan Aura ${c.release.version} is ready.", Type.label)
                     val notes = c.release.body.orEmpty().lines().map { it.trim().trimStart('-', '*', '#', ' ') }.filter { it.isNotBlank() }.take(8)
                     notes.forEach { T("·  $it", Type.caption, maxLines = 2) }
                     Gap(h = 12.dp)
@@ -88,7 +88,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
                     } else {
                         OptionRow("Download and install (${c.apk.size / 1_000_000} MB)", false, fr) {
                             if (!graph.updater.mayInstall()) {
-                                error = "Fire TV asks once: allow Ethan to install apps, then press Back and choose Download again."
+                                error = "Fire TV asks once: allow Ethan Aura to install apps, then press Back and choose Download again."
                                 graph.updater.askToInstall()
                                 return@OptionRow
                             }

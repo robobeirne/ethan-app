@@ -38,7 +38,8 @@ class SiloClientTest {
                 ) return json("""{"type":"https://silo/problems/unauthorized","title":"Unauthorized","status":401}""", 401)
                 return when (path) {
                     "/api/v2/auth/login" ->
-                        if ("\"pw\"" in body) json("""{"access_token":"AT1","refresh_token":"RT1","expires_in":900,"user":{"id":"1","username":"robin","role":"admin","extra":"ignored"}}""")
+                        if ("\"temp\"" in body) json("""{"access_token":"AT1","refresh_token":"RT1","expires_in":900,"user":{"id":"2","username":"gran","role":"user","password_change_required":true}}""")
+                        else if ("\"pw\"" in body) json("""{"access_token":"AT1","refresh_token":"RT1","expires_in":900,"user":{"id":"1","username":"robin","role":"admin","extra":"ignored"}}""")
                         else json("""{"title":"Unauthorized","detail":"Wrong username or password.","status":401}""", 401)
                     "/api/v2/auth/refresh" -> if (refreshAnswer != 200) json("""{"title":"No","status":$refreshAnswer}""", refreshAnswer)
                         else json("""{"access_token":"AT2","refresh_token":"RT2","expires_in":900}""").also { accessValid = "AT2" }
@@ -101,6 +102,16 @@ class SiloClientTest {
         val r = seen.last()
         assertEquals("ethan-test", r.headers["X-Silo-Device-Id"])
         assertEquals("firetv", r.headers["X-Silo-Device-Platform"])
+    }
+
+    @Test
+    fun temporaryPasswordIsRefusedAndSignedOut() = runTest {
+        val e = runCatching { client.login(base, "gran", "temp") }.exceptionOrNull() as SiloException
+        assertTrue(e.needsNewPassword)
+        assertEquals(TEMPORARY_PASSWORD, e.message)
+        assertNull(store.accessToken)
+        assertNull(store.account)
+        assertTrue(seen.any { it.url.encodedPath == "/api/v2/auth/logout" })
     }
 
     @Test
