@@ -298,9 +298,69 @@ interface Extras {
     /** One page of a server collection, in its own order. */
     suspend fun serverCollectionItems(id: String, cursor: String? = null, limit: Int = 60): ItemPage = ItemPage(emptyList())
 
+    // ---- History ----
+    /** One page of what the profile watched, newest first, one card per film or series. */
+    suspend fun watchHistory(cursor: String? = null, limit: Int = 50): ItemPage = ItemPage(emptyList())
+    /** Removes plays. scope item removes the title (a series: all its episodes); show widens an episode to its series. */
+    suspend fun removeFromHistory(contentId: String, scope: String = "item") {}
+
+    // ---- Notifications ----
+    suspend fun notificationsOn(): Boolean = false
+    suspend fun notifications(unreadOnly: Boolean = false, cursor: String? = null): NotificationPage = NotificationPage()
+    suspend fun unreadNotifications(): Int = 0
+    suspend fun markNotificationRead(id: String) {}
+    /** Marks everything up to [through], the read_cutoff of the list on screen, as read. */
+    suspend fun markAllNotificationsRead(through: String) {}
+
+    /** Saves one of the profile's Silo settings. */
+    suspend fun saveProfileSetting(key: String, value: kotlinx.serialization.json.JsonElement) {}
+
     /** The profile's effective values for [keys] from Silo's settings, as stored JSON. Missing keys are absent. */
     suspend fun profileSettings(keys: List<String>): Map<String, kotlinx.serialization.json.JsonElement> = emptyMap()
 }
+
+@Serializable
+data class NotificationItem(
+    val id: String,
+    val type: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("read_at") val readAt: String? = null,
+    @SerialName("series_id") val seriesId: String? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    @SerialName("episode_id") val episodeId: String? = null,
+    @SerialName("episode_title") val episodeTitle: String? = null,
+    @SerialName("season_number") val seasonNumber: Int? = null,
+    @SerialName("episode_number") val episodeNumber: Int? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
+) {
+    val unread get() = readAt == null
+}
+
+@Serializable
+data class NotificationPage(
+    val items: List<NotificationItem> = emptyList(),
+    val page: PageInfo? = null,
+    /** Pass to read-all so a notification that arrives meanwhile stays unread. */
+    @SerialName("read_cutoff") val readCutoff: String = "",
+)
+
+@Serializable
+internal data class InAppCapability(val enabled: Boolean = false)
+
+@Serializable
+internal data class NotificationCapability(val allowed: Boolean = false, val state: String = "", @SerialName("in_app") val inApp: InAppCapability = InAppCapability())
+
+@Serializable
+internal data class UnreadCount(val count: Int = 0)
+
+/** A one-use pass for Silo's live events socket. */
+@Serializable
+data class EventsTicket(
+    val ticket: String,
+    @SerialName("expires_in") val expiresIn: Int = 30,
+    @SerialName("max_connection_seconds") val maxConnectionSeconds: Int = 300,
+    val protocol: String = "silo.events.v2",
+)
 
 @Serializable
 data class WatchTonight(

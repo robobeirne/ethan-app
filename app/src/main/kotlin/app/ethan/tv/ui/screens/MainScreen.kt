@@ -39,6 +39,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
@@ -173,6 +175,7 @@ fun MainScreen(start: Tab) {
                     Tab.Browse -> CategoriesTab()
                     Tab.MyList -> MyListTab()
                     Tab.Search -> SearchTab()
+                    Tab.Inbox -> InboxTab()
                     Tab.Settings -> SettingsTab()
                 }
             }
@@ -234,17 +237,24 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
         Gap(h = if (graph.demo) 12.dp else 28.dp)
         val main = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark)
         main.forEach { (t, icon) -> RailItem(t, icon, t == current, labels, focus[t]!!) { onSelect(t) } }
+        if (graph.features.notifications) RailItem(Tab.Inbox, Icons.bell, current == Tab.Inbox, labels, focus[Tab.Inbox]!!, badge = graph.unread) { onSelect(Tab.Inbox) }
         Spacer(Modifier.weight(1f))
         RailItem(Tab.Settings, Icons.gear, current == Tab.Settings, labels, focus[Tab.Settings]!!) { onSelect(Tab.Settings) }
     }
 }
 
 @Composable
-private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = fr) { f ->
+private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, onClick: () -> Unit) {
+    val spoken = if (badge > 0) "${t.label}, $badge unread" else t.label
+    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
         Row(Modifier.fillMaxWidth().height(40.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> Color.Black; selected -> G.ink; else -> G.muted }
-            Icon(icon, 20.dp, c)
+            Box {
+                Icon(icon, 20.dp, c)
+                if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp).size(15.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    T(if (badge > 9) "9+" else "$badge", Type.caption, color = Color.White, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
+                }
+            }
             Gap(w = 16.dp)
             T(t.label, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
         }
@@ -421,7 +431,7 @@ fun RowsPage(
 }
 
 @Composable
-private fun RowsSkeleton() {
+internal fun RowsSkeleton() {
     Column(Modifier.fillMaxSize().padding(top = ROWS_TOP - 190.dp, start = G.contentX)) {
         Skeleton(Modifier.size(300.dp, 70.dp))
         Gap(h = 14.dp)
@@ -456,6 +466,7 @@ private fun HomeTab() {
     // Learn the profile's taste in the background: match lines and Because You Watched rows appear once it's ready.
     LaunchedEffect(graph.store.profile?.id to graph.demo) { runCatching { graph.discovery() } }
     // Silo's own per-profile rows, built from what the whole household watches. Empty on servers without them.
+    LaunchedEffect(graph.homeTick) { if (graph.homeTick > 0) loader.retry() }
     val forYou = rememberLoader("for-you" to homeKey) { runCatching { graph.catalog.forYouRows() }.getOrDefault(emptyList()) }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
@@ -784,6 +795,7 @@ private fun MyListTab() {
             Chip(label, selected = sort == k) { sort = k }
         }
         if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
+        Chip("Watched", selected = sort == "watched") { sort = "watched" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
@@ -793,7 +805,8 @@ private fun MyListTab() {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (showCollections) when (val l = collections.load) {
+                if (sort == "watched") WatchedGrid()
+                else if (showCollections) when (val l = collections.load) {
                     Load.Loading -> RowsSkeleton()
                     is Load.Failed -> Centered { ErrorPanel(l.error, collections::retry) }
                     is Load.Ready -> l.value?.let { CollectionsGrid(it, onChanged = { tick++ }) }
@@ -838,6 +851,8 @@ fun PosterGrid(
     caption: ((Item) -> String?)? = null,
     /** Called as focus nears the last row, to fetch the next page. */
     onNearEnd: (() -> Unit)? = null,
+    /** Actions this grid adds to a card's menu, after the usual ones. [hide] takes the card off the grid. */
+    extraActions: ((Item, hide: () -> Unit) -> List<app.ethan.tv.ui.components.MenuAction>)? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -886,7 +901,10 @@ fun PosterGrid(
                 }
             }
         }
-        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, refresh = { PagedCache.clear(); refresh() }, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
+        ActionPanel(menu, menu?.let { m ->
+            cardActions(m, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, refresh = { PagedCache.clear(); refresh() }, canClearProgress = graph.features.clearProgress) +
+                extraActions?.invoke(m) { hidden = hidden + "*|${m.detailTarget}" }.orEmpty()
+        }.orEmpty()) { menu = null }
     }
 }
 

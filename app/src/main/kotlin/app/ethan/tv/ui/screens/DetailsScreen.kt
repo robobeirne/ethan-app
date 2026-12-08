@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import app.ethan.tv.ui.components.fadeEdges
 import app.ethan.tv.ui.components.Toast
+import app.ethan.tv.ui.components.OptionPanel
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -147,6 +148,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var inList by remember(item.id) { mutableStateOf(item.userState?.inWatchlist == true) }
     var watched by remember(item.id) { mutableStateOf(item.played) }
     var rateOpen by remember { mutableStateOf(false) }
+    // A film with more than one file: an edition, or 4K beside 1080p. The pick holds for this visit.
+    val versions = if (item.isSeries) emptyList() else item.versions
+    var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var versionsOpen by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
     // Back from a section or the rating row lands on the tab or button that opened it, not on Play.
     var cameFrom by rememberSaveable { mutableStateOf<String?>(null) }
@@ -209,8 +214,12 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 Gap(h = 22.dp)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
                 if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id))) }, focusRequester = playFocus)
-                    if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0))) }, label = "Play from the start")
+                    PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, focusRequester = playFocus)
+                    if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0, fileId = pickedFile))) }, label = "Play from the start")
+                    if (versions.size > 1) {
+                        val current = versions.firstOrNull { it.fileId == pickedFile } ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId } ?: versions.first()
+                        PillButton(versionLabel(current, short = true), Icons.film, onClick = { versionsOpen = true }, label = "Version: ${versionLabel(current)}")
+                    }
                     val context = androidx.compose.ui.platform.LocalContext.current
                     if (item.isSeries && "series" in graph.features.shuffle) PillButton("Shuffle", Icons.shuffle, onClick = {
                         app.ethan.tv.ui.components.startShuffle(graph.catalog, nav, scope, "series", item.id)
@@ -307,6 +316,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             }
         }
         ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
+        OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) },
+            pickedFile ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId }?.fileId ?: versions.firstOrNull()?.fileId, { pickedFile = it }) { versionsOpen = false }
     }
 }
 
@@ -636,6 +647,26 @@ private fun CastPanel(item: Item) {
 }
 
 /** Plays a YouTube trailer in the YouTube app, or says how to get one. */
+/**
+ * "Extended Edition · 4K HDR · 2h 41m" for a file. [short] keeps the cut's name, or the
+ * resolution when there is no cut, for the button.
+ */
+fun versionLabel(v: app.ethan.silo.Version, short: Boolean = false): String {
+    val res = v.resolution?.let { r ->
+        when {
+            r.contains("2160") || r.contains("4k", true) -> "4K"
+            r.contains("1080") -> "1080p"
+            r.contains("720") -> "720p"
+            else -> r
+        }
+    }
+    val pic = listOfNotNull(res, "HDR".takeIf { v.hdr }).joinToString(" ").ifEmpty { null }
+    if (short) return v.editionRaw ?: pic ?: "Version"
+    val len = v.durationSeconds?.takeIf { it > 0 }?.let { s -> val m = (s / 60).toInt(); if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
+    // Edition, picture and length fit the panel's line; file size did not, and tells a family less.
+    return listOfNotNull(v.editionRaw, pic, len).joinToString(" · ").ifEmpty { "Version" }
+}
+
 fun openYouTube(context: android.content.Context, key: String) {
     val tries = listOf("vnd.youtube:$key", "https://www.youtube.com/watch?v=$key")
     for (u in tries) {

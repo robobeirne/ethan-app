@@ -39,7 +39,7 @@ sealed interface Route {
 }
 
 enum class Tab(val label: String) {
-    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Settings("Settings"),
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Inbox("Notifications"), Settings("Settings"),
 }
 
 /**

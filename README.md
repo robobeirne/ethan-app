@@ -143,6 +143,14 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.12.0
+
+- Watched. My List has a Watched view: everything this profile played, newest first, with the day under each poster. The card menu takes a film, or a whole series, out of history.
+- Notifications. When Silo's in-app notifications are on, a bell on the rail shows how many are unread. The inbox says in plain words what happened: a new episode, a request ready to watch. OK opens it. Mark all as read leaves anything that arrives meanwhile unread.
+- Live updates. The app listens to Silo while it's on screen. Stop a film on the phone and Continue Watching on the TV catches up within seconds. A new notification shows at once. Settings changed in Silo's web app apply without a restart.
+- Versions. A film with two cuts or two files shows a version button: Extended Edition, Theatrical Cut, 4K HDR or 1080p, with its length. Play uses the one you pick.
+- Age advice. A Settings switch shows Common Sense Media's or MDBList's age next to the rating, with the source named. It's advice, not a certificate. The switch is saved on Silo for this profile.
+
 ## New in 0.11.0
 
 Features from a full read of Silo's API docs, wired to the server's own endpoints.

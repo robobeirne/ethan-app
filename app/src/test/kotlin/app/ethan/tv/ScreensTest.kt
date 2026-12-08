@@ -1,5 +1,7 @@
 package app.ethan.tv
 
+import androidx.compose.ui.test.onAllNodesWithText
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -409,6 +411,43 @@ class ScreensTest {
         snap("56-clear-progress")
         rule.onNodeWithText("Clear progress").performClick(); settle(700)
         rule.onNodeWithText("Progress cleared").assertExists()
+    }
+
+    /** My List > Watched: newest plays first with the day under each poster, and the menu takes one out of history. */
+    @Test fun watchedHistory() {
+        show(Route.Main(Tab.MyList))
+        rule.onNodeWithText("Watched").performClick(); settle(1500)
+        snap("58-watched")
+        keys(listOf(Key.DirectionDown, Key.Menu))
+        rule.onNodeWithText("from history", substring = true).assertExists()
+    }
+
+    /** The bell on the rail, the inbox with plain-words notifications, and Mark all as read. */
+    @Test fun inbox() {
+        graph.loadFeatures()
+        show(Route.Main(Tab.Inbox)); settle(1500)
+        rule.onAllNodesWithText("New episode of", substring = true)[0].assertExists()
+        rule.onNodeWithText("2 unread").assertExists()
+        snap("59-inbox")
+        rule.onNodeWithText("Mark all as read").performClick(); settle(1200)
+        rule.onNodeWithText("2 unread").assertDoesNotExist()
+    }
+
+    /** A film with two cuts: the version button names the edition and the panel lists both. */
+    @Test fun versionPicker() {
+        show(Route.Details("m7"))
+        rule.onNodeWithText("Extended Edition").performClick(); settle()
+        rule.onNodeWithText("Theatrical Cut", substring = true).assertExists()
+        snap("60-version-picker")
+    }
+
+    /** Age advice from Silo's roaming setting: shown next to the rating, with its source named. */
+    @Test fun ageAdvice() {
+        graph.demoCatalog.demoSettings[ServerFeatures.SHOW_ADVISORY] = kotlinx.serialization.json.JsonPrimitive(true)
+        graph.loadFeatures()
+        show(Route.Details("m1")); settle(1200)
+        val advice = androidx.compose.ui.test.hasText("Common Sense", substring = true) or androidx.compose.ui.test.hasText("(MDBList)", substring = true)
+        assertTrue(rule.onAllNodes(advice, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     /** Tomatometer range: the panel offers Fresh, and 90% and up leaves the eight demo films that score it. */

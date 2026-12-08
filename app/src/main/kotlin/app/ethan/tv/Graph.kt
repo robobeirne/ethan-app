@@ -1,5 +1,7 @@
 package app.ethan.tv
 
+import app.ethan.tv.ui.components.Toast
+import app.ethan.tv.ui.screens.notificationText
 import app.ethan.tv.ui.screens.PagedCache
 import app.ethan.tv.ui.screens.RowsMemo
 import app.ethan.tv.ui.screens.DetailsMemo
@@ -108,7 +110,7 @@ class Graph(context: Context) {
     val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -148,7 +150,60 @@ class Graph(context: Context) {
             // Two reads: an older server answers 422 for a key it doesn't know, and that must not take the others down.
             val spoil = runCatching { c.profileSettings(listOf(ServerFeatures.HIDE_IMAGES, ServerFeatures.HIDE_TEXT)) }.getOrDefault(emptyMap())
             val skip = runCatching { c.profileSettings(listOf(ServerFeatures.SKIP_MODE, ServerFeatures.SKIP_CREDITS, ServerFeatures.SKIP_RECAP)) }.getOrDefault(emptyMap())
-            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip)
+            val advice = runCatching { c.profileSettings(listOf(ServerFeatures.SHOW_ADVISORY)) }.getOrDefault(emptyMap())
+            val inbox = runCatching { c.notificationsOn() }.getOrDefault(false)
+            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice, inbox)
+            if (inbox) refreshUnread()
+        }
+    }
+
+    // ---- Live updates from Silo's events socket ----
+    /** Goes up when another device or screen changed progress, watched or My List: Home reloads quietly. */
+    var homeTick by mutableStateOf(0)
+        private set
+    private var homeBump: kotlinx.coroutines.Job? = null
+    private var foreground = false
+
+    val live = LiveEvents(scope, { if (demo || store.profile == null || store.accessToken == null) null else silo }) { a ->
+        when (a) {
+            LiveAction.Home -> bumpHome()
+            is LiveAction.Notification -> {
+                refreshUnread()
+                a.item?.let { n -> val (t, sub) = notificationText(n); Toast.show(listOfNotNull(t, sub).joinToString(". ")) }
+            }
+            LiveAction.NotificationRead -> refreshUnread()
+            LiveAction.Settings -> { featuresKey = null; loadFeatures() }
+            LiveAction.Reconnect -> { featuresKey = null; loadFeatures(); bumpHome() }
+        }
+    }
+
+    /** Several changes in a row, as when an episode ends and the next starts, make one reload. */
+    private fun bumpHome() {
+        homeBump?.cancel()
+        homeBump = scope.launch { kotlinx.coroutines.delay(1_500); memHome = null; homeTick++ }
+    }
+
+    /** The app came on screen or left it. The socket runs only while it is on screen. */
+    fun onScreen(on: Boolean) { foreground = on; if (on) live.start() else live.stop() }
+
+    private fun restartLive() { live.stop(); if (foreground) live.start() }
+
+    /** Unread notifications for the badge on the rail. */
+    var unread by mutableStateOf(0)
+
+    fun refreshUnread() {
+        val c = catalog
+        scope.launch { runCatching { c.unreadNotifications() }.onSuccess { unread = it } }
+    }
+
+    /** Saves a profile setting in Silo and applies it here at once; on failure the old value returns. */
+    fun setAdvisory(on: Boolean) {
+        val before = features
+        features = features.copy(showAdvisoryAge = on)
+        val c = catalog
+        scope.launch {
+            runCatching { c.saveProfileSetting(ServerFeatures.SHOW_ADVISORY, kotlinx.serialization.json.JsonPrimitive(on)) }
+                .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
         }
     }
 

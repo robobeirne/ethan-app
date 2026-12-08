@@ -234,6 +234,11 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         return e.getOrNull(last + 1) ?: e.first()
     }
 
+    /** Demo age advice, loosely from the age rating. */
+    private fun demoAge(it: Item): Int? = when (it.contentRating) {
+        "U", "G", "TV-G", "TV-Y" -> 6; "PG", "TV-PG" -> 10; "12", "12A", "PG-13", "TV-14" -> 13; "15", "R", "TV-MA" -> 16; "18", "NC-17" -> 18; else -> null
+    }
+
     private fun live(it: Item): Item {
         val p = pos[it.id]
         val unplayed = if (it.isSeries) allEps(it.id).count { e -> e.id !in seen } else null
@@ -245,6 +250,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 watchedCount = if (it.isSeries && !played) allEps(it.id).count { e -> e.id in seen }.takeIf { n -> n > 0 } else null),
             userData = UserData(positionSeconds = p, durationSeconds = it.durationSeconds, played = played),
             playContentId = play?.id ?: it.id, playSeasonNumber = play?.seasonNumber,
+            advisoryAge = it.advisoryAge ?: demoAge(it), advisorySource = it.advisorySource ?: demoAge(it)?.let { _ -> if (it.id.hashCode() % 2 == 0) "commonsense" else "mdblist" },
             userRating = ratings[it.id], progressUpdatedAt = if (p != null) "2026-12-0${1 + it.id.length % 6}T21:00:00Z" else null,
             versions = if (it.isSeries) emptyList() else listOf(
                 Version(
@@ -253,11 +259,16 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                     markerSegments = listOfNotNull(it.recap?.let { r -> MarkerSegment("recap", r.start, r.end) }, it.intro?.let { r -> MarkerSegment("intro", r.start, r.end) },
                         it.credits?.let { r -> MarkerSegment("credits", r.start, r.end) }),
                     audioTracks = listOf(AudioTrack("eac3", it.originalLanguage ?: "eng", null, 6, "5.1", true), AudioTrack("aac", "eng", "English (Audio Description)", 2, "stereo")),
+                    editionKey = if (it.id in twoCuts) "extended" else null, editionRaw = if (it.id in twoCuts) "Extended Edition" else null,
+                    bitrate = 42_000_000, fileSize = 38_000_000_000,
                 )
-            ),
+            ) + if (it.id in twoCuts) listOf(Version("f-${it.id}-th", "1080p", durationSeconds = (it.durationSeconds ?: 0.0) - 1260, editionKey = "theatrical", editionRaw = "Theatrical Cut",
+                bitrate = 9_000_000, fileSize = 6_400_000_000, audioTracks = listOf(AudioTrack("ac3", "eng", null, 6, "5.1", true)))) else emptyList(),
         )
     }
 
+    /** Films with a second cut on the server, for the version picker. */
+    private val twoCuts = setOf("m7")
     private val movies get() = items.values.filter { it.type == "movie" }
     private val series get() = items.values.filter { it.isSeries }
     private val titles get() = movies + series
@@ -620,6 +631,40 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     }
 
     override suspend fun recommendationSection(kind: String, key: String?, limit: Int) = forYouRows(limit).firstOrNull { it.kind == kind && it.key == key }
+
+    private val removedHistory = mutableSetOf<String>()
+
+    override suspend fun watchHistory(cursor: String?, limit: Int) = wait {
+        // Newest first: what's in progress, then finished plays, one card per film or series.
+        val plays = (pos.keys.toList() + seen.toList().reversed()).mapNotNull { id -> items[id] }.filter { it.id !in removedHistory }
+        val cards = plays.groupBy { it.seriesId ?: it.id }.entries.mapIndexed { i, (key, l) ->
+            val e = l.first()
+            val card = items[key] ?: e
+            live(card).copy(watch = HistoryWatch(e.id, "2026-12-0${8 - (i / 3).coerceAtMost(6)}T${(21 - i % 3)}:15:00Z", e.durationSeconds ?: 0.0, e.id !in pos))
+        }
+        ItemPage(cards.take(limit))
+    }
+
+    override suspend fun removeFromHistory(contentId: String, scope: String) = wait {
+        val ids = if (items[contentId]?.isSeries == true || scope == "show") allEps(items[contentId]?.seriesId ?: contentId).map { it.id } + contentId else listOf(contentId)
+        removedHistory += ids; seen -= ids.toSet(); ids.forEach { pos -= it }
+    }
+
+    private val readNotes = mutableSetOf<String>()
+    private fun notes() = listOf(
+        NotificationItem("n1", "episode.available", "2026-12-08T18:02:00Z", seriesId = "s1", seriesTitle = items["s1"]?.title, episodeId = "s1e1x3",
+            episodeTitle = items["s1e1x3"]?.title, seasonNumber = 1, episodeNumber = 3, posterUrl = items["s1"]?.posterUrl),
+        NotificationItem("n2", "request.fulfilled", "2026-12-07T09:40:00Z", seriesId = "m19", seriesTitle = items["m19"]?.title, posterUrl = items["m19"]?.posterUrl),
+        NotificationItem("n3", "episode.available", "2026-12-05T20:00:00Z", seriesId = "s4", seriesTitle = items["s4"]?.title, episodeId = "s4e2x4",
+            episodeTitle = items["s4e2x4"]?.title, seasonNumber = 2, episodeNumber = 4, posterUrl = items["s4"]?.posterUrl, readAt = "2026-12-05T21:00:00Z"),
+    ).map { n -> if (n.id in readNotes) n.copy(readAt = n.readAt ?: "2026-12-08T22:00:00Z") else n }
+
+    override suspend fun notificationsOn() = true
+    override suspend fun notifications(unreadOnly: Boolean, cursor: String?) = wait { NotificationPage(notes().filter { !unreadOnly || it.unread }, readCutoff = "c1") }
+    override suspend fun unreadNotifications() = wait { notes().count { it.unread } }
+    override suspend fun markNotificationRead(id: String) = wait { readNotes += id; Unit }
+    override suspend fun markAllNotificationsRead(through: String) = wait { readNotes += listOf("n1", "n2", "n3"); Unit }
+    override suspend fun saveProfileSetting(key: String, value: kotlinx.serialization.json.JsonElement) = wait { demoSettings[key] = value; Unit }
 
     override suspend fun canClearProgress() = true
     override suspend fun clearProgress(id: String) = wait { pos -= id; Unit }

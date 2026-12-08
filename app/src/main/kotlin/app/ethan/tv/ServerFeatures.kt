@@ -12,6 +12,10 @@ data class ServerFeatures(
     /** Scope kinds Silo shuffles: library, series, season, library_collection, user_collection. */
     val shuffle: Set<String> = emptySet(),
     val clearProgress: Boolean = false,
+    /** Silo keeps an in-app inbox for this profile: new episodes, requests ready. */
+    val notifications: Boolean = false,
+    /** Show Common Sense or MDBList age advice beside the certificate. */
+    val showAdvisoryAge: Boolean = false,
     val hideEpisodeImages: Boolean = false,
     val hideEpisodeText: Boolean = false,
     /** never, ask or always; null when the profile never chose. */
@@ -25,11 +29,12 @@ data class ServerFeatures(
         const val SKIP_MODE = "playback.intro_skip_mode"
         const val SKIP_CREDITS = "playback.auto_skip_credits"
         const val SKIP_RECAP = "playback.auto_skip_recap"
+        const val SHOW_ADVISORY = "catalog.show_advisory_age"
 
-        fun from(shuffle: Set<String>, clear: Boolean, v: Map<String, JsonElement>): ServerFeatures {
+        fun from(shuffle: Set<String>, clear: Boolean, v: Map<String, JsonElement>, notifications: Boolean = false): ServerFeatures {
             fun flag(k: String) = (v[k] as? JsonPrimitive)?.booleanOrNull == true
             val mode = (v[SKIP_MODE] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in setOf("never", "ask", "always") }
-            return ServerFeatures(shuffle, clear, flag(HIDE_IMAGES), flag(HIDE_TEXT), mode, flag(SKIP_CREDITS), flag(SKIP_RECAP))
+            return ServerFeatures(shuffle, clear, notifications, flag(SHOW_ADVISORY), flag(HIDE_IMAGES), flag(HIDE_TEXT), mode, flag(SKIP_CREDITS), flag(SKIP_RECAP))
         }
     }
 }
