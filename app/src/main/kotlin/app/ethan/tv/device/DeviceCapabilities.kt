@@ -17,10 +17,12 @@ import app.ethan.silo.DeliveryCapability
 import app.ethan.silo.DeviceContext
 import app.ethan.silo.DeviceProfile
 import app.ethan.silo.HdrDetails
+import app.ethan.silo.PassthroughEntry
 import app.ethan.silo.OutputContext
 import app.ethan.silo.PlaybackContext
 import app.ethan.silo.SubtitleCapabilities
 import app.ethan.silo.VideoDecode
+import app.ethan.tv.ui.player.AssSupport
 
 /**
  * Reads what this Fire TV decodes and what the attached TV and receiver accept,
@@ -63,7 +65,9 @@ object DeviceCapabilities {
         val videoDecode = VIDEO.mapNotNull { (mime, name) -> describeVideo(decoders, mime, name) }
         val videoCodecs = videoDecode.map { it.codec }.distinct()
         val hardwareVideo = videoDecode.filter { it.hardware }.map { it.codec }.distinct()
-        // AAC and MP3 decode in software on every Android build Media3 supports.
+        // Only formats a decoder on this device really decodes. Fire TV has no TrueHD or DTS
+        // decoder: those reach the TV as a bitstream (passthrough) or not at all, and Silo
+        // must transcode them when the sink can't take them. AAC and MP3 always decode.
         val audioDecode = (decoders.flatMap { it.supportedTypes.toList() }.mapNotNull { AUDIO[it.lowercase()] } + listOf("aac", "mp3"))
             .distinct()
 
@@ -83,7 +87,7 @@ object DeviceCapabilities {
         }
 
         val subtitles = SubtitleCapabilities(
-            embeddedText = true, sidecarText = true, assStyling = false,
+            embeddedText = true, sidecarText = true, assStyling = AssSupport.available,
             embeddedBitmap = true, sidecarBitmap = false, fontAttachments = false,
         )
         fun delivery(containers: List<String>) = DeliveryCapability(
@@ -98,11 +102,13 @@ object DeviceCapabilities {
 
         return DeviceProfile(
             capabilities = ClientCapabilities(
-                videoEvidence = "platform_attested",
-                audioEvidence = "platform_attested",
+                // "exact": every fact below comes from MediaCodecList and the HDMI sink's own
+                // report, so Silo checks profiles and levels and validates passthrough.
+                videoEvidence = "exact",
+                audioEvidence = "exact",
                 codecsVideo = videoCodecs,
                 codecsVideoHardware = hardwareVideo,
-                codecsAudio = (audioDecode + passthrough.passthroughCodecs).distinct(),
+                codecsAudio = audioDecode,
                 containers = FILE_CONTAINERS,
                 maxResolution = maxResolution,
                 hdr = hdr.hdr10 || hdr.hlg || hdr.dolbyVisionProfiles.isNotEmpty(),
@@ -223,6 +229,20 @@ object DeviceCapabilities {
             }
         }.distinct().sorted()
 
+    /** Layout names as ffprobe (and so Silo) writes them, grouped by channel count. */
+    private val LAYOUTS = mapOf(
+        1 to listOf("mono"), 2 to listOf("stereo", "2.0"), 3 to listOf("2.1", "3.0"), 4 to listOf("4.0", "quad", "3.1"),
+        5 to listOf("5.0", "5.0(side)", "4.1"), 6 to listOf("5.1", "5.1(side)", "6.0"), 7 to listOf("6.1", "7.0"),
+        8 to listOf("7.1", "7.1(wide)", "7.1(wide-side)", "5.1.2"),
+    )
+
+    /** What each bitstream codec carries at most: AC-3 5.1, the others 7.1. */
+    fun passthroughEntries(codecs: List<String>, maxChannels: Int): List<PassthroughEntry> = codecs.map { c ->
+        val top = minOf(maxChannels, if (c == "ac3") 6 else 8)
+        val counts = (1..top).toList()
+        PassthroughEntry(c, counts, counts.flatMap { LAYOUTS[it].orEmpty() })
+    }
+
     /**
      * Bitstream formats the HDMI sink accepts. Fire OS also exposes the user's
      * "Dolby Digital Plus" surround setting, which Amazon documents as the
@@ -249,6 +269,7 @@ object DeviceCapabilities {
             .getOrDefault(false)
         if (surround) { codecs += "ac3"; codecs += "eac3"; channels = maxOf(channels, 6) }
         if (codecs.isNotEmpty()) channels = maxOf(channels, 6)
-        return AudioPassthrough(passthroughCodecs = codecs.sorted(), spatializerEnabled = false, maxChannels = channels)
+        val list = codecs.sorted()
+        return AudioPassthrough(passthroughCodecs = list, spatializerEnabled = false, maxChannels = channels, entries = passthroughEntries(list, channels))
     }
 }

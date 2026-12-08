@@ -48,7 +48,7 @@ class ListDef(
 
 // ---------------------------------------------------------------- matching helpers
 
-private val wordCache = HashMap<String, Regex>()
+private val wordCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
 private fun word(t: String) = wordCache.getOrPut(t) { Regex("(^|[^a-z])" + Regex.escape(t.lowercase()) + "($|[^a-z])") }
 
 /** True when any keyword holds any of [terms] as whole words: "space" matches "outer space", not "spaceship". */

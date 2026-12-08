@@ -11,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import app.ethan.silo.PlayRequest
 import app.ethan.tv.ui.components.Screensaver
 import app.ethan.tv.ui.nav.Tab
 import kotlinx.coroutines.delay
@@ -78,7 +77,9 @@ fun linkRoute(intent: Intent?, graph: Graph): Route? {
     return when (uri.host) {
         "search" -> { graph.pendingSearch = uri.getQueryParameter("query"); Route.Main(Tab.Search) }
         "item" -> id?.let { Route.Details(it) }
-        "play" -> id?.let { Route.Player(PlayRequest(it)) }
+        // A link from outside Ethan (a web page, another app) never starts playback by itself:
+        // it opens the title page, where Play is one press away.
+        "play" -> id?.let { Route.Details(it) }
         "home" -> Route.Main()
         else -> null
     }
@@ -100,6 +101,14 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
     LaunchedEffect(link) {
         if (link != null && start is Route.Main) nav.go(link)
         if (link != null) onLinkUsed()
+    }
+    // The server ended the session (refresh token revoked or expired): back to sign-in, once.
+    LaunchedEffect(graph.signedOut) {
+        if (graph.signedOut) {
+            graph.signedOut = false
+            val server = graph.store.server
+            nav.reset(if (server != null) Route.SignIn(server) else Route.Connect)
+        }
     }
     var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var saver by remember { mutableStateOf(false) }

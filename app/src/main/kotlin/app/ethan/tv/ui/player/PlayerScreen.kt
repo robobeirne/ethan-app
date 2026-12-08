@@ -93,6 +93,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import app.ethan.silo.ReportOutcome
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlin.math.abs
 
 private const val HIDE_AFTER_MS = 5_000L
@@ -118,6 +123,8 @@ fun PlayerScreen(initial: PlayRequest) {
     val settings = graph.settings
 
     var req by remember { mutableStateOf(initial) }
+    /** Set when a session restarts while paused, so the new stream waits too. */
+    var resumePaused by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf<Phase>(Phase.Loading) }
     var engine by remember { mutableStateOf<Engine?>(null) }
     var session by remember { mutableStateOf<PlaybackSession?>(null) }
@@ -138,6 +145,10 @@ fun PlayerScreen(initial: PlayRequest) {
     var subsOnline by remember { mutableStateOf(false) }
     var wantSubLanguage by remember { mutableStateOf<String?>(null) }
     var modeNote by remember { mutableStateOf<String?>(null) }
+    /** The audio track picked here when the stream switched without a new session. */
+    var audioPick by remember { mutableStateOf<Int?>(null) }
+    var pausedInfo by remember { mutableStateOf(false) }
+    var dvNote by remember { mutableStateOf<String?>(null) }
 
     val playFocus = remember { FocusRequester() }
     val scrubFocus = remember { FocusRequester() }
@@ -155,7 +166,15 @@ fun PlayerScreen(initial: PlayRequest) {
         if (graph.demo) { watch?.let { graph.demoCatalog.recordPosition(it.id, srcPos()) }; return }
         val s = session ?: return
         val p = e.positionMs / 1000.0
-        scope.launch { s.report(p, paused) }
+        val at = srcPos()
+        scope.launch {
+            // Silo dropped the session (30 quiet minutes, or a server restart): open a new one where the viewer is.
+            if (s.report(p, paused) == ReportOutcome.Expired && session === s) {
+                val wasPlaying = engine?.playing == true
+                req = req.copy(startAt = at)
+                if (!wasPlaying) resumePaused = true
+            }
+        }
     }
 
     fun finishSession() {
@@ -170,6 +189,11 @@ fun PlayerScreen(initial: PlayRequest) {
         engine = null; session = null
     }
 
+    fun currentMode(a: android.app.Activity?): String? = a?.let { act ->
+        @Suppress("DEPRECATION") val d = if (android.os.Build.VERSION.SDK_INT >= 30) act.display else act.windowManager.defaultDisplay
+        d?.mode?.let { m -> "${m.physicalWidth}x${m.physicalHeight} @ ${"%.3f".format(m.refreshRate)} Hz" }
+    }
+
     fun seekSource(target: Double) {
         val t = target.coerceIn(0.0, (srcDuration() - 1).coerceAtLeast(0.0))
         val s = session
@@ -182,7 +206,8 @@ fun PlayerScreen(initial: PlayRequest) {
         report(engine?.playing != true)
     }
 
-    fun touch() { lastInput = System.currentTimeMillis(); autoplays = 0 }
+    fun touch() { lastInput = System.currentTimeMillis(); autoplays = 0; pausedInfo = false }
+    val activity = context as? android.app.Activity
 
     // ---------------------------------------------------------------- start or restart
     LaunchedEffect(req) {
@@ -202,17 +227,33 @@ fun PlayerScreen(initial: PlayRequest) {
                 // Resume a few seconds early, as the profile asks.
                 val pre = if (req.startAt == null && settings.resumeRewind > 0) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
                 val resumeAt = pre?.takeIf { !it.played && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
-                val st = if (resumeAt != null) s.start(req.copy(startAt = resumeAt), pre) else s.start(req)
-                session = s; started = st; watch = st.watch
+                // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
+                val st = try {
+                    withContext(NonCancellable) { if (resumeAt != null) s.start(req.copy(startAt = resumeAt), pre) else s.start(req) }
+                } finally {
+                    if (!currentCoroutineContext().isActive && s.isStarted) graph.scope.launch { s.stop(s.started.playerStartSeconds, true) }
+                }
+                ensureActive()
+                session = s; started = st; watch = st.watch; audioPick = null
                 val inv = st.plan.subtitle?.inventory.orEmpty()
                 val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
+                val embedded = inv.filter { it.delivery == "embedded" }
                 val chosen = st.plan.subtitle?.takeIf { it.mode != "off" && it.mode != "burn_in" }?.trackId?.let { id -> inv.firstOrNull { it.trackId == id } }
                 // A subtitle just fetched from a provider: pick the newest track in its language.
                 val fetched = wantSubLanguage?.let { lang -> inv.lastOrNull { it.language?.startsWith(lang.take(2), ignoreCase = true) == true } }
                 wantSubLanguage = null
-                subtitle = if (req.subtitleTrackIndex == -1) null else fetched ?: chosen ?: subtitle
+                subtitle = if (req.subtitleTrackIndex == -1) null else fetched ?: chosen ?: subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
                 val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
-                engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle)
+                // Switch the TV's mode first, from what Silo knows of the file, so it resyncs before the picture starts.
+                val fps = st.plan.source?.frameRate?.toFloat()
+                if (fps != null && settings.matchFrameRate != "off" && activity != null) {
+                    modeNote = DisplayMatch.apply(activity, fps, st.plan.source?.height, settings.matchFrameRate == "rate_res")
+                    if (modeNote != null) delay(1500)
+                }
+                dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source)
+                engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
+                    embedded = embedded, avoidDolbyVision = dvNote != null)
+                if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
             phase = Phase.Playing
@@ -229,30 +270,38 @@ fun PlayerScreen(initial: PlayRequest) {
         subStyle = runCatching { graph.catalog.subtitleStyle() }.getOrNull()?.also { engine?.applySubtitleStyle(it) }
         subsOnline = runCatching { graph.catalog.subtitleProvidersOn() }.getOrDefault(false)
     }
-    // Match the TV's frame rate to the film's, once the stream reports it.
-    val activity = context as? android.app.Activity
+    // Fallback: match the TV's frame rate once the stream reports it, when Silo did not know it.
     LaunchedEffect(engine?.videoFrameRate, settings.matchFrameRate) {
         val fps = engine?.videoFrameRate ?: return@LaunchedEffect
         if (settings.matchFrameRate == "off" || activity == null) return@LaunchedEffect
         modeNote = DisplayMatch.apply(activity, fps, engine?.videoHeight, settings.matchFrameRate == "rate_res")
         if (modeNote != null) { delay(4000); modeNote = null }
     }
+    LaunchedEffect(modeNote) { if (modeNote != null) { delay(4000); modeNote = null } }
     DisposableEffect(Unit) { onDispose { activity?.let { DisplayMatch.restore(it) } } }
 
     // ---------------------------------------------------------------- clocks
     LaunchedEffect(engine) {
         val e = engine ?: return@LaunchedEffect
-        var sinceReport = 0
+        var lastReport = System.currentTimeMillis()
         while (isActive) {
-            delay(250)
+            // Four updates a second while the timeline shows; one when the screen is clean, to spare the stick.
+            delay(if (controls || scrubSec != null) 250 else 1000)
             e.tick()
-            if (++sinceReport >= 40 && e.playing) { sinceReport = 0; report(false) } // every ten seconds
+            val now = System.currentTimeMillis()
+            // Every ten seconds while playing; every five minutes while paused, so Silo keeps the session past its 30-minute timeout.
+            if (now - lastReport >= if (e.playing) 10_000 else 300_000) { lastReport = now; report(!e.playing) }
             e.error?.let { if (phase == Phase.Playing) phase = Phase.Failed(it) }
         }
     }
     LaunchedEffect(engine?.playing) { if (engine != null) report(engine?.playing != true) }
     LaunchedEffect(controls, lastInput, engine?.playing, panel, scrubSec) {
         if (controls && engine?.playing == true && panel == Panel.None && scrubSec == null) { delay(HIDE_AFTER_MS); controls = false }
+    }
+    LaunchedEffect(engine?.playing, lastInput, panel, phase) {
+        if (engine?.playing == false && panel == Panel.None && phase == Phase.Playing && scrubSec == null) {
+            delay(10_000); controls = false; pausedInfo = true
+        }
     }
     DisposableEffect(Unit) { onDispose { finishSession() } }
     // Leaving the app ends the session cleanly; Fire TV may reclaim memory while away.
@@ -392,6 +441,8 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
             }
 
+            if (pausedInfo && !controls && panel == Panel.None && !e.playing) PausedInfo(w)
+
             if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false } ?: 0, focus = nextFocus,
                 onPlay = { playNext(false) },
                 onAuto = { playNext(true) },
@@ -400,15 +451,25 @@ fun PlayerScreen(initial: PlayRequest) {
             when (panel) {
                 Panel.Audio -> AudioSubtitlePanel(
                     started, subtitle, demoSubs = graph.demo, online = subsOnline && (version ?: w.versions.firstOrNull()) != null,
+                    audioPick = audioPick,
                     onFind = { panel = Panel.FindSubs },
-                    onAudio = { idx -> panel = Panel.None; req = req.copy(startAt = srcPos(), audioTrackIndex = idx) },
+                    onAudio = { idx ->
+                        panel = Panel.None
+                        // A direct stream carries every audio track: switch here. A transcode needs a new session.
+                        if (e.showAudio(idx, version?.audioTracks?.size ?: 0)) audioPick = idx
+                        else req = req.copy(startAt = srcPos(), audioTrackIndex = idx)
+                    },
                     onSubtitle = { t ->
                         panel = Panel.None
                         subtitle = t
                         if (!e.showSubtitle(t)) req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
                     },
                 )
-                Panel.Speed -> SpeedPanel(e.speed) { e.changeSpeed(it); panel = Panel.None; showControls() }
+                Panel.Speed -> PlaybackPanel(
+                    e, started, modeNote = currentMode(activity), dvNote = dvNote,
+                    onSpeed = { e.changeSpeed(it); panel = Panel.None; showControls() },
+                    onNight = { e.setNightMode(!e.nightMode) },
+                )
                 Panel.Episodes -> EpisodesStrip(w) { id -> panel = Panel.None; touch(); req = PlayRequest(id) }
                 Panel.Chapters -> ChaptersStrip(chapters, pos, w) { c -> panel = Panel.None; seekSource(c.start + 0.5); showControls() }
                 Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w) { lang ->
@@ -482,7 +543,7 @@ private fun Controls(
                 if (w.isEpisode) PillButton("Episodes", Icons.episodes, onClick = { onPanel(Panel.Episodes) })
                 if (chapters.size > 1) PillButton("Chapters", Icons.grid, onClick = { onPanel(Panel.Chapters) })
                 if (hasTracks) PillButton("Audio & Subtitles", Icons.subtitles, onClick = { onPanel(Panel.Audio) })
-                PillButton(if (e.speed == 1f) "Speed" else "${fmtSpeed(e.speed)}×", Icons.speed, onClick = { onPanel(Panel.Speed) })
+                PillButton(if (e.speed == 1f) "Playback" else "${fmtSpeed(e.speed)}×", Icons.speed, onClick = { onPanel(Panel.Speed) })
                 if (next != null) PillButton("Next Episode", Icons.next, onClick = onNext)
             }
         }
@@ -568,14 +629,20 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
 private fun TrickThumb(trick: Trickplay?, positionMs: Long, w: Item, modifier: Modifier) {
     val graph = LocalGraph.current
     val context = LocalContext.current
+    // Sprite sheets are large (10 x 10 tiles each): keep only the few around the scrub point.
     val sheets = remember(trick) { mutableStateMapOf<Int, ImageBitmap>() }
     val loc = trick?.locate(positionMs)
     LaunchedEffect(loc?.first?.index) {
         val sheet = loc?.first ?: return@LaunchedEffect
         if (sheets.containsKey(sheet.index)) return@LaunchedEffect
         val url = graph.catalog.imageUrl(sheet.url) ?: return@LaunchedEffect
-        val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).build())
-        (r as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()?.let { sheets[sheet.index] = it }
+        // Bypass Coil's memory cache: the sheet lives here, and only while it's near the scrub point.
+        val req = ImageRequest.Builder(context).data(url).memoryCachePolicy(coil3.request.CachePolicy.DISABLED).build()
+        val r = SingletonImageLoader.get(context).execute(req)
+        (r as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()?.let { bmp ->
+            sheets.keys.filter { kotlin.math.abs(it - sheet.index) > 1 }.forEach { sheets.remove(it) }
+            sheets[sheet.index] = bmp
+        }
     }
     Box(modifier.background(Color.Black, RoundedCornerShape(4.dp)).padding(2.dp)) {
         val bmp = loc?.let { sheets[it.first.index] }
@@ -680,12 +747,12 @@ private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, onPlay: ()
 
 @Composable
 private fun AudioSubtitlePanel(
-    started: StartedPlayback?, current: SubtitleTrack?, demoSubs: Boolean = false, online: Boolean = false, onFind: () -> Unit = {},
+    started: StartedPlayback?, current: SubtitleTrack?, demoSubs: Boolean = false, online: Boolean = false, audioPick: Int? = null, onFind: () -> Unit = {},
     onAudio: (Int) -> Unit, onSubtitle: (SubtitleTrack?) -> Unit,
 ) {
     val fr = remember { FocusRequester() }
     val audio = started?.version?.audioTracks.orEmpty()
-    val activeAudio = started?.version?.effectiveAudioTrackIndex ?: audio.indexOfFirst { it.default }.coerceAtLeast(0)
+    val activeAudio = audioPick ?: started?.version?.effectiveAudioTrackIndex ?: audio.indexOfFirst { it.default }.coerceAtLeast(0)
     val subs = started?.plan?.subtitle?.inventory.orEmpty().ifEmpty {
         if (demoSubs) listOf(SubtitleTrack("demo-en", 1, "srt", "en", "English"), SubtitleTrack("demo-fr", 2, "srt", "fr", "French"), SubtitleTrack("demo-sdh", 3, "srt", "en", "English SDH", hearingImpaired = true)) else emptyList()
     }
@@ -727,22 +794,76 @@ fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onCl
     }
 }
 
+/** Speed, night mode and what the stream is doing: direct play or transcode, and why. */
 @Composable
-private fun SpeedPanel(current: Float, onPick: (Float) -> Unit) {
+private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit) {
     val fr = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(Color(0xD9000000)), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val current = e.speed
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(760.dp)) {
             T("Playback speed", Type.title)
-            Gap(h = 18.dp)
+            Gap(h = 12.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f).forEach { s ->
-                    PillButton(if (s == 1f) "1× (Normal)" else "${fmtSpeed(s)}×", active = abs(s - current) < 0.01f, onClick = { onPick(s) },
+                    PillButton(if (s == 1f) "1× (Normal)" else "${fmtSpeed(s)}×", active = abs(s - current) < 0.01f, onClick = { onSpeed(s) },
                         focusRequester = if (abs(s - current) < 0.01f) fr else null)
+                }
+            }
+            Gap(h = 22.dp)
+            T("Sound", Type.title)
+            Gap(h = 8.dp)
+            OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, null, onNight)
+            T("Works on sound the Fire TV decodes. A surround bitstream to your receiver passes untouched.", Type.meta, color = G.inkDim)
+            Gap(h = 22.dp)
+            T("Stream", Type.title)
+            Gap(h = 8.dp)
+            val plan = started?.plan
+            val st = e.stats
+            val rows = listOfNotNull(
+                plan?.let { "Delivery" to it.deliveryLabel },
+                plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
+                plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
+                st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
+                st.audio?.let { "Audio" to it + (st.audioDecoder?.let { d -> "  ($d)" } ?: "") },
+                dvNote?.let { "HDR" to it },
+                modeNote?.let { "Display" to it },
+                "Dropped frames" to st.droppedFrames.toString(),
+            )
+            rows.forEach { (k, v) ->
+                Row(Modifier.padding(vertical = 2.dp)) {
+                    T(k, Type.meta, Modifier.width(150.dp), color = G.inkDim)
+                    T(v, Type.meta, color = G.ink, maxLines = 2)
                 }
             }
         }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+/** Silo's decision codes in plain words. */
+private fun reasonText(code: String): String = when {
+    code.contains("direct", true) -> "Your Fire TV plays this file as it is."
+    code.contains("container", true) -> "The file's container needs repackaging; picture and sound stay untouched."
+    code.contains("audio", true) -> "The sound format needs converting for this Fire TV."
+    code.contains("video", true) || code.contains("codec", true) -> "The picture format needs converting for this Fire TV."
+    code.contains("bitrate", true) || code.contains("quality", true) -> "Your quality setting caps the bitrate."
+    code.contains("subtitle", true) -> "The chosen subtitle is drawn into the picture."
+    else -> code.replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** Shown after a while paused: what's on and who's in it. */
+@Composable
+private fun PausedInfo(w: Item) {
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xE6000000), Color(0x80000000), Color.Transparent)))) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = G.safeX + 24.dp).width(560.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            T("You're watching", Type.meta, color = G.inkDim)
+            T(if (w.isEpisode) w.seriesTitle ?: w.title else w.title, Type.headline, maxLines = 2)
+            if (w.isEpisode) T(listOfNotNull(w.episodeLabel, w.title).joinToString("  "), Type.title, maxLines = 1)
+            w.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 4, color = G.ink) }
+            if (w.cast.isNotEmpty()) T("Starring " + w.cast.take(4).joinToString(", ") { it.name }, Type.meta, color = G.inkDim, maxLines = 2)
+            T("Paused", Type.meta, color = G.inkDim)
+        }
+    }
 }
 
 @Composable

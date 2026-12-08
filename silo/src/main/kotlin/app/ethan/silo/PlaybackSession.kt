@@ -27,6 +27,9 @@ data class StartedPlayback(
 
 class PlaybackUnavailable(message: String) : Exception(message)
 
+/** How a progress report went. Silo drops a session after 30 quiet minutes and answers 404 or 410. */
+enum class ReportOutcome { Sent, Expired, Failed, Skipped }
+
 /**
  * Starts a Silo playback session and keeps its progress reports in order.
  * One instance per played title; the player calls [report] while playing and
@@ -44,6 +47,9 @@ class PlaybackSession(
     lateinit var started: StartedPlayback
         private set
 
+    /** True once Silo has opened the session, so it must be stopped even if the player never showed it. */
+    val isStarted get() = ::started.isInitialized
+
     suspend fun start(req: PlayRequest, watch: Item? = null): StartedPlayback {
         val w = watch ?: catalog.watch(req.contentId)
         val version = w.versions.firstOrNull { it.fileId == w.userData?.lastFileId } ?: w.versions.firstOrNull()
@@ -57,6 +63,9 @@ class PlaybackSession(
         val features = buildList {
             add("playback_plan_v3")
             if ("playback_plan_summary_v1" in cap.features) add("playback_plan_summary_v1")
+            // Our passthrough entries come from the sink's real encodings and channel counts.
+            if (device.capabilities.audioPassthrough?.entries?.isNotEmpty() == true) add("layout_aware_passthrough")
+            if ("playback_route_diagnostics" in cap.features) add("playback_route_diagnostics")
         }
         val start = when {
             req.startAt != null -> req.startAt
@@ -100,14 +109,17 @@ class PlaybackSession(
         return sourceSeconds < lo || sourceSeconds > hi
     }
 
-    suspend fun report(playerSeconds: Double, paused: Boolean) = lock.withLock {
-        if (stopped) return@withLock
+    suspend fun report(playerSeconds: Double, paused: Boolean): ReportOutcome = lock.withLock {
+        if (stopped || !isStarted) return@withLock ReportOutcome.Skipped
         val r = ProgressReport(started.installationId, paused, sourceSeconds(playerSeconds).coerceAtLeast(0.0), ++sequence)
-        runCatching { api.progress(started.sessionId, r) }
+        runCatching { api.progress(started.sessionId, r) }.fold(
+            onSuccess = { ReportOutcome.Sent },
+            onFailure = { e -> if (e is SiloException && (e.status == 404 || e.status == 410)) ReportOutcome.Expired else ReportOutcome.Failed },
+        )
     }
 
     suspend fun stop(playerSeconds: Double, paused: Boolean) = lock.withLock {
-        if (stopped) return@withLock
+        if (stopped || !isStarted) return@withLock
         stopped = true
         val r = StopReport(started.installationId, UUID.randomUUID().toString(), paused, sourceSeconds(playerSeconds).coerceAtLeast(0.0), ++sequence)
         runCatching { api.stop(started.sessionId, r) }

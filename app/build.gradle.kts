@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -19,14 +21,34 @@ android {
         versionName = "0.5.1"
     }
 
-    // One key for every build, kept in the repo, so each APK installs over the last
-    // one and the in-app updater works. A debug-strength key: fine for a home app.
+    // Release builds are signed with a private key that never enters git. It is read from
+    // keystore.properties (local builds) or ETHAN_* environment variables (CI). Without it,
+    // release builds come out unsigned rather than signed with a shared key.
+    val releaseKey: Map<String, String>? = run {
+        val f = rootProject.file("keystore.properties").takeIf { it.exists() }
+            ?: System.getenv("ETHAN_KEYSTORE_PROPERTIES")?.let { file(it) }?.takeIf { it.exists() }
+        if (f != null) {
+            val props = Properties()
+            f.inputStream().use { stream -> props.load(stream) }
+            props.stringPropertyNames().associateWith { name -> props.getProperty(name) }
+        } else System.getenv("ETHAN_KEYSTORE")?.let { path ->
+            mapOf(
+                "storeFile" to path,
+                "storePassword" to System.getenv("ETHAN_KEYSTORE_PASSWORD").orEmpty(),
+                "keyAlias" to (System.getenv("ETHAN_KEY_ALIAS") ?: "ethan"),
+                "keyPassword" to System.getenv("ETHAN_KEY_PASSWORD").orEmpty(),
+            )
+        }
+    }
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (releaseKey != null) create("release") {
+            storeFile = file(releaseKey.getValue("storeFile"))
+            storePassword = releaseKey.getValue("storePassword")
+            keyAlias = releaseKey.getValue("keyAlias")
+            keyPassword = releaseKey.getValue("keyPassword")
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
@@ -35,7 +57,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -69,6 +91,9 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
+    implementation(libs.media3.session)
+    implementation(libs.ass.media)
+    implementation(libs.tvprovider)
     implementation(libs.coil.compose)
     implementation(libs.coil.okhttp)
     implementation(libs.coroutines.android)

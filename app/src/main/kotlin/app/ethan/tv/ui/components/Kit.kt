@@ -68,6 +68,12 @@ class Loader<T>(val state: MutableState<Load<T>>, private val retryTick: Mutable
 }
 
 /**
+ * Where loaders run their work: network replies are parsed, libraries ranked and rows
+ * built away from the UI thread. Tests set it to the main dispatcher for determinism.
+ */
+@Volatile var loaderDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
+
+/**
  * Runs [block] when [key] changes or on [Loader.retry]. A cached [initial]
  * value shows at once and the fresh read replaces it without a spinner.
  */
@@ -78,7 +84,7 @@ fun <T> rememberLoader(key: Any?, initial: T? = null, block: suspend () -> T): L
     val loader = remember(key) { Loader(state, tick) }
     LaunchedEffect(key, tick.intValue) {
         if (tick.intValue > 0 && state.value !is Load.Ready) state.value = Load.Loading
-        state.value = try { Load.Ready(block()) } catch (c: CancellationException) { throw c } catch (t: Throwable) {
+        state.value = try { Load.Ready(kotlinx.coroutines.withContext(loaderDispatcher) { block() }) } catch (c: CancellationException) { throw c } catch (t: Throwable) {
             if (state.value is Load.Ready) state.value else Load.Failed(t)
         }
     }
@@ -98,6 +104,7 @@ suspend fun FocusRequester.focusSoon() {
 
 /** Words a person can act on, never a stack trace. */
 fun friendly(t: Throwable): String = when {
+    t is SiloException && t.isInsecure -> t.message
     t is SiloException && t.isOffline -> "Ethan can't reach your Silo server. Check it is on and on the same network."
     t is SiloException && t.isAuth -> "Your sign-in has expired. Sign in again to continue."
     t is SiloException && t.status == 404 -> "This title is no longer on your server."

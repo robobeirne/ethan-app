@@ -23,4 +23,29 @@ class UpdaterTest {
         assertEquals(UpdateCheck.Current, Updater.pick(list, "0.3.1"))
         assertTrue(Updater.pick(emptyList(), "0.3.0") is UpdateCheck.Failed)
     }
+
+    private val h = "a".repeat(64)
+
+    @Test fun readsBareAndListedChecksums() {
+        assertEquals(h, Updater.parseChecksum("$h\n", "ethan-0.6.0.apk"))
+        assertEquals(h, Updater.parseChecksum("${"b".repeat(64)}  other.apk\n${h.uppercase()}  ethan-0.6.0.apk\n", "ethan-0.6.0.apk"))
+        assertEquals(h, Updater.parseChecksum("$h *ethan-0.6.0.apk", "ethan-0.6.0.apk"))
+        assertEquals(null, Updater.parseChecksum("$h  other.apk", "ethan-0.6.0.apk"))
+        assertEquals(null, Updater.parseChecksum("not a hash", "ethan-0.6.0.apk"))
+        assertEquals(null, Updater.parseChecksum("", "ethan-0.6.0.apk"))
+    }
+
+    @Test fun findsTheChecksumAsset() {
+        val r = Release("v0.6.0", assets = listOf(ReleaseAsset("ethan-0.6.0.apk", "u"), ReleaseAsset("ethan-0.6.0.apk.sha256", "s")))
+        assertEquals("s", r.checksum?.url)
+        assertEquals(null, Release("v0.6.0", assets = listOf(ReleaseAsset("ethan-0.6.0.apk", "u"))).checksum)
+        assertEquals("m", Release("v0.6.0", assets = listOf(ReleaseAsset("ethan-0.6.0.apk", "u"), ReleaseAsset("SHA256SUMS", "m"))).checksum?.url)
+    }
+
+    @Test fun requiresTheInstalledKey() {
+        assertTrue(Updater.sameSigner(setOf("k1"), setOf("k1")))
+        assertTrue(Updater.sameSigner(setOf("k2"), setOf("k1", "k2"))) // rotated key with history
+        assertTrue(!Updater.sameSigner(setOf("k1"), setOf("evil")))
+        assertTrue(!Updater.sameSigner(emptySet(), setOf("k1")))
+    }
 }

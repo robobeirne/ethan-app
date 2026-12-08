@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Settings > Check for updates installs new releases from GitHub. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets Alexa send play, pause and seek to the player's media session. -->
+    <uses-permission android:name="com.amazon.permission.media.session.voicecommandcontrol" />
 
     <!-- A TV app: no touch screen, D-pad remote. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

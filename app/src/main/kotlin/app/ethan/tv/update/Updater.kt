@@ -2,6 +2,8 @@ package app.ethan.tv.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -10,11 +12,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 
 @Serializable
 data class ReleaseAsset(val name: String, @SerialName("browser_download_url") val url: String, val size: Long = 0)
@@ -30,7 +34,15 @@ data class Release(
 ) {
     val version: String get() = tag.trimStart('v', 'V')
     val apk: ReleaseAsset? get() = assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+    /** The published SHA-256 of [apk]: "<name>.sha256", or a SHA256SUMS file listing it. */
+    val checksum: ReleaseAsset? get() = apk?.let { a ->
+        assets.firstOrNull { it.name.equals(a.name + ".sha256", ignoreCase = true) }
+            ?: assets.firstOrNull { it.name.equals("SHA256SUMS", ignoreCase = true) || it.name.equals("SHA256SUMS.txt", ignoreCase = true) }
+    }
 }
+
+/** Why a downloaded update was refused. Nothing is installed when this is thrown. */
+class UpdateRejected(message: String) : IOException(message)
 
 /** What a check found. */
 sealed interface UpdateCheck {
@@ -41,9 +53,13 @@ sealed interface UpdateCheck {
 
 /**
  * Updates from the project's GitHub releases. Fire TV has no Play Store for
- * sideloaded apps, so Ethan fetches the newest signed APK and hands it to the
- * system installer. Every build is signed with the same key, so it installs
- * over the old one and keeps sign-in and settings.
+ * sideloaded apps, so Ethan fetches the newest APK and hands it to the system
+ * installer, after three checks:
+ *  1. its size matches the release listing,
+ *  2. its SHA-256 matches the checksum published with the release,
+ *  3. it is Ethan, newer than this build, and signed with the same key as the
+ *     installed app.
+ * Any failure deletes the download and installs nothing.
  */
 class Updater(private val context: Context, private val http: OkHttpClient, private val current: String, private val repo: String = REPO) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -59,32 +75,76 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
             }
         } catch (e: IOException) {
             UpdateCheck.Failed("Couldn't reach GitHub. Check the Fire TV's internet connection.")
+        } catch (e: SerializationException) {
+            UpdateCheck.Failed("GitHub sent a reply Ethan doesn't understand. Try again later.")
+        } catch (e: IllegalArgumentException) {
+            UpdateCheck.Failed("GitHub sent a reply Ethan doesn't understand. Try again later.")
         }
     }
 
-    /** Downloads the APK into the cache, reporting progress from 0 to 1. */
-    suspend fun download(apk: ReleaseAsset, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+    /**
+     * Downloads the APK into the cache, reporting progress from 0 to 1, then verifies it.
+     * Throws [UpdateRejected] when a check fails; the file is deleted first.
+     */
+    suspend fun download(release: Release, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val apk = release.apk ?: throw UpdateRejected("This release has no APK.")
+        val sumAsset = release.checksum ?: throw UpdateRejected("This release has no published checksum, so Ethan won't install it.")
+        val expected = fetchText(sumAsset.url).let { parseChecksum(it, apk.name) }
+            ?: throw UpdateRejected("The release checksum is unreadable, so Ethan won't install it.")
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
         val out = File(dir, "ethan.apk")
-        val req = Request.Builder().url(apk.url).header("User-Agent", "Ethan-TV").build()
-        http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("Download failed (${r.code}).")
-            val total = r.body.contentLength().takeIf { it > 0 } ?: apk.size
-            r.body.byteStream().use { input ->
-                out.outputStream().use { o ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        o.write(buf, 0, n)
-                        done += n
-                        if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
+        val digest = MessageDigest.getInstance("SHA-256")
+        var done = 0L
+        try {
+            val req = Request.Builder().url(apk.url).header("User-Agent", "Ethan-TV").build()
+            http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("Download failed (${r.code}).")
+                val total = apk.size.takeIf { it > 0 } ?: r.body.contentLength()
+                if (total > MAX_APK_BYTES) throw UpdateRejected("The update is larger than any Ethan build. Not installed.")
+                r.body.byteStream().use { input ->
+                    out.outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            done += n
+                            if (done > MAX_APK_BYTES) throw UpdateRejected("The update is larger than any Ethan build. Not installed.")
+                            digest.update(buf, 0, n)
+                            o.write(buf, 0, n)
+                            if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
+                        }
                     }
                 }
             }
+            if (apk.size > 0 && done != apk.size) throw UpdateRejected("The download is incomplete. Try again.")
+            if (hex(digest.digest()) != expected) throw UpdateRejected("The download doesn't match its published checksum. Not installed.")
+            verifyPackage(out)
+        } catch (e: Exception) {
+            out.delete()
+            throw e
         }
         out
+    }
+
+    private fun fetchText(url: String): String {
+        val req = Request.Builder().url(url).header("User-Agent", "Ethan-TV").build()
+        return http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Couldn't fetch the release checksum (${r.code}).")
+            r.body.string().take(64 * 1024)
+        }
+    }
+
+    /** Refuses anything that isn't a newer Ethan signed with the installed app's key. */
+    private fun verifyPackage(file: File) {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+        val archive = pm.getPackageArchiveInfo(file.path, flags) ?: throw UpdateRejected("The download isn't a valid app. Not installed.")
+        if (archive.packageName != context.packageName) throw UpdateRejected("The download is a different app. Not installed.")
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        if (versionCode(archive) <= versionCode(installed)) throw UpdateRejected("The download is not newer than this version. Not installed.")
+        val mine = signers(installed, current = true)
+        val theirs = signers(archive, current = false)
+        if (!sameSigner(mine, theirs)) throw UpdateRejected("The download isn't signed with Ethan's key. Not installed.")
     }
 
     /** True when Fire OS lets Ethan install apps. Fire OS 7 and later ask once per app. */
@@ -107,6 +167,45 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
 
     companion object {
         const val REPO = "robobeirne/ethan-app"
+        /** No Ethan build comes near this; a bigger file is refused unread. */
+        const val MAX_APK_BYTES = 80L * 1024 * 1024
+
+        /**
+         * Reads a SHA-256 for [fileName] from a checksum file: either one bare hash, or
+         * lines of "hash  name" as sha256sum writes them. Returns lower-case hex, or null.
+         */
+        fun parseChecksum(text: String, fileName: String): String? {
+            val hexRe = Regex("^[0-9a-fA-F]{64}$")
+            val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            lines.singleOrNull()?.takeIf { hexRe.matches(it) }?.let { return it.lowercase() }
+            for (l in lines) {
+                val parts = l.split(Regex("\\s+"), limit = 2)
+                if (parts.size == 2 && hexRe.matches(parts[0]) && parts[1].trimStart('*') == fileName) return parts[0].lowercase()
+            }
+            return null
+        }
+
+        /** True when the update carries at least one of the installed app's signing certificates. */
+        fun sameSigner(installed: Set<String>, update: Set<String>): Boolean = installed.isNotEmpty() && installed.any { it in update }
+
+        fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+        private fun versionCode(p: PackageInfo): Long =
+            if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong()
+
+        /** SHA-256 of each signing certificate. For an update, the key history counts too (key rotation). */
+        private fun signers(p: PackageInfo, current: Boolean): Set<String> {
+            val sha = MessageDigest.getInstance("SHA-256")
+            val sigs = if (Build.VERSION.SDK_INT >= 28) {
+                val info = p.signingInfo ?: return emptySet()
+                when {
+                    info.hasMultipleSigners() -> info.apkContentsSigners
+                    current -> info.apkContentsSigners
+                    else -> info.signingCertificateHistory
+                }
+            } else @Suppress("DEPRECATION") p.signatures
+            return sigs.orEmpty().map { hex(sha.digest(it.toByteArray())) }.toSet()
+        }
 
         /** The newest published, non-draft release with an APK, if newer than [current]. */
         fun pick(releases: List<Release>, current: String): UpdateCheck {

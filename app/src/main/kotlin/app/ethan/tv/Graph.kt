@@ -23,6 +23,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import app.ethan.tv.update.Updater
 import kotlinx.coroutines.sync.withLock
@@ -82,7 +83,12 @@ class Graph(context: Context) {
         version = BuildConfig.VERSION_NAME,
     )
 
-    val silo = SiloClient(store, info, http)
+    val silo = SiloClient(store, info, http).also { c ->
+        c.onSignedOut = { android.os.Handler(android.os.Looper.getMainLooper()).post { signedOut = true } }
+    }
+
+    /** Set when the server ends the session; the root returns to sign-in and clears it. */
+    var signedOut by mutableStateOf(false)
 
     val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id) }
 
@@ -117,7 +123,17 @@ class Graph(context: Context) {
     fun cachedHome(): List<HomeSection>? {
         memHome?.takeIf { it.first == homeKey }?.let { return it.second }
         if (demo) return null
-        return runCatching { SiloJson.decodeFromString(ListSerializer(HomeSection.serializer()), homeFile.readText()) }.getOrNull()
+        return readHomeFile()?.also { memHome = homeKey to it }
+    }
+
+    private fun readHomeFile(): List<HomeSection>? =
+        runCatching { SiloJson.decodeFromString(ListSerializer(HomeSection.serializer()), homeFile.readText()) }.getOrNull()
+
+    /** Reads the saved Home on a background thread at launch, so the first screen needs no disk read. */
+    fun warmHome() {
+        if (demo || store.profile == null) return
+        val key = homeKey
+        scope.launch { readHomeFile()?.let { if (memHome == null && homeKey == key) memHome = key to it } }
     }
 
     /** A search a link or voice asked for, picked up by the Search page when it opens. */
@@ -155,7 +171,8 @@ class Graph(context: Context) {
     fun saveHome(sections: List<HomeSection>) {
         memHome = homeKey to sections
         if (demo) return
-        runCatching { homeFile.writeText(SiloJson.encodeToString(ListSerializer(HomeSection.serializer()), sections)) }
+        val file = homeFile
+        scope.launch { runCatching { file.writeText(SiloJson.encodeToString(ListSerializer(HomeSection.serializer()), sections)) } }
     }
 
     private fun deviceName(): String {

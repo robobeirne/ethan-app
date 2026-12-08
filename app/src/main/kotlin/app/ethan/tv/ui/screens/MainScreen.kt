@@ -356,7 +356,10 @@ private fun RowsSkeleton() {
 @Composable
 private fun HomeTab() {
     val graph = LocalGraph.current
-    val loader = rememberLoader(graph.store.profile?.id to graph.demo, initial = graph.cachedHome()) {
+    val homeKey = graph.store.profile?.id to graph.demo
+    // The disk copy is read once per profile, not on every recomposition. Graph warms it at launch.
+    val cached = remember(homeKey) { graph.cachedHome() }
+    val loader = rememberLoader(homeKey, initial = cached) {
         graph.catalog.home().also { graph.saveHome(it) }
     }
     // Learn the profile's taste in the background: match lines and Because You Watched rows appear once it's ready.

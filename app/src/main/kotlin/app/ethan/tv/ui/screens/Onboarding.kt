@@ -30,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
@@ -68,6 +70,7 @@ import app.ethan.tv.ui.theme.Type
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /** Brand panel shared by the sign-in pages: the mark, a heading and one line of help. */
 @Composable
@@ -364,10 +367,18 @@ fun ProfilesScreen() {
             }
         }
         pinFor?.let { p ->
-            PinPad(p, onCancel = { pinFor = null }) { pin ->
-                val r = graph.catalog.verifyPin(p.id, pin)
-                if (r.valid) { pinFor = null; choose(p, r.profileToken) }
-                r.valid
+            PinPad(p, knownLength = graph.settings.pinLength(p.id), onCancel = { pinFor = null }) { pin ->
+                try {
+                    val r = graph.catalog.verifyPin(p.id, pin)
+                    if (r.valid) { graph.settings.rememberPinLength(p.id, pin.length); pinFor = null; choose(p, r.profileToken); PinOutcome.Ok }
+                    else PinOutcome.Wrong
+                } catch (e: CancellationException) { throw e } catch (e: app.ethan.silo.SiloException) {
+                    when {
+                        e.status == 429 -> PinOutcome.Locked
+                        e.isOffline -> PinOutcome.Problem("Can't reach your Silo server. Check it is running, then try again.")
+                        else -> PinOutcome.Problem(e.message)
+                    }
+                }
             }
         }
     }
@@ -393,53 +404,81 @@ private fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, onClick: 
     }
 }
 
+/** What a PIN check came to. Wrong guesses count on the server; five lock the profile for five minutes. */
+sealed interface PinOutcome {
+    data object Ok : PinOutcome
+    data object Wrong : PinOutcome
+    data object Locked : PinOutcome
+    data class Problem(val message: String) : PinOutcome
+}
+
+/** Silo allows PINs of any length up to 72 bytes. */
+const val MAX_PIN = 72
+
+/**
+ * Digits, Delete and OK. A PIN of known length (the last one that worked on this TV) is
+ * sent as soon as it is complete; otherwise OK sends it, so a six-digit PIN never burns
+ * an attempt at four.
+ */
 @Composable
-private fun PinPad(p: Profile, onCancel: () -> Unit, verify: suspend (String) -> Boolean) {
+private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: suspend (String) -> PinOutcome) {
     var pin by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     BackHandler { onCancel() }
-    fun press(d: String) {
-        if (busy || pin.length >= 4) return
-        wrong = false; pin += d
-        if (pin.length == 4) {
-            busy = true
-            scope.launch {
-                val ok = runCatching { verify(pin) }.getOrDefault(false)
-                if (!ok) { wrong = true; delay(350); pin = "" }
-                busy = false
+    fun submit() {
+        if (busy || pin.isEmpty()) return
+        busy = true
+        scope.launch {
+            when (val r = verify(pin)) {
+                PinOutcome.Ok -> {}
+                PinOutcome.Wrong -> { message = "Wrong PIN. Try again."; delay(350); pin = "" }
+                PinOutcome.Locked -> { message = "Too many tries. ${p.name}'s profile is locked for five minutes."; pin = "" }
+                is PinOutcome.Problem -> message = r.message
             }
+            busy = false
         }
+    }
+    fun press(d: String) {
+        if (busy || pin.length >= MAX_PIN) return
+        message = null; pin += d
+        if (knownLength != null && pin.length == knownLength) submit()
     }
     Box(Modifier.fillMaxSize().background(Color(0xF20B0A09)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            T(if (wrong) "Wrong PIN. Try again." else "Enter ${p.name}'s PIN", Type.headline, color = if (wrong) G.accent else G.ink)
+            T(message ?: "Enter ${p.name}'s PIN", Type.headline, color = if (message != null) G.accent else G.ink)
             Gap(h = 22.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                repeat(4) { i ->
+            Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} digits entered" }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                val slots = maxOf(knownLength ?: 4, minOf(pin.length, 12))
+                repeat(slots) { i ->
                     Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else Color(0x33F3EFE9)))
                 }
+                if (pin.length > 12) T("+${pin.length - 12}", Type.label)
             }
             Gap(h = 26.dp)
-            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
+            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
             keys.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { k ->
-                        if (k.isEmpty()) Box(Modifier.size(64.dp, 48.dp)) else
-                            Focusable({ if (k == "⌫") pin = pin.dropLast(1) else press(k) }, Modifier.size(64.dp, 48.dp), RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = if (k == "1") first else null) { f ->
-                                Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
-                                    if (k == "⌫") Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
-                                    else T(k, Type.title, color = if (f) Color.Black else G.ink, size = 20.sp)
-                                }
+                        val label = when (k) { "⌫" -> "Delete"; "OK" -> "Unlock"; else -> k }
+                        Focusable(
+                            { when (k) { "⌫" -> { pin = pin.dropLast(1); message = null }; "OK" -> submit(); else -> press(k) } },
+                            Modifier.size(64.dp, 48.dp).semantics { contentDescription = label },
+                            RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
+                        ) { f ->
+                            Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
+                                if (k == "⌫") Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
+                                else T(k, Type.title, color = if (f) Color.Black else G.ink, size = 20.sp)
                             }
+                        }
                     }
                 }
                 Gap(h = 8.dp)
             }
             Gap(h = 10.dp)
-            T("Press Back to cancel", Type.caption)
+            T(if (busy) "Checking…" else "Press OK to unlock. Back cancels.", Type.caption)
         }
     }
     LaunchedEffect(Unit) { first.focusSoon() }

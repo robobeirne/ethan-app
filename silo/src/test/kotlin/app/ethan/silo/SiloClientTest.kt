@@ -20,6 +20,7 @@ class SiloClientTest {
     private val client = SiloClient(store, ClientInfo("Living room", version = "test"))
     private val seen = mutableListOf<RecordedRequest>()
     private var accessValid = "AT1"
+    private var refreshAnswer = 200
 
     private fun json(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
@@ -38,7 +39,8 @@ class SiloClientTest {
                     "/api/v2/auth/login" ->
                         if ("\"pw\"" in body) json("""{"access_token":"AT1","refresh_token":"RT1","expires_in":900,"user":{"id":"1","username":"robin","role":"admin","extra":"ignored"}}""")
                         else json("""{"title":"Unauthorized","detail":"Wrong username or password.","status":401}""", 401)
-                    "/api/v2/auth/refresh" -> json("""{"access_token":"AT2","refresh_token":"RT2","expires_in":900}""").also { accessValid = "AT2" }
+                    "/api/v2/auth/refresh" -> if (refreshAnswer != 200) json("""{"title":"No","status":$refreshAnswer}""", refreshAnswer)
+                        else json("""{"access_token":"AT2","refresh_token":"RT2","expires_in":900}""").also { accessValid = "AT2" }
                     "/api/v2/auth/device/start" -> json("""{"device_code":"dc","user_code":"48217730","verification_uri":"http://s/activate","verification_uri_complete":"http://s/activate?code=48217730","expires_in":900,"interval":5,"client_purpose":"device_login","device_name":"x","device_platform":"firetv","expires_at":"t","match_code":"m","temporary":false}""", 201)
                     "/api/v2/auth/device/poll" -> json("""{"status":"approved","opened":true,"poll_after":5,"profile_id":"","profile_token":"","temporary":false,"tokens":{"access_token":"AT1","refresh_token":"RT1","expires_in":900}}""")
                     "/api/v2/profiles" -> json("""{"items":[{"id":"7","name":"Robin","has_pin":true,"auto_skip_intro":true,"created_at":"x"}],"avatar_upload_enabled":true}""")
@@ -160,7 +162,7 @@ class SiloClientTest {
         val session = PlaybackSession(client, client, TestDevice.profile, profile)
         val started = session.start(PlayRequest("m1"))
         assertEquals("S1", started.sessionId)
-        assertTrue(started.url.startsWith("$base/api/v2/playback/transcode/S1/master.m3u8?st=x&token=AT1"))
+        assertTrue(started.url == "$base/api/v2/playback/transcode/S1/master.m3u8?st=x")
         val startBody = seen.first { it.url.encodedPath == "/api/v2/playback/start" }.body!!.utf8()
         assertTrue(startBody.contains("\"file_id\":\"55\""))
         assertTrue(startBody.contains("\"quality_preference\":\"auto\""))
@@ -268,6 +270,47 @@ class SiloClientTest {
         d.createRequest(d.searchRequests("paper").first { !it.onServer })
         assertEquals("Waiting for approval", d.myRequests().first().statusText)
     }
+
+    @Test
+    fun serverDownDuringRefreshKeepsTheSession() = runTest {
+        client.login(base, "robin", "pw")
+        accessValid = "AT-new"; refreshAnswer = 503
+        var signedOut = false
+        client.onSignedOut = { signedOut = true }
+        val e = runCatching { client.profiles() }.exceptionOrNull() as SiloException
+        assertTrue(e.isOffline)
+        assertEquals("AT1", store.accessToken)
+        assertEquals("RT1", store.refreshToken)
+        assertFalse(signedOut)
+    }
+
+    @Test
+    fun revokedRefreshEndsTheSessionOnce() = runTest {
+        client.login(base, "robin", "pw")
+        accessValid = "AT-new"; refreshAnswer = 401
+        var signedOut = 0
+        client.onSignedOut = { signedOut++ }
+        val e = runCatching { client.profiles() }.exceptionOrNull() as SiloException
+        assertTrue(e.isAuth)
+        assertNull(store.accessToken)
+        assertNull(store.refreshToken)
+        assertEquals(1, signedOut)
+    }
+
+    @Test
+    fun plainHttpOutsideHomeIsRefused() = runTest {
+        val e = runCatching { client.login("http://silo.example.com", "robin", "pw") }.exceptionOrNull() as SiloException
+        assertTrue(e.isInsecure)
+        assertNull(store.accessToken)
+    }
+
+    @Test
+    fun privateHostsAreRecognised() {
+        for (h in listOf("localhost", "nas", "192.168.1.20", "10.0.0.5", "172.20.1.1", "100.101.102.103", "silo.local", "box.lan", "media.home.arpa", "tv.tailnet.ts.net", "[fd12::1]", "::1"))
+            assertTrue(h, isPrivateHost(h))
+        for (h in listOf("silo.example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2001:db8::1"))
+            assertFalse(h, isPrivateHost(h))
+    }
 }
 
 object TestDevice {
@@ -283,4 +326,5 @@ object TestDevice {
         PlaybackContext(appVersion = "test", device = DeviceContext("firetv", model = "AFTKA"), output = OutputContext(hdr),
             deliveries = mapOf("original_http" to d(listOf("mp4", "mkv")), "progressive" to d(listOf("mp4")), "hls" to d(listOf("hls")))),
     )
+
 }

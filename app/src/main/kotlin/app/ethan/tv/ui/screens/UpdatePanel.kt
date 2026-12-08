@@ -96,10 +96,13 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
                             progress = 0f
                             scope.launch {
                                 try {
-                                    val f = graph.updater.download(c.apk) { pct = it }
+                                    val f = graph.updater.download(c.release) { pct = it }
                                     pct = 1f
                                     graph.updater.install(f)
-                                } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                                } catch (e: CancellationException) { throw e } catch (e: app.ethan.tv.update.UpdateRejected) {
+                                    error = e.message
+                                    progress = null
+                                } catch (e: Exception) {
                                     error = "Download failed. ${e.message.orEmpty()}".trim()
                                     progress = null
                                 }

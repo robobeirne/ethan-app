@@ -33,6 +33,15 @@ data class AudioPassthrough(
     @SerialName("passthrough_codecs") val passthroughCodecs: List<String> = emptyList(),
     @SerialName("spatializer_enabled") val spatializerEnabled: Boolean = false,
     @SerialName("max_channels") val maxChannels: Int = 2,
+    /** Per codec, the channel counts and layouts the HDMI sink takes as a bitstream. Needed for validated passthrough. */
+    val entries: List<PassthroughEntry> = emptyList(),
+)
+
+@Serializable
+data class PassthroughEntry(
+    val codec: String,
+    @SerialName("channel_counts") val channelCounts: List<Int> = emptyList(),
+    val layouts: List<String> = emptyList(),
 )
 
 @Serializable
@@ -166,6 +175,11 @@ data class SourceDescriptor(
     @SerialName("dynamic_range") val dynamicRange: String? = null,
     val width: Int? = null,
     val height: Int? = null,
+    @SerialName("frame_rate") val frameRate: Double? = null,
+    @SerialName("hdr10_plus") val hdr10Plus: Boolean = false,
+    @SerialName("dolby_vision_profile") val dolbyVisionProfile: Int? = null,
+    @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
+    val container: String? = null,
 )
 
 @Serializable

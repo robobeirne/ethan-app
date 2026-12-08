@@ -38,10 +38,14 @@ class Discovery(val library: List<Item>, val taste: Recommender, private val col
     fun titles(kind: String) = library.filter { if (kind == MOVIES) it.type == "movie" else it.isSeries }
 
     companion object {
-        /** Large libraries: the first 3000 titles of each library, newest first. */
-        private const val PER_LIBRARY = 3000
+        /** Every title of each library, paged 200 at a time. The cap only guards against a runaway server. */
+        private const val PER_LIBRARY = 100_000
 
-        suspend fun load(catalog: Catalog): Discovery = coroutineScope {
+        /** Loads and ranks on a background thread, then builds both kinds' lists so pages open instantly. */
+        suspend fun load(catalog: Catalog): Discovery = kotlinx.coroutines.withContext(app.ethan.tv.ui.components.loaderDispatcher) { loadHere(catalog) }
+            .also { d -> kotlinx.coroutines.withContext(app.ethan.tv.ui.components.loaderDispatcher) { d.lists(MOVIES); d.lists(SERIES) } }
+
+        private suspend fun loadHere(catalog: Catalog): Discovery = coroutineScope {
             val libs = catalog.libraries().filter { matchesKind(it.type, MOVIES) || matchesKind(it.type, SERIES) }
             val items = libs.map { l -> async { catalog.browse(BrowseQuery(libraryId = l.id, sort = "-added_at", limit = PER_LIBRARY)).items } }
             val history = async { runCatching { catalog.history() }.getOrDefault(emptyList()) }

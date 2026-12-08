@@ -16,6 +16,11 @@ class EthanApp : Application(), SingletonImageLoader.Factory {
 
     init { current = this }
 
+    override fun onCreate() {
+        super.onCreate()
+        graph.warmHome()
+    }
+
     companion object {
         private var current: EthanApp? = null
 

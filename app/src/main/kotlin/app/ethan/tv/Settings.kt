@@ -55,6 +55,10 @@ class Settings(private val prefs: SharedPreferences) {
     /** The browse page's last filter, so it opens the way you left it. */
     var browseFilter by Pref("")
 
+    /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
+    fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }
+    fun rememberPinLength(profileId: String, length: Int) = prefs.edit().putInt("pinlen:$profileId", length).apply()
+
     fun load(profileId: String?) {
         profile = profileId ?: "none"
         all.forEach { it.reload() }

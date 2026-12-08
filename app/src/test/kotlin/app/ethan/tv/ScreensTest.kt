@@ -40,6 +40,7 @@ class ScreensTest {
     @Before fun setUp() {
         // Each test gets a fresh Application: the image loader must not outlive the previous one.
         coil3.SingletonImageLoader.reset()
+        app.ethan.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<EthanApp>()).graph
         graph.enterDemo(true)
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)

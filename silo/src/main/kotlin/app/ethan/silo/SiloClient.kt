@@ -1,6 +1,8 @@
 package app.ethan.silo
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
@@ -47,6 +49,28 @@ data class ClientInfo(
     val version: String,
 )
 
+const val INSECURE = "ethan:insecure-transport"
+
+/**
+ * True for addresses inside a home network or a private overlay (Tailscale, WireGuard):
+ * loopback, RFC 1918, link-local, CGNAT 100.64/10, IPv6 ULA and link-local, single-label
+ * names and the .local, .lan, .home, .home.arpa, .internal and .ts.net suffixes.
+ */
+fun isPrivateHost(host: String): Boolean {
+    val h = host.lowercase().trim('[', ']').trimEnd('.')
+    if (h == "localhost" || '.' !in h && ':' !in h) return true
+    val suffixes = listOf(".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".ts.net")
+    if (suffixes.any { h.endsWith(it) }) return true
+    val v4 = h.split('.').takeIf { it.size == 4 }?.map { it.toIntOrNull() ?: return false }
+    if (v4 != null) {
+        val (a, b) = v4
+        return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
+            (a == 169 && b == 254) || (a == 100 && b in 64..127)
+    }
+    if (':' in h) return h == "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe8") || h.startsWith("fe9") || h.startsWith("fea") || h.startsWith("feb")
+    return false
+}
+
 class SiloException(
     val status: Int,
     override val message: String,
@@ -54,6 +78,7 @@ class SiloException(
 ) : IOException(message) {
     val isAuth get() = status == 401
     val isOffline get() = status == 0
+    val isInsecure get() = problemType == INSECURE
     val code: String? get() = problemType?.substringBefore('?')?.substringAfterLast('/')?.substringBefore('#')
 }
 
@@ -145,6 +170,9 @@ class SiloClient(
 ) : Catalog, PlaybackApi {
 
     private val jsonType = "application/json".toMediaType()
+
+    /** Called once when the server ends the session, so the app can return to sign-in. */
+    @Volatile var onSignedOut: (() -> Unit)? = null
     private val refreshLock = Mutex()
 
     /** Image widths sized for a 1080p TV: cards, the full-screen billboard and title logos. */
@@ -437,9 +465,9 @@ class SiloClient(
         if (path.startsWith("http://") || path.startsWith("https://")) return path
         val p = path.replace(Regex("^(?:/api/v1)?/(stream/|playback/transcode/)"), "/api/v2/$1")
         val base = store.server.orEmpty()
-        val url = base + if (p.startsWith("/api/v")) p else "/api/v2$p"
-        val token = store.accessToken ?: return url
-        return url + (if ('?' in url) "&" else "?") + "token=" + enc(token)
+        // No token in the URL: the app's HTTP client signs requests to this server with an
+        // Authorization header, which never lands in server logs or proxies.
+        return base + if (p.startsWith("/api/v")) p else "/api/v2$p"
     }
 
     // ---------- transport ----------
@@ -450,10 +478,12 @@ class SiloClient(
     private suspend fun <T> call(
         method: String, path: String, body: String?, de: KSerializer<T>,
         server: String? = null, auth: Boolean = true,
-    ): T {
+    ): T = withContext(Dispatchers.IO) {
+        // Reading the body touches the socket and decoding can take a while for big
+        // libraries: both stay off the UI thread whoever calls.
         val res = callRaw(method, path, body, server = server, auth = auth)
         val text = res.use { it.body.string() }
-        return try {
+        try {
             SiloJson.decodeFromString(de, text)
         } catch (e: Exception) {
             throw SiloException(res.code, "The server sent a reply this app does not understand.", "decode")
@@ -467,6 +497,7 @@ class SiloClient(
     ): Response {
         val base = server ?: store.server ?: throw SiloException(0, "No server is set.")
         val url: HttpUrl = "$base/api/v2$path".toHttpUrlOrNull() ?: throw SiloException(0, "The server address is not valid.")
+        requireSafeTransport(url)
         val b = Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("X-Silo-Device-Id", store.deviceId)
@@ -487,12 +518,20 @@ class SiloClient(
         }
         if (res.code == 401 && auth && retry && store.refreshToken != null) {
             res.close()
-            if (refresh(sentToken)) return callRaw(method, path, body, server, auth, retry = false)
-            store.accessToken = null; store.refreshToken = null
-            throw SiloException(401, "Your sign-in has ended. Sign in again.")
+            when (refresh(sentToken)) {
+                Refresh.Done -> return callRaw(method, path, body, server, auth, retry = false)
+                // Only the server saying no to the refresh token ends the session. A network
+                // drop or a 5xx while refreshing keeps it: the next call tries again.
+                Refresh.Unreachable -> throw SiloException(0, "Can't reach your Silo server right now. Check it is running, then try again.")
+                Refresh.Rejected -> {
+                    store.accessToken = null; store.refreshToken = null
+                    onSignedOut?.invoke()
+                    throw SiloException(401, "Your sign-in has ended. Sign in again.")
+                }
+            }
         }
         if (!res.isSuccessful) {
-            val text = res.use { it.body.string() }
+            val text = withContext(Dispatchers.IO) { res.use { it.body.string() } }
             val problem = runCatching { SiloJson.decodeFromString(Problem.serializer(), text) }.getOrNull()
             if (res.code == 403 && problem?.type?.contains("profile") == true) store.profileToken = null
             throw SiloException(res.code, problem?.detail ?: problem?.title ?: "The server answered ${res.code}.", problem?.type)
@@ -500,23 +539,39 @@ class SiloClient(
         return res
     }
 
+    private enum class Refresh { Done, Rejected, Unreachable }
+
     /** One refresh at a time; a caller whose token already changed skips the network. */
-    private suspend fun refresh(staleToken: String?): Boolean = refreshLock.withLock {
-        if (store.accessToken != null && store.accessToken != staleToken) return@withLock true
-        val rt = store.refreshToken ?: return@withLock false
-        val base = store.server ?: return@withLock false
+    private suspend fun refresh(staleToken: String?): Refresh = refreshLock.withLock {
+        if (store.accessToken != null && store.accessToken != staleToken) return@withLock Refresh.Done
+        val rt = store.refreshToken ?: return@withLock Refresh.Rejected
+        val base = store.server ?: return@withLock Refresh.Rejected
         val req = Request.Builder().url("$base/api/v2/auth/refresh")
             .header("Accept", "application/json")
             .post(SiloJson.encodeToString(RefreshBody.serializer(), RefreshBody(rt)).toRequestBody(jsonType)).build()
-        val res = try { http.newCall(req).await() } catch (e: IOException) { return@withLock false }
-        res.use {
-            if (!it.isSuccessful) return@withLock false
-            val pair = runCatching { SiloJson.decodeFromString(TokenPair.serializer(), it.body.string()) }.getOrNull()
-                ?: return@withLock false
-            store.accessToken = pair.accessToken
-            store.refreshToken = pair.refreshToken
-            true
+        val res = try { http.newCall(req).await() } catch (e: IOException) { return@withLock Refresh.Unreachable }
+        withContext(Dispatchers.IO) {
+            res.use {
+                // Silo answers 401 when the refresh token is revoked, expired or reused.
+                if (it.code == 401 || it.code == 403) return@withContext Refresh.Rejected
+                if (!it.isSuccessful) return@withContext Refresh.Unreachable
+                val pair = runCatching { SiloJson.decodeFromString(TokenPair.serializer(), it.body.string()) }.getOrNull()
+                    ?: return@withContext Refresh.Unreachable
+                store.accessToken = pair.accessToken
+                store.refreshToken = pair.refreshToken
+                Refresh.Done
+            }
         }
+    }
+
+    /**
+     * Refuses plain HTTP to an address outside the home network: passwords and sign-in
+     * tokens would cross the internet readable by anyone on the path.
+     */
+    private fun requireSafeTransport(url: HttpUrl) {
+        if (!url.isHttps && !isPrivateHost(url.host)) throw SiloException(
+            0, "This server address uses plain http outside your home network. Use its https address so your sign-in stays private.", INSECURE,
+        )
     }
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
