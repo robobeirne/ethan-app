@@ -1,6 +1,55 @@
-# Ethan 0.5.1: critical assessment
+# Ethan: critical assessment
 
-8 December 2026. Covers the code at commit 6f50aee (branch `claude/ethan-0.5.1`, pull request 1).
+8 December 2026. Sections 1 to 8 assess 0.5.1 (commit 6f50aee). Section 0a re-scores 0.6.0 after every roadmap fix that can be made without Fire TV hardware.
+
+## 0a. Re-score at 0.6.0
+
+The same 25 rubrics and the same bar. A rubric moves only for work in the code that a test, lint or the release build checks. Nothing here was run on a Fire TV: every playback number below is capped until the hardware test plan in section 8 passes.
+
+| Area | 0.5.1 | 0.6.0 | What still holds it back |
+|---|---|---|---|
+| Product and platform | 5.0 | 5.5 | Vega OS sticks still cannot run Ethan. No store listing. |
+| Experience design | 6.6 | 8.0 | No voice search. No content warnings (Silo has none). Accessibility untested with VoiceView. |
+| Playback | 4.8 | 7.8 | libass, Dolby Vision workarounds and frame-rate matching are proven by tests only, not on a TV. No subtitle delay. |
+| Engineering | 4.1 | 6.8 | No device profiling or baseline profile. PlayerScreen is still 1,000 lines. No instrumented tests. |
+| **Overall** | **5.1** | **7.0** | Safe to release to friends. Not yet a 10. |
+
+| # | Rubric | 0.5.1 | 0.6.0 | What changed | Why not 10 |
+|---|---|---|---|---|---|
+| 1 | Platform reach | 4 | 4 | ARM-only APK, 11.7 MB. Vega OS noted in the README. | Vega OS needs a separate React Native app. Three current sticks are out of reach. |
+| 2 | Competitive position | 6 | 7 | Styled subtitles and Dolby Vision handling close the two biggest gaps with Wholphin and Jellyfin. | No store presence. Unproven on hardware. |
+| 3 | Visual design | 8 | 8 | Selected chips carry a tick and ring. Focused cards no longer overlap. Episode lists fade at the edges. | No designer review on a real TV at 3 m. |
+| 4 | Navigation and remote ergonomics | 8 | 9 | Row positions ("3 of 24"), Jump to on Categories, genre list on Films and Series. | Not tried by real users. |
+| 5 | Legibility and density | 6 | 8 | No text under 14 sp outside badges. Brighter secondary greys. | Contrast and size not checked on a TV. |
+| 6 | Home and resume | 8 | 8 | Compact billboard, toasts for My List. | The billboard still takes 60% of the first screen. |
+| 7 | Library, lists and browsing | 7 | 9 | Grids page through any library size instead of stopping at 1,000 or 200. | Paging not tested against a 20,000-title Silo. |
+| 8 | Recommendations | 7 | 8 | Match blends rank with real likeness and confidence. Weak matches are hidden. | No server-side model; cold start still generic. |
+| 9 | Search and input | 6 | 7 | Recent searches as chips. | No voice search. Fire TV's mic search is for catalog partners only. |
+| 10 | Title page and decision support | 8 | 8 | Audio description and original-language tracks named in the player. | Silo has no content warnings or AD flags, so neither shows before you press Play. |
+| 11 | Motion and preview restraint | 8 | 9 | Reduce motion setting, which also follows Fire OS when animations are off. | Not verified with VoiceView users. |
+| 12 | Profiles, PIN and kids | 5 | 7 | PIN length per profile, lockout message on 429, kids profiles marked and without scores. | No kids look or kids-only rows. Content limits depend on Silo's ratings. |
+| 13 | Accessibility | 2 | 6 | Every focus target is a button; art-only cards and icon buttons have spoken names; toasts are live regions; reduced motion. | Never run with VoiceView on a Fire TV. No caption-only audio cues. |
+| 14 | Format coverage and direct play | 4 | 7 | Exact evidence and per-codec passthrough layouts sent to Silo. libass for ASS/SSA. DV profile 7 and DV with HDR10+ decode through HEVC. | No on-device decode tests. DTS and TrueHD still need passthrough or a transcode. |
+| 15 | Player experience | 7 | 8 | Night mode, stream info with the transcode reason, paused overlay with cast, Alexa control. | No subtitle delay. No previous-episode button. |
+| 16 | Display and frame-rate matching | 4 | 8 | Switches before playback from Silo's frame rate. Exact multiples first, 23.976 never matched to 24 when 23.976 exists. No switch when the current mode fits. Seven tests. | Fire OS mode-switch timing not measured. |
+| 17 | Playback session robustness | 4 | 8 | Paused heartbeats every 5 minutes, 404/410 reopen at the same point, Back during load stops the session, tracks switch locally. Tested. | Network loss during a transcode untested on hardware. |
+| 18 | Performance on a 1 GB stick | 3 | 6 | Network and parsing off the main thread, Home warmed at launch, 1 Hz player clock with the controls hidden, three trickplay sheets at most. | No baseline profile, no memory or frame-time measurement on a Stick Lite. |
+| 19 | Reliability and error handling | 4 | 7 | Clean sign-out when refresh fails. Lint found and fixed a java.time crash on Fire OS 6. | No crash reporting. No device soak test. |
+| 20 | Security | 2 | 8 | Private release key, CI signing from secrets, verified updater (checksum, size, package, version, signer), no user CAs, no token in stream URLs. | Cleartext stays allowed for LAN servers. The key was generated in a cloud session and must be moved to the owner's keeping. |
+| 21 | Privacy | 9 | 9 | Unchanged. | No privacy policy page for a store listing. |
+| 22 | Code quality | 5 | 6 | Engine, codec and display logic split into testable units. | PlayerScreen and MainScreen are still large. |
+| 23 | Tests | 3 | 6 | 90 unit and screenshot tests (up from 70), CI on every pull request with lint. | No instrumented or on-device tests. Screenshots are not compared in CI. |
+| 24 | Fire TV integration | 3 | 5 | MediaSession with the Alexa voice control permission. | Fire TV has no public Watch Next or search integration for sideloaded apps. |
+| 25 | Distribution and updates | 4 | 7 | Tag a version and CI builds, signs, checksums and publishes. | No Amazon Appstore listing. Repository secrets still to be added by the owner. |
+
+What a 10 needs, in order:
+
+1. Run the hardware test plan (section 8) on a Stick Lite, a Stick 4K 2nd gen and a Cube 3rd gen. Playback, performance and accessibility scores depend on it.
+2. Test with VoiceView on, and with a few real users.
+3. Generate a baseline profile on a device and measure memory on the Stick Lite.
+4. Submit to the Amazon Appstore.
+5. Build the Vega OS app if the new sticks matter.
+
 
 ## 0. How this assessment was made
 

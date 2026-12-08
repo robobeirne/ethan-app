@@ -763,7 +763,8 @@ private fun AudioSubtitlePanel(
                 if (audio.isEmpty()) T("Original", Type.meta)
                 audio.forEachIndexed { i, a ->
                     val described = listOfNotNull(a.title).any { t -> AUDIO_DESCRIPTION.containsMatchIn(t) }
-                    val label = listOfNotNull(langName(a.language).takeIf { described } ?: a.title ?: langName(a.language), "Audio description".takeIf { described },
+                    val original = started?.watch?.originalLanguage?.let { o -> a.language?.let { l -> sameLang(o, l) } } == true
+                    val label = listOfNotNull(langName(a.language).takeIf { described } ?: a.title ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described },
                         a.layout ?: a.channels?.let { ch -> if (ch >= 6) "${ch - 1}.1" else if (ch == 2) "Stereo" else null }).joinToString(" · ")
                     OptionRow(label.ifBlank { "Track ${i + 1}" }, i == activeAudio, if (i == activeAudio) fr else null) { if (i != activeAudio) onAudio(i) }
                 }
@@ -784,6 +785,12 @@ private fun AudioSubtitlePanel(
 
 /** Track titles that mark a described-video mix. Silo has no flag for it, so the name decides. */
 private val AUDIO_DESCRIPTION = Regex("""\b(audio[ -]?descri|described video|descriptive|AD)\b""", RegexOption.IGNORE_CASE)
+
+/** "en" and "eng" are the same language. */
+private fun sameLang(a: String, b: String): Boolean {
+    fun iso3(x: String) = runCatching { java.util.Locale.forLanguageTag(x).isO3Language }.getOrNull()?.ifEmpty { null } ?: x.lowercase()
+    return iso3(a) == iso3(b)
+}
 
 private fun langName(code: String?): String? = code?.takeIf { it.isNotBlank() }?.let {
     java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { it.uppercase() }

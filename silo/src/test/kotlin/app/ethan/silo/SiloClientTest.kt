@@ -21,6 +21,7 @@ class SiloClientTest {
     private val seen = mutableListOf<RecordedRequest>()
     private var accessValid = "AT1"
     private var refreshAnswer = 200
+    private var progressAnswer = 200
 
     private fun json(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
@@ -49,7 +50,8 @@ class SiloClientTest {
                     "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1"],"deliveries":[],"revision":"r"}""")
                     "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start":10,"end":70}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
                     "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[],"selected_tracks":{},"transformations":[]}}""", 201)
-                    "/api/v2/playback/S1/progress", "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
+                    "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
+                    "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
                     "/api/v2/watched/m1" -> MockResponse.Builder().code(204).build()
                     "/api/v2/profile/sections/settings" -> json("""{"items":[{"id":"s-continue","section_type":"continue_watching","title":"Keep watching","default_title":"Continue Watching","featured":false,"item_limit":20,"hidden":true,"is_custom":false,"customized":true,"position":0},{"id":"u-gems","section_type":"hidden_gems","title":"Hidden gems","default_title":"","featured":false,"item_limit":12,"hidden":false,"is_custom":true,"customized":false,"position":1,"config":{"library_ids":[3]}}]}""")
                     "/api/v2/profile/sections" -> if (request.method == "PUT") MockResponse.Builder().code(204).build()
@@ -182,6 +184,23 @@ class SiloClientTest {
         assertEquals(3, sent.size)
         assertTrue(sent[0].contains("\"sequence\":1") && sent[0].contains("\"position\":310.0"))
         assertTrue(sent[2].startsWith("DELETE") && sent[2].contains("\"sequence\":3") && sent[2].contains("stop_id"))
+    }
+
+    @Test
+    fun expiredSessionsAreReportedSoThePlayerCanReopen() = runTest {
+        client.login(base, "robin", "pw")
+        val session = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin"))
+        assertEquals(ReportOutcome.Skipped, session.report(1.0, paused = false)) // not started yet
+        session.start(PlayRequest("m1"))
+        assertEquals(ReportOutcome.Sent, session.report(1.0, paused = true))
+        progressAnswer = 410
+        assertEquals(ReportOutcome.Expired, session.report(2.0, paused = true))
+        progressAnswer = 404
+        assertEquals(ReportOutcome.Expired, session.report(3.0, paused = true))
+        progressAnswer = 503
+        assertEquals(ReportOutcome.Failed, session.report(4.0, paused = false))
+        session.stop(5.0, paused = false)
+        assertEquals(ReportOutcome.Skipped, session.report(6.0, paused = false))
     }
 
     @Test

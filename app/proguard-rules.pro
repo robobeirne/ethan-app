@@ -8,3 +8,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class app.ethan.silo.**$$serializer { *; }
+
+# libass: native code calls back into these classes by name.
+-keep class io.github.peerless2012.ass.** { *; }

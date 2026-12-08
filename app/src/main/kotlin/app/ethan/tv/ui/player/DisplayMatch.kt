@@ -33,6 +33,8 @@ object DisplayMatch {
             for (k in 1..5) if (abs(m.hz - fps * k) / (fps * k) <= tolerance) return k
             return null
         }
+        // The TV already shows every frame evenly (60 Hz for 30 fps): no switch, no blink.
+        if (current.height == wantH && fit(current, EXACT) != null) return null
         val best = sameSize.mapNotNull { m -> fit(m, EXACT)?.let { m to it } }.minByOrNull { it.second }?.first
             ?: sameSize.mapNotNull { m -> fit(m, NEAR)?.let { k -> m to abs(m.hz - fps * k) } }.minByOrNull { it.second }?.first
             ?: return null

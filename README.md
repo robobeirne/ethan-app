@@ -2,6 +2,8 @@
 
 A Fire TV app for the Silo media server. Runs on every Fire TV Stick and Fire TV Cube on Fire OS 6 or later.
 
+Not on Vega OS. The Fire TV Stick 4K Select (2025) and the 2026 Fire TV Stick 4K and HD run Amazon's Vega OS, which cannot install Android apps. A Vega version needs a separate React Native app.
+
 ![Screens](docs/screens-overview.png)
 
 ## What it does
@@ -88,7 +90,8 @@ Needs JDK 21 and the Android SDK (platform 37.2).
 
 ```
 ./gradlew :app:assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew :silo:test                # Silo API client tests
+./gradlew :silo:test :app:testDebugUnitTest  # unit tests
+./gradlew :app:lintDebug            # Android lint
 ./gradlew :app:recordRoborazziDebug # screenshots of every screen at 1920x1080
 ```
 
@@ -138,15 +141,57 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
-## Fixed in 0.4.0
+## New in 0.6.0
 
-Silo serves at most 200 titles per page, and 100 for filtered queries. Earlier versions asked for up to 300 at once, which a real Silo server refuses, so Films, Series, Browse and person pages failed outside the demo. Ethan now fetches large lists page by page.
+Security
+- Releases are signed with a private key. The old public debug key is gone. Uninstall 0.5.x once before installing 0.6.0: Fire OS refuses an update signed with a different key. Sign in again afterwards.
+- The updater installs only an APK whose SHA-256 matches the checksum published with the release, whose package and signer match the installed app, and whose version is newer.
+- User-installed certificates are no longer trusted. Stream addresses no longer carry your account token.
+
+Playback
+- Styled ASS and SSA subtitles drawn by libass on the Fire TV.
+- Dolby Vision profile 7, and Dolby Vision files that also carry HDR10+ on the Stick 4K, 4K Max and 4K Plus, play as HDR10 instead of freezing or turning purple.
+- Frame-rate matching switches the TV before the picture starts, and tells 23.976 from 24.
+- Subtitles and audio pick the exact track. On a direct stream, audio changes without restarting.
+- A paused film keeps its session. If Silo drops it, playback reopens where you were.
+- Alexa can play, pause and seek. Night mode softens loud scenes. Playback > Stream shows direct play or transcode, and why.
+
+Everywhere
+- Larger text, Reduce motion, screen reader labels, My List confirmations, row positions, genre and category jumps, recent searches, calibrated match scores, and Settings > About this Fire TV.
+- Films, Series and Browse page through any size of library.
+- Fixed a crash on Fire OS 6 (Fire TV Stick 4K, 2018).
 
 ## Updates
 
-Settings > Check for updates reads the releases of github.com/robobeirne/ethan-app, downloads the newest APK and opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan to install apps.
+Settings > Check for updates reads the releases of github.com/robobeirne/ethan-app. It downloads the newest APK, checks it against the release's .sha256 file, its package name, version and signing key, then opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan to install apps.
 
-To publish an update: raise versionCode and versionName in app/build.gradle.kts, build the release APK, and attach it to a GitHub release tagged v<version>. Every build is signed with app/debug.keystore, so new versions install over old ones. Keep that file. A build signed with another key will not install over Ethan without uninstalling it first, which loses sign-in and settings.
+To publish an update, push a tag:
+
+```
+git tag v0.6.1 && git push origin v0.6.1
+```
+
+The Release workflow runs the tests, builds and signs the APK, and publishes it with its .sha256. It needs four repository secrets (Settings > Secrets and variables > Actions):
+
+| Secret | Value |
+|---|---|
+| ETHAN_KEYSTORE_BASE64 | `base64 -w0 ethan-release.jks` |
+| ETHAN_KEYSTORE_PASSWORD | from keystore.properties |
+| ETHAN_KEY_ALIAS | ethan |
+| ETHAN_KEY_PASSWORD | from keystore.properties |
+
+To build a signed APK locally, put keystore.properties in the project root (git ignores it):
+
+```
+storeFile=/path/to/ethan-release.jks
+storePassword=...
+keyAlias=ethan
+keyPassword=...
+```
+
+Keep the keystore and its passwords safe and private. Lose them and no later version installs over Ethan. Publish them and anyone can ship an update that Ethan accepts.
+
+Signing certificate SHA-256: `7B:57:90:B8:5A:7C:BF:84:51:E1:41:49:EF:E6:45:6C:B7:67:47:30:6E:39:EF:1B:3C:A1:11:66:32:77:F0:41`
 
 ## Credits
 
