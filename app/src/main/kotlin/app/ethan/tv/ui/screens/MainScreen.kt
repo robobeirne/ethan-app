@@ -59,6 +59,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -151,7 +154,8 @@ fun MainScreen(start: Tab) {
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         Box(Modifier.fillMaxSize().background(G.ground)) {
-            Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusGroup()) {
+            // focusRestorer: coming back from the rail lands on the card you left, not wherever geometry points.
+            Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup()) {
                 when (tab) {
                     Tab.Home -> HomeTab()
                     Tab.Films -> LibraryTab("movies")
@@ -162,9 +166,16 @@ fun MainScreen(start: Tab) {
                     Tab.Settings -> SettingsTab()
                 }
             }
-            SideRail(tab, railFocus, onOpen = { railOpen = it }) { t ->
-                if (t == tab) return@SideRail
+            SideRail(tab, railFocus, onOpen = { railOpen = it }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t ->
                 tab = t
+                // OK on a menu item opens that page and moves into it, as on Netflix. The page may still be
+                // drawing its first frame, so try for a moment.
+                scope.launch {
+                    repeat(12) {
+                        delay(120)
+                        if (runCatching { contentFocus.requestFocus() }.getOrDefault(false)) return@launch
+                    }
+                }
             }
             offer?.let { UpdatePanel(it) { offer = null } }
         }
@@ -172,7 +183,7 @@ fun MainScreen(start: Tab) {
 }
 
 @Composable
-private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boolean) -> Unit, onSelect: (Tab) -> Unit) {
+private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boolean) -> Unit, onRight: () -> Boolean, onSelect: (Tab) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var open by remember { mutableStateOf(false) }
@@ -185,6 +196,12 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
         Modifier.fillMaxHeight().width(width)
             .padding(start = 10.dp, top = G.safeTop, bottom = G.safeBottom)
             .onFocusChanged { open = it.hasFocus; onOpen(it.hasFocus) }
+            // Right always returns to the page. The open rail covers the page's first column, and the
+            // TV's own search for "the nearest thing to the right" can find nothing, as on Categories.
+            .onPreviewKeyEvent { e ->
+                e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                    e.key == androidx.compose.ui.input.key.Key.DirectionRight && onRight()
+            }
             .focusRestorer(focus[current]!!)
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -468,18 +485,27 @@ private fun LibraryTab(kind: String) {
     }
 }
 
-/** Every film or series in one grid, with sorts such as Latest episode. Back returns to the rows. */
+/**
+ * Every film or series in one grid, with sorts such as Latest episode aired. Choosing the sort
+ * already chosen turns it round: newest to oldest, highest to lowest. Filter opens the full
+ * filter page with this grid's sort. Back returns to the rows.
+ */
 @Composable
 private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     val graph = LocalGraph.current
+    val nav = LocalNav.current
     val s = graph.settings
     val word = if (kind == "movies") "Films" else "Series"
-    val sorts = gridSorts(kind)
-    var sort by remember { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> sorts.any { it.first == v } } ?: sorts.first().first) }
+    val type = if (kind == "movies") "movie" else "series"
+    val sorts = withScores(gridSorts(kind), rememberScoreSorts(type))
+    var sort by remember { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> gridSorts(kind).any { it.first == v } } ?: sorts.first().first) }
+    var flip by rememberSaveable(kind) { mutableStateOf(false) }
+    // A score sort the server turns out to lack falls back to the first sort.
+    if (sorts.none { it.first == sort }) sort = sorts.first().first
     val fr = remember { FocusRequester() }
     androidx.activity.compose.BackHandler(onBack = onBack)
-    val loader = rememberLoader(Triple(kind, sort, graph.demo)) {
-        graph.catalog.query(gridQuery(kind, sort))
+    val loader = rememberLoader(Triple(kind, sort to flip, graph.demo)) {
+        graph.catalog.query(gridQuery(kind, sort, flip))
     }
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -489,18 +515,20 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             sorts.forEach { (k, label) ->
-                Chip(label, selected = sort == k, focusRequester = if (k == sort) fr else null) {
-                    sort = k
-                    if (kind == "movies") s.filmsSort = k else s.seriesSort = k
+                val chosen = sort == k
+                Chip(if (chosen) sortChipLabel(k, label, flip) else label,
+                    selected = chosen, icon = if (chosen && k != "random") Icons.sort else null, focusRequester = if (chosen) fr else null) {
+                    if (chosen) flip = !flip else { sort = k; flip = false; if (kind == "movies") s.filmsSort = k else s.seriesSort = k }
                 }
             }
+            Chip("Filter", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter(type = type, sort = sort, flip = flip, title = "All $word"))) }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loader.load) {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
                 is Load.Ready -> {
-                    val paged = rememberPaged(l.value) { c -> graph.catalog.query(gridQuery(kind, sort).copy(cursor = c)) }
+                    val paged = rememberPaged(l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip).copy(cursor = c)) }
                     PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, caption = { gridCaption(it, sort) }, onNearEnd = paged::more)
                 }
             }
@@ -509,8 +537,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     LaunchedEffect(Unit) { fr.focusSoon() }
 }
 
-private fun gridQuery(kind: String, sort: String) =
-    CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort), limit = GRID_PAGE)
+private fun gridQuery(kind: String, sort: String, flip: Boolean = false) =
+    CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE)
 
 /**
  * Grids show Silo's first 100 titles as soon as they arrive and fetch the next 100 straight away,
@@ -554,7 +582,7 @@ fun rememberPaged(first: ItemPage, fetch: suspend (String) -> ItemPage): Paged {
 
 /** The line under a grid poster: what the chosen sort is about. */
 private fun gridCaption(item: Item, sort: String): String? = when (sort) {
-    "last_air_date", "latest_episode_added" -> (item.lastAirDate ?: item.firstAirDate)?.let { "Latest " + shortDate(it) }
+    "last_air_date", "latest_episode_added" -> (item.lastAirDate ?: item.firstAirDate)?.let { "Aired " + shortDate(it) }
     "release_date" -> (item.releaseDate ?: item.firstAirDate)?.let(::shortDate)
     "added_at" -> item.addedAt?.let { "Added " + shortDate(it) }
     "rating_imdb" -> item.ratingImdb?.let { "IMDb $it" }

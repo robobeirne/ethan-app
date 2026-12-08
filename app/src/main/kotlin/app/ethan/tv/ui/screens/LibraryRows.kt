@@ -44,22 +44,24 @@ fun brandRows(all: List<Item>, kind: String, cutoff: String, brands: Int = 4): P
 fun newRow(all: List<Item>, kind: String, cutoff: String): HomeSection? {
     val l = all.filter { (it.newDate ?: "") >= cutoff }.sortedByDescending { it.newDate }
     if (l.size < 3) return null
-    return HomeSection("fresh-$kind", if (kind == "movies") "New Releases" else "New Episodes", "recently_released", items = l.take(30))
+    return HomeSection("fresh-$kind", if (kind == "movies") "Newest Releases" else "Just Aired on TV", "recently_released", items = l.take(30))
 }
 
 /** Sorts for the All Films and All Series grids: Silo sort field to label. */
 fun gridSorts(kind: String): List<Pair<String, String>> = if (kind == "movies") listOf(
-    "added_at" to "Recently added",
+    "added_at" to "Added to server",
     "release_date" to "Release date",
     "title" to "A to Z",
     "rating_imdb" to "IMDb score",
     "rating_rt_critic" to "Tomatometer",
-    "runtime" to "Shortest first",
+    "runtime" to "Running time",
 ) else listOf(
-    "last_air_date" to "Latest episode",
-    "latest_episode_added" to "New episodes on server",
-    "added_at" to "Recently added",
-    "release_date" to "First aired",
+    // Three different clocks: when the newest episode aired on TV, when it reached the server,
+    // and when the series itself first reached the server.
+    "last_air_date" to "Episode aired",
+    "latest_episode_added" to "Episode added to server",
+    "added_at" to "Series added to server",
+    "release_date" to "Premiere date",
     "title" to "A to Z",
     "rating_imdb" to "IMDb score",
 )
@@ -122,14 +124,15 @@ fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: I
 }
 
 /**
- * The newest rows straight from Silo, so they cover the whole server however big:
- * Recently Added and New Releases for films, Latest Episodes, New Episodes on Your Server
- * and Recently Added for series. 30 titles each. A row Silo fails to send is left out.
+ * The newest rows straight from Silo, so they cover the whole server however big. Films:
+ * Just Added to Your Server and Newest Releases. Series: Just Aired on TV (newest episode by
+ * broadcast date), New Episodes on Your Server (newest episode by the day it reached Silo) and
+ * New Series on Your Server (shows Silo gained). 30 titles each. A row Silo fails to send is left out.
  */
 suspend fun serverRows(catalog: app.ethan.silo.Catalog, kind: String): List<HomeSection> = kotlinx.coroutines.coroutineScope {
     val type = if (kind == "movies") "movie" else "series"
-    val rows = if (kind == "movies") listOf("added_at" to "Recently Added", "release_date" to "New Releases")
-        else listOf("last_air_date" to "Latest Episodes", "latest_episode_added" to "New Episodes on Your Server", "added_at" to "Recently Added")
+    val rows = if (kind == "movies") listOf("added_at" to "Just Added to Your Server", "release_date" to "Newest Releases")
+        else listOf("last_air_date" to "Just Aired on TV", "latest_episode_added" to "New Episodes on Your Server", "added_at" to "New Series on Your Server")
     rows.map { (sort, title) ->
         async {
             runCatching { catalog.query(app.ethan.silo.CatalogQuery(type = type, sort = sort, limit = 30, skipTotal = true)).items }.getOrNull()

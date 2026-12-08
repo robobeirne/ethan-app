@@ -88,6 +88,15 @@ data class MediaRequest(
         status == "approved" -> "Approved"
         else -> "Waiting for approval"
     }
+
+    /** The same state, short enough for the foot of a poster. */
+    val cardText: String get() = when {
+        outcome == "failed" -> "Failed"
+        status == "completed" || libraryContentId != null -> "Ready"
+        status == "downloading" -> download?.percent?.let { "Getting $it%" } ?: "Getting"
+        outcome == "declined" || outcome == "cancelled" || status == "queued" || status == "approved" -> statusText
+        else -> "Requested"
+    }
 }
 
 @Serializable
@@ -223,6 +232,9 @@ interface Extras {
     /** The titles in one server collection, in the collection's own order. */
     suspend fun collectionItems(id: String, limit: Int = 30): List<Item> = emptyList()
 
+    /** Asks Silo to look for trailers for [id]: "queued", "cooldown" or "disabled". */
+    suspend fun refreshTrailers(id: String): String = "disabled"
+
     suspend fun requestStatus(): FeatureState = FeatureState()
     suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
     suspend fun createRequest(media: RequestMedia): MediaRequest = throw SiloException(501, "Requests are off on this server.")
@@ -272,3 +284,6 @@ data class RatingEntry(@SerialName("item_id") val itemId: String, val rating: In
 
 @Serializable
 data class RatingPage(val items: List<RatingEntry> = emptyList(), val page: PageInfo? = null)
+
+@Serializable
+data class TrailerRefresh(val status: String = "")

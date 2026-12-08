@@ -2,6 +2,13 @@ package app.ethan.tv.ui.screens
 
 import app.ethan.tv.ui.components.fadeEdges
 import app.ethan.tv.ui.components.Toast
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import app.ethan.silo.bestTrailer
 import app.ethan.tv.ui.components.focusSoon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -159,9 +166,27 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 val makers = item.crew.filter { it.job.equals("Director", true) || it.job.equals("Creator", true) }
                 if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, maxLines = 1)
                 Gap(h = 22.dp)
-                if (!rateOpen) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
+                if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id))) }, focusRequester = playFocus)
                     if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0))) }, label = "Play from the start")
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    PillButton("Trailer", Icons.film, onClick = {
+                        when (val t = item.bestTrailer()) {
+                            is app.ethan.silo.Extra -> nav.go(Route.Player(PlayRequest(t.contentId)))
+                            is app.ethan.silo.ItemVideo -> openYouTube(context, t.siteKey)
+                            else -> scope.launch {
+                                // None yet: ask Silo to fetch one from TMDB.
+                                val status = runCatching { graph.catalog.refreshTrailers(item.id) }.getOrDefault("failed")
+                                Toast.show(when (status) {
+                                    "queued" -> "No trailer yet. Silo is fetching one: open this page again in a minute."
+                                    "cooldown" -> "Silo looked for a trailer recently and found none."
+                                    "disabled" -> "Trailers are turned off on your Silo server."
+                                    else -> "Couldn't ask Silo for a trailer."
+                                })
+                            }
+                        }
+                    })
                     PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
                         val on = !inList; inList = on
                         Toast.show(if (on) "Added to My List" else "Removed from My List")
@@ -185,15 +210,18 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     scope.launch { runCatching { graph.catalog.setRating(item.id, score); graph.forgetDiscovery() }.onFailure { rating = before } }
                 }
                 Gap(h = 4.dp)
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val tabs = buildList {
-                        if (item.isSeries) add(Section.Episodes)
-                        if (box != null && box.items.size > 1) add(Section.Collection)
-                        add(Section.More)
-                        if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
-                        if (item.extras.isNotEmpty()) add(Section.Extras)
-                        add(Section.About)
-                    }
+                val tabs = buildList {
+                    if (item.isSeries) add(Section.Episodes)
+                    if (box != null && box.items.size > 1) add(Section.Collection)
+                    add(Section.More)
+                    if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
+                    if (item.extras.isNotEmpty()) add(Section.Extras)
+                    add(Section.About)
+                }
+                // Down past the last row opens the first section: a series' episodes, a film's More Like This.
+                Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { section = tabs.first(); true } else false
+                }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     tabs.forEach { s -> SectionTab(s.label) { section = s } }
                 }
             }
@@ -329,7 +357,7 @@ private fun EpisodeRow(e: Item, hideSpoilers: Boolean, modifier: Modifier, onCli
                 Gap(h = 6.dp)
                 if (hideSpoilers) T("Description hidden until you reach this episode. Turn this off in Settings.", Type.meta, color = G.muted, maxLines = 2)
                 else T(e.overview.orEmpty(), Type.meta, maxLines = 3)
-                e.airDate?.take(10)?.let { Gap(h = 4.dp); T("Aired ${it}", Type.caption) }
+                e.airDate?.take(10)?.let { Gap(h = 4.dp); T("Aired ${shortDate(it)}", Type.caption) }
             }
         }
     }
@@ -458,4 +486,16 @@ private fun CastPanel(item: Item) {
         }
     }
     LaunchedEffect(Unit) { first.focusSoon() }
+}
+
+/** Plays a YouTube trailer in the YouTube app, or says how to get one. */
+fun openYouTube(context: android.content.Context, key: String) {
+    val tries = listOf("vnd.youtube:$key", "https://www.youtube.com/watch?v=$key")
+    for (u in tries) {
+        val ok = runCatching {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (ok) return
+    }
+    Toast.show("Install YouTube from the Amazon Appstore to watch trailers.")
 }

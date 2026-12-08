@@ -334,6 +334,8 @@ class SiloClientTest {
         assertEquals("Downloading 43%", salt.request!!.statusText)
         d.createRequest(d.searchRequests("paper").first { !it.onServer })
         assertEquals("Waiting for approval", d.myRequests().first().statusText)
+        assertEquals("Getting 43%", salt.request!!.cardText)
+        assertEquals("Requested", d.myRequests().first().cardText)
     }
 
     @Test
