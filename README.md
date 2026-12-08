@@ -143,6 +143,19 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.9.0
+
+The rest of the 0.8 roadmap. Scores and the path to 10 are in [docs/usability-0.9.md](docs/usability-0.9.md).
+
+- A to Z rail. Sort any grid A to Z and press Right to jump by letter. Back returns to the start of the list.
+- Titles under posters, in Settings.
+- Your audio and subtitle choice carries to the next episode when the language matches. Subtitles Off stays off.
+- A film paused under the Fire TV screensaver picks up where you left it.
+- Home keeps focus when a row refreshes. Back on a row scrolled right returns to its first card.
+- Title pages open at once on Back. Mark watched, Not interested and My List confirm or say when Silo failed.
+- Episodes panel in the player with season chips. Voice search fills the search box.
+- Faster on a Fire TV Stick: lighter hero art, fewer art queries on Categories, cheaper fades, a Baseline Profile.
+
 ## New in 0.8.0
 
 A usability pass from a full D-pad audit and research across Plex, Jellyfin, Wholphin, Moonfin, Emby, Infuse and Kodi. The report, with sources, scores and the roadmap, is in [docs/usability-0.8.md](docs/usability-0.8.md).

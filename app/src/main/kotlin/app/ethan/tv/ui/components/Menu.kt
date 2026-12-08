@@ -113,6 +113,11 @@ fun cardActions(
     hide: (String) -> Unit,
     refresh: () -> Unit,
 ): List<MenuAction> = buildList {
+    // Every server action says how it went: a silent failure looks like a broken remote.
+    fun send(done: String, block: suspend () -> Unit) = scope.launch {
+        runCatching { block() }.onSuccess { Toast.show(done) }.onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+        refresh()
+    }
     val resumable = item.progress != null
     val ep = item.episodeLabel?.let { " $it" } ?: ""
     add(MenuAction((if (resumable) "Resume" else "Play") + ep, Icons.play) { nav.go(Route.Player(PlayRequest(item.playTarget))) })
@@ -120,7 +125,7 @@ fun cardActions(
     add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
     val inList = item.userState?.inWatchlist == true
     add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) {
-        scope.launch { runCatching { catalog.setWatchlist(item.detailTarget, !inList) }; refresh() }
+        send(if (inList) "Removed from My List" else "Added to My List") { catalog.setWatchlist(item.detailTarget, !inList) }
     })
     if (row != null && (row.isResumeRow || row.isNextUpRow)) {
         // A merged row holds both kinds: a card with no progress came from Next Up.
@@ -128,16 +133,16 @@ fun cardActions(
         val surface = if (nextUp) "next_up" else "continue_watching"
         add(MenuAction(if (nextUp) "Remove from Next Up" else "Remove from Continue Watching", Icons.close) {
             hide("${row.id}|${item.id}")
-            scope.launch { runCatching { catalog.dismiss(surface, item) }; refresh() }
+            send(if (nextUp) "Removed from Next Up" else "Removed from Continue Watching") { catalog.dismiss(surface, item) }
         })
     }
     val watched = item.played
     add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check) {
-        scope.launch { runCatching { catalog.setWatched(item.id, !watched) }; refresh() }
+        send(if (watched) "Marked as unwatched" else "Marked as watched") { catalog.setWatched(item.id, !watched) }
     })
     if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff) {
         hide("*|${item.detailTarget}")
-        scope.launch { runCatching { catalog.setNotInterested(item.detailTarget, true) }; app.ethan.tv.EthanApp.forgetTaste(); refresh() }
+        send("Hidden from your recommendations") { catalog.setNotInterested(item.detailTarget, true); app.ethan.tv.EthanApp.forgetTaste() }
     })
 }
 

@@ -69,6 +69,8 @@ fun SearchTab() {
     val nav = LocalNav.current
     var query by rememberSaveable { mutableStateOf(graph.pendingSearch?.also { graph.pendingSearch = null } ?: "") }
     var results by remember { mutableStateOf(SearchMemo.results.takeIf { SearchMemo.query == query && query.isNotBlank() }) }
+    // A voice search that arrives while this page is already open replaces the query.
+    graph.pendingSearch?.let { spoken -> LaunchedEffect(spoken) { query = spoken; graph.pendingSearch = null } }
     // Back from a result lands on that result, not on the keyboard.
     var lastId by rememberSaveable { mutableStateOf<String?>(null) }
     val back = remember { FocusRequester() }
@@ -86,7 +88,7 @@ fun SearchTab() {
 
     LaunchedEffect(Unit) {
         if (lastId != null && results?.any { it.id == lastId } == true) back.focusSoon() else firstKey.focusSoon()
-        suggestions = runCatching { featuredRow(graph.cachedHome() ?: graph.catalog.home()) }.getOrDefault(emptyList())
+        suggestions = runCatching { featuredRow(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home()) }.getOrDefault(emptyList())
         genres = runCatching { graph.catalog.facets(null).genres }.getOrDefault(emptyList())
         requestsOn = runCatching { graph.catalog.requestStatus().usable }.getOrDefault(false)
     }

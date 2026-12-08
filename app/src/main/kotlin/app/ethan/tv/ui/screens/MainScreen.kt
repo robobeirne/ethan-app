@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.screens
 
+import app.ethan.silo.Letter
 import app.ethan.tv.ui.components.FocusTrail
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -38,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -281,6 +283,10 @@ fun RowsPage(
     var hidden by remember { mutableStateOf(setOf<String>()) }
     var menu by remember { mutableStateOf<Pair<HomeSection?, Item>?>(null) }
     val playFocus = remember { FocusRequester() }
+    // Where focus sits (row id, index) and a requester per visible card, so focus can step to a neighbour.
+    var focusAt by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val cardFocus = remember { HashMap<String, FocusRequester>() }
+    val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     val scope = rememberCoroutineScope()
     val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
     val topTen = remember(sections) { sections.firstOrNull(::isTopTen)?.items?.take(10)?.mapIndexed { i, it -> it.detailTarget to i + 1 }?.toMap().orEmpty() }
@@ -291,9 +297,31 @@ fun RowsPage(
         }.filter { it.items.isNotEmpty() }
     }
 
-    // Short dwell before the billboard follows focus, so fast scrolling stays smooth.
-    LaunchedEffect(Unit) { snapshotFlow { focused }.collectLatest { delay(140); hero = it ?: featured } }
-    BackHandler(enabled = !atTop && menu == null && FocusTrail.panels == 0) { scope.launch { list.animateScrollToItem(0); playFocus.focusSoon() } }
+    // A quarter-second dwell before the billboard follows focus: holding Right skims cards without loading every backdrop.
+    LaunchedEffect(Unit) { snapshotFlow { focused }.collectLatest { delay(260); hero = it ?: featured } }
+    // A refresh or a menu action can take away the focused card (a finished film leaves Continue Watching).
+    // Focus then steps to the card now in its place, or to Play, never into the rail.
+    LaunchedEffect(rows) {
+        val k = focusKey ?: return@LaunchedEffect
+        if (rows.any { r -> r.items.any { "${r.id}|${it.id}" == k } }) return@LaunchedEffect
+        val (rowId, at) = focusAt ?: return@LaunchedEffect
+        val row = rows.firstOrNull { it.id == rowId }
+        val next = row?.items?.getOrNull(at.coerceAtMost(row.items.lastIndex))?.let { "${row.id}|${it.id}" }
+        if (next == null) { focusKey = null; playFocus.focusSoon(); return@LaunchedEffect }
+        focusKey = next
+        androidx.compose.runtime.withFrameNanos { }
+        cardFocus[next]?.focusSoon() ?: playFocus.focusSoon()
+    }
+    val deepInRow = (focusAt?.second ?: 0) > 0 && focusKey != null
+    BackHandler(enabled = (!atTop || deepInRow) && menu == null && FocusTrail.panels == 0) {
+        val at = focusAt
+        val row = at?.let { a -> rows.firstOrNull { it.id == a.first } }
+        if (deepInRow && row != null) scope.launch {
+            // First Back takes a long row home to its first card, as Netflix does.
+            rowStates[row.id]?.animateScrollToItem(0)
+            cardFocus["${row.id}|${row.items.first().id}"]?.focusSoon()
+        } else scope.launch { list.animateScrollToItem(0); playFocus.focusSoon() }
+    }
 
     CompositionLocalProvider(LocalTopTen provides topTen) {
         Box(Modifier.fillMaxSize()) {
@@ -320,8 +348,12 @@ fun RowsPage(
                                 PillButton("More info", Icons.info, onClick = { nav.go(Route.Details(f.detailTarget)) }, onFocus = { if (it) focused = null })
                                 val inList = f.userState?.inWatchlist == true
                                 PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, onFocus = { if (it) focused = null }, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
-                                    Toast.show(if (inList) "Removed from My List" else "Added to My List")
-                                    scope.launch { runCatching { graph.catalog.setWatchlist(f.detailTarget, !inList) }; refresh() }
+                                    scope.launch {
+                                        runCatching { graph.catalog.setWatchlist(f.detailTarget, !inList) }
+                                            .onSuccess { Toast.show(if (inList) "Removed from My List" else "Added to My List") }
+                                            .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+                                        refresh()
+                                    }
                                 })
                             }
                             extraButton?.invoke()
@@ -334,15 +366,18 @@ fun RowsPage(
                                 val here = focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 }
                                 RowHeading(s.title, position = here, count = s.items.size)
                                 CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
+                                    val rowState = rememberLazyListState()
+                                    DisposableEffect(s.id) { rowStates[s.id] = rowState; onDispose { if (rowStates[s.id] === rowState) rowStates.remove(s.id) } }
                                     LazyRow(
-                                        state = rememberLazyListState(),
+                                        state = rowState,
                                         contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp),
                                         horizontalArrangement = Arrangement.spacedBy(if (top) 4.dp else G.cardGap),
                                     ) {
                                         itemsIndexed(s.items, key = { _, it -> it.id }) { i, item ->
                                             val key = "${s.id}|${item.id}"
                                             val fr = remember { FocusRequester() }
-                                            val onFocus: (Boolean) -> Unit = { if (it) { focused = item; focusKey = key } }
+                                            DisposableEffect(key) { cardFocus[key] = fr; onDispose { if (cardFocus[key] === fr) cardFocus.remove(key) } }
+                                            val onFocus: (Boolean) -> Unit = { if (it) { focused = item; focusKey = key; focusAt = s.id to i } }
                                             val onMenu = { menu = s to item }
                                             val direct = s.isResumeRow || s.isNextUpRow || settings.okAction == "play"
                                             if (top && i < 10) TopTenCard(i + 1, item, { openItem(nav, item, direct) }, Modifier.focusRequester(fr), onFocus, onMenu)
@@ -399,7 +434,8 @@ private fun HomeTab() {
     val graph = LocalGraph.current
     val homeKey = graph.store.profile?.id to graph.demo
     // The disk copy is read once per profile, not on every recomposition. Graph warms it at launch.
-    val cached = remember(homeKey) { graph.cachedHome() }
+    // Composition never reads the disk: Graph warms the saved Home on a background thread at launch.
+    val cached = remember(homeKey) { graph.memoryHome() }
     val loader = rememberLoader(homeKey, initial = cached) {
         graph.catalog.home().also { graph.saveHome(it) }
     }
@@ -520,13 +556,19 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     if (scores != null && sorts.none { it.first == sort }) sort = sorts.first().first
     val fr = remember { FocusRequester() }
     androidx.activity.compose.BackHandler(onBack = onBack)
-    val loader = rememberLoader(Triple(kind, sort to flip, graph.demo)) {
-        graph.catalog.query(gridQuery(kind, sort, flip))
+    // A to Z: Silo's letter index gives where each letter starts, and the grid restarts there.
+    var jump by rememberSaveable(kind, sort, flip) { mutableStateOf<Letter?>(null) }
+    val gridFirst = remember { FocusRequester() }
+    // Back after a jump returns to the start of the list before it leaves the grid.
+    androidx.activity.compose.BackHandler(enabled = jump != null && FocusTrail.panels == 0) { jump = null }
+    val letters = if (sort == "title") rememberLoader(Triple(kind, flip, graph.demo)) { graph.catalog.letters(gridQuery(kind, sort, flip)) }.load.let { (it as? Load.Ready)?.value } else null
+    val loader = rememberLoader(Triple(kind, sort to flip, graph.demo to jump?.position)) {
+        graph.catalog.query(gridQuery(kind, sort, flip).copy(seek = jump?.position))
     }
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             T("All $word", Type.headline)
-            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T(titlesLabel(it.value.total ?: it.value.items.size), Type.meta, Modifier.padding(bottom = 4.dp)) }
+            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T(titlesLabel(it.value.total ?: it.value.items.size) + (jump?.let { j -> ", from ${j.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -543,14 +585,44 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
             when (val l = loader.load) {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-                is Load.Ready -> {
-                    val paged = rememberPaged("grid|$kind|$sort|$flip", l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip).copy(cursor = c)) }
-                    PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, caption = { gridCaption(it, sort) }, onNearEnd = paged::more)
+                is Load.Ready -> Row(Modifier.fillMaxSize()) {
+                    val paged = rememberPaged("grid|$kind|$sort|$flip|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip).copy(cursor = c)) }
+                    PosterGrid(null, paged.items, loader::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = { gridCaption(it, sort) }, onNearEnd = paged::more)
+                    if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked ->
+                        jump = picked.takeIf { it.position > 0 }
+                    }
+                    if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }
                 }
             }
         }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+/**
+ * The A to Z jump bar beside a title-sorted grid. Focus reaches it with Right
+ * from the grid's last column and goes back with Left; the grid keeps first focus.
+ */
+@Composable
+internal fun LetterRail(letters: List<Letter>, current: String?, onPick: (Letter) -> Unit) {
+    val state = rememberLazyListState()
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.width(40.dp).fillMaxHeight().padding(end = 8.dp).focusRestorer(),
+        state = state, contentPadding = PaddingValues(top = 10.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        items(letters.size) { i ->
+            val l = letters[i]
+            val on = l.letter == current || (current == null && i == 0)
+            Focusable({ onPick(l) }, Modifier.size(32.dp, 26.dp), shape = RoundedCornerShape(6.dp), scale = 1.15f, ring = false,
+                label = "Jump to ${if (l.letter == "#") "numbers and symbols" else l.letter}, ${titlesLabel(l.count)}") { f ->
+                Box(Modifier.fillMaxSize().background(if (f) G.focus else Color.Transparent), contentAlignment = Alignment.Center) {
+                    T(l.letter, Type.label, color = when { f -> Color.Black; on -> G.ink; else -> G.inkDim }, weight = if (on) FontWeight.Bold else null)
+                }
+            }
+        }
+    }
 }
 
 private fun gridQuery(kind: String, sort: String, flip: Boolean = false) =
@@ -741,7 +813,7 @@ fun PosterGrid(
             ) {
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
                     if (onNearEnd != null && i == maxOf(0, shown.size - NEAR_END)) LaunchedEffect(shown.size) { onNearEnd() }
-                    Column(Modifier.onFocusChanged { if (it.hasFocus) lastId = item.id }) {
+                    Column(Modifier.width(G.posterW).onFocusChanged { if (it.hasFocus) lastId = item.id }) {
                         PosterCard(item, onClick = { openItem(nav, item, graph.settings.okAction == "play") },
                             modifier = when {
                                 i == restoreAt -> Modifier.focusRequester(back)
@@ -749,7 +821,8 @@ fun PosterGrid(
                                 else -> Modifier
                             },
                             onMenu = { menu = item })
-                        caption?.invoke(item)?.let { Gap(h = 6.dp); T(it, Type.caption, maxLines = 1) }
+                        if (graph.settings.posterTitles) { Gap(h = 6.dp); T(item.title, Type.label, maxLines = 1) }
+                        caption?.invoke(item)?.let { Gap(h = if (graph.settings.posterTitles) 2.dp else 6.dp); T(it, Type.caption, maxLines = 1) }
                     }
                 }
             }

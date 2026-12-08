@@ -100,10 +100,6 @@ fun <T> rememberLoader(key: Any?, initial: T? = null, block: suspend () -> T): L
     return loader
 }
 
-/**
- * Moves focus here once the node is attached, retrying for a few frames: a
- * screen's first request can land before layout or before key mode is on.
- */
 /** The last thing the remote focused, so a closing panel can hand focus back to what opened it. */
 object FocusTrail {
     var last: FocusRequester? = null
@@ -125,6 +121,10 @@ fun Modifier.modal(): Modifier {
     return this.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
 }
 
+/**
+ * Moves focus here once the node is attached, retrying for a few frames: a
+ * screen's first request can land before layout or before key mode is on.
+ */
 suspend fun FocusRequester.focusSoon() {
     repeat(4) {
         androidx.compose.runtime.withFrameNanos { }
@@ -285,16 +285,14 @@ object Toast {
 }
 
 /** Fades a scrolling list into the page at its top and bottom, so a part-scrolled row never looks cut. */
-fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp): Modifier = this
-    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, ground: Color = G.ground): Modifier = this
+    // Drawn over the list in the page colour. A DstIn mask would need an offscreen layer,
+    // which redraws the whole list into a buffer on every scroll frame on a Fire TV stick.
     .drawWithContent {
         drawContent()
-        val h = size.height
-        if (h <= 0f) return@drawWithContent
-        val t = (top.toPx() / h).coerceIn(0f, 0.5f)
-        val b = (bottom.toPx() / h).coerceIn(0f, 0.5f)
-        drawRect(
-            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, t to Color.Black, 1f - b to Color.Black, 1f to Color.Transparent),
-            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-        )
+        val t = top.toPx(); val b = bottom.toPx()
+        if (size.height <= t + b) return@drawWithContent
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground, 1f to ground.copy(alpha = 0f), endY = t), size = androidx.compose.ui.geometry.Size(size.width, t))
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 1f to ground, startY = size.height - b, endY = size.height),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - b), size = androidx.compose.ui.geometry.Size(size.width, b))
     }

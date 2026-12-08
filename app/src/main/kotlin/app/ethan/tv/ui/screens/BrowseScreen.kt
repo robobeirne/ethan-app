@@ -30,6 +30,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import app.ethan.silo.CatalogQuery
 import app.ethan.silo.Facets
+import app.ethan.silo.Letter
+import app.ethan.tv.ui.components.FocusTrail
 import app.ethan.silo.QueryRule
 import app.ethan.silo.Rules
 import app.ethan.tv.LocalGraph
@@ -118,7 +120,12 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     // Set when a pick opens the next panel (a custom range's top), so the panel's close leaves it open.
     var chained by remember { mutableStateOf(false) }
     val facets = rememberLoader(f.type to graph.demo) { graph.catalog.facets(f.type?.takeIf { it != "video" }) }
-    val results = rememberLoader(f.encode() to graph.demo) { graph.catalog.query(f.toQuery()) }
+    // A to Z jump on a title sort: the letter's position seeks the server's list.
+    var jump by rememberSaveable(f.encode()) { mutableStateOf<Letter?>(null) }
+    val gridFirst = remember { FocusRequester() }
+    androidx.activity.compose.BackHandler(enabled = jump != null && FocusTrail.panels == 0) { jump = null }
+    val letters = if (f.sort == "title") rememberLoader(f.encode() to graph.demo) { graph.catalog.letters(f.toQuery()) }.load.let { (it as? Load.Ready)?.value } else null
+    val results = rememberLoader(Triple(f.encode(), graph.demo, jump?.position)) { graph.catalog.query(f.toQuery().copy(seek = jump?.position)) }
     val firstChip = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
@@ -153,7 +160,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
             Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
                 T(heading, Type.headline)
-                if (count != null) { Gap(w = 12.dp); T(titlesLabel(count), Type.meta, Modifier.padding(bottom = 4.dp)) }
+                if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
@@ -165,9 +172,11 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
                     is Load.Ready -> if (l.value.items.isEmpty()) {
                         EmptyNote("Nothing matches", "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
-                    } else {
-                        val paged = rememberPaged("browse|${f.encode()}", l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
-                        PosterGrid(null, paged.items, results::retry, topPad = 0.dp, onNearEnd = paged::more)
+                    } else Row(Modifier.fillMaxSize()) {
+                        val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
+                        PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, onNearEnd = paged::more)
+                        if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked -> jump = picked.takeIf { it.position > 0 } }
+                        if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }
                     }
                 }
             }

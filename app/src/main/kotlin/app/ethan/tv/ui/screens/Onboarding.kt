@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.screens
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.focus.onFocusChanged
 import app.ethan.tv.ui.components.modal
 import app.ethan.tv.ui.components.focusSoon
@@ -365,9 +366,18 @@ fun ProfilesScreen() {
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     T("Who's watching?", Type.display, size = 36.sp)
                     Gap(h = 36.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                        l.value.forEachIndexed { i, p ->
-                            ProfileTile(p, avatarColors[i % avatarColors.size], if (p.id == graph.store.profile?.id || i == 0 && graph.store.profile == null) first else null) {
+                    // Scrolls when a household has more profiles than fit, centred when it doesn't.
+                    val profiles = l.value
+                    val at = profiles.indexOfFirst { it.id == graph.store.profile?.id }.coerceAtLeast(0)
+                    androidx.compose.foundation.lazy.LazyRow(
+                        Modifier.fillMaxWidth(),
+                        state = androidx.compose.foundation.lazy.rememberLazyListState((at - 2).coerceAtLeast(0)),
+                        contentPadding = PaddingValues(horizontal = G.safeX),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                    ) {
+                        items(profiles.size, key = { profiles[it].id }) { i ->
+                            val p = profiles[i]
+                            ProfileTile(p, avatarColors[i % avatarColors.size], if (i == at) first else null) {
                                 if (p.hasPin) pinFor = p else choose(p)
                             }
                         }

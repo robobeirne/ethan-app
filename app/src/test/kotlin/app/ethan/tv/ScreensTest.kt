@@ -1,5 +1,6 @@
 package app.ethan.tv
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.key.Key
@@ -22,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -121,6 +123,13 @@ class ScreensTest {
         show(Route.Player(PlayRequest("s0e1x4")))
         keys(listOf(Key.Enter), after = 1000) // pause: controls come back
         snap("09-player")
+    }
+
+    @Test fun playerEpisodes() {
+        show(Route.Player(PlayRequest("s0e1x4", startAt = 900.0)))
+        keys(listOf(Key.Enter), after = 1000) // pause: controls come back
+        rule.onNodeWithContentDescription("Episodes").performClick(); settle(3000)
+        snap("48-player-episodes")
     }
 
     @Test fun playerScrub() {
@@ -307,6 +316,24 @@ class ScreensTest {
         keys(listOf(Key.DirectionRight))
         snap("40-settings-back-from-rail")
         org.junit.Assert.assertTrue("focus stayed on the rail", focused().single().left > 100f)
+    }
+
+    /** All Films A to Z: the letter rail jumps the grid, and Back returns to the start of the list. */
+    @Test fun gridLetterRail() {
+        graph.settings.posterTitles = true
+        try {
+            show(Route.Main(Tab.Films))
+            rule.onNodeWithText("All Films").performClick(); settle()
+            rule.onNodeWithText("A to Z").performClick(); settle()
+            val rail = rule.onAllNodesWithContentDescription("Jump to", substring = true)
+            org.junit.Assert.assertTrue("no letter rail", rail.fetchSemanticsNodes().size >= 4)
+            rail[3].performClick(); settle()
+            rule.onNodeWithText(", from ", substring = true).assertExists()
+            org.junit.Assert.assertFalse("focus left the grid", focusedLabel().startsWith("Jump to"))
+            snap("47-all-films-jump")
+            back()
+            rule.onNodeWithText(", from ", substring = true).assertDoesNotExist()
+        } finally { graph.settings.posterTitles = false }
     }
 
     /** All Films: choosing the chosen sort again turns it round. */

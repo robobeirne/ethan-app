@@ -74,7 +74,7 @@ fun Screensaver() {
     val graph = LocalGraph.current
     val view = LocalView.current
     val items = remember {
-        graph.cachedHome().orEmpty().flatMap { it.items }.filter { it.backdropUrl != null && !it.isEpisode }.distinctBy { it.id }.shuffled().take(30)
+        graph.memoryHome().orEmpty().flatMap { it.items }.filter { it.backdropUrl != null && !it.isEpisode }.distinctBy { it.id }.shuffled().take(30)
     }
     var i by remember { mutableIntStateOf(0) }
     var now by remember { mutableStateOf(Date()) }

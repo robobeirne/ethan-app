@@ -44,6 +44,8 @@ class Settings(private val prefs: SharedPreferences) {
     var filmsSort by Pref("added_at")
     /** One row for Continue Watching and Next Up, most recent first. */
     var mergeRows by Pref(false)
+    /** Title under each poster in grids, for libraries where art alone isn't enough to tell films apart. */
+    var posterTitles by Pref(false)
     /** Play a title's theme song softly on its page, when Silo has one. */
     var themeMusic by Pref(false)
     /** Minutes without a button press before the artwork screensaver. 0 leaves it to Fire OS. */

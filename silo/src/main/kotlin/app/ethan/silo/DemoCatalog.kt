@@ -457,8 +457,19 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             }
         }
         val sorted = sortItems(visible(l), q.sort, q.desc)
-        ItemPage(sorted.take(q.limit).map(::live), PageInfo(false), sorted.size)
+        ItemPage(sorted.drop(q.seek ?: 0).take(q.limit).map(::live), PageInfo(false), sorted.size)
     }
+
+    override suspend fun letters(q: CatalogQuery): List<Letter> {
+        val sorted = query(q.copy(sort = "title", seek = null, limit = Int.MAX_VALUE)).items
+        return sorted.mapIndexed { i, it -> initial(it.title) to i }
+            .groupBy({ it.first }, { it.second })
+            .map { (k, v) -> Letter(k, v.size, v.min()) }
+            .sortedBy { it.position }
+    }
+
+    private fun initial(title: String): String =
+        title.removePrefix("The ").firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' }?.toString() ?: "#"
 
     private val demoCollections = mapOf(
         "c-oscar" to ("Oscar Winners" to listOf("m15", "m1", "m3", "m17", "m13", "m10", "m8")),

@@ -1,5 +1,8 @@
 package app.ethan.tv.ui.player
 
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.PaddingValues
 import app.ethan.tv.ui.components.focusSoon
 import android.view.KeyEvent as AKey
@@ -124,6 +127,8 @@ fun PlayerScreen(initial: PlayRequest) {
     val settings = graph.settings
 
     var req by remember { mutableStateOf(initial) }
+    /** Bumped to reopen the same request, which an equal copy of req would not. */
+    var reopen by remember { mutableIntStateOf(0) }
     /** Set when a session restarts while paused, so the new stream waits too. */
     var resumePaused by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf<Phase>(Phase.Loading) }
@@ -148,6 +153,11 @@ fun PlayerScreen(initial: PlayRequest) {
     var modeNote by remember { mutableStateOf<String?>(null) }
     /** The audio track picked here when the stream switched without a new session. */
     var audioPick by remember { mutableStateOf<Int?>(null) }
+    // Tracks the viewer picked by hand. They carry to the next episode when it has a match,
+    // so French audio or English SDH subtitles don't reset every 40 minutes.
+    var carryAudio by remember { mutableStateOf<app.ethan.silo.AudioTrack?>(null) }
+    var carrySub by remember { mutableStateOf<SubtitleTrack?>(null) }
+    var carrySubSet by remember { mutableStateOf(false) }
     var pausedInfo by remember { mutableStateOf(false) }
     var dvNote by remember { mutableStateOf<String?>(null) }
 
@@ -211,7 +221,7 @@ fun PlayerScreen(initial: PlayRequest) {
     val activity = context as? android.app.Activity
 
     // ---------------------------------------------------------------- start or restart
-    LaunchedEffect(req) {
+    LaunchedEffect(req, reopen) {
         finishSession()
         phase = Phase.Loading
         postPlayDismissed = false
@@ -226,11 +236,14 @@ fun PlayerScreen(initial: PlayRequest) {
                 val p = profile ?: throw IllegalStateException("Pick a profile first.")
                 val s = PlaybackSession(graph.catalog, graph.playback, graph.device, p)
                 // Resume a few seconds early, as the profile asks.
-                val pre = if (req.startAt == null && settings.resumeRewind > 0) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
-                val resumeAt = pre?.takeIf { !it.played && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
+                val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
+                val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
+                val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && !it.played && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
+                val carriedAudio = wantAudio?.let { a -> pre?.versions?.firstOrNull()?.audioTracks?.let { list -> matchAudio(list, a) } }
+                val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
                 // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
                 val st = try {
-                    withContext(NonCancellable) { if (resumeAt != null) s.start(req.copy(startAt = resumeAt), pre) else s.start(req) }
+                    withContext(NonCancellable) { if (resumeAt != null) s.start(ask.copy(startAt = resumeAt), pre) else s.start(ask) }
                 } finally {
                     if (!currentCoroutineContext().isActive && s.isStarted) graph.scope.launch { s.stop(s.started.playerStartSeconds, true) }
                 }
@@ -243,7 +256,14 @@ fun PlayerScreen(initial: PlayRequest) {
                 // A subtitle just fetched from a provider: pick the newest track in its language.
                 val fetched = wantSubLanguage?.let { lang -> inv.lastOrNull { it.language?.startsWith(lang.take(2), ignoreCase = true) == true } }
                 wantSubLanguage = null
-                subtitle = if (req.subtitleTrackIndex == -1) null else fetched ?: chosen ?: subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
+                val carried = if (carrySubSet && req.subtitleTrackIndex == null) carrySub?.let { c -> matchSubtitle(inv, c) } else null
+                subtitle = when {
+                    req.subtitleTrackIndex == -1 -> null
+                    fetched != null -> fetched
+                    carrySubSet && req.subtitleTrackIndex == null && carrySub == null -> null // Off stays off
+                    carried != null -> carried
+                    else -> chosen ?: subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
+                }
                 val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
                 // Switch the TV's mode first, from what Silo knows of the file, so it resyncs before the picture starts.
                 val fps = st.plan.source?.frameRate?.toFloat()
@@ -307,26 +327,51 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     DisposableEffect(Unit) { onDispose { finishSession() } }
     // Leaving the app ends the session cleanly; Fire TV may reclaim memory while away.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { engine?.pause(); finishSession(); nav.back() }
+    // Leaving the app (Home, or the Fire OS screensaver after a long pause) ends the stream and frees the decoder,
+    // but keeps this page. Coming back reopens the stream paused at the same second, as Netflix does.
+    var stoppedAt by rememberSaveable { mutableStateOf<Double?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        val at = if (engine != null && phase == Phase.Playing) srcPos() else req.startAt
+        engine?.pause(); finishSession()
+        stoppedAt = at ?: -1.0
+        phase = Phase.Loading
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        val at = stoppedAt ?: return@LifecycleEventEffect
+        stoppedAt = null
+        resumePaused = true
+        req = req.copy(startAt = at.takeIf { it >= 0 })
+        reopen++
+    }
 
     // ---------------------------------------------------------------- segments and post-play
     val e = engine
     val w = watch
-    val pos = if (e != null) e.positionMs / 1000.0 + offset() else 0.0
+    // Position changes four times a second. It is read only where it is drawn (the scrubber) or through
+    // derived flags that change a few times a film, so the whole player doesn't recompose with the clock.
+    val pos: () -> Double = { val ee = engine; if (ee != null) ee.positionMs / 1000.0 + offset() else 0.0 }
     val version = started?.version
     fun seg(v: TimeRange?, fallback: TimeRange?) = v ?: fallback
     val intro = seg(version?.intro, w?.intro)
     val recap = seg(version?.recap, w?.recap)
     val credits = seg(version?.credits, w?.credits)
-    val skip: Pair<String, TimeRange>? = when {
-        intro != null && pos >= intro.start && pos < intro.end - 2 -> "Skip Intro" to intro
-        recap != null && pos >= recap.start && pos < recap.end - 2 -> "Skip Recap" to recap
-        else -> null
+    val skip: Pair<String, TimeRange>? by remember(intro, recap) {
+        derivedStateOf {
+            val p = pos()
+            when {
+                intro != null && p >= intro.start && p < intro.end - 2 -> "Skip Intro" to intro
+                recap != null && p >= recap.start && p < recap.end - 2 -> "Skip Recap" to recap
+                else -> null
+            }
+        }
     }
     val dur = if (w != null) srcDuration() else 0.0
     val chapters = (version ?: w?.versions?.firstOrNull())?.chapters.orEmpty().filter { it.end > it.start }
     // With "keep credits" the next-episode card waits for the last seconds, so post-credit scenes play out.
-    val inCredits = dur > 0 && if (settings.keepCredits) pos >= dur - 12 else (credits?.let { pos >= it.start } ?: (pos >= dur - 30))
+    val keepCredits = settings.keepCredits
+    val inCredits by remember(dur, credits, keepCredits) {
+        derivedStateOf { val p = pos(); dur > 0 && if (keepCredits) p >= dur - 12 else (credits?.let { p >= it.start } ?: (p >= dur - 30)) }
+    }
     val postPlay = next != null && inCredits && !postPlayDismissed && phase == Phase.Playing
 
     // Auto-skip, as the profile asks.
@@ -349,10 +394,11 @@ fun PlayerScreen(initial: PlayRequest) {
     }
 
     // Ended: play on or go back to where the person came from.
-    LaunchedEffect(e?.ended) {
+    val ended by remember(e) { derivedStateOf { e?.ended == true } }
+    LaunchedEffect(ended) {
         // Countdown Off, or a profile that never autoplays: the next episode waits for OK.
         val autoNext = settings.nextCountdown > 0 && profile?.autoPlayNext != false
-        if (e?.ended == true) { if (next != null && !postPlayDismissed && autoNext) playNext(true) else nav.back() }
+        if (ended) { if (next != null && !postPlayDismissed && autoNext) playNext(true) else nav.back() }
     }
 
     // ---------------------------------------------------------------- keys
@@ -446,9 +492,10 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
             }
 
-            if (skip != null && panel == Panel.None && !postPlay) {
+            val sk = skip
+            if (sk != null && panel == Panel.None && !postPlay) {
                 Box(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = if (controls) 150.dp else G.safeBottom + 24.dp)) {
-                    PillButton(skip.first, onClick = { skipped[skip.first] = true; seekSource(skip.second.end); touch() }, focusRequester = skipFocus)
+                    PillButton(sk.first, onClick = { skipped[sk.first] = true; seekSource(sk.second.end); touch() }, focusRequester = skipFocus)
                 }
             }
 
@@ -466,13 +513,14 @@ fun PlayerScreen(initial: PlayRequest) {
                     onFind = { panel = Panel.FindSubs },
                     onAudio = { idx ->
                         panel = Panel.None; showControls()
+                        carryAudio = version?.audioTracks?.getOrNull(idx)
                         // A direct stream carries every audio track: switch here. A transcode needs a new session.
                         if (e.showAudio(idx, version?.audioTracks?.size ?: 0)) audioPick = idx
                         else req = req.copy(startAt = srcPos(), audioTrackIndex = idx)
                     },
                     onSubtitle = { t ->
                         panel = Panel.None; showControls()
-                        subtitle = t
+                        subtitle = t; carrySub = t; carrySubSet = true
                         if (!e.showSubtitle(t)) req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
                     },
                 )
@@ -518,7 +566,7 @@ fun clock(seconds: Double): String {
 
 @Composable
 private fun Controls(
-    w: Item, e: Engine, pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, next: Item?, hasTracks: Boolean,
+    w: Item, e: Engine, pos: () -> Double, dur: Double, scrubSec: Double?, trick: Trickplay?, next: Item?, hasTracks: Boolean,
     chapters: List<app.ethan.silo.Chapter>,
     playFocus: FocusRequester, scrubFocus: FocusRequester,
     onPlayPause: () -> Unit, onJump: (Double) -> Unit, onScrub: (Double?) -> Unit, onCommitScrub: () -> Unit,
@@ -544,7 +592,7 @@ private fun Controls(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom)) {
-            Scrubber(pos, dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause)
+            Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause)
             Gap(h = 14.dp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(null, if (e.playing) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing) "Pause" else "Play")
@@ -818,6 +866,24 @@ private fun AudioSubtitlePanel(
 /** Track titles that mark a described-video mix. Silo has no flag for it, so the name decides. */
 private val AUDIO_DESCRIPTION = Regex("""\b(audio[ -]?descri|described video|descriptive|AD)\b""", RegexOption.IGNORE_CASE)
 
+/** The next episode's audio track that matches the one picked: same language, then the same name or channel count. */
+internal fun matchAudio(list: List<app.ethan.silo.AudioTrack>, want: app.ethan.silo.AudioTrack): Int? {
+    val lang = want.language ?: return null
+    val same = list.withIndex().filter { (_, a) -> a.language?.let { sameLang(it, lang) } == true }
+    return (same.firstOrNull { it.value.title != null && it.value.title == want.title }
+        ?: same.firstOrNull { it.value.channels == want.channels }
+        ?: same.firstOrNull())?.index
+}
+
+/** The next episode's subtitle that matches the one picked: same language, forced and SDH flags, then the same label. */
+internal fun matchSubtitle(list: List<SubtitleTrack>, want: SubtitleTrack): SubtitleTrack? {
+    val lang = want.language ?: return list.firstOrNull { it.label != null && it.label == want.label }
+    val same = list.filter { s -> s.language?.let { sameLang(it, lang) } == true }
+    return same.firstOrNull { it.forced == want.forced && it.hearingImpaired == want.hearingImpaired && it.label == want.label }
+        ?: same.firstOrNull { it.forced == want.forced && it.hearingImpaired == want.hearingImpaired }
+        ?: same.firstOrNull { it.forced == want.forced }
+}
+
 /** "en" and "eng" are the same language. */
 private fun sameLang(a: String, b: String): Boolean {
     fun iso3(x: String) = runCatching { java.util.Locale.forLanguageTag(x).isO3Language }.getOrNull()?.ifEmpty { null } ?: x.lowercase()
@@ -913,33 +979,58 @@ private fun PausedInfo(w: Item) {
 @Composable
 private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
     val graph = LocalGraph.current
-    var eps by remember { mutableStateOf<List<Item>?>(null) }
-    LaunchedEffect(w.id) { eps = runCatching { graph.catalog.episodes(w.seriesId!!, w.seasonNumber!!) }.getOrDefault(emptyList()) }
+    val seriesId = w.seriesId ?: return
+    // Every season, not only this one: the chips switch without leaving the player.
+    val seasons = app.ethan.tv.ui.components.rememberLoader(seriesId to "player-seasons") {
+        graph.catalog.seasons(seriesId).sortedBy { if (it.isSpecials) 9999 else it.number }
+    }
+    var season by remember(w.id) { mutableStateOf(w.seasonNumber) }
+    val eps = app.ethan.tv.ui.components.rememberLoader(seriesId to season) { season?.let { graph.catalog.episodes(seriesId, it) } ?: emptyList() }
     val fr = remember { FocusRequester() }
+    var placed by remember { mutableStateOf(false) }
+    val spoilerSafe = graph.settings.spoilerSafe
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color(0x66000000), 1f to Color(0xF2000000)))) {
         Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom + 8.dp)) {
-            T("Season ${w.seasonNumber ?: ""}", Type.title, Modifier.padding(start = G.safeX, bottom = 10.dp))
-            val list = eps
-            if (list == null) Box(Modifier.padding(start = G.safeX)) { Spinner(28.dp) } else {
-                val current = list.indexOfFirst { it.id == w.id }.coerceAtLeast(0)
-                val state = rememberLazyListState(current)
-                LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                    itemsIndexed(list, key = { _, it -> it.id }) { i, ep ->
-                        Column(Modifier.width(200.dp)) {
-                            Focusable({ if (ep.id != w.id) onPick(ep.id) }, Modifier.size(200.dp, 112.dp), focusRequester = if (i == current) fr else null) {
-                                Art(ep.stillUrl ?: ep.backdropUrl, Modifier.fillMaxSize())
-                                if (ep.id == w.id) Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(G.accent, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                    T("Now playing", Type.caption, color = Color.White)
+            val list = (seasons.load as? app.ethan.tv.ui.components.Load.Ready)?.value.orEmpty()
+            if (list.size > 1) LazyRow(Modifier.focusRestorer(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(list.size) { i ->
+                    val s = list[i]
+                    app.ethan.tv.ui.screens.Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == season) { season = s.number }
+                }
+            } else T("Season ${w.seasonNumber ?: ""}", Type.title, Modifier.padding(start = G.safeX))
+            Gap(h = 10.dp)
+            when (val l = eps.load) {
+                app.ethan.tv.ui.components.Load.Loading -> Box(Modifier.height(190.dp).padding(start = G.safeX)) { Spinner(28.dp) }
+                is app.ethan.tv.ui.components.Load.Failed -> Row(Modifier.height(190.dp).padding(start = G.safeX), verticalAlignment = Alignment.CenterVertically) {
+                    T("Couldn't load the episodes.", Type.body); Gap(w = 16.dp)
+                    PillButton("Try again", onClick = eps::retry, focusRequester = fr)
+                    LaunchedEffect(Unit) { fr.focusSoon() }
+                }
+                is app.ethan.tv.ui.components.Load.Ready -> {
+                    val episodes = l.value
+                    val current = episodes.indexOfFirst { it.id == w.id }.let { if (it < 0) 0 else it }
+                    val state = rememberLazyListState(current)
+                    LazyRow(Modifier.focusRestorer(fr), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+                        itemsIndexed(episodes, key = { _, it -> it.id }) { i, ep ->
+                            val hide = spoilerSafe && w.seasonNumber == season && i > current && !ep.played
+                            Column(Modifier.width(200.dp)) {
+                                Focusable({ if (ep.id != w.id) onPick(ep.id) }, Modifier.size(200.dp, 112.dp), focusRequester = if (i == current) fr else null,
+                                    label = "Episode ${ep.episodeNumber ?: ""}, ${ep.title}" + if (ep.id == w.id) ", now playing" else "") {
+                                    Art(ep.stillUrl ?: ep.backdropUrl, Modifier.fillMaxSize(), obscure = hide)
+                                    if (ep.id == w.id) Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(G.accent, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                        T("Now playing", Type.caption, color = Color.White)
+                                    }
+                                    ep.progress?.let { app.ethan.tv.ui.components.ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
                                 }
-                                ep.progress?.let { app.ethan.tv.ui.components.ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
+                                Gap(h = 6.dp)
+                                T("${ep.episodeNumber ?: ""}. ${ep.title}", Type.label, maxLines = 1)
+                                if (!hide) T(ep.overview.orEmpty(), Type.caption, maxLines = 2)
                             }
-                            Gap(h = 6.dp)
-                            T("${ep.episodeNumber ?: ""}. ${ep.title}", Type.label, maxLines = 1)
-                            T(ep.overview.orEmpty(), Type.caption, maxLines = 2)
                         }
                     }
+                    // Focus goes to the playing episode once; switching season leaves it on the chips.
+                    if (!placed) LaunchedEffect(Unit) { delay(16); fr.focusSoon(); placed = true }
                 }
-                LaunchedEffect(Unit) { delay(16); fr.focusSoon() }
             }
         }
     }
@@ -947,13 +1038,13 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
 
 /** Chapter thumbnails along the bottom. Select one to jump to it. */
 @Composable
-private fun ChaptersStrip(chapters: List<app.ethan.silo.Chapter>, pos: Double, w: Item, onPick: (app.ethan.silo.Chapter) -> Unit) {
+private fun ChaptersStrip(chapters: List<app.ethan.silo.Chapter>, pos: () -> Double, w: Item, onPick: (app.ethan.silo.Chapter) -> Unit) {
     val graph = LocalGraph.current
     val fr = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color(0x66000000), 1f to Color(0xF2000000)))) {
         Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom + 8.dp)) {
             T("Chapters", Type.title, Modifier.padding(start = G.safeX, bottom = 10.dp))
-            val current = chapters.indexOfLast { it.start <= pos }.coerceAtLeast(0)
+            val current = remember { chapters.indexOfLast { it.start <= pos() }.coerceAtLeast(0) }
             val state = rememberLazyListState(current)
             LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
                 itemsIndexed(chapters, key = { _, c -> c.index }) { i, c ->
@@ -995,6 +1086,9 @@ private fun FindSubtitlesPanel(fileId: String, w: Item, onDone: (String) -> Unit
         results = null; error = null
         try { results = graph.catalog.searchSubtitles(fileId, listOf(l)) } catch (c: CancellationException) { throw c } catch (e: Exception) { error = friendly(e) }
     }
+    // Back from the releases steps back to the languages, not out of the whole search.
+    androidx.activity.compose.BackHandler(enabled = lang != null && !busy) { lang = null }
+    val other = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Color(0xE6000000))) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 120.dp).width(720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             T("Find subtitles online", Type.title)
@@ -1027,6 +1121,12 @@ private fun FindSubtitlesPanel(fileId: String, w: Item, onDone: (String) -> Unit
                     }
                 }
                 r?.warnings?.firstOrNull()?.let { Gap(h = 8.dp); T(it, Type.caption) }
+                // Always something to press, even after an error or an empty search.
+                if (error != null || r != null) {
+                    Gap(h = 8.dp)
+                    OptionRow("Choose another language", false, other) { lang = null }
+                    if (error != null || r?.results.isNullOrEmpty()) LaunchedEffect(error, r) { other.focusSoon() }
+                }
             }
         }
         if (busy) Box(Modifier.align(Alignment.Center)) { Spinner(40.dp) }
