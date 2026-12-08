@@ -13,6 +13,7 @@ import app.ethan.silo.discover.TitleList
 import app.ethan.tv.ui.screens.matchesKind
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.coroutineScope
 
 /**
@@ -37,30 +38,78 @@ class Discovery(val library: List<Item>, val taste: Recommender, private val col
 
     fun titles(kind: String) = library.filter { if (kind == MOVIES) it.type == "movie" else it.isSeries }
 
+    /** Everything [Discovery] is built from, as saved on the device between launches. */
+    @kotlinx.serialization.Serializable
+    data class Snapshot(
+        val library: List<Item> = emptyList(),
+        val history: List<Item> = emptyList(),
+        val ratings: Map<String, Int> = emptyMap(),
+        val collections: List<SavedList> = emptyList(),
+    )
+
+    @kotlinx.serialization.Serializable
+    data class SavedList(val id: String, val title: String, val kind: String, val items: List<Item>)
+
     companion object {
-        /** Every title of each library, paged 200 at a time. The cap only guards against a runaway server. */
+        /** Silo's largest page. */
+        private const val PAGE = 200
+        /** Guards only against a runaway server. */
         private const val PER_LIBRARY = 100_000
 
-        /** Loads and ranks on a background thread, then builds both kinds' lists so pages open instantly. */
-        suspend fun load(catalog: Catalog): Discovery = kotlinx.coroutines.withContext(app.ethan.tv.ui.components.loaderDispatcher) { loadHere(catalog) }
-            .also { d -> kotlinx.coroutines.withContext(app.ethan.tv.ui.components.loaderDispatcher) { d.lists(MOVIES); d.lists(SERIES) } }
+        /** Builds the lists and taste from a snapshot. Lists for each kind are built when first asked for. */
+        fun from(s: Snapshot): Discovery = Discovery(
+            s.library,
+            Recommender(s.library, Signals(s.history, s.ratings)),
+            s.collections.map { TitleList(it.id, it.title, ListGroup.Awards, it.kind, it.items) },
+        )
 
-        private suspend fun loadHere(catalog: Catalog): Discovery = coroutineScope {
+        /** Downloads and builds on a background thread. [progress] receives the number of titles read so far. */
+        suspend fun load(catalog: Catalog, progress: (Int) -> Unit = {}): Pair<Discovery, Snapshot> =
+            kotlinx.coroutines.withContext(app.ethan.tv.ui.components.loaderDispatcher) {
+                val snap = fetch(catalog, progress)
+                from(snap) to snap
+            }
+
+        /**
+         * Every film and series, 200 a page, each library in parallel. Pages skip Silo's exact
+         * count, which costs the server a full scan on every page of a large library.
+         */
+        suspend fun fetch(catalog: Catalog, progress: (Int) -> Unit = {}): Snapshot = coroutineScope {
             val libs = catalog.libraries().filter { matchesKind(it.type, MOVIES) || matchesKind(it.type, SERIES) }
-            val items = libs.map { l -> async { catalog.browse(BrowseQuery(libraryId = l.id, sort = "-added_at", limit = PER_LIBRARY)).items } }
+            // Silo shares one id across libraries, so a film in Movies, Movies - 4K and Remux 4K counts once.
+            val seen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            // Four libraries at a time: enough to overlap the server's work, gentle on a TV stick.
+            val gate = kotlinx.coroutines.sync.Semaphore(4)
+            val items = libs.map { l ->
+                async {
+                    gate.withPermit {
+                        val out = LinkedHashMap<String, Item>()
+                        var cursor: String? = null
+                        while (out.size < PER_LIBRARY) {
+                            val page = catalog.browse(BrowseQuery(libraryId = l.id, sort = "-added_at", cursor = cursor, limit = PAGE, skipTotal = true))
+                            var fresh = 0
+                            page.items.forEach { if (out.putIfAbsent(it.id, it) == null) { fresh++; seen.add(it.id) } }
+                            progress(seen.size)
+                            cursor = page.page?.nextCursor
+                            // A page with nothing new means the server is repeating itself: stop rather than loop.
+                            if (page.page?.hasMore != true || cursor == null || fresh == 0) break
+                        }
+                        out.values.toList()
+                    }
+                }
+            }
             val history = async { runCatching { catalog.history() }.getOrDefault(emptyList()) }
             val ratings = async { runCatching { catalog.myRatings() }.getOrDefault(emptyMap()) }
             val collections = async { runCatching { collections(catalog, libs.associate { it.id to if (matchesKind(it.type, MOVIES)) MOVIES else SERIES }) }.getOrDefault(emptyList()) }
-            val library = items.awaitAll().flatten().distinctBy { it.id }
-            Discovery(library, Recommender(library, Signals(history.await(), ratings.await())), collections.await())
+            Snapshot(items.awaitAll().flatten().distinctBy { it.id }, history.await(), ratings.await(), collections.await())
         }
 
-        private suspend fun collections(catalog: Catalog, kindOf: Map<String, String>): List<TitleList> = coroutineScope {
+        private suspend fun collections(catalog: Catalog, kindOf: Map<String, String>): List<SavedList> = coroutineScope {
             val cards = catalog.serverCollections().libraries.filter { it.libraryId in kindOf }
                 .flatMap { l -> l.collections.map { it to kindOf.getValue(l.libraryId) } }.distinctBy { it.first.id }.take(20)
             cards.map { (c, kind) ->
                 async {
-                    runCatching { TitleList("col-${c.id}", c.title, ListGroup.Awards, kind, catalog.collectionItems(c.id, 60)) }.getOrNull()
+                    runCatching { SavedList("col-${c.id}", c.title, kind, catalog.collectionItems(c.id, 60)) }.getOrNull()
                 }
             }.awaitAll().filterNotNull().filter { it.items.size >= 3 }
         }

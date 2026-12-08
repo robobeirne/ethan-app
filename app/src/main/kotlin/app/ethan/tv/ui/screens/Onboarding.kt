@@ -148,14 +148,16 @@ fun ConnectScreen() {
         else "Ethan Aura looks for Silo on your home network. If yours is not listed, enter its address.",
     ) {
         if (!manual) {
+            val family = app.ethan.tv.BuildConfig.DEFAULT_SERVER
             Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (found.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Spinner(18.dp, G.muted); Gap(w = 10.dp); T("Searching your network…", Type.meta)
                 }
                 found.forEachIndexed { i, s ->
-                    ChoiceRow(s.name, s.url.removePrefix("http://"), if (i == 0) first else null) { connect(s.url, s.name) }
+                    ChoiceRow(s.name, s.url.removePrefix("http://"), if (i == 0 && family.isEmpty()) first else null) { connect(s.url, s.name) }
                 }
-                ChoiceRow("Enter address manually", null, if (found.isEmpty()) first else null) { manual = true }
+                if (family.isNotEmpty()) ChoiceRow("Family server", family.removePrefix("https://").removePrefix("http://"), first) { connect(family, null) }
+                ChoiceRow("Enter address manually", null, if (found.isEmpty() && family.isEmpty()) first else null) { manual = true }
                 ChoiceRow("Explore the demo library", "See Ethan Aura with sample titles, no server needed") {
                     graph.enterDemo(true); nav.reset(Route.Profiles)
                 }
@@ -209,7 +211,9 @@ fun SignInScreen(server: String, name: String?) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    var usePassword by rememberSaveable { mutableStateOf(false) }
+    // On the family server people sign in with the login they were sent, so that form comes first.
+    var usePassword by rememberSaveable { mutableStateOf(server == app.ethan.tv.BuildConfig.DEFAULT_SERVER) }
+    val otherServer: () -> Unit = { nav.reset(Route.Connect) }
 
     suspend fun finish() {
         // One profile with no PIN goes straight to Home, as a single-person household expects.
@@ -277,6 +281,7 @@ fun SignInScreen(server: String, name: String?) {
                         Gap(h = 10.dp)
                         val fr = remember { FocusRequester() }
                         PillButton("Use a password instead", onClick = { usePassword = true }, focusRequester = fr)
+                        PillButton("Use another server", onClick = otherServer)
                         LaunchedEffect(Unit) { fr.focusSoon() }
                     }
                     QrCode(c.verificationUriComplete, Modifier.size(180.dp))
@@ -318,6 +323,7 @@ fun SignInScreen(server: String, name: String?) {
                             }
                         })
                         PillButton("Use a code", onClick = { usePassword = false })
+                        PillButton("Use another server", onClick = otherServer)
                     }
                 }
                 error?.let { T(it, Type.meta, color = G.accent) }

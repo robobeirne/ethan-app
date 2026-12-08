@@ -22,6 +22,10 @@ import app.ethan.silo.SiloJson
 import app.ethan.tv.device.DeviceCapabilities
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.CoroutineScope
+import app.ethan.tv.ui.components.loaderDispatcher
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -53,6 +57,11 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
     var demo: Boolean
         get() = prefs.getBoolean("demo", false)
         set(v) = prefs.edit().putBoolean("demo", v).apply()
+
+    /** When the app last looked for an update on its own. */
+    var updateCheckedAt: Long
+        get() = prefs.getLong("update_checked", 0L)
+        set(v) = prefs.edit().putLong("update_checked", v).apply()
 }
 
 /**
@@ -144,24 +153,77 @@ class Graph(context: Context) {
 
     /** The last loaded discovery state. Composables read it to show match and reasons once ready. */
     val discoveryState = androidx.compose.runtime.mutableStateOf<Discovery?>(null)
+    /** Titles read so far by a load in progress, for the "Loading your library" line. */
+    val discoveryProgress = androidx.compose.runtime.mutableIntStateOf(0)
     private var discoveryKey: String? = null
     private var discoveryAt = 0L
+    private var discoveryJob: kotlinx.coroutines.Deferred<Discovery>? = null
+    private var discoveryJobKey: String? = null
     private val discoveryLock = kotlinx.coroutines.sync.Mutex()
+    private val discoveryFile get() = File(app.cacheDir, "library-${store.profile?.id ?: "none"}.json")
 
-    /** Loads the library, history, ratings and collections once per profile, then reuses them for ten minutes. */
-    suspend fun discovery(force: Boolean = false): Discovery = discoveryLock.withLock {
+    /**
+     * The library, history, ratings and collections for this profile.
+     *
+     * Returns at once when a copy is in memory or saved on the device, and refreshes it in the
+     * background once it is ten minutes old. Only the very first load on a device waits for the
+     * download. The load runs in the app's own scope, so leaving a page never cancels it and
+     * every page shares one download.
+     */
+    suspend fun discovery(force: Boolean = false): Discovery {
         val key = homeKey
-        val cur = discoveryState.value
-        if (!force && cur != null && discoveryKey == key && System.currentTimeMillis() - discoveryAt < 10 * 60_000) return cur
-        val d = Discovery.load(catalog)
-        discoveryState.value = d
-        discoveryKey = key
-        discoveryAt = System.currentTimeMillis()
-        d
+        current(key, force)?.let { return it }
+        discoveryLock.withLock {
+            current(key, force)?.let { return it }
+            if (!demo) readDiscovery(key)?.let { saved ->
+                if (homeKey == key) { discoveryState.value = saved; discoveryKey = key; discoveryAt = 0L }
+                startDiscovery(key) // a saved copy is refreshed once per launch
+                return saved
+            }
+        }
+        return startDiscovery(key).await()
     }
 
-    /** Forces the next discovery read to reload, after a rating or a Not interested. */
-    fun forgetDiscovery() { discoveryKey = null }
+    /** The copy in memory for [key], starting a background refresh when it is old or [force] asks. */
+    private fun current(key: String, force: Boolean): Discovery? =
+        discoveryState.value?.takeIf { discoveryKey == key }?.also {
+            if (force || System.currentTimeMillis() - discoveryAt >= 10 * 60_000) startDiscovery(key)
+        }
+
+    @Synchronized
+    private fun startDiscovery(key: String): kotlinx.coroutines.Deferred<Discovery> {
+        discoveryJob?.takeIf { it.isActive && discoveryJobKey == key }?.let { return it }
+        discoveryProgress.intValue = 0
+        val source = catalog
+        val file = discoveryFile
+        val save = !demo
+        return scope.async {
+            val (d, snap) = Discovery.load(source) { n -> discoveryProgress.intValue = n }
+            if (homeKey == key) {
+                discoveryState.value = d; discoveryKey = key; discoveryAt = System.currentTimeMillis()
+            }
+            if (save) runCatching { writeDiscovery(file, snap) }
+            d
+        }.also { discoveryJob = it; discoveryJobKey = key }
+    }
+
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    private suspend fun readDiscovery(key: String): Discovery? = kotlinx.coroutines.withContext(loaderDispatcher) {
+        val file = discoveryFile
+        if (!file.exists() || homeKey != key) return@withContext null
+        runCatching { file.inputStream().buffered().use { Discovery.from(SiloJson.decodeFromStream(Discovery.Snapshot.serializer(), it)) } }
+            .onFailure { file.delete() }.getOrNull()
+    }
+
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    private fun writeDiscovery(file: File, snap: Discovery.Snapshot) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.outputStream().buffered().use { SiloJson.encodeToStream(Discovery.Snapshot.serializer(), snap, it) }
+        if (!tmp.renameTo(file)) tmp.delete()
+    }
+
+    /** Marks the library as out of date after a rating or a Not interested: the next read refreshes it in the background. */
+    fun forgetDiscovery() { discoveryAt = 0L }
 
     /** Checks GitHub for newer releases of Ethan. */
     val updater by lazy { Updater(app, http, BuildConfig.VERSION_NAME) }

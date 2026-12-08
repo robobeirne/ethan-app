@@ -115,6 +115,9 @@ fun friendly(t: Throwable): String = when {
     t is SiloException && t.isAuth -> "Your sign-in has expired. Sign in again to continue."
     t is SiloException && t.status == 404 -> "This title is no longer on your server."
     t is SiloException && t.status >= 500 -> "Your Silo server had a problem. Try again in a moment."
+    t is SiloException && t.status == 429 -> "Your Silo server is busy. Try again in a moment."
+    // Any other refusal: show Silo's own reason and code, so the cause is never hidden behind "can't reach".
+    t is SiloException && t.status in 400..499 -> "Silo refused this request (${t.status}). ${t.message}".trim()
     t is java.net.SocketTimeoutException -> "Your Silo server took too long to answer."
     t is java.io.IOException -> "Ethan Aura can't reach your Silo server. Check your network."
     else -> t.message?.takeIf { it.length < 160 } ?: "Something went wrong."

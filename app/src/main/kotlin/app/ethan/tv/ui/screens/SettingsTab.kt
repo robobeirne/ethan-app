@@ -25,6 +25,7 @@ import app.ethan.tv.LocalGraph
 import app.ethan.tv.ui.components.Focusable
 import app.ethan.tv.ui.components.Gap
 import app.ethan.tv.ui.components.OptionPanel
+import kotlinx.coroutines.launch
 import app.ethan.tv.ui.nav.LocalNav
 import app.ethan.tv.ui.nav.Route
 import app.ethan.tv.ui.theme.G
@@ -47,6 +48,8 @@ fun SettingsTab() {
     var open by remember { mutableStateOf<Choice?>(null) }
     var update by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var server by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val onOff = listOf("on" to "On", "off" to "Off")
     fun b(v: Boolean) = if (v) "on" else "off"
     val choices = listOf(
@@ -96,8 +99,10 @@ fun SettingsTab() {
                     SettingRow("Subtitle style", "Size, font, colour, background and position.", "") { nav.go(Route.SubtitleStyle) }
                     Gap(h = 12.dp)
                     SettingRow("Switch profile", "Choose who's watching.", "") { nav.go(Route.Profiles) }
-                    SettingRow(if (graph.demo) "Leave the demo library" else "Server", if (graph.demo) "Connect to your own Silo server." else graph.store.server.orEmpty(), "") {
-                        if (graph.demo) { graph.enterDemo(false); nav.reset(Route.Connect) }
+                    SettingRow(if (graph.demo) "Leave the demo library" else "Change server",
+                        if (graph.demo) "Connect to your own Silo server." else "Signs out and lets you type a new address. Now: " +
+                            graph.store.server.orEmpty().removePrefix("https://").removePrefix("http://"), "") {
+                        if (graph.demo) { graph.enterDemo(false); nav.reset(Route.Connect) } else server = true
                     }
                     SettingRow("About this Fire TV", "Decoders, HDR, sound, display modes and server reply time. Why a file transcodes.", "") { about = true }
                     SettingRow("Check for updates", "Installs the newest Ethan Aura from GitHub. Sign-in and settings stay.", "Version ${app.ethan.tv.BuildConfig.VERSION_NAME}") { update = true }
@@ -107,6 +112,14 @@ fun SettingsTab() {
         val o = open
         OptionPanel(o?.title, o?.options.orEmpty(), o?.current, onPick = { v -> o?.set?.invoke(v) }) { open = null }
         if (update) UpdatePanel { update = false }
+        OptionPanel(if (server) "Change server?" else null,
+            listOf("change" to "Sign out and enter a new address", "keep" to "Keep this server"), null, onPick = { v ->
+                if (v == "change") scope.launch {
+                    runCatching { graph.silo.logout() }
+                    graph.forgetHome(); graph.profileChanged()
+                    nav.reset(Route.Connect)
+                }
+            }) { server = false }
         if (about) DiagnosticsPanel { about = false }
     }
 }

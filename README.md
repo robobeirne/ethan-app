@@ -143,6 +143,20 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.6.3
+
+- When Silo refuses to play a title, the screen shows Silo's own reason and code instead of "can't reach your server".
+- Turning subtitles off during a film no longer breaks playback. Ethan Aura sent Silo a track number of -1, which Silo refuses.
+
+## New in 0.6.2
+
+- Films, Series and Categories open on libraries of 5,000 titles and more. The first load shows a running count, later launches open at once from a copy saved on the TV and refresh in the background.
+- Keyword lists build about four times faster. Titles shared by several libraries (Movies, Movies - 4K, Remux) download once.
+- Categories starts with a Libraries row: every Silo library, all films, all series, kids and family, and animation. Each opens a server-paged grid straight away.
+- Release builds can carry the family server address (family.properties, never committed), so a new TV asks only for a username and password.
+- Settings > Change server signs out and lets you type a new address. No reinstall needed.
+- The app checks GitHub once a day and offers new versions. Nothing installs without OK.
+
 ## New in 0.6.1
 
 - New name: Ethan Aura. Updates install over 0.6.0, sign-in and settings stay.
@@ -199,6 +213,14 @@ keyPassword=...
 ```
 
 Keep the keystore and its passwords safe and private. Lose them and no later version installs over Ethan Aura. Publish them and anyone can ship an update that Ethan Aura accepts.
+
+To build in your family's server address, put family.properties in the project root (git ignores it), or set ETHAN_DEFAULT_SERVER in CI:
+
+```
+server=https://silo.example.com
+```
+
+A fresh install then opens on the username and password form for that server. Anyone with the APK can read the address, so the server's own logins still guard it.
 
 Signing certificate SHA-256: `7B:57:90:B8:5A:7C:BF:84:51:E1:41:49:EF:E6:45:6C:B7:67:47:30:6E:39:EF:1B:3C:A1:11:66:32:77:F0:41`
 
