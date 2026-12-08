@@ -13,6 +13,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 
 class SiloClientTest {
     private val server = MockWebServer()
@@ -54,6 +57,7 @@ class SiloClientTest {
                     "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
                     "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
                     "/api/v2/watched/m1" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/catalog/query" -> json("""{"items":[],"page":{"has_more":false}}""")
                     "/api/v2/profile/sections/settings" -> json("""{"items":[{"id":"s-continue","section_type":"continue_watching","title":"Keep watching","default_title":"Continue Watching","featured":false,"item_limit":20,"hidden":true,"is_custom":false,"customized":true,"position":0},{"id":"u-gems","section_type":"hidden_gems","title":"Hidden gems","default_title":"","featured":false,"item_limit":12,"hidden":false,"is_custom":true,"customized":false,"position":1,"config":{"library_ids":[3]}}]}""")
                     "/api/v2/profile/sections" -> if (request.method == "PUT") MockResponse.Builder().code(204).build()
                         else json("""{"items":[{"id":"o-1","section_id":"s-continue","position":2,"hidden":true,"removed":false,"section_type":"","title":"Keep watching","is_user_added":false}]}""")
@@ -166,6 +170,18 @@ class SiloClientTest {
         assertEquals(0.25f, it.progress!!, 0.001f)
         assertEquals("s1", it.detailTarget)
         assertEquals("S1:E1", it.episodeLabel)
+    }
+
+    @Test
+    fun categoryQueriesSendAnAllGroupAndOneAnyGroupEach() = runTest {
+        client.login(base, "robin", "pw")
+        val m = app.ethan.silo.discover.MicroGenres.sections.flatMap { it.items }.first { it.title == "Comic book and superhero films" }
+        client.query(CatalogQuery(type = "movie", rules = listOf(Rules.genre("Action")), anyOf = m.any))
+        val body = kotlinx.serialization.json.Json.parseToJsonElement(seen.last { it.url.encodedPath == "/api/v2/catalog/query" }.body!!.utf8()).jsonObject
+        val groups = body.getValue("groups").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("all", "any"), groups.map { it.getValue("match").jsonPrimitive.content })
+        assertEquals("all", body.getValue("match").jsonPrimitive.content)
+        assertTrue(groups[1].getValue("rules").jsonArray.size >= 3)
     }
 
     @Test

@@ -143,6 +143,13 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.6.4
+
+- Servers of any size: the TV keeps at most 12,000 titles for lists and recommendations, sampled evenly across every library. A 59,000 title server no longer stalls Categories, Films or Series. Lists build off the main thread, and the saved copy writes in the background.
+- 138 Netflix-style categories on Categories, from Action comedies and Anime dramas to Film noir, Korean TV and Christmas family films. Each is a live Silo query, so it covers the whole server. Categories whose genre Silo never uses stay hidden; empty ones say so.
+- Genres, Decades and Languages rows on Categories, also straight from Silo.
+- "Jump to" reaches every row on Categories.
+
 ## New in 0.6.3
 
 - When Silo refuses to play a title, the screen shows Silo's own reason and code instead of "can't reach your server".

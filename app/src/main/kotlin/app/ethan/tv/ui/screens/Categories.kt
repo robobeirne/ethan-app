@@ -67,11 +67,25 @@ fun CategoriesTab() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var kind by rememberSaveable { mutableStateOf(MOVIES) }
-    val loader = rememberLoader(graph.store.profile?.id to graph.demo) { graph.discovery() }
+    // Lists are built here, off the main thread, so drawing the page never waits on them.
+    val loader = rememberLoader(Triple(graph.store.profile?.id, graph.demo, kind)) { graph.discovery().also { it.lists(kind) } }
+    val type = if (kind == MOVIES) "movie" else "series"
+    val facets = rememberLoader("facets-$type" to graph.demo) { graph.catalog.facets(type) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var jump by remember { mutableStateOf(false) }
-    val groups = (loader.load as? Load.Ready)?.value?.lists(kind)?.groupBy { it.group }?.toList().orEmpty()
+    val d = (loader.load as? Load.Ready)?.value
+    val groups = d?.lists(kind)?.groupBy { it.group }?.toList().orEmpty()
+    val fx = (facets.load as? Load.Ready)?.value
+    // Netflix-style categories, each a Silo query over the whole server. Shown once Silo's genre names are in.
+    val word = if (kind == MOVIES) "Films" else "Series"
+    val micro = if (facets.load is Load.Loading) emptyList() else app.ethan.silo.discover.MicroGenres.available(kind, fx?.genres.orEmpty()).map { s ->
+        s.title to s.items.map { m -> Tile(m.title, word, BrowseFilter(type = type, title = m.title, preset = m.id)) }
+    }
+    val serverRows = micro + serverRows(kind, fx)
+    // Rows above the lists: Libraries, the server rows, and the note on a sampled library.
+    val lead = 1 + serverRows.size + 1
+    val jumps = serverRows.mapIndexed { i, (t, _) -> (1 + i) to t } + groups.mapIndexed { i, (g, _) -> (lead + i) to g.label(kind) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         T("Categories", Type.headline, Modifier.padding(start = G.contentX, bottom = 10.dp))
@@ -80,48 +94,80 @@ fun CategoriesTab() {
             Chip("Films", selected = kind == MOVIES) { kind = MOVIES }
             Chip("Series", selected = kind == SERIES) { kind = SERIES }
             // Long pages: jump straight to Genres, Decades or Countries.
-            if (groups.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
+            if (jumps.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
             Chip("Filter everything", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter())) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (val l = loader.load) {
-                // Libraries come straight from Silo, so they work while the lists below are still being built.
-                Load.Loading -> Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
-                    LibrariesRow(kind)
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        Centered { Column(horizontalAlignment = Alignment.CenterHorizontally) { Spinner(36.dp); Gap(h = 16.dp); LibraryProgress() } }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            item(key = "libraries") { LibrariesRow(kind) }
+            items(serverRows, key = { "server-$kind-${it.first}" }) { (title, tiles) -> TileRow(title, tiles) }
+            item(key = "state-$kind") {
+                when (val l = loader.load) {
+                    Load.Loading -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spinner(28.dp); Gap(h = 12.dp); LibraryProgress()
+                    }
+                    is Load.Failed -> ErrorPanel(l.error, loader::retry)
+                    is Load.Ready -> when {
+                        groups.isEmpty() -> EmptyNote("Nothing here yet", "Add a ${if (kind == MOVIES) "film" else "series"} library in Silo to fill this page.", Modifier.padding(start = G.contentX - G.safeX))
+                        l.value.capped -> T("The lists below draw on ${"%,d".format(l.value.library.size)} of your newest titles, from every library. " +
+                            "Libraries, genres, decades and languages above cover everything.", Type.meta, Modifier.padding(start = G.contentX, end = G.safeX))
+                        else -> Gap(h = 0.dp)
                     }
                 }
-                is Load.Failed -> Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
-                    LibrariesRow(kind)
-                    Box(Modifier.weight(1f).fillMaxWidth()) { Centered { ErrorPanel(l.error, loader::retry) } }
-                }
-                is Load.Ready -> {
-                    LazyColumn(state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        item(key = "libraries") { LibrariesRow(kind) }
-                        if (groups.isEmpty()) item(key = "empty") {
-                            EmptyNote("Nothing here yet", "Add a ${if (kind == MOVIES) "film" else "series"} library in Silo to fill this page.", Modifier.padding(start = G.contentX - G.safeX))
-                        }
-                        items(groups, key = { "$kind-${it.first}" }) { (group, lists) ->
-                            Column {
-                                Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-                                    T(group.label(kind), Type.title)
-                                    Gap(w = 10.dp)
-                                    T("${lists.size}", Type.meta, Modifier.padding(bottom = 2.dp))
-                                }
-                                LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                                    items(lists, key = { it.id }) { list -> ListTile(list) { nav.go(Route.Lists(kind, list.id)) } }
-                                }
-                            }
-                        }
+            }
+            items(groups, key = { "$kind-${it.first}" }) { (group, lists) ->
+                Column {
+                    Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                        T(group.label(kind), Type.title)
+                        Gap(w = 10.dp)
+                        T("${lists.size}", Type.meta, Modifier.padding(bottom = 2.dp))
+                    }
+                    LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+                        items(lists, key = { it.id }) { list -> ListTile(list) { nav.go(Route.Lists(kind, list.id)) } }
                     }
                 }
             }
         }
     }
-    OptionPanel(if (jump) "Jump to" else null, groups.mapIndexed { i, (g, _) -> i.toString() to g.label(kind) }, null, onPick = { v ->
-        scope.launch { listState.scrollToItem(v.toInt() + 1) }
+    OptionPanel(if (jump) "Jump to" else null, jumps.map { (i, label) -> i.toString() to label }, null, onPick = { v ->
+        scope.launch { listState.scrollToItem(v.toInt()) }
     }) { jump = false }
+    }
+}
+
+/** A tile: its name, a small line under it, and the grid it opens. */
+private typealias Tile = Triple<String, String, BrowseFilter>
+
+/**
+ * Rows Silo answers for the whole library, whatever its size: genres, decades and
+ * original languages. Each tile opens a server-paged grid.
+ */
+private fun serverRows(kind: String, facets: app.ethan.silo.Facets?): List<Pair<String, List<Tile>>> {
+    val type = if (kind == MOVIES) "movie" else "series"
+    val word = if (kind == MOVIES) "Films" else "Series"
+    val rows = mutableListOf<Pair<String, List<Tile>>>()
+    facets?.genres?.takeIf { it.isNotEmpty() }?.let { g ->
+        rows += "Genres" to g.map { Tile(it, word, BrowseFilter(type = type, genre = it, title = "$it $word")) }
+    }
+    rows += "Decades" to (2020 downTo 1950 step 10).map { Tile("${it}s", word, BrowseFilter(type = type, decade = it, title = "${it}s $word")) }
+    facets?.originalLanguages?.takeIf { it.size > 1 }?.let { langs ->
+        rows += "Languages" to langs.take(24).map { Tile(languageName(it), word, BrowseFilter(type = type, language = it, title = "${languageName(it)} $word")) }
+    }
+    return rows
+}
+
+/** A row of [Tile]s under a heading. */
+@Composable
+private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.size}") {
+    val nav = LocalNav.current
+    Column {
+        Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+            T(title, Type.title)
+            Gap(w = 10.dp)
+            T(count, Type.meta, Modifier.padding(bottom = 2.dp))
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+            items(tiles, key = { it.third.encode() }) { (name, tag, filter) -> LibraryTile(name, tag, filter) { nav.go(Route.Browse(filter)) } }
+        }
     }
 }
 
@@ -133,7 +179,6 @@ fun CategoriesTab() {
 @Composable
 private fun LibrariesRow(kind: String) {
     val graph = LocalGraph.current
-    val nav = LocalNav.current
     val libs = rememberLoader("libraries" to graph.demo) {
         graph.catalog.libraries().filter { matchesKind(it.type, MOVIES) || matchesKind(it.type, SERIES) }.sortedBy { it.sortOrder }
     }
@@ -141,25 +186,18 @@ private fun LibrariesRow(kind: String) {
     val word = if (kind == MOVIES) "Films" else "Series"
     val tiles = buildList {
         (libs.load as? Load.Ready)?.value?.forEach { l ->
-            add(Triple(l.name, if (matchesKind(l.type, MOVIES)) "Films" else "Series", BrowseFilter(title = l.name, libraryId = l.id)))
+            add(Tile(l.name, if (matchesKind(l.type, MOVIES)) "Films" else "Series", BrowseFilter(title = l.name, libraryId = l.id)))
         }
-        add(Triple("All films", "Everything", BrowseFilter(type = "movie", title = "All films")))
-        add(Triple("All series", "Everything", BrowseFilter(type = "series", title = "All series")))
-        add(Triple("Kids and family", word, BrowseFilter(type = type, genre = "Family", title = "Kids and family")))
-        add(Triple("Animation", word, BrowseFilter(type = type, genre = "Animation", title = "Animation")))
+        add(Tile("All films", "Everything", BrowseFilter(type = "movie", title = "All films")))
+        add(Tile("All series", "Everything", BrowseFilter(type = "series", title = "All series")))
+        add(Tile("Kids and family", word, BrowseFilter(type = type, genre = "Family", title = "Kids and family")))
+        add(Tile("Animation", word, BrowseFilter(type = type, genre = "Animation", title = "Animation")))
     }
-    Column {
-        Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T("Libraries", Type.title)
-            Gap(w = 10.dp)
-            T(if (libs.load is Load.Loading) "Loading" else "${tiles.size}", Type.meta, Modifier.padding(bottom = 2.dp))
-        }
-        // Drawn once the library list is in: tiles added in front later would leave the row scrolled past them.
-        if (libs.load is Load.Loading) Box(Modifier.fillMaxWidth().height(153.dp))
-        else LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-            items(tiles, key = { it.third.encode() }) { (name, tag, filter) -> LibraryTile(name, tag, filter) { nav.go(Route.Browse(filter)) } }
-        }
-    }
+    // Drawn once the library list is in: tiles added in front later would leave the row scrolled past them.
+    if (libs.load is Load.Loading) Column {
+        T("Libraries", Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
+        Box(Modifier.fillMaxWidth().height(153.dp))
+    } else TileRow("Libraries", tiles)
 }
 
 /** A library as a wide tile, with the artwork of its newest title. */
@@ -170,6 +208,7 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, onClick
         runCatching { graph.catalog.query(filter.toQuery().copy(limit = 1)).items.firstOrNull() }.getOrNull()
     }
     val top = (art.load as? Load.Ready)?.value
+    val empty = art.load is Load.Ready && top == null
     val url = top?.backdropUrl ?: top?.posterUrl
     Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, label = name) {
         Box(Modifier.fillMaxSize().background(G.surface))
@@ -177,7 +216,7 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, onClick
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             T(name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
-            T(tag, Type.caption, color = Color(0xCCFFFFFF))
+            T(if (empty) "None on your server yet" else tag, Type.caption, color = Color(0xCCFFFFFF))
         }
     }
 }
@@ -201,7 +240,7 @@ private fun ListTile(list: TitleList, onClick: () -> Unit) {
 @Composable
 fun ListScreen(kind: String, id: String) {
     val graph = LocalGraph.current
-    val loader = rememberLoader(Triple(kind, id, graph.demo)) { graph.discovery() }
+    val loader = rememberLoader(Triple(kind, id, graph.demo)) { graph.discovery().also { it.lists(kind) } }
     var sort by rememberSaveable(id) { mutableStateOf("foryou") }
     val fr = remember { FocusRequester() }
     when (val l = loader.load) {

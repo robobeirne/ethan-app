@@ -47,6 +47,34 @@ class DiscoveryLoadTest {
         assertEquals(2, cat.asks.count { it.libraryId == "1" })
     }
 
+    /** Two film libraries that share titles, like Movies and Movies - 4K, each [total] long. */
+    private class Overlap(val total: Int) : Catalog by DemoCatalog() {
+        override suspend fun libraries() = listOf(Library("a", "Movies", "movie"), Library("b", "Movies - 4K", "movie"), Library("c", "Anime", "tv"))
+        override suspend fun browse(query: BrowseQuery): ItemPage {
+            val start = query.cursor?.toInt() ?: 0
+            val end = minOf(total, start + query.limit)
+            val ids = (start until end).map { if (query.libraryId == "c") "s$it" else "m$it" } // a and b hold the same films
+            return ItemPage(ids.map { Item(id = it, type = if (it.startsWith("s")) "series" else "movie") }, PageInfo(hasMore = end < total, nextCursor = end.toString()))
+        }
+        override suspend fun history(limit: Int) = emptyList<Item>()
+        override suspend fun myRatings() = emptyMap<String, Int>()
+    }
+
+    @Test fun aBigServerIsSampledEvenlyAndMarkedCapped() = runBlocking {
+        val snap = Discovery.fetch(Overlap(5000), cap = 1000)
+        assertEquals(1000, snap.library.size)
+        assertTrue(snap.capped)
+        // Round robin: the series library is not crowded out by the two film libraries.
+        assertTrue(snap.library.count { it.type == "series" } >= 400)
+        assertTrue(Discovery.from(snap).capped)
+    }
+
+    @Test fun sharedTitlesCountOnceAndASmallServerIsComplete() = runBlocking {
+        val snap = Discovery.fetch(Overlap(300), cap = 1000)
+        assertEquals(600, snap.library.size)
+        assertTrue(!snap.capped)
+    }
+
     @Test fun snapshotSurvivesTheDiskFormat() = runBlocking {
         val snap = Discovery.fetch(Fake(30))
         val back = SiloJson.decodeFromString(Discovery.Snapshot.serializer(), SiloJson.encodeToString(Discovery.Snapshot.serializer(), snap))
