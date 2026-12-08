@@ -73,6 +73,8 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
         minImdb != null -> add(Rules.imdbAtLeast(minImdb))
         maxImdb != null -> add(Rules.imdbBelow(maxImdb))
     }
+    critics?.let { pctRange("rating_rt_critic", it) }?.let(::add)
+    audience?.let { pctRange("rating_rt_audience", it) }?.let(::add)
     when (watched) {
         "unwatched" -> add(Rules.watched(false))
         "watched" -> add(Rules.watched(true))
@@ -90,13 +92,25 @@ val SCORE_RANGES = listOf("-" to "Any score", "8.0-" to "8 and up", "7.0-" to "7
     "7.0-8.0" to "7 to 8", "6.0-7.0" to "6 to 7", "-6.0" to "Under 6")
 val SCORE_STEPS = listOf(1.0, 2.0, 3.0, 4.0, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0)
 
+/** Rotten Tomatoes ranges in percent, as "from-to" with either end open. 60% is the Fresh line. */
+val PCT_RANGES = listOf("" to "Any score", "90-" to "90% and up", "75-" to "75% and up", "60-" to "Fresh: 60% and up", "-60" to "Rotten: under 60%")
+
+private fun pctRange(field: String, key: String): QueryRule? =
+    key.split('-').takeIf { it.size == 2 }?.let { (a, b) -> Rules.scoreRange(field, a.toDoubleOrNull(), b.toDoubleOrNull()) }
+
+fun pctLabel(name: String, key: String?): String = when {
+    key == null -> "Any $name"
+    key.startsWith("-") -> "$name under ${key.drop(1)}%"
+    else -> "$name ${key.substringBefore('-')}% and up"
+}
+
 fun rangeKey(min: Double?, max: Double?) = "${min ?: ""}-${max ?: ""}"
 
 fun scoreLabel(min: Double?, max: Double?): String = when {
     min != null && max != null -> "IMDb ${trim(min)} to ${trim(max)}"
     min != null -> "IMDb ${trim(min)} and up"
     max != null -> "IMDb under ${trim(max)}"
-    else -> "Any score"
+    else -> "Any IMDb score"
 }
 
 private fun trim(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
@@ -146,6 +160,9 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(f.decade?.let { "${it}s" } ?: "Any year", f.decade != null, Icons.chevronDown) { open = "decade" }
             Chip(f.language?.let(::languageName) ?: f.country?.let(::countryName) ?: "Any language", f.language != null || f.country != null, Icons.chevronDown) { open = "language" }
             Chip(scoreLabel(f.minImdb, f.maxImdb), f.minImdb != null || f.maxImdb != null, Icons.chevronDown) { open = "score" }
+            // Rotten Tomatoes ranges show only where most titles carry the score, or a filter is already set.
+            if (scores?.contains("rating_rt_critic") == true || f.critics != null) Chip(pctLabel("Tomatometer", f.critics), f.critics != null, Icons.chevronDown) { open = "critics" }
+            if (scores?.contains("rating_rt_audience") == true || f.audience != null) Chip(pctLabel("Audience", f.audience), f.audience != null, Icons.chevronDown) { open = "audience" }
             Chip(when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }, f.watched != "all", Icons.chevronDown) { open = "watched" }
             Chip(sortChipLabel(f.sort, sorts.firstOrNull { it.first == f.sort }?.second ?: "Sort", f.flip), true, Icons.sort) { open = "sort" }
             // One press turns the sort round: newest to oldest, highest to lowest.
@@ -190,6 +207,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             "score" -> Triple("IMDb score", SCORE_RANGES + ("custom" to "Choose a range…"), rangeKey(f.minImdb, f.maxImdb))
             "from" -> Triple("IMDb score from", SCORE_STEPS.dropLast(1).map { "$it" to "$it" }, f.minImdb?.toString())
             "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
+            "critics" -> Triple("Tomatometer", PCT_RANGES, f.critics.orEmpty())
+            "audience" -> Triple("Audience score", PCT_RANGES, f.audience.orEmpty())
             "watched" -> Triple("Watched", listOf("all" to "Watched or not", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched"), f.watched)
             "sort" -> Triple("Sort by", sorts, f.sort)
             else -> Triple(null, emptyList(), null)
@@ -205,6 +224,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                 "language" -> f.copy(language = v.removePrefix("lang:").takeIf { v.startsWith("lang:") }, country = v.removePrefix("country:").takeIf { v.startsWith("country:") })
                 "score" -> v.split('-').let { (a, b) -> f.copy(minImdb = a.toDoubleOrNull(), maxImdb = b.toDoubleOrNull()) }
                 "to" -> f.copy(maxImdb = v.toDoubleOrNull())
+                "critics" -> f.copy(critics = v.ifEmpty { null })
+                "audience" -> f.copy(audience = v.ifEmpty { null })
                 "watched" -> f.copy(watched = v)
                 "sort" -> f.copy(sort = v, flip = false)
                 else -> f

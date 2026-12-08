@@ -60,10 +60,14 @@ data class BrowseFilter(
     val maxImdb: Double? = null,
     /** True runs the sort the other way: lowest, oldest or Z first. */
     val flip: Boolean = false,
+    /** Tomatometer range as "from-to" in percent, either end open: "75-", "-60". */
+    val critics: String? = null,
+    /** Rotten Tomatoes audience score range, the same shape as [critics]. */
+    val audience: String? = null,
 ) {
-    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title, libraryId, preset, maxImdb, if (flip) "1" else "").joinToString("\u001f") { it?.toString() ?: "" }
+    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title, libraryId, preset, maxImdb, if (flip) "1" else "", critics, audience).joinToString("\u001f") { it?.toString() ?: "" }
 
-    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb).size + if (watched != "all") 1 else 0
+    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb, critics, audience).size + if (watched != "all") 1 else 0
 
     companion object {
         fun decode(s: String): BrowseFilter? = runCatching {
@@ -71,7 +75,8 @@ data class BrowseFilter(
             if (p.size < 8) return null
             BrowseFilter(p[0].ifEmpty { null }, p[1].ifEmpty { null }, p[2].toIntOrNull(), p[3].ifEmpty { null }, p[4].ifEmpty { null },
                 p[5].toDoubleOrNull(), p[6].ifEmpty { "all" }, p[7].ifEmpty { "added_at" }, p.getOrNull(8)?.ifEmpty { null },
-                p.getOrNull(9)?.ifEmpty { null }, p.getOrNull(10)?.ifEmpty { null }, p.getOrNull(11)?.toDoubleOrNull(), p.getOrNull(12) == "1")
+                p.getOrNull(9)?.ifEmpty { null }, p.getOrNull(10)?.ifEmpty { null }, p.getOrNull(11)?.toDoubleOrNull(), p.getOrNull(12) == "1",
+                p.getOrNull(13)?.ifEmpty { null }, p.getOrNull(14)?.ifEmpty { null })
         }.getOrNull()
     }
 }

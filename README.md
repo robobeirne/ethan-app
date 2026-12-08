@@ -31,7 +31,7 @@ Films and Series pages (new in 0.4.0)
 
 Scores and genres
 - IMDb, Rotten Tomatoes Tomatometer and Popcornmeter, and Metacritic on the billboard and title page, coloured by the bands each site uses. Letterboxd and Trakt show when a Silo plugin supplies them. Plain text marks, no third-party logos.
-- Browse grid with filters Netflix never offered: type, genre, decade, language or country, minimum IMDb score, watched state. Sort by date added, release, IMDb, Tomatometer, Popcornmeter, runtime, title or random. Remembered per profile.
+- Browse grid with filters Netflix never offered: type, genre, decade, language or country, IMDb, Tomatometer and audience score ranges, watched state. Sort by date added, release, IMDb, Tomatometer, Popcornmeter, runtime, title or random. Remembered per profile.
 - Search returns titles, people and genres in groups, and says plainly when a title is not on your server.
 
 Title page
@@ -149,6 +149,7 @@ The rest of the 0.8 roadmap. Scores and the path to 10 are in [docs/usability-0.
 
 - A to Z rail. Sort any grid A to Z and press Right to jump by letter. Back returns to the start of the list.
 - Titles under posters, in Settings.
+- Tomatometer and audience score ranges in Filter: 90% and up, 75% and up, Fresh, Rotten. They show when your server holds those scores.
 - Your audio and subtitle choice carries to the next episode when the language matches. Subtitles Off stays off.
 - A film paused under the Fire TV screensaver picks up where you left it.
 - Home keeps focus when a row refreshes. Back on a row scrolled right returns to its first card.

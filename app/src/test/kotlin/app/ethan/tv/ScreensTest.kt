@@ -346,6 +346,17 @@ class ScreensTest {
         snap("42-all-films-oldest-first")
     }
 
+    /** Tomatometer range: the panel offers Fresh, and 90% and up leaves the eight demo films that score it. */
+    @Test fun browseTomatometer() {
+        show(Route.Browse(BrowseFilter(type = "movie", sort = "rating_rt_critic")))
+        rule.onNodeWithText("Any Tomatometer").performClick(); settle(1500)
+        rule.onNodeWithText("Fresh: 60% and up").assertExists()
+        rule.onNodeWithText("90% and up").performClick(); settle()
+        rule.onNodeWithText("Tomatometer 90% and up").assertExists()
+        rule.onNodeWithText("8 titles").assertExists()
+        snap("49-browse-tomatometer")
+    }
+
     /** The filter page with an IMDb range and a turned-round sort. */
     @Test fun browseScoreRange() {
         show(Route.Browse(BrowseFilter(type = "movie", minImdb = 7.0, maxImdb = 8.0, sort = "rating_imdb", flip = true)))
