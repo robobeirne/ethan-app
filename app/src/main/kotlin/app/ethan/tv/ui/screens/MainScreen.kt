@@ -59,6 +59,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -151,7 +154,8 @@ fun MainScreen(start: Tab) {
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         Box(Modifier.fillMaxSize().background(G.ground)) {
-            Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusGroup()) {
+            // focusRestorer: coming back from the rail lands on the card you left, not wherever geometry points.
+            Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup()) {
                 when (tab) {
                     Tab.Home -> HomeTab()
                     Tab.Films -> LibraryTab("movies")
@@ -162,7 +166,7 @@ fun MainScreen(start: Tab) {
                     Tab.Settings -> SettingsTab()
                 }
             }
-            SideRail(tab, railFocus, onOpen = { railOpen = it }) { t ->
+            SideRail(tab, railFocus, onOpen = { railOpen = it }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t ->
                 if (t == tab) return@SideRail
                 tab = t
             }
@@ -172,7 +176,7 @@ fun MainScreen(start: Tab) {
 }
 
 @Composable
-private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boolean) -> Unit, onSelect: (Tab) -> Unit) {
+private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boolean) -> Unit, onRight: () -> Boolean, onSelect: (Tab) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var open by remember { mutableStateOf(false) }
@@ -185,6 +189,12 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
         Modifier.fillMaxHeight().width(width)
             .padding(start = 10.dp, top = G.safeTop, bottom = G.safeBottom)
             .onFocusChanged { open = it.hasFocus; onOpen(it.hasFocus) }
+            // Right always returns to the page. The open rail covers the page's first column, and the
+            // TV's own search for "the nearest thing to the right" can find nothing, as on Categories.
+            .onPreviewKeyEvent { e ->
+                e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                    e.key == androidx.compose.ui.input.key.Key.DirectionRight && onRight()
+            }
             .focusRestorer(focus[current]!!)
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(4.dp),

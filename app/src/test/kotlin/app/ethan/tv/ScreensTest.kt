@@ -263,6 +263,21 @@ class ScreensTest {
         snap("36-categories-series")
     }
 
+    /** From the side menu on a scrolled Categories page, Right goes back into the page. */
+    @Test fun categoriesRightLeavesTheRail() {
+        show(Route.Main(Tab.Browse))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        val tile = focused().single()
+        keys(listOf(Key.DirectionLeft, Key.DirectionLeft, Key.DirectionLeft, Key.DirectionLeft))
+        val onRail = focused().single()
+        snap("36b-categories-rail")
+        org.junit.Assert.assertTrue("never reached the rail: $tile then $onRail", onRail.left < 100f)
+        keys(listOf(Key.DirectionRight))
+        snap("36c-categories-rail-right")
+        val after = focused().single()
+        org.junit.Assert.assertTrue("focus stayed on the rail at $onRail, now $after", after.left > 100f)
+    }
+
     @Test fun listScreen() { show(Route.Lists("movies", "thriller")); snap("37-list-thrillers") }
 
     @Test fun filmsForYou() { show(Route.Main(Tab.Films)); keys(listOf(Key.DirectionDown)); snap("38-films-for-you") }
