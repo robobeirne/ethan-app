@@ -93,6 +93,8 @@ data class UserState(
     @SerialName("in_watchlist") val inWatchlist: Boolean = false,
     @SerialName("not_interested") val notInterested: Boolean = false,
     @SerialName("unplayed_count") val unplayedCount: Int? = null,
+    /** Episodes the profile has watched, on a series it has started and not finished. */
+    @SerialName("watched_count") val watchedCount: Int? = null,
 )
 
 @Serializable
@@ -248,6 +250,16 @@ data class Version(
     val recap: TimeRange? = null,
     val preview: TimeRange? = null,
     val chapters: List<Chapter> = emptyList(),
+    /** Every intro, recap, credits and preview range in source order. A kind can repeat. */
+    @SerialName("marker_segments") val markerSegments: List<MarkerSegment> = emptyList(),
+)
+
+/** One marked range in a file: a cold-open recap, one of two intros, the end credits. */
+@Serializable
+data class MarkerSegment(
+    val kind: String,
+    @SerialName("start_seconds") val start: Double,
+    @SerialName("end_seconds") val end: Double,
 )
 
 @Serializable
@@ -330,6 +342,10 @@ data class Item(
     val preview: TimeRange? = null,
     @SerialName("upcoming_event") val upcomingEvent: UpcomingEvent? = null,
     @SerialName("added_at") val addedAt: String? = null,
+    /** On a Watch Tonight pick: continue_watching, next_up or recommendation. */
+    @SerialName("watch_tonight_source") val watchTonightSource: String? = null,
+    /** Episode stills drawn in place of a series image: hide them on unwatched episodes. */
+    @SerialName("still_is_episode_still") val stillIsEpisodeStill: Boolean? = null,
 ) {
     val isSeries get() = type == "series"
     val isEpisode get() = type == "episode"
@@ -402,6 +418,7 @@ data class Collection(
     @SerialName("backdrop_url") val backdropUrl: String? = null,
     @SerialName("item_count") val itemCount: Int = 0,
     val source: String = "library",
+    @SerialName("library_id") val libraryId: String? = null,
 )
 
 @Serializable

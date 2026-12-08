@@ -143,6 +143,19 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.11.0
+
+Features from a full read of Silo's API docs, wired to the server's own endpoints.
+
+- Can't decide? A button on Home opens Silo's Watch Tonight picks, one big title at a time, with why it's here. For you mixes taste picks; Pick up again shows what you started. Next pick moves on, and a passed title doesn't come back.
+- Shuffle. Series pages, collections and All Films or All Series offer Shuffle. Silo picks each item and nothing repeats until the whole series, collection or library has played. Each pick starts from the beginning.
+- Rows of collections on Home. Rows an admin builds from collections in Silo, such as Pixar or Christmas, now show. Before, the app dropped them.
+- For You rows from Silo. Silo's per-profile rows, such as "Because You Enjoy Crime", sit under the first row on Home when recommendations on Home are on.
+- Clear progress. The card menu on a part-watched film or episode clears the resume point without marking it unwatched.
+- Episodes left. A series you started shows "3 left" in the corner.
+- Smarter skipping. The player reads every marked range in a file: a cold-open recap, two intros, a mid-credits scene. Intro skip follows the profile's Silo setting: never, ask or always. Auto-skip recap and credits from Silo apply too.
+- Spoiler hiding follows the profile's Silo setting for unwatched episode images and synopses, as well as the app's own.
+
 ## New in 0.10.0
 
 - Collections in My List. Your own Silo collections show as tiles, lists synced from MDBList included. Open one for its titles in the list's order.

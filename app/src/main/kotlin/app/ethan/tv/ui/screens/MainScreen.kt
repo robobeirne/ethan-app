@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
@@ -81,6 +82,7 @@ import app.ethan.tv.LocalGraph
 import app.ethan.tv.ui.components.ActionPanel
 import app.ethan.tv.ui.components.Backdrop
 import app.ethan.tv.ui.components.Centered
+import app.ethan.tv.ui.components.CollectionCard
 import app.ethan.tv.ui.components.EmptyNote
 import app.ethan.tv.ui.components.ErrorPanel
 import app.ethan.tv.ui.components.Focusable
@@ -99,6 +101,7 @@ import app.ethan.tv.ui.components.Skeleton
 import app.ethan.tv.ui.components.TitleCard
 import app.ethan.tv.ui.components.TopTenCard
 import app.ethan.tv.ui.components.cardActions
+import app.ethan.tv.ui.components.startShuffle
 import app.ethan.tv.ui.components.focusSoon
 import app.ethan.tv.ui.components.remainingText
 import app.ethan.tv.ui.components.rememberLoader
@@ -134,6 +137,7 @@ fun MainScreen(start: Tab) {
     val focusRail: () -> Unit = { scope.launch { railFocus[tab]!!.focusSoon() } }
     val contentFocus = remember { FocusRequester() }
     var contentFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(graph.store.profile?.id, graph.demo) { graph.loadFeatures() }
     // A page that sets no focus of its own still gets it, so the remote never lands nowhere.
     LaunchedEffect(tab) {
         delay(900)
@@ -294,7 +298,7 @@ fun RowsPage(
     val rows = remember(sections, hidden, settings.hideWatched) {
         sections.map { s ->
             s.copy(items = s.items.filter { "${s.id}|${it.id}" !in hidden && "*|${it.detailTarget}" !in hidden && (!settings.hideWatched || s.isResumeRow || !it.played) })
-        }.filter { it.items.isNotEmpty() }
+        }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }
     }
 
     // A quarter-second dwell before the billboard follows focus: holding Right skims cards without loading every backdrop.
@@ -364,8 +368,17 @@ fun RowsPage(
                             val top = isTopTen(s)
                             Column(Modifier.padding(bottom = if (top) 10.dp else 16.dp)) {
                                 val here = focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 }
-                                RowHeading(s.title, position = here, count = s.items.size)
-                                CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
+                                RowHeading(s.title, position = here, count = s.items.size.takeIf { it > 0 } ?: s.collections.size)
+                                if (s.items.isEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
+                                    // A row of collections an admin set up in Silo: Pixar, Christmas, Oscar winners.
+                                    LazyRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                                        items(s.collections, key = { it.id }) { c ->
+                                            CollectionCard(c, onFocus = { if (it) { focused = null; focusKey = null } }) {
+                                                nav.go(Route.Collection(c.id, c.title, server = c.source != "user"))
+                                            }
+                                        }
+                                    }
+                                } else CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     val rowState = rememberLazyListState()
                                     DisposableEffect(s.id) { rowStates[s.id] = rowState; onDispose { if (rowStates[s.id] === rowState) rowStates.remove(s.id) } }
                                     LazyRow(
@@ -401,7 +414,7 @@ fun RowsPage(
             // Cards slide under a soft edge on the left instead of being cut off.
             Box(Modifier.padding(top = ROWS_TOP).width(G.contentX - 8.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(G.ground, G.ground.copy(alpha = 0.7f), Color.Transparent))))
             val m = menu
-            ActionPanel(m?.second, m?.let { (row, item) -> cardActions(item, row, graph.catalog, nav, scope, hide = { hidden = hidden + it }, refresh = refresh) }.orEmpty()) { menu = null }
+            ActionPanel(m?.second, m?.let { (row, item) -> cardActions(item, row, graph.catalog, nav, scope, hide = { hidden = hidden + it }, refresh = refresh, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
         }
     }
     LaunchedEffect(Unit) { if (focusKey == null) { delay(16); playFocus.focusSoon(); restorePending = false } }
@@ -432,6 +445,7 @@ private fun RowsSkeleton() {
 @Composable
 private fun HomeTab() {
     val graph = LocalGraph.current
+    val nav = LocalNav.current
     val homeKey = graph.store.profile?.id to graph.demo
     // The disk copy is read once per profile, not on every recomposition. Graph warms it at launch.
     // Composition never reads the disk: Graph warms the saved Home on a background thread at launch.
@@ -441,19 +455,40 @@ private fun HomeTab() {
     }
     // Learn the profile's taste in the background: match lines and Because You Watched rows appear once it's ready.
     LaunchedEffect(graph.store.profile?.id to graph.demo) { runCatching { graph.discovery() } }
+    // Silo's own per-profile rows, built from what the whole household watches. Empty on servers without them.
+    val forYou = rememberLoader("for-you" to homeKey) { runCatching { graph.catalog.forYouRows() }.getOrDefault(emptyList()) }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> {
             val merge = graph.settings.mergeRows
             val d = if (graph.settings.recsOnHome) graph.discoveryState.value else null
-            val sections = remember(l.value, merge, d) { (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d) else s } }
+            val server = (forYou.load as? Load.Ready)?.value.orEmpty().takeIf { graph.settings.recsOnHome }.orEmpty()
+            val sections = remember(l.value, merge, d, server) {
+                (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d) else s }.let { s -> withServerRows(s, server) }
+            }
             val featured = remember(sections) { featuredOf(sections) }
             if (sections.all { it.items.isEmpty() }) Centered {
                 EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here.")
-            } else RowsPage(sections, featured, "home", loader::retry)
+            } else RowsPage(sections, featured, "home", loader::retry, extraButton = {
+                PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
+            })
         }
     }
+}
+
+/**
+ * Silo's For You rows after the rows that resume playback and the first row after them,
+ * skipping any whose name Home already shows.
+ */
+fun withServerRows(sections: List<HomeSection>, rows: List<app.ethan.silo.RecommendationRow>): List<HomeSection> {
+    if (rows.isEmpty()) return sections
+    val names = sections.map { it.title.lowercase() }.toSet()
+    val extra = rows.filter { it.items.isNotEmpty() && it.title.lowercase() !in names }
+        .mapIndexed { i, r -> HomeSection("silo-fy-$i", r.title, "recommendation_${r.type}", items = r.items) }
+    val firstOther = sections.indexOfFirst { !it.isResumeRow && !it.isNextUpRow }
+    val at = if (firstOther < 0) sections.size else firstOther + 1
+    return sections.take(at) + extra + sections.drop(at)
 }
 
 /**
@@ -565,6 +600,13 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     val loader = rememberLoader(Triple(kind, sort to flip, graph.demo to jump?.position)) {
         graph.catalog.query(gridQuery(kind, sort, flip).copy(seek = jump?.position))
     }
+    val scope = rememberCoroutineScope()
+    // Shuffle a whole library: Silo picks, and nothing repeats until everything has played.
+    val shuffleLibs = if ("library" in graph.features.shuffle) {
+        rememberLoader("libs" to graph.demo) { graph.catalog.libraries() }.load.let { (it as? Load.Ready)?.value.orEmpty() }.filter { matchesKind(it.type, kind) }
+    } else emptyList()
+    var pickLibrary by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             T("All $word", Type.headline)
@@ -580,6 +622,9 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
                 }
             }
             Chip("Filter", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter(type = type, sort = sort, flip = flip, title = "All $word"))) }
+            if (shuffleLibs.isNotEmpty()) Chip("Shuffle", icon = Icons.shuffle) {
+                if (shuffleLibs.size == 1) startShuffle(graph.catalog, nav, scope, "library", shuffleLibs[0].id) else pickLibrary = true
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loader.load) {
@@ -595,6 +640,10 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    OptionPanel(if (pickLibrary) "Shuffle which library?" else null, shuffleLibs.map { it.id to it.name }, null, { id ->
+        startShuffle(graph.catalog, nav, scope, "library", id)
+    }, ticks = false) { pickLibrary = false }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
 }
@@ -837,7 +886,7 @@ fun PosterGrid(
                 }
             }
         }
-        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, refresh = { PagedCache.clear(); refresh() }) }.orEmpty()) { menu = null }
+        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, refresh = { PagedCache.clear(); refresh() }, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
     }
 }
 

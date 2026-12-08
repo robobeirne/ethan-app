@@ -74,6 +74,15 @@ class SiloClientTest {
                         }
                     }
                     "/api/v2/collections/server" -> json("""{"libraries":[{"library_id":"1","library_name":"Films","total_count":1,"collections":[{"id":"c9","title":"Oscar Winners","poster_url":"","item_count":12,"poster_is_collage":false}]}]}""")
+                    "/api/v2/recommendations/watch-tonight" -> json("""{"is_cold":false,"items":[{"content_id":"m1","type":"movie","title":"Film","watch_tonight_source":"continue_watching","genres":[],"keywords":[]}]}""")
+                    "/api/v2/recommendations/watch-tonight/cards" -> json("""{"items":[{"content_id":"m2","type":"movie","title":"Two","watch_tonight_source":"recommendation","cast":[{"name":"A"}]}],"has_more":true,"paging_limited":false,"is_cold":true}""")
+                    "/api/v2/shuffles/capabilities" -> json("""{"allowed":true,"revision":"1","state":"available","scope_kinds":["library","series","season"]}""")
+                    "/api/v2/shuffles" -> json("""{"id":"sh1","scope":{"kind":"series","id":"s1","title":"Show"},"current":{"content_id":"e3","type":"episode","title":"Three"},"next":{"content_id":"e7","type":"episode","title":"Seven"},"created_at":"t","updated_at":"t"}""", 201)
+                    "/api/v2/shuffles/sh1/advance" -> json("""{"id":"sh1","scope":{"kind":"series","id":"s1","title":"Show"},"current":{"content_id":"e7","type":"episode","title":"Seven"},"next":{"content_id":"e2","type":"episode","title":"Two"},"created_at":"t","updated_at":"t"}""")
+                    "/api/v2/recommendations/for-you/rows" -> json("""{"items":[{"type":"cluster","title":"Because You Enjoy Crime","kind":"cluster","key":"0","items":[{"content_id":"m3","type":"movie","title":"Three"}]},{"type":"similar_users_liked","title":"Similar Users Liked","items":[]}]}""")
+                    "/api/v2/progress/capabilities" -> json("""{"allowed":true,"revision":"1","state":"available","clear_resume_position":true,"mark_watched_records_rewatch":true}""")
+                    "/api/v2/progress/m1/position" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/settings/values/effective" -> json("""{"revision":4,"items":[{"key":"catalog.hide_unwatched_episode_images","value":true,"source":"profile","definition_revision":17},{"key":"playback.intro_skip_mode","value":"never","source":"profile","definition_revision":7}]}""")
                     else -> json("""{"title":"Not found","status":404}""", 404)
                 }
             }
@@ -96,6 +105,32 @@ class SiloClientTest {
         val c = client.serverCollections().libraries.single()
         assertEquals("1", c.libraryId)
         assertEquals("Oscar Winners", c.collections.single().title)
+    }
+
+    @Test
+    fun watchTonightShuffleRowsProgressAndSettings() = runTest {
+        client.login(base, "robin", "pw")
+        assertEquals("continue_watching", client.watchTonight().items.single().watchTonightSource)
+        val cards = client.watchTonightCards("discover", listOf("x1", "x2"))
+        assertTrue(cards.isCold && cards.hasMore)
+        val q = seen.last().url
+        assertEquals("discover", q.queryParameter("mode"))
+        assertEquals(listOf("x1", "x2"), q.queryParameterValues("exclude_ids"))
+        assertEquals(setOf("library", "series", "season"), client.shuffleKinds())
+        val sh = client.startShuffle("series", "s1")
+        assertEquals("e3", sh.current.id)
+        assertTrue(seen.last().body!!.utf8().contains(""""scope":{"kind":"series","id":"s1"}"""))
+        assertEquals("e7", client.advanceShuffle("sh1", "e3").current.id)
+        assertTrue(seen.last().body!!.utf8().contains(""""from_content_id":"e3""""))
+        // Empty rows never reach Home.
+        assertEquals(listOf("Because You Enjoy Crime"), client.forYouRows().map { it.title })
+        assertTrue(client.canClearProgress())
+        client.clearProgress("m1")
+        assertEquals("DELETE", seen.last().method)
+        val v = client.profileSettings(listOf("catalog.hide_unwatched_episode_images", "playback.intro_skip_mode"))
+        assertEquals(listOf("catalog.hide_unwatched_episode_images", "playback.intro_skip_mode"), seen.last().url.queryParameterValues("keys"))
+        assertEquals("true", v.getValue("catalog.hide_unwatched_episode_images").toString())
+        assertEquals("tv", seen.last().headers["X-Silo-Client-Family"])
     }
 
     @Test

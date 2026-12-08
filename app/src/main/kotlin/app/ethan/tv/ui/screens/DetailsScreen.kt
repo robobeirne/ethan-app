@@ -212,6 +212,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id))) }, focusRequester = playFocus)
                     if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0))) }, label = "Play from the start")
                     val context = androidx.compose.ui.platform.LocalContext.current
+                    if (item.isSeries && "series" in graph.features.shuffle) PillButton("Shuffle", Icons.shuffle, onClick = {
+                        app.ethan.tv.ui.components.startShuffle(graph.catalog, nav, scope, "series", item.id)
+                    })
                     PillButton("Trailer", Icons.film, onClick = {
                         when (val t = item.bestTrailer()) {
                             is app.ethan.silo.Extra -> nav.go(Route.Player(PlayRequest(t.contentId)))
@@ -303,7 +306,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 }
             }
         }
-        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}) }.orEmpty()) { menu = null }
+        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
     }
 }
 
@@ -347,7 +350,7 @@ private fun InlineEpisodes(series: Item, next: Item?, onMenu: (Item) -> Unit) {
                 val list = l.value
                 val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) (list.indexOfLast { e -> e.played } + 1).coerceAtMost(list.lastIndex) else it }.coerceAtLeast(0)
                 val state = rememberLazyListState((nextAt - 1).coerceAtLeast(0))
-                val spoilerSafe = graph.settings.spoilerSafe
+                val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
                 androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
                         EpisodeCard(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (i == nextAt) upTo else null, onMenu = { onMenu(e) }) {
@@ -441,7 +444,7 @@ private fun EpisodesPanel(series: Item, next: Item?) {
                     val list = l.value
                     val state = rememberLazyListState(initialFirstVisibleItemIndex = list.indexOfFirst { it.id == next?.id }.coerceAtLeast(0))
                     val pivot = remember(density) { PivotSpec(with(density) { 80.dp.toPx() }) }
-                    val spoilerSafe = graph.settings.spoilerSafe
+                    val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
                     // Episodes after the next one stay hidden until reached, unless the profile turned this off.
                     val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) list.indexOfLast { e -> e.played } + 1 else it }
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {

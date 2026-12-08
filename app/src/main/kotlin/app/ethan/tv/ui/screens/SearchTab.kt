@@ -202,7 +202,7 @@ fun SearchTab() {
         }
     }
     RequestPanel(open, onClose = { open = null }, onChanged = { requestTick++ })
-    ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = { SearchMemo.results = null }) }.orEmpty()) { menu = null }
+    ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = { SearchMemo.results = null }, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
 }
 
 /** The last search and its titles, so Back from a result shows them at once. */

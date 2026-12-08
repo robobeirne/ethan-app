@@ -40,6 +40,7 @@ import app.ethan.tv.ui.components.Load
 import app.ethan.tv.ui.components.OptionPanel
 import app.ethan.tv.ui.components.Spinner
 import app.ethan.tv.ui.components.Toast
+import app.ethan.tv.ui.components.startShuffle
 import app.ethan.tv.ui.components.focusSoon
 import app.ethan.tv.ui.components.rememberLoader
 import app.ethan.tv.ui.nav.LocalNav
@@ -171,9 +172,12 @@ private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, onClick: 
 
 /** One personal collection as a poster grid, in the collection's own order, read from Silo in pages. */
 @Composable
-fun CollectionScreen(id: String, name: String) {
+fun CollectionScreen(id: String, name: String, server: Boolean = false) {
     val graph = LocalGraph.current
-    val loader = rememberLoader(id to graph.demo) { graph.catalog.personalCollectionItems(id, limit = 60) }
+    val fetch: suspend (String?) -> app.ethan.silo.ItemPage = { c ->
+        if (server) graph.catalog.serverCollectionItems(id, cursor = c, limit = 60) else graph.catalog.personalCollectionItems(id, cursor = c, limit = 60)
+    }
+    val loader = rememberLoader(id to graph.demo) { fetch(null) }
     val first = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(G.ground)) {
         when (val l = loader.load) {
@@ -182,8 +186,12 @@ fun CollectionScreen(id: String, name: String) {
             is Load.Ready -> if (l.value.items.isEmpty()) {
                 Centered { EmptyNote("Nothing here on your server", "$name has no titles Silo could match to your libraries yet.") }
             } else {
-                val paged = rememberPaged("collection|$id", l.value) { c -> graph.catalog.personalCollectionItems(id, cursor = c, limit = 60) }
-                PosterGrid(name, paged.items, loader::retry, firstFocus = first, subtitle = titlesLabel(l.value.total ?: paged.items.size), onNearEnd = paged::more)
+                val paged = rememberPaged("collection|$id", l.value) { c -> fetch(c) }
+                val kind = if (server) "library_collection" else "user_collection"
+                val nav = app.ethan.tv.ui.nav.LocalNav.current
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                PosterGrid(name, paged.items, loader::retry, firstFocus = first, subtitle = titlesLabel(l.value.total ?: paged.items.size), onNearEnd = paged::more,
+                    chips = if (kind in graph.features.shuffle) ({ Chip("Shuffle", icon = Icons.shuffle) { startShuffle(graph.catalog, nav, scope, kind, id) } }) else null)
                 LaunchedEffect(Unit) { first.focusSoon() }
             }
         }
