@@ -1,5 +1,8 @@
 package app.ethan.tv
 
+import app.ethan.tv.ui.screens.PagedCache
+import app.ethan.tv.ui.screens.RowsMemo
+import app.ethan.tv.ui.screens.SearchMemo
 import app.ethan.tv.ui.theme.Motion
 import android.content.Context
 import android.content.SharedPreferences
@@ -103,7 +106,7 @@ class Graph(context: Context) {
     val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null }
+    fun profileChanged() { settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -119,6 +122,7 @@ class Graph(context: Context) {
     val device: DeviceProfile by lazy { DeviceCapabilities.measure(app, BuildConfig.VERSION_NAME) }
 
     fun enterDemo(on: Boolean) {
+        PagedCache.clear(); RowsMemo.clear()
         store.demo = on
         demo = on
         if (on) store.profile = null

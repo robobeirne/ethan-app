@@ -143,6 +143,18 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.8.0
+
+A usability pass from a full D-pad audit and research across Plex, Jellyfin, Wholphin, Moonfin, Emby, Infuse and Kodi. The report, with sources, scores and the roadmap, is in [docs/usability-0.8.md](docs/usability-0.8.md).
+
+- Back returns to the poster you opened, in grids, lists and search. Panels keep focus inside and hand it back to what opened them when they close.
+- Series pages show season chips and an episode shelf under the buttons, opening on the next episode.
+- The audio and subtitle panel scrolls, so long track lists no longer run off screen. Long season lists and collections scroll too.
+- The Play key plays from any card. "OK on a title: Play at once" works in grids and search.
+- Player: one Back leaves the loading and error screens, FF can't jump a resumed film to 0:00, "countdown Off" is honoured, OK on the bar pauses, captions rise above the controls.
+- Score sorts show only when most titles carry the score. Search starts on "a" and has a Clear key.
+- The update offer waits in Settings instead of taking focus.
+
 ## New in 0.7.0
 
 - Sorts turn round. Press the chosen sort chip again to flip it: newest first or oldest first, highest score or lowest, A to Z or Z to A. This works on All Films, All Series, every filter grid and every list.

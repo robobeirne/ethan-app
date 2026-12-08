@@ -87,6 +87,8 @@ interface Engine {
 
     /** Text subtitles drawn in the profile's style from Silo. */
     fun applySubtitleStyle(style: SubtitleStyle) {}
+    /** Raises subtitles above the controls while they show, so a line is never hidden behind the timeline. */
+    fun liftSubtitles(lift: Boolean) {}
     /** The video's frame rate and size once known, for matching the TV's display mode. */
     val videoFrameRate: Float? get() = null
     val videoHeight: Int? get() = null
@@ -147,7 +149,9 @@ class ExoEngine(
     private var pendingSubtitle: SubtitleTrack? = null
     private var pendingAudio: Int? = null
 
-    override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style) } }
+    private var lift = false
+    override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift) } }
+    override fun liftSubtitles(lift: Boolean) { if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift) } } }
 
     init {
         val data = OkHttpDataSource.Factory(http)
@@ -327,7 +331,7 @@ class ExoEngine(
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     keepScreenOn = true
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    styleSubtitles(this, style)
+                    styleSubtitles(this, style, lift)
                     ass?.let { h -> subtitleView?.addView(AssSubtitleView(ctx, h)) }
                     view = this
                     player = this@ExoEngine.player
@@ -401,7 +405,7 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
 }
 
 /** Silo's shared subtitle style mapped onto Media3's caption view. */
-fun styleSubtitles(view: PlayerView, s: SubtitleStyle) {
+fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Boolean = false) {
     val sv = view.subtitleView ?: return
     fun argb(hex: String, opacity: Int): Int {
         val c = runCatching { android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex") }.getOrDefault(android.graphics.Color.WHITE)
@@ -425,5 +429,8 @@ fun styleSubtitles(view: PlayerView, s: SubtitleStyle) {
         Typeface.create(face, Typeface.BOLD),
     ))
     sv.setFractionalTextSize(s.heightFraction)
-    sv.setBottomPaddingFraction(when (s.position) { "lower-third" -> 0.22f; "top" -> 0.85f; else -> 0.08f })
+    // Top: room for two lines at the chosen size, so the first line never leaves the screen.
+    val top = (1f - s.heightFraction * 2.8f - 0.06f).coerceIn(0.5f, 0.85f)
+    val base = when (s.position) { "lower-third" -> 0.22f; "top" -> top; else -> 0.08f }
+    sv.setBottomPaddingFraction(if (lift && s.position != "top") maxOf(base, 0.30f) else base)
 }

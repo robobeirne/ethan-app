@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.player
 
+import androidx.compose.foundation.layout.PaddingValues
 import app.ethan.tv.ui.components.focusSoon
 import android.view.KeyEvent as AKey
 import androidx.activity.compose.BackHandler
@@ -295,6 +296,7 @@ fun PlayerScreen(initial: PlayRequest) {
         }
     }
     LaunchedEffect(engine?.playing) { if (engine != null) report(engine?.playing != true) }
+    LaunchedEffect(engine, controls) { engine?.liftSubtitles(controls) }
     LaunchedEffect(controls, lastInput, engine?.playing, panel, scrubSec) {
         if (controls && engine?.playing == true && panel == Panel.None && scrubSec == null) { delay(HIDE_AFTER_MS); controls = false }
     }
@@ -348,7 +350,9 @@ fun PlayerScreen(initial: PlayRequest) {
 
     // Ended: play on or go back to where the person came from.
     LaunchedEffect(e?.ended) {
-        if (e?.ended == true) { if (next != null && !postPlayDismissed) playNext(true) else nav.back() }
+        // Countdown Off, or a profile that never autoplays: the next episode waits for OK.
+        val autoNext = settings.nextCountdown > 0 && profile?.autoPlayNext != false
+        if (e?.ended == true) { if (next != null && !postPlayDismissed && autoNext) playNext(true) else nav.back() }
     }
 
     // ---------------------------------------------------------------- keys
@@ -363,13 +367,17 @@ fun PlayerScreen(initial: PlayRequest) {
         touch()
     }
 
-    BackHandler(enabled = panel != Panel.None || controls || scrubSec != null) {
+    // Back closes what's open first. On the loading curtain or an error, it leaves at once.
+    BackHandler(enabled = phase == Phase.Playing && (panel != Panel.None || controls || scrubSec != null || postPlay)) {
         when {
             panel != Panel.None -> { panel = Panel.None; showControls() }
             scrubSec != null -> { scrubSec = null }
-            else -> { controls = false; runCatching { rootFocus.requestFocus() } }
+            controls -> { controls = false; runCatching { rootFocus.requestFocus() } }
+            else -> { postPlayDismissed = true; runCatching { rootFocus.requestFocus() } }
         }
     }
+    // Controls that hide themselves hand focus back to the screen, so the next press scrubs or pauses.
+    LaunchedEffect(controls, skip == null) { if (!controls && skip == null && phase == Phase.Playing) rootFocus.focusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -378,8 +386,11 @@ fun PlayerScreen(initial: PlayRequest) {
                 val code = ev.key.nativeKeyCode
                 touch()
                 when (code) {
-                    AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PLAY, AKey.KEYCODE_MEDIA_PAUSE -> { togglePause(); if (!controls) showControls(); true }
-                    AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND -> {
+                    AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PLAY, AKey.KEYCODE_MEDIA_PAUSE -> {
+                        if (phase == Phase.Playing) { togglePause(); if (!controls) showControls() }; true
+                    }
+                    // No seeking while the stream loads or a panel is open: a hidden seek would land later.
+                    AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND -> if (phase != Phase.Playing || engine == null || panel != Panel.None || srcDuration() <= 0) true else {
                         val step = if (code == AKey.KEYCODE_MEDIA_FAST_FORWARD) 10.0 else -10.0
                         scrubSec = ((scrubSec ?: srcPos()) + step).coerceIn(0.0, srcDuration()); showControls(focusScrub = true); true
                     }
@@ -443,7 +454,7 @@ fun PlayerScreen(initial: PlayRequest) {
 
             if (pausedInfo && !controls && panel == Panel.None && !e.playing) PausedInfo(w)
 
-            if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false } ?: 0, focus = nextFocus,
+            if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false } ?: 0, focus = nextFocus, playing = e.playing,
                 onPlay = { playNext(false) },
                 onAuto = { playNext(true) },
                 onCredits = { postPlayDismissed = true; touch(); runCatching { rootFocus.requestFocus() } })
@@ -454,13 +465,13 @@ fun PlayerScreen(initial: PlayRequest) {
                     audioPick = audioPick,
                     onFind = { panel = Panel.FindSubs },
                     onAudio = { idx ->
-                        panel = Panel.None
+                        panel = Panel.None; showControls()
                         // A direct stream carries every audio track: switch here. A transcode needs a new session.
                         if (e.showAudio(idx, version?.audioTracks?.size ?: 0)) audioPick = idx
                         else req = req.copy(startAt = srcPos(), audioTrackIndex = idx)
                     },
                     onSubtitle = { t ->
-                        panel = Panel.None
+                        panel = Panel.None; showControls()
                         subtitle = t
                         if (!e.showSubtitle(t)) req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
                     },
@@ -533,21 +544,31 @@ private fun Controls(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom)) {
-            Scrubber(pos, dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters)
+            Scrubber(pos, dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause)
             Gap(h = 14.dp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(null, if (e.playing) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing) "Pause" else "Play")
                 PillButton(null, Icons.back10, onClick = { onJump(-10.0) }, label = "Back 10 seconds")
                 PillButton(null, Icons.fwd10, onClick = { onJump(10.0) }, label = "Forward 10 seconds")
                 Spacer(Modifier.weight(1f))
-                if (w.isEpisode) PillButton("Episodes", Icons.episodes, onClick = { onPanel(Panel.Episodes) })
-                if (chapters.size > 1) PillButton("Chapters", Icons.grid, onClick = { onPanel(Panel.Chapters) })
-                if (hasTracks) PillButton("Audio & Subtitles", Icons.subtitles, onClick = { onPanel(Panel.Audio) })
-                PillButton(if (e.speed == 1f) "Playback" else "${fmtSpeed(e.speed)}×", Icons.speed, onClick = { onPanel(Panel.Speed) })
-                if (next != null) PillButton("Next Episode", Icons.next, onClick = onNext)
+                if (w.isEpisode) BarButton("Episodes", Icons.episodes) { onPanel(Panel.Episodes) }
+                if (chapters.size > 1) BarButton("Chapters", Icons.grid) { onPanel(Panel.Chapters) }
+                if (hasTracks) BarButton("Audio & Subtitles", Icons.subtitles) { onPanel(Panel.Audio) }
+                BarButton(if (e.speed == 1f) "Playback" else "${fmtSpeed(e.speed)}×", Icons.speed, always = e.speed != 1f) { onPanel(Panel.Speed) }
+                if (next != null) BarButton("Next Episode", Icons.next, always = true, onClick = onNext)
             }
         }
     }
+}
+
+/**
+ * A player bar button that shows its word when focused (or [always]). Icons alone keep an
+ * episode's full bar, Episodes to Next Episode, inside the screen.
+ */
+@Composable
+private fun BarButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, always: Boolean = false, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    PillButton(if (f || always) label else null, icon, onClick = onClick, modifier = Modifier.onFocusChanged { f = it.hasFocus }, label = label)
 }
 
 private fun fmtSpeed(s: Float) = if (s == s.toInt().toFloat()) s.toInt().toString() else s.toString()
@@ -557,7 +578,7 @@ private fun fmtSpeed(s: Float) = if (s == s.toInt().toFloat()) s.toInt().toStrin
  * time, faster when held; select or a short pause commits the seek.
  */
 @Composable
-private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit, chapters: List<app.ethan.silo.Chapter> = emptyList()) {
+private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit, chapters: List<app.ethan.silo.Chapter> = emptyList(), onToggle: () -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
     var lastPress by remember { mutableLongStateOf(0L) }
     var streak by remember { mutableIntStateOf(0) }
@@ -596,7 +617,7 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                                 val dir = if (ev.key.nativeKeyCode == AKey.KEYCODE_DPAD_RIGHT) 1 else -1
                                 onScrub((scrubSec ?: pos) + dir * step); true
                             }
-                            AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER -> { if (scrubSec != null) onCommit(); true }
+                            AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER -> { if (scrubSec != null) onCommit() else onToggle(); true }
                             else -> false
                         }
                     }
@@ -709,11 +730,12 @@ private fun StillWatching(w: Item?, onContinue: () -> Unit, onBack: () -> Unit) 
 
 /** Next episode card with a filling countdown. Plays itself when the profile allows. */
 @Composable
-private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, onPlay: () -> Unit, onAuto: () -> Unit, onCredits: () -> Unit) {
+private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, playing: Boolean = true, onPlay: () -> Unit, onAuto: () -> Unit, onCredits: () -> Unit) {
     val autoPlay = seconds > 0
     var left by remember(next.id) { mutableIntStateOf(seconds) }
-    LaunchedEffect(next.id, autoPlay) {
-        if (!autoPlay) return@LaunchedEffect
+    // Paused during the credits: the countdown waits too.
+    LaunchedEffect(next.id, autoPlay, playing) {
+        if (!autoPlay || !playing) return@LaunchedEffect
         while (left > 0) { delay(1000); left-- }
         onAuto()
     }
@@ -756,27 +778,37 @@ private fun AudioSubtitlePanel(
     val subs = started?.plan?.subtitle?.inventory.orEmpty().ifEmpty {
         if (demoSubs) listOf(SubtitleTrack("demo-en", 1, "srt", "en", "English"), SubtitleTrack("demo-fr", 2, "srt", "fr", "French"), SubtitleTrack("demo-sdh", 3, "srt", "en", "English SDH", hearingImpaired = true)) else emptyList()
     }
+    // Lists scroll: a Blu-ray with 30 subtitle tracks keeps Off and the heading on screen.
+    val subIndex = subs.indexOfFirst { it.trackId == current?.trackId }
+    val audioList = androidx.compose.foundation.lazy.rememberLazyListState((activeAudio - 4).coerceAtLeast(0))
+    val subList = androidx.compose.foundation.lazy.rememberLazyListState((subIndex - 3).coerceAtLeast(0))
     Box(Modifier.fillMaxSize().background(Color(0xD9000000))) {
-        Row(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalArrangement = Arrangement.spacedBy(60.dp)) {
-            Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.align(Alignment.TopCenter).fillMaxHeight().padding(top = G.safeTop + 24.dp, start = 80.dp, end = 80.dp), horizontalArrangement = Arrangement.spacedBy(60.dp)) {
+            Column(Modifier.width(340.dp)) {
                 T("Audio", Type.title); Gap(h = 8.dp)
                 if (audio.isEmpty()) T("Original", Type.meta)
-                audio.forEachIndexed { i, a ->
-                    val described = listOfNotNull(a.title).any { t -> AUDIO_DESCRIPTION.containsMatchIn(t) }
-                    val original = started?.watch?.originalLanguage?.let { o -> a.language?.let { l -> sameLang(o, l) } } == true
-                    val label = listOfNotNull(langName(a.language).takeIf { described } ?: a.title ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described },
-                        a.layout ?: a.channels?.let { ch -> if (ch >= 6) "${ch - 1}.1" else if (ch == 2) "Stereo" else null }).joinToString(" · ")
-                    OptionRow(label.ifBlank { "Track ${i + 1}" }, i == activeAudio, if (i == activeAudio) fr else null) { if (i != activeAudio) onAudio(i) }
+                androidx.compose.foundation.lazy.LazyColumn(state = audioList, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 60.dp)) {
+                    items(audio.size) { i ->
+                        val a = audio[i]
+                        val described = listOfNotNull(a.title).any { t -> AUDIO_DESCRIPTION.containsMatchIn(t) }
+                        val original = started?.watch?.originalLanguage?.let { o -> a.language?.let { l -> sameLang(o, l) } } == true
+                        val label = listOfNotNull(langName(a.language).takeIf { described } ?: a.title ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described },
+                            a.layout ?: a.channels?.let { ch -> if (ch >= 6) "${ch - 1}.1" else if (ch == 2) "Stereo" else null }).joinToString(" · ")
+                        OptionRow(label.ifBlank { "Track ${i + 1}" }, i == activeAudio, if (i == activeAudio) fr else null) { if (i != activeAudio) onAudio(i) }
+                    }
                 }
             }
-            Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.width(340.dp)) {
                 T("Subtitles", Type.title); Gap(h = 8.dp)
                 OptionRow("Off", current == null, if (audio.isEmpty() && current == null) fr else null) { onSubtitle(null) }
-                subs.forEach { s ->
-                    val label = listOfNotNull(s.label ?: langName(s.language), if (s.forced) "Forced" else null, if (s.hearingImpaired) "CC" else null).joinToString(" · ")
-                    OptionRow(label.ifBlank { "Subtitle ${s.combinedIndex}" }, current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
+                androidx.compose.foundation.lazy.LazyColumn(state = subList, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 60.dp)) {
+                    items(subs.size) { i ->
+                        val s = subs[i]
+                        val label = listOfNotNull(s.label ?: langName(s.language), if (s.forced) "Forced" else null, if (s.hearingImpaired) "CC" else null).joinToString(" · ")
+                        OptionRow(label.ifBlank { "Subtitle ${s.combinedIndex}" }, current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
+                    }
+                    if (online || demoSubs) item { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onFind) }
                 }
-                if (online || demoSubs) { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onFind) }
             }
         }
     }
@@ -801,7 +833,7 @@ fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onCl
     Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = fr) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(22.dp)) { if (selected) Icon(Icons.check, 16.dp, if (f) Color.Black else G.ink) }
-            T(label, Type.label, color = if (f) Color.Black else if (selected) G.ink else G.inkDim, maxLines = 1)
+            T(label, Type.label, color = if (f) Color.Black else if (selected) G.ink else G.inkDim, maxLines = 2)
         }
     }
 }

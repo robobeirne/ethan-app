@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.screens
 
+import app.ethan.tv.ui.components.modal
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -101,7 +102,7 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.fillMaxHeight().width(460.dp).background(Color(0xFA161618)).focusGroup(),
+                Modifier.fillMaxHeight().width(460.dp).background(Color(0xFA161618)).modal(),
             ) {
                 Box(Modifier.fillMaxWidth().height(220.dp)) {
                     Art(m.backdropUrl ?: m.posterUrl, Modifier.fillMaxSize())
@@ -141,7 +142,8 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                 }
             }
         }
-        LaunchedEffect(m.tmdbId) { first.focusSoon() }
+        // Request and Cancel swap the button: keep focus on whichever is there now.
+        LaunchedEffect(m.tmdbId, request?.id, request?.outcome) { first.focusSoon() }
     }
 }
 

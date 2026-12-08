@@ -11,6 +11,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.ethan.silo.PlayRequest
 import app.ethan.tv.ui.theme.G
@@ -94,7 +96,11 @@ class Navigator(start: Route) {
     fun replace(route: Route) { stack[stack.lastIndex] = route }
 
     /** Start over at [route], forgetting everything before. */
-    fun reset(route: Route) { stack.clear(); stack += route }
+    fun reset(route: Route) { stack.clear(); stack += route; resets++ }
+
+    /** Counts resets. Each one forgets every page's saved state: a new profile starts clean, not on the last one's tab. */
+    var resets by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
 
     fun back(): Boolean {
         if (stack.size <= 1) return false
@@ -110,6 +116,12 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     val holder = rememberSaveableStateHolder()
     val keys = remember { mutableSetOf<String>() }
     BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+    val seen = remember { intArrayOf(nav.resets) }
+    if (seen[0] != nav.resets) {
+        seen[0] = nav.resets
+        (keys - nav.current.key).forEach { holder.removeState(it) }
+        keys.clear()
+    }
     AnimatedContent(
         targetState = nav.current,
         contentKey = { it.key },

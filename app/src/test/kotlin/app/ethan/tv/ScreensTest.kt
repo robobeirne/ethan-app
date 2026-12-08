@@ -16,6 +16,7 @@ import app.ethan.tv.ui.nav.BrowseFilter
 import app.ethan.tv.ui.nav.Route
 import app.ethan.tv.ui.nav.Tab
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
 class ScreensTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private lateinit var graph: Graph
 
     @OptIn(coil3.annotation.DelicateCoilApi::class)
@@ -71,6 +72,21 @@ class ScreensTest {
 
     private fun focused() = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().map { it.boundsInRoot }
 
+    /** What a screen reader would say for the focused element: its label, else its text. */
+    private fun focusedLabel(): String {
+        val n = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().single()
+        val c = n.config
+        return c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString()
+            ?: c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()
+            ?: n.boundsInRoot.toString()
+    }
+
+    /** The remote's Back, through the activity, as Fire OS delivers it. */
+    private fun back(after: Long = 3000) {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle(after)
+    }
+
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
 
     @Test fun connect() { graph.enterDemo(false); graph.store.server = null; show(Route.Connect); snap("01-connect") }
@@ -89,13 +105,13 @@ class ScreensTest {
 
     @Test fun episodes() {
         show(Route.Details("s0"))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.Enter))
+        keys(listOf(Key.DirectionDown, Key.Enter)) // the All episodes tab
         snap("06-episodes")
     }
 
     @Test fun search() {
         show(Route.Main(Tab.Search))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.Enter)) // types "n"
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.Enter)) // types "m"
         snap("07-search")
     }
 
@@ -311,12 +327,52 @@ class ScreensTest {
     }
 
     /** Down from a series' last row opens its episodes. */
+    /** Down from a series' buttons passes the tabs and season chips and lands on its episodes, on the page itself. */
     @Test fun detailsDownOpensEpisodes() {
         show(Route.Details("s0"))
         snap("44-details-series")
-        keys(listOf(Key.DirectionDown, Key.DirectionDown))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         snap("45-details-down-episodes")
-        rule.onNodeWithText("Episodes").assertExists()
+        val label = focusedLabel()
+        org.junit.Assert.assertTrue("Down landed on $label, not an episode", label.startsWith("Episode"))
+        back()
+        org.junit.Assert.assertTrue("Back from the episodes didn't return to Play: ${focusedLabel()}", focusedLabel().startsWith("Resume") || focusedLabel().startsWith("Play"))
+    }
+
+    /** Back from a title opened in a grid lands on the same poster, not the top of the grid. */
+    @Test fun gridBackReturnsToPoster() {
+        show(Route.Main(Tab.Films))
+        rule.onNodeWithText("All Films").performClick(); settle()
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight))
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        back()
+        snap("46-grid-back-to-poster")
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** Closing a card's menu hands focus back to the card that opened it. */
+    @Test fun menuCloseReturnsFocus() {
+        show(Route.Main())
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        keys(listOf(Key.Menu))
+        org.junit.Assert.assertNotEquals("the menu never opened", before, focusedLabel())
+        keys(listOf(Key.DirectionLeft, Key.DirectionLeft)) // can't wander onto the page behind
+        rule.onNodeWithText("More info").assertExists()
+        back()
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** Back from a search result lands on that result, with the results still there. */
+    @Test fun searchBackReturnsToResult() {
+        show(Route.Main(Tab.Search))
+        keys(listOf(Key.Enter)) // types "a"
+        keys(List(7) { Key.DirectionRight })
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        back()
+        org.junit.Assert.assertEquals(before, focusedLabel())
     }
 
     @Test fun listScreen() { show(Route.Lists("movies", "thriller")); snap("37-list-thrillers") }

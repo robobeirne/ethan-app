@@ -94,10 +94,14 @@ fun Focusable(
     // Reduced motion keeps the ring and drops the zoom.
     val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, tween(Motion.ms(G.normal)), label = "focus-scale")
     val src = remember { MutableInteractionSource() }
+    val own = focusRequester ?: remember { FocusRequester() }
     Box(
         modifier
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+            .focusRequester(own)
+            .onFocusChanged {
+                if (it.isFocused) FocusTrail.last = own else if (focused) longFired = false
+                focused = it.isFocused; onFocus(it.isFocused)
+            }
             .then(if (onLongClick == null && onPlay == null) Modifier else Modifier.onPreviewKeyEvent { e ->
                 remoteKeys(e, onLongClick, onPlay, longFired) { longFired = it }
             })

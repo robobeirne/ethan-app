@@ -29,18 +29,27 @@ fun sortDescending(sort: String, flip: Boolean) = sortDescending(sort) != flip
 @Composable
 fun rememberScoreSorts(type: String?): Set<String>? {
     val graph = LocalGraph.current
-    val probe = rememberLoader("scores" to type to graph.demo) {
-        SCORE_SORTS.filter { field ->
-            val top = runCatching { graph.catalog.query(CatalogQuery(type = type, sort = field, desc = true, limit = 1, skipTotal = true)).items.firstOrNull() }.getOrNull()
-            when (field) {
-                "rating_imdb" -> top?.ratingImdb != null
-                "rating_rt_critic" -> top?.ratingRtCritic != null
-                else -> top?.ratingRtAudience != null
+    val key = "$type|${graph.demo}|${graph.store.server}"
+    val probe = rememberLoader("scores" to key) {
+        ScoreProbe.known[key] ?: SCORE_SORTS.filter { field ->
+            // Most of the top 40 must carry the score: three rated titles out of 3,000 would
+            // still leave the rest in A to Z order under a "Tomatometer" chip.
+            val top = runCatching { graph.catalog.query(CatalogQuery(type = type, sort = field, desc = true, limit = 40, skipTotal = true)).items }.getOrDefault(emptyList())
+            val scored = top.count {
+                when (field) {
+                    "rating_imdb" -> it.ratingImdb != null
+                    "rating_rt_critic" -> it.ratingRtCritic != null
+                    else -> it.ratingRtAudience != null
+                }
             }
-        }.toSet()
+            top.isNotEmpty() && scored * 4 >= top.size * 3
+        }.toSet().also { ScoreProbe.known[key] = it }
     }
     return (probe.load as? Load.Ready)?.value
 }
+
+/** Score checks, once per server and type for the session. */
+object ScoreProbe { val known = java.util.concurrent.ConcurrentHashMap<String, Set<String>>() }
 
 /** [sorts] without the score sorts [available] lacks. While the check runs, IMDb stays and the rarer scores wait. */
 fun <T> withScores(sorts: List<Pair<String, T>>, available: Set<String>?): List<Pair<String, T>> =

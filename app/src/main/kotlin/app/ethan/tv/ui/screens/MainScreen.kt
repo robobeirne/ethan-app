@@ -1,5 +1,6 @@
 package app.ethan.tv.ui.screens
 
+import app.ethan.tv.ui.components.FocusTrail
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import app.ethan.silo.CatalogQuery
@@ -138,19 +139,22 @@ fun MainScreen(start: Tab) {
     }
 
     // Once a day the app looks for a newer Ethan Aura on GitHub and offers it. Nothing installs without OK.
-    var offer by remember { mutableStateOf<app.ethan.tv.update.UpdateCheck.Available?>(null) }
     LaunchedEffect(Unit) {
         val now = System.currentTimeMillis()
         if (app.ethan.tv.BuildConfig.DEBUG || now - graph.store.updateCheckedAt < 20 * 3_600_000L) return@LaunchedEffect
         delay(5_000) // let Home load first
         val found = runCatching { graph.updater.check() }.getOrNull() ?: return@LaunchedEffect
         graph.store.updateCheckedAt = now
-        offer = found as? app.ethan.tv.update.UpdateCheck.Available
+        // Never a panel over what you're browsing: a quiet note, and the update waits at the top of Settings.
+        (found as? app.ethan.tv.update.UpdateCheck.Available)?.let {
+            PendingUpdate.offer = it
+            Toast.show("Ethan Aura ${it.release.version.removePrefix("v")} is ready. Install it from Settings.")
+        }
     }
 
     // Back from a page opens the rail; Back on the rail returns Home, then leaves the app.
-    BackHandler(enabled = !railOpen) { focusRail() }
-    BackHandler(enabled = railOpen && tab != Tab.Home) { tab = Tab.Home; scope.launch { railFocus[Tab.Home]!!.focusSoon() } }
+    BackHandler(enabled = !railOpen && FocusTrail.panels == 0) { focusRail() }
+    BackHandler(enabled = railOpen && tab != Tab.Home && FocusTrail.panels == 0) { tab = Tab.Home; scope.launch { railFocus[Tab.Home]!!.focusSoon() } }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         Box(Modifier.fillMaxSize().background(G.ground)) {
@@ -177,7 +181,6 @@ fun MainScreen(start: Tab) {
                     }
                 }
             }
-            offer?.let { UpdatePanel(it) { offer = null } }
         }
     }
 }
@@ -290,7 +293,7 @@ fun RowsPage(
 
     // Short dwell before the billboard follows focus, so fast scrolling stays smooth.
     LaunchedEffect(Unit) { snapshotFlow { focused }.collectLatest { delay(140); hero = it ?: featured } }
-    BackHandler(enabled = !atTop && menu == null) { scope.launch { list.animateScrollToItem(0); playFocus.focusSoon() } }
+    BackHandler(enabled = !atTop && menu == null && FocusTrail.panels == 0) { scope.launch { list.animateScrollToItem(0); playFocus.focusSoon() } }
 
     CompositionLocalProvider(LocalTopTen provides topTen) {
         Box(Modifier.fillMaxSize()) {
@@ -456,14 +459,16 @@ private fun LibraryTab(kind: String) {
     val type = if (kind == "movies") "movie" else "series"
     // Two views of one library: rows to browse like Home, or every title in a grid with a sort.
     var grid by rememberSaveable(kind) { mutableStateOf(false) }
-    if (grid) { LibraryGrid(kind) { grid = false }; return }
     val window = graph.settings.newWindowDays
+    // Built rows are kept for five minutes: switching tabs, or Back from a title, shows them at once.
+    val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}"
     val loader = rememberLoader(Triple(kind, graph.demo, window) to graph.store.profile?.id) {
-        kotlinx.coroutines.coroutineScope {
+        RowsMemo.get(memoKey) ?: kotlinx.coroutines.coroutineScope {
             val fresh = async { serverRows(graph.catalog, kind) }
             libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await())
-        }
+        }.also { RowsMemo.put(memoKey, it) }
     }
+    if (grid) { LibraryGrid(kind) { grid = false }; return }
     var genres by remember { mutableStateOf(false) }
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
     Box(Modifier.fillMaxSize()) {
@@ -472,7 +477,7 @@ private fun LibraryTab(kind: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", loader::retry) {
+            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }) {
                 PillButton("All $word", Icons.grid, onClick = { grid = true })
                 PillButton("Genres", Icons.chevronDown, onClick = { genres = true })
             }
@@ -483,6 +488,15 @@ private fun LibraryTab(kind: String) {
             nav.go(Route.Browse(BrowseFilter(type = type, genre = g.ifBlank { null })))
         }) { genres = false }
     }
+}
+
+/** Films and Series rows, kept briefly so a tab switch doesn't rebuild them. */
+object RowsMemo {
+    private val map = HashMap<String, Pair<Long, Any>>()
+    @Suppress("UNCHECKED_CAST")
+    fun <T> get(key: String): T? = map[key]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }?.second as T?
+    fun put(key: String, v: Any) { map[key] = System.currentTimeMillis() to v }
+    fun clear() = map.clear()
 }
 
 /**
@@ -497,11 +511,13 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     val s = graph.settings
     val word = if (kind == "movies") "Films" else "Series"
     val type = if (kind == "movies") "movie" else "series"
-    val sorts = withScores(gridSorts(kind), rememberScoreSorts(type))
+    val scores = rememberScoreSorts(type)
+    val sorts = withScores(gridSorts(kind), scores)
     var sort by remember { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> gridSorts(kind).any { it.first == v } } ?: sorts.first().first) }
     var flip by rememberSaveable(kind) { mutableStateOf(false) }
     // A score sort the server turns out to lack falls back to the first sort.
-    if (sorts.none { it.first == sort }) sort = sorts.first().first
+    // Only once the check is done, so a saved Tomatometer sort isn't lost while it runs.
+    if (scores != null && sorts.none { it.first == sort }) sort = sorts.first().first
     val fr = remember { FocusRequester() }
     androidx.activity.compose.BackHandler(onBack = onBack)
     val loader = rememberLoader(Triple(kind, sort to flip, graph.demo)) {
@@ -528,7 +544,7 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
                 is Load.Ready -> {
-                    val paged = rememberPaged(l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip).copy(cursor = c)) }
+                    val paged = rememberPaged("grid|$kind|$sort|$flip", l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip).copy(cursor = c)) }
                     PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, caption = { gridCaption(it, sort) }, onNearEnd = paged::more)
                 }
             }
@@ -574,10 +590,22 @@ class Paged(first: ItemPage, private val scope: kotlinx.coroutines.CoroutineScop
     init { more() }
 }
 
+/**
+ * A grid's pages, kept for a few minutes per query. Back from a title finds the same
+ * 300 posters it left, not page one again, so focus can return to the poster you opened.
+ */
 @Composable
-fun rememberPaged(first: ItemPage, fetch: suspend (String) -> ItemPage): Paged {
-    val scope = rememberCoroutineScope()
-    return remember(first) { Paged(first, scope, fetch) }
+fun rememberPaged(key: String, first: ItemPage, fetch: suspend (String) -> ItemPage): Paged =
+    remember(key, first) { PagedCache.get(key) ?: Paged(first, PagedCache.scope, fetch).also { PagedCache.put(key, it) } }
+
+object PagedCache {
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    private val map = object : LinkedHashMap<String, Pair<Long, Paged>>(8, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, Paged>>) = size > 6
+    }
+    fun get(key: String): Paged? = map[key]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000L }?.second
+    fun put(key: String, p: Paged) { map[key] = System.currentTimeMillis() to p }
+    fun clear() = map.clear()
 }
 
 /** The line under a grid poster: what the chosen sort is about. */
@@ -625,7 +653,9 @@ private fun MyListTab() {
     }
     val requests = rememberLoader(Triple(graph.demo, tick, showRequests)) { if (showRequests) graph.catalog.myRequests() else emptyList() }
     val chips: @Composable () -> Unit = {
-        listOf("added" to "Order added", "az" to "A to Z", "score" to "Highest rated", "unwatched" to "Not watched").forEach { (k, label) ->
+        // Highest rated only when the list has IMDb scores to sort by.
+        val rated = (loader.load as? Load.Ready)?.value?.any { it.ratingImdb != null } != false
+        listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, "unwatched" to "Not watched").forEach { (k, label) ->
             Chip(label, selected = sort == k) { sort = k }
         }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
@@ -653,7 +683,8 @@ private fun MyListTab() {
                             "unwatched" -> l.value.filter { !it.played }
                             else -> l.value
                         }
-                        PosterGrid(null, items, loader::retry, topPad = 0.dp)
+                        if (items.isEmpty()) Centered { EmptyNote("Everything here is watched", "Choose Order added to see your whole list.") }
+                        else PosterGrid(null, items, loader::retry, topPad = 0.dp, caption = if (sort == "score") { it -> it.ratingImdb?.let { r -> "IMDb $r" } } else null)
                     }
                 }
             }
@@ -683,6 +714,17 @@ fun PosterGrid(
     var menu by remember { mutableStateOf<Item?>(null) }
     var hidden by remember { mutableStateOf(setOf<String>()) }
     val shown = items.filter { "*|${it.detailTarget}" !in hidden }
+    // Back from a title lands on the poster you opened, as users of every TV client ask.
+    var lastId by rememberSaveable { mutableStateOf<String?>(null) }
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val back = remember { FocusRequester() }
+    val restoreAt = remember { lastId?.let { id -> shown.indexOfFirst { it.id == id } } ?: -1 }
+    LaunchedEffect(Unit) {
+        if (restoreAt < 0) return@LaunchedEffect
+        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == restoreAt }) gridState.scrollToItem(restoreAt)
+        delay(80) // after the page's own first focus
+        back.focusSoon()
+    }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = topPad)) {
             if (title != null) Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -692,22 +734,27 @@ fun PosterGrid(
             if (chips != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             LazyVerticalGrid(
                 GridCells.Adaptive(G.posterW + 14.dp),
+                state = gridState,
                 contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 60.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
                     if (onNearEnd != null && i == maxOf(0, shown.size - NEAR_END)) LaunchedEffect(shown.size) { onNearEnd() }
-                    Column {
-                        PosterCard(item, onClick = { nav.go(Route.Details(item.detailTarget)) },
-                            modifier = if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier,
+                    Column(Modifier.onFocusChanged { if (it.hasFocus) lastId = item.id }) {
+                        PosterCard(item, onClick = { openItem(nav, item, graph.settings.okAction == "play") },
+                            modifier = when {
+                                i == restoreAt -> Modifier.focusRequester(back)
+                                i == 0 && firstFocus != null -> Modifier.focusRequester(firstFocus)
+                                else -> Modifier
+                            },
                             onMenu = { menu = item })
                         caption?.invoke(item)?.let { Gap(h = 6.dp); T(it, Type.caption, maxLines = 1) }
                     }
                 }
             }
         }
-        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, refresh = refresh) }.orEmpty()) { menu = null }
+        ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, refresh = { PagedCache.clear(); refresh() }) }.orEmpty()) { menu = null }
     }
 }
 

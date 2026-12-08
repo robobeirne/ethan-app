@@ -1,5 +1,7 @@
 package app.ethan.tv.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,11 +120,15 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val facets = rememberLoader(f.type to graph.demo) { graph.catalog.facets(f.type?.takeIf { it != "video" }) }
     val results = rememberLoader(f.encode() to graph.demo) { graph.catalog.query(f.toQuery()) }
     val firstChip = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
 
     val fx = (facets.load as? Load.Ready<Facets>)?.value ?: Facets()
     // Score sorts the server can't fill are left out: a Tomatometer sort with no scores is just A to Z.
-    val sorts = withScores(SORTS, rememberScoreSorts(f.type?.takeIf { it != "video" }))
+    val scores = rememberScoreSorts(f.type?.takeIf { it != "video" })
+    val sorts = withScores(SORTS, scores)
+    // A saved or linked sort the server can't fill (Tomatometer with no scores) would quietly sort A to Z.
+    LaunchedEffect(scores, f.sort) { if (scores != null && sorts.none { it.first == f.sort }) update(f.copy(sort = "added_at", flip = false)) }
     val heading = f.title ?: when (f.type) { "movie" -> f.genre?.let { "$it Films" } ?: "Films"; "series" -> f.genre?.let { "$it Series" } ?: "Series"; else -> f.genre ?: "Browse" }
     val count = (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size }
 
@@ -137,7 +143,11 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(sortChipLabel(f.sort, sorts.firstOrNull { it.first == f.sort }?.second ?: "Sort", f.flip), true, Icons.sort) { open = "sort" }
             // One press turns the sort round: newest to oldest, highest to lowest.
             if (f.sort != "random") Chip(if (f.flip) "Turn round: ${directionLabels(f.sort).first.lowercase()}" else "Turn round: ${directionLabels(f.sort).second.lowercase()}", false) { update(f.copy(flip = !f.flip)) }
-            if (f.activeCount > 0) Chip("Clear", false, Icons.close) { update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId, preset = f.preset)) }
+            if (f.activeCount > 0) Chip("Clear", false, Icons.close) {
+                update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId, preset = f.preset))
+                // Clear goes away with the filters it cleared: hand focus to the first chip.
+                scope.launch { firstChip.focusSoon() }
+            }
         }
         // Heading and chips stay put while results reload, so focus on a chip survives every filter change.
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
@@ -156,7 +166,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                     is Load.Ready -> if (l.value.items.isEmpty()) {
                         EmptyNote("Nothing matches", "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
                     } else {
-                        val paged = rememberPaged(l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
+                        val paged = rememberPaged("browse|${f.encode()}", l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
                         PosterGrid(null, paged.items, results::retry, topPad = 0.dp, onNearEnd = paged::more)
                     }
                 }
@@ -180,7 +190,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             if (open == "score" && v == "custom") { open = "from"; chained = true; return@OptionPanel }
             if (open == "from") { update(f.copy(minImdb = v.toDouble(), maxImdb = null)); open = "to"; chained = true; return@OptionPanel }
             update(when (open) {
-                "type" -> f.copy(type = v.ifEmpty { null }, genre = null)
+                "type" -> f.copy(type = v.ifEmpty { null }, genre = null, title = f.title.takeIf { v == f.type.orEmpty() })
                 "genre" -> f.copy(genre = v.ifEmpty { null })
                 "decade" -> f.copy(decade = v.toIntOrNull())
                 "language" -> f.copy(language = v.removePrefix("lang:").takeIf { v.startsWith("lang:") }, country = v.removePrefix("country:").takeIf { v.startsWith("country:") })
@@ -217,7 +227,9 @@ fun PersonScreen(id: String, name: String) {
         when (val l = credits.load) {
             Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 200.dp)) { Spinner(28.dp) }
             is Load.Failed -> Box(Modifier.padding(top = 160.dp)) { ErrorPanel(l.error, credits::retry) }
-            is Load.Ready -> {
+            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = 170.dp)) {
+                EmptyNote("None of their work is on your server", "Search finds titles your server could fetch.")
+            } else {
                 PosterGrid("On your server", l.value, credits::retry, topPad = 150.dp, firstFocus = first, subtitle = titlesLabel(l.value.size))
                 LaunchedEffect(Unit) { first.focusSoon() }
             }
