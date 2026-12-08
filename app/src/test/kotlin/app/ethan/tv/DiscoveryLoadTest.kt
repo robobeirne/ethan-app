@@ -15,7 +15,7 @@ import org.junit.Test
 
 class DiscoveryLoadTest {
     /** A server with [films] films and [shows] series; [repeatForever] sends the first page again and again. */
-    private class Fake(val films: Int, val shows: Int = 0, val repeatForever: Boolean = false) : Catalog by DemoCatalog() {
+    private class Fake(val films: Int, val shows: Int = 0, val repeatForever: Boolean = false, val watched: List<Item> = emptyList()) : Catalog by DemoCatalog() {
         val asks = mutableListOf<CatalogQuery>()
         override suspend fun libraries() = listOf(Library("1", "Films", "movie"), Library("2", "Shows", "tv"), Library("3", "Music", "music"))
         override suspend fun query(q: CatalogQuery): ItemPage {
@@ -23,11 +23,39 @@ class DiscoveryLoadTest {
             val total = if (q.type == "series") shows else films
             val start = if (repeatForever) 0 else q.cursor?.toInt() ?: 0
             val end = minOf(total, start + q.limit)
-            val items = (start until end).map { if (q.type == "series") Item(id = "s$it", type = "series", title = "Show $it") else Item(id = "m$it", type = "movie", title = "Film $it") }
+            val genre = q.rules.firstOrNull { it.field == "genre" }?.value?.toString()?.trim('"')
+            val items = (start until end).map {
+                when {
+                    genre != null -> Item(id = "g-$genre-$it", type = q.type ?: "movie", genres = listOf(genre))
+                    q.type == "series" -> Item(id = "s$it", type = "series", title = "Show $it")
+                    else -> Item(id = "m$it", type = "movie", title = "Film $it")
+                }
+            }
             return ItemPage(items, PageInfo(hasMore = repeatForever || end < total, nextCursor = end.toString()))
         }
-        override suspend fun history(limit: Int) = emptyList<Item>()
+        override suspend fun history(limit: Int) = watched
         override suspend fun myRatings() = emptyMap<String, Int>()
+    }
+
+    @Test fun addsTheBestOfTheFavouriteGenresFromAcrossTheServer() = runBlocking {
+        val seen = List(5) { Item(id = "w$it", type = "movie", genres = listOf("Horror")) } + Item(id = "w9", type = "movie", genres = listOf("Comedy"))
+        val cat = Fake(films = 59_000, watched = seen)
+        val snap = Discovery.fetch(cat)
+        val asked = cat.asks.filter { q -> q.rules.any { it.field == "genre" } }
+        assertEquals(setOf("Horror", "Comedy"), asked.map { it.rules.single().value.toString().trim('"') }.toSet())
+        assertTrue(asked.all { it.sort == "rating_imdb" && it.desc && it.skipTotal && it.type == "movie" })
+        assertEquals(200, snap.library.count { "Horror" in it.genres })
+        assertEquals(Discovery.PER_KIND + 400, snap.library.size)
+    }
+
+    @Test fun favouriteGenresWeighRatingsAndCountEpisodesForTheirSeries() {
+        val show = Item(id = "s1", type = "series", genres = listOf("Drama"))
+        val film = Item(id = "f1", type = "movie", genres = listOf("Comedy"))
+        val bad = Item(id = "f2", type = "movie", genres = listOf("Horror"))
+        val known = mapOf("s1" to show, "f1" to film, "f2" to bad)
+        val history = listOf(Item(id = "e1", type = "episode", seriesId = "s1"), film, bad)
+        assertEquals(listOf("Drama"), Discovery.favouriteGenres(history, emptyMap(), known, "series"))
+        assertEquals(listOf("Comedy"), Discovery.favouriteGenres(history, mapOf("f2" to 2), known, "movie"))
     }
 
     @Test fun keepsTheNewestOfEachKindInPagesOf200() = runBlocking {

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.ethan.silo.CatalogQuery
 import app.ethan.silo.Item
 import app.ethan.silo.discover.ListGroup
 import app.ethan.silo.discover.MOVIES
@@ -108,8 +109,8 @@ fun CategoriesTab() {
                     is Load.Failed -> ErrorPanel(l.error, loader::retry)
                     is Load.Ready -> when {
                         groups.isEmpty() -> EmptyNote("Nothing here yet", "Add a ${if (kind == MOVIES) "film" else "series"} library in Silo to fill this page.", Modifier.padding(start = G.contentX - G.safeX))
-                        l.value.capped -> T("The lists below draw on your newest ${"%,d".format(l.value.titles(kind).size)} ${word.lowercase()}. " +
-                            "Libraries, categories, genres, decades and languages above cover everything.", Type.meta, Modifier.padding(start = G.contentX, end = G.safeX))
+                        l.value.capped -> T("Lists marked Whole server sort across everything Silo holds. The others draw on your newest " +
+                            "${word.lowercase()} and the best of your favourite genres, ${"%,d".format(l.value.titles(kind).size)} in all.", Type.meta, Modifier.padding(start = G.contentX, end = G.safeX))
                         else -> Gap(h = 0.dp)
                     }
                 }
@@ -122,7 +123,7 @@ fun CategoriesTab() {
                         T("${lists.size}", Type.meta, Modifier.padding(bottom = 2.dp))
                     }
                     LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                        items(lists, key = { it.id }) { list -> ListTile(list) { nav.go(Route.Lists(kind, list.id)) } }
+                        items(lists, key = { it.id }) { list -> ListTile(list, whole = app.ethan.silo.discover.ListQueries.of(list.id, d?.library.orEmpty()) != null) { nav.go(Route.Lists(kind, list.id)) } }
                     }
                 }
             }
@@ -223,7 +224,7 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, onClick
 
 /** A list as a wide tile: the artwork of its top title, its name and size. */
 @Composable
-private fun ListTile(list: TitleList, onClick: () -> Unit) {
+private fun ListTile(list: TitleList, whole: Boolean = false, onClick: () -> Unit) {
     val graph = LocalGraph.current
     val art = list.items.firstNotNullOfOrNull { it.backdropUrl ?: it.posterUrl }
     Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, label = list.title) {
@@ -231,7 +232,8 @@ private fun ListTile(list: TitleList, onClick: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             T(list.title, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
-            T(titlesLabel(list.items.size), Type.caption, color = Color(0xCCFFFFFF))
+            // A list Silo answers holds more on the server than the TV knows of: no count to mislead.
+            T(if (whole) "Whole server" else titlesLabel(list.items.size), Type.caption, color = Color(0xCCFFFFFF))
         }
     }
 }
@@ -258,6 +260,16 @@ fun ListScreen(kind: String, id: String) {
                 "imdb" to "IMDb score",
                 "critics" to "Tomatometer",
             )
+            // Lists Silo can answer sort across the whole server; the rest sort the titles on the TV.
+            val server = remember(id, d) { app.ethan.silo.discover.ListQueries.of(id, d.library) }
+            val field = when (sort) {
+                "new" -> if (kind == MOVIES) "release_date" else "last_air_date"
+                "added" -> "added_at"; "title" -> "title"; "imdb" -> "rating_imdb"; "critics" -> "rating_rt_critic"
+                else -> null
+            }
+            val remote = if (server != null && field != null) CatalogQuery(type = if (kind == MOVIES) "movie" else "series", rules = server.all,
+                anyOf = server.any, sort = field, desc = sortDescending(field), limit = GRID_PAGE) else null
+            val results = rememberLoader(Triple(id, sort, graph.demo)) { remote?.let { graph.catalog.query(it) } }
             val items: List<Item> = when (sort) {
                 "new" -> list.items.sortedByDescending { it.newDate ?: "" }
                 "added" -> list.items.sortedByDescending { it.addedAt ?: "" }
@@ -266,18 +278,27 @@ fun ListScreen(kind: String, id: String) {
                 "critics" -> list.items.sortedByDescending { it.ratingRtCritic ?: -1 }
                 else -> list.items
             }
+            val count = if (remote != null) (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size } else items.size
             Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
                 Row(Modifier.padding(start = G.contentX, bottom = 10.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
                     T(list.title, Type.headline, maxLines = 1)
                     Gap(w = 12.dp)
-                    T(listOfNotNull(titlesLabel(list.items.size), list.blurb).joinToString("  ·  "), Type.meta, Modifier.padding(bottom = 4.dp), maxLines = 1)
+                    T(listOfNotNull(count?.let(::titlesLabel), list.blurb).joinToString("  ·  "), Type.meta, Modifier.padding(bottom = 4.dp), maxLines = 1)
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sorts.forEach { (k, label) -> Chip(label, selected = sort == k, focusRequester = if (k == sort) fr else null) { sort = k } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    PosterGrid(null, items, { graph.forgetDiscovery(); loader.retry() }, topPad = 0.dp, caption = { listCaption(it, sort, d.taste) })
+                    if (remote == null) PosterGrid(null, items, { graph.forgetDiscovery(); loader.retry() }, topPad = 0.dp, caption = { listCaption(it, sort, d.taste) })
+                    else when (val r = results.load) {
+                        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+                        is Load.Failed -> Centered { ErrorPanel(r.error, results::retry) }
+                        is Load.Ready -> r.value?.let { first ->
+                            val paged = rememberPaged(first) { c -> graph.catalog.query(remote.copy(cursor = c)) }
+                            PosterGrid(null, paged.items, results::retry, topPad = 0.dp, caption = { listCaption(it, sort, d.taste) }, onNearEnd = paged::more)
+                        }
+                    }
                 }
             }
             LaunchedEffect(Unit) { fr.focusSoon() }

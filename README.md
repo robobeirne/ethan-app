@@ -145,9 +145,10 @@ It powers Top Picks for You, three Because You Watched rows, More of your favour
 
 ## New in 0.6.5
 
-- Emby-style loading: the TV no longer downloads your library. It keeps your newest 400 films and newest 400 series for recommendations and lists, read in pages of 200. The first load takes seconds on any server size.
+- Emby-style loading: the TV no longer downloads your library. It keeps your newest 400 films and newest 400 series, plus the 200 best-rated titles in each of your three favourite film and series genres, read in pages of 200. The first load takes seconds on any server size, and recommendations reach back years.
 - Films and Series open with rows straight from Silo: Recently Added and New Releases for films, Latest Episodes, New Episodes on Your Server and Recently Added for series. These cover the whole server.
-- Every grid (All Films, All Series, categories, filters) shows 200 titles, then the next 200 as you scroll.
+- Every grid (All Films, All Series, categories, filters) shows Silo's first 100 titles at once, fetches the next 100 straight away and stays a page ahead as you scroll.
+- Lists on Categories marked Whole server (genres, countries, decades, languages, studios and channels, 4K, HDR, your library) sort across everything Silo holds. Lists built on story keywords or critics' scores sort the titles on the TV.
 - Search still covers everything.
 
 ## New in 0.6.4

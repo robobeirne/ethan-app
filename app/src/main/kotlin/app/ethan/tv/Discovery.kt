@@ -81,33 +81,71 @@ class Discovery(
             }
 
         /**
-         * The newest [perKind] films and the newest [perKind] series across the whole server, 200 a page,
-         * plus watch history, ratings and Silo's collections. Silo shares one id across libraries,
-         * so a film in Movies and Movies - 4K counts once. Pages skip Silo's exact count.
+         * What taste and lists draw on, without downloading the library:
+         * the newest [perKind] films and series across the whole server, plus the 200 best-rated
+         * titles in each of the profile's three favourite genres for each kind, so recommendations
+         * reach back years. Then watch history, ratings and Silo's collections. Pages are 200,
+         * skip Silo's exact count, and Silo's shared ids across libraries count once.
          */
         suspend fun fetch(catalog: Catalog, perKind: Int = PER_KIND, progress: (Int) -> Unit = {}): Snapshot = coroutineScope {
             val libs = catalog.libraries().filter { matchesKind(it.type, MOVIES) || matchesKind(it.type, SERIES) }
             val history = async { runCatching { catalog.history() }.getOrDefault(emptyList()) }
             val ratings = async { runCatching { catalog.myRatings() }.getOrDefault(emptyMap()) }
             val collections = async { runCatching { collections(catalog, libs.associate { it.id to if (matchesKind(it.type, MOVIES)) MOVIES else SERIES }) }.getOrDefault(emptyList()) }
-            val read = java.util.concurrent.atomic.AtomicInteger()
-            val kinds = listOf("movie", "series").map { type ->
-                async {
-                    val kept = LinkedHashMap<String, Item>()
-                    var cursor: String? = null
-                    var more = true
-                    while (more && kept.size < perKind) {
-                        val page = catalog.query(CatalogQuery(type = type, sort = "added_at", cursor = cursor, limit = minOf(PAGE, perKind - kept.size), skipTotal = true))
-                        val fresh = page.items.count { kept.putIfAbsent(it.id, it) == null }
-                        progress(read.addAndGet(fresh))
-                        cursor = page.page?.nextCursor
-                        // A page with nothing new means the server is repeating itself: stop.
-                        more = page.page?.hasMore == true && cursor != null && fresh > 0
-                    }
-                    kept.values.toList() to more
-                }
+            val kept = java.util.concurrent.ConcurrentHashMap<String, Item>()
+            val order = java.util.concurrent.ConcurrentLinkedQueue<String>()
+            fun keep(items: List<Item>) = items.forEach { if (kept.putIfAbsent(it.id, it) == null) order.add(it.id) }
+            val newest = listOf("movie", "series").map { type ->
+                async { pages(catalog, CatalogQuery(type = type, sort = "added_at", skipTotal = true), perKind) { keep(it); progress(kept.size) } }
             }.awaitAll()
-            Snapshot(kinds.flatMap { it.first }.distinctBy { it.id }, history.await(), ratings.await(), collections.await(), kinds.any { it.second })
+            val seen = history.await()
+            val rated = ratings.await()
+            val best = listOf("movie", "series").flatMap { type ->
+                favouriteGenres(seen, rated, kept, type).map { g ->
+                    async { runCatching { pages(catalog, CatalogQuery(type = type, rules = listOf(app.ethan.silo.Rules.genre(g)), sort = "rating_imdb", skipTotal = true), PAGE) { keep(it); progress(kept.size) } } }
+                }
+            }
+            best.awaitAll()
+            Snapshot(order.mapNotNull(kept::get), seen, rated, collections.await(), newest.any { it })
+        }
+
+        /**
+         * Reads [q] in pages of 200 until [max] titles, the end, or a page with nothing this query
+         * has not already sent, which means the server is repeating itself. [take] keeps each page.
+         * True when more titles remain.
+         */
+        private suspend fun pages(catalog: Catalog, q: CatalogQuery, max: Int, take: (List<Item>) -> Unit): Boolean {
+            val own = HashSet<String>()
+            var cursor: String? = null
+            while (own.size < max) {
+                val page = catalog.query(q.copy(cursor = cursor, limit = minOf(PAGE, max - own.size)))
+                val fresh = page.items.count { own.add(it.id) }
+                take(page.items)
+                cursor = page.page?.nextCursor
+                if (page.page?.hasMore != true || cursor == null || fresh == 0) return false
+            }
+            return true
+        }
+
+        /**
+         * The profile's three favourite genres for films ("movie") or series, from what they
+         * watched and rated well. Episodes count for their series. Silo rates 1 to 10: 7 and up counts double, 3 and under against.
+         */
+        fun favouriteGenres(history: List<Item>, ratings: Map<String, Int>, known: Map<String, Item>, type: String, n: Int = 3): List<String> {
+            val score = HashMap<String, Double>()
+            fun genresOf(id: String?, fallback: Item?): List<String> = (id?.let(known::get) ?: fallback)?.genres.orEmpty()
+            for (h in history) {
+                val series = h.seriesId != null || h.isSeries
+                if (series != (type == "series")) continue
+                genresOf(h.seriesId ?: h.id, h.takeIf { h.seriesId == null }).forEach { score.merge(it, 1.0, Double::plus) }
+            }
+            for ((id, stars) in ratings) {
+                val item = known[id] ?: continue
+                if (item.isSeries != (type == "series")) continue
+                val w = when { stars >= 7 -> 2.0; stars <= 3 -> -2.0; else -> 0.5 }
+                item.genres.forEach { score.merge(it, w, Double::plus) }
+            }
+            return score.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(n).map { it.key }
         }
 
         private suspend fun collections(catalog: Catalog, kindOf: Map<String, String>): List<SavedList> = coroutineScope {

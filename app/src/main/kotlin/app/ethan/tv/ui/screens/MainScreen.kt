@@ -512,10 +512,16 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
 private fun gridQuery(kind: String, sort: String) =
     CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort), limit = GRID_PAGE)
 
-/** Grids load this many titles, then the next 200 as focus nears the end. */
-const val GRID_PAGE = 200
+/**
+ * Grids show Silo's first 100 titles as soon as they arrive and fetch the next 100 straight away,
+ * then keep one page ahead of the viewer, so scrolling never waits. 100 is Silo's largest page.
+ */
+const val GRID_PAGE = 100
 
-/** A list that grows page by page from Silo's cursors. */
+/** How close to the end, in titles, focus comes before the next page is fetched: about a dozen rows. */
+const val NEAR_END = 84
+
+/** A list that grows page by page from Silo's cursors, starting on the second page at once. */
 class Paged(first: ItemPage, private val scope: kotlinx.coroutines.CoroutineScope, private val fetch: suspend (String) -> ItemPage) {
     var items by mutableStateOf(first.items); private set
     private var cursor = first.page?.nextCursor
@@ -536,6 +542,8 @@ class Paged(first: ItemPage, private val scope: kotlinx.coroutines.CoroutineScop
             busy = false
         }
     }
+
+    init { more() }
 }
 
 @Composable
@@ -661,7 +669,7 @@ fun PosterGrid(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
-                    if (onNearEnd != null && i >= shown.size - 28) LaunchedEffect(shown.size) { onNearEnd() }
+                    if (onNearEnd != null && i == maxOf(0, shown.size - NEAR_END)) LaunchedEffect(shown.size) { onNearEnd() }
                     Column {
                         PosterCard(item, onClick = { nav.go(Route.Details(item.detailTarget)) },
                             modifier = if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier,
