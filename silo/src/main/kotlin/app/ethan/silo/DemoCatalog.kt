@@ -692,6 +692,108 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         else BoxSet("bs1", "Meridian Collection", "Three films on the line between day and night.", art("backdrop", 15, "Meridian"), 2016, 2023, trilogy.map { live(items[it]!!) })
     }
 
+    // ---- 0.13: calendar, box sets, people, "Also in", series alerts ----
+    private val muted = mutableSetOf<String>()
+
+    override suspend fun calendar(start: String, end: String, filter: String, zone: String) = wait {
+        val from = java.time.LocalDate.parse(start)
+        val following = series.filter { s -> allEps(s.id).any { e -> e.id in seen || e.id in pos } }.map { it.id }.toSet()
+        val events = series.sortedBy { it.id }.mapIndexed { i, s ->
+            val season = (s.seasonCount ?: 1) + 1
+            val day = from.plusDays(((i * 3) % 24).toLong())
+            val badges = when (i % 4) { 0 -> listOf("season_premiere"); 3 -> listOf("finale"); else -> emptyList() }
+            CalendarEvent("${s.id}-up", "episode", s.title, episodeTitle = listOf("Low Tide", "The Long Room", "Signal", "Paper Walls", "North Light")[i % 5], seriesId = s.id,
+                seasonNumber = season, episodeNumber = if ("season_premiere" in badges) 1 else 2 + i % 6, airDate = day.toString(), localAirDate = day.toString(),
+                airAt = "${day}T${20 + i % 3}:00:00Z", posterUrl = s.posterUrl, badges = badges)
+        } + listOf("m19", "m8").mapIndexed { i, id ->
+            val m = items.getValue(id)
+            val day = from.plusDays(2L + i * 9)
+            CalendarEvent(id, "movie", m.title, airDate = day.toString(), localAirDate = day.toString(), posterUrl = m.posterUrl, badges = listOf(if (i == 0) "digital" else "physical"))
+        }
+        val keep = events.filter { e ->
+            when (filter) {
+                "following" -> e.seriesId in following
+                "watchlist" -> (e.seriesId ?: e.contentId) in list
+                else -> true
+            }
+        }
+        keep.groupBy { it.localAirDate }.toSortedMap().map { (d, l) -> CalendarDay(d, l) }
+    }
+
+    override suspend fun searchCapabilities() = SearchCapabilities(boxSets = true, itemCollections = true, peopleMediaScope = true)
+
+    private fun meridian(): BoxSet {
+        val trilogy = listOf("m15", "m16", "m17")
+        return BoxSet("bs1", "Meridian Box Set", "Three films on the line between day and night.", art("backdrop", 15, "Meridian"), 2016, 2023, trilogy.map { live(items[it]!!) },
+            libraryId = "L1", movieCount = 3, playedCount = trilogy.count { it in seen }, posterUrl = items["m15"]?.posterUrl)
+    }
+
+    override suspend fun searchBoxSets(q: String, limit: Int) = wait {
+        val words = q.lowercase().split(' ').filter { it.isNotBlank() }
+        val box = meridian()
+        val hit = words.isNotEmpty() && (words.all { w -> box.title.lowercase().split(' ').any { it.startsWith(w) } } ||
+            box.items.count { m -> words.all { w -> m.title.lowercase().split(' ').any { it.startsWith(w) } } } >= 2)
+        if (hit) listOf(box.copy(items = emptyList())) else emptyList()
+    }
+
+    override suspend fun boxSetById(id: String, libraryId: String?) = wait { if (id == "bs1") meridian() else null }
+
+    override suspend fun searchPeople(q: String, limit: Int) = wait {
+        val words = q.lowercase().split(' ').filter { it.isNotBlank() }
+        people.mapIndexedNotNull { i, name ->
+            if (words.isNotEmpty() && words.all { w -> name.lowercase().split(' ', '-').any { it.startsWith(w) } }) Person("p$i", name, photoUrl = art("face", i, name)) else null
+        }.take(limit)
+    }
+
+    override suspend fun itemCollections(id: String) = wait {
+        val server = demoCollections.filter { (_, v) -> id in v.second }.map { (cid, v) -> Collection(cid, v.first, posterUrl = art("poster", cid.length * 3, v.first), itemCount = v.second.size, source = "library", libraryId = "L1") }
+        val own = personal.filter { (_, v) -> id in v.second }.map { (cid, v) -> Collection(cid, v.first.name, posterUrl = art("poster", cid.length * 5, v.first.name), itemCount = v.second.size, source = "user") }
+        val all = server + own
+        val preview = if (all.size == 1) {
+            val ids = demoCollections[all[0].id]?.second ?: personal[all[0].id]?.second.orEmpty()
+            ids.filter { it != id }.mapNotNull { items[it] }.take(6).map(::live)
+        } else emptyList()
+        ItemCollections(all, preview)
+    }
+
+    override suspend fun ownCollectionsFor(itemId: String) = wait {
+        personal.values.filter { (c, _) -> c.type == "manual" }.map { (c, ids) -> c.copy(itemCount = ids.size, contains = itemId in ids) }
+    }
+
+    override suspend fun setInCollection(collection: PersonalCollection, itemId: String, on: Boolean) = wait {
+        val (c, ids) = personal[collection.id] ?: return@wait
+        personal[collection.id] = c to (if (on) (ids + itemId).distinct() else ids - itemId)
+    }
+
+    private val demoTiming = mutableMapOf<String, SubtitleTiming>()
+    private val demoSyncPolls = mutableMapOf<String, Int>()
+    override suspend fun subtitleSyncOn() = true
+    override suspend fun subtitleSync(fileId: String, key: String) = wait {
+        val n = demoSyncPolls[key]
+        val job = when {
+            n == null -> null
+            n < 1 -> { demoSyncPolls[key] = n + 1; SubtitleSyncJob("j1", "running", "matching", 0.6) }
+            else -> { demoTiming[key] = SubtitleTiming(-1200); SubtitleSyncJob("j1", "synced", confidence = 0.92) }
+        }
+        SubtitleSyncState(key, fileId, "en", "English", demoTiming[key] ?: SubtitleTiming(), job, etag = "\"t${demoTiming[key]?.offsetMs ?: 0}\"")
+    }
+    override suspend fun startSubtitleSync(fileId: String, key: String) = wait {
+        demoSyncPolls[key] = 0
+        SubtitleSyncState(key, fileId, "en", "English", demoTiming[key] ?: SubtitleTiming(), SubtitleSyncJob("j1", "pending"))
+    }
+    override suspend fun setSubtitleTiming(fileId: String, key: String, offsetMs: Int, scale: Double, etag: String?) = wait {
+        demoTiming[key] = SubtitleTiming(offsetMs, scale)
+        SubtitleSyncState(key, fileId, "en", "English", SubtitleTiming(offsetMs, scale))
+    }
+
+    /** Tests set this to see the new-profile flow. */
+    var demoCold = false
+    override suspend fun isColdProfile() = demoCold
+    override suspend fun tasteSeedItems(limit: Int) = wait { titles.sortedByDescending { it.ratingImdb ?: 0.0 }.take(limit).map(::live) }
+    override suspend fun seedTaste(ids: List<String>) = wait { val new = ids.count { it !in fav }; fav += ids; demoCold = false; new }
+    override suspend fun canMuteSeries() = true
+    override suspend fun muteSeries(seriesId: String, mute: Boolean) = wait { if (mute) muted += seriesId else muted -= seriesId; Unit }
+
     /** Demo playback writes progress straight into the catalog. */
     fun recordPosition(id: String, seconds: Double) {
         val d = items[id]?.durationSeconds ?: return

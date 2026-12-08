@@ -152,6 +152,8 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     is Route.Lists -> app.ethan.tv.ui.screens.ListScreen(route.kind, route.id)
                     Route.WatchTonight -> app.ethan.tv.ui.screens.WatchTonightScreen()
                     is Route.Collection -> app.ethan.tv.ui.screens.CollectionScreen(route.id, route.name, route.server)
+                    Route.TasteSeed -> app.ethan.tv.ui.screens.TasteSeedScreen()
+                    is Route.BoxSet -> app.ethan.tv.ui.screens.BoxSetScreen(route.id, route.libraryId, route.name)
                     is Route.Person -> PersonScreen(route.id, route.name)
                     Route.HomeRows -> HomeRowsScreen()
                     Route.SubtitleStyle -> SubtitleStyleScreen()

@@ -175,6 +175,7 @@ fun MainScreen(start: Tab) {
                     Tab.Browse -> CategoriesTab()
                     Tab.MyList -> MyListTab()
                     Tab.Search -> SearchTab()
+                    Tab.Coming -> ComingUpTab()
                     Tab.Inbox -> InboxTab()
                     Tab.Settings -> SettingsTab()
                 }
@@ -235,7 +236,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
         if (graph.store.profile?.isChild == true) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 11.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 11.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         Gap(h = if (graph.demo) 12.dp else 28.dp)
-        val main = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark)
+        val main = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar)
         main.forEach { (t, icon) -> RailItem(t, icon, t == current, labels, focus[t]!!) { onSelect(t) } }
         if (graph.features.notifications) RailItem(Tab.Inbox, Icons.bell, current == Tab.Inbox, labels, focus[Tab.Inbox]!!, badge = graph.unread) { onSelect(Tab.Inbox) }
         Spacer(Modifier.weight(1f))
@@ -467,6 +468,8 @@ private fun HomeTab() {
     LaunchedEffect(graph.store.profile?.id to graph.demo) { runCatching { graph.discovery() } }
     // Silo's own per-profile rows, built from what the whole household watches. Empty on servers without them.
     LaunchedEffect(graph.homeTick) { if (graph.homeTick > 0) loader.retry() }
+    // A new profile: Silo knows nothing of its taste yet, so offer the picker on Home.
+    val cold by androidx.compose.runtime.produceState(false, homeKey, graph.homeTick) { value = runCatching { graph.catalog.isColdProfile() }.getOrDefault(false) }
     val forYou = rememberLoader("for-you" to homeKey) { runCatching { graph.catalog.forYouRows() }.getOrDefault(emptyList()) }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
@@ -483,6 +486,7 @@ private fun HomeTab() {
                 EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here.")
             } else RowsPage(sections, featured, "home", loader::retry, extraButton = {
                 PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
+                if (cold) PillButton("Tell us what you like", Icons.thumbUp, onClick = { nav.go(Route.TasteSeed) })
             })
         }
     }

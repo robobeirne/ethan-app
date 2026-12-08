@@ -197,3 +197,44 @@ fun CollectionScreen(id: String, name: String, server: Boolean = false) {
         }
     }
 }
+
+/** "3 of 8 watched", or nothing before the first. */
+fun boxSetProgress(box: app.ethan.silo.BoxSet): String? {
+    val total = box.movieCount.takeIf { it > 0 } ?: box.items.size
+    val played = box.playedCount.takeIf { box.movieCount > 0 } ?: box.items.count { it.played }
+    return when {
+        total == 0 || played == 0 -> null
+        played >= total -> "All $total watched"
+        else -> "$played of $total watched"
+    }
+}
+
+/**
+ * A film franchise from search: its films in release order, how many you've seen, and
+ * Play next, which starts the first film not yet finished.
+ */
+@Composable
+fun BoxSetScreen(id: String, libraryId: String?, name: String) {
+    val graph = LocalGraph.current
+    val nav = app.ethan.tv.ui.nav.LocalNav.current
+    val loader = rememberLoader(Triple(id, libraryId, graph.demo)) { graph.catalog.boxSetById(id, libraryId) }
+    val first = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(G.ground)) {
+        when (val l = loader.load) {
+            Load.Loading -> Centered { Spinner(36.dp) }
+            is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+            is Load.Ready -> {
+                val box = l.value
+                if (box == null || box.items.isEmpty()) Centered { EmptyNote("Nothing here on your server", "$name has no films you can watch on this profile.") }
+                else {
+                    val years = listOfNotNull(box.firstYear, box.lastYear).distinct().joinToString("–")
+                    val sub = listOfNotNull(titlesLabel(box.items.size), years.ifEmpty { null }, boxSetProgress(box)).joinToString(" · ")
+                    val next = box.items.firstOrNull { !it.played } ?: box.items.first()
+                    PosterGrid(box.title.ifEmpty { name }, box.items, loader::retry, firstFocus = first, subtitle = sub,
+                        chips = { Chip(if (next.positionSeconds != null) "Resume ${next.title}" else "Play ${next.title}", icon = Icons.play) { openItem(nav, next, true) } })
+                    LaunchedEffect(Unit) { first.focusSoon() }
+                }
+            }
+        }
+    }
+}

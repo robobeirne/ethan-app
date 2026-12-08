@@ -541,6 +541,78 @@ class SiloClient(
     override suspend fun boxSet(id: String): BoxSet? =
         runCatching { get<BoxSetEnvelope>("/catalog/items/${enc(id)}/box-set?$imageParams").boxSet }.getOrNull()
 
+    // ---------- 0.13: calendar, box sets, people, "Also in", series alerts ----------
+
+    override suspend fun calendar(start: String, end: String, filter: String, zone: String): List<CalendarDay> =
+        get<CalendarPage>("/calendar?start=$start&end=$end&filter=${enc(filter)}&timezone=${enc(zone)}&$imageParams").events
+
+    override suspend fun searchCapabilities(): SearchCapabilities =
+        runCatching { get<SearchCapabilities>("/catalog/search/capabilities") }.getOrDefault(SearchCapabilities())
+
+    override suspend fun searchBoxSets(q: String, limit: Int): List<BoxSet> =
+        get<BoxSetPage>("/catalog/box-sets?q=${enc(q)}&limit=$limit&$imageParams").items
+
+    override suspend fun boxSetById(id: String, libraryId: String?): BoxSet? =
+        runCatching { get<BoxSet>("/catalog/box-sets/${enc(id)}?" + (libraryId?.let { "library_id=${enc(it)}&" } ?: "") + imageParams) }
+            .getOrElse { if (it is SiloException && it.status == 404) null else throw it }
+
+    override suspend fun searchPeople(q: String, limit: Int): List<Person> =
+        get<PeoplePage>("/catalog/people?q=${enc(q)}&limit=$limit").items
+
+    override suspend fun itemCollections(id: String): ItemCollections =
+        get("/catalog/items/${enc(id)}/collections?$imageParams")
+
+    override suspend fun ownCollectionsFor(itemId: String): List<PersonalCollection> {
+        if (!collectionCapabilities().containsItem) return emptyList()
+        return get<PersonalCollectionPage>("/collections?contains_item=${enc(itemId)}").items.filter { it.contains != null }
+    }
+
+    override suspend fun setInCollection(collection: PersonalCollection, itemId: String, on: Boolean) {
+        val path = "/collections/${enc(collection.id)}/items/${enc(itemId)}"
+        if (on) callRaw("PUT", path, """{"position":${collection.itemCount}}""").close() else callRaw("DELETE", path, null).close()
+    }
+
+    override suspend fun subtitleSyncOn(): Boolean = runCatching {
+        get<FeatureState>("/subtitles/sync/status").let { it.allowed && it.state == "available" }
+    }.getOrDefault(false)
+
+    override suspend fun subtitleSync(fileId: String, key: String): SubtitleSyncState {
+        val res = callRaw("GET", "/subtitles/${enc(fileId)}/sync/${enc(key)}", null)
+        val etag = res.header("ETag")
+        val text = withContext(Dispatchers.IO) { res.use { it.body.string() } }
+        return SiloJson.decodeFromString(SubtitleSyncState.serializer(), text).copy(etag = etag)
+    }
+
+    override suspend fun startSubtitleSync(fileId: String, key: String): SubtitleSyncState =
+        post<SubtitleSyncEnvelope>("/subtitles/${enc(fileId)}/sync/${enc(key)}", "").subtitle
+
+    override suspend fun setSubtitleTiming(fileId: String, key: String, offsetMs: Int, scale: Double, etag: String?): SubtitleSyncState {
+        val body = """{"offset_ms":$offsetMs,"scale":$scale}"""
+        val res = callRaw("PUT", "/subtitles/${enc(fileId)}/sync/${enc(key)}/timing", body, headers = mapOf("If-Match" to (etag ?: "*")))
+        val text = withContext(Dispatchers.IO) { res.use { it.body.string() } }
+        return SiloJson.decodeFromString(SubtitleSyncEnvelope.serializer(), text).subtitle
+    }
+
+    override suspend fun isColdProfile(): Boolean = runCatching { watchTonight(1).isCold }.getOrDefault(false)
+
+    override suspend fun tasteSeedItems(limit: Int): List<Item> = get<ItemPage>("/recommendations/taste-seed/items?limit=$limit&$imageParams").items
+
+    // One inaccessible id refuses the whole batch with 404.
+    override suspend fun seedTaste(ids: List<String>): Int {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("item_ids", kotlinx.serialization.json.JsonArray(ids.take(200).map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        return post<SeedResult>("/recommendations/taste-seed", body.toString()).added
+    }
+
+    override suspend fun canMuteSeries(): Boolean = runCatching {
+        get<NotificationCapability>("/notifications/capabilities").let { it.allowed && it.series.mute }
+    }.getOrDefault(false)
+
+    override suspend fun muteSeries(seriesId: String, mute: Boolean) {
+        callRaw(if (mute) "PUT" else "DELETE", "/notifications/series/${enc(seriesId)}/mute", null).close()
+    }
+
     // ---------- requests, home rows, theme songs, subtitles ----------
 
     override suspend fun requestStatus(): FeatureState = runCatching { get<FeatureState>("/requests/status") }.getOrDefault(FeatureState())
@@ -668,6 +740,7 @@ class SiloClient(
     private suspend fun callRaw(
         method: String, path: String, body: String?,
         server: String? = null, auth: Boolean = true, retry: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
     ): Response {
         val base = server ?: store.server ?: throw SiloException(0, "No server is set.")
         val url: HttpUrl = "$base/api/v2$path".toHttpUrlOrNull() ?: throw SiloException(0, "The server address is not valid.")
@@ -680,6 +753,7 @@ class SiloClient(
             .header("X-Silo-Client", info.clientName)
             .header("X-Silo-Client-Version", info.version)
             .header("X-Silo-Client-Family", "tv")
+        headers.forEach { (k, v) -> b.header(k, v) }
         if (auth) {
             store.accessToken?.let { b.header("Authorization", "Bearer $it") }
             store.profile?.let { b.header("X-Profile-Id", it.id) }
@@ -694,7 +768,7 @@ class SiloClient(
         if (res.code == 401 && auth && retry && store.refreshToken != null) {
             res.close()
             when (refresh(sentToken)) {
-                Refresh.Done -> return callRaw(method, path, body, server, auth, retry = false)
+                Refresh.Done -> return callRaw(method, path, body, server, auth, retry = false, headers = headers)
                 // Only the server saying no to the refresh token ends the session. A network
                 // drop or a 5xx while refreshing keeps it: the next call tries again.
                 Refresh.Unreachable -> throw SiloException(0, "Can't reach your Silo server right now. Check it is running, then try again.")

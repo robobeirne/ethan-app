@@ -143,6 +143,17 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.13.0
+
+- Coming Up. A calendar on the rail: the next 30 days of new episodes for shows you're watching, a row per day, with premieres and finales marked. My List shows dates for titles you saved. Everything adds the whole library, and films on the day they reach digital or disc release.
+- Box sets in search. Type "meridian" and the Meridian Box Set sits ahead of its films. Its page lists the films in release order, says how many you've seen, and plays the next one.
+- People from Silo. Search asks Silo for people too, so an actor shows up even when none of the matching titles stars them.
+- Collections on a title page. A Collections tab lists the collections that hold the title, Silo's and the family's. With one, a few of its other titles follow. Add to a collection ticks the title into any of your own collections and out again.
+- Stop alerts. In Notifications, Stop alerts ends new-episode notifications for one series.
+- Subtitle timing. When subtitles run early or late, Audio & Subtitles offers Match to the audio: Silo listens and lines them up. Half-second nudges and Back to original timing are there too. Silo keeps the fix for everyone who plays the file.
+- A taste picker for new profiles. When Silo knows nothing of a profile's taste yet, Home offers Tell us what you like. Pick a few titles; they become favourites and the picks follow them.
+- Daily shows by date. Series Silo labels by air date show "8 Dec 2026" in place of S2026:E41.
+
 ## New in 0.12.0
 
 - Watched. My List has a Watched view: everything this profile played, newest first, with the day under each poster. The card menu takes a film, or a whole series, out of history.

@@ -317,6 +317,40 @@ interface Extras {
 
     /** The profile's effective values for [keys] from Silo's settings, as stored JSON. Missing keys are absent. */
     suspend fun profileSettings(keys: List<String>): Map<String, kotlinx.serialization.json.JsonElement> = emptyMap()
+
+    // ---- 0.13: calendar, box sets, people, collections that hold a title, series alerts ----
+    /** Episodes airing and films reaching home release, by day in [zone]. [filter]: following, watchlist, everything. At most 31 days. */
+    suspend fun calendar(start: String, end: String, filter: String = "following", zone: String = "UTC"): List<CalendarDay> = emptyList()
+    suspend fun searchCapabilities(): SearchCapabilities = SearchCapabilities()
+    /** Box sets whose name, or two of whose films, match [q]. */
+    suspend fun searchBoxSets(q: String, limit: Int = 5): List<BoxSet> = emptyList()
+    /** A box set with its films in release order. Silo needs the library it sits in. */
+    suspend fun boxSetById(id: String, libraryId: String?): BoxSet? = null
+    /** People whose name has a word starting with each word of [q], most credits first. */
+    suspend fun searchPeople(q: String, limit: Int = 12): List<Person> = emptyList()
+    /** Server and personal collections that hold this title. */
+    suspend fun itemCollections(id: String): ItemCollections = ItemCollections()
+    /** The profile's own manual collections, each saying whether it holds [itemId]. */
+    suspend fun ownCollectionsFor(itemId: String): List<PersonalCollection> = emptyList()
+    suspend fun setInCollection(collection: PersonalCollection, itemId: String, on: Boolean) {}
+    /** True when this server lets a profile stop new-episode alerts for one series. */
+    /** True when Silo can align subtitles to the audio and store a timing fix. */
+    suspend fun subtitleSyncOn(): Boolean = false
+    /** One subtitle's timing and latest sync job, with the ETag a timing change needs. */
+    suspend fun subtitleSync(fileId: String, key: String): SubtitleSyncState = throw SiloException(501, "This server can't fix subtitle timing.")
+    /** Asks Silo to align the subtitle to the audio. Returns at once; poll [subtitleSync] for the job. */
+    suspend fun startSubtitleSync(fileId: String, key: String): SubtitleSyncState = throw SiloException(501, "This server can't fix subtitle timing.")
+    /** Original time t plays at t * scale + offsetMs. (0, 1) restores the original timing. */
+    suspend fun setSubtitleTiming(fileId: String, key: String, offsetMs: Int, scale: Double = 1.0, etag: String? = null): SubtitleSyncState =
+        throw SiloException(501, "This server can't fix subtitle timing.")
+    /** True when Silo knows nothing of this profile's taste yet. */
+    suspend fun isColdProfile(): Boolean = false
+    /** Well-known titles for a new profile to pick favourites from. */
+    suspend fun tasteSeedItems(limit: Int = 30): List<Item> = emptyList()
+    /** Saves the picks as favourites, which seed recommendations. Returns how many were new. */
+    suspend fun seedTaste(ids: List<String>): Int = 0
+    suspend fun canMuteSeries(): Boolean = false
+    suspend fun muteSeries(seriesId: String, mute: Boolean) {}
 }
 
 @Serializable
@@ -348,7 +382,13 @@ data class NotificationPage(
 internal data class InAppCapability(val enabled: Boolean = false)
 
 @Serializable
-internal data class NotificationCapability(val allowed: Boolean = false, val state: String = "", @SerialName("in_app") val inApp: InAppCapability = InAppCapability())
+internal data class NotificationCapability(
+    val allowed: Boolean = false, val state: String = "", @SerialName("in_app") val inApp: InAppCapability = InAppCapability(),
+    val series: SeriesAlertCapability = SeriesAlertCapability(),
+)
+
+@Serializable
+internal data class SeriesAlertCapability(val available: Boolean = false, val mute: Boolean = false)
 
 @Serializable
 internal data class UnreadCount(val count: Int = 0)
@@ -443,6 +483,8 @@ data class PersonalCollection(
     @SerialName("item_count") val itemCount: Int = 0,
     @SerialName("poster_url") val posterUrl: String = "",
     @SerialName("last_sync_status") val lastSyncStatus: String = "",
+    /** Only with contains_item, and only on the profile's own manual collections: whether it holds that title. */
+    val contains: Boolean? = null,
 ) {
     val fromMdbList: Boolean get() = type == "mdblist"
 }
@@ -458,6 +500,8 @@ data class CollectionCapabilities(
     @SerialName("mdblist_account_lists") val mdbListAccountLists: Boolean = false,
     /** Connecting MDBList in Silo's Watch Providers would turn [mdbListAccountLists] on. */
     @SerialName("mdblist_account_lists_connectable") val mdbListConnectable: Boolean = false,
+    /** listCollections accepts contains_item. */
+    @SerialName("contains_item") val containsItem: Boolean = false,
 )
 
 @Serializable
@@ -488,3 +532,87 @@ data class RatingPage(val items: List<RatingEntry> = emptyList(), val page: Page
 
 @Serializable
 data class TrailerRefresh(val status: String = "")
+
+/** One airing or home release on Silo's calendar. */
+@Serializable
+data class CalendarEvent(
+    @SerialName("content_id") val contentId: String,
+    val type: String = "",
+    val title: String = "",
+    @SerialName("episode_title") val episodeTitle: String? = null,
+    @SerialName("series_id") val seriesId: String? = null,
+    @SerialName("season_number") val seasonNumber: Int? = null,
+    @SerialName("episode_number") val episodeNumber: Int? = null,
+    @SerialName("air_date") val airDate: String = "",
+    @SerialName("air_time") val airTime: String? = null,
+    @SerialName("air_at") val airAt: String? = null,
+    @SerialName("local_air_date") val localAirDate: String = "",
+    @SerialName("poster_url") val posterUrl: String? = null,
+    val watched: Boolean = false,
+    val badges: List<String> = emptyList(),
+) {
+    /** The page to open: the series for an episode, else the title itself. */
+    val target: String get() = seriesId ?: contentId
+}
+
+/** One local day with its events in airing order. */
+@Serializable
+data class CalendarDay(val date: String, val items: List<CalendarEvent> = emptyList())
+
+@Serializable
+internal data class CalendarPage(val events: List<CalendarDay> = emptyList())
+
+/** Which optional search and title-page reads this server answers. */
+@Serializable
+data class SearchCapabilities(
+    @SerialName("box_sets") val boxSets: Boolean = false,
+    @SerialName("item_collections") val itemCollections: Boolean = false,
+    @SerialName("people_media_scope") val peopleMediaScope: Boolean = false,
+)
+
+/** The collections a title's page lists under "Also in". With one collection, a few of its other titles. */
+@Serializable
+data class ItemCollections(
+    val items: List<Collection> = emptyList(),
+    @SerialName("preview_items") val previewItems: List<Item> = emptyList(),
+)
+
+@Serializable
+internal data class BoxSetPage(val items: List<BoxSet> = emptyList())
+
+@Serializable
+internal data class PeoplePage(val items: List<Person> = emptyList())
+
+@Serializable
+internal data class SeedResult(val added: Int = 0)
+
+@Serializable
+data class SubtitleTiming(@SerialName("offset_ms") val offsetMs: Int = 0, val scale: Double = 1.0)
+
+/** A sync job: pending, running, then synced, already_synced, no_match or failed. */
+@Serializable
+data class SubtitleSyncJob(
+    val id: String = "",
+    val status: String = "",
+    val phase: String? = null,
+    val progress: Double? = null,
+    val confidence: Double? = null,
+    val failure: String? = null,
+) {
+    val active: Boolean get() = status == "pending" || status == "running"
+}
+
+@Serializable
+data class SubtitleSyncState(
+    val key: String,
+    @SerialName("media_file_id") val mediaFileId: String = "",
+    val language: String? = null,
+    val label: String? = null,
+    val timing: SubtitleTiming = SubtitleTiming(),
+    val sync: SubtitleSyncJob? = null,
+    /** From the read's ETag header, for If-Match on a timing change. Not in the body. */
+    @kotlinx.serialization.Transient val etag: String? = null,
+)
+
+@Serializable
+internal data class SubtitleSyncEnvelope(val subtitle: SubtitleSyncState)
