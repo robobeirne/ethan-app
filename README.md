@@ -1,4 +1,6 @@
-# Ethan
+# Ethan Aura
+
+Download the newest build: https://github.com/robobeirne/ethan-app/releases/latest/download/ethan-aura.apk
 
 A Fire TV app for the Silo media server. Runs on every Fire TV Stick and Fire TV Cube on Fire OS 6 or later.
 
@@ -8,7 +10,7 @@ Not on Vega OS. The Fire TV Stick 4K Select (2025) and the 2026 Fire TV Stick 4K
 
 ## What it does
 
-Ethan follows the Netflix TV layout and fixes the things people complain about in it. Each line below names the complaint and the fix.
+Ethan Aura follows the Netflix TV layout and fixes the things people complain about in it. Each line below names the complaint and the fix.
 
 Navigation and Home
 - Left rail with icons, opens to labels on focus. Netflix moved nav to the top in 2025 and is now testing a rail again. Plex had to restore its sidebar after removing it.
@@ -48,7 +50,7 @@ Player
 
 Ideas taken from Wholphin (new in 0.3.0)
 
-Wholphin is a well-liked Android TV client for Jellyfin, and Silo also serves Jellyfin apps. Ethan takes the features people praise in it and builds them on Silo's own API. No Wholphin code is used: Wholphin is GPL-2.0, Ethan is written from scratch.
+Wholphin is a well-liked Android TV client for Jellyfin, and Silo also serves Jellyfin apps. Ethan Aura takes the features people praise in it and builds them on Silo's own API. No Wholphin code is used: Wholphin is GPL-2.0, Ethan Aura is written from scratch.
 - Requests: search shows titles not on your server, with Request. Silo's built-in request service fetches them. My List > Requests shows progress, and you cancel from there.
 - Home rows: hide rows and reorder them in Settings > Home rows. Saved to your Silo profile, so every screen matches.
 - One row for Continue Watching and Next Up, sorted by when you last watched. Optional.
@@ -141,6 +143,13 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.6.1
+
+- New name: Ethan Aura. Updates install over 0.6.0, sign-in and settings stay.
+- A temporary password from Silo no longer leaves the TV stuck. Ethan Aura explains how to set a new one on a phone first.
+- Releases publish ethan-aura.apk under a fixed name, so the download link above never changes.
+- tools/emby-to-silo copies Emby users to Silo accounts. See its README.
+
 ## New in 0.6.0
 
 Security
@@ -163,7 +172,7 @@ Everywhere
 
 ## Updates
 
-Settings > Check for updates reads the releases of github.com/robobeirne/ethan-app. It downloads the newest APK, checks it against the release's .sha256 file, its package name, version and signing key, then opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan to install apps.
+Settings > Check for updates reads the releases of github.com/robobeirne/ethan-app. It downloads the newest APK, checks it against the release's .sha256 file, its package name, version and signing key, then opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan Aura to install apps.
 
 To publish an update, push a tag:
 
@@ -189,7 +198,7 @@ keyAlias=ethan
 keyPassword=...
 ```
 
-Keep the keystore and its passwords safe and private. Lose them and no later version installs over Ethan. Publish them and anyone can ship an update that Ethan accepts.
+Keep the keystore and its passwords safe and private. Lose them and no later version installs over Ethan Aura. Publish them and anyone can ship an update that Ethan Aura accepts.
 
 Signing certificate SHA-256: `7B:57:90:B8:5A:7C:BF:84:51:E1:41:49:EF:E6:45:6C:B7:67:47:30:6E:39:EF:1B:3C:A1:11:66:32:77:F0:41`
 
@@ -197,4 +206,4 @@ Signing certificate SHA-256: `7B:57:90:B8:5A:7C:BF:84:51:E1:41:49:EF:E6:45:6C:B7
 
 The demo title logos use fonts from Google Fonts under the SIL Open Font License 1.1: Abril Fatface, Archivo Black, Bebas Neue, Cinzel, DM Serif Display, Fraunces, Oswald, Space Grotesk and Syne. Inter is the interface font, also OFL.
 
-Scores come from Silo's metadata. IMDb, Rotten Tomatoes, Metacritic, Letterboxd and Trakt are trademarks of their owners. Ethan is not affiliated with them, or with Netflix.
+Scores come from Silo's metadata. IMDb, Rotten Tomatoes, Metacritic, Letterboxd and Trakt are trademarks of their owners. Ethan Aura is not affiliated with them, or with Netflix.

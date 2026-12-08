@@ -17,8 +17,8 @@ android {
         applicationId = "app.ethan.tv"
         minSdk = 25 // Fire OS 6 (Android 7.1) and later: every Fire TV Stick and Cube still sold or supported
         targetSdk = 34 // Fire OS 14
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.6.1"
         // Every Fire TV is ARM: 32-bit Fire OS, 64-bit only on newer sticks. Leaving out x86 saves about 8 MB.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }

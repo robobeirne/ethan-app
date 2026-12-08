@@ -45,11 +45,14 @@ class InMemorySessionStore(override val deviceId: String = "ethan-" + UUID.rando
 data class ClientInfo(
     val deviceName: String,
     val platform: String = "firetv",
-    val clientName: String = "Ethan",
+    val clientName: String = "Ethan Aura",
     val version: String,
 )
 
 const val INSECURE = "ethan:insecure-transport"
+const val PASSWORD_CHANGE_REQUIRED = "password_change_required"
+const val TEMPORARY_PASSWORD =
+    "This is a temporary password. On your phone, open your Silo website, sign in and choose your own password. Then sign in here with the new one."
 
 /**
  * True for addresses inside a home network or a private overlay (Tailscale, WireGuard):
@@ -79,6 +82,7 @@ class SiloException(
     val isAuth get() = status == 401
     val isOffline get() = status == 0
     val isInsecure get() = problemType == INSECURE
+    val needsNewPassword get() = code == PASSWORD_CHANGE_REQUIRED
     val code: String? get() = problemType?.substringBefore('?')?.substringAfterLast('/')?.substringBefore('#')
 }
 
@@ -187,7 +191,19 @@ class SiloClient(
         val body = SiloJson.encodeToString(LoginBody.serializer(), LoginBody(username, password))
         val pair: TokenPair = call("POST", "/auth/login", body, serializer(), server = server, auth = false)
         adopt(server, pair)
+        refuseTemporaryPassword(pair)
         return pair
+    }
+
+    /**
+     * Silo blocks every call from an account holding a temporary password until it picks
+     * a new one, and Ethan Aura has no keyboard-friendly way to do that on a TV. Sign the
+     * fresh session out and tell the person to change it in Silo's web app first.
+     */
+    private suspend fun refuseTemporaryPassword(pair: TokenPair) {
+        if (pair.user?.passwordChangeRequired != true) return
+        logout()
+        throw SiloException(403, TEMPORARY_PASSWORD, "https://silo/problems/$PASSWORD_CHANGE_REQUIRED")
     }
 
     suspend fun startDeviceLogin(server: String): DeviceLoginStart {
@@ -199,7 +215,7 @@ class SiloClient(
     suspend fun pollDeviceLogin(server: String, deviceCode: String): DeviceLoginPoll {
         val body = SiloJson.encodeToString(DevicePollBody.serializer(), DevicePollBody(deviceCode))
         val poll: DeviceLoginPoll = call("POST", "/auth/device/poll", body, serializer(), server = server, auth = false)
-        poll.tokens?.let { adopt(server, it) }
+        poll.tokens?.let { adopt(server, it); refuseTemporaryPassword(it) }
         return poll
     }
 

@@ -59,7 +59,7 @@ class PlaybackSession(
         if (cap.state != "available" || !cap.allowed || cap.installationId == null)
             throw PlaybackUnavailable("Your Silo account is not allowed to play video.")
         if (PROTOCOL_V3 !in cap.protocolVersions)
-            throw PlaybackUnavailable("This Silo version uses a newer playback protocol. Update Ethan.")
+            throw PlaybackUnavailable("This Silo version uses a newer playback protocol. Update Ethan Aura.")
         val features = buildList {
             add("playback_plan_v3")
             if ("playback_plan_summary_v1" in cap.features) add("playback_plan_summary_v1")

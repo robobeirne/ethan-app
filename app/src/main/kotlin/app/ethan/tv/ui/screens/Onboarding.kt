@@ -81,6 +81,8 @@ private fun OnboardingFrame(heading: String, help: String, right: @Composable ()
                 Image(painterResource(R.drawable.mark), null, Modifier.size(28.dp))
                 Gap(w = 10.dp)
                 T("Ethan", Type.title, size = 22.sp, weight = FontWeight.ExtraBold)
+                Gap(w = 6.dp)
+                T("AURA", Type.title, size = 22.sp, weight = FontWeight.Medium, color = G.accent)
             }
             Gap(h = 28.dp)
             T(heading, Type.headline)
@@ -138,7 +140,7 @@ fun ConnectScreen() {
     OnboardingFrame(
         heading = if (manual) "Enter your server address" else "Choose your Silo server",
         help = if (manual) "Type the address you use to open Silo in a browser, with its port. For example 192.168.1.20:8096."
-        else "Ethan looks for Silo on your home network. If yours is not listed, enter its address.",
+        else "Ethan Aura looks for Silo on your home network. If yours is not listed, enter its address.",
     ) {
         if (!manual) {
             Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -149,7 +151,7 @@ fun ConnectScreen() {
                     ChoiceRow(s.name, s.url.removePrefix("http://"), if (i == 0) first else null) { connect(s.url, s.name) }
                 }
                 ChoiceRow("Enter address manually", null, if (found.isEmpty()) first else null) { manual = true }
-                ChoiceRow("Explore the demo library", "See Ethan with sample titles, no server needed") {
+                ChoiceRow("Explore the demo library", "See Ethan Aura with sample titles, no server needed") {
                     graph.enterDemo(true); nav.reset(Route.Profiles)
                 }
                 error?.let { T(it, Type.meta, color = G.accent) }

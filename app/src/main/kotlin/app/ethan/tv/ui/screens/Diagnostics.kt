@@ -64,7 +64,7 @@ fun DiagnosticsPanel(onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
         Column(Modifier.align(Alignment.CenterEnd).width(620.dp).fillMaxHeight().background(G.surface).padding(top = G.safeTop + 6.dp, start = 28.dp, end = 28.dp)) {
             T("About this Fire TV", Type.headline)
-            T("What Ethan measured here and tells your server.", Type.meta)
+            T("What Ethan Aura measured here and tells your server.", Type.meta)
             LazyColumn(Modifier.fillMaxWidth().focusRequester(fr).focusable(), contentPadding = PaddingValues(top = 14.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(sections) { (title, rows) ->
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -97,8 +97,8 @@ private fun report(context: Context, device: app.ethan.silo.DeviceProfile, serve
         "Device" to listOf(
             "Model" to "${Build.MANUFACTURER} ${Build.MODEL}",
             "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-            "Memory" to "${mem.totalMem / 1_048_576} MB total · ${am.memoryClass} MB for Ethan",
-            "Ethan" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            "Memory" to "${mem.totalMem / 1_048_576} MB total · ${am.memoryClass} MB for Ethan Aura",
+            "Ethan Aura" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         ),
         "Display" to listOfNotNull(
             display?.mode?.let { "Now" to "${it.physicalWidth}x${it.physicalHeight} @ ${"%.3f".format(it.refreshRate)} Hz" },

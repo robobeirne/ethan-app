@@ -100,7 +100,7 @@ fun SettingsTab() {
                         if (graph.demo) { graph.enterDemo(false); nav.reset(Route.Connect) }
                     }
                     SettingRow("About this Fire TV", "Decoders, HDR, sound, display modes and server reply time. Why a file transcodes.", "") { about = true }
-                    SettingRow("Check for updates", "Installs the newest Ethan from GitHub. Sign-in and settings stay.", "Version ${app.ethan.tv.BuildConfig.VERSION_NAME}") { update = true }
+                    SettingRow("Check for updates", "Installs the newest Ethan Aura from GitHub. Sign-in and settings stay.", "Version ${app.ethan.tv.BuildConfig.VERSION_NAME}") { update = true }
                 }
             }
         }
