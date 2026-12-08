@@ -194,6 +194,25 @@ data class QueryRule(val field: String, val op: String, val value: kotlinx.seria
 data class QueryGroup(val match: String = "all", val rules: List<QueryRule>)
 
 @Serializable
+data class ItemVideo(
+    val kind: String = "",
+    val name: String? = null,
+    val site: String = "",
+    @SerialName("site_key") val siteKey: String = "",
+    @SerialName("is_official") val official: Boolean = false,
+    val language: String? = null,
+) {
+    val isYouTube get() = site.equals("YouTube", ignoreCase = true) && siteKey.isNotBlank()
+}
+
+/** The trailer to offer first: a local trailer file, else an official YouTube trailer, else any YouTube trailer or teaser. */
+fun Item.bestTrailer(): Any? =
+    extras.firstOrNull { it.kind.equals("trailer", true) }
+        ?: videos.filter { it.isYouTube }.let { v ->
+            v.firstOrNull { it.kind.equals("Trailer", true) && it.official } ?: v.firstOrNull { it.kind.equals("Trailer", true) } ?: v.firstOrNull { it.kind.equals("Teaser", true) }
+        }
+
+@Serializable
 data class Extra(
     @SerialName("content_id") val contentId: String,
     val kind: String = "",
@@ -301,6 +320,8 @@ data class Item(
     val studios: List<String> = emptyList(),
     val networks: List<String> = emptyList(),
     val extras: List<Extra> = emptyList(),
+    /** Trailers and clips on YouTube and similar sites, trailers and official ones first. */
+    val videos: List<ItemVideo> = emptyList(),
     val versions: List<Version> = emptyList(),
     val themes: ThemeSongSet? = null,
     val intro: TimeRange? = null,

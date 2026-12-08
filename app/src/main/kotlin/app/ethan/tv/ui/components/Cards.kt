@@ -45,7 +45,7 @@ val LocalTopTen = compositionLocalOf<Map<String, Int>> { emptyMap() }
 
 /** What a card shouts about, in the order that matters most. */
 enum class Callout(val short: String) {
-    NewSeries("New Series"), NewSeason("New Season"), NewEpisode("New Episode"), Finale("Season Finale"), Added("Recently Added"),
+    NewSeries("New Series"), NewSeason("New Season"), NewEpisode("New Episode"), Finale("Season Finale"), Added("Just Added"),
 }
 
 fun calloutOf(item: Item, today: LocalDate = LocalDate.now()): Callout? {

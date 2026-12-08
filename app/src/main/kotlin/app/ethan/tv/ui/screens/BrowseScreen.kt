@@ -50,9 +50,9 @@ import java.util.Locale
 
 /** Sorts people ask for, by Silo's sort field. */
 val SORTS = listOf(
-    "added_at" to "Recently added", "release_date" to "Newest releases", "title" to "A to Z",
+    "added_at" to "Added to server", "release_date" to "Release date", "title" to "A to Z",
     "rating_imdb" to "IMDb score", "rating_rt_critic" to "Critics score", "rating_rt_audience" to "Audience score",
-    "runtime" to "Shortest first", "random" to "Shuffle",
+    "runtime" to "Running time", "random" to "Shuffle",
 )
 
 fun languageName(code: String): String = Locale.forLanguageTag(code).getDisplayLanguage(Locale.UK).ifBlank { code }
@@ -64,7 +64,11 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
     decade?.let { add(Rules.years(it, it + 9)) }
     country?.let { add(Rules.country(it)) }
     language?.let { add(Rules.language(it)) }
-    minImdb?.let { add(Rules.imdbAtLeast(it)) }
+    when {
+        minImdb != null && maxImdb != null -> add(Rules.imdbBetween(minImdb, maxImdb))
+        minImdb != null -> add(Rules.imdbAtLeast(minImdb))
+        maxImdb != null -> add(Rules.imdbBelow(maxImdb))
+    }
     when (watched) {
         "unwatched" -> add(Rules.watched(false))
         "watched" -> add(Rules.watched(true))
@@ -73,9 +77,25 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
 }
 
 fun BrowseFilter.toQuery() = CatalogQuery(
-    type = type ?: "video", rules = rules(), sort = sort, desc = sort !in setOf("title", "runtime"), limit = GRID_PAGE, libraryId = libraryId,
+    type = type ?: "video", rules = rules(), sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, libraryId = libraryId,
     anyOf = preset?.let { app.ethan.silo.discover.MicroGenres.find(it) }?.any.orEmpty(),
 )
+
+/** IMDb ranges offered first, as "from-to" with either end open. */
+val SCORE_RANGES = listOf("-" to "Any score", "8.0-" to "8 and up", "7.0-" to "7 and up", "6.0-" to "6 and up",
+    "7.0-8.0" to "7 to 8", "6.0-7.0" to "6 to 7", "-6.0" to "Under 6")
+val SCORE_STEPS = listOf(1.0, 2.0, 3.0, 4.0, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0)
+
+fun rangeKey(min: Double?, max: Double?) = "${min ?: ""}-${max ?: ""}"
+
+fun scoreLabel(min: Double?, max: Double?): String = when {
+    min != null && max != null -> "IMDb ${trim(min)} to ${trim(max)}"
+    min != null -> "IMDb ${trim(min)} and up"
+    max != null -> "IMDb under ${trim(max)}"
+    else -> "Any score"
+}
+
+private fun trim(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 
 /** A browse screen opened from a genre button, a keyword or a details page. */
 @Composable
@@ -93,12 +113,16 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val graph = LocalGraph.current
     var f by rememberSaveable(initial.encode(), saver = androidx.compose.runtime.saveable.Saver({ it.value.encode() }, { mutableStateOf(BrowseFilter.decode(it) ?: BrowseFilter()) })) { mutableStateOf(initial) }
     var open by remember { mutableStateOf<String?>(null) }
+    // Set when a pick opens the next panel (a custom range's top), so the panel's close leaves it open.
+    var chained by remember { mutableStateOf(false) }
     val facets = rememberLoader(f.type to graph.demo) { graph.catalog.facets(f.type?.takeIf { it != "video" }) }
     val results = rememberLoader(f.encode() to graph.demo) { graph.catalog.query(f.toQuery()) }
     val firstChip = remember { FocusRequester() }
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
 
     val fx = (facets.load as? Load.Ready<Facets>)?.value ?: Facets()
+    // Score sorts the server can't fill are left out: a Tomatometer sort with no scores is just A to Z.
+    val sorts = withScores(SORTS, rememberScoreSorts(f.type?.takeIf { it != "video" }))
     val heading = f.title ?: when (f.type) { "movie" -> f.genre?.let { "$it Films" } ?: "Films"; "series" -> f.genre?.let { "$it Series" } ?: "Series"; else -> f.genre ?: "Browse" }
     val count = (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size }
 
@@ -108,16 +132,18 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(f.genre ?: "All genres", f.genre != null, Icons.chevronDown) { open = "genre" }
             Chip(f.decade?.let { "${it}s" } ?: "Any year", f.decade != null, Icons.chevronDown) { open = "decade" }
             Chip(f.language?.let(::languageName) ?: f.country?.let(::countryName) ?: "Any language", f.language != null || f.country != null, Icons.chevronDown) { open = "language" }
-            Chip(f.minImdb?.let { "IMDb $it+" } ?: "Any score", f.minImdb != null, Icons.chevronDown) { open = "score" }
+            Chip(scoreLabel(f.minImdb, f.maxImdb), f.minImdb != null || f.maxImdb != null, Icons.chevronDown) { open = "score" }
             Chip(when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }, f.watched != "all", Icons.chevronDown) { open = "watched" }
-            Chip(SORTS.first { it.first == f.sort }.second, true, Icons.sort) { open = "sort" }
+            Chip(sortChipLabel(f.sort, sorts.firstOrNull { it.first == f.sort }?.second ?: "Sort", f.flip), true, Icons.sort) { open = "sort" }
+            // One press turns the sort round: newest to oldest, highest to lowest.
+            if (f.sort != "random") Chip(if (f.flip) "Turn round: ${directionLabels(f.sort).first.lowercase()}" else "Turn round: ${directionLabels(f.sort).second.lowercase()}", false) { update(f.copy(flip = !f.flip)) }
             if (f.activeCount > 0) Chip("Clear", false, Icons.close) { update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId, preset = f.preset)) }
         }
         // Heading and chips stay put while results reload, so focus on a chip survives every filter change.
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
             Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
                 T(heading, Type.headline)
-                if (count != null) { Gap(w = 12.dp); T("$count titles", Type.meta, Modifier.padding(bottom = 4.dp)) }
+                if (count != null) { Gap(w = 12.dp); T(titlesLabel(count), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
@@ -142,23 +168,29 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             "decade" -> Triple("Released", listOf("" to "Any year") + (2020 downTo 1930 step 10).map { "$it" to "${it}s" }, f.decade?.toString() ?: "")
             "language" -> Triple("Language", listOf("" to "Any language") + fx.originalLanguages.map { "lang:$it" to languageName(it) } + fx.countries.map { "country:$it" to "Made in ${countryName(it)}" },
                 f.language?.let { "lang:$it" } ?: f.country?.let { "country:$it" } ?: "")
-            "score" -> Triple("IMDb score", listOf("" to "Any score", "8.0" to "8.0 and up", "7.5" to "7.5 and up", "7.0" to "7.0 and up", "6.0" to "6.0 and up"), f.minImdb?.toString() ?: "")
+            "score" -> Triple("IMDb score", SCORE_RANGES + ("custom" to "Choose a range…"), rangeKey(f.minImdb, f.maxImdb))
+            "from" -> Triple("IMDb score from", SCORE_STEPS.dropLast(1).map { "$it" to "$it" }, f.minImdb?.toString())
+            "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
             "watched" -> Triple("Watched", listOf("all" to "Watched or not", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched"), f.watched)
-            "sort" -> Triple("Sort by", SORTS, f.sort)
+            "sort" -> Triple("Sort by", sorts, f.sort)
             else -> Triple(null, emptyList(), null)
         }
         OptionPanel(title, options, current, onPick = { v ->
+            // A custom range asks for its bottom, then its top.
+            if (open == "score" && v == "custom") { open = "from"; chained = true; return@OptionPanel }
+            if (open == "from") { update(f.copy(minImdb = v.toDouble(), maxImdb = null)); open = "to"; chained = true; return@OptionPanel }
             update(when (open) {
                 "type" -> f.copy(type = v.ifEmpty { null }, genre = null)
                 "genre" -> f.copy(genre = v.ifEmpty { null })
                 "decade" -> f.copy(decade = v.toIntOrNull())
                 "language" -> f.copy(language = v.removePrefix("lang:").takeIf { v.startsWith("lang:") }, country = v.removePrefix("country:").takeIf { v.startsWith("country:") })
-                "score" -> f.copy(minImdb = v.toDoubleOrNull())
+                "score" -> v.split('-').let { (a, b) -> f.copy(minImdb = a.toDoubleOrNull(), maxImdb = b.toDoubleOrNull()) }
+                "to" -> f.copy(maxImdb = v.toDoubleOrNull())
                 "watched" -> f.copy(watched = v)
-                "sort" -> f.copy(sort = v)
+                "sort" -> f.copy(sort = v, flip = false)
                 else -> f
             })
-        }) { open = null }
+        }) { if (chained) chained = false else open = null }
     }
     LaunchedEffect(Unit) { firstChip.focusSoon() }
 }

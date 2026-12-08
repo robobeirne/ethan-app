@@ -143,6 +143,17 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.7.0
+
+- Sorts turn round. Press the chosen sort chip again to flip it: newest first or oldest first, highest score or lowest, A to Z or Z to A. This works on All Films, All Series, every filter grid and every list.
+- IMDb score ranges in Filter: 8 and up, 7 and up, 7 to 8, 6 to 7, under 6, or Choose a range with your own from and to. Combine a range with genre, year, language and watched state.
+- Score sorts only show when Silo holds the scores. Tomatometer and Metacritic need the Silo admin setting for extra rating sources and a ratings plugin. Without them the chip stays hidden instead of sorting A to Z.
+- Trailer button on every title page. A trailer file on the server plays in the app. A YouTube trailer opens in the YouTube app. With neither, Ethan Aura asks Silo to look for one.
+- Down from the buttons on a series page opens its episodes.
+- Clearer names. Films: Added to server, Release date. Series: Episode aired, Episode added to server, Series added to server, Premiere date. Rows: Just Aired on TV, New Episodes on Your Server, New Series on Your Server.
+- Settings and every page take focus when you pick them from the side menu, so Right and OK work at once.
+- Polish from a full screen walk: "1 title", shorter request labels on posters, clearer library tiles, rows fade under the Categories chips, title-page buttons no longer run off screen, episode dates read "Aired 14 May 2024".
+
 ## New in 0.6.6
 
 - Right on the side menu always returns to the page, to the card you left. On Categories the open menu covers the first column of tiles, and Right did nothing.

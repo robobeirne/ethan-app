@@ -19,6 +19,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -217,8 +219,8 @@ class ScreensTest {
     }
 
     @Test fun update() {
-        val apk = app.ethan.tv.update.ReleaseAsset("ethan-0.6.1.apk", "https://example.invalid/ethan.apk", 21_400_000)
-        val rel = app.ethan.tv.update.Release("v0.6.1", body = "- Faster Home on the Fire TV Stick Lite\n- Profile pictures\n- Fixes for subtitle timing")
+        val apk = app.ethan.tv.update.ReleaseAsset("ethan-0.8.0.apk", "https://example.invalid/ethan.apk", 21_400_000)
+        val rel = app.ethan.tv.update.Release("v0.8.0", body = "- Faster Home on the Fire TV Stick Lite\n- Profile pictures\n- Fixes for subtitle timing")
         rule.setContent {
             val input = androidx.compose.ui.platform.LocalInputModeManager.current
             androidx.compose.runtime.LaunchedEffect(Unit) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
@@ -276,6 +278,45 @@ class ScreensTest {
         snap("36c-categories-rail-right")
         val after = focused().single()
         org.junit.Assert.assertTrue("focus stayed on the rail at $onRail, now $after", after.left > 100f)
+    }
+
+    /** Settings takes focus when it opens, and Right from the side menu returns to it. */
+    @Test fun settingsOpensAndRightReturns() {
+        show(Route.Main(Tab.Settings))
+        val first = focused().single()
+        org.junit.Assert.assertTrue("Settings has no focus at $first", first.left > 100f)
+        keys(listOf(Key.DirectionLeft, Key.DirectionLeft, Key.DirectionLeft))
+        val onRail = focused().single()
+        org.junit.Assert.assertTrue("never reached the rail: $onRail", onRail.left < 100f)
+        keys(listOf(Key.DirectionRight))
+        snap("40-settings-back-from-rail")
+        org.junit.Assert.assertTrue("focus stayed on the rail", focused().single().left > 100f)
+    }
+
+    /** All Films: choosing the chosen sort again turns it round. */
+    @Test fun gridSortTurnsRound() {
+        show(Route.Main(Tab.Films))
+        rule.onNodeWithText("All Films").performClick(); settle()
+        snap("41-all-films")
+        rule.onNodeWithText("Added to server, newest first").performClick(); settle()
+        rule.onNodeWithText("Added to server, oldest first").assertExists()
+        snap("42-all-films-oldest-first")
+    }
+
+    /** The filter page with an IMDb range and a turned-round sort. */
+    @Test fun browseScoreRange() {
+        show(Route.Browse(BrowseFilter(type = "movie", minImdb = 7.0, maxImdb = 8.0, sort = "rating_imdb", flip = true)))
+        rule.onNodeWithText("IMDb 7 to 8").assertExists()
+        snap("43-browse-imdb-range")
+    }
+
+    /** Down from a series' last row opens its episodes. */
+    @Test fun detailsDownOpensEpisodes() {
+        show(Route.Details("s0"))
+        snap("44-details-series")
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
+        snap("45-details-down-episodes")
+        rule.onNodeWithText("Episodes").assertExists()
     }
 
     @Test fun listScreen() { show(Route.Lists("movies", "thriller")); snap("37-list-thrillers") }

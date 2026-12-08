@@ -54,10 +54,14 @@ data class BrowseFilter(
     val libraryId: String? = null,
     /** A Netflix-style category from MicroGenres, such as "Action comedies". */
     val preset: String? = null,
+    /** Top of an IMDb score range, with [minImdb] its bottom. */
+    val maxImdb: Double? = null,
+    /** True runs the sort the other way: lowest, oldest or Z first. */
+    val flip: Boolean = false,
 ) {
-    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title, libraryId, preset).joinToString("\u001f") { it?.toString() ?: "" }
+    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title, libraryId, preset, maxImdb, if (flip) "1" else "").joinToString("\u001f") { it?.toString() ?: "" }
 
-    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb).size + if (watched != "all") 1 else 0
+    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb).size + if (watched != "all") 1 else 0
 
     companion object {
         fun decode(s: String): BrowseFilter? = runCatching {
@@ -65,7 +69,7 @@ data class BrowseFilter(
             if (p.size < 8) return null
             BrowseFilter(p[0].ifEmpty { null }, p[1].ifEmpty { null }, p[2].toIntOrNull(), p[3].ifEmpty { null }, p[4].ifEmpty { null },
                 p[5].toDoubleOrNull(), p[6].ifEmpty { "all" }, p[7].ifEmpty { "added_at" }, p.getOrNull(8)?.ifEmpty { null },
-                p.getOrNull(9)?.ifEmpty { null }, p.getOrNull(10)?.ifEmpty { null })
+                p.getOrNull(9)?.ifEmpty { null }, p.getOrNull(10)?.ifEmpty { null }, p.getOrNull(11)?.toDoubleOrNull(), p.getOrNull(12) == "1")
         }.getOrNull()
     }
 }

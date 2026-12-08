@@ -10,6 +10,8 @@ object Rules {
     fun language(code: String) = QueryRule("original_language", "is", JsonPrimitive(code))
     fun years(from: Int, to: Int) = QueryRule("year", "between", JsonArray(listOf(JsonPrimitive(from), JsonPrimitive(to))))
     fun imdbAtLeast(score: Double) = QueryRule("rating_imdb", "gte", JsonPrimitive(score))
+    fun imdbBelow(score: Double) = QueryRule("rating_imdb", "lt", JsonPrimitive(score))
+    fun imdbBetween(from: Double, to: Double) = QueryRule("rating_imdb", "between", JsonArray(listOf(JsonPrimitive(from), JsonPrimitive(to))))
     fun watched(on: Boolean) = QueryRule("watched", "is", JsonPrimitive(on))
     fun inProgress(on: Boolean) = QueryRule("in_progress", "is", JsonPrimitive(on))
     fun hdr() = QueryRule("hdr", "is", JsonPrimitive(true))

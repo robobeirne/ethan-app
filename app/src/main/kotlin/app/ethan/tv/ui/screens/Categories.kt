@@ -6,6 +6,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -98,7 +102,7 @@ fun CategoriesTab() {
             if (jumps.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
             Chip("Filter everything", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter())) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
             items(serverRows, key = { "server-$kind-${it.first}" }) { (title, tiles) -> TileRow(title, tiles) }
             item(key = "state-$kind") {
@@ -187,10 +191,10 @@ private fun LibrariesRow(kind: String) {
     val word = if (kind == MOVIES) "Films" else "Series"
     val tiles = buildList {
         (libs.load as? Load.Ready)?.value?.forEach { l ->
-            add(Tile(l.name, if (matchesKind(l.type, MOVIES)) "Films" else "Series", BrowseFilter(title = l.name, libraryId = l.id)))
+            add(Tile(l.name, if (matchesKind(l.type, MOVIES)) "Film library" else "Series library", BrowseFilter(title = l.name, libraryId = l.id)))
         }
-        add(Tile("All films", "Everything", BrowseFilter(type = "movie", title = "All films")))
-        add(Tile("All series", "Everything", BrowseFilter(type = "series", title = "All series")))
+        add(Tile("All films", "Every film", BrowseFilter(type = "movie", title = "All films")))
+        add(Tile("All series", "Every series", BrowseFilter(type = "series", title = "All series")))
         add(Tile("Kids and family", word, BrowseFilter(type = type, genre = "Family", title = "Kids and family")))
         add(Tile("Animation", word, BrowseFilter(type = type, genre = "Animation", title = "Animation")))
     }
@@ -244,6 +248,8 @@ fun ListScreen(kind: String, id: String) {
     val graph = LocalGraph.current
     val loader = rememberLoader(Triple(kind, id, graph.demo)) { graph.discovery().also { it.lists(kind) } }
     var sort by rememberSaveable(id) { mutableStateOf("foryou") }
+    var flip by rememberSaveable(id) { mutableStateOf(false) }
+    val scores = rememberScoreSorts(if (kind == MOVIES) "movie" else "series")
     val fr = remember { FocusRequester() }
     when (val l = loader.load) {
         Load.Loading -> Centered { Spinner(36.dp) }
@@ -252,13 +258,13 @@ fun ListScreen(kind: String, id: String) {
             val d = l.value
             val list = d.list(kind, id)
             if (list == null) { Centered { EmptyNote("This list is empty now", "Its titles may have left the server.") }; return }
-            val sorts = listOf(
+            val sorts = listOfNotNull(
                 "foryou" to "Best for you",
                 "new" to if (kind == MOVIES) "Newest" else "Latest episode",
                 "added" to "Recently added",
                 "title" to "A to Z",
-                "imdb" to "IMDb score",
-                "critics" to "Tomatometer",
+                ("imdb" to "IMDb score").takeIf { scores?.contains("rating_imdb") != false },
+                ("critics" to "Tomatometer").takeIf { scores?.contains("rating_rt_critic") == true },
             )
             // Lists Silo can answer sort across the whole server; the rest sort the titles on the TV.
             val server = remember(id, d) { app.ethan.silo.discover.ListQueries.of(id, d.library) }
@@ -268,8 +274,8 @@ fun ListScreen(kind: String, id: String) {
                 else -> null
             }
             val remote = if (server != null && field != null) CatalogQuery(type = if (kind == MOVIES) "movie" else "series", rules = server.all,
-                anyOf = server.any, sort = field, desc = sortDescending(field), limit = GRID_PAGE) else null
-            val results = rememberLoader(Triple(id, sort, graph.demo)) { remote?.let { graph.catalog.query(it) } }
+                anyOf = server.any, sort = field, desc = sortDescending(field, flip), limit = GRID_PAGE) else null
+            val results = rememberLoader(Triple(id, sort to flip, graph.demo)) { remote?.let { graph.catalog.query(it) } }
             val items: List<Item> = when (sort) {
                 "new" -> list.items.sortedByDescending { it.newDate ?: "" }
                 "added" -> list.items.sortedByDescending { it.addedAt ?: "" }
@@ -277,7 +283,7 @@ fun ListScreen(kind: String, id: String) {
                 "imdb" -> list.items.sortedByDescending { it.ratingImdb ?: 0.0 }
                 "critics" -> list.items.sortedByDescending { it.ratingRtCritic ?: -1 }
                 else -> list.items
-            }
+            }.let { if (flip && sort != "foryou") it.reversed() else it }
             val count = if (remote != null) (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size } else items.size
             Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
                 Row(Modifier.padding(start = G.contentX, bottom = 10.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
@@ -287,7 +293,13 @@ fun ListScreen(kind: String, id: String) {
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sorts.forEach { (k, label) -> Chip(label, selected = sort == k, focusRequester = if (k == sort) fr else null) { sort = k } }
+                    sorts.forEach { (k, label) ->
+                        val f = mapOf("new" to "release_date", "added" to "added_at", "title" to "title", "imdb" to "rating_imdb", "critics" to "rating_rt_critic")[k]
+                        Chip(if (sort == k && f != null) sortChipLabel(f, label, flip) else label, selected = sort == k, focusRequester = if (k == sort) fr else null) {
+                            // The chosen sort again turns it round.
+                            if (sort == k) flip = !flip else { sort = k; flip = false }
+                        }
+                    }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (remote == null) PosterGrid(null, items, { graph.forgetDiscovery(); loader.retry() }, topPad = 0.dp, caption = { listCaption(it, sort, d.taste) })
@@ -313,4 +325,11 @@ private fun listCaption(item: Item, sort: String, taste: app.ethan.silo.discover
     "imdb" -> item.ratingImdb?.let { "IMDb $it" }
     "critics" -> item.ratingRtCritic?.let { "$it%" }
     else -> null
+}
+
+/** Rows scrolled up under the chips fade out instead of showing a cut-off strip. */
+private fun Modifier.fadeTop(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    drawContent()
+    val edge = 22.dp.toPx()
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, edge / size.height to Color.Black, endY = size.height), blendMode = BlendMode.DstIn)
 }

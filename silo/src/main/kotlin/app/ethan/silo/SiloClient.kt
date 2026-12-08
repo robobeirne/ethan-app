@@ -388,6 +388,9 @@ class SiloClient(
 
     override suspend fun setNotInterested(id: String, on: Boolean) = toggle("/not-interested/${enc(id)}", on, "PUT")
 
+    override suspend fun refreshTrailers(id: String): String =
+        post<TrailerRefresh>("/catalog/items/${enc(id)}/trailers/refresh", "{}").status
+
     override suspend fun person(id: String): Person = get("/catalog/people/${enc(id)}")
 
     override suspend fun boxSet(id: String): BoxSet? =

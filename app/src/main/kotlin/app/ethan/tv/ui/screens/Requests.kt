@@ -164,7 +164,7 @@ fun RequestsGrid(requests: List<MediaRequest>, topPad: Dp, onOpen: (MediaRequest
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(requests, key = { it.id }) { r ->
-                RequestCard(r.title ?: "", r.posterUrl, r.statusText, r.download?.percent?.let { it / 100f }, { onOpen(r) })
+                RequestCard(r.title ?: "", r.posterUrl, r.cardText, r.download?.percent?.let { it / 100f }, { onOpen(r) })
             }
         }
     }
