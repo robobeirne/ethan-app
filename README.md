@@ -143,6 +143,10 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.6.6
+
+- Right on the side menu always returns to the page, to the card you left. On Categories the open menu covers the first column of tiles, and Right did nothing.
+
 ## New in 0.6.5
 
 - Emby-style loading: the TV no longer downloads your library. It keeps your newest 400 films and newest 400 series, plus the 200 best-rated titles in each of your three favourite film and series genres, read in pages of 200. The first load takes seconds on any server size, and recommendations reach back years.
