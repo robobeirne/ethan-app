@@ -32,6 +32,12 @@ class Settings(private val prefs: SharedPreferences) {
     var okAction by Pref("details")
     /** Show critic and audience scores on the billboard and title pages. */
     var showScores by Pref(true)
+    /** How far back "New on" and "New Episodes" rows look, in days. */
+    var newWindowDays by Pref(90)
+    /** Sort for the All Series grid: latest episode aired first by default. */
+    var seriesSort by Pref("last_air_date")
+    /** Sort for the All Films grid. */
+    var filmsSort by Pref("added_at")
     /** One row for Continue Watching and Next Up, most recent first. */
     var mergeRows by Pref(false)
     /** Play a title's theme song softly on its page, when Silo has one. */

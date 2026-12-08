@@ -54,6 +54,17 @@ class SiloClientTest {
                         else json("""{"items":[{"id":"o-1","section_id":"s-continue","position":2,"hidden":true,"removed":false,"section_type":"","title":"Keep watching","is_user_added":false}]}""")
                     "/api/v2/requests/search" -> json("""{"page":1,"total_pages":1,"total_results":1,"results":[{"tmdb_id":949,"media_type":"movie","title":"Heat","year":1995,"poster_path":"/p.jpg","availability":"unavailable","popularity":1.0}]}""")
                     "/api/v2/settings/subtitle-appearance/effective" -> json("""{"key":"subtitle_appearance","profile_id":"p","global_value":"{}","effective_value":"{\"fontSize\":\"xxlarge\"}","has_device_override":true}""")
+                    // 450 titles served 200 a page, the most Silo allows; a bigger limit is a 422 there.
+                    "/api/v2/catalog" -> {
+                        val limit = request.url.queryParameter("limit")!!.toInt()
+                        if (limit > 200) json("""{"title":"Unprocessable","status":422}""", 422) else {
+                            val from = request.url.queryParameter("cursor")?.toInt() ?: 0
+                            val to = minOf(450, from + limit)
+                            val items = (from until to).joinToString(",") { """{"content_id":"m$it","type":"movie","title":"T$it","genres":[],"keywords":[]}""" }
+                            json("""{"items":[$items],"page":{"has_more":${to < 450},"next_cursor":"$to"}}""")
+                        }
+                    }
+                    "/api/v2/collections/server" -> json("""{"libraries":[{"library_id":"1","library_name":"Films","total_count":1,"collections":[{"id":"c9","title":"Oscar Winners","poster_url":"","item_count":12,"poster_is_collage":false}]}]}""")
                     else -> json("""{"title":"Not found","status":404}""", 404)
                 }
             }
@@ -65,6 +76,18 @@ class SiloClientTest {
     fun down() = server.close()
 
     private val base get() = server.url("/").toString().trimEnd('/')
+
+    @Test
+    fun largeBrowsesArePagedAndCollectionsRead() = runTest {
+        client.login(base, "robin", "pw")
+        val page = client.browse(BrowseQuery(libraryId = "1", sort = "-added_at", limit = 1000))
+        assertEquals(450, page.items.size)
+        assertEquals("m449", page.items.last().id)
+        assertTrue(seen.filter { it.url.encodedPath == "/api/v2/catalog" }.all { it.url.queryParameter("limit")!!.toInt() <= 200 })
+        val c = client.serverCollections().libraries.single()
+        assertEquals("1", c.libraryId)
+        assertEquals("Oscar Winners", c.collections.single().title)
+    }
 
     @Test
     fun loginStoresSessionAndSendsDeviceHeaders() = runTest {

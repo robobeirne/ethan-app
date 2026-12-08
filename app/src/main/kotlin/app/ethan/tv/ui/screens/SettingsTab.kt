@@ -63,6 +63,8 @@ fun SettingsTab() {
             listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), s.resumeRewind.toString()) { s.resumeRewind = it.toInt() },
         Choice("rate", "Match frame rate", "Switches the TV to the film's own frame rate, so pans stay smooth. The screen blanks for a second when it switches.",
             listOf("off" to "Off", "rate" to "Frame rate", "rate_res" to "Frame rate and resolution"), s.matchFrameRate) { s.matchFrameRate = it },
+        Choice("window", "What counts as new", "How far back New Episodes, New Releases and rows such as New on HBO look.",
+            listOf("30" to "Last 30 days", "90" to "Last 90 days", "180" to "Last 6 months", "365" to "Last year"), s.newWindowDays.toString()) { s.newWindowDays = it.toInt() },
         Choice("merge", "One row for Continue Watching and Next Up", "Titles you're part way through, then the next episodes, in one row.", onOff, b(s.mergeRows)) { s.mergeRows = it == "on" },
         Choice("theme", "Theme music on title pages", "Plays the title's theme song softly while you read about it, when Silo has one.", onOff, b(s.themeMusic)) { s.themeMusic = it == "on" },
         Choice("saver", "Screensaver", "Artwork from your library after a while with no button pressed.",

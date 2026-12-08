@@ -211,6 +211,12 @@ fun tmdbImage(path: String?, size: String): String? = when {
 
 /** Extra Silo features the app shows only when the server says they are on. */
 interface Extras {
+    /** Collections the server shows each library, grouped by library. Empty when Silo has none. */
+    suspend fun serverCollections(): ServerCollections = ServerCollections()
+
+    /** The titles in one server collection, in the collection's own order. */
+    suspend fun collectionItems(id: String, limit: Int = 30): List<Item> = emptyList()
+
     suspend fun requestStatus(): FeatureState = FeatureState()
     suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
     suspend fun createRequest(media: RequestMedia): MediaRequest = throw SiloException(501, "Requests are off on this server.")
@@ -233,3 +239,24 @@ interface Extras {
     suspend fun subtitleStyle(): SubtitleStyle = SubtitleStyle()
     suspend fun saveSubtitleStyle(style: SubtitleStyle) {}
 }
+
+// ---- Server collections: lists an admin built in Silo, such as Oscar winners or IMDb Top 250 ----
+
+@Serializable
+data class CollectionCard(
+    val id: String,
+    val title: String,
+    @SerialName("poster_url") val posterUrl: String? = null,
+    @SerialName("item_count") val itemCount: Int = 0,
+    val featured: Boolean = false,
+)
+
+@Serializable
+data class ServerCollectionLibrary(
+    @SerialName("library_id") val libraryId: String,
+    @SerialName("library_name") val libraryName: String = "",
+    val collections: List<CollectionCard> = emptyList(),
+)
+
+@Serializable
+data class ServerCollections(val libraries: List<ServerCollectionLibrary> = emptyList())

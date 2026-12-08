@@ -135,6 +135,9 @@ data class CatalogQuery(
     val limit: Int = 60,
 )
 
+private const val BROWSE_PAGE = 200
+private const val QUERY_PAGE = 100
+
 class SiloClient(
     private val store: SessionStore,
     private val info: ClientInfo,
@@ -203,7 +206,28 @@ class SiloClient(
 
     override suspend fun libraries(): List<Library> = get<LibraryList>("/user/libraries").items.sortedBy { it.sortOrder }
 
+    /**
+     * Silo serves at most 200 titles a page here. Larger asks are fetched page
+     * by page and joined, so a big library still fills its rows.
+     */
     override suspend fun browse(query: BrowseQuery): ItemPage {
+        if (query.limit <= BROWSE_PAGE) return browsePage(query)
+        return collect(query.limit) { cursor, n -> browsePage(query.copy(cursor = cursor, limit = n)) }
+    }
+
+    private suspend fun collect(want: Int, page: suspend (String?, Int) -> ItemPage): ItemPage {
+        val out = mutableListOf<Item>()
+        var cursor: String? = null
+        var last: ItemPage
+        do {
+            last = page(cursor, minOf(BROWSE_PAGE, want - out.size).coerceAtLeast(1))
+            out += last.items
+            cursor = last.page?.nextCursor
+        } while (last.page?.hasMore == true && cursor != null && out.size < want && last.items.isNotEmpty())
+        return last.copy(items = out)
+    }
+
+    private suspend fun browsePage(query: BrowseQuery): ItemPage {
         val p = linkedMapOf(
             "source" to query.source, "library_id" to query.libraryId, "section_id" to query.sectionId,
             "collection_id" to query.collectionId, "sort" to query.sort, "type" to query.type,
@@ -248,7 +272,21 @@ class SiloClient(
     override suspend fun facets(type: String?): Facets =
         get("/catalog/filters?skip_technical=true" + (type?.let { "&type=${enc(it)}" } ?: ""))
 
+    /** Filtered queries page at 100 titles: larger asks are joined from several pages. */
     override suspend fun query(q: CatalogQuery): ItemPage {
+        if (q.limit <= QUERY_PAGE) return queryPage(q)
+        val out = mutableListOf<Item>()
+        var cursor: String? = q.cursor
+        var last: ItemPage
+        do {
+            last = queryPage(q.copy(cursor = cursor, limit = minOf(QUERY_PAGE, q.limit - out.size)))
+            out += last.items
+            cursor = last.page?.nextCursor
+        } while (last.page?.hasMore == true && cursor != null && out.size < q.limit && last.items.isNotEmpty())
+        return last.copy(items = out)
+    }
+
+    private suspend fun queryPage(q: CatalogQuery): ItemPage {
         val body = kotlinx.serialization.json.buildJsonObject {
             put("source", kotlinx.serialization.json.JsonPrimitive(if (q.personId != null) "person" else "query"))
             q.personId?.let { put("person_id", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -265,6 +303,11 @@ class SiloClient(
         }
         return post("/catalog/query?$imageParams", body.toString())
     }
+
+    override suspend fun serverCollections(): ServerCollections = get("/collections/server")
+
+    override suspend fun collectionItems(id: String, limit: Int): List<Item> =
+        browse(BrowseQuery(source = "library_collection", collectionId = id, sort = null, limit = limit)).items
 
     override suspend fun dismiss(surface: String, item: Item) {
         val body = kotlinx.serialization.json.buildJsonObject {

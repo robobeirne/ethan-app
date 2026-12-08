@@ -231,5 +231,24 @@ class ScreensTest {
         settle(1500)
         snap("31-update")
     }
-}
 
+    // ---- Added in 0.4.0 ----
+
+    @Test fun seriesRows() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        snap("32-series-new-on")
+    }
+
+    @Test fun allSeries() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.Enter))
+        snap("33-all-series")
+    }
+
+    @Test fun filmsCollections() {
+        show(Route.Main(Tab.Films))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        snap("34-films-collections")
+    }
+}

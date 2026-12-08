@@ -160,11 +160,21 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         CastMember(people[p], roles[(p + seed + n) % roles.size], photoUrl = art("face", p, people[p]), personId = "p$p")
     }
 
+    private fun daysAgo(n: Int): String {
+        val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.DAY_OF_YEAR, -n)
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(c.time)
+    }
+
+    // Three films out in the last few months, and when each series last aired, so "New on" rows fill.
+    private val recentFilms = mapOf(19 to 12, 4 to 34, 6 to 61)
+    private val lastAired = listOf(9, 23, 41, 15, 66, 160, 4, 900)
+    private fun studioOf(i: Int) = when (i) { 1, 4, 6, 9, 19 -> "Lantern Films"; 3, 7, 11, 17, 18 -> "Greyhound"; else -> "Harbour Pictures" }
+
     init {
         films.forEachIndexed { i, f ->
             val id = "m$i"
             items[id] = Item(
-                id = id, type = "movie", title = f.title, year = f.year, overview = f.overview, tagline = f.tagline, genres = f.genres,
+                id = id, type = "movie", title = f.title, year = recentFilms[i]?.let { daysAgo(it).take(4).toInt() } ?: f.year, overview = f.overview, tagline = f.tagline, genres = f.genres,
                 contentRating = f.cert, ratingImdb = f.imdb, ratingRtCritic = f.rt, ratingRtAudience = f.rtAud,
                 ratings = outside(f.imdb, f.rt, f.rtAud, f.mc), keywords = f.keywords, countries = listOf(f.country), originalLanguage = f.lang,
                 runtime = f.minutes, durationSeconds = f.minutes * 60.0,
@@ -174,8 +184,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                     audio = if (i % 2 == 0) "Dolby Atmos" else "5.1", audioChannels = if (i % 2 == 0) "7.1" else "5.1",
                 ),
                 cast = cast(f.cast, i), crew = listOf(CrewMember(people[f.director], "Director", art("face", f.director, people[f.director]), "p${f.director}")),
-                studios = listOf("Harbour Pictures"),
-                releaseDate = "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = "2026-${if (i >= 17) 12 else 10 + i % 2}-${10 + i % 18}",
+                studios = listOf(studioOf(i)),
+                releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = "2026-${if (i >= 17) 12 else 10 + i % 2}-${10 + i % 18}",
                 preview = TimeRange(600.0, 630.0),
                 badges = if (i == 19 || i == 4) listOf("new") else emptyList(),
             )
@@ -189,7 +199,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 seasonCount = sh.seasons.size, episodeCount = sh.seasons.sum(), showStatus = sh.status,
                 posterUrl = art("poster", k, sh.title), backdropUrl = art("backdrop", k, sh.title), logoUrl = art("logo", k, sh.title),
                 cast = cast(sh.cast, k), crew = listOf(CrewMember(people[8 + i % 6], "Creator", art("face", 8 + i % 6, people[8 + i % 6]), "p${8 + i % 6}")),
-                networks = listOf(sh.network), firstAirDate = "${sh.year}-03-0${1 + i}",
+                networks = listOf(sh.network), firstAirDate = "${sh.year}-03-0${1 + i}", lastAirDate = daysAgo(lastAired[i % lastAired.size]),
                 overlay = OverlaySummary(resolution = "4K", hdr = if (i % 2 == 0) "Dolby Vision" else "HDR10", audio = "5.1"),
                 addedAt = "2026-11-2$i", badges = sh.badges,
             )
@@ -375,12 +385,15 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     private fun sortItems(l: List<Item>, field: String, desc: Boolean): List<Item> {
         val s = when (field) {
             "title" -> l.sortedBy { it.title.removePrefix("The ").lowercase() }
-            "year", "release_date" -> l.sortedBy { it.year }
+            "year" -> l.sortedBy { it.year }
+            "release_date" -> l.sortedBy { it.releaseDate ?: it.firstAirDate ?: "${it.year}" }
             "rating_imdb", "rating" -> l.sortedBy { it.ratingImdb }
             "rating_rt_critic" -> l.sortedBy { it.ratingRtCritic }
             "rating_rt_audience" -> l.sortedBy { it.ratingRtAudience }
             "runtime" -> l.sortedBy { it.runtime ?: ((it.episodeCount ?: 0) * 45) }
             "added_at" -> l.sortedBy { it.addedAt }
+            "last_air_date" -> l.sortedBy { it.lastAirDate ?: it.releaseDate ?: it.firstAirDate }
+            "latest_episode_added" -> l.sortedBy { it.lastAirDate ?: it.addedAt }
             "random" -> l.shuffled(kotlin.random.Random(7))
             else -> return l
         }
@@ -444,6 +457,26 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         }
         val sorted = sortItems(visible(l), q.sort, q.desc)
         ItemPage(sorted.take(q.limit).map(::live), PageInfo(false), sorted.size)
+    }
+
+    private val demoCollections = mapOf(
+        "c-oscar" to ("Oscar Winners" to listOf("m15", "m1", "m3", "m17", "m13", "m10", "m8")),
+        "c-top" to ("IMDb Top 250" to emptyList()),
+        "c-emmy" to ("Emmy Winners" to listOf("s2", "s6", "s4", "s1")),
+    )
+
+    override suspend fun serverCollections() = wait {
+        fun card(id: String) = demoCollections.getValue(id).let { (t, l) -> CollectionCard(id, t, itemCount = l.size) }
+        ServerCollections(listOf(
+            ServerCollectionLibrary("L1", "Films", listOf(card("c-oscar"), card("c-top"))),
+            ServerCollectionLibrary("L2", "Series", listOf(card("c-emmy"))),
+        ))
+    }
+
+    override suspend fun collectionItems(id: String, limit: Int) = wait {
+        val (_, ids) = demoCollections[id] ?: return@wait emptyList()
+        val l = if (id == "c-top") movies.sortedByDescending { it.ratingImdb } else ids.mapNotNull { items[it] }
+        visible(l).take(limit).map(::live)
     }
 
     override suspend fun dismiss(surface: String, item: Item) = wait { dismissed += item.id; Unit }

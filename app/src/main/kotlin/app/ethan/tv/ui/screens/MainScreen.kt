@@ -1,5 +1,9 @@
 package app.ethan.tv.ui.screens
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import app.ethan.silo.CatalogQuery
+import app.ethan.tv.ui.components.Spinner
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -391,21 +395,100 @@ fun featuredOf(sections: List<HomeSection>): Item? =
 private fun LibraryTab(kind: String) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    val loader = rememberLoader(kind to graph.demo) {
-        val libs = graph.catalog.libraries().filter { matchesKind(it.type, kind) }
-        val all = libs.flatMap { graph.catalog.browse(BrowseQuery(libraryId = it.id, sort = "-added_at", limit = 300)).items }.distinctBy { it.id }
-        buildRows(all, kind)
-    }
+    val word = if (kind == "movies") "Films" else "Series"
     val type = if (kind == "movies") "movie" else "series"
+    // Two views of one library: rows to browse like Home, or every title in a grid with a sort.
+    var grid by rememberSaveable(kind) { mutableStateOf(false) }
+    if (grid) { LibraryGrid(kind) { grid = false }; return }
+    val window = graph.settings.newWindowDays
+    val loader = rememberLoader(Triple(kind, graph.demo, window)) {
+        val libs = graph.catalog.libraries().filter { matchesKind(it.type, kind) }
+        val all = libs.flatMap { graph.catalog.browse(BrowseQuery(libraryId = it.id, sort = "-added_at", limit = 1000)).items }.distinctBy { it.id }
+        buildRows(all, kind, cutoffDate(window), collectionRows(graph.catalog, libs.map { it.id }))
+    }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> if (l.value.isEmpty()) Centered {
             EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
         } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", loader::retry) {
+            PillButton("All $word", Icons.grid, onClick = { grid = true })
             PillButton("Genres", Icons.chevronDown, onClick = { nav.go(Route.Browse(BrowseFilter(type = type))) })
         }
     }
+}
+
+/**
+ * Collections an admin built in Silo for these libraries, such as Oscar
+ * winners or IMDb Top 250, each as a row. Missing or failing ones drop out.
+ */
+private suspend fun collectionRows(catalog: app.ethan.silo.Catalog, libraryIds: List<String>): List<HomeSection> {
+    val cards = runCatching { catalog.serverCollections().libraries }.getOrDefault(emptyList())
+        .filter { it.libraryId in libraryIds }.flatMap { it.collections }.distinctBy { it.id }
+        .sortedByDescending { it.featured }.take(8)
+    return kotlinx.coroutines.coroutineScope {
+        cards.map { c ->
+            async { runCatching { HomeSection("col-${c.id}", c.title, "collection", items = catalog.collectionItems(c.id)) }.getOrNull() }
+        }.awaitAll()
+    }.filterNotNull().filter { it.items.size >= 3 }
+}
+
+/** Every film or series in one grid, with sorts such as Latest episode. Back returns to the rows. */
+@Composable
+private fun LibraryGrid(kind: String, onBack: () -> Unit) {
+    val graph = LocalGraph.current
+    val s = graph.settings
+    val word = if (kind == "movies") "Films" else "Series"
+    val sorts = gridSorts(kind)
+    var sort by remember { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> sorts.any { it.first == v } } ?: sorts.first().first) }
+    val fr = remember { FocusRequester() }
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val loader = rememberLoader(Triple(kind, sort, graph.demo)) {
+        graph.catalog.query(CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort), limit = 1000)).items
+    }
+    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
+        Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+            T("All $word", Type.headline)
+            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T("${it.value.size} titles", Type.meta, Modifier.padding(bottom = 4.dp)) }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            sorts.forEach { (k, label) ->
+                Chip(label, selected = sort == k, focusRequester = if (k == sort) fr else null) {
+                    sort = k
+                    if (kind == "movies") s.filmsSort = k else s.seriesSort = k
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (val l = loader.load) {
+                Load.Loading -> Centered { Spinner(36.dp) }
+                is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+                is Load.Ready -> PosterGrid(null, l.value, loader::retry, topPad = 0.dp, caption = { gridCaption(it, sort) })
+            }
+        }
+    }
+    LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+/** The line under a grid poster: what the chosen sort is about. */
+private fun gridCaption(item: Item, sort: String): String? = when (sort) {
+    "last_air_date", "latest_episode_added" -> (item.lastAirDate ?: item.firstAirDate)?.let { "Latest " + shortDate(it) }
+    "release_date" -> (item.releaseDate ?: item.firstAirDate)?.let(::shortDate)
+    "added_at" -> item.addedAt?.let { "Added " + shortDate(it) }
+    "rating_imdb" -> item.ratingImdb?.let { "IMDb $it" }
+    "rating_rt_critic" -> item.ratingRtCritic?.let { "$it%" }
+    "runtime" -> item.runtime?.let { "${it / 60}h ${it % 60}m".removePrefix("0h ") }
+    else -> null
+}
+
+/** 2026-12-03 as "3 Dec", or "3 Dec 2024" when it isn't this year. */
+fun shortDate(iso: String): String {
+    val d = iso.take(10).split('-')
+    if (d.size != 3) return iso
+    val month = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").getOrNull((d[1].toIntOrNull() ?: 0) - 1) ?: return iso
+    val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString()
+    return "${d[2].toIntOrNull() ?: d[2]} $month" + if (d[0] != thisYear) " ${d[0]}" else ""
 }
 
 fun matchesKind(type: String, kind: String): Boolean = when (kind) {
@@ -417,7 +500,7 @@ fun matchesKind(type: String, kind: String): Boolean = when (kind) {
  * Turns a flat library into browsable rows using the metadata Silo already
  * holds: real genres, keyword moods, decades, languages and outside scores.
  */
-fun buildRows(all: List<Item>, kind: String): List<HomeSection> {
+fun buildRows(all: List<Item>, kind: String, cutoff: String = cutoffDate(90), collections: List<HomeSection> = emptyList()): List<HomeSection> {
     if (all.isEmpty()) return emptyList()
     val word = if (kind == "movies") "Films" else "Series"
     val rows = mutableListOf<HomeSection>()
@@ -426,12 +509,17 @@ fun buildRows(all: List<Item>, kind: String): List<HomeSection> {
     }
     add("cw", "Continue Watching", all.filter { it.progress != null }, 1, "continue_watching")
     rows += HomeSection("new-$kind", "New on Your Server", "recently_added", featured = true, items = all.take(20))
+    newRow(all, kind, cutoff)?.let { rows += it }
+    val (fresh, brands) = brandRows(all, kind, cutoff)
+    rows += fresh
+    rows += collections
     add("acc", "Critically Acclaimed $word", all.filter { (it.ratingRtCritic ?: 0) >= 90 || (it.ratingImdb ?: 0.0) >= 8.0 }.sortedByDescending { it.ratingRtCritic ?: ((it.ratingImdb ?: 0.0) * 10).toInt() })
     add("gem", "Hidden Gems You Haven't Seen", all.filter { !it.played && (it.ratingImdb ?: 0.0) >= 7.2 }.sortedBy { it.addedAt })
     val genres = all.flatMap { it.genres }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
     genres.take(8).forEach { (g, _) -> add("g-$g", "$g $word".replace("Science Fiction", "Sci-Fi"), all.filter { g in it.genres }) }
     val moods = all.flatMap { it.keywords }.filter { it.length in 4..18 && it != "franchise" }.groupingBy { it }.eachCount().entries.filter { it.value >= 3 }.sortedByDescending { it.value }
     moods.take(4).forEach { (k, _) -> add("k-$k", k.split(' ').joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) } + " " + word, all.filter { k in it.keywords }, 3) }
+    rows += brands
     add("intl", "International $word", all.filter { it.originalLanguage != null && it.originalLanguage != "en" }, 3)
     if (kind == "movies") add("short", "Under 100 Minutes", all.filter { (it.runtime ?: 999) < 100 })
     all.mapNotNull { it.year?.let { y -> y / 10 * 10 } }.groupingBy { it }.eachCount().entries.filter { it.value >= 5 }.sortedByDescending { it.key }.take(2)
@@ -509,6 +597,7 @@ fun PosterGrid(
     firstFocus: FocusRequester? = null,
     subtitle: String? = null,
     chips: (@Composable () -> Unit)? = null,
+    caption: ((Item) -> String?)? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -530,9 +619,12 @@ fun PosterGrid(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
-                    PosterCard(item, onClick = { nav.go(Route.Details(item.detailTarget)) },
-                        modifier = if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier,
-                        onMenu = { menu = item })
+                    Column {
+                        PosterCard(item, onClick = { nav.go(Route.Details(item.detailTarget)) },
+                            modifier = if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier,
+                            onMenu = { menu = item })
+                        caption?.invoke(item)?.let { Gap(h = 6.dp); T(it, Type.caption, maxLines = 1) }
+                    }
                 }
             }
         }

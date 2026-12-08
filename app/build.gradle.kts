@@ -15,8 +15,8 @@ android {
         applicationId = "app.ethan.tv"
         minSdk = 25 // Fire OS 6 (Android 7.1) and later: every Fire TV Stick and Cube still sold or supported
         targetSdk = 34 // Fire OS 14
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // One key for every build, kept in the repo, so each APK installs over the last

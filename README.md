@@ -18,6 +18,13 @@ Navigation and Home
 - Play key on a card plays at once. OK opens the title page, or plays, per profile.
 - Rows from real data: Critically Acclaimed, Hidden Gems, genre rows, mood rows from keywords, International, Under 100 Minutes, by decade, Unwatched, A to Z.
 
+Films and Series pages (new in 0.4.0)
+- Two views on each page. Rows to browse, as on Home, and All Films or All Series: every title in one grid.
+- All Series sorts by Latest episode, New episodes on server, Recently added, First aired, A to Z or IMDb score. All Films sorts by Recently added, Release date, A to Z, IMDb, Tomatometer or length. The date or score you sort by shows under each poster. Your sort is remembered per profile.
+- Rows by network and studio, from Silo's own metadata: New on HBO (series with an episode in the last 90 days, newest first), HBO Series, New from A24, From A24. HBO, HBO Max and Max count as one. Brands with fewer than three titles get no row.
+- New Episodes and New Releases rows. Settings > What counts as new sets the window: 30 days, 90 days, 6 months or a year.
+- Collections from Silo as rows, such as Oscar Winners, Golden Globe Winners or IMDb Top 250. Silo builds these from its collection templates: in Silo's admin, apply the "Awards & Yearly Picks" bundle, or any single template. The award lists come from MDBList, so Silo needs a free MDBList API key in its settings first.
+
 Scores and genres
 - IMDb, Rotten Tomatoes Tomatometer and Popcornmeter, and Metacritic on the billboard and title page, coloured by the bands each site uses. Letterboxd and Trakt show when a Silo plugin supplies them. Plain text marks, no third-party logos.
 - Browse grid with filters Netflix never offered: type, genre, decade, language or country, minimum IMDb score, watched state. Sort by date added, release, IMDb, Tomatometer, Popcornmeter, runtime, title or random. Remembered per profile.
@@ -105,6 +112,12 @@ Rendered by `ScreensTest` against the demo library at 1920x1080. All 21 are in `
 | ![](docs/screenshots/22-search-requests.png) | ![](docs/screenshots/23-request-panel.png) |
 | ![](docs/screenshots/25-home-rows-editor.png) | ![](docs/screenshots/26-subtitle-style.png) |
 | ![](docs/screenshots/27-player-chapters.png) | ![](docs/screenshots/30-screensaver.png) |
+| ![](docs/screenshots/32-series-new-on.png) | ![](docs/screenshots/33-all-series.png) |
+| ![](docs/screenshots/34-films-collections.png) | ![](docs/screenshots/31-update.png) |
+
+## Fixed in 0.4.0
+
+Silo serves at most 200 titles per page, and 100 for filtered queries. Earlier versions asked for up to 300 at once, which a real Silo server refuses, so Films, Series, Browse and person pages failed outside the demo. Ethan now fetches large lists page by page.
 
 ## Updates
 
