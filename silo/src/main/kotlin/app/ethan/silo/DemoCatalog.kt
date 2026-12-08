@@ -511,6 +511,38 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         visible(l).take(limit).map(::live)
     }
 
+    // Personal collections: one list already synced from MDBList, one made by hand, two more on the account.
+    private val mdbAccount = listOf(
+        MdbListAccountList("Weekend picks", "https://mdblist.com/lists/demo/weekend-picks", listOf("movie"), 6, private = true),
+        MdbListAccountList("Slow Sunday series", "https://mdblist.com/lists/demo/slow-sunday", listOf("show"), 4),
+        MdbListAccountList("Award season", "https://mdblist.com/lists/demo/award-season", listOf("movie", "show"), 8, owned = false),
+    )
+    private val personal = linkedMapOf(
+        "u-weekend" to (PersonalCollection("u-weekend", "Weekend picks", type = "mdblist", sourceUrl = mdbAccount[0].url, itemCount = 6) to listOf("m1", "m3", "m7", "m10", "m13", "m15")),
+        "u-rainy" to (PersonalCollection("u-rainy", "Rainy days", itemCount = 4) to listOf("m2", "m5", "m8", "m11")),
+    )
+
+    override suspend fun personalCollections() = wait { personal.values.map { (c, ids) -> c.copy(itemCount = ids.count { it in items }) } }
+
+    override suspend fun collectionCapabilities() = wait { CollectionCapabilities(imports = true, importSources = listOf("mdblist"), mdbListAccountLists = true) }
+
+    override suspend fun myMdbListLists() = wait { mdbAccount }
+
+    override suspend fun importMdbList(list: MdbListAccountList) = wait {
+        val id = "u-" + list.url.substringAfterLast('/')
+        val pool = if ("show" in list.mediaTypes && "movie" !in list.mediaTypes) series else titles
+        val ids = pool.sortedByDescending { it.ratingImdb }.take(list.items).map { it.id }
+        val c = PersonalCollection(id, list.name, type = "mdblist", sourceUrl = list.url, itemCount = ids.size)
+        personal[id] = c to ids
+        c
+    }
+
+    override suspend fun personalCollectionItems(id: String, cursor: String?, limit: Int) = wait {
+        val ids = personal[id]?.second.orEmpty()
+        val l = visible(ids.mapNotNull { items[it] }).map(::live)
+        ItemPage(l.take(limit), PageInfo(false), l.size)
+    }
+
     override suspend fun dismiss(surface: String, item: Item) = wait { dismissed += item.id; Unit }
     override suspend fun setNotInterested(id: String, on: Boolean) = wait { if (on) notInterested += id else notInterested -= id; Unit }
 

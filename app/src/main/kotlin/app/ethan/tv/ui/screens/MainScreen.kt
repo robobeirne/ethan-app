@@ -724,12 +724,17 @@ private fun MyListTab() {
         }
     }
     val requests = rememberLoader(Triple(graph.demo, tick, showRequests)) { if (showRequests) graph.catalog.myRequests() else emptyList() }
+    val showCollections = sort == "collections"
+    // Collections and the MDBList account load once per profile; an add bumps tick to read them again.
+    val collections = rememberLoader(Triple(graph.store.profile?.id, graph.demo, tick)) { runCatching { loadCollections(graph.catalog) }.getOrNull() }
+    val hasCollections = (collections.load as? Load.Ready)?.value?.let { it.collections.isNotEmpty() || it.caps.mdbListAccountLists } == true
     val chips: @Composable () -> Unit = {
         // Highest rated only when the list has IMDb scores to sort by.
         val rated = (loader.load as? Load.Ready)?.value?.any { it.ratingImdb != null } != false
         listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, "unwatched" to "Not watched").forEach { (k, label) ->
             Chip(label, selected = sort == k) { sort = k }
         }
+        if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
@@ -739,7 +744,12 @@ private fun MyListTab() {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (showRequests) when (val l = requests.load) {
+                if (showCollections) when (val l = collections.load) {
+                    Load.Loading -> RowsSkeleton()
+                    is Load.Failed -> Centered { ErrorPanel(l.error, collections::retry) }
+                    is Load.Ready -> l.value?.let { CollectionsGrid(it, onChanged = { tick++ }) }
+                        ?: Centered { EmptyNote("Collections didn't load", "Silo didn't answer. Press Back and try again.") }
+                } else if (showRequests) when (val l = requests.load) {
                     Load.Loading -> RowsSkeleton()
                     is Load.Failed -> Centered { ErrorPanel(l.error, requests::retry) }
                     is Load.Ready -> RequestsGrid(l.value, 0.dp, onOpen = { open = it.asMedia() }, chips = null)

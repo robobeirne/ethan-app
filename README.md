@@ -143,6 +143,11 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.10.0
+
+- Collections in My List. Your own Silo collections show as tiles, lists synced from MDBList included. Open one for its titles in the list's order.
+- Add from MDBList. With MDBList connected in Silo's Watch Providers, pick any list on your account, private or liked, and Silo adds it as a collection and keeps it in sync. Lists already added are not offered again.
+
 ## New in 0.9.0
 
 The rest of the 0.8 roadmap. Scores and the path to 10 are in [docs/usability-0.9.md](docs/usability-0.9.md).

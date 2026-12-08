@@ -404,6 +404,19 @@ class SiloClient(
     override suspend fun collectionItems(id: String, limit: Int): List<Item> =
         browse(BrowseQuery(source = "library_collection", collectionId = id, sort = null, limit = limit)).items
 
+    override suspend fun personalCollections(): List<PersonalCollection> = get<PersonalCollectionPage>("/collections").items
+
+    override suspend fun collectionCapabilities(): CollectionCapabilities = get("/collections/capabilities")
+
+    override suspend fun myMdbListLists(): List<MdbListAccountList> =
+        get<MdbListAccountListPage>("/collections/import/mdblist/mine").let { if (it.configured) it.items else emptyList() }
+
+    override suspend fun importMdbList(list: MdbListAccountList): PersonalCollection =
+        post<CollectionImportResult>("/collections/import/mdblist", SiloJson.encodeToString(MdbListImport.serializer(), MdbListImport(list.name, list.url))).collection
+
+    override suspend fun personalCollectionItems(id: String, cursor: String?, limit: Int): ItemPage =
+        browsePage(BrowseQuery(source = "user_collection", collectionId = id, sort = null, cursor = cursor, limit = limit))
+
     override suspend fun dismiss(surface: String, item: Item) {
         val body = kotlinx.serialization.json.buildJsonObject {
             item.progressUpdatedAt?.let { put("progress_updated_at", kotlinx.serialization.json.JsonPrimitive(it)) }

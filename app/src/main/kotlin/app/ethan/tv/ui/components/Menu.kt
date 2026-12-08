@@ -151,7 +151,7 @@ fun cardActions(
  * value has a check and takes focus first.
  */
 @Composable
-fun OptionPanel(title: String?, options: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit, onClose: () -> Unit) {
+fun OptionPanel(title: String?, options: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit, ticks: Boolean = true, onClose: () -> Unit) {
     AnimatedVisibility(title != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
         Box(Modifier.fillMaxSize().background(Color(0x99000000)))
     }
@@ -175,7 +175,7 @@ fun OptionPanel(title: String?, options: List<Pair<String, String>>, selected: S
                             focusRequester = if (isSel) sel else null) { f ->
                             Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 T(label, Type.label, color = if (f) Color.Black else if (isSel) G.ink else G.inkDim, modifier = Modifier.weight(1f), maxLines = 1)
-                                if (isSel) Icon(Icons.check, 16.dp, if (f) Color.Black else G.accent)
+                                if (isSel && ticks) Icon(Icons.check, 16.dp, if (f) Color.Black else G.accent)
                             }
                         }
                     }
