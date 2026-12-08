@@ -7,6 +7,8 @@ import app.ethan.silo.discover.newDate
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 /** The date [days] ago as YYYY-MM-DD, the form Silo dates come in, so strings compare in date order. */
 fun cutoffDate(days: Int, now: Calendar = Calendar.getInstance()): String {
@@ -73,7 +75,7 @@ fun sortDescending(field: String) = field !in setOf("title", "runtime")
  * Silo's award collections, Hidden Gems, a daily mix of the other lists,
  * Something Different, and A to Z. Every list's titles are ordered for you.
  */
-fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: Int): List<HomeSection> {
+fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: Int, fresh: List<HomeSection> = emptyList()): List<HomeSection> {
     val all = d.titles(kind).sortedByDescending { it.addedAt ?: "" }
     if (all.isEmpty()) return emptyList()
     val t = d.taste
@@ -88,8 +90,10 @@ fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: I
 
     add("cw", "Continue Watching", all.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }, "continue_watching", 1)
     if (t.personal) add("picks", "Top Picks for You", t.topPicks(kind, 20), "recommended_for_you", 4, featured = true)
-    add("new", "New on Your Server", all.take(20), "recently_added", 1, featured = !t.personal)
-    newRow(all, kind, cutoff)?.let { add(it.id.removeSuffix("-$kind"), it.title, it.items, it.sectionType) }
+    if (fresh.isEmpty()) {
+        add("new", "New on Your Server", all.take(20), "recently_added", 1, featured = !t.personal)
+        newRow(all, kind, cutoff)?.let { add(it.id.removeSuffix("-$kind"), it.title, it.items, it.sectionType) }
+    } else fresh.forEachIndexed { i, r -> add(r.id.removeSuffix("-$kind"), r.title, r.items, r.sectionType, 1, featured = i == 0 && !t.personal) }
     because.getOrNull(0)?.let { (a, l) -> add("byw-${a.id}", "Because You Watched ${a.title}", l, "because_you_watched") }
     val (fresh, _) = brandRows(all, kind, cutoff)
     fresh.forEach { add(it.id.removeSuffix("-$kind"), it.title, it.items, it.sectionType, 2) }
@@ -115,6 +119,23 @@ fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: I
     add("different", "Something Different", t.somethingDifferent(kind), min = 4)
     add("az", "All $word A to Z", all.sortedBy { it.title.removePrefix("The ").lowercase() }, "library", 1)
     return rows
+}
+
+/**
+ * The newest rows straight from Silo, so they cover the whole server however big:
+ * Recently Added and New Releases for films, Latest Episodes, New Episodes on Your Server
+ * and Recently Added for series. 30 titles each. A row Silo fails to send is left out.
+ */
+suspend fun serverRows(catalog: app.ethan.silo.Catalog, kind: String): List<HomeSection> = kotlinx.coroutines.coroutineScope {
+    val type = if (kind == "movies") "movie" else "series"
+    val rows = if (kind == "movies") listOf("added_at" to "Recently Added", "release_date" to "New Releases")
+        else listOf("last_air_date" to "Latest Episodes", "latest_episode_added" to "New Episodes on Your Server", "added_at" to "Recently Added")
+    rows.map { (sort, title) ->
+        async {
+            runCatching { catalog.query(app.ethan.silo.CatalogQuery(type = type, sort = sort, limit = 30, skipTotal = true)).items }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }?.let { HomeSection("srv-$sort-$kind", title, if (sort == "added_at") "recently_added" else "recently_released", items = it) }
+        }
+    }.awaitAll().filterNotNull()
 }
 
 /**

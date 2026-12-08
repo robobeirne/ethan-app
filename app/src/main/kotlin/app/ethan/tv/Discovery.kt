@@ -1,6 +1,6 @@
 package app.ethan.tv
 
-import app.ethan.silo.BrowseQuery
+import app.ethan.silo.CatalogQuery
 import app.ethan.silo.Catalog
 import app.ethan.silo.Item
 import app.ethan.silo.discover.ListEngine
@@ -13,14 +13,19 @@ import app.ethan.silo.discover.TitleList
 import app.ethan.tv.ui.screens.matchesKind
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.coroutineScope
 
 /**
- * The whole film and series library with the profile's taste: what the
- * Films, Series and Categories pages and every list draw on.
+ * The newest films and series with the profile's taste: what recommendations
+ * and the Films, Series and Categories lists draw on.
  */
-class Discovery(val library: List<Item>, val taste: Recommender, private val collections: List<TitleList>) {
+class Discovery(
+    val library: List<Item>,
+    val taste: Recommender,
+    private val collections: List<TitleList>,
+    /** True when the server holds more than [PER_KIND] films or series and this copy holds only the newest. */
+    val capped: Boolean = false,
+) {
     private val cache = HashMap<String, List<TitleList>>()
     private val byId = library.associateBy { it.id }
 
@@ -45,63 +50,102 @@ class Discovery(val library: List<Item>, val taste: Recommender, private val col
         val history: List<Item> = emptyList(),
         val ratings: Map<String, Int> = emptyMap(),
         val collections: List<SavedList> = emptyList(),
+        val capped: Boolean = false,
     )
 
     @kotlinx.serialization.Serializable
     data class SavedList(val id: String, val title: String, val kind: String, val items: List<Item>)
 
     companion object {
-        /** Silo's largest page. */
+        /**
+         * Titles kept on the TV for each of films and series: Silo's newest, in two pages of 200.
+         * Taste and lists draw on these. Every row, grid and category asks Silo instead, 200 at a time,
+         * so the server's size never reaches the TV.
+         */
+        const val PER_KIND = 400
         private const val PAGE = 200
-        /** Guards only against a runaway server. */
-        private const val PER_LIBRARY = 100_000
 
         /** Builds the lists and taste from a snapshot. Lists for each kind are built when first asked for. */
         fun from(s: Snapshot): Discovery = Discovery(
             s.library,
             Recommender(s.library, Signals(s.history, s.ratings)),
             s.collections.map { TitleList(it.id, it.title, ListGroup.Awards, it.kind, it.items) },
+            s.capped,
         )
 
         /** Downloads and builds on a background thread. [progress] receives the number of titles read so far. */
         suspend fun load(catalog: Catalog, progress: (Int) -> Unit = {}): Pair<Discovery, Snapshot> =
             kotlinx.coroutines.withContext(app.ethan.tv.ui.components.loaderDispatcher) {
-                val snap = fetch(catalog, progress)
+                val snap = fetch(catalog, progress = progress)
                 from(snap) to snap
             }
 
         /**
-         * Every film and series, 200 a page, each library in parallel. Pages skip Silo's exact
-         * count, which costs the server a full scan on every page of a large library.
+         * What taste and lists draw on, without downloading the library:
+         * the newest [perKind] films and series across the whole server, plus the 200 best-rated
+         * titles in each of the profile's three favourite genres for each kind, so recommendations
+         * reach back years. Then watch history, ratings and Silo's collections. Pages are 200,
+         * skip Silo's exact count, and Silo's shared ids across libraries count once.
          */
-        suspend fun fetch(catalog: Catalog, progress: (Int) -> Unit = {}): Snapshot = coroutineScope {
+        suspend fun fetch(catalog: Catalog, perKind: Int = PER_KIND, progress: (Int) -> Unit = {}): Snapshot = coroutineScope {
             val libs = catalog.libraries().filter { matchesKind(it.type, MOVIES) || matchesKind(it.type, SERIES) }
-            // Silo shares one id across libraries, so a film in Movies, Movies - 4K and Remux 4K counts once.
-            val seen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-            // Four libraries at a time: enough to overlap the server's work, gentle on a TV stick.
-            val gate = kotlinx.coroutines.sync.Semaphore(4)
-            val items = libs.map { l ->
-                async {
-                    gate.withPermit {
-                        val out = LinkedHashMap<String, Item>()
-                        var cursor: String? = null
-                        while (out.size < PER_LIBRARY) {
-                            val page = catalog.browse(BrowseQuery(libraryId = l.id, sort = "-added_at", cursor = cursor, limit = PAGE, skipTotal = true))
-                            var fresh = 0
-                            page.items.forEach { if (out.putIfAbsent(it.id, it) == null) { fresh++; seen.add(it.id) } }
-                            progress(seen.size)
-                            cursor = page.page?.nextCursor
-                            // A page with nothing new means the server is repeating itself: stop rather than loop.
-                            if (page.page?.hasMore != true || cursor == null || fresh == 0) break
-                        }
-                        out.values.toList()
-                    }
-                }
-            }
             val history = async { runCatching { catalog.history() }.getOrDefault(emptyList()) }
             val ratings = async { runCatching { catalog.myRatings() }.getOrDefault(emptyMap()) }
             val collections = async { runCatching { collections(catalog, libs.associate { it.id to if (matchesKind(it.type, MOVIES)) MOVIES else SERIES }) }.getOrDefault(emptyList()) }
-            Snapshot(items.awaitAll().flatten().distinctBy { it.id }, history.await(), ratings.await(), collections.await())
+            val kept = java.util.concurrent.ConcurrentHashMap<String, Item>()
+            val order = java.util.concurrent.ConcurrentLinkedQueue<String>()
+            fun keep(items: List<Item>) = items.forEach { if (kept.putIfAbsent(it.id, it) == null) order.add(it.id) }
+            val newest = listOf("movie", "series").map { type ->
+                async { pages(catalog, CatalogQuery(type = type, sort = "added_at", skipTotal = true), perKind) { keep(it); progress(kept.size) } }
+            }.awaitAll()
+            val seen = history.await()
+            val rated = ratings.await()
+            val best = listOf("movie", "series").flatMap { type ->
+                favouriteGenres(seen, rated, kept, type).map { g ->
+                    async { runCatching { pages(catalog, CatalogQuery(type = type, rules = listOf(app.ethan.silo.Rules.genre(g)), sort = "rating_imdb", skipTotal = true), PAGE) { keep(it); progress(kept.size) } } }
+                }
+            }
+            best.awaitAll()
+            Snapshot(order.mapNotNull(kept::get), seen, rated, collections.await(), newest.any { it })
+        }
+
+        /**
+         * Reads [q] in pages of 200 until [max] titles, the end, or a page with nothing this query
+         * has not already sent, which means the server is repeating itself. [take] keeps each page.
+         * True when more titles remain.
+         */
+        private suspend fun pages(catalog: Catalog, q: CatalogQuery, max: Int, take: (List<Item>) -> Unit): Boolean {
+            val own = HashSet<String>()
+            var cursor: String? = null
+            while (own.size < max) {
+                val page = catalog.query(q.copy(cursor = cursor, limit = minOf(PAGE, max - own.size)))
+                val fresh = page.items.count { own.add(it.id) }
+                take(page.items)
+                cursor = page.page?.nextCursor
+                if (page.page?.hasMore != true || cursor == null || fresh == 0) return false
+            }
+            return true
+        }
+
+        /**
+         * The profile's three favourite genres for films ("movie") or series, from what they
+         * watched and rated well. Episodes count for their series. Silo rates 1 to 10: 7 and up counts double, 3 and under against.
+         */
+        fun favouriteGenres(history: List<Item>, ratings: Map<String, Int>, known: Map<String, Item>, type: String, n: Int = 3): List<String> {
+            val score = HashMap<String, Double>()
+            fun genresOf(id: String?, fallback: Item?): List<String> = (id?.let(known::get) ?: fallback)?.genres.orEmpty()
+            for (h in history) {
+                val series = h.seriesId != null || h.isSeries
+                if (series != (type == "series")) continue
+                genresOf(h.seriesId ?: h.id, h.takeIf { h.seriesId == null }).forEach { score.merge(it, 1.0, Double::plus) }
+            }
+            for ((id, stars) in ratings) {
+                val item = known[id] ?: continue
+                if (item.isSeries != (type == "series")) continue
+                val w = when { stars >= 7 -> 2.0; stars <= 3 -> -2.0; else -> 0.5 }
+                item.genres.forEach { score.merge(it, w, Double::plus) }
+            }
+            return score.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(n).map { it.key }
         }
 
         private suspend fun collections(catalog: Catalog, kindOf: Map<String, String>): List<SavedList> = coroutineScope {
