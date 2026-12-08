@@ -389,7 +389,7 @@ private fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, onClick: 
     var focused by remember { mutableStateOf(false) }
     val dim by animateFloatAsState(if (focused) 1f else 0.62f, label = "profile-dim")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Focusable(onClick, Modifier.size(108.dp), shape = RoundedCornerShape(10.dp), scale = 1.08f, focusRequester = fr, onFocus = { focused = it }) {
+        Focusable(onClick, Modifier.size(108.dp), shape = RoundedCornerShape(10.dp), scale = 1.08f, focusRequester = fr, onFocus = { focused = it }, label = p.name) {
             Box(Modifier.fillMaxSize().background(color), contentAlignment = Alignment.Center) {
                 if (p.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
                 else T(p.name.take(1).uppercase(), Type.display, size = 52.sp, color = Color(0xE6FFFFFF))

@@ -518,7 +518,7 @@ private fun Controls(
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
 
         Row(Modifier.padding(start = G.safeX, top = G.safeTop + 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Focusable(onBack, Modifier.size(34.dp), shape = CircleShape, scale = 1.1f, ring = false) { f ->
+            Focusable(onBack, Modifier.size(34.dp), shape = CircleShape, scale = 1.1f, ring = false, label = "Back") { f ->
                 Box(Modifier.fillMaxSize().background(if (f) G.focus else Color.Transparent), contentAlignment = Alignment.Center) {
                     Icon(Icons.back, 20.dp, if (f) Color.Black else G.ink)
                 }
@@ -536,9 +536,9 @@ private fun Controls(
             Scrubber(pos, dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters)
             Gap(h = 14.dp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(null, if (e.playing) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus)
-                PillButton(null, Icons.back10, onClick = { onJump(-10.0) })
-                PillButton(null, Icons.fwd10, onClick = { onJump(10.0) })
+                PillButton(null, if (e.playing) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing) "Pause" else "Play")
+                PillButton(null, Icons.back10, onClick = { onJump(-10.0) }, label = "Back 10 seconds")
+                PillButton(null, Icons.fwd10, onClick = { onJump(10.0) }, label = "Forward 10 seconds")
                 Spacer(Modifier.weight(1f))
                 if (w.isEpisode) PillButton("Episodes", Icons.episodes, onClick = { onPanel(Panel.Episodes) })
                 if (chapters.size > 1) PillButton("Chapters", Icons.grid, onClick = { onPanel(Panel.Chapters) })
@@ -762,7 +762,9 @@ private fun AudioSubtitlePanel(
                 T("Audio", Type.title); Gap(h = 8.dp)
                 if (audio.isEmpty()) T("Original", Type.meta)
                 audio.forEachIndexed { i, a ->
-                    val label = listOfNotNull(a.title ?: langName(a.language), a.layout ?: a.channels?.let { ch -> if (ch >= 6) "${ch - 1}.1" else if (ch == 2) "Stereo" else null }).joinToString(" · ")
+                    val described = listOfNotNull(a.title).any { t -> AUDIO_DESCRIPTION.containsMatchIn(t) }
+                    val label = listOfNotNull(langName(a.language).takeIf { described } ?: a.title ?: langName(a.language), "Audio description".takeIf { described },
+                        a.layout ?: a.channels?.let { ch -> if (ch >= 6) "${ch - 1}.1" else if (ch == 2) "Stereo" else null }).joinToString(" · ")
                     OptionRow(label.ifBlank { "Track ${i + 1}" }, i == activeAudio, if (i == activeAudio) fr else null) { if (i != activeAudio) onAudio(i) }
                 }
             }
@@ -779,6 +781,9 @@ private fun AudioSubtitlePanel(
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
 }
+
+/** Track titles that mark a described-video mix. Silo has no flag for it, so the name decides. */
+private val AUDIO_DESCRIPTION = Regex("""\b(audio[ -]?descri|described video|descriptive|AD)\b""", RegexOption.IGNORE_CASE)
 
 private fun langName(code: String?): String? = code?.takeIf { it.isNotBlank() }?.let {
     java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { it.uppercase() }

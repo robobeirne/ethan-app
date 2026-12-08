@@ -155,8 +155,9 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
     val topTen = LocalTopTen.current
     AnimatedContent(item, modifier, transitionSpec = { fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast)) }, contentKey = { it?.id }, label = "hero") { it ->
         if (it == null) return@AnimatedContent
-        Column(Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            TitleArt(it, height = 84.dp)
+        // Compact, so the first row sits well up the screen: logo, one line per fact, two lines of story at most.
+        Column(Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            TitleArt(it, height = 72.dp)
             val rank = topTen[it.detailTarget]
             val callout = calloutOf(it)
             if (rank != null || callout != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +168,8 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
             MatchLine(it)
             if (showScores) RatingsStrip(it)
             val text = it.overview ?: it.tagline
-            if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (remainingText(it) != null) 2 else 3)
+            val busy = (rank != null || callout != null) && showScores
+            if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (busy || remainingText(it) != null) 1 else 2)
             val mood = moodLine(it)
             if (mood.isNotEmpty() && remainingText(it) == null) T(mood, Type.caption, color = G.inkDim)
             extra(it)
@@ -195,7 +197,7 @@ fun EmptyNote(title: String, text: String, modifier: Modifier = Modifier) {
 @Composable
 fun MatchLine(item: Item, full: Boolean = false) {
     val graph = app.ethan.tv.LocalGraph.current
-    if (!graph.settings.showMatch) return
+    if (!graph.settings.showMatch || graph.store.profile?.isChild == true) return
     androidx.compose.runtime.LaunchedEffect(Unit) { if (graph.discoveryState.value == null) runCatching { graph.discovery() } }
     val d = graph.discoveryState.value ?: return
     val own = d.find(item) ?: return

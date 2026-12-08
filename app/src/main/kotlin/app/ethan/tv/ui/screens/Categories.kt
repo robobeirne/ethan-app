@@ -54,6 +54,8 @@ import app.ethan.tv.ui.nav.Route
 import app.ethan.tv.ui.theme.G
 import app.ethan.tv.ui.theme.T
 import app.ethan.tv.ui.theme.Type
+import kotlinx.coroutines.launch
+import app.ethan.tv.ui.components.OptionPanel
 
 /**
  * Every list in the library, Films or Series, grouped: channels and studios,
@@ -65,12 +67,19 @@ fun CategoriesTab() {
     val nav = LocalNav.current
     var kind by rememberSaveable { mutableStateOf(MOVIES) }
     val loader = rememberLoader(graph.store.profile?.id to graph.demo) { graph.discovery() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var jump by remember { mutableStateOf(false) }
+    val groups = (loader.load as? Load.Ready)?.value?.lists(kind)?.groupBy { it.group }?.toList().orEmpty()
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         T("Categories", Type.headline, Modifier.padding(start = G.contentX, bottom = 10.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Films", selected = kind == MOVIES) { kind = MOVIES }
             Chip("Series", selected = kind == SERIES) { kind = SERIES }
+            // Long pages: jump straight to Genres, Decades or Countries.
+            if (groups.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
             Chip("Filter everything", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter())) }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -78,9 +87,8 @@ fun CategoriesTab() {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
                 is Load.Ready -> {
-                    val groups = l.value.lists(kind).groupBy { it.group }.toList()
                     if (groups.isEmpty()) Centered { EmptyNote("Nothing here yet", "Add a ${if (kind == MOVIES) "film" else "series"} library in Silo to fill this page.") }
-                    else LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    else LazyColumn(state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         items(groups, key = { "$kind-${it.first}" }) { (group, lists) ->
                             Column {
                                 Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -98,6 +106,10 @@ fun CategoriesTab() {
             }
         }
     }
+    OptionPanel(if (jump) "Jump to" else null, groups.mapIndexed { i, (g, _) -> i.toString() to g.label(kind) }, null, onPick = { v ->
+        scope.launch { listState.scrollToItem(v.toInt()) }
+    }) { jump = false }
+    }
 }
 
 /** A list as a wide tile: the artwork of its top title, its name and size. */
@@ -105,7 +117,7 @@ fun CategoriesTab() {
 private fun ListTile(list: TitleList, onClick: () -> Unit) {
     val graph = LocalGraph.current
     val art = list.items.firstNotNullOfOrNull { it.backdropUrl ?: it.posterUrl }
-    Focusable(onClick, Modifier.size(272.dp, 153.dp)) {
+    Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, label = list.title) {
         Art(graph.catalog.imageUrl(art) ?: art, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {

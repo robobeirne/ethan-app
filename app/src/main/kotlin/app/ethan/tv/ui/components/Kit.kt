@@ -37,6 +37,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -213,3 +217,44 @@ private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusReque
         }
     }
 }
+
+/** A short confirmation at the bottom of the screen, such as "Added to My List". */
+object Toast {
+    var message by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+    private var serial by androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun show(text: String) { message = text; serial++ }
+
+    @Composable
+    fun Host() {
+        val text = message
+        androidx.compose.runtime.LaunchedEffect(serial) { if (message != null) { kotlinx.coroutines.delay(2500); message = null } }
+        androidx.compose.animation.AnimatedVisibility(
+            text != null,
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+        ) {
+            Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
+                Box(
+                    Modifier.background(Color(0xF22A2A2D), RoundedCornerShape(8.dp)).padding(horizontal = 20.dp, vertical = 10.dp)
+                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                ) { T(text ?: "", Type.label) }
+            }
+        }
+    }
+}
+
+/** Fades a scrolling list into the page at its top and bottom, so a part-scrolled row never looks cut. */
+fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val h = size.height
+        if (h <= 0f) return@drawWithContent
+        val t = (top.toPx() / h).coerceIn(0f, 0.5f)
+        val b = (bottom.toPx() / h).coerceIn(0f, 0.5f)
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, t to Color.Black, 1f - b to Color.Black, 1f to Color.Transparent),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }

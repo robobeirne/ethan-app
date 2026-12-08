@@ -63,12 +63,12 @@ import kotlinx.coroutines.launch
 /** A poster for a title that is not on the server yet, with its request state along the bottom. */
 @Composable
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, onClick: () -> Unit, width: Dp = G.posterW, modifier: Modifier = Modifier) {
-    Focusable(onClick, modifier.width(width).aspectRatio(2f / 3f)) { f ->
+    Focusable(onClick, modifier.width(width).aspectRatio(2f / 3f), label = listOfNotNull(title, status).joinToString(", ")) { f ->
         Art(posterUrl, Modifier.fillMaxSize())
         if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(8.dp)) {
             Column {
-                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 11.sp, weight = FontWeight.Bold, maxLines = 1)
+                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
                 if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
             }
         }

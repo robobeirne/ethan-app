@@ -50,10 +50,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ethan.silo.Item
 import app.ethan.tv.LocalGraph
+import app.ethan.tv.ui.theme.Motion
 import app.ethan.tv.ui.theme.G
 import app.ethan.tv.ui.theme.T
 import app.ethan.tv.ui.theme.Type
@@ -78,11 +85,14 @@ fun Focusable(
     onFocus: (Boolean) -> Unit = {},
     onLongClick: (() -> Unit)? = null,
     onPlay: (() -> Unit)? = null,
+    /** What a screen reader says. Text inside is read anyway; artwork-only targets need this. */
+    label: String? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     var longFired by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (focused) scale else 1f, tween(G.normal), label = "focus-scale")
+    // Reduced motion keeps the ring and drops the zoom.
+    val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, tween(Motion.ms(G.normal)), label = "focus-scale")
     val src = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -91,6 +101,11 @@ fun Focusable(
             .then(if (onLongClick == null && onPlay == null) Modifier else Modifier.onPreviewKeyEvent { e ->
                 remoteKeys(e, onLongClick, onPlay, longFired) { longFired = it }
             })
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (label != null) contentDescription = label
+                if (onLongClick != null) customActions = listOf(CustomAccessibilityAction("More actions") { onLongClick(); true })
+            }
             .graphicsLayer { scaleX = s; scaleY = s }
             .then(if (focused && ring) Modifier.border(G.focusRing, G.focus, shape) else Modifier)
             .clip(shape)
@@ -182,9 +197,11 @@ fun PillButton(
     active: Boolean = false,
     progress: Float? = null,
     onFocus: (Boolean) -> Unit = {},
+    /** Spoken name for an icon-only button. */
+    label: String? = null,
 ) {
     val shape = RoundedCornerShape(8.dp)
-    Focusable(onClick, modifier, shape = shape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = onFocus) { f ->
+    Focusable(onClick, modifier, shape = shape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = onFocus, label = label ?: text) { f ->
         val bg = if (f) G.focus else Color(0x4DF3EFE9)
         val fg = if (f) Color.Black else G.ink
         Column(Modifier.background(bg)) {
@@ -226,8 +243,12 @@ fun Skeleton(modifier: Modifier, shape: Shape = RoundedCornerShape(G.cardRadius)
 
 /** A row heading, aligned with the first card. */
 @Composable
-fun RowHeading(text: String, modifier: Modifier = Modifier) {
-    T(text, Type.title, modifier.padding(start = G.contentX, bottom = 6.dp), maxLines = 1)
+fun RowHeading(text: String, modifier: Modifier = Modifier, position: Int? = null, count: Int = 0) {
+    Row(modifier.padding(start = G.contentX, end = G.safeX, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        T(text, Type.title, Modifier.weight(1f, fill = false), maxLines = 1)
+        // Where focus is in a long row, like the page marks other TV apps draw.
+        if (position != null && count > 6) { Gap(w = 12.dp); T("${position + 1} of $count", Type.meta, color = G.muted) }
+    }
 }
 
 @Composable

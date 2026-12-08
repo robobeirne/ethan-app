@@ -33,6 +33,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import app.ethan.silo.Item
 import app.ethan.tv.LocalGraph
+import app.ethan.tv.ui.theme.Motion
 import app.ethan.tv.ui.theme.G
 import app.ethan.tv.ui.theme.T
 import app.ethan.tv.ui.theme.Type
@@ -93,7 +94,7 @@ fun Screensaver() {
         Crossfade(items.getOrNull(i), animationSpec = tween(2000), label = "saver") { it ->
             Box(Modifier.fillMaxSize()) {
                 if (it != null) {
-                    Art(it.backdropUrl, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }, placeholder = Color.Black)
+                    Art(it.backdropUrl, Modifier.fillMaxSize().graphicsLayer { val z = if (Motion.reduced) 1f else zoom; scaleX = z; scaleY = z }, placeholder = Color.Black)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0xCC000000))))
                     Column(Modifier.align(Alignment.BottomStart).padding(start = G.safeX, bottom = G.safeBottom + 10.dp)) {
                         TitleArt(it, maxWidth = 360.dp, height = 80.dp)

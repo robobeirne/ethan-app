@@ -59,7 +59,9 @@ class DiscoverTest {
         val reason = r.reason(lib[2])
         assertNotNull(reason)
         assertTrue(reason!!.text()!!.startsWith("Because you watched seenHeist"))
-        assertTrue(r.match(lib[2])!! > r.match(lib[3])!!)
+        assertTrue(r.match(lib[2])!! >= MIN_SHOWN_MATCH)
+        // A romantic comedy shares nothing with two heist films: no match is shown, rather than a hollow "60%".
+        assertNull(r.match(lib[3]))
     }
 
     @Test fun thumbsDownPushesAway() {

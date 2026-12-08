@@ -28,6 +28,7 @@ import app.ethan.tv.ui.components.OptionPanel
 import app.ethan.tv.ui.nav.LocalNav
 import app.ethan.tv.ui.nav.Route
 import app.ethan.tv.ui.theme.G
+import app.ethan.tv.ui.theme.Motion
 import app.ethan.tv.ui.theme.T
 import app.ethan.tv.ui.theme.Type
 
@@ -42,8 +43,10 @@ fun SettingsTab() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val s = graph.settings
+    val context = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf<Choice?>(null) }
     var update by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
     val onOff = listOf("on" to "On", "off" to "Off")
     fun b(v: Boolean) = if (v) "on" else "off"
     val choices = listOf(
@@ -69,6 +72,9 @@ fun SettingsTab() {
             listOf("30" to "Last 30 days", "90" to "Last 90 days", "180" to "Last 6 months", "365" to "Last year"), s.newWindowDays.toString()) { s.newWindowDays = it.toInt() },
         Choice("merge", "One row for Continue Watching and Next Up", "Titles you're part way through, then the next episodes, in one row.", onOff, b(s.mergeRows)) { s.mergeRows = it == "on" },
         Choice("theme", "Theme music on title pages", "Plays the title's theme song softly while you read about it, when Silo has one.", onOff, b(s.themeMusic)) { s.themeMusic = it == "on" },
+        Choice("motion", "Reduce motion", "Focus moves without zooming, artwork stays still and previews don't play by themselves. Also on when Fire TV's own animations are off.", onOff, b(s.reduceMotion)) {
+            s.reduceMotion = it == "on"; Motion.refresh(context, s.reduceMotion)
+        },
         Choice("saver", "Screensaver", "Artwork from your library after a while with no button pressed.",
             listOf("2" to "After 2 minutes", "3" to "After 3 minutes", "5" to "After 5 minutes", "10" to "After 10 minutes", "0" to "Off"), s.screensaverMinutes.toString()) { s.screensaverMinutes = it.toInt() },
     )
@@ -93,6 +99,7 @@ fun SettingsTab() {
                     SettingRow(if (graph.demo) "Leave the demo library" else "Server", if (graph.demo) "Connect to your own Silo server." else graph.store.server.orEmpty(), "") {
                         if (graph.demo) { graph.enterDemo(false); nav.reset(Route.Connect) }
                     }
+                    SettingRow("About this Fire TV", "Decoders, HDR, sound, display modes and server reply time. Why a file transcodes.", "") { about = true }
                     SettingRow("Check for updates", "Installs the newest Ethan from GitHub. Sign-in and settings stay.", "Version ${app.ethan.tv.BuildConfig.VERSION_NAME}") { update = true }
                 }
             }
@@ -100,6 +107,7 @@ fun SettingsTab() {
         val o = open
         OptionPanel(o?.title, o?.options.orEmpty(), o?.current, onPick = { v -> o?.set?.invoke(v) }) { open = null }
         if (update) UpdatePanel { update = false }
+        if (about) DiagnosticsPanel { about = false }
     }
 }
 

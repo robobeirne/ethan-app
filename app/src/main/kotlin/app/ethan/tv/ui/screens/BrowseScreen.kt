@@ -72,7 +72,7 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
 }
 
 fun BrowseFilter.toQuery() = CatalogQuery(
-    type = type ?: "video", rules = rules(), sort = sort, desc = sort !in setOf("title", "runtime"), limit = 200,
+    type = type ?: "video", rules = rules(), sort = sort, desc = sort !in setOf("title", "runtime"), limit = GRID_PAGE,
 )
 
 /** A browse screen opened from a genre button, a keyword or a details page. */
@@ -127,7 +127,10 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
                     is Load.Ready -> if (l.value.items.isEmpty()) {
                         EmptyNote("Nothing matches", "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
-                    } else PosterGrid(null, l.value.items, results::retry, topPad = 0.dp)
+                    } else {
+                        val paged = rememberPaged(l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
+                        PosterGrid(null, paged.items, results::retry, topPad = 0.dp, onNearEnd = paged::more)
+                    }
                 }
             }
         }

@@ -3,6 +3,8 @@ package app.ethan.tv.ui.screens
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import app.ethan.silo.CatalogQuery
+import app.ethan.tv.ui.components.Toast
+import app.ethan.tv.ui.components.OptionPanel
 import app.ethan.tv.ui.components.Spinner
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
@@ -10,6 +12,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import app.ethan.silo.BrowseQuery
 import app.ethan.silo.HomeSection
 import app.ethan.silo.Item
+import app.ethan.silo.ItemPage
 import app.ethan.silo.PlayRequest
 import app.ethan.tv.LocalGraph
 import app.ethan.tv.ui.components.ActionPanel
@@ -185,7 +189,9 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
                 }
             }
         }
-        if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 9.sp, weight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, top = 4.dp).width(28.dp), align = TextAlign.Center)
+        // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
+        if (graph.store.profile?.isChild == true) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 11.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
+        if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 11.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         Gap(h = if (graph.demo) 12.dp else 28.dp)
         val main = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark)
         main.forEach { (t, icon) -> RailItem(t, icon, t == current, labels, focus[t]!!) { onSelect(t) } }
@@ -260,7 +266,7 @@ fun RowsPage(
         Box(Modifier.fillMaxSize()) {
             Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl })
             Box(Modifier.fillMaxWidth().height(ROWS_TOP - 12.dp).padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
-                HeroInfo(hero, showScores = settings.showScores) { item ->
+                HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true) { item ->
                     remainingText(item)?.let { left ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ProgressLine(item.progress ?: 0f, Modifier.size(120.dp, 3.dp)); Gap(w = 10.dp); T(left, Type.caption, color = G.inkDim)
@@ -280,7 +286,8 @@ fun RowsPage(
                                     focusRequester = playFocus, onFocus = { if (it) { focused = null; focusKey = null } })
                                 PillButton("More info", Icons.info, onClick = { nav.go(Route.Details(f.detailTarget)) }, onFocus = { if (it) focused = null })
                                 val inList = f.userState?.inWatchlist == true
-                                PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, onFocus = { if (it) focused = null }, onClick = {
+                                PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, onFocus = { if (it) focused = null }, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
+                                    Toast.show(if (inList) "Removed from My List" else "Added to My List")
                                     scope.launch { runCatching { graph.catalog.setWatchlist(f.detailTarget, !inList) }; refresh() }
                                 })
                             }
@@ -291,7 +298,8 @@ fun RowsPage(
                         item(key = "row:${s.id}") {
                             val top = isTopTen(s)
                             Column(Modifier.padding(bottom = if (top) 10.dp else 16.dp)) {
-                                RowHeading(s.title)
+                                val here = focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 }
+                                RowHeading(s.title, position = here, count = s.items.size)
                                 CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     LazyRow(
                                         state = rememberLazyListState(),
@@ -410,15 +418,24 @@ private fun LibraryTab(kind: String) {
     val loader = rememberLoader(Triple(kind, graph.demo, window) to graph.store.profile?.id) {
         libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id))
     }
-    when (val l = loader.load) {
-        Load.Loading -> RowsSkeleton()
-        is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> if (l.value.isEmpty()) Centered {
-            EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-        } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", loader::retry) {
-            PillButton("All $word", Icons.grid, onClick = { grid = true })
-            PillButton("Genres", Icons.chevronDown, onClick = { nav.go(Route.Browse(BrowseFilter(type = type))) })
+    var genres by remember { mutableStateOf(false) }
+    val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
+    Box(Modifier.fillMaxSize()) {
+        when (val l = loader.load) {
+            Load.Loading -> RowsSkeleton()
+            is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+            is Load.Ready -> if (l.value.isEmpty()) Centered {
+                EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
+            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", loader::retry) {
+                PillButton("All $word", Icons.grid, onClick = { grid = true })
+                PillButton("Genres", Icons.chevronDown, onClick = { genres = true })
+            }
         }
+        // Netflix-style: Genres opens a list right here; a pick opens that genre's grid.
+        val names = (facets.load as? Load.Ready)?.value?.genres.orEmpty()
+        OptionPanel(if (genres) "$word by genre" else null, listOf("" to "Every genre, with filters") + names.map { it to it }, null, onPick = { g ->
+            nav.go(Route.Browse(BrowseFilter(type = type, genre = g.ifBlank { null })))
+        }) { genres = false }
     }
 }
 
@@ -433,12 +450,12 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     val fr = remember { FocusRequester() }
     androidx.activity.compose.BackHandler(onBack = onBack)
     val loader = rememberLoader(Triple(kind, sort, graph.demo)) {
-        graph.catalog.query(CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort), limit = 1000)).items
+        graph.catalog.query(gridQuery(kind, sort))
     }
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             T("All $word", Type.headline)
-            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T(titlesLabel(it.value.size), Type.meta, Modifier.padding(bottom = 4.dp)) }
+            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T(titlesLabel(it.value.total ?: it.value.items.size), Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -453,11 +470,49 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
             when (val l = loader.load) {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-                is Load.Ready -> PosterGrid(null, l.value, loader::retry, topPad = 0.dp, caption = { gridCaption(it, sort) })
+                is Load.Ready -> {
+                    val paged = rememberPaged(l.value) { c -> graph.catalog.query(gridQuery(kind, sort).copy(cursor = c)) }
+                    PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, caption = { gridCaption(it, sort) }, onNearEnd = paged::more)
+                }
             }
         }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+private fun gridQuery(kind: String, sort: String) =
+    CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort), limit = GRID_PAGE)
+
+/** Grids load this many titles, then the next page as focus nears the end. */
+const val GRID_PAGE = 120
+
+/** A list that grows page by page from Silo's cursors. */
+class Paged(first: ItemPage, private val scope: kotlinx.coroutines.CoroutineScope, private val fetch: suspend (String) -> ItemPage) {
+    var items by mutableStateOf(first.items); private set
+    private var cursor = first.page?.nextCursor
+    private var hasMore = first.page?.hasMore == true && cursor != null
+    private var busy = false
+
+    fun more() {
+        val c = cursor
+        if (!hasMore || busy || c == null) return
+        busy = true
+        scope.launch {
+            runCatching { fetch(c) }.onSuccess { p ->
+                val seen = items.mapTo(HashSet()) { it.id }
+                items = items + p.items.filter { it.id !in seen }
+                cursor = p.page?.nextCursor
+                hasMore = p.page?.hasMore == true && cursor != null && p.items.isNotEmpty()
+            }
+            busy = false
+        }
+    }
+}
+
+@Composable
+fun rememberPaged(first: ItemPage, fetch: suspend (String) -> ItemPage): Paged {
+    val scope = rememberCoroutineScope()
+    return remember(first) { Paged(first, scope, fetch) }
 }
 
 /** The line under a grid poster: what the chosen sort is about. */
@@ -554,6 +609,8 @@ fun PosterGrid(
     subtitle: String? = null,
     chips: (@Composable () -> Unit)? = null,
     caption: ((Item) -> String?)? = null,
+    /** Called as focus nears the last row, to fetch the next page. */
+    onNearEnd: (() -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -575,6 +632,7 @@ fun PosterGrid(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
+                    if (onNearEnd != null && i >= shown.size - 28) LaunchedEffect(shown.size) { onNearEnd() }
                     Column {
                         PosterCard(item, onClick = { nav.go(Route.Details(item.detailTarget)) },
                             modifier = if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier,
@@ -611,12 +669,15 @@ fun CardGrid(title: String?, items: List<Item>, modifier: Modifier = Modifier, c
 /** A small pill used for sorts and filters. */
 @Composable
 fun Chip(label: String, selected: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
-    Focusable(onClick, shape = RoundedCornerShape(16.dp), scale = 1.04f, ring = false, focusRequester = focusRequester) { f ->
+    Focusable(onClick, shape = RoundedCornerShape(16.dp), scale = 1.04f, ring = false, focusRequester = focusRequester, label = if (selected) "$label, selected" else null) { f ->
         Row(
-            Modifier.background(when { f -> G.focus; selected -> Color(0x40F5F5F2); else -> Color(0x1AF5F5F2) }).padding(horizontal = 14.dp, vertical = 7.dp),
+            Modifier.background(when { f -> G.focus; selected -> Color(0x4DF5F5F2); else -> Color(0x14F5F5F2) })
+                .then(if (selected && !f) Modifier.border(1.5.dp, G.ink, RoundedCornerShape(16.dp)) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val c = if (f) Color.Black else if (selected) G.ink else G.inkDim
+            if (selected && icon == null) { Icon(Icons.check, 14.dp, c); Gap(w = 6.dp) }
             T(label, Type.meta, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             if (icon != null) { Gap(w = 6.dp); Icon(icon, 14.dp, c) }
         }

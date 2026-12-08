@@ -1,6 +1,7 @@
 package app.ethan.tv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,12 +133,22 @@ fun SearchTab() {
                             T(if (requestsOn) "Titles your server can fetch are below. Press one to request it." else "Try another spelling, an actor, or a mood such as slow burn.", Type.body)
                         }
                     }
+                    val recent = graph.settings.recentSearches.lines().filter { it.isNotBlank() }
+                    if (query.isBlank() && recent.isNotEmpty()) item {
+                        Column {
+                            T("Recent searches", Type.title)
+                            Gap(h = 8.dp)
+                            Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                recent.take(4).forEach { r -> Chip(r, icon = Icons.search) { query = r } }
+                            }
+                        }
+                    }
                     if (titles.isNotEmpty()) {
                         item { T(if (query.isBlank()) "Top picks for you" else "Titles", Type.title) }
                         titles.chunked(3).forEach { row ->
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                                    row.forEach { TitleCard(it, onClick = { nav.go(Route.Details(it.detailTarget)) }, width = 176.dp) }
+                                    row.forEach { TitleCard(it, onClick = { graph.settings.rememberSearch(query); nav.go(Route.Details(it.detailTarget)) }, width = 176.dp) }
                                 }
                             }
                         }
@@ -180,7 +191,7 @@ fun SearchTab() {
 @Composable
 fun PersonChip(p: CastMember, onClick: () -> Unit) {
     Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Focusable(onClick, Modifier.size(80.dp), shape = CircleShape) {
+        Focusable(onClick, Modifier.size(80.dp), shape = CircleShape, label = listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", ")) {
             Art(p.photoUrl, Modifier.fillMaxSize().clip(CircleShape))
             if (p.photoUrl == null) T(p.name.split(' ').mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.title, Modifier.align(Alignment.Center), color = G.inkDim)
         }

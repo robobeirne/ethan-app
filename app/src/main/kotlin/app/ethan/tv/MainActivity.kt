@@ -148,6 +148,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                 }
             }
             if (saver) Screensaver()
+            app.ethan.tv.ui.components.Toast.Host()
         }
     }
 }

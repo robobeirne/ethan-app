@@ -1,5 +1,7 @@
 package app.ethan.tv.ui.screens
 
+import app.ethan.tv.ui.components.fadeEdges
+import app.ethan.tv.ui.components.Toast
 import app.ethan.tv.ui.components.focusSoon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -159,18 +161,19 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 Gap(h = 22.dp)
                 if (!rateOpen) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id))) }, focusRequester = playFocus)
-                    if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0))) })
-                    PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, onClick = {
+                    if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0))) }, label = "Play from the start")
+                    PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
                         val on = !inList; inList = on
-                        scope.launch { runCatching { graph.catalog.setWatchlist(item.id, on) }.onFailure { inList = !on } }
+                        Toast.show(if (on) "Added to My List" else "Removed from My List")
+                        scope.launch { runCatching { graph.catalog.setWatchlist(item.id, on) }.onFailure { inList = !on; Toast.show("Couldn't update My List") } }
                     })
                     val t = thumbOf(rating)
-                    PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { rateOpen = true })
+                    PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { rateOpen = true }, label = "Rate")
                     PillButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.check else null, active = watched, onClick = {
                         val on = !watched; watched = on
                         scope.launch { runCatching { graph.catalog.setWatched(item.id, on) }.onFailure { watched = !on } }
                     })
-                    PillButton(null, Icons.eyeOff, active = notInterested, onClick = {
+                    PillButton(null, Icons.eyeOff, active = notInterested, label = if (notInterested) "Show in recommendations again" else "Not interested", onClick = {
                         val on = !notInterested; notInterested = on
                         scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on } }
                     })
@@ -273,7 +276,7 @@ private fun EpisodesPanel(series: Item, next: Item?) {
                     // Episodes after the next one stay hidden until reached, unless the profile turned this off.
                     val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) list.indexOfLast { e -> e.played } + 1 else it }
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
-                        LazyColumn(state = state, contentPadding = PaddingValues(start = 12.dp, end = G.safeX, top = 6.dp, bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(Modifier.fadeEdges(top = 72.dp, bottom = 40.dp), state = state, contentPadding = PaddingValues(start = 12.dp, end = G.safeX, top = 6.dp, bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
                                 EpisodeRow(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, Modifier.then(if (e.id == next?.id || next == null && e == list.first()) Modifier.focusRequester(epFocus) else Modifier)) {
                                     nav.go(Route.Player(PlayRequest(e.id)))
@@ -357,7 +360,7 @@ private fun ExtrasPanel(item: Item) {
     Row(Modifier.padding(start = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
         item.extras.take(5).forEachIndexed { i, x ->
             Column(Modifier.width(G.cardW)) {
-                Focusable({ nav.go(Route.Player(PlayRequest(x.contentId))) }, Modifier.size(G.cardW, G.cardH), focusRequester = if (i == 0) first else null) {
+                Focusable({ nav.go(Route.Player(PlayRequest(x.contentId))) }, Modifier.size(G.cardW, G.cardH), focusRequester = if (i == 0) first else null, label = "Play ${x.title}") {
                     Art(x.stillUrl ?: item.backdropUrl, Modifier.fillMaxSize())
                 }
                 Gap(h = 6.dp)

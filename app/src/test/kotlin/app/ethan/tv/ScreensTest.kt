@@ -217,8 +217,8 @@ class ScreensTest {
     }
 
     @Test fun update() {
-        val apk = app.ethan.tv.update.ReleaseAsset("ethan-0.4.0.apk", "https://example.invalid/ethan.apk", 21_400_000)
-        val rel = app.ethan.tv.update.Release("v0.4.0", body = "- Faster Home on the Fire TV Stick Lite\n- Profile pictures\n- Fixes for subtitle timing")
+        val apk = app.ethan.tv.update.ReleaseAsset("ethan-0.6.1.apk", "https://example.invalid/ethan.apk", 21_400_000)
+        val rel = app.ethan.tv.update.Release("v0.6.1", body = "- Faster Home on the Fire TV Stick Lite\n- Profile pictures\n- Fixes for subtitle timing")
         rule.setContent {
             val input = androidx.compose.ui.platform.LocalInputModeManager.current
             androidx.compose.runtime.LaunchedEffect(Unit) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }

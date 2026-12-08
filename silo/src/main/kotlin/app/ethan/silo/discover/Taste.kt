@@ -182,13 +182,19 @@ class Recommender(private val library: List<Item>, private val signals: Signals 
     fun score(item: Item): Double? = scores[item.id]
 
     /**
-     * Match as a percentage, 60 to 99, from where the title ranks among
-     * everything you haven't seen. Null until Ethan knows your taste.
+     * Match as a percentage, up to 99: where the title ranks among everything
+     * you haven't seen, and how close it is to what you like. Null until
+     * Ethan knows your taste, and for weak matches, which are not shown.
      */
     fun match(item: Item): Int? {
         if (!personal) return null
         val p = percentile[item.id] ?: return null
-        return (60 + 39 * p).toInt()
+        // Rank alone would call the best of a poor fit "99%". Blend it with how alike the title
+        // really is to what you like, and hold back while there are few signals to go on.
+        val alike = ((contentScores[item.id] ?: 0.0) / STRONG_LIKENESS).coerceIn(0.0, 1.0)
+        val confidence = (weights.values.count { it > 0 } / 12.0).coerceIn(0.0, 1.0)
+        val m = (55 + 44 * (0.5 * p + 0.5 * alike) * (0.75 + 0.25 * confidence)).toInt()
+        return m.takeIf { it >= MIN_SHOWN_MATCH }
     }
 
     /** The title you watched that this one resembles most, and the traits you share. */
@@ -260,3 +266,8 @@ class Recommender(private val library: List<Item>, private val signals: Signals 
 
     private fun matchesKind(it: Item, kind: String) = if (kind == MOVIES) it.type == "movie" else it.isSeries
 }
+
+/** A cosine this high between a title and your taste counts as fully alike. */
+private const val STRONG_LIKENESS = 0.45
+/** Matches below this are not shown, as on other services. */
+const val MIN_SHOWN_MATCH = 65

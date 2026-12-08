@@ -52,6 +52,15 @@ class Settings(private val prefs: SharedPreferences) {
     var resumeRewind by Pref(5)
     /** "off", "rate" (match the film's frame rate) or "rate_res" (frame rate and resolution). */
     var matchFrameRate by Pref("off")
+    /** No focus zoom, drifting artwork or autoplaying previews. */
+    var reduceMotion by Pref(false)
+    /** The last few searches that led somewhere, newest first, one per line. */
+    var recentSearches by Pref("")
+
+    fun rememberSearch(q: String) {
+        val t = q.trim().takeIf { it.length >= 2 } ?: return
+        recentSearches = (listOf(t) + recentSearches.lines().filter { it.isNotBlank() && !it.equals(t, ignoreCase = true) }).take(6).joinToString("\n")
+    }
     /** The browse page's last filter, so it opens the way you left it. */
     var browseFilter by Pref("")
 

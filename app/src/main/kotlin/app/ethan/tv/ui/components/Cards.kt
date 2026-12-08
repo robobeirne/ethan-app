@@ -80,7 +80,7 @@ fun TitleCard(
 ) {
     val height = width * 9 / 16
     val rank = LocalTopTen.current[item.detailTarget]
-    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay) { f ->
+    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay, label = spokenTitle(item, rank)) { f ->
         val img = when {
             episodeStill -> item.stillUrl ?: item.backdropUrl
             item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
@@ -111,10 +111,19 @@ fun TitleCard(
     }
 }
 
+/** A card's name for screen readers: title, episode, rank and progress. */
+fun spokenTitle(item: Item, rank: Int?): String = buildList {
+    if (item.isEpisode) { item.seriesTitle?.let(::add); item.episodeLabel?.let(::add) }
+    add(item.title)
+    item.year?.let { add(it.toString()) }
+    if (rank != null) add("Number $rank in the Top 10")
+    if (item.resumeSeconds > 0 && item.totalSeconds > 0) add("${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched")
+}.joinToString(", ")
+
 /** A 2:3 poster for grids that need density: browse, a person's films, My List. */
 @Composable
 fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}) {
-    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus) {
+    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, label = spokenTitle(item, null)) {
         Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 3, shadow = true)
         if (LocalTopTen.current[item.detailTarget] != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
@@ -150,18 +159,18 @@ private fun Numeral(text: String, modifier: Modifier) {
 @Composable
 fun TopTenMark(modifier: Modifier) {
     Column(
-        modifier.padding(5.dp).size(22.dp, 26.dp).clip(RoundedCornerShape(2.dp)).background(G.accent),
+        modifier.padding(5.dp).size(26.dp, 32.dp).clip(RoundedCornerShape(2.dp)).background(G.accent),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        T("TOP", Type.caption, color = Color.White, size = 7.sp, weight = FontWeight.Black)
-        T("10", Type.caption, color = Color.White, size = 12.sp, weight = FontWeight.Black)
+        T("TOP", Type.caption.copy(lineHeight = 11.sp), color = Color.White, size = 9.sp, weight = FontWeight.Black)
+        T("10", Type.caption.copy(lineHeight = 16.sp), color = Color.White, size = 15.sp, weight = FontWeight.Black)
     }
 }
 
 @Composable
 fun CalloutStrip(c: Callout, modifier: Modifier) {
     Box(modifier.padding(5.dp).clip(RoundedCornerShape(3.dp)).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else Color.White, size = 10.sp, weight = FontWeight.Bold, maxLines = 1)
+        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else Color.White, size = 12.sp, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
