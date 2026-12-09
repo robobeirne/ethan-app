@@ -143,6 +143,23 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.26.0
+
+Ten changes drawn from what Emby and Kodi users ask for most. None needs a server change.
+
+- Your next film. A Home row under Continue Watching offers the next film of each saga you started. Watch only the second film and the third is offered, not the first. Hold OK on a card to open the saga's road, or to drop the saga from the row until you watch another of its films. The row draws on the saga roads. Collections and box sets on your server are not read for it yet. An on/off switch sits in Settings, Home screen.
+- See all. A row longer than 20 cards stops at a tile with a dashed outline and an arrow, no artwork, so no one takes the tile for one more title. The tile opens the whole row as a grid. The row heading shows the full count.
+- Hold OK for 2×. Hold OK during a film and playback runs at double speed until you let go. A short press still pauses.
+- Speed kept per series. Choose 1.25× for a talk show and every episode of the series plays at 1.25×. The speed list gains 1.15×.
+- A plain reason when speed is fixed. When your Fire TV passes surround sound to a receiver untouched, the sound cannot be sped up. The player says so and names the fix: choose a stereo audio track. The check reads the audio track's format. A test on real receivers is still owed.
+- Confirm before a big mark. Marking a whole series watched or unwatched asks first, and Cancel has focus. Hold OK on a season in All episodes to mark the season in one go.
+- Still watching, your way. Ask after 2, 3, 4 or 5 episodes in a row, and once a night after a bedtime you choose. The hours rule stays.
+- Subtitles when you need them. A jump back with forced subtitles on shows the full track for the stretch you missed. A film or series whose sound is in another language than yours starts with subtitles on, when the stream carries a track in your language and you chose none. Turn subtitles off by hand and the title keeps them off.
+- Play incognito. A button on every title page and an entry in every card menu. No resume point, no watched mark, nothing in your history. The film's end page stays away too.
+- The full synopsis. A plot too long for the page opens in a side panel on OK. A new setting hides the plot of a film you have not watched, on title pages, the billboard, channels and Movie Night. OK on the hidden plot shows it.
+- Simple mode. For a young child or for someone who finds the full app too much. One page: large cards three across, a thick white border on the card in focus, OK plays at once. No side bar, no search, no menus, no settings. Back never leaves the app. When playback ends the screen comes back to Home. A four-digit PIN leaves the mode. Set it up in Settings, Interface, Simple mode. The mode applies to one profile on one Fire TV.
+- Make your own Home row. Settings, Home screen, Home rows, Make your own row. Pick films or series, a library, a genre, watched or not, a decade, an IMDb floor, an order and a card shape. The preview counts matches as you choose. Up to eight rows sit under Continue Watching, each named after its rules: "Top rated unwatched comedy films from the 1990s". Rows live on the Fire TV with the profile's settings. No tag rule yet: Silo's query has no tag field the app knows of.
+
 ## New in 0.25.0
 
 Networks: a section for every channel and streaming service your server holds series from.

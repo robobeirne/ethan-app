@@ -84,6 +84,35 @@ class Settings(private val prefs: SharedPreferences) {
     /** Sagas this profile follows in story order, ids apart by commas. The rest go by release. */
     var sagaStory by Pref("")
 
+    /** Playback speeds kept per series, as SpeedBook saves them. */
+    var seriesSpeeds by Pref("")
+    /** Episodes in a row with no button pressed before "Still watching?". 0 leaves it to the hours. */
+    var stillWatchingEpisodes by Pref(0)
+    /** "Still watching?" once a night, at an episode change after this hour. -1 is off. */
+    var stillWatchingBedtime by Pref(-1)
+    /** Subtitles on by themselves when a title's sound is in another language than yours. */
+    var subsForForeignAudio by Pref(true)
+    /** Series and films where subtitles were turned off by hand, newest last, ids apart by commas. They stay off. */
+    var subsOffFor by Pref("")
+    /** Keep the plot of a film back until it has been watched. */
+    var hideFilmPlots by Pref(false)
+    /** "Your next film" on Home: the next film of each saga part-watched. */
+    var nextFilmRow by Pref(true)
+    /** Sagas dropped from Your next film, as NextFilms saves them. */
+    var nextFilmDropped by Pref("")
+    /** Home rows this profile made on this Fire TV, one per line, as OwnRows saves them. */
+    var ownRows by Pref("")
+    /** Simple mode: big cards, OK plays, no menus. For small children and for anyone who finds the full app hard. */
+    var simpleMode by Pref(false)
+    /** The four digits that leave Simple mode, kept as a hash. */
+    var simplePin by Pref("")
+
+    fun keepSubsOff(id: String, off: Boolean) {
+        val l = subsOffFor.split(',').filter { it.isNotBlank() && it != id }
+        subsOffFor = (if (off) l + id else l).takeLast(80).joinToString(",")
+    }
+    fun subsKeptOff(id: String?): Boolean = id != null && id in subsOffFor.split(',')
+
     /** The last few searches that led somewhere, newest first, one per line. */
     var recentSearches by Pref("")
 

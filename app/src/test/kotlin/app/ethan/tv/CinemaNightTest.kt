@@ -57,6 +57,8 @@ class CinemaNightTest {
         Today.now = { LocalDate.of(2026, 12, 9) }
         graph = (ApplicationProvider.getApplicationContext<EthanApp>()).graph
         graph.enterDemo(true)
+        // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
+        graph.settings.nextFilmRow = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         graph.lounge.clock = { evening }
     }
@@ -150,9 +152,11 @@ class CinemaNightTest {
         keys(listOf(Key.Enter), after = 3500)
         assertTrue(has("CHANNEL 1"))
         keys(listOf(Key.PageUp), after = 3500)
-        assertTrue("channel up tunes to channel 2", has("CHANNEL 2 · ${channels[1].name.uppercase()}"))
+        // The controls name the channel on one line, the banner that follows them on two: either says where the dial stands.
+        assertTrue("channel up tunes to channel 2", has(channels[1].name.uppercase()))
+        assertFalse(has(channels[0].name.uppercase()))
         keys(listOf(Key.PageDown, Key.PageDown), after = 3500)
-        assertTrue("and down goes round the end", has("CHANNEL ${channels.size} · ${channels.last().name.uppercase()}"))
+        assertTrue("and down goes round the end", has(channels.last().name.uppercase()))
     }
 
     // ---- Quiz Night

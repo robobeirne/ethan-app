@@ -173,6 +173,18 @@ Ten items, picked for demand, low risk and no server change:
 
 Simple mode and custom rows are the two that change how a household uses the app. The other eight are polish.
 
+### What shipped
+
+Version 0.25.0 was taken by Networks, so the list shipped as 0.26.0. All ten items are in. Limits to know:
+
+- Item 1 reads the saga roads only. Server collections and box sets have no list-all call the app uses, so they do not feed the row yet. The roads cost one server question per saga, four at a time, and the answer is kept for ten minutes.
+- Item 2 caps a row at 20 cards. Rows built on the Fire TV hold at most 30 titles, so their grid shows 30. Server rows ask Silo for up to 200.
+- Item 3 detects a locked speed from the audio track's format (anything other than PCM). No receiver was on hand to test against.
+- Item 5 adds a count and a bedtime. The bedtime rule asks once a night, after twenty minutes without a button press.
+- Item 6 fills in only when no subtitle is chosen. Silo's own "Subtitles: Automatic" profile setting still decides first.
+- Item 9 has a four-digit PIN kept as a hash on the Fire TV. Clearing the app's data resets it.
+- Item 10 has type, library, genre, play state, decade, IMDb floor, order and card shape. No tag rule: the app knows no tag field in Silo's query. Rows are per profile and per Fire TV, not synced.
+
 ## 5. Kodi skin ideas worth a look
 
 Design notes, not features. From label files and READMEs.

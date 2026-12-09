@@ -82,7 +82,9 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             "A Danish ferry pilot finds a body in the ice and a policeman who wants it to stay there.", "Still water hides.",
             listOf("nordic noir", "winter", "corruption"), country = "DK", lang = "da", director = 9, cast = listOf(9, 14)),
         F("Meridian", 2016, listOf("Science Fiction", "Adventure"), 131, "12", 7.7, 87, 90, 76,
-            "A navigator on the first ship to circle a tidally locked world maps the border between endless day and night.", "Cross the line.",
+            "A navigator on the first ship to circle a tidally locked world maps the border between endless day and night. " +
+                "When the survey finds a second set of tracks along the twilight line, older than the colony itself, she has to choose between the route home " +
+                "and the one question the mission was never meant to ask. The crew splits, the ship keeps turning, and the line keeps moving under them.", "Cross the line.",
             listOf("space", "exploration", "franchise"), director = 12, cast = listOf(5, 1, 3)),
         F("Meridian: Low Sun", 2019, listOf("Science Fiction", "Adventure"), 138, "12", 7.3, 78, 85, 68,
             "The colony on the twilight line splits in two when the sun starts to move.", "The light is leaving.",
@@ -212,7 +214,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                     Item(
                         id = eid, type = "episode", title = epTitles[(e - 1 + si * 3 + i) % epTitles.size], seriesId = id, seriesTitle = sh.title,
                         seasonNumber = si + 1, episodeNumber = e, runtime = 44 + (e % 3) * 4, durationSeconds = (44 + (e % 3) * 4) * 60.0,
-                        overview = epBlurbs[(e + si + i) % epBlurbs.size], contentRating = sh.cert,
+                        overview = epBlurbs[(e + si + i) % epBlurbs.size], contentRating = sh.cert, originalLanguage = sh.lang,
                         stillUrl = art("still", k * 7 + e + si * 3, "${sh.title} $eid"), backdropUrl = art("backdrop", k, sh.title), seriesBackdropUrl = art("backdrop", k, sh.title),
                         logoUrl = art("logo", k, sh.title), intro = TimeRange(30.0, 95.0), credits = TimeRange(2560.0, 2640.0),
                         recap = if (e > 1) TimeRange(0.0, 28.0) else null, airDate = "${sh.year + si}-0${1 + (e % 9)}-1$e",
@@ -489,7 +491,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
 
     override suspend fun item(id: String) = wait { live(items[id] ?: throw SiloException(404, "Not found")) }
     override suspend fun seasons(seriesId: String) = wait {
-        eps.keys.filter { it.startsWith("$seriesId-") }.map { k -> val n = k.substringAfter('-').toInt(); Season(n, "Season $n", eps[k]!!.size) }
+        eps.keys.filter { it.startsWith("$seriesId-") }.map { k -> val n = k.substringAfter('-').toInt(); Season(n, "Season $n", eps[k]!!.size, contentId = "season:$k") }
     }
     override suspend fun episodes(seriesId: String, season: Int) = wait { eps["$seriesId-$season"].orEmpty().map(::live) }
     override suspend fun watch(id: String) = item(id)
@@ -502,7 +504,11 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     override suspend fun setFavorite(id: String, on: Boolean) = wait { if (on) fav += id else fav -= id; Unit }
     override suspend fun setWatchlist(id: String, on: Boolean) = wait { if (on) list += id else list -= id; Unit }
     override suspend fun setWatched(id: String, on: Boolean) = wait {
-        val ids = if (items[id]?.isSeries == true) allEps(id).map { it.id } else listOf(id)
+        val ids = when {
+            id.startsWith("season:") -> eps[id.removePrefix("season:")].orEmpty().map { it.id }
+            items[id]?.isSeries == true -> allEps(id).map { it.id }
+            else -> listOf(id)
+        }
         ids.forEach { if (on) seen += it else seen -= it; pos -= it }
     }
     override suspend fun setRating(id: String, rating: Int?) = wait { if (rating == null) ratings -= id else ratings[id] = rating; Unit }

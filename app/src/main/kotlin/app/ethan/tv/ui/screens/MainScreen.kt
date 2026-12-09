@@ -371,9 +371,14 @@ fun RowsPage(
     val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
     val topTen = remember(sections) { sections.firstOrNull(::isTopTen)?.items?.take(10)?.mapIndexed { i, it -> it.detailTarget to i + 1 }?.toMap().orEmpty() }
 
+    // Long rows stop at a "See all" tile. The tile opens the whole row, so each row here holds only the cards it shows.
+    val more = remember(sections) { sections.mapNotNull { s -> seeAllOf(s)?.let { s.id to (it to s) } }.toMap() }
     val rows = remember(sections, hidden, settings.hideWatched) {
         sections.map { s ->
-            s.copy(items = s.items.filter { "${s.id}|${it.id}" !in hidden && "*|${it.detailTarget}" !in hidden && (!settings.hideWatched || s.isResumeRow || !it.played) })
+            // A row someone made with its own watched rule keeps what the rule asked for.
+            val keepWatched = s.isResumeRow || app.ethan.tv.OwnRows.indexOf(s.id) != null
+            val shown = s.items.filter { "${s.id}|${it.id}" !in hidden && "*|${it.detailTarget}" !in hidden && (!settings.hideWatched || keepWatched || !it.played) }
+            s.copy(items = if (s.id in more) shown.take(SEE_ALL_AFTER) else shown)
         }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }
     }
 
@@ -383,7 +388,7 @@ fun RowsPage(
     // Focus then steps to the card now in its place, or to Play, never into the rail.
     LaunchedEffect(rows) {
         val k = focusKey ?: return@LaunchedEffect
-        if (rows.any { r -> r.items.any { "${r.id}|${it.id}" == k } }) return@LaunchedEffect
+        if (rows.any { r -> r.items.any { "${r.id}|${it.id}" == k } || (k == "${r.id}|$SEE_ALL_KEY" && r.id in more) }) return@LaunchedEffect
         val (rowId, at) = focusAt ?: return@LaunchedEffect
         val row = rows.firstOrNull { it.id == rowId }
         val next = row?.items?.getOrNull(at.coerceAtMost(row.items.lastIndex))?.let { "${row.id}|${it.id}" }
@@ -403,11 +408,18 @@ fun RowsPage(
         } else scope.launch { list.animateScrollToItem(0); playFocus.focusSoon() }
     }
 
+    val nextNote = remember(focusKey, sections) {
+        focusKey?.takeIf { it.startsWith("$NEXT_FILM_ROW|") }
+            ?.let { k -> app.ethan.silo.lounge.NextFilms.sagaOf(app.ethan.silo.lounge.NextFilms.offers(graph.lounge.roadsNow().orEmpty()), k.substringAfter('|')) }
+            ?.let { "Your next film on the ${it.saga.name} road. You have watched ${it.watched} of ${it.owned}." }
+    }
     CompositionLocalProvider(LocalTopTen provides topTen) {
         Box(Modifier.fillMaxSize()) {
             Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl })
             Box(Modifier.fillMaxWidth().height(ROWS_TOP - 12.dp).padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
                 HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true) { item ->
+                    // The focused row's heading has scrolled away: say why this film is offered.
+                    if (nextNote != null && focusKey == "$NEXT_FILM_ROW|${item.id}") T(nextNote, Type.caption, color = G.inkDim, maxLines = 1)
                     remainingText(item)?.let { left ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ProgressLine(item.progress ?: 0f, Modifier.size(120.dp, 3.dp)); Gap(w = 10.dp); T(left, Type.caption, color = G.inkDim)
@@ -444,7 +456,8 @@ fun RowsPage(
                             val top = isTopTen(s)
                             Column(Modifier.padding(bottom = if (top) 10.dp else 16.dp)) {
                                 val here = focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 }
-                                RowHeading(s.title, position = here, count = s.items.size.takeIf { it > 0 } ?: s.collections.size)
+                                val all = more[s.id]
+                                RowHeading(s.title, position = here, count = all?.first?.count ?: s.items.size.takeIf { it > 0 } ?: s.collections.size)
                                 if (s.items.isEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     // A row of collections an admin set up in Silo: Pixar, Christmas, Oscar winners.
                                     LazyRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -456,6 +469,7 @@ fun RowsPage(
                                     }
                                 } else CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     val rowState = rememberLazyListState()
+                                    val posters = s.sectionType == app.ethan.tv.OwnRows.TYPE_POSTERS
                                     DisposableEffect(s.id) { rowStates[s.id] = rowState; onDispose { if (rowStates[s.id] === rowState) rowStates.remove(s.id) } }
                                     LazyRow(
                                         state = rowState,
@@ -470,6 +484,8 @@ fun RowsPage(
                                             val onMenu = { menu = s to item }
                                             val direct = s.isResumeRow || s.isNextUpRow || settings.okAction == "play"
                                             if (top && i < 10) TopTenCard(i + 1, item, { openItem(nav, item, direct) }, Modifier.focusRequester(fr), onFocus, onMenu)
+                                            else if (posters) PosterCard(item, { openItem(nav, item, direct) }, Modifier.focusRequester(fr), onMenu, onFocus,
+                                                onPlay = { nav.go(Route.Player(PlayRequest(item.playTarget))) })
                                             else TitleCard(
                                                 item,
                                                 onClick = { openItem(nav, item, direct) },
@@ -478,6 +494,14 @@ fun RowsPage(
                                                 onFocus = onFocus, onMenu = onMenu,
                                                 onPlay = { nav.go(Route.Player(PlayRequest(item.playTarget))) },
                                             )
+                                            if (restorePending && key == focusKey) LaunchedEffect(Unit) { restorePending = false; fr.focusSoon() }
+                                        }
+                                        if (all != null) item(key = SEE_ALL_KEY) {
+                                            val key = "${s.id}|$SEE_ALL_KEY"
+                                            val fr = remember { FocusRequester() }
+                                            DisposableEffect(key) { cardFocus[key] = fr; onDispose { if (cardFocus[key] === fr) cardFocus.remove(key) } }
+                                            SeeAllTile(all.first.count, s.title, if (posters || top) G.posterW else G.cardW, if (posters || top) G.posterH else G.cardH, Modifier.focusRequester(fr),
+                                                onFocus = { if (it) { focused = null; focusKey = key; focusAt = s.id to s.items.size } }) { nav.go(seeAllRoute(all.second, settings)) }
                                             if (restorePending && key == focusKey) LaunchedEffect(Unit) { restorePending = false; fr.focusSoon() }
                                         }
                                     }
@@ -490,7 +514,10 @@ fun RowsPage(
             // Cards slide under a soft edge on the left instead of being cut off.
             Box(Modifier.padding(top = ROWS_TOP).width(G.contentX - 8.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(G.ground, G.ground.copy(alpha = 0.7f), Color.Transparent))))
             val m = menu
-            ActionPanel(m?.second, m?.let { (row, item) -> cardActions(item, row, graph.catalog, nav, scope, hide = { hidden = hidden + it }, refresh = refresh, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
+            ActionPanel(m?.second, m?.let { (row, item) ->
+                cardActions(item, row, graph.catalog, nav, scope, hide = { hidden = hidden + it }, refresh = refresh, canClearProgress = graph.features.clearProgress) +
+                    if (row?.id == NEXT_FILM_ROW) nextFilmActions(item, graph, nav) { hidden = hidden + "${row.id}|${item.id}" } else emptyList()
+            }.orEmpty()) { menu = null }
         }
     }
     LaunchedEffect(Unit) { if (focusKey == null) { delay(16); playFocus.focusSoon(); restorePending = false } }
@@ -514,6 +541,23 @@ fun RowsPage(
         androidx.compose.runtime.withFrameNanos { }
         cardFocus[key]?.focusSoon() ?: playFocus.focusSoon()
     }
+}
+
+/** The focus key of a row's "See all" tile, in place of a title's id. */
+const val SEE_ALL_KEY = "see-all"
+
+/** What Your next film adds to a card's menu: open the saga's road, or drop the saga from the row. */
+fun nextFilmActions(item: Item, graph: app.ethan.tv.Graph, nav: Navigator, hide: () -> Unit): List<app.ethan.tv.ui.components.MenuAction> {
+    val offer = app.ethan.silo.lounge.NextFilms.sagaOf(app.ethan.silo.lounge.NextFilms.offers(graph.lounge.roadsNow().orEmpty()), item.id) ?: return emptyList()
+    return listOf(
+        app.ethan.tv.ui.components.MenuAction("See the ${offer.saga.name} road", Icons.arrowRight) { nav.go(Route.Saga(offer.saga.id)) },
+        // Stays away until another of the saga's films is watched: the count it was dropped at is kept.
+        app.ethan.tv.ui.components.MenuAction("Drop from Your next film", Icons.close) {
+            graph.settings.nextFilmDropped = app.ethan.silo.lounge.NextFilms.drop(graph.settings.nextFilmDropped, offer.saga.id, offer.watched)
+            hide()
+            Toast.show("Dropped. ${offer.saga.name} comes back when you watch another of its films.")
+        },
+    )
 }
 
 /**
@@ -570,6 +614,20 @@ private fun HomeTab() {
     // A new profile: Silo knows nothing of its taste yet, so offer the picker on Home.
     val cold by androidx.compose.runtime.produceState(false, homeKey, graph.homeTick) { value = runCatching { graph.catalog.isColdProfile() }.getOrDefault(false) }
     val forYou = rememberLoader("for-you" to homeKey) { runCatching { graph.catalog.forYouRows() }.getOrDefault(emptyList()) }
+    // "Your next film": the saga roads, read in the background and kept, so Back to Home finds the row in place.
+    val nextOn = graph.settings.nextFilmRow
+    val roadsKey = "home-roads|$homeKey"
+    val roads by androidx.compose.runtime.produceState(if (nextOn) graph.lounge.roadsNow() ?: RowsMemo.get<List<app.ethan.silo.discover.SagaRoad>>(roadsKey).orEmpty() else emptyList(), homeKey, graph.homeTick, nextOn) {
+        if (!nextOn) { value = emptyList(); return@produceState }
+        runCatching { graph.lounge.roads() }.onSuccess { value = it; RowsMemo.put(roadsKey, it) }
+    }
+    // Rows the profile made itself, each filled by its own query.
+    val ownSaved = graph.settings.ownRows
+    val ownKey = "home-own|$homeKey|$ownSaved"
+    val own by androidx.compose.runtime.produceState(RowsMemo.get<List<HomeSection>>(ownKey).orEmpty(), homeKey, graph.homeTick, ownSaved) {
+        if (ownSaved.isEmpty()) { value = emptyList(); return@produceState }
+        runCatching { loadOwnRows(graph, ownSaved) }.onSuccess { value = it; RowsMemo.put(ownKey, it) }
+    }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -578,11 +636,16 @@ private fun HomeTab() {
             val d = if (graph.settings.recsOnHome) graph.discoveryState.value else null
             val server = (forYou.load as? Load.Ready)?.value.orEmpty().takeIf { graph.settings.recsOnHome }.orEmpty()
             val apart = graph.settings.foreignApart
-            val sections = remember(l.value, merge, d, server, apart) {
+            val base = remember(l.value, merge, d, server, apart) {
                 (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d, apart) else s }.let { s -> withServerRows(s, server) }
                     .let { s -> withoutForeign(s, apart) }
             }
-            val featured = remember(sections) { featuredOf(sections) }
+            // The billboard stays with the server's pick: rows added below never take it over.
+            val featured = remember(base) { featuredOf(base) }
+            val dropped = graph.settings.nextFilmDropped
+            val sections = remember(base, roads, dropped, own) {
+                withRowsAfterResume(base, listOfNotNull(nextFilmRow(app.ethan.silo.lounge.NextFilms.offers(roads, dropped))) + own)
+            }
             if (sections.all { it.items.isEmpty() }) Centered {
                 EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here.")
             } else RowsPage(sections, featured, "home", loader::retry, extraButton = {

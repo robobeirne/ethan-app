@@ -6,6 +6,10 @@ import app.ethan.tv.ui.components.cardActions
 import app.ethan.tv.ui.components.ActionPanel
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import app.ethan.tv.ui.components.modal
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -164,6 +168,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
 
     var notInterested by remember(item.id) { mutableStateOf(item.userState?.notInterested == true) }
     var menu by remember { mutableStateOf<Item?>(null) }
+    // The plot of a film not yet seen stays back when the profile asks. OK on the line shows it for this visit.
+    var plotShown by rememberSaveable(item.id) { mutableStateOf(false) }
+    val plotHidden = app.ethan.tv.ui.components.plotHidden(graph.settings.hideFilmPlots, item) && !plotShown
+    var synopsis by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf(false) }
     var allow by remember { mutableStateOf(false) }
     // A series here in part: the seasons Silo's request service could still fetch.
@@ -215,8 +223,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 if (item.isSeries && next != null) {
                     T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label)
                     Gap(h = 4.dp)
-                    T(next.overview ?: item.overview.orEmpty(), Type.body, maxLines = 3)
-                } else T(item.overview ?: item.tagline.orEmpty(), Type.body, maxLines = 4)
+                    Synopsis(next.overview ?: item.overview.orEmpty(), 3) { synopsis = true }
+                } else if (plotHidden) HiddenPlot { plotShown = true }
+                else Synopsis(item.overview ?: item.tagline.orEmpty(), 4) { synopsis = true }
                 remainingText(target)?.let { left ->
                     Gap(h = 10.dp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,6 +241,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, focusRequester = playFocus)
                     if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0, fileId = pickedFile))) }, label = "Play from the start")
+                    PillButton(null, Icons.incognito, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile, incognito = true))) }, label = "Play incognito: nothing is saved to your history")
                     if (versions.size > 1) {
                         val current = versions.firstOrNull { it.fileId == pickedFile } ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId } ?: versions.first()
                         PillButton(versionLabel(current, short = true), Icons.film, onClick = { versionsOpen = true }, label = "Version: ${versionLabel(current)}")
@@ -264,9 +274,19 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     val t = thumbOf(rating)
                     PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { cameFrom = "rate"; rateOpen = true }, label = "Rate", focusRequester = rateFocus)
                     PillButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.check else null, active = watched, onClick = {
-                        val on = !watched; watched = on
-                        Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
-                        scope.launch { runCatching { graph.catalog.setWatched(item.id, on) }.onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") } }
+                        val on = !watched
+                        val mark = {
+                            watched = on
+                            Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
+                            scope.launch {
+                                runCatching { graph.catalog.setWatched(item.id, on) }.onSuccess { if (item.isSeries) DetailsMemo.clear() }
+                                    .onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") }
+                            }
+                            Unit
+                        }
+                        // One press here would change every episode of a series: ask first.
+                        if (item.isSeries) app.ethan.tv.ui.components.Confirm.ask(app.ethan.tv.ui.components.seriesMarkTitle(item.title, on),
+                            app.ethan.tv.ui.components.seriesMarkDetail(on), app.ethan.tv.ui.components.seriesMarkYes(on) to mark) else mark()
                     })
                     PillButton(null, Icons.eyeOff, active = notInterested, label = if (notInterested) "Show in recommendations again" else "Not interested", onClick = {
                         val on = !notInterested; notInterested = on
@@ -297,7 +317,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     add(Section.About)
                 }
                 // A film: Down past the tabs opens More Like This. A series scrolls on to its episodes.
-                Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { e ->
+                // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
+                Row(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
                     if (!item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else false
@@ -341,6 +362,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         }
         ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
         ReportProblemPanel(item.takeIf { report }, fileId = pickedFile) { report = false }
+        SynopsisPanel(item.takeIf { synopsis }, next?.takeIf { item.isSeries }) { synopsis = false }
         AllowancesPanel(item.takeIf { allow }) { allow = false }
         RequestPanel(askFor, onClose = { askFor = null })
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) },
@@ -458,6 +480,24 @@ private fun EpisodesPanel(series: Item, next: Item?) {
     val episodes = rememberLoader(series.id to season) { season?.let { graph.catalog.episodes(series.id, it) } ?: emptyList() }
     val seasonFocus = remember { FocusRequester() }
     val epFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+
+    /** Marks every episode of [s]. Silo takes the season's own id; a server without one gets each episode in turn. */
+    fun markSeason(s: Season, on: Boolean) {
+        scope.launch {
+            runCatching {
+                val id = s.contentId
+                if (id != null) graph.catalog.setWatched(id, on)
+                else graph.catalog.episodes(series.id, s.number).filter { it.played != on }.forEach { graph.catalog.setWatched(it.id, on) }
+            }.onSuccess { Toast.show("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}"); DetailsMemo.clear(); episodes.retry() }
+                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+        }
+    }
+    fun askSeason(s: Season) = app.ethan.tv.ui.components.Confirm.ask(
+        "Mark all of ${seasonName(s)}?",
+        (if (s.episodeCount > 0) "${s.episodeCount} episode${if (s.episodeCount == 1) "" else "s"} of ${series.title}. " else "Every episode of this season of ${series.title}. ") +
+            "Unwatched also clears their resume points. Your watch history stays.",
+        "Mark as watched" to { markSeason(s, true) }, "Mark as unwatched" to { markSeason(s, false) })
 
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.width(180.dp).fillMaxHeight().padding(start = G.safeX - 8.dp, top = 6.dp)) {
@@ -469,7 +509,11 @@ private fun EpisodesPanel(series: Item, next: Item?) {
                     val at = l.value.indexOfFirst { it.number == season }
                     val state = androidx.compose.foundation.lazy.rememberLazyListState((at - 4).coerceAtLeast(0))
                     androidx.compose.foundation.lazy.LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 60.dp)) {
-                        items(l.value.size) { i -> val s = l.value[i]; SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null) { season = s.number } }
+                        items(l.value.size) { i ->
+                            val s = l.value[i]
+                            SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null, onMark = { askSeason(s) }) { season = s.number }
+                        }
+                        item { T("Hold OK on a season to mark all of it watched or unwatched.", Type.caption, Modifier.padding(start = 10.dp, top = 8.dp, end = 6.dp), color = G.muted, maxLines = 4) }
                     }
                 }
             }
@@ -503,10 +547,10 @@ private fun EpisodesPanel(series: Item, next: Item?) {
 }
 
 @Composable
-private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = fr) { f ->
+private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark: (() -> Unit)? = null, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = fr, onLongClick = onMark) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, Type.label,
+            T(seasonName(s), Type.label,
                 color = when { f -> Color.Black; selected -> G.ink; else -> G.muted }, maxLines = 1, modifier = Modifier.weight(1f))
             if (s.episodeCount > 0) T("${s.episodeCount}", Type.caption, color = if (f) Color(0xFF55504A) else G.muted)
         }
@@ -774,4 +818,79 @@ fun openYouTube(context: android.content.Context, key: String) {
         if (ok) return
     }
     Toast.show("Install YouTube from the Amazon Appstore to watch trailers.")
+}
+
+
+private fun seasonName(s: Season) = s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }
+
+/** How long a synopsis runs before it is cut on the page and OK opens the whole of it. */
+private fun runsLong(text: String, lines: Int) = text.length > lines * 62
+
+/**
+ * The synopsis on a title page. A short one is plain text. A long one is cut to [lines] and
+ * takes focus: OK opens it in full, so nobody has to guess what a title is about from half a sentence.
+ */
+@Composable
+private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
+    if (!runsLong(text, lines)) { T(text, Type.body, maxLines = lines); return }
+    Focusable(onOpen, shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, label = "Synopsis. $text. Press OK to read all of it.") { f ->
+        Column(Modifier.background(if (f) Color(0x26F3EFE9) else Color.Transparent).padding(horizontal = if (f) 8.dp else 0.dp, vertical = if (f) 6.dp else 0.dp)) {
+            T(text, Type.body, maxLines = lines)
+            T(if (f) "Press OK to read all of it" else "More…", Type.caption, color = if (f) G.ink else G.inkDim)
+        }
+    }
+}
+
+/** Stands in for a film's plot until it has been watched, or until OK asks for it. */
+@Composable
+private fun HiddenPlot(onShow: () -> Unit) {
+    Focusable(onShow, shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, label = "Plot hidden until you have watched this. Press OK to read it.") { f ->
+        Row(Modifier.background(if (f) G.focus else Color(0x14F3EFE9)).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.eyeOff, 16.dp, if (f) Color.Black else G.inkDim)
+            Gap(w = 10.dp)
+            T("Plot hidden until you have watched this. Press OK to read it.", Type.meta, color = if (f) Color.Black else G.inkDim)
+        }
+    }
+}
+
+/** The whole synopsis in a side panel. Up and Down scroll it; OK or Back closes it. */
+@Composable
+private fun SynopsisPanel(item: Item?, episode: Item?, onClose: () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(item != null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+    }
+    androidx.compose.animation.AnimatedVisibility(item != null, Modifier.fillMaxSize(),
+        enter = androidx.compose.animation.slideInHorizontally { it / 3 } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutHorizontally { it / 3 } + androidx.compose.animation.fadeOut()) {
+        val it = item ?: return@AnimatedVisibility
+        val close = remember { FocusRequester() }
+        val scroll = rememberScrollState()
+        val scope = rememberCoroutineScope()
+        BackHandler { onClose() }
+        Row(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Column(Modifier.fillMaxHeight().width(470.dp).background(Color(0xFA18181A)).padding(top = G.safeTop + 8.dp, start = 28.dp, end = G.safeX, bottom = G.safeBottom).modal()
+                .onPreviewKeyEvent { e ->
+                    val step = when (e.key) { Key.DirectionDown -> 150f; Key.DirectionUp -> -150f; else -> return@onPreviewKeyEvent false }
+                    if (e.type == KeyEventType.KeyDown) scope.launch { scroll.animateScrollBy(step) }
+                    true
+                }) {
+                T(it.title, Type.title, maxLines = 2)
+                Gap(h = 12.dp)
+                Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (episode != null && !episode.overview.isNullOrBlank()) {
+                        T("${episode.episodeLabel ?: ""}  ${episode.title}".trim(), Type.label)
+                        T(episode.overview.orEmpty(), Type.body, maxLines = 60)
+                        Gap(h = 4.dp)
+                        T("About the series", Type.label)
+                    }
+                    it.tagline?.takeIf { t -> t.isNotBlank() }?.let { t -> T(t, Type.body, color = G.inkDim, maxLines = 4) }
+                    T(it.overview ?: it.tagline.orEmpty(), Type.body, maxLines = 80)
+                }
+                Gap(h = 12.dp)
+                PillButton("Close", onClick = onClose, focusRequester = close)
+            }
+        }
+        LaunchedEffect(it.id) { close.focusSoon() }
+    }
 }
