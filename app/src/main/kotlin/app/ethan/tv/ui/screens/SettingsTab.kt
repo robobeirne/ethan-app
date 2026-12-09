@@ -110,6 +110,10 @@ fun SettingsTab() {
                             graph.store.server.orEmpty().removePrefix("https://").removePrefix("http://"), "") {
                         if (graph.demo) { graph.enterDemo(false); nav.reset(Route.Connect) } else server = true
                     }
+                    val sp = graph.speed
+                    SettingRow("Test connection speed",
+                        graph.speedError ?: sp?.let { app.ethan.silo.speedVerdict(it.kbps) } ?: "Measures the link to your Silo server. Auto quality uses it to pick between 4K and a smaller stream.",
+                        when { graph.speedTesting -> "Testing"; sp != null -> (if (sp.lowerBound) "Over " else "") + app.ethan.silo.speedText(sp.kbps); else -> "" }) { graph.testSpeed(true) }
                     SettingRow("About this Fire TV", "Decoders, HDR, sound, display modes and server reply time. Why a file transcodes.", "") { about = true }
                     SettingRow("Check for updates", "Installs the newest Ethan Aura from GitHub. Sign-in and settings stay.", "Version ${app.ethan.tv.BuildConfig.VERSION_NAME}") { update = true }
                 }

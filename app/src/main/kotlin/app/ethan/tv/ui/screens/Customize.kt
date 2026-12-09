@@ -47,6 +47,7 @@ import app.ethan.tv.ui.components.Centered
 import app.ethan.tv.ui.components.ErrorPanel
 import app.ethan.tv.ui.components.Gap
 import app.ethan.tv.ui.components.Load
+import app.ethan.tv.ui.components.Toast
 import app.ethan.tv.ui.components.OptionPanel
 import app.ethan.tv.ui.components.Spinner
 import app.ethan.tv.ui.components.focusSoon
@@ -68,8 +69,15 @@ fun HomeRowsScreen() {
     var rows by remember { mutableStateOf<List<SectionSetting>?>(null) }
     var open by remember { mutableStateOf<SectionSetting?>(null) }
     var saving by remember { mutableStateOf(false) }
+    // The server's row gallery. Loads once; a server without one keeps the button away.
+    val recipes = rememberLoader(graph.store.profile?.id to graph.demo) { runCatching { graph.catalog.rowRecipes() }.getOrDefault(emptyList()) }
+    var gallery by remember { mutableStateOf(false) }
+
+    fun reload() { graph.forgetHome(); loader.retry() }
     val first = remember { FocusRequester() }
-    (loader.load as? Load.Ready)?.value?.let { if (rows == null) rows = it }
+    // Take each fresh load once. A reload keeps the old value until the new one lands, so compare identity.
+    var taken by remember { mutableStateOf<List<SectionSetting>?>(null) }
+    (loader.load as? Load.Ready)?.value?.let { if (it !== taken) { taken = it; rows = it } }
 
     fun save(next: List<SectionSetting>) {
         rows = next
@@ -104,8 +112,10 @@ fun HomeRowsScreen() {
                         }
                         item {
                             Gap(h = 12.dp)
+                            if ((recipes.load as? Load.Ready)?.value?.isNotEmpty() == true)
+                                SettingRow("Add a row", "Hidden gems, short films, a genre you love and more, from your server's row gallery.", "") { gallery = true }
                             SettingRow("Reset to the server's layout", "Shows every row in the order your Silo admin set.", "") {
-                                scope.launch { runCatching { graph.catalog.resetHomeRows() }; graph.forgetHome(); rows = null; loader.retry() }
+                                scope.launch { runCatching { graph.catalog.resetHomeRows() }; reload() }
                             }
                         }
                     }
@@ -120,9 +130,21 @@ fun HomeRowsScreen() {
             if (o != null) add("toggle" to if (o.hidden) "Show this row" else "Hide this row")
             if (at > 0) { add("up" to "Move up"); add("top" to "Move to the top") }
             if (at in 0 until list.lastIndex) { add("down" to "Move down"); add("bottom" to "Move to the bottom") }
+            if (o?.isCustom == true) add("remove" to "Remove this row")
         }
         OptionPanel(o?.label, options, null, onPick = { v ->
             if (o == null || at < 0) return@OptionPanel
+            if (v == "remove") {
+                open = null
+                saving = true
+                scope.launch {
+                    runCatching { graph.catalog.removeHomeRow(o.id) }
+                        .onSuccess { Toast.show("Removed ${o.label}") }.onFailure { Toast.show("Couldn't remove ${o.label}. Try again.") }
+                    saving = false
+                    reload()
+                }
+                return@OptionPanel
+            }
             val m = list.toMutableList()
             when (v) {
                 "toggle" -> m[at] = o.copy(hidden = !o.hidden)
@@ -133,6 +155,18 @@ fun HomeRowsScreen() {
             }
             save(m)
         }) { open = null }
+        val all = (recipes.load as? Load.Ready)?.value.orEmpty()
+        OptionPanel(if (gallery) "Add a row" else null, all.map { it.key + "|" + it.type to it.name }, null, ticks = false, onPick = { v ->
+            val r = all.firstOrNull { it.key + "|" + it.type == v } ?: return@OptionPanel
+            gallery = false
+            saving = true
+            scope.launch {
+                runCatching { graph.catalog.addHomeRow(r, rows.orEmpty().size) }
+                    .onSuccess { Toast.show("Added ${r.name} to the bottom of Home") }.onFailure { Toast.show("Couldn't add ${r.name}. Try again.") }
+                saving = false
+                reload()
+            }
+        }) { gallery = false }
     }
 }
 

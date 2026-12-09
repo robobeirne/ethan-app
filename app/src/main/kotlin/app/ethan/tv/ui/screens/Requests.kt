@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ethan.silo.MediaRequest
 import app.ethan.silo.RequestMedia
+import app.ethan.silo.WatchlistTitle
 import app.ethan.tv.LocalGraph
 import app.ethan.tv.ui.components.Art
 import app.ethan.tv.ui.components.Focusable
@@ -98,6 +99,12 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         var request by remember(m.tmdbId) { mutableStateOf(m.request) }
         var busy by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
+        // My List can hold titles the library lacks, when Silo's request service is on for this profile.
+        var saved by remember(m.tmdbId) { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(m.tmdbId) {
+            saved = if (m.onServer || !graph.catalog.watchlistTitlesOn()) null
+            else runCatching { graph.catalog.watchlistTitles().any { it.tmdbId == m.tmdbId && it.mediaType == m.mediaType } }.getOrNull()
+        }
         BackHandler { onClose() }
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
@@ -136,6 +143,17 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             }
                         }, focusRequester = first)
                     }
+                    saved?.let { on ->
+                        Gap(h = 10.dp)
+                        PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.check else Icons.plus, {
+                            saved = !on
+                            scope.launch {
+                                runCatching { graph.catalog.setWatchlistTitle(m.mediaType, m.tmdbId, !on) }
+                                    .onSuccess { onChanged() }
+                                    .onFailure { saved = on; error = friendly(it) }
+                            }
+                        }, active = on)
+                    }
                     error?.let { Gap(h = 10.dp); T(it, Type.meta, color = G.poor) }
                     Gap(h = 16.dp)
                     T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 3)
@@ -144,6 +162,25 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         }
         // Request and Cancel swap the button: keep focus on whichever is there now.
         LaunchedEffect(m.tmdbId, request?.id, request?.outcome) { first.focusSoon() }
+    }
+}
+
+/** My List's "Not on server" view: saved titles the library doesn't have yet. They move into My List when they arrive. */
+@Composable
+fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Unit) {
+    if (titles.isEmpty()) {
+        T("Nothing saved yet. Search for a title that isn't on your server, then press Add to My List.", Type.body, Modifier.padding(start = G.contentX, top = 30.dp))
+        return
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(G.posterW + 14.dp),
+        contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 60.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        items(titles, key = { it.mediaType + it.tmdbId }) { t ->
+            RequestCard(t.title, t.posterUrl, listOfNotNull(t.year?.toString(), if (t.mediaType == "series") "Series" else "Film").joinToString(" · "), null, { onOpen(t) })
+        }
     }
 }
 

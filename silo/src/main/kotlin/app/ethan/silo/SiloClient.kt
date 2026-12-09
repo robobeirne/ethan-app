@@ -7,6 +7,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.serializer
 import okhttp3.Call
 import okhttp3.Callback
@@ -613,6 +616,81 @@ class SiloClient(
         callRaw(if (mute) "PUT" else "DELETE", "/notifications/series/${enc(seriesId)}/mute", null).close()
     }
 
+    // ---------- connection speed, Home row gallery, watchlist titles ----------
+
+    override suspend fun speedTestOn(): Boolean = runCatching { "bandwidth_probe_v1" in capabilities().features }.getOrDefault(false)
+
+    /**
+     * Times a download of random bytes on the path Silo's media takes, from the first byte,
+     * and stops after [maxMs]. Random bytes keep a compressing proxy from flattering the result.
+     */
+    override suspend fun measureSpeed(size: Int, maxMs: Long): SpeedResult = withContext(Dispatchers.IO) {
+        val res = callRaw("GET", "/playback/bandwidth-probe?size=$size&media_path=true", null)
+        if (res.code == 429) { res.close(); throw SiloException(429, "Silo is busy testing other screens. Try again in a minute.") }
+        if (!res.isSuccessful) { val c = res.code; res.close(); throw SiloException(c, "Silo couldn't run the speed test.") }
+        val receipt = res.header("Silo-Connection-Receipt")
+        res.use { r ->
+            val src = r.body.byteStream()
+            val buf = ByteArray(64 * 1024)
+            val first = src.read(buf)
+            if (first < 0) throw SiloException(0, "Silo sent nothing to measure.")
+            val t0 = System.nanoTime()
+            var total = 0L
+            var finished = false
+            while (true) {
+                val n = src.read(buf)
+                if (n < 0) { finished = true; break }
+                total += n
+                if ((System.nanoTime() - t0) / 1_000_000 >= maxMs) break
+            }
+            val ms = ((System.nanoTime() - t0) / 1_000_000).coerceIn(1, 60_000)
+            // A payload that finished in under a second only proves the link is at least this fast.
+            speedResult(total, ms, receipt, lowerBound = finished && ms < 1000)
+        }
+    }
+
+    override suspend fun reportSpeed(result: SpeedResult, transport: String, manual: Boolean) {
+        val body = buildJsonObject {
+            put("kbps", JsonPrimitive(result.kbps))
+            put("bytes", JsonPrimitive(result.bytes))
+            put("duration_ms", JsonPrimitive(result.ms))
+            put("transport", JsonPrimitive(transport))
+            if (result.lowerBound) put("lower_bound", JsonPrimitive(true))
+            if (manual) put("manual", JsonPrimitive(true))
+            result.receipt?.let { put("connection_receipt", JsonPrimitive(it)) }
+        }
+        callRaw("POST", "/playback/bandwidth-probe/results", body.toString()).close()
+    }
+
+    override suspend fun rowRecipes(): List<RowRecipe> = get<RecipeGallery>("/sections/recipes").categories.flatMap { c ->
+        c.recipes.filter { !it.adminOnly }.flatMap { r ->
+            r.presets.map { p -> RowRecipe(r.type, c.category, p.key, p.displayName.ifBlank { r.type.replace('_', ' ').replaceFirstChar(Char::uppercase) }, p.descriptionShort, p.defaultParams) }
+        }
+    }
+
+    override suspend fun addHomeRow(recipe: RowRecipe, position: Int): String {
+        val id = UUID.randomUUID().toString()
+        val o = SectionOverride(id = id, position = position, isUserAdded = true, userSectionType = recipe.type, userConfig = recipe.params ?: JsonObject(emptyMap()), userTitle = recipe.name)
+        // Naming only the new row keeps every other saved row as it is.
+        callRaw("PUT", "/profile/sections?scope=home",
+            SiloJson.encodeToString(SectionOverrideBody.serializer(), SectionOverrideBody(listOf(o), listOf(id)))).close()
+        return id
+    }
+
+    override suspend fun removeHomeRow(id: String) {
+        // Listing a profile-built row and sending no override for it deletes it. Every other row stays.
+        callRaw("PUT", "/profile/sections?scope=home",
+            SiloJson.encodeToString(SectionOverrideBody.serializer(), SectionOverrideBody(emptyList(), listOf(id)))).close()
+    }
+
+    override suspend fun watchlistTitlesOn(): Boolean = runCatching { get<RequestCapability>("/requests/status").watchlistTitles }.getOrDefault(false)
+
+    override suspend fun watchlistTitles(): List<WatchlistTitle> = get<WatchlistTitlePage>("/watchlist/titles?limit=100").items
+
+    override suspend fun setWatchlistTitle(mediaType: String, tmdbId: Long, on: Boolean) {
+        callRaw(if (on) "PUT" else "DELETE", "/watchlist/titles/${enc(mediaType)}/$tmdbId", null).close()
+    }
+
     // ---------- requests, home rows, theme songs, subtitles ----------
 
     override suspend fun requestStatus(): FeatureState = runCatching { get<FeatureState>("/requests/status") }.getOrDefault(FeatureState())
@@ -635,8 +713,8 @@ class SiloClient(
         val saved = runCatching { get<SectionOverrideList>("/profile/sections?scope=home").items }.getOrDefault(emptyList())
             .filter { it.sectionId != null }.associateBy { it.sectionId!! }
         val overrides = rows.mapIndexed { i, r ->
-            if (r.isCustom) SectionOverride(id = r.id, position = i, hidden = r.hidden, title = r.title, sectionType = r.sectionType,
-                featured = r.featured, itemLimit = r.itemLimit, config = r.config)
+            if (r.isCustom) SectionOverride(id = r.id, position = i, hidden = r.hidden, featured = r.featured, itemLimit = r.itemLimit,
+                isUserAdded = true, userSectionType = r.sectionType, userConfig = r.config, userTitle = r.title)
             else SectionOverride(id = saved[r.id]?.id ?: UUID.randomUUID().toString(), sectionId = r.id, position = i, hidden = r.hidden)
         }
         callRaw("PUT", "/profile/sections?scope=home",

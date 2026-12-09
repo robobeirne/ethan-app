@@ -44,6 +44,8 @@ class PlaybackSession(
     private val api: PlaybackApi,
     private val device: DeviceProfile,
     private val profile: Profile,
+    /** A recent speed-test reading in kbps, or null. */
+    private val bandwidthKbps: () -> Int? = { null },
 ) {
     private val lock = Mutex()
     private var sequence = 0L
@@ -90,6 +92,7 @@ class PlaybackSession(
                 audioTrackIndex = req.audioTrackIndex?.takeIf { it >= 0 },
                 capabilities = device.capabilities,
                 context = device.context,
+                bandwidthKbps = bandwidthKbps().takeIf { normalizeQuality(profile.qualityPreference) == "auto" },
             )
         )
         val plan = decision.plan

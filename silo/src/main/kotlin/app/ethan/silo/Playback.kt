@@ -147,6 +147,8 @@ data class StartRequest(
     @SerialName("subtitle_track_index") val subtitleTrackIndex: Int? = null,
     @SerialName("client_capabilities") val capabilities: ClientCapabilities,
     @SerialName("client_playback_context") val context: PlaybackContext,
+    /** The latest speed test, so Auto sends a 4K file as it is when the link can carry it. Starts only, never replans. */
+    @SerialName("bandwidth_estimate_kbps") val bandwidthKbps: Int? = null,
 )
 
 @Serializable

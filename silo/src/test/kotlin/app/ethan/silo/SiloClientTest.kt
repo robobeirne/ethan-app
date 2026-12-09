@@ -103,6 +103,13 @@ class SiloClientTest {
                     "/api/v2/subtitles/f1/sync/stored-5" -> MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").addHeader("ETag", "\"v3\"")
                         .body("""{"key":"stored-5","media_file_id":"f1","timing":{"offset_ms":0,"scale":1},"sync":{"id":"j","status":"no_match","trigger":"manual"}}""").build()
                     "/api/v2/subtitles/f1/sync/stored-5/timing" -> json("""{"subtitle":{"key":"stored-5","media_file_id":"f1","timing":{"offset_ms":500,"scale":1}}}""")
+                    "/api/v2/playback/bandwidth-probe" -> MockResponse.Builder().code(200).addHeader("Content-Type", "application/octet-stream")
+                        .addHeader("Silo-Connection-Receipt", "rcpt").body(okio.Buffer().write(ByteArray(300_000) { (it * 31).toByte() })).build()
+                    "/api/v2/playback/bandwidth-probe/results" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/sections/recipes" -> json("""{"categories":[{"category":"discovery","recipes":[{"type":"hidden_gems","category":"discovery","presets":[{"key":"gems","display_name":"Hidden Gems","icon":"gem","description_short":"Well rated, rarely watched.","default_params":{"min_rating":7}}],"avoid_duplicates":true,"supports_rotation":false,"admin_only":false},{"type":"admin_curated_list","category":"discovery","presets":[{"key":"staff","display_name":"Staff Picks","icon":"star","description_short":"","default_params":{}}],"avoid_duplicates":false,"supports_rotation":false,"admin_only":true}]}]}""")
+                    "/api/v2/requests/status" -> json("""{"allowed":true,"state":"available","requests_enabled":true,"watchlist_titles_supported":true}""")
+                    "/api/v2/watchlist/titles" -> json("""{"items":[{"media_type":"movie","tmdb_id":949,"title":"Heat","year":1995,"poster_path":"/h.jpg","added_at":"2026-01-02T03:04:05.000Z","status":"active","request":{}}],"next_cursor":null}""")
+                    "/api/v2/watchlist/titles/movie/949" -> json("""{"media_type":"movie","tmdb_id":949,"added_at":"2026-01-02T03:04:05.000Z","request":{}}""")
                     else -> json("""{"title":"Not found","status":404}""", 404)
                 }
             }
@@ -208,6 +215,42 @@ class SiloClientTest {
         assertEquals(500, client.setSubtitleTiming("f1", "stored-5", 500, 1.0, sub.etag).timing.offsetMs)
         assertEquals("\"v3\"", seen.last().headers["If-Match"])
         assertEquals("""{"offset_ms":500,"scale":1.0}""", seen.last().body!!.utf8())
+    }
+
+    @Test
+    fun speedTestRowGalleryAndSavedTitles() = runTest {
+        client.login(base, "robin", "pw")
+        val r = client.measureSpeed(300_000, 8_000)
+        assertEquals("true", seen.last().url.queryParameter("media_path"))
+        assertEquals("rcpt", r.receipt)
+        assertTrue(r.kbps in 100..1_000_000)
+        client.reportSpeed(speedResult(10_000_000, 2_000, "rcpt"), "ethernet", manual = true)
+        val sent = seen.last().body!!.utf8()
+        assertEquals("""{"kbps":40000,"bytes":10000000,"duration_ms":2000,"transport":"ethernet","manual":true,"connection_receipt":"rcpt"}""", sent)
+        val recipes = client.rowRecipes()
+        assertEquals(listOf("Hidden Gems"), recipes.map { it.name }) // admin-only recipes stay out
+        val id = client.addHomeRow(recipes.single(), 5)
+        val put = seen.last().body!!.utf8()
+        assertTrue(put, "\"is_user_added\":true,\"user_section_type\":\"hidden_gems\",\"user_config\":{\"min_rating\":7},\"user_title\":\"Hidden Gems\"" in put)
+        assertTrue(put, "\"listed_ids\":[\"$id\"]" in put)
+        client.removeHomeRow(id)
+        assertEquals("""{"overrides":[],"listed_ids":["$id"]}""", seen.last().body!!.utf8())
+        assertTrue(client.watchlistTitlesOn())
+        val heat = client.watchlistTitles().single()
+        assertEquals(949L, heat.tmdbId)
+        assertEquals("Heat", heat.asRequest().title)
+        client.setWatchlistTitle("movie", 949, true)
+        assertEquals("PUT", seen.last().method)
+        assertEquals("/api/v2/watchlist/titles/movie/949", seen.last().url.encodedPath)
+    }
+
+    @Test
+    fun speedTextAndVerdict() {
+        assertEquals("84 Mbps", speedText(84_400))
+        assertEquals("950 kbps", speedText(950))
+        assertTrue(speedVerdict(90_000).startsWith("Enough for 4K remuxes"))
+        assertTrue(speedVerdict(12_000).startsWith("Enough for HD"))
+        assertEquals(100, speedResult(10, 5_000).kbps) // Silo refuses readings under 100 kbps
     }
 
     @Test

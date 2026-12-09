@@ -589,4 +589,42 @@ class ScreensTest {
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         snap("40-series-for-you")
     }
+
+    // ---- Added in 0.14 ----
+
+    private fun scroller() = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
+        androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
+
+    /** Settings measures the link to Silo and says what it is enough for. */
+    @Test fun speedTest() {
+        show(Route.Main(Tab.Settings)); settle(800)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Test connection speed")); settle(600)
+        rule.onNodeWithText("Test connection speed").performClick(); settle(2500)
+        rule.onNodeWithText("96 Mbps").assertExists()
+        rule.onNodeWithText("Enough for 4K remuxes as they are.").assertExists()
+        snap("67-speed-test")
+    }
+
+    /** Home rows: Add a row opens the server's gallery, and the new row joins the list. */
+    @Test fun addHomeRow() {
+        show(Route.HomeRows); settle(800)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Add a row")); settle(600)
+        rule.onNodeWithText("Add a row").performClick(); settle(1200)
+        snap("68-add-row")
+        rule.onNodeWithText("Hidden Gems").performClick(); settle(2000)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Hidden Gems", substring = true)); settle(600)
+        rule.onNodeWithText("Hidden Gems", substring = true).assertExists()
+    }
+
+    /** My List keeps titles the server doesn't have yet, and the request panel shows they're saved. */
+    @Test fun savedTitles() {
+        show(Route.Main(Tab.MyList)); settle(800)
+        rule.onNodeWithText("Not on server").performClick(); settle(1500)
+        val quiet = androidx.compose.ui.test.hasContentDescription("The Quiet Year", substring = true)
+        rule.onNode(quiet).assertExists()
+        snap("69-saved-titles")
+        rule.onNode(quiet).performClick(); settle(1500)
+        rule.onNodeWithText("On My List").assertExists()
+        snap("70-saved-title-panel")
+    }
 }

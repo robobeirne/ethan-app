@@ -238,7 +238,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 engine = DemoEngine(w.stillUrl ?: w.backdropUrl ?: w.seriesBackdropUrl, (w.totalSeconds * 1000).toLong(), (startSec * 1000).toLong(), scope)
             } else {
                 val p = profile ?: throw IllegalStateException("Pick a profile first.")
-                val s = PlaybackSession(graph.catalog, graph.playback, graph.device, p)
+                val s = PlaybackSession(graph.catalog, graph.playback, graph.device, p, graph::recentKbps)
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null

@@ -140,6 +140,8 @@ fun MainScreen(start: Tab) {
     val contentFocus = remember { FocusRequester() }
     var contentFocused by remember { mutableStateOf(false) }
     LaunchedEffect(graph.store.profile?.id, graph.demo) { graph.loadFeatures() }
+    // A quick speed reading a few seconds after Home appears, so the first film on Auto can start in 4K.
+    LaunchedEffect(graph.store.profile?.id, graph.demo) { if (!graph.demo) { delay(4_000); graph.testSpeed(false) } }
     // A page that sets no focus of its own still gets it, so the remote never lands nowhere.
     LaunchedEffect(tab) {
         delay(900)
@@ -789,6 +791,9 @@ private fun MyListTab() {
     }
     val requests = rememberLoader(Triple(graph.demo, tick, showRequests)) { if (showRequests) graph.catalog.myRequests() else emptyList() }
     val showCollections = sort == "collections"
+    val showSaved = sort == "saved"
+    val titlesOn = rememberLoader(graph.store.profile?.id to graph.demo) { runCatching { graph.catalog.watchlistTitlesOn() }.getOrDefault(false) }
+    val savedTitles = rememberLoader(Triple(graph.demo, tick, showSaved)) { if (showSaved) graph.catalog.watchlistTitles() else emptyList() }
     // Collections and the MDBList account load once per profile; an add bumps tick to read them again.
     val collections = rememberLoader(Triple(graph.store.profile?.id, graph.demo, tick)) { runCatching { loadCollections(graph.catalog) }.getOrNull() }
     val hasCollections = (collections.load as? Load.Ready)?.value?.let { it.collections.isNotEmpty() || it.caps.mdbListAccountLists } == true
@@ -801,6 +806,7 @@ private fun MyListTab() {
         if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
         Chip("Watched", selected = sort == "watched") { sort = "watched" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
+        if ((titlesOn.load as? Load.Ready)?.value == true) Chip("Not on server", selected = showSaved) { sort = "saved" }
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
     Box(Modifier.fillMaxSize()) {
@@ -815,6 +821,10 @@ private fun MyListTab() {
                     is Load.Failed -> Centered { ErrorPanel(l.error, collections::retry) }
                     is Load.Ready -> l.value?.let { CollectionsGrid(it, onChanged = { tick++ }) }
                         ?: Centered { EmptyNote("Collections didn't load", "Silo didn't answer. Press Back and try again.") }
+                } else if (showSaved) when (val l = savedTitles.load) {
+                    Load.Loading -> RowsSkeleton()
+                    is Load.Failed -> Centered { ErrorPanel(l.error, savedTitles::retry) }
+                    is Load.Ready -> SavedTitlesGrid(l.value) { open = it.asRequest() }
                 } else if (showRequests) when (val l = requests.load) {
                     Load.Loading -> RowsSkeleton()
                     is Load.Failed -> Centered { ErrorPanel(l.error, requests::retry) }
