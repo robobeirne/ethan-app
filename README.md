@@ -143,6 +143,13 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.22.0
+
+- Settings in two panes. The left lists Silo's sections and their pages, one short line each. The right shows the page you are on, and follows as you move down the list. Right or OK moves into the page, Left or Back returns to its name. Help text shows only on the setting you are on, so pages read as a clean list.
+- Updates, Switch profile and About this Fire TV sit together under Ethan Aura, Updates & Profile.
+- Trailers play inside Ethan Aura. YouTube trailers open in a full-screen player in the app: OK pauses, Left and Right jump ten seconds, Back returns to the title. A trailer whose owner blocks other players opens in the YouTube app instead.
+- TMDB score sort. Films, Series, Categories lists, the All grids, Browse and My List sort by TMDB score. Silo holds a TMDB score for every title it matches, so this sort works on servers without an IMDb ratings source. IMDb score shows when the server holds IMDb scores for most titles.
+
 ## New in 0.21.0
 
 - Settings in Silo's sections. Settings now lists Playback, Appearance, Home & Discovery, Connections and Account, with the same pages as Silo's web Settings: Playback, Language & Subtitles, Your Devices, Navigation & Cards, Title Pages, Accessibility, Home Screen, Libraries, Personalize, Connect Apps, Watch Providers, Webhook Sync, History Import, Notifications, Your Data, Profiles, Account and Signed-in sessions. Every setting the TV had is still there, on the page where Silo keeps it.

@@ -791,6 +791,7 @@ private fun gridCaption(item: Item, sort: String): String? = when (sort) {
     "release_date" -> (item.releaseDate ?: item.firstAirDate)?.let(::shortDate)
     "added_at" -> item.addedAt?.let { "Added " + shortDate(it) }
     "rating_imdb" -> item.ratingImdb?.let { "IMDb $it" }
+    "rating_tmdb" -> item.ratingTmdb?.let { "TMDB $it" }
     "rating_rt_critic" -> item.ratingRtCritic?.let { "$it%" }
     "runtime" -> item.runtime?.let { "${it / 60}h ${it % 60}m".removePrefix("0h ") }
     else -> null
@@ -837,9 +838,11 @@ private fun MyListTab() {
     val collections = rememberLoader(Triple(graph.store.profile?.id, graph.demo, tick)) { runCatching { loadCollections(graph.catalog) }.getOrNull() }
     val hasCollections = (collections.load as? Load.Ready)?.value?.let { it.collections.isNotEmpty() || it.caps.mdbListAccountLists } == true
     val chips: @Composable () -> Unit = {
-        // Highest rated only when the list has IMDb scores to sort by.
-        val rated = (loader.load as? Load.Ready)?.value?.any { it.ratingImdb != null } != false
-        listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, "unwatched" to "Not watched").forEach { (k, label) ->
+        // A score sort only when the list has those scores to sort by.
+        val have = (loader.load as? Load.Ready)?.value
+        val rated = have?.any { it.ratingImdb != null } != false
+        val tmdb = have?.any { it.ratingTmdb != null } != false
+        listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, ("tmdb" to "TMDB score").takeIf { tmdb }, "unwatched" to "Not watched").forEach { (k, label) ->
             Chip(label, selected = sort == k) { sort = k }
         }
         if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
@@ -879,11 +882,12 @@ private fun MyListTab() {
                         val items = when (sort) {
                             "az" -> l.value.sortedBy { it.title.removePrefix("The ").lowercase() }
                             "score" -> l.value.sortedByDescending { it.ratingImdb ?: 0.0 }
+                            "tmdb" -> l.value.sortedByDescending { it.ratingTmdb ?: 0.0 }
                             "unwatched" -> l.value.filter { !it.played }
                             else -> l.value
                         }
                         if (items.isEmpty()) Centered { EmptyNote("Everything here is watched", "Choose Order added to see your whole list.") }
-                        else PosterGrid(null, items, loader::retry, topPad = 0.dp, caption = if (sort == "score") { it -> it.ratingImdb?.let { r -> "IMDb $r" } } else null)
+                        else PosterGrid(null, items, loader::retry, topPad = 0.dp, caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null })
                     }
                 }
             }

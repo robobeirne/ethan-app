@@ -41,6 +41,8 @@ sealed interface Route {
     data object Reports : Route { override val key = "reports" }
     /** One of Silo's Settings pages, such as playback or sessions. */
     data class SettingsPage(val id: String) : Route { override val key = "settings:$id" }
+    /** A YouTube trailer, played inside Ethan Aura so Back comes straight back here. */
+    data class Trailer(val video: String, val title: String) : Route { override val key = "trailer:$video" }
 }
 
 enum class Tab(val label: String) {

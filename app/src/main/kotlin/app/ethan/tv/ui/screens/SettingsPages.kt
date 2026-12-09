@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,7 @@ import app.ethan.silo.WatchProvider
 import app.ethan.silo.WebhookConnection
 import app.ethan.tv.LocalGraph
 import app.ethan.tv.ServerFeatures
+import app.ethan.tv.ui.components.FocusTrail
 import app.ethan.tv.ui.components.Gap
 import app.ethan.tv.ui.components.OptionPanel
 import app.ethan.tv.ui.components.Spinner
@@ -81,13 +84,13 @@ internal sealed interface SRow {
     /** Opens a list of values. */
     class Pick(val choice: Choice) : SRow { override val title get() = choice.title }
     /** Does something, or opens another page. */
-    class Go(override val title: String, val help: String, val value: String = "", val onClick: () -> Unit) : SRow
+    class Go(override val title: String, val help: String, val value: String = "", val quiet: Boolean = false, val onClick: () -> Unit) : SRow
     /** A small heading inside a page. */
     class Head(override val title: String) : SRow
 }
 
 /** Silo's five groups of settings, in the web app's order. */
-enum class SettingsSection(val title: String) { Playback("Playback"), Appearance("Appearance"), Home("Home & Discovery"), Connections("Connections"), Account("Account") }
+enum class SettingsSection(val title: String) { Playback("Playback"), Appearance("Appearance"), Home("Home & Discovery"), Connections("Connections"), Account("Account"), App("Ethan Aura") }
 
 /** A page of settings. [web] is its path under /settings on Silo's web app. */
 class SettingsPage(val id: String, val section: SettingsSection, val title: String, val blurb: String, val web: String = id)
@@ -112,6 +115,7 @@ object SettingsPages {
         SettingsPage("profiles", SettingsSection.Account, "Profiles", "Who watches on this account."),
         SettingsPage("account", SettingsSection.Account, "Account", "Server, sign-in and password."),
         SettingsPage("sessions", SettingsSection.Account, "Signed-in sessions", "Every place this account is signed in."),
+        SettingsPage("app", SettingsSection.App, "Updates & Profile", "This app's version, updates and who's watching."),
     )
     val byId = all.associateBy { it.id }
 }
@@ -209,6 +213,22 @@ private class Actions(val title: String, val options: List<Pair<String, String>>
  */
 @Composable
 fun SettingsPageScreen(id: String) {
+    Box(Modifier.fillMaxSize().background(G.ground)) {
+        SettingsPageContent(id, start = G.contentX, width = 680.dp, full = true, first = remember { FocusRequester() })
+    }
+}
+
+/**
+ * The rows of one Settings page, with the panels they open. [start] and [width] place the
+ * list; the panels cover the whole area. [full] is the page on its own: its section shows
+ * above the title and focus starts on the first row. In the Settings tab, [onBack] returns
+ * focus to the page's name on the left.
+ */
+@Composable
+internal fun SettingsPageContent(
+    id: String, start: androidx.compose.ui.unit.Dp, width: androidx.compose.ui.unit.Dp, full: Boolean,
+    first: FocusRequester, onBack: (() -> Unit)? = null,
+) {
     val page = SettingsPages.byId[id] ?: return
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -224,9 +244,11 @@ fun SettingsPageScreen(id: String) {
     var auth by remember { mutableStateOf<Pair<WatchProvider, ProviderDeviceAuth>?>(null) }
     var server by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf(false) }
+    var listFocused by remember { mutableStateOf(false) }
     // Bumped on each change so the page shows local settings as they now stand.
     var tick by remember { mutableIntStateOf(0) }
-    val first = remember { FocusRequester() }
+    if (onBack != null) BackHandler(enabled = listFocused && FocusTrail.panels == 0) { onBack() }
 
     LaunchedEffect(id, reload, graph.store.profile?.id) {
         graph.loadFeatures()
@@ -260,7 +282,7 @@ fun SettingsPageScreen(id: String) {
         })
     }
 
-    fun web(title: String, help: String, path: String = page.web) = SRow.Go(title, "$help On the web: ${webAddress(graph.store.server, path)}", "") {
+    fun web(title: String, help: String, path: String = page.web) = SRow.Go(title, "$help On the web: ${webAddress(graph.store.server, path)}", "", quiet = true) {
         Toast.show("Open ${webAddress(graph.store.server, path)} on a phone or computer.")
     }
 
@@ -537,6 +559,14 @@ fun SettingsPageScreen(id: String) {
                 PendingUpdate.offer?.let { o -> add(SRow.Go("Update ready: Ethan Aura ${o.release.version.removePrefix("v")}", "Press OK to see what's new and install it.", "Install") { nav.go(Route.Main(Tab.Settings)) }) }
                 if (f.issues != null) add(SRow.Go("Your reports", "Problems you reported, and what your server owner said. Say when one is fixed.", "") { nav.go(Route.Reports) })
             }
+            "app" -> {
+                PendingUpdate.offer?.let { o ->
+                    add(SRow.Go("Update ready: Ethan Aura ${o.release.version.removePrefix("v")}", "Press OK to see what's new and install it.", "Install") { update = true })
+                }
+                add(SRow.Go("Check for updates", "Installs the newest Ethan Aura from GitHub. Sign-in and settings stay.", "Version ${app.ethan.tv.BuildConfig.VERSION_NAME}") { update = true })
+                add(SRow.Go("Switch profile", "Choose who's watching.", graph.store.profile?.name.orEmpty()) { nav.go(Route.Profiles) })
+                add(SRow.Go("About this Fire TV", "Decoders, HDR, sound, display modes and server reply time.", "") { about = true })
+            }
             "sessions" -> {
                 val cap = data.sessionsCap
                 if (cap != null && !cap.on && !data.loading) add(SRow.Go("Not available", "This server doesn't list sign-ins.", "") {})
@@ -556,32 +586,32 @@ fun SettingsPageScreen(id: String) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
-            T(page.section.title.uppercase(), Type.caption.copy(letterSpacing = 1.2.sp))
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = start, top = G.safeTop + 6.dp).width(width)) {
+            if (full) T(page.section.title.uppercase(), Type.caption.copy(letterSpacing = 1.2.sp))
             Row(verticalAlignment = Alignment.Bottom) {
-                T(page.title, Type.headline)
+                T(page.title, if (full) Type.headline else Type.title)
                 if (data.loading) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
-            T(page.blurb + " For ${graph.store.profile?.name ?: "this profile"}.", Type.meta)
+            T(page.blurb + if (full) " For ${graph.store.profile?.name ?: "this profile"}." else "", Type.meta)
             Gap(h = 14.dp)
-            LazyColumn(Modifier.width(680.dp), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().onFocusChanged { listFocused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
                 itemsIndexed(rows, key = { i, r -> "$i:${r.title}" }) { i, r ->
                     val firstFocusable = rows.indexOfFirst { it !is SRow.Head }
                     Box(if (i == firstFocusable) Modifier.focusRequester(first) else Modifier) {
                         when (r) {
                             is SRow.Head -> Column { Gap(h = 10.dp); T(r.title, Type.title) ; Gap(h = 2.dp) }
-                            is SRow.Go -> SettingRow(r.title, r.help, r.value, r.onClick)
+                            is SRow.Go -> SettingRow(r.title, r.help, r.value, helpOnFocus = r.quiet, onClick = r.onClick)
                             is SRow.Pick -> {
                                 val ch = r.choice
-                                SettingRow(ch.title, ch.help, ch.options.firstOrNull { it.first == ch.current }?.second ?: ch.current) { open = ch }
+                                SettingRow(ch.title, ch.help, ch.options.firstOrNull { it.first == ch.current }?.second ?: ch.current, helpOnFocus = true) { open = ch }
                             }
                         }
                     }
                 }
             }
-            LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty()) first.focusSoon() }
+            if (full) LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty()) first.focusSoon() }
         }
         val o = open
         OptionPanel(o?.title, o?.options.orEmpty(), o?.current, onPick = { v -> o?.set?.invoke(v) }) { open = null }
@@ -602,6 +632,7 @@ fun SettingsPageScreen(id: String) {
             })
         }
         if (about) DiagnosticsPanel { about = false }
+        if (update) UpdatePanel(PendingUpdate.offer) { update = false }
     }
 }
 
