@@ -87,6 +87,8 @@ import app.ethan.tv.ui.components.Icon
 import app.ethan.tv.ui.components.Icons
 import app.ethan.tv.ui.components.PillButton
 import app.ethan.tv.ui.components.ReportProblemPanel
+import app.ethan.silo.QualityChange
+import app.ethan.silo.StallWatch
 import app.ethan.tv.ui.components.Spinner
 import app.ethan.tv.ui.components.TitleArt
 import app.ethan.tv.ui.components.friendly
@@ -227,6 +229,39 @@ fun PlayerScreen(initial: PlayRequest) {
      * another route to the same spot, such as a remux or a transcode, before showing an error.
      * A dropped connection has no kind and gets the plain Try Again instead.
      */
+    // ---------------------------------------------------------------- buffering quality
+    val stalls = remember { StallWatch { android.os.SystemClock.elapsedRealtime() } }
+    /** Milliseconds left on "Quality lowered to stop buffering · Restore quality". */
+    var undoLeft by remember { mutableStateOf<Long?>(null) }
+    /** Milliseconds left on "Playback keeps buffering · Lower quality · Keep quality". */
+    var askLeft by remember { mutableStateOf<Long?>(null) }
+    /** The viewer kept or restored the quality: no more lowering or asking for this title. */
+    var answered by remember { mutableStateOf<String?>(null) }
+    var cantLowerShown by remember { mutableStateOf<String?>(null) }
+    var changing by remember { mutableStateOf(false) }
+    val undoFocus = remember { FocusRequester() }
+
+    /** Swaps in a plan Silo just made: a recovery, a lowering or a quality pick. */
+    fun adopt(st: StartedPlayback, paused: Boolean) {
+        engine?.release(); engine = null
+        started = st
+        val inv = st.plan.subtitle?.inventory.orEmpty()
+        val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
+        val embedded = inv.filter { it.delivery == "embedded" }
+        subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
+        val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
+        engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
+            embedded = embedded, avoidDolbyVision = dvNote != null).also { if (paused) it.pause() }
+        subStyle?.let { engine?.applySubtitleStyle(it) }
+        stalls.newPlan(hls)
+        phase = Phase.Playing
+    }
+
+    /**
+     * The file failed on this Fire TV: a decoder, container or audio output error. Ask Silo for
+     * another route to the same spot, such as a remux or a transcode, before showing an error.
+     * A dropped connection has no kind and gets the plain Try Again instead.
+     */
     fun tryRecover(e: Engine): Boolean {
         val s = session ?: return false
         val kind = e.errorKind ?: return false
@@ -243,20 +278,72 @@ fun PlayerScreen(initial: PlayRequest) {
                 if (session === s) phase = Phase.Failed(msg ?: "Playback stopped.")
                 return@launch
             }
-            started = st
-            val inv = st.plan.subtitle?.inventory.orEmpty()
-            val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
-            val embedded = inv.filter { it.delivery == "embedded" }
-            subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
-            val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
-            engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-                embedded = embedded, avoidDolbyVision = dvNote != null)
-            subStyle?.let { engine?.applySubtitleStyle(it) }
-            phase = Phase.Playing
+            adopt(st, paused = false)
             recovering = false
             Toast.show(recoveredText(st.plan.deliveryLabel))
         }
         return true
+    }
+
+    /**
+     * Asks Silo for the same title at another quality, from where it is. The current stream keeps
+     * playing until the new plan arrives, so a refusal costs nothing.
+     */
+    fun changeQuality(op: suspend (PlaybackSession, Double) -> QualityChange, after: (QualityChange) -> Unit) {
+        val s = session ?: return
+        val e = engine ?: return
+        if (changing || recovering) return
+        changing = true
+        val playerSec = e.positionMs / 1000.0
+        val paused = !e.playing && !e.waiting
+        scope.launch {
+            val r = try { op(s, playerSec) } catch (c: CancellationException) { throw c } catch (x: Exception) { QualityChange.Failed }
+            if (session !== s) { changing = false; return@launch }
+            when (r) {
+                is QualityChange.Lowered -> adopt(r.started, paused)
+                is QualityChange.NotLower -> adopt(r.started, paused)
+                is QualityChange.Changed -> adopt(r.started, paused)
+                else -> Unit
+            }
+            changing = false
+            after(r)
+        }
+    }
+
+    fun cantLower() {
+        val id = watch?.id
+        if (cantLowerShown != id) { cantLowerShown = id; Toast.show("Can't lower quality for this video") }
+        stalls.suppress(StallWatch.NO_LOWER_COOLDOWN_MS)
+    }
+
+    /** Lowers Auto at once. [undo] shows Restore quality; from the ask-first prompt a note is enough. */
+    fun lowerQuality(undo: Boolean) {
+        val observed = engine?.throughputKbps
+        changeQuality({ s, p -> s.lower(p, observed) }) { r ->
+            when (r) {
+                is QualityChange.Lowered -> if (undo) undoLeft = 15_000 else Toast.show("Quality lowered to stop buffering")
+                is QualityChange.NotLower, QualityChange.NoLowerRung -> cantLower()
+                else -> stalls.suppress(StallWatch.REARM_AFTER_UNADOPTED_MS)
+            }
+        }
+    }
+
+    fun restoreQuality() {
+        undoLeft = null
+        answered = watch?.id
+        changeQuality({ s, p -> s.restore(p) }) { r -> if (r == QualityChange.Failed) Toast.show("Couldn't reach Silo. Try again.") }
+    }
+
+    /** Playback kept buffering. Silo's setting says what to do: lower at once (the default), ask, or nothing. */
+    fun onBuffering() {
+        val s = session ?: return
+        val mode = graph.features.bufferingMode
+        when {
+            mode == "never" || answered == watch?.id || s.quality != "auto" -> stalls.suppress(StallWatch.STALL_WINDOW_MS)
+            undoLeft != null || askLeft != null || changing -> Unit
+            mode == "ask" -> askLeft = 15_000
+            else -> lowerQuality(undo = true)
+        }
     }
 
     fun currentMode(a: android.app.Activity?): String? = a?.let { act ->
@@ -333,6 +420,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
                     embedded = embedded, avoidDolbyVision = dvNote != null)
+                stalls.newAttempt(hls); undoLeft = null; askLeft = null
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
@@ -369,11 +457,23 @@ fun PlayerScreen(initial: PlayRequest) {
     LaunchedEffect(engine) {
         val e = engine ?: return@LaunchedEffect
         var lastReport = System.currentTimeMillis()
+        var lastTick = lastReport
+        var seeks = e.seeks
         while (isActive) {
             // Four updates a second while the timeline shows; one when the screen is clean, to spare the stick.
-            delay(if (controls || scrubSec != null) 250 else 1000)
+            delay(if (controls || scrubSec != null || undoLeft != null || askLeft != null) 250 else 1000)
             e.tick()
             val now = System.currentTimeMillis()
+            // Buffering watch: seeks own the wait after them; a trigger lowers or asks.
+            if (e.seeks != seeks) { seeks = e.seeks; stalls.exempt() }
+            if (!graph.demo && phase == Phase.Playing && stalls.update(e.playing, e.waiting, e.bufferedAheadMs, e.msSinceLastByte)) onBuffering()
+            // The offers count down while playing and freeze while paused.
+            if (e.playing) {
+                val step = now - lastTick
+                undoLeft = undoLeft?.let { it - step }?.takeIf { it > 0 }
+                askLeft = askLeft?.let { left -> (left - step).takeIf { it > 0 } ?: null.also { stalls.suppress(120_000) } }
+            }
+            lastTick = now
             // Every ten seconds while playing; every five minutes while paused, so Silo keeps the session past its 30-minute timeout.
             if (now - lastReport >= if (e.playing) 10_000 else 300_000) { lastReport = now; report(!e.playing) }
             e.error?.let { if (phase == Phase.Playing && !tryRecover(e)) phase = Phase.Failed(it) }
@@ -506,9 +606,12 @@ fun PlayerScreen(initial: PlayRequest) {
     }
 
     // Back closes what's open first. On the loading curtain or an error, it leaves at once.
-    BackHandler(enabled = phase == Phase.Playing && (panel != Panel.None || controls || scrubSec != null || postPlay)) {
+    BackHandler(enabled = phase == Phase.Playing && (panel != Panel.None || controls || scrubSec != null || postPlay || undoLeft != null || askLeft != null)) {
         when {
             panel != Panel.None -> { panel = Panel.None; showControls() }
+            // Back hides an offer without answering it: Restore stays possible from the Playback panel's quality list.
+            undoLeft != null -> { undoLeft = null; runCatching { rootFocus.requestFocus() } }
+            askLeft != null -> { askLeft = null; stalls.suppress(120_000); runCatching { rootFocus.requestFocus() } }
             scrubSec != null -> { scrubSec = null }
             controls -> { controls = false; runCatching { rootFocus.requestFocus() } }
             else -> { postPlayDismissed = true; runCatching { rootFocus.requestFocus() } }
@@ -593,6 +696,20 @@ fun PlayerScreen(initial: PlayRequest) {
 
             if (pausedInfo && !controls && panel == Panel.None && !e.playing) PausedInfo(w)
 
+            // Buffering offers wait behind skip buttons and Next Up, and under any open panel.
+            if (sk == null && !postPlay && panel == Panel.None && (undoLeft != null || askLeft != null)) {
+                Column(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = if (controls) 150.dp else G.safeBottom + 24.dp), horizontalAlignment = Alignment.End) {
+                    T(if (undoLeft != null) "Quality lowered to stop buffering" else "Playback keeps buffering", Type.label, color = G.ink)
+                    Gap(h = 8.dp)
+                    if (undoLeft != null) PillButton("Restore quality", onClick = { restoreQuality(); touch() }, focusRequester = undoFocus)
+                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton("Lower quality", onClick = { askLeft = null; lowerQuality(undo = false); touch() }, focusRequester = undoFocus)
+                        PillButton("Keep quality", onClick = { askLeft = null; answered = watch?.id; touch() })
+                    }
+                }
+                LaunchedEffect(undoLeft != null, askLeft != null) { if (!controls) undoFocus.focusSoon() }
+            }
+
             if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false } ?: 0, focus = nextFocus, playing = e.playing,
                 onPlay = { playNext(false) },
                 onAuto = { playNext(true) },
@@ -625,6 +742,23 @@ fun PlayerScreen(initial: PlayRequest) {
                     onSpeed = { e.changeSpeed(it); panel = Panel.None; showControls() },
                     onNight = { e.setNightMode(!e.nightMode) },
                     onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
+                    quality = session?.quality ?: "auto", lowered = session?.lowered == true,
+                    onQuality = if (graph.demo) null else ({ label ->
+                        panel = Panel.None; showControls()
+                        val s = session
+                        when {
+                            s == null -> Unit
+                            label == "auto" && s.lowered -> restoreQuality()
+                            label == s.quality -> Unit
+                            else -> {
+                                undoLeft = null; askLeft = null; answered = null
+                                val name = started?.plan?.qualities?.firstOrNull { it.label == label }?.name ?: "Auto"
+                                changeQuality({ ss, p -> ss.pick(p, label) }) { r ->
+                                    Toast.show(if (r is QualityChange.Changed) "Quality: $name" else "Couldn't change the quality. Try again.")
+                                }
+                            }
+                        }
+                    }),
                 )
                 Panel.Report -> ReportProblemPanel(w, fileId = (version ?: w.versions.firstOrNull())?.fileId, positionMs = (srcPos() * 1000).toLong(),
                     sessionId = started?.sessionId?.takeIf { !graph.demo }) { panel = Panel.None; showControls() }
@@ -1020,7 +1154,10 @@ fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onCl
 
 /** Speed, night mode and what the stream is doing: direct play or transcode, and why. */
 @Composable
-private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit, onReport: (() -> Unit)? = null) {
+private fun PlaybackPanel(
+    e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit, onReport: (() -> Unit)? = null,
+    quality: String = "auto", lowered: Boolean = false, onQuality: ((String) -> Unit)? = null,
+) {
     val fr = remember { FocusRequester() }
     val current = e.speed
     Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
@@ -1032,6 +1169,21 @@ private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String
                     PillButton(if (s == 1f) "1× (Normal)" else "${fmtSpeed(s)}×", active = abs(s - current) < 0.01f, onClick = { onSpeed(s) },
                         focusRequester = if (abs(s - current) < 0.01f) fr else null)
                 }
+            }
+            val rungs = started?.plan?.qualities.orEmpty()
+            if (onQuality != null && rungs.isNotEmpty()) {
+                Gap(h = 22.dp)
+                T("Quality", Type.title)
+                Gap(h = 8.dp)
+                val now = started?.plan?.effectiveRecipe?.height?.let { "${it}p" }
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        PillButton(when { lowered -> "Auto (lowered)"; quality == "auto" && now != null -> "Auto · $now"; else -> "Auto" },
+                            active = quality == "auto", onClick = { onQuality("auto") })
+                    }
+                    items(rungs.size) { i -> val q = rungs[i]; PillButton(q.name, active = quality == q.label, onClick = { onQuality(q.label) }) }
+                }
+                T(if (lowered) "Lowered after buffering. Auto restores the full quality." else "Auto picks the best your Fire TV and connection carry. A pick lasts for this film or episode.", Type.meta, color = G.inkDim)
             }
             Gap(h = 22.dp)
             T("Sound", Type.title)

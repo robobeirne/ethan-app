@@ -88,7 +88,10 @@ fun SettingsTab() {
         },
         Choice("saver", "Screensaver", "Artwork from your library after a while with no button pressed.",
             listOf("2" to "After 2 minutes", "3" to "After 3 minutes", "5" to "After 5 minutes", "10" to "After 10 minutes", "0" to "Off"), s.screensaverMinutes.toString()) { s.screensaverMinutes = it.toInt() },
-    ) + listOfNotNull(alerts?.let { a ->
+    ) + listOfNotNull(graph.features.takeIf { it.bufferingSetting }?.let {
+        Choice("buffer", "Lower quality when buffering", "On Auto, when playback keeps stopping to load. A quality you pick in the player stays. Saved on Silo.",
+            listOf("always" to "Automatically", "ask" to "Ask first", "never" to "Never"), graph.features.bufferingMode) { graph.setBufferingMode(it) }
+    }) + listOfNotNull(alerts?.let { a ->
         Choice("alerts", "Alerts", "New episodes of series you watch, and requests that arrive, in Notifications. Saved on Silo for this profile.",
             listOf("all" to "New episodes and requests", "requests" to "Requests only", "off" to "Off"),
             when { !a.enabled -> "off"; a.notifyNextUp -> "all"; else -> "requests" }) { v ->

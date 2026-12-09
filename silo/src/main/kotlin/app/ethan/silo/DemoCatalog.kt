@@ -700,7 +700,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     override suspend fun clearProgress(id: String) = wait { pos -= id; Unit }
 
     /** Profile settings as Silo stores them. Tests flip these. */
-    val demoSettings = mutableMapOf<String, kotlinx.serialization.json.JsonElement>()
+    val demoSettings = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("playback.buffering_quality_mode" to kotlinx.serialization.json.JsonPrimitive("always"))
     override suspend fun profileSettings(keys: List<String>) = wait { keys.mapNotNull { k -> demoSettings[k]?.let { k to it } }.toMap() }
 
     override suspend fun dismiss(surface: String, item: Item) = wait { dismissed += item.id; Unit }

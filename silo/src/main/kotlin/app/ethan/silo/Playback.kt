@@ -208,7 +208,31 @@ data class SubtitleDecision(
 )
 
 @Serializable
-data class Quality(val label: String = "", val height: Int? = null)
+data class Quality(
+    /** Echoed as quality_preference on a quality change. */
+    val label: String = "",
+    val height: Int? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
+    @SerialName("preserves_source") val preservesSource: Boolean = false,
+) {
+    val name: String get() = displayName?.takeIf { it.isNotBlank() } ?: label
+}
+
+/** What the server actually sends: a transcode's size and bitrate, or the source's for a direct route. */
+@Serializable
+data class EffectiveRecipe(
+    @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
+    val height: Int? = null,
+    @SerialName("video_codec") val videoCodec: String? = null,
+)
+
+@Serializable
+data class DegradationWarning(val code: String = "", val message: String = "")
+
+/** A limit Silo learned for this device and network after buffering. */
+@Serializable
+data class BandwidthLimit(val kbps: Int = 0, val source: String = "", @SerialName("expires_at") val expiresAt: String = "")
 
 @Serializable
 data class PlaybackPlan(
@@ -225,7 +249,14 @@ data class PlaybackPlan(
     @SerialName("available_qualities") val qualities: List<Quality> = emptyList(),
     @SerialName("active_quality") val activeQuality: String? = null,
     @SerialName("decision_reason") val decisionReason: String? = null,
+    @SerialName("effective_recipe") val effectiveRecipe: EffectiveRecipe? = null,
+    @SerialName("degradation_warnings") val warnings: List<DegradationWarning> = emptyList(),
+    @SerialName("bandwidth_limit") val bandwidthLimit: BandwidthLimit? = null,
 ) {
+    /** The delivered bitrate, as Silo's buffering contract defines it. */
+    val deliveredKbps: Int? get() = effectiveRecipe?.bitrateKbps ?: source?.bitrateKbps
+    /** Silo could not produce the lower rung asked for, and sent the source. */
+    val couldNotLower: Boolean get() = warnings.any { it.code == "quality_reduction_unavailable" }
     val deliveryLabel: String
         get() = when (delivery) {
             "original_http" -> "Direct play"
@@ -264,6 +295,12 @@ data class ReplanRequest(
     val failure: PlaybackFailure? = null,
     @SerialName("client_capabilities") val capabilities: ClientCapabilities,
     @SerialName("client_playback_context") val context: PlaybackContext,
+    @SerialName("bandwidth_estimate_kbps") val bandwidthKbps: Int? = null,
+    /** probe or observed_rebuffer; only with buffering_quality_v1 and an estimate. */
+    @SerialName("bandwidth_estimate_source") val bandwidthSource: String? = null,
+    @SerialName("observed_throughput_kbps") val observedKbps: Int? = null,
+    /** clear drops the limit Silo learned for this device; only with buffering_quality_v1. */
+    @SerialName("learned_limit") val learnedLimit: String? = null,
 )
 
 /** One route event: what happened to a plan on this device, for Silo's diagnostics. */

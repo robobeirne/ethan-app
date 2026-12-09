@@ -51,10 +51,10 @@ class SiloClientTest {
                     "/api/v2/profiles" -> json("""{"items":[{"id":"7","name":"Robin","has_pin":true,"auto_skip_intro":true,"created_at":"x"}],"avatar_upload_enabled":true}""")
                     "/api/v2/home/sections" -> json("""{"sections":[{"id":"cw","title":"Continue watching","section_type":"continue_watching","featured":false,"customized":false,"is_custom":false,"item_limit":20,"total_count":1,
                         "items":[{"content_id":"e1","type":"episode","title":"Pilot","series_id":"s1","series_title":"Show","season_number":1,"episode_number":1,"position_seconds":600,"duration_seconds":2400,"genres":[],"keywords":[],"status":"available"}]}]}""")
-                    "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1"],"deliveries":[],"revision":"r"}""")
+                    "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1","buffering_quality_v1"],"deliveries":[],"revision":"r"}""")
                     "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start":10,"end":70}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
-                    "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[],"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
-                    "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600}}}""")
+                    "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[{"label":"1080p","display_name":"1080p","bitrate_kbps":20000,"preserves_source":false},{"label":"720p","bitrate_kbps":8000,"preserves_source":false}],"effective_recipe":{"bitrate_kbps":22120},"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
+                    "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600},"effective_recipe":{"bitrate_kbps":12000}}}""")
                     "/api/v2/audio-prefs/s1", "/api/v2/subtitle-prefs/s1" -> json("{}")
                     "/api/v2/notifications/preferences" -> if (request.method == "PUT") json("""{"profile_id":"p","enabled":true,"notify_next_up":false}""")
                         else json("""{"profile_id":"p","enabled":true,"notify_next_up":true}""")
@@ -459,6 +459,53 @@ class SiloClientTest {
         session.recover(10.0, "decoder_error", null)
         val again = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
         assertTrue(again, "\"attempted_plan_keys\":[\"v3:key-one\",\"v3:key-two\"]" in again)
+    }
+
+    @Test
+    fun bufferingLowersQualityAndRestoreClearsTheLimit() = runTest {
+        client.login(base, "robin", "pw")
+        val session = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin"))
+        session.start(PlayRequest("m1"))
+        val start = seen.last { it.url.encodedPath == "/api/v2/playback/start" }.body!!.utf8()
+        assertTrue(start, "buffering_quality_v1" in start)
+        assertEquals(listOf("1080p", "720p"), session.started.plan.qualities.map { it.name })
+
+        // The link measured 9 Mbps against a 22 Mbps stream: evidence, so Silo learns it.
+        val r = session.lower(100.0, observedKbps = 9000)
+        assertTrue(r is QualityChange.Lowered)
+        val body = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
+        assertTrue(body, "\"operation\":\"quality_change\"" in body)
+        assertTrue(body, "\"quality_preference\":\"auto\"" in body)
+        assertTrue(body, "\"bandwidth_estimate_kbps\":15484" in body)
+        assertTrue(body, "\"bandwidth_estimate_source\":\"observed_rebuffer\"" in body)
+        assertTrue(body, "\"observed_throughput_kbps\":9000" in body)
+        assertTrue(body, "\"failure\"" !in body)
+
+        // A later failure recovery repeats the kept estimate, without a source.
+        session.recover(10.0, "decoder_error", null)
+        val rec = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
+        assertTrue(rec, "\"bandwidth_estimate_kbps\":15484" in rec && "bandwidth_estimate_source" !in rec)
+
+        // Restore quality: Auto with no estimate, and Silo drops the learned limit.
+        assertTrue(session.restore(10.0) is QualityChange.Changed)
+        val back = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
+        assertTrue(back, "\"learned_limit\":\"clear\"" in back && "bandwidth_estimate_kbps" !in back)
+
+        // A pick from the menu is for this playback; lowering leaves it alone.
+        assertTrue(session.pick(10.0, "720p") is QualityChange.Changed)
+        assertTrue(seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8().contains("\"quality_preference\":\"720p\""))
+        assertEquals(QualityChange.Refused, session.lower(10.0, 500))
+    }
+
+    @Test
+    fun lowerWithoutEvidenceTeachesNothing() = runTest {
+        client.login(base, "robin", "pw")
+        val session = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin"))
+        session.start(PlayRequest("m1"))
+        // A plan that received its media faster than its bitrate: the server is the slow part.
+        session.lower(100.0, observedKbps = 40_000)
+        val body = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
+        assertTrue(body, "\"bandwidth_estimate_kbps\":15484" in body && "bandwidth_estimate_source" !in body && "observed_throughput_kbps" !in body)
     }
 
     @Test
