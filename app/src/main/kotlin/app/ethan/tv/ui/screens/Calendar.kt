@@ -72,7 +72,7 @@ fun eventLine(e: CalendarEvent): String {
 /** A premiere or finale, said plainly; nothing for an ordinary episode. */
 fun eventFlag(e: CalendarEvent): String? = when {
     "series_premiere" in e.badges -> "New series"
-    "season_premiere" in e.badges || e.type == "season_premiere" -> "Season premiere"
+    "season_premiere" in e.badges || e.type == "season_premiere" -> "Premiere"
     "finale" in e.badges -> "Finale"
     else -> null
 }

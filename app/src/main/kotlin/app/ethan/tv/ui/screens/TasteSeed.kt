@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,11 +91,12 @@ fun TasteSeedScreen() {
                         horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp), verticalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
                         itemsIndexed(l.value, key = { _, it -> it.id }) { i, item ->
                             val on = item.id in picked
-                            Box {
+                            Box(Modifier.width(G.cardW)) {
                                 TitleCard(item, onClick = { picked = if (on) picked - item.id else picked + item.id }, showProgress = false,
                                     modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
-                                if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.check, 16.dp, Color.White)
+                                // A dimmed card with a big tick in the middle: unlike the small watched tick a card already carries.
+                                if (on) Box(Modifier.size(G.cardW, G.cardH).background(Color(0x8C000000), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(48.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.check, 28.dp, Color.White) }
                                 }
                             }
                         }

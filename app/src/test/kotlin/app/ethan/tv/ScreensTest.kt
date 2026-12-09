@@ -455,7 +455,7 @@ class ScreensTest {
     /** Coming Up: a row per day of new episodes for shows in progress; Everything adds home releases. */
     @Test fun comingUp() {
         show(Route.Main(Tab.Coming)); settle(1200)
-        rule.onAllNodesWithText("Season premiere".uppercase(), substring = true).fetchSemanticsNodes()
+        rule.onAllNodesWithText("Premiere".uppercase(), substring = true).fetchSemanticsNodes()
         snap("61-coming-up")
         rule.onNodeWithText("Everything").performClick(); settle(1200)
         assertTrue(rule.onAllNodesWithText("Digital release").fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText("On disc").fetchSemanticsNodes().isNotEmpty())

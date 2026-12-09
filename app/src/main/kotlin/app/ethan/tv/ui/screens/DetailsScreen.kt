@@ -552,15 +552,15 @@ private fun AlsoInPanel(item: Item) {
     var own by remember { mutableStateOf<List<app.ethan.silo.PersonalCollection>?>(null) }
     val first = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = G.safeX)) {
+        Column {
             when (val s = l.load) {
-                Load.Loading -> Spinner(28.dp)
-                is Load.Failed -> ErrorPanel(s.error, l::retry)
+                Load.Loading -> Spinner(28.dp, modifier = Modifier.padding(start = G.safeX))
+                is Load.Failed -> Box(Modifier.padding(start = G.safeX)) { ErrorPanel(s.error, l::retry) }
                 is Load.Ready -> {
                     val v = s.value
-                    T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta)
+                    T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(start = G.safeX))
                     Gap(h = 12.dp)
-                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
                         items(v.items.size) { i ->
                             val c = v.items[i]
                             app.ethan.tv.ui.components.CollectionCard(c, if (i == 0) Modifier.focusRequester(first) else Modifier) { nav.go(Route.Collection(c.id, c.title, server = c.source != "user")) }
@@ -582,9 +582,9 @@ private fun AlsoInPanel(item: Item) {
                     }
                     if (v.previewItems.isNotEmpty() && v.items.size == 1) {
                         Gap(h = 18.dp)
-                        T("More from ${v.items[0].title}", Type.title)
+                        T("More from ${v.items[0].title}", Type.title, Modifier.padding(start = G.safeX))
                         Gap(h = 8.dp)
-                        androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+                        androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
                             items(v.previewItems.size) { i -> val it = v.previewItems[i]
                                 app.ethan.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.detailTarget)) })
                             }

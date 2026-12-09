@@ -25,7 +25,7 @@ class ComingUpTest {
         assertEquals("S2:E1", eventLine(CalendarEvent("e", "episode", "Show", seasonNumber = 2, episodeNumber = 1)))
         assertEquals("Digital release", eventLine(CalendarEvent("m", "movie", "Film", badges = listOf("digital"))))
         assertEquals("On disc", eventLine(CalendarEvent("m", "movie", "Film", badges = listOf("physical"))))
-        assertEquals("Season premiere", eventFlag(CalendarEvent("e", "episode", "Show", badges = listOf("season_premiere"))))
+        assertEquals("Premiere", eventFlag(CalendarEvent("e", "episode", "Show", badges = listOf("season_premiere"))))
         assertEquals("Finale", eventFlag(CalendarEvent("e", "episode", "Show", badges = listOf("finale"))))
         assertNull(eventFlag(CalendarEvent("e", "episode", "Show")))
         assertEquals("s1", CalendarEvent("e", "episode", "Show", seriesId = "s1").target)
