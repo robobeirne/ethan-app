@@ -106,6 +106,8 @@ data class MediaRequestPage(val items: List<MediaRequest> = emptyList())
 data class NewRequest(
     @SerialName("tmdb_id") val tmdbId: Long,
     @SerialName("media_type") val mediaType: String,
+    /** Required: Silo refuses a request without a title (422). */
+    val title: String,
     val year: Int? = null,
     val overview: String? = null,
     @SerialName("poster_path") val posterPath: String? = null,
@@ -356,6 +358,11 @@ interface Extras {
     suspend fun seedTaste(ids: List<String>): Int = 0
     suspend fun canMuteSeries(): Boolean = false
     suspend fun muteSeries(seriesId: String, mute: Boolean) {}
+
+    /** Keeps an audio pick for every episode of a series, on every device the profile uses. */
+    suspend fun saveAudioPref(seriesId: String, index: Int, track: AudioTrack?) {}
+    /** Keeps a subtitle pick, or subtitles off when [track] is null, for a series. */
+    suspend fun saveSubtitlePref(seriesId: String, track: SubtitleTrack?) {}
 
     /** True when Silo offers the bandwidth probe that measures the path its media takes. */
     suspend fun speedTestOn(): Boolean = false
