@@ -1,5 +1,7 @@
 package app.ethan.tv
 
+import app.ethan.silo.SettingKeys
+
 import app.ethan.tv.ui.components.Toast
 import app.ethan.tv.ui.screens.notificationText
 import app.ethan.tv.ui.screens.PagedCache
@@ -155,11 +157,12 @@ class Graph(context: Context) {
             val skip = runCatching { c.profileSettings(listOf(ServerFeatures.SKIP_MODE, ServerFeatures.SKIP_CREDITS, ServerFeatures.SKIP_RECAP)) }.getOrDefault(emptyMap())
             val advice = runCatching { c.profileSettings(listOf(ServerFeatures.SHOW_ADVISORY)) }.getOrDefault(emptyMap())
             val buffering = runCatching { c.profileSettings(listOf(ServerFeatures.BUFFERING_MODE)) }.getOrDefault(emptyMap())
+            val play = runCatching { c.profileSettings(ServerFeatures.PLAYBACK_KEYS) }.getOrDefault(emptyMap())
             val inbox = runCatching { c.notificationsOn() }.getOrDefault(false)
             val issues = runCatching { c.issueStatus() }.getOrNull()
             val hidden = runCatching { c.notInterestedOn() }.getOrDefault(false)
             val allow = runCatching { c.allowancesOn() }.getOrDefault(false)
-            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice + buffering, inbox, issues).copy(hiddenList = hidden, allowances = allow)
+            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice + buffering + play, inbox, issues).copy(hiddenList = hidden, allowances = allow)
             if (inbox) refreshUnread()
         }
     }
@@ -266,6 +269,16 @@ class Graph(context: Context) {
             runCatching { c.saveProfileSetting(ServerFeatures.BUFFERING_MODE, kotlinx.serialization.json.JsonPrimitive(mode)) }
                 .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
         }
+    }
+
+    /** A Settings page saved a Silo setting: read the profile's roaming settings again, and Home if it changed what Home shows. */
+    fun settingSaved(key: String) {
+        featuresKey = null; loadFeatures()
+        if (key == SettingKeys.HIDE_WATCHED || key == SettingKeys.NEXT_UP_MODE || key == SettingKeys.NEW_FIRST ||
+            key == SettingKeys.METADATA_LANG || key == SettingKeys.HIDDEN_LIBRARIES) {
+            memHome = null; RowsMemo.clear(); homeTick++
+        }
+        if (key == SettingKeys.HIDDEN_LIBRARIES) { PagedCache.clear(); TileArt.clear() }
     }
 
     // ---- Home cache: memory for going back, disk for an instant first screen ----

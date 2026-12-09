@@ -136,7 +136,8 @@ fun remainingText(item: Item): String? {
 /** Title logo when the server has one, else the title set large. */
 @Composable
 fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Modifier = Modifier) {
-    val logo = item.logoUrl
+    // Silo's Show title art: off sets every title in type instead of its logo.
+    val logo = item.logoUrl?.takeIf { app.ethan.tv.LocalGraph.current.features.titleArt }
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     if (logo != null) {
         Art(logo, modifier.width(maxWidth).height(height), scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)

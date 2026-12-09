@@ -380,7 +380,10 @@ fun PlayerScreen(initial: PlayRequest) {
                 engine = DemoEngine(w.stillUrl ?: w.backdropUrl ?: w.seriesBackdropUrl, (w.totalSeconds * 1000).toLong(), (startSec * 1000).toLong(), scope)
             } else {
                 val p = profile ?: throw IllegalStateException("Pick a profile first.")
-                val s = PlaybackSession(graph.catalog, graph.playback, graph.device, p, graph::recentKbps)
+                val feat = graph.features
+                // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
+                val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
+                val s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
@@ -589,7 +592,7 @@ fun PlayerScreen(initial: PlayRequest) {
     val ended by remember(e) { derivedStateOf { e?.ended == true } }
     LaunchedEffect(ended) {
         // Countdown Off, or a profile that never autoplays: the next episode waits for OK.
-        val autoNext = settings.nextCountdown > 0 && profile?.autoPlayNext != false
+        val autoNext = settings.nextCountdown > 0 && profile?.autoPlayNext != false && graph.features.autoPlayNext
         if (ended) { if (next != null && !postPlayDismissed && autoNext) playNext(true) else nav.back() }
     }
 
@@ -632,7 +635,8 @@ fun PlayerScreen(initial: PlayRequest) {
                     }
                     // No seeking while the stream loads or a panel is open: a hidden seek would land later.
                     AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND -> if (phase != Phase.Playing || engine == null || panel != Panel.None || srcDuration() <= 0) true else {
-                        val step = if (code == AKey.KEYCODE_MEDIA_FAST_FORWARD) 10.0 else -10.0
+                        // Silo's rewind and fast-forward intervals, 10 and 30 seconds unless the profile changed them.
+                        val step = if (code == AKey.KEYCODE_MEDIA_FAST_FORWARD) graph.features.skipForwardSeconds.toDouble() else -graph.features.skipBackSeconds.toDouble()
                         scrubSec = ((scrubSec ?: srcPos()) + step).coerceIn(0.0, srcDuration()); showControls(focusScrub = true); true
                     }
                     else -> if (!controls && phase == Phase.Playing && !postPlay) {
@@ -710,7 +714,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 LaunchedEffect(undoLeft != null, askLeft != null) { if (!controls) undoFocus.focusSoon() }
             }
 
-            if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false } ?: 0, focus = nextFocus, playing = e.playing,
+            if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false && graph.features.autoPlayNext } ?: 0, focus = nextFocus, playing = e.playing,
                 onPlay = { playNext(false) },
                 onAuto = { playNext(true) },
                 onCredits = { postPlayDismissed = true; touch(); runCatching { rootFocus.requestFocus() } })
@@ -1531,4 +1535,11 @@ fun recoveredText(delivery: String): String = when (delivery) {
     "Transcode" -> "That file didn't play on this Fire TV, so your server is converting it."
     "Direct stream" -> "That file didn't play on this Fire TV, so your server is repackaging it."
     else -> "That didn't play, so your server found another copy."
+}
+
+/** The speed Auto plans from: the latest test, held under the profile's maximum bitrate. */
+internal fun cappedKbps(measured: Int?, cap: Int?): Int? = when {
+    cap == null -> measured
+    measured == null -> cap
+    else -> minOf(measured, cap)
 }

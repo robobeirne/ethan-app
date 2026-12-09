@@ -270,7 +270,12 @@ class SiloClient(
 
     override suspend fun home(): List<HomeSection> = get<HomeSections>("/home/sections?$imageParams").sections
 
-    override suspend fun libraries(): List<Library> = get<LibraryList>("/user/libraries").items.sortedBy { it.sortOrder }
+    override suspend fun libraries(): List<Library> {
+        val all = get<LibraryList>("/user/libraries").items.sortedBy { it.sortOrder }
+        // Silo leaves the profile's own hidden libraries in the list: navigation filters by the setting.
+        val hidden = runCatching { SettingKeys.libraryIds(profileSettings(listOf(SettingKeys.HIDDEN_LIBRARIES))[SettingKeys.HIDDEN_LIBRARIES]) }.getOrDefault(emptySet())
+        return all.filter { it.id !in hidden }
+    }
 
     /**
      * Silo serves at most 200 titles a page here. Larger asks are fetched page
@@ -660,6 +665,61 @@ class SiloClient(
         }
         return call("PUT", "/notifications/preferences", body.toString(), NotificationPrefs.serializer())
     }
+
+    // ---- 0.21: Silo's Settings pages ----
+    override suspend fun clearDeviceSetting(key: String) {
+        try {
+            callRaw("DELETE", "/settings/values/${enc(key)}?scope=profile_device&device_id=${enc(store.deviceId)}", null).close()
+        } catch (e: SiloException) { if (e.status != 404) throw e }
+    }
+
+    override suspend fun devices(): List<SiloDevice> = get<SiloDeviceList>("/devices?scope=profile&limit=200").items
+        .sortedWith(compareByDescending<SiloDevice> { it.current }.thenByDescending { it.lastSeenAt })
+
+    override suspend fun renameDevice(id: String, name: String?): SiloDevice? =
+        call("PATCH", "/devices/${enc(id)}", buildJsonObject { put("custom_name", name?.trim()?.takeIf { it.isNotEmpty() }?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull) }.toString(), SiloDevice.serializer())
+
+    override suspend fun resetDeviceSettings(id: String) { callRaw("DELETE", "/devices/${enc(id)}/settings", null).close() }
+    override suspend fun removeDevice(id: String) { callRaw("DELETE", "/devices/${enc(id)}", null).close() }
+
+    override suspend fun sessionsCapability(): SiloCapability = runCatching { get<SiloCapability>("/auth/sessions/capabilities") }.getOrDefault(SiloCapability())
+    override suspend fun loginSessions(): List<LoginSession> = get<LoginSessionList>("/auth/sessions?limit=50").items
+        .sortedWith(compareByDescending<LoginSession> { it.current }.thenByDescending { it.lastSeenAt ?: it.createdAt })
+    override suspend fun endLoginSession(id: String) { callRaw("DELETE", "/auth/sessions/${enc(id)}", null).close() }
+
+    override suspend fun watchProviders(): List<WatchProvider> = get<WatchProviderList>("/watch-providers").items
+    override suspend fun providerConnection(key: String): ProviderConnection? = try {
+        get<ProviderConnection>("/watch-providers/${enc(key)}/connection")
+    } catch (e: SiloException) { if (e.status == 404) null else throw e }
+    override suspend fun startProviderAuth(key: String): ProviderDeviceAuth = post("/watch-providers/${enc(key)}/auth/device-code", "")
+    override suspend fun pollProviderAuth(key: String, authId: String): ProviderAuthState = try {
+        ProviderAuthState.Connected(post("/watch-providers/${enc(key)}/auth/poll", buildJsonObject { put("auth_session_id", JsonPrimitive(authId)) }.toString()))
+    } catch (e: SiloException) {
+        when (e.status) { 409 -> ProviderAuthState.Waiting; 410 -> ProviderAuthState.Expired; 403 -> ProviderAuthState.Declined; else -> throw e }
+    }
+    override suspend fun syncProvider(key: String): Int = try {
+        callRaw("POST", "/watch-providers/${enc(key)}/sync", null).close(); 0
+    } catch (e: SiloException) { if (e.status == 429) 60 else throw e }
+    override suspend fun disconnectProvider(key: String) { callRaw("DELETE", "/watch-providers/${enc(key)}/connection", null).close() }
+
+    override suspend fun emailPrefs(): EmailPrefs? = runCatching { get<EmailPrefs>("/notifications/email-preferences") }.getOrNull()
+    override suspend fun setEmailMode(mode: String): EmailPrefs? =
+        call("PUT", "/notifications/email-preferences", buildJsonObject { put("mode", JsonPrimitive(mode)) }.toString(), EmailPrefs.serializer())
+
+    override suspend fun connectInfo(): ConnectInfo? = runCatching { get<ConnectInfo>("/compat/connect-info") }.getOrNull()
+    override suspend fun identities(): List<AccountIdentity> = runCatching { get<AccountIdentityList>("/account/identities").items }.getOrDefault(emptyList())
+    override suspend fun profileExportCapability(): SiloCapability = runCatching { get<SiloCapability>("/capabilities/profile-export") }.getOrDefault(SiloCapability())
+    override suspend fun passwordCapability(): SiloCapability = runCatching { get<SiloCapability>("/account/password/capability") }.getOrDefault(SiloCapability())
+    override suspend fun historyImportCapability(): SiloCapability = runCatching { get<SiloCapability>("/history-imports/capability") }.getOrDefault(SiloCapability())
+    override suspend fun historyImports(): List<HistoryImportRun> = runCatching { get<HistoryImportRunList>("/history-imports/runs?limit=20").items }.getOrDefault(emptyList())
+    override suspend fun webhookConnections(): List<WebhookConnection>? = try {
+        get<WebhookConnectionList>("/webhook-sync/connections").items
+    } catch (e: SiloException) { if (e.status == 403 || e.status == 404 || e.status == 501) null else throw e }
+    override suspend fun playbackConnection(): PlaybackConnectionInfo? = runCatching { get<PlaybackConnectionInfo>("/playback/connection") }.getOrNull()
+    override suspend fun resetLearnedLimit() {
+        try { callRaw("DELETE", "/playback/connection/learned-limit", null).close() } catch (e: SiloException) { if (e.status != 404) throw e }
+    }
+    override suspend fun allLibraries(): List<UserLibrary> = get<UserLibraryList>("/user/libraries?include_hidden=true").items.sortedBy { it.sortOrder }
 
     override suspend fun issueStatus(): IssueStatus? = runCatching { get<IssueStatus>("/issues/status") }.getOrNull()?.takeIf { it.on }
 
