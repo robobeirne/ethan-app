@@ -63,6 +63,8 @@ fun SettingsTab() {
     /** Into the page: its first row, once it has drawn. */
     fun enter() = scope.launch {
         shown = selected
+        // One frame first: until then the old page's first row still holds the requester.
+        delay(100)
         repeat(25) {
             if (runCatching { first.requestFocus() }.getOrDefault(false)) return@launch
             delay(80)
