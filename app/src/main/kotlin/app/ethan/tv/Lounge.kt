@@ -6,8 +6,15 @@ import app.ethan.silo.discover.SagaRoad
 import app.ethan.silo.discover.Sagas
 import app.ethan.silo.lounge.Advent
 import app.ethan.silo.lounge.AdventDoor
+import app.ethan.silo.PlayRequest
 import app.ethan.silo.lounge.BadgeFacts
+import app.ethan.silo.lounge.BlindTicket
 import app.ethan.silo.lounge.Bracket
+import app.ethan.silo.lounge.Channel
+import app.ethan.silo.lounge.Channels
+import app.ethan.silo.lounge.Question
+import app.ethan.silo.lounge.Quiz
+import app.ethan.silo.lounge.Tuned
 import app.ethan.tv.ui.theme.Today
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -33,6 +40,10 @@ class Lounge(private val graph: Graph) {
     var nightSeed: Long = Today.date.toEpochDay()
     /** True once tonight's winner has been counted towards the Host badge. */
     var nightCounted = false
+
+    private var channels: Kept<List<Channel>>? = null
+    /** Seconds since 1970. Tests set the hour, so a channel shows the same film on every run. */
+    @Volatile var clock: () -> Long = { System.currentTimeMillis() / 1000 }
 
     /** Tests hand over a history of their own. */
     @Volatile var historySource: (suspend () -> List<Item>)? = null
@@ -92,6 +103,45 @@ class Lounge(private val graph: Graph) {
         return Bracket.draw(pool, seed)
     }
 
+    // Channels hold through a session: a film finished elsewhere must not reshuffle what is on air.
+    private val house get() = "${graph.demo}|${graph.store.profile?.id}"
+
+    /** The channels this library fills, from the newest films Silo lists for the profile. */
+    suspend fun channels(): List<Channel> {
+        channelsNow()?.let { return it }
+        return Channels.build(graph.discovery().titles(MOVIES)).also { channels = Kept(house, System.currentTimeMillis(), it) }
+    }
+
+    /** The channels already built, for the player's channel keys. */
+    fun channelsNow(): List<Channel>? = channels?.takeIf { it.key == house && System.currentTimeMillis() - it.at < CHANNELS_KEEP_MS }?.value
+
+    /** What [channel] shows this second. */
+    fun tune(channel: Channel): Tuned? = Channels.tune(channel, clock())
+
+    /**
+     * The stream to open for [channel] now: the film on air, from the second the schedule has
+     * reached. A film in its last two minutes is passed over for the one that follows.
+     */
+    fun tuneIn(channel: Channel): PlayRequest? {
+        val t = tune(channel) ?: return null
+        val at = Channels.joinAt(t)
+        return if (at != null) PlayRequest(t.now.item.id, startAt = at, channelId = channel.id)
+        else PlayRequest(t.next.item.id, startAt = 0.0, channelId = channel.id)
+    }
+
+    /** Ten questions about the library's own films. The same [seed] asks the same ten. */
+    suspend fun quiz(seed: Long): List<Question> = Quiz.round(graph.discovery().titles(MOVIES), seed)
+
+    /** Ticket [n] of the day: an unwatched film in the profile's taste, its name kept back. */
+    suspend fun ticket(n: Int): BlindTicket? {
+        val d = graph.discovery()
+        val ranked = d.taste.rank(d.titles(MOVIES).filter { !it.played && it.progress == null })
+        return BlindTicket.draw(ranked, Today.date.toEpochDay() * 31 + (graph.store.profile?.id?.hashCode() ?: 0), n)
+    }
+
+    /** Every film the pages here draw on. */
+    suspend fun films(): List<Item> = graph.discovery().titles(MOVIES)
+
     /** Everything the badges count. A part that can't be read counts as nothing. */
     suspend fun badgeFacts(): BadgeFacts = BadgeFacts(
         history = history(),
@@ -101,10 +151,11 @@ class Lounge(private val graph: Graph) {
         nights = graph.settings.movieNights,
     )
 
-    fun forget() { roads = null; history = null; doors = null; night = null; nightCounted = false; nightSeed = Today.date.toEpochDay() }
+    fun forget() { channels = null; roads = null; history = null; doors = null; night = null; nightCounted = false; nightSeed = Today.date.toEpochDay() }
 
     companion object {
         private const val KEEP_MS = 10 * 60_000L
+        private const val CHANNELS_KEEP_MS = 6 * 3_600_000L
         const val MAX_HISTORY = 2000
     }
 }

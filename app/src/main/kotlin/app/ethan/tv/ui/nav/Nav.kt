@@ -49,6 +49,11 @@ sealed interface Route {
     data object YearReview : Route { override val key = "year-review" }
     data object MovieNight : Route { override val key = "movie-night" }
     data object Badges : Route { override val key = "badges" }
+    /** Television from the film library: what each channel shows now. */
+    data object Channels : Route { override val key = "channels" }
+    data object Quiz : Route { override val key = "quiz" }
+    data object BlindTicket : Route { override val key = "blind-ticket" }
+    data object TimeMachine : Route { override val key = "time-machine" }
     /** A YouTube trailer, played inside Ethan Aura so Back comes straight back here. */
     data class Trailer(val video: String, val title: String) : Route { override val key = "trailer:$video" }
 }
