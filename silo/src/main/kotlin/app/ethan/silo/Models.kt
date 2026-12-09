@@ -370,6 +370,8 @@ data class Item(
     @SerialName("watch_tonight_source") val watchTonightSource: String? = null,
     /** Episode stills drawn in place of a series image: hide them on unwatched episodes. */
     @SerialName("still_is_episode_still") val stillIsEpisodeStill: Boolean? = null,
+    /** The title's TMDB id, on a detail answer: the key Silo's request service uses. */
+    @SerialName("tmdb_id") val tmdbId: String? = null,
 ) {
     val isSeries get() = type == "series"
     val isEpisode get() = type == "episode"

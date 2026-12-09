@@ -779,6 +779,9 @@ class SiloClient(
         NewRequest(media.tmdbId, media.mediaType, media.title.ifBlank { "Untitled" }, media.year, media.overview, media.posterPath, media.backdropPath,
             seasons?.takeIf { media.mediaType == "series" && it.isNotEmpty() }?.sorted())))
 
+    override suspend fun requestDiscover(): List<DiscoverRow> =
+        runCatching { get<DiscoverRowPage>("/requests/discover").items }.getOrDefault(emptyList())
+
     override suspend fun requestDetail(mediaType: String, tmdbId: Long): RequestDetail? =
         runCatching { get<RequestDetail>("/requests/detail/${enc(mediaType)}/$tmdbId") }.getOrNull()
 

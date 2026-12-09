@@ -130,6 +130,10 @@ class SiloClientTest {
                     "/api/v2/requests/detail/series/77" -> json("""{"media_type":"series","tmdb_id":77,"title":"Show","genres":[],"production_companies":[],"networks":[],"cast":[],"creators":[],"recommendations":[],"availability":"missing","in_watchlist":false,
                         "request":{"requestable":false,"reason":"already_requested","request_id":"rq9","following":false,"requested_by_viewer":false},
                         "seasons":[{"season_number":1,"episode_count":8,"availability":"available","requested":false},{"season_number":2,"name":"Book Two","episode_count":8,"availability":"partial","requested":true},{"season_number":3,"episode_count":6,"availability":"missing","requested":false}]}""")
+                    "/api/v2/requests/discover" -> json("""{"items":[{"key":"trending_movies","title":"Trending Movies","page":1,"total_pages":20,"total_results":400,
+                        "results":[{"tmdb_id":949,"media_type":"movie","title":"Heat","year":1995,"availability":"missing","request":{"requestable":true,"following":false,"requested_by_viewer":false},"in_watchlist":false},
+                                   {"tmdb_id":603,"media_type":"movie","title":"The Matrix","availability":"available","library_content_id":"m9","request":{"requestable":false,"following":false,"requested_by_viewer":false},"in_watchlist":true}]},
+                        {"key":"x1","title":"Danish Crime","page":1,"total_pages":1,"total_results":0,"results":[]}],"row_order":["trending_movies","x1"]}""")
                     "/api/v2/requests/follows/series/77" -> json("""{"requestable":false,"request_id":"rq9","following":true,"requested_by_viewer":false}""")
                     "/api/v2/requests/status" -> json("""{"allowed":true,"state":"available","requests_enabled":true,"watchlist_titles_supported":true}""")
                     "/api/v2/watchlist/titles" -> json("""{"items":[{"media_type":"movie","tmdb_id":949,"title":"Heat","year":1995,"poster_path":"/h.jpg","added_at":"2026-01-02T03:04:05.000Z","status":"active","request":{}}],"next_cursor":null}""")
@@ -299,6 +303,15 @@ class SiloClientTest {
         client.createRequest(RequestMedia(949, "movie", "Heat"), listOf(1))
         assertFalse("seasons" in seen.last().body!!.utf8())
         assertNull(client.requestDetail("movie", 1)) // 404 from the server: no detail, no picks
+    }
+
+    @Test
+    fun discoverRows() = runTest {
+        client.login(base, "robin", "pw")
+        val rows = client.requestDiscover()
+        assertEquals(listOf("Trending Movies", "Danish Crime"), rows.map { it.title })
+        assertEquals("Heat", rows[0].results[0].title)
+        assertTrue(rows[0].results[1].onServer)
     }
 
     @Test

@@ -4,7 +4,7 @@ Date: 9 December 2026. Scope: a second full read of Silo's server docs, the gaps
 
 ## 1. Verdict
 
-0.9.0 scored 8.4. 0.17.0 scores 8.6.
+0.9.0 scored 8.4. 0.17.0 scores 8.6, and 0.19.0 holds at 8.6 (section 8).
 
 The big change tonight is in playback, where the family feels Silo most. Before 0.15 a file the Fire TV could not decode ended in an error, a stream that kept buffering stayed at full size, and an admin who stopped a stream saw it start again. Each now follows Silo's own contract: failed plans ask Silo for another route, buffering lowers Auto and teaches Silo the link, and an ended session closes the player.
 
@@ -77,12 +77,12 @@ From the 41 documents in `silo-server/docs`. "Partly" means the app uses the fea
 | Playback v3: seek reanchor, track change replans | No | The app opens a new session instead. Slower by a second or two, same result. |
 | Bandwidth probe and results | Yes | |
 | Markers, chapters, trickplay | Yes | |
-| Subtitles: styles, search online, sync | Yes | AI translation |
+| Subtitles: styles, search online, sync | Yes | AI translation and transcription, which deliver into a playing session |
 | Progress, history, watched | Yes | |
 | Collections, MDBList import | Yes | Allowing a whole collection for a child |
-| Requests | Partly | Season picks, follows |
+| Requests | Yes (0.19) | Comments on a request |
 | Notifications inbox, preferences, series mute | Yes | Push, which needs Amazon's push service |
-| Issues | Partly | Reading your reports and comments |
+| Issues | Yes (0.18) | Writing comments, which needs typing. Silo's web page has them. |
 | Not interested, title allowances | Yes | |
 | Realtime events | Yes | Playback control socket and paused timeout notice |
 | Direct connections, local route | No | Needs TLS pinning to a LAN address; see section 6 |
@@ -105,7 +105,8 @@ From the 41 documents in `silo-server/docs`. "Partly" means the app uses the fea
 2. Local route. When the server sits on the same network as a TV, Silo offers its LAN address with a pinned TLS key (`network-access-api.md`, `server-discovery.md`). Moving the app's requests there needs certificate pinning and a base URL that can change under live sessions. It is the largest speed gain left for a TV at home, and the riskiest change to make without a device.
 3. Seek reanchor and track change replans, so a seek far into a transcode or an audio switch keeps the session.
 4. Lowering a picked quality after asking, and `plan_summary` telemetry, to finish the buffering contract.
-5. Your reports: a list of what you reported and the admin's replies (`GET /issues`).
+5. AI subtitles: start a translation from the player and pick up the result when it lands (`/subtitles/ai/translate`, job polling, quota).
+6. Watch Together: rooms, a shared picker and synced playback over a socket. The largest feature left, and one that needs two devices to test.
 
 ## 7. Limits of this report
 
@@ -113,3 +114,19 @@ From the 41 documents in `silo-server/docs`. "Partly" means the app uses the fea
 - The buffering controller's inputs (buffered duration, waiting state, transfer timing) come from Media3 APIs whose behaviour on Fire OS was read from documentation, not observed.
 - Silo-side behaviour was read from Silo's docs and source. I did not run the server.
 - The scores are mine. Overrule them with what you see on the TV.
+
+## 8. After 0.17: 0.18 and 0.19
+
+Built later the same night, each with a full local suite and CI before merge.
+
+0.18.0
+- Your reports. Settings lists each problem the profile reported, its status and the owner's newest reply. One press says it's fixed, reopens it, goes to the title or withdraws it. Issue notifications open the list.
+- Season picks. A series request lists its seasons with the missing ones chosen. Leaving one out sends only the rest.
+- Tell me when it's here. A profile can follow a request someone else made.
+- A bug fix that matters more than the features. Silo's request search answers each result with its request state under `request`. The app read that field as a full request, which needs an id, so on a live server the whole search failed to decode. Every release before 0.18 had it. The demo library hid it, because its search builds results in code. A test now feeds the live shape.
+
+0.19.0
+- Not on your server yet. Search with nothing typed ends with Silo's request discovery rows: trending, popular, upcoming and any rows the owner added, minus titles the server has.
+- Get missing seasons. A series page offers this when Silo can fetch seasons the server lacks.
+
+Score effect: Search moves from 8.5 to 9.0, a 5% row, so the weighted total goes from 8.55 to 8.58. It still rounds to 8.6. The request search fix matters more than the score shows: before it, requesting from Search did not work on a real server. The device pass in section 6 stays the first job.

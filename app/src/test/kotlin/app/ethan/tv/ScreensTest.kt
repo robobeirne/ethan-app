@@ -725,4 +725,29 @@ class ScreensTest {
         rule.onNodeWithText("Request 2 seasons").performClick(); settle(1500)
         assertEquals(listOf(1, 2), graph.demoCatalog.requestedSeasons[9002L])
     }
+
+    // ---- Added in 0.19 ----
+
+    /** Search with nothing typed shows what's trending that the server lacks, ready to request. */
+    @Test fun discoverRows() {
+        show(Route.Main(Tab.Search)); settle(4000) // the rows land after Silo says requests are on
+        // The results column is the scroller right of the keyboard.
+        val lists = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))
+        val i = lists.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left > 600f }
+        lists[i].performScrollToNode(androidx.compose.ui.test.hasText("Popular Series")); settle(800)
+        rule.onNodeWithText("Not on your server yet").assertExists()
+        rule.onNodeWithText("Trending Movies").assertExists()
+        snap("78-discover-rows")
+    }
+
+    /** A series the server has in part offers its missing seasons from its own page. */
+    @Test fun missingSeasons() {
+        show(Route.Details("s1")); settle(2500)
+        rule.onNodeWithText("Get missing seasons").performScrollTo().performClick(); settle(1500)
+        rule.onNodeWithText("Which seasons").assertExists()
+        snap("79-missing-seasons")
+        rule.onNodeWithText("Request").performClick(); settle(1500)
+        assertTrue(kotlinx.coroutines.runBlocking { graph.catalog.myRequests() }.any { it.tmdbId == 9101L })
+    }
 }
