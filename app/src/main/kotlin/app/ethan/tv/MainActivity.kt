@@ -159,6 +159,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.HomeRows -> HomeRowsScreen()
                     Route.SubtitleStyle -> SubtitleStyleScreen()
                     Route.Reports -> ReportsScreen()
+                    is Route.SettingsPage -> app.ethan.tv.ui.screens.SettingsPageScreen(route.id)
                 }
             }
             if (saver) Screensaver()

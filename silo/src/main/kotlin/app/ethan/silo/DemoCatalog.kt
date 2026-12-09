@@ -446,7 +446,10 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     override suspend fun subtitleStyle() = wait { subtitleStyle }
     override suspend fun saveSubtitleStyle(style: SubtitleStyle) = wait { subtitleStyle = style }
 
-    override suspend fun libraries() = wait { listOf(Library("L1", "Films", "movies", 0), Library("L2", "Series", "series", 1)) }
+    override suspend fun libraries() = wait {
+        val hidden = SettingKeys.libraryIds(demoSettings[SettingKeys.HIDDEN_LIBRARIES])
+        listOf(Library("L1", "Films", "movies", 0), Library("L2", "Series", "series", 1)).filter { it.id !in hidden }
+    }
 
     override suspend fun browse(query: BrowseQuery) = wait {
         var l = when (query.libraryId) { "L1" -> movies; "L2" -> series; else -> titles }
@@ -747,7 +750,58 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
 
     /** Profile settings as Silo stores them. Tests flip these. */
     val demoSettings = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("playback.buffering_quality_mode" to kotlinx.serialization.json.JsonPrimitive("always"))
-    override suspend fun profileSettings(keys: List<String>) = wait { keys.mapNotNull { k -> demoSettings[k]?.let { k to it } }.toMap() }
+    override suspend fun profileSettings(keys: List<String>) = wait { keys.mapNotNull { k -> (demoSettings[k] ?: SettingKeys.defaults[k])?.let { k to it } }.toMap() }
+    val clearedOnDevice = mutableListOf<String>()
+    override suspend fun clearDeviceSetting(key: String) = wait { clearedOnDevice += key; Unit }
+
+    // ---- 0.21: the Settings pages ----
+    val demoDevices = mutableListOf(
+        SiloDevice("tv-1", "AFTKA", "Fire TV", "Living room Fire TV", current = true, lastSeenAt = "2026-12-09T08:00:00Z", profileName = "Demo"),
+        SiloDevice("web-1", "Firefox on macOS", "Web", lastSeenAt = "2026-12-08T21:10:00Z", changedCount = 2, profileName = "Demo"),
+        SiloDevice("ios-1", "iPhone 16", "iOS", lastSeenAt = "2026-12-02T07:45:00Z", profileName = "Demo"),
+    )
+    override suspend fun devices() = wait { demoDevices.toList() }
+    override suspend fun renameDevice(id: String, name: String?) = wait {
+        val i = demoDevices.indexOfFirst { it.id == id }
+        if (i < 0) null else demoDevices[i].copy(customName = name).also { demoDevices[i] = it }
+    }
+    override suspend fun resetDeviceSettings(id: String) = wait { demoDevices.replaceAll { if (it.id == id) it.copy(changedCount = 0) else it }; Unit }
+    override suspend fun removeDevice(id: String) = wait { demoDevices.removeAll { it.id == id }; Unit }
+    val demoSessions = mutableListOf(
+        LoginSession("s1", "Fire TV", "Fire TV", "192.168.1.40", "2026-11-30T19:00:00Z", "2026-12-09T08:00:00Z", current = true),
+        LoginSession("s2", "Firefox on macOS", "Web", "192.168.1.12", "2026-11-12T10:00:00Z", "2026-12-08T21:10:00Z"),
+        LoginSession("s3", "iPhone 16", "iOS", "81.2.69.160", "2026-10-02T12:00:00Z", "2026-12-02T07:45:00Z"),
+    )
+    override suspend fun sessionsCapability() = SiloCapability("available", true)
+    override suspend fun loginSessions() = wait { demoSessions.toList() }
+    override suspend fun endLoginSession(id: String) = wait { demoSessions.removeAll { it.id == id }; Unit }
+    var traktConnected = false
+    var authPolls = 0
+    override suspend fun watchProviders() = wait { listOf(WatchProvider("trakt", "Trakt"), WatchProvider("simkl", "Simkl")) }
+    override suspend fun providerConnection(key: String) = wait {
+        if (key == "trakt" && traktConnected) ProviderConnection("trakt", true, "Trakt", "demo-viewer", "device_code", scrobble = true, importWatched = true, exportWatched = true,
+            lastInbound = "2026-12-09T07:00:00Z") else ProviderConnection(key, false, key.replaceFirstChar { it.uppercase() })
+    }
+    override suspend fun startProviderAuth(key: String) = wait { authPolls = 0; ProviderDeviceAuth("a1", "K7Q-4XM", "https://trakt.tv/activate", 5, "2026-12-09T08:10:00Z") }
+    override suspend fun pollProviderAuth(key: String, authId: String) = wait {
+        if (++authPolls < 2) ProviderAuthState.Waiting else { traktConnected = true; ProviderAuthState.Connected(ProviderConnection(key, true, "Trakt", "demo-viewer")) }
+    }
+    override suspend fun syncProvider(key: String) = wait { 0 }
+    override suspend fun disconnectProvider(key: String) = wait { if (key == "trakt") traktConnected = false; Unit }
+    private var email = EmailPrefs("daily_digest")
+    override suspend fun emailPrefs() = wait { email }
+    override suspend fun setEmailMode(mode: String) = wait { email = email.copy(mode = mode); email }
+    override suspend fun connectInfo() = wait { ConnectInfo(ConnectAccount(password = true), JellyfinInfo(true, "https://demo.silo.example", "Demo Silo")) }
+    override suspend fun identities() = wait { emptyList<AccountIdentity>() }
+    override suspend fun profileExportCapability() = SiloCapability("available", true)
+    override suspend fun passwordCapability() = SiloCapability("available", true)
+    override suspend fun historyImportCapability() = SiloCapability("available", true)
+    override suspend fun historyImports() = wait { listOf(HistoryImportRun("h1", "plex", "completed", true, "2026-11-20T18:00:00Z", matched = 812, unmatched = 14, historyCreated = 812)) }
+    override suspend fun webhookConnections() = wait { listOf(WebhookConnection("w1", "plex", "Plex at home", lastReceived = "2026-12-08T22:30:00Z")) }
+    var learned: LearnedLimit? = LearnedLimit(18_000, "2026-12-10T08:00:00Z")
+    override suspend fun playbackConnection() = wait { PlaybackConnectionInfo("lan", 80_000, learned) }
+    override suspend fun resetLearnedLimit() = wait { learned = null; Unit }
+    override suspend fun allLibraries() = wait { listOf(UserLibrary("L1", "Films", "movies", 0), UserLibrary("L2", "Series", "series", 1)) }
 
     override suspend fun dismiss(surface: String, item: Item) = wait { dismissed += item.id; Unit }
     override suspend fun setNotInterested(id: String, on: Boolean) = wait { if (on) notInterested += id else notInterested -= id; Unit }

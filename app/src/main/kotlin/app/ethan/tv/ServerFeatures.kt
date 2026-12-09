@@ -32,6 +32,17 @@ data class ServerFeatures(
     val hiddenList: Boolean = false,
     /** Silo keeps allowed titles for limited profiles. */
     val allowances: Boolean = false,
+    /** auto, 480p, 720p, 1080p, 2160p or original: the quality a title starts at. */
+    val preferredQuality: String = "auto",
+    /** Auto never asks for more than this, in kbps. Null: no cap. */
+    val maxBitrateKbps: Int? = null,
+    /** Seconds the rewind and fast-forward keys move. */
+    val skipBackSeconds: Int = 10,
+    val skipForwardSeconds: Int = 30,
+    /** Off stops the next episode starting by itself, whatever the countdown. */
+    val autoPlayNext: Boolean = true,
+    /** False shows a title's name in text instead of its logo art. */
+    val titleArt: Boolean = true,
 ) {
     companion object {
         const val HIDE_IMAGES = "catalog.hide_unwatched_episode_images"
@@ -41,13 +52,25 @@ data class ServerFeatures(
         const val SKIP_RECAP = "playback.auto_skip_recap"
         const val SHOW_ADVISORY = "catalog.show_advisory_age"
         const val BUFFERING_MODE = "playback.buffering_quality_mode"
+        /** Keys read with the profile's other roaming settings, on servers that know them. */
+        val PLAYBACK_KEYS = listOf(app.ethan.silo.SettingKeys.QUALITY, app.ethan.silo.SettingKeys.MAX_BITRATE, app.ethan.silo.SettingKeys.SKIP_BACK,
+            app.ethan.silo.SettingKeys.SKIP_FORWARD, app.ethan.silo.SettingKeys.AUTO_NEXT, app.ethan.silo.SettingKeys.TITLE_ART)
 
         fun from(shuffle: Set<String>, clear: Boolean, v: Map<String, JsonElement>, notifications: Boolean = false, issues: app.ethan.silo.IssueStatus? = null): ServerFeatures {
             fun flag(k: String) = (v[k] as? JsonPrimitive)?.booleanOrNull == true
             val mode = (v[SKIP_MODE] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in setOf("never", "ask", "always") }
             return ServerFeatures(shuffle, clear, notifications, flag(SHOW_ADVISORY), flag(HIDE_IMAGES), flag(HIDE_TEXT), mode, flag(SKIP_CREDITS), flag(SKIP_RECAP), issues,
                 (v[BUFFERING_MODE] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in setOf("always", "ask", "never") } ?: "always",
-                BUFFERING_MODE in v)
+                BUFFERING_MODE in v,
+                preferredQuality = str(v[app.ethan.silo.SettingKeys.QUALITY]) ?: "auto",
+                maxBitrateKbps = int(v[app.ethan.silo.SettingKeys.MAX_BITRATE])?.takeIf { it > 0 },
+                skipBackSeconds = int(v[app.ethan.silo.SettingKeys.SKIP_BACK])?.takeIf { it in 1..600 } ?: 10,
+                skipForwardSeconds = int(v[app.ethan.silo.SettingKeys.SKIP_FORWARD])?.takeIf { it in 1..600 } ?: 30,
+                autoPlayNext = (v[app.ethan.silo.SettingKeys.AUTO_NEXT] as? JsonPrimitive)?.booleanOrNull ?: true,
+                titleArt = (v[app.ethan.silo.SettingKeys.TITLE_ART] as? JsonPrimitive)?.booleanOrNull ?: true)
         }
+
+        private fun str(e: JsonElement?) = (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+        private fun int(e: JsonElement?) = (e as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.toInt()
     }
 }

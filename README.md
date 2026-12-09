@@ -143,6 +143,18 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.21.0
+
+- Settings in Silo's sections. Settings now lists Playback, Appearance, Home & Discovery, Connections and Account, with the same pages as Silo's web Settings: Playback, Language & Subtitles, Your Devices, Navigation & Cards, Title Pages, Accessibility, Home Screen, Libraries, Personalize, Connect Apps, Watch Providers, Webhook Sync, History Import, Notifications, Your Data, Profiles, Account and Signed-in sessions. Every setting the TV had is still there, on the page where Silo keeps it.
+- Silo's own settings, changed from the sofa and shared with the web app: preferred quality, maximum bitrate, skip intros, recaps and credits, rewind and fast-forward intervals, play the next episode, audio, subtitle and description languages, forced subtitles, title art, new episodes first, hidden libraries and request on save. A change clears this Fire TV's own copy, so it applies here at once.
+- The player follows them. A title starts at the preferred quality, Auto stays under the maximum bitrate, the rewind and fast-forward keys move by Silo's intervals, and Play the next episode off waits for OK. Title art off sets names in type. Hidden libraries leave Films, Series, Categories and Home.
+- Your Devices lists where the profile plays. Put a device back on the profile's settings, or forget one.
+- Signed-in sessions lists every sign-in. Sign out a lost phone without leaving the sofa.
+- Watch Providers connects Trakt and other services with a code: type it at the service's site and the page shows connected. Sync now and Disconnect sit on the same line.
+- Email alerts: off, each new episode, a daily digest or both.
+- The link to your server: when buffering taught Silo a lower limit, Playback shows it, and OK forgets it so Auto aims for full quality again.
+- Pages for things that need typing or a file (passwords, imports, webhooks, data downloads) show what is set and name the web page that does the rest.
+
 ## New in 0.20.0
 
 - Foreign-language titles in their own category. Films, Series, every genre and list, the All Films and All Series grids, filters and Home's discovery rows now hold English titles only. Foreign-language films and series wait in a Foreign language section in Categories (every foreign-language title, then Korean, Japanese, French, Nordic, anime and every other language with three titles or more) and in a row of their own on Films and Series. Titles with no language on record count as English. Continue Watching, Next Up, My List and Search are unchanged. Settings, Foreign-language titles, mixes them back in.

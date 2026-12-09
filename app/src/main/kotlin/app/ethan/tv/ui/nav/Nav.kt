@@ -39,6 +39,8 @@ sealed interface Route {
     data object HomeRows : Route { override val key = "home-rows" }
     data object SubtitleStyle : Route { override val key = "subtitle-style" }
     data object Reports : Route { override val key = "reports" }
+    /** One of Silo's Settings pages, such as playback or sessions. */
+    data class SettingsPage(val id: String) : Route { override val key = "settings:$id" }
 }
 
 enum class Tab(val label: String) {

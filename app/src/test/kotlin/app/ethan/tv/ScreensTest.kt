@@ -698,7 +698,7 @@ class ScreensTest {
 
     /** The setting that mixes them back in. */
     @Test fun foreignSetting() {
-        show(Route.Main(Tab.Settings)); settle(800)
+        show(Route.SettingsPage("libraries")); settle(800)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Foreign-language titles")); settle(400)
         rule.onNodeWithText("Foreign-language titles").performClick(); settle(800)
         snap("83-foreign-setting")
@@ -708,7 +708,7 @@ class ScreensTest {
 
     /** Settings measures the link to Silo and says what it is enough for. */
     @Test fun speedTest() {
-        show(Route.Main(Tab.Settings)); settle(800)
+        show(Route.SettingsPage("playback")); settle(800)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Test connection speed")); settle(600)
         rule.onNodeWithText("Test connection speed").performClick(); settle(2500)
         rule.onNodeWithText("96 Mbps").assertExists()
@@ -757,10 +757,9 @@ class ScreensTest {
 
     /** Alerts: Silo's per-profile switches, from Settings. */
     @Test fun alertsSetting() {
-        show(Route.Main(Tab.Settings)); settle(1200)
-        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Alerts")); settle(600)
+        show(Route.SettingsPage("notifications")); settle(1200)
         rule.onNodeWithText("New episodes and requests").assertExists()
-        rule.onNodeWithText("Alerts").performClick(); settle(800)
+        rule.onNodeWithText("Alerts on this Fire TV").performClick(); settle(800)
         rule.onNodeWithText("Requests only").performClick(); settle(1500)
         assertFalse(kotlinx.coroutines.runBlocking { graph.demoCatalog.notificationPrefs() }.notifyNextUp)
     }
@@ -769,7 +768,7 @@ class ScreensTest {
 
     /** Silo's buffering setting, from Settings: shown when the server knows it, saved to Silo. */
     @Test fun bufferingSetting() {
-        show(Route.Main(Tab.Settings)); settle(1200)
+        show(Route.SettingsPage("playback")); settle(1200)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Lower quality when buffering")); settle(600)
         rule.onNodeWithText("Automatically").assertExists()
         rule.onNodeWithText("Lower quality when buffering").performClick(); settle(800)
@@ -806,7 +805,7 @@ class ScreensTest {
     /** Your reports: the owner's reply shows, and one press says a problem is fixed. */
     @Test fun yourReports() {
         graph.loadFeatures()
-        show(Route.Main(Tab.Settings)); settle(800)
+        show(Route.SettingsPage("account")); settle(800)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Your reports")); settle(600)
         rule.onNodeWithText("Your reports").performClick(); settle(1500)
         rule.onNodeWithText("A title no longer on the server").assertExists()
@@ -857,5 +856,120 @@ class ScreensTest {
         snap("79-missing-seasons")
         rule.onNodeWithText("Request").performClick(); settle(1500)
         assertTrue(kotlinx.coroutines.runBlocking { graph.catalog.myRequests() }.any { it.tmdbId == 9101L })
+    }
+
+    // ---- Added in 0.21: Silo's Settings sections ----
+
+    /** Settings lists Silo's five sections, each page a line, and OK opens one. */
+    @Test fun settingsSections() {
+        show(Route.Main(Tab.Settings)); settle(800)
+        rule.onNodeWithText("Home & Discovery").assertExists()
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Signed-in sessions")); settle(600)
+        snap("84-settings-sections")
+        rule.onNodeWithText("Signed-in sessions").performClick(); settle(1500)
+        rule.onNodeWithText("Firefox on macOS").assertExists()
+        back(); settle(800)
+        rule.onNodeWithText("Signed-in sessions").assertExists()
+    }
+
+    /** Playback: Silo's quality and skip settings, saved for the profile, and this Fire TV's copy cleared. */
+    @Test fun settingsPlayback() {
+        show(Route.SettingsPage("playback")); settle(1500)
+        snap("85-settings-playback")
+        rule.onNodeWithText("Preferred quality").performClick(); settle(800)
+        rule.onNodeWithText("1080p").performClick(); settle(1500)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("1080p"), graph.demoCatalog.demoSettings[app.ethan.silo.SettingKeys.QUALITY])
+        assertTrue(app.ethan.silo.SettingKeys.QUALITY in graph.demoCatalog.clearedOnDevice)
+        settle(1500)
+        assertEquals("1080p", graph.features.preferredQuality)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Limit learned from buffering")); settle(600)
+        rule.onNodeWithText("Limit learned from buffering").performClick(); settle(1500)
+        assertEquals(null, graph.demoCatalog.learned)
+    }
+
+    @Test fun settingsLanguage() {
+        show(Route.SettingsPage("language")); settle(1500)
+        snap("86-settings-language")
+        rule.onNodeWithText("Audio language").performClick(); settle(800)
+        rule.onNodeWithText("French").performClick(); settle(1500)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("fr"), graph.demoCatalog.demoSettings[app.ethan.silo.SettingKeys.AUDIO_LANG])
+    }
+
+    /** Your Devices: a device with its own settings goes back to the profile's. */
+    @Test fun settingsDevices() {
+        show(Route.SettingsPage("devices")); settle(1500)
+        rule.onNodeWithText("Living room Fire TV").assertExists()
+        snap("87-settings-devices")
+        rule.onNodeWithText("Firefox on macOS").performClick(); settle(800)
+        rule.onNodeWithText("Use the profile's settings here").performClick(); settle(1500)
+        assertEquals(0, graph.demoCatalog.demoDevices.first { it.id == "web-1" }.changedCount)
+    }
+
+    /** Libraries: hiding one saves Silo's list of hidden libraries and drops it from browsing. */
+    @Test fun settingsLibraries() {
+        show(Route.SettingsPage("libraries")); settle(1500)
+        snap("88-settings-libraries")
+        rule.onNodeWithText("Series").performClick(); settle(800)
+        rule.onNodeWithText("Hidden").performClick(); settle(1500)
+        assertEquals(setOf("L2"), app.ethan.silo.SettingKeys.libraryIds(graph.demoCatalog.demoSettings[app.ethan.silo.SettingKeys.HIDDEN_LIBRARIES]))
+        assertEquals(listOf("L1"), kotlinx.coroutines.runBlocking { graph.catalog.libraries() }.map { it.id })
+    }
+
+    /** Watch Providers: Connect shows a code to type at the service's site, then the service shows connected. */
+    @Test fun settingsWatchProviders() {
+        show(Route.SettingsPage("watch-providers")); settle(1500)
+        rule.onNodeWithText("Trakt").performClick(); settle(1200)
+        rule.onNodeWithText("K7Q-4XM").assertExists()
+        snap("89-settings-trakt-code")
+        settle(12_000)
+        assertTrue(graph.demoCatalog.traktConnected)
+        rule.onNodeWithText("Signed in as demo-viewer", substring = true).assertExists()
+        snap("90-settings-watch-providers")
+    }
+
+    @Test fun settingsNotifications() {
+        show(Route.SettingsPage("notifications")); settle(1500)
+        rule.onNodeWithText("Daily digest").assertExists()
+        snap("91-settings-notifications")
+        rule.onNodeWithText("Email").performClick(); settle(800)
+        rule.onNodeWithText("Each new episode").performClick(); settle(1500)
+        assertEquals("per_episode", kotlinx.coroutines.runBlocking { graph.demoCatalog.emailPrefs() }.mode)
+    }
+
+    /** Signed-in sessions: another device can be signed out from the sofa. */
+    @Test fun settingsSessions() {
+        show(Route.SettingsPage("sessions")); settle(1500)
+        snap("92-settings-sessions")
+        rule.onNodeWithText("iPhone 16").performClick(); settle(800)
+        rule.onNodeWithText("Sign it out").performClick(); settle(1500)
+        assertFalse(graph.demoCatalog.demoSessions.any { it.id == "s3" })
+    }
+
+    /** Pages whose work needs a computer say where on the web it lives. */
+    @Test fun settingsWebOnly() {
+        show(Route.SettingsPage("history-import")); settle(1500)
+        rule.onNodeWithText("812 titles matched", substring = true).assertExists()
+        rule.onNodeWithText("Start an import").assertExists()
+        snap("93-settings-history-import")
+    }
+
+    @Test fun settingsTitlePages() {
+        show(Route.SettingsPage("title-pages")); settle(1500)
+        snap("94-settings-title-pages")
+        rule.onNodeWithText("Show title art").performClick(); settle(800)
+        // The panel's Off is the last one on screen; rows behind it show Off too.
+        rule.onAllNodesWithText("Off").fetchSemanticsNodes().size.let { n -> rule.onAllNodesWithText("Off")[n - 1].performClick() }; settle(2500)
+        assertFalse(graph.features.titleArt)
+    }
+
+    @Test fun settingsConnectApps() {
+        show(Route.SettingsPage("connect-apps")); settle(1500)
+        rule.onNodeWithText("demo.silo.example").assertExists()
+        snap("95-settings-connect-apps")
+    }
+
+    @Test fun settingsAccountAndProfiles() {
+        show(Route.SettingsPage("profiles")); settle(1500)
+        snap("96-settings-profiles")
     }
 }

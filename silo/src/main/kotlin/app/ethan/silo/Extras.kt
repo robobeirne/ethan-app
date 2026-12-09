@@ -433,6 +433,48 @@ interface Extras {
     suspend fun titleAllowances(id: String): List<TitleAllowance> = emptyList()
     suspend fun setTitleAllowed(profileId: String, id: String, allowed: Boolean) {}
 
+    // ---- 0.21: Silo's Settings pages on the TV ----
+    /** Clears this Fire TV's own value for [key], so the profile's value applies here too. Missing values are fine. */
+    suspend fun clearDeviceSetting(key: String) {}
+    /** Every device this profile played on, this one included. */
+    suspend fun devices(): List<SiloDevice> = emptyList()
+    /** Names a device; null or blank goes back to the name it reported. */
+    suspend fun renameDevice(id: String, name: String?): SiloDevice? = null
+    /** Drops a device's own setting overrides, so the profile's settings apply there. */
+    suspend fun resetDeviceSettings(id: String) {}
+    /** Forgets a device and its overrides. It comes back the next time it plays. */
+    suspend fun removeDevice(id: String) {}
+    /** Whether this account may list and end its sign-ins. */
+    suspend fun sessionsCapability(): SiloCapability = SiloCapability()
+    /** Where this account is signed in, this Fire TV first. */
+    suspend fun loginSessions(): List<LoginSession> = emptyList()
+    suspend fun endLoginSession(id: String) {}
+    /** Services that can keep watch history in step, such as Trakt. */
+    suspend fun watchProviders(): List<WatchProvider> = emptyList()
+    suspend fun providerConnection(key: String): ProviderConnection? = null
+    /** Starts a device sign-in: show the code and address, then [pollProviderAuth]. */
+    suspend fun startProviderAuth(key: String): ProviderDeviceAuth = throw SiloException(501, "This server can't connect that service.")
+    suspend fun pollProviderAuth(key: String, authId: String): ProviderAuthState = ProviderAuthState.Expired
+    /** Syncs now. Returns seconds to wait when Silo asks the app to slow down, else 0. */
+    suspend fun syncProvider(key: String): Int = 0
+    suspend fun disconnectProvider(key: String) {}
+    /** Email alerts, or null when the server sends none. */
+    suspend fun emailPrefs(): EmailPrefs? = null
+    suspend fun setEmailMode(mode: String): EmailPrefs? = null
+    suspend fun connectInfo(): ConnectInfo? = null
+    suspend fun identities(): List<AccountIdentity> = emptyList()
+    suspend fun profileExportCapability(): SiloCapability = SiloCapability()
+    suspend fun passwordCapability(): SiloCapability = SiloCapability()
+    suspend fun historyImportCapability(): SiloCapability = SiloCapability()
+    suspend fun historyImports(): List<HistoryImportRun> = emptyList()
+    /** Plex, Emby and Jellyfin servers sending plays; only the primary profile can read them. Null when not allowed. */
+    suspend fun webhookConnections(): List<WebhookConnection>? = null
+    suspend fun playbackConnection(): PlaybackConnectionInfo? = null
+    /** Forgets the speed Silo learned from buffering on this link, so Auto aims high again. */
+    suspend fun resetLearnedLimit() {}
+    /** Every library the profile may browse, hidden ones too. */
+    suspend fun allLibraries(): List<UserLibrary> = emptyList()
+
     // ---- 0.15: notification preferences, problem reports ----
     /** The profile's alert switches, or null when the server keeps none. */
     suspend fun notificationPrefs(): NotificationPrefs? = null
