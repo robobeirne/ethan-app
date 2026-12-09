@@ -65,7 +65,7 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, widthFraction: Float =
     Box(modifier.fillMaxSize()) {
         Crossfade(url, Modifier.align(Alignment.TopEnd).fillMaxWidth(widthFraction).fillMaxHeight(heightFraction), tween(G.slow), label = "backdrop") { u ->
             Box(Modifier.fillMaxSize()) {
-                Art(u, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onColor = { mood = it })
+                Art(u, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onColor = { mood = it; app.ethan.tv.ui.theme.Aura.take(it) })
             }
         }
         Box(

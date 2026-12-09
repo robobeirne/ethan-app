@@ -92,7 +92,7 @@ fun HomeRowsScreen() {
     Box(Modifier.fillMaxSize().background(G.ground)) {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                T("Home rows", Type.headline)
+                T("Home rows", Type.page)
                 if (saving) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
@@ -201,7 +201,7 @@ fun SubtitleStyleScreen() {
         }
         Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX)) {
             Column(Modifier.width(520.dp)) {
-                T("Subtitles", Type.headline)
+                T("Subtitles", Type.page)
                 Gap(h = 4.dp)
                 T("Applies to text subtitles on this Fire TV. Image subtitles from discs keep their own look.", Type.meta)
                 Gap(h = 14.dp)

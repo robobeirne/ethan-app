@@ -184,6 +184,7 @@ fun MainScreen(start: Tab) {
                     Tab.MyList -> MyListTab()
                     Tab.Search -> SearchTab()
                     Tab.Coming -> ComingUpTab()
+                    Tab.Lounge -> LoungeTab()
                     Tab.Inbox -> InboxTab()
                     Tab.Settings -> SettingsTab()
                 }
@@ -277,7 +278,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
             }
             .focusRestorer(focus[current]!!)
             .focusGroup(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         val p = graph.store.profile
         Focusable({ nav.go(Route.Profiles) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false) { f ->
@@ -295,8 +296,9 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
         if (graph.store.profile?.isChild == true) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 11.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 11.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
-        Gap(h = if (graph.demo) 12.dp else 28.dp)
-        val main = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar)
+        Gap(h = if (graph.demo || graph.store.profile?.isChild == true) 6.dp else 18.dp)
+        val main = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar,
+            Tab.Lounge to (if (festive(graph)) Icons.gift else Icons.ticket))
         main.forEach { (t, icon) -> RailItem(t, icon, t == current, labels, focus[t]!!) { onSelect(t) } }
         if (graph.features.notifications) RailItem(Tab.Inbox, Icons.bell, current == Tab.Inbox, labels, focus[Tab.Inbox]!!, badge = graph.unread) { onSelect(Tab.Inbox) }
         Spacer(Modifier.weight(1f))
@@ -308,7 +310,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
 private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, onClick: () -> Unit) {
     val spoken = if (badge > 0) "${t.label}, $badge unread" else t.label
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().height(40.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> Color.Black; selected -> G.ink; else -> G.muted }
             Box {
                 Icon(icon, 20.dp, c)
@@ -319,7 +321,9 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
             Gap(w = 16.dp)
             T(t.label, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
         }
-        if (selected && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 18.dp).background(G.accent, RoundedCornerShape(2.dp)))
+        // The marker wears the colour of the artwork in focus, when the profile lets it.
+        val mark by androidx.compose.animation.animateColorAsState(app.ethan.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-mark")
+        if (selected && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 18.dp).background(mark, RoundedCornerShape(2.dp)))
     }
 }
 
@@ -722,7 +726,7 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-            T("All $word", Type.headline)
+            T("All $word", Type.page)
             (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T(titlesLabel(it.value.total ?: it.value.items.size) + (jump?.let { j -> ", from ${j.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
@@ -911,7 +915,7 @@ private fun MyListTab() {
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-            T("My List", Type.headline, Modifier.padding(start = G.contentX, bottom = 10.dp))
+            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -994,7 +998,7 @@ fun PosterGrid(
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = topPad)) {
             if (title != null) Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-                T(title, Type.headline)
+                T(title, Type.page)
                 if (subtitle != null) { Gap(w = 12.dp); T(subtitle, Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             if (chips != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }

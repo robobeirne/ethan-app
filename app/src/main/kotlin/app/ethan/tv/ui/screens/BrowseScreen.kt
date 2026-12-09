@@ -186,7 +186,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
         // Heading and chips stay put while results reload, so focus on a chip survives every filter change.
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
             Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-                T(heading, Type.headline)
+                T(heading, Type.page)
                 if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             Row(
@@ -258,7 +258,7 @@ fun PersonScreen(id: String, name: String) {
             Art(p?.photoUrl, Modifier.size(96.dp).clip(CircleShape))
             Gap(w = 22.dp)
             Column(Modifier.width(620.dp)) {
-                T(p?.name ?: name, Type.headline)
+                T(p?.name ?: name, Type.page)
                 val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(" · ")
                 if (life.isNotEmpty()) { Gap(h = 4.dp); T(life, Type.meta) }
                 p?.bio?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3) }

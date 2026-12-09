@@ -384,6 +384,10 @@ internal fun SettingsPageContent(
             "interface" -> {
                 add(local("titles", "Titles under posters", "Shows each title's name under its poster in All Films, All Series, filters and lists.", onOff, b(s.posterTitles)) { s.posterTitles = it == "on" })
                 add(local("scores", "Show critic and audience scores", "IMDb, Rotten Tomatoes and Metacritic on the billboard and title pages, when Silo has them.", onOff, b(s.showScores)) { s.showScores = it == "on" })
+                add(local("colour", "Colour from artwork", "The glow round a poster in focus and the side menu's marker take the colour of that poster.", onOff, b(s.artColour)) {
+                    s.artColour = it == "on"; app.ethan.tv.ui.theme.Aura.on = s.artColour
+                })
+                add(local("season", "Seasonal touches", "Snow in the Lounge in December. The advent calendar hangs either way.", onOff, b(s.seasonal)) { s.seasonal = it == "on" })
                 add(local("ok", "OK on a title", "Open its page to check scores and languages first, or start it at once. The Play key always plays.",
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
                 add(web("Menu and card buttons", "The web app's menu order and card buttons. The Fire TV keeps its own side menu."))
@@ -590,7 +594,7 @@ internal fun SettingsPageContent(
         Column(Modifier.padding(start = start, top = G.safeTop + 6.dp).width(width)) {
             if (full) T(page.section.title.uppercase(), Type.caption.copy(letterSpacing = 1.2.sp))
             Row(verticalAlignment = Alignment.Bottom) {
-                T(page.title, if (full) Type.headline else Type.title)
+                T(page.title, if (full) Type.page else Type.title)
                 if (data.loading) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)

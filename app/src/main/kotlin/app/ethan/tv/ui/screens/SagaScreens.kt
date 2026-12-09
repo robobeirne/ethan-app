@@ -1,0 +1,404 @@
+package app.ethan.tv.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.ethan.silo.discover.Saga
+import app.ethan.silo.discover.SagaRoad
+import app.ethan.silo.discover.SagaStop
+import app.ethan.silo.discover.Sagas
+import app.ethan.tv.LocalGraph
+import app.ethan.tv.ui.components.Art
+import app.ethan.tv.ui.components.Backdrop
+import app.ethan.tv.ui.components.Centered
+import app.ethan.tv.ui.components.EmptyNote
+import app.ethan.tv.ui.components.ErrorPanel
+import app.ethan.tv.ui.components.Focusable
+import app.ethan.tv.ui.components.Gap
+import app.ethan.tv.ui.components.Icon
+import app.ethan.tv.ui.components.Icons
+import app.ethan.tv.ui.components.Load
+import app.ethan.tv.ui.components.PillButton
+import app.ethan.tv.ui.components.PivotSpec
+import app.ethan.tv.ui.components.PosterCard
+import app.ethan.tv.ui.components.Spinner
+import app.ethan.tv.ui.components.Toast
+import app.ethan.tv.ui.components.focusSoon
+import app.ethan.tv.ui.components.rememberLoader
+import app.ethan.tv.ui.nav.LocalNav
+import app.ethan.tv.ui.nav.Route
+import app.ethan.tv.ui.nav.Tab
+import app.ethan.tv.ui.theme.G
+import app.ethan.tv.ui.theme.T
+import app.ethan.tv.ui.theme.Today
+import app.ethan.tv.ui.theme.Type
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
+
+/** A saga's own colour. */
+private val Saga.tint: Color get() = Color(accent)
+
+/** "12 of 30 watched · 4 missing": where a profile stands on a road. */
+fun roadLine(r: SagaRoad): String = listOfNotNull(
+    if (r.complete) "All ${r.owned} watched" else "${r.watched} of ${r.owned} watched",
+    r.missing.takeIf { it > 0 }?.let { "$it missing" },
+).joinToString(" · ")
+
+/** What a road asks for next, in a few words. */
+fun roadNext(r: SagaRoad): String {
+    val n = r.next ?: return "Road complete"
+    return (if (r.started) "Next: " else "Starts with ") + n.title.title
+}
+
+/** "9 days to Avengers: Doomsday", while a finale is a year or less away, and for six weeks after it opens. */
+fun finaleLine(saga: Saga, today: LocalDate): String? {
+    val f = saga.finale ?: return null
+    val days = Sagas.daysUntil(f.date, today) ?: return null
+    return when {
+        days > 365 || days < -42 -> null
+        days > 1 -> "$days days to ${f.title}"
+        days == 1L -> "${f.title} opens tomorrow"
+        days == 0L -> "${f.title} opens today"
+        else -> "${f.title} is in cinemas now"
+    }
+}
+
+/**
+ * Every saga the server holds two titles of, as cards: in progress first, then roads not
+ * started, then the finished ones. Each card says how far along the profile is and what comes next.
+ */
+@Composable
+fun SagasScreen() {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val loader = rememberLoader("sagas" to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) { graph.lounge.roads() }
+    val first = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(G.ground)) {
+        when (val l = loader.load) {
+            Load.Loading -> Centered {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Spinner(36.dp); Gap(h = 14.dp); T("Finding the roads on your server", Type.body) }
+            }
+            is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+            is Load.Ready -> if (l.value.isEmpty()) Centered {
+                EmptyNote("No sagas on your server yet", "A saga shows here once your server holds two of its titles: Marvel, Star Wars, Bond, Harry Potter and thirty more.")
+            } else {
+                val roads = l.value
+                LazyVerticalGrid(
+                    GridCells.Fixed(2), Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp, bottom = G.safeBottom + 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(span = { GridItemSpan(2) }) {
+                        Column(Modifier.padding(bottom = 6.dp)) {
+                            MarqueeText("Sagas", 56.sp)
+                            val going = roads.count { it.started && !it.complete }
+                            val done = roads.count { it.complete }
+                            T(listOfNotNull(if (roads.size == 1) "1 road on your server" else "${roads.size} roads on your server",
+                                going.takeIf { it > 0 }?.let { "$it in progress" }, done.takeIf { it > 0 }?.let { "$it finished" }).joinToString(" · "), Type.body)
+                        }
+                    }
+                    itemsIndexed(roads, key = { _, r -> r.saga.id }) { i, r -> SagaCard(r, if (i == 0) first else null) { nav.go(Route.Saga(r.saga.id)) } }
+                }
+                LaunchedEffect(Unit) { first.focusSoon() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SagaCard(r: SagaRoad, fr: FocusRequester?, onClick: () -> Unit) {
+    val tint = r.saga.tint
+    val owned = r.stops.filter { it.owned }
+    // The next stop leads the fan of posters, so the card shows where the road goes.
+    val fan = (listOfNotNull(r.next) + owned).distinctBy { it.item!!.id }.take(3)
+    val countdown = finaleLine(r.saga, Today.date)
+    Focusable(onClick, Modifier.fillMaxWidth().height(122.dp), shape = RoundedCornerShape(10.dp), scale = 1.03f, focusRequester = fr,
+        label = "${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", aura = fan.firstOrNull()?.item?.posterUrl) {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.3f).compositeOver(G.surface), G.surface))))
+        Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(62.dp + 26.dp * (fan.size - 1).coerceAtLeast(0)).height(96.dp)) {
+                fan.reversed().forEachIndexed { i, s ->
+                    val at = fan.size - 1 - i
+                    Art(s.item?.posterUrl ?: s.item?.seriesPosterUrl, Modifier.offset(x = 26.dp * at).size(62.dp, 93.dp).clip(RoundedCornerShape(4.dp)))
+                }
+            }
+            Gap(w = 14.dp)
+            Column(Modifier.weight(1f)) {
+                MarqueeText(r.saga.name, 26.sp, color = tint.copy(alpha = 0.55f).compositeOver(Color.White))
+                T(roadLine(r), Type.meta, maxLines = 1)
+                Gap(h = 7.dp)
+                TintBar(r.progress, tint, Modifier.fillMaxWidth(0.9f))
+                Gap(h = 7.dp)
+                T(roadNext(r), Type.caption, color = G.inkDim, maxLines = 1)
+                if (countdown != null) T(countdown, Type.caption, color = tint.copy(alpha = 0.6f).compositeOver(Color.White), maxLines = 1)
+            }
+        }
+        if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(22.dp).background(tint, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.check, 13.dp, Color.Black)
+        }
+    }
+}
+
+/**
+ * One saga as a road: every title a stop, in release order or the order the story happens.
+ * Stops you watched are lit in the saga's colour, the next one is marked, titles the server
+ * lacks stand as locked signs, and the road ends at the film still to come, with the days
+ * until it opens.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SagaScreen(id: String) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val saga = remember(id, graph.demo) { graph.catalog.sagas().firstOrNull { it.id == id } }
+    if (saga == null) { Box(Modifier.fillMaxSize().background(G.ground)) { Centered { EmptyNote("No such saga", "This road is not one Ethan Aura knows.") } }; return }
+    val tint = saga.tint
+    val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
+    val loader = rememberLoader(Triple("saga", id, Triple(graph.store.profile?.id, graph.demo, graph.homeTick))) { Sagas.road(graph.catalog, saga) }
+    val byStory = saga.hasStoryOrder && id in graph.settings.sagaStory.split(",")
+    val playFocus = remember { FocusRequester() }
+    val nextFocus = remember { FocusRequester() }
+    var focusedStop by remember { mutableStateOf<SagaStop?>(null) }
+
+    Box(Modifier.fillMaxSize().background(G.ground)) {
+        when (val l = loader.load) {
+            Load.Loading -> Centered { Spinner(36.dp) }
+            is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+            is Load.Ready -> {
+                val road = remember(l.value, byStory) { Sagas.road(saga, l.value.stops.mapNotNull { it.item }, byStory) }
+                if (road.owned == 0) Centered { EmptyNote("${saga.name} is not on your server", "None of its ${saga.titles.size} titles are here yet.") }
+                else {
+                    val next = road.next
+                    val lead = focusedStop?.item ?: next?.item ?: road.stops.first { it.owned }.item
+                    Backdrop(lead?.backdropUrl ?: lead?.seriesBackdropUrl)
+                    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = 1300f)))
+                    // Ground under the road, so its signs read over any artwork.
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(330.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to G.ground.copy(alpha = 0.9f), 1f to G.ground)))
+
+                    Column(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).width(560.dp)) {
+                        T("SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else "", Type.caption, color = lit)
+                        MarqueeText(saga.name, 48.sp, shadow = true)
+                        T(roadLine(road), Type.meta, shadow = true)
+                        Gap(h = 8.dp)
+                        TintBar(road.progress, tint, Modifier.width(260.dp))
+                        Gap(h = 14.dp)
+                        Row(Modifier.focusProperties { down = nextFocus }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val target = next ?: road.stops.first { it.owned }
+                            val item = target.item!!
+                            val label = when {
+                                next == null -> "Watch again: ${item.title}"
+                                item.progress != null -> "Resume ${item.title}"
+                                road.started -> "Next: ${item.title}"
+                                else -> "Start: ${item.title}"
+                            }
+                            PillButton(label, Icons.play, focusRequester = playFocus, onClick = { openItem(nav, item, true) })
+                            if (saga.hasStoryOrder) {
+                                fun order(story: Boolean) {
+                                    val ids = graph.settings.sagaStory.split(",").filter { it.isNotBlank() && it != id }
+                                    graph.settings.sagaStory = (if (story) ids + id else ids).joinToString(",")
+                                }
+                                Chip("Release order", !byStory) { order(false) }
+                                Chip("Story order", byStory) { order(true) }
+                            }
+                        }
+                    }
+
+                    // The film still to come, counted down in the corner.
+                    saga.finale?.let { f ->
+                        val days = Sagas.daysUntil(f.date, Today.date)
+                        if (days != null && days in -42..365) Column(Modifier.align(Alignment.TopEnd).padding(top = G.safeTop, end = G.safeX), horizontalAlignment = Alignment.End) {
+                            if (days > 0) {
+                                MarqueeText("$days", 84.sp, color = lit, shadow = true)
+                                T(if (days == 1L) "DAY TO" else "DAYS TO", Type.caption, color = G.ink, shadow = true)
+                            } else T(if (days == 0L) "IN CINEMAS TODAY" else "IN CINEMAS NOW", Type.caption, color = lit, shadow = true)
+                            MarqueeText(f.title, 22.sp, shadow = true)
+                        }
+                    }
+
+                    val stops = road.stops
+                    val nextAt = stops.indexOf(next).takeIf { it >= 0 } ?: stops.indexOfFirst { it.owned }
+                    val state = rememberLazyListState(initialFirstVisibleItemIndex = (nextAt - 1).coerceAtLeast(0))
+                    val density = LocalDensity.current
+                    val pivot = remember(density) { PivotSpec(with(density) { 130.dp.toPx() }) }
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
+                        LazyRow(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = G.safeBottom - 6.dp).height(ROAD_H), state = state,
+                            contentPadding = PaddingValues(start = G.contentX - 11.dp, end = G.safeX)) {
+                            itemsIndexed(stops, key = { _, s -> s.title.title }) { i, s ->
+                                // In release order each chapter is named where it begins.
+                                val chapter = s.title.chapter.takeIf { !road.byStory && it.isNotEmpty() && stops.getOrNull(i - 1)?.title?.chapter != it }
+                                RoadStop(s, i, tint, s == next, chapter, if (i == nextAt) nextFocus else null, onFocus = { if (it) focusedStop = s },
+                                    onMissing = { graph.pendingSearch = s.title.title; nav.home(Tab.Search) })
+                            }
+                            saga.finale?.let { f -> item("finale") { RoadEnd(f.title, f.date, stops.size, tint) } }
+                        }
+                    }
+                    LaunchedEffect(Unit) { playFocus.focusSoon() }
+                }
+            }
+        }
+    }
+}
+
+private val ROAD_H = 284.dp
+private val CELL_W = 118.dp
+private val POSTER_W = 96.dp
+private val POSTER_H = 144.dp
+/** How far the road swings above and below its middle. */
+private val SWING = 16.dp
+private val LABEL_H = 22.dp
+
+/** Where the road passes a cell's sign: high for even stops, low for odd ones, so the road winds. */
+private fun nodeY(index: Int) = LABEL_H + POSTER_H + 12.dp + if (index % 2 == 0) 0.dp else SWING * 2
+
+/**
+ * The road through one cell: half a wave, rising to the sign in an even cell and dipping to it
+ * in an odd one. Neighbouring halves meet at the same height and slope, so the cells draw one road.
+ */
+@Composable
+private fun RoadPiece(index: Int, tint: Color, lit: Boolean, node: String, ends: Boolean = false) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val mid = (LABEL_H + POSTER_H + 12.dp + SWING).toPx()
+        val a = SWING.toPx() * if (index % 2 == 0) -1 else 1
+        val path = Path()
+        val to = if (ends) w / 2 else w
+        var x = 0f
+        while (x <= to + 0.5f) {
+            val y = mid + a * sin(PI * x / w).toFloat()
+            if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+            x += w / 24
+        }
+        drawPath(path, if (lit) tint.copy(alpha = 0.55f).compositeOver(Color(0xFF26262A)) else Color(0xFF2C2C31), style = Stroke(11.dp.toPx(), cap = if (ends) StrokeCap.Round else StrokeCap.Butt))
+        drawPath(path, Color.White.copy(alpha = if (lit) 0.55f else 0.28f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 7.dp.toPx()))))
+        val c = Offset(w / 2, mid + a)
+        val r = 7.5.dp.toPx()
+        when (node) {
+            "watched" -> {
+                drawCircle(tint, r, c); drawCircle(Color.White, r, c, style = Stroke(1.5.dp.toPx()))
+                val k = r * 0.5f
+                drawPath(Path().apply { moveTo(c.x - k, c.y); lineTo(c.x - k * 0.2f, c.y + k * 0.7f); lineTo(c.x + k, c.y - k * 0.6f) }, Color.White, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            }
+            "next" -> { drawCircle(Color.White, r + 1.dp.toPx(), c); drawCircle(tint, r + 3.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx())) }
+            "owned" -> { drawCircle(G.ground, r, c); drawCircle(Color.White.copy(alpha = 0.8f), r, c, style = Stroke(2.dp.toPx())) }
+            "missing" -> { drawCircle(G.ground, r, c); drawCircle(G.muted, r, c, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))) }
+            else -> { drawCircle(tint, r + 2.dp.toPx(), c); drawCircle(Color.White, r + 2.dp.toPx(), c, style = Stroke(2.dp.toPx())) }
+        }
+    }
+}
+
+@Composable
+private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, chapter: String?, fr: FocusRequester?, onFocus: (Boolean) -> Unit, onMissing: () -> Unit) {
+    val nav = LocalNav.current
+    val graph = LocalGraph.current
+    val item = stop.item
+    Box(Modifier.width(CELL_W).height(ROAD_H)) {
+        RoadPiece(index, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" })
+        if (chapter != null) T(chapter.uppercase(), Type.caption, Modifier.padding(start = 11.dp).wrapContentWidth(Alignment.Start, unbounded = true),
+            color = tint.copy(alpha = 0.6f).compositeOver(Color.White), size = 12.sp, maxLines = 1)
+        val top = nodeY(index) - 12.dp - POSTER_H
+        val card = Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).width(POSTER_W)
+        if (item != null) {
+            Box(card) {
+                PosterCard(item, { openItem(nav, item, graph.settings.okAction == "play") }, Modifier.width(POSTER_W), onFocus = onFocus, focusRequester = fr)
+            }
+        } else {
+            Focusable(onMissing, card.height(POSTER_H), focusRequester = fr, onFocus = onFocus, label = "${stop.title.title}, ${stop.title.year}. Not on your server. Search for it") { f ->
+                Box(Modifier.fillMaxSize().background(Color(0xFF151518)).drawBehind {
+                    drawRoundRect(Color.White.copy(alpha = 0.25f), cornerRadius = CornerRadius(G.cardRadius.toPx()),
+                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
+                })
+                Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Gap(h = 10.dp)
+                    Icon(Icons.lock, 18.dp, G.muted)
+                    Gap(h = 8.dp)
+                    T(stop.title.title, Type.caption, color = G.inkDim, align = TextAlign.Center, maxLines = 4, size = 12.sp)
+                }
+                T(if (f) "OK to search" else "Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp), color = if (f) G.ink else G.muted, size = 11.sp, maxLines = 1)
+            }
+        }
+        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).padding(horizontal = 6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 12.sp)
+            T("${stop.title.year}" + if (stop.title.series) " · Series" else "", Type.caption, size = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Where the road stops for now: the film still to come, with its date. */
+@Composable
+private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
+    val day = remember(date) { runCatching { LocalDate.parse(date) }.getOrNull() }
+    val days = Sagas.daysUntil(date, Today.date)
+    val whenText = day?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)) ?: date
+    val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
+    Box(Modifier.width(CELL_W + 20.dp).height(ROAD_H)) {
+        Box(Modifier.width(CELL_W).height(ROAD_H)) { RoadPiece(index, tint, false, "finale", ends = true) }
+        val top = nodeY(index) - 12.dp - POSTER_H
+        Focusable({ Toast.show(if ((days ?: 1) > 0) "$title opens in cinemas on $whenText." else "$title opened in cinemas on $whenText.") },
+            Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).size(POSTER_W, POSTER_H), label = "$title. In cinemas $whenText") {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.5f).compositeOver(Color(0xFF151518)), Color(0xFF151518)))))
+            Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.flag, 18.dp, lit)
+                Gap(h = 4.dp)
+                T(if ((days ?: 1) > 0) "STILL TO COME" else "OUT NOW", Type.caption, color = lit, size = 10.sp, maxLines = 1)
+                Gap(h = 4.dp)
+                MarqueeText(title, 19.sp, maxLines = 3, align = TextAlign.Center)
+            }
+            if (days != null && days > 0) MarqueeText(if (days == 1L) "1 day" else "$days days", 22.sp, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), color = lit)
+        }
+        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).width(CELL_W).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            T("In cinemas", Type.label, align = TextAlign.Center, maxLines = 1, size = 12.sp)
+            T(whenText, Type.caption, size = 11.sp, maxLines = 1)
+        }
+    }
+}

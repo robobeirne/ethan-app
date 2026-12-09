@@ -61,6 +61,18 @@ object Icons {
     val bell = icon("bell", stroke = "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0")
     val flag = icon("flag", stroke = "M5 21V4M5 4h12l-2.5 4 2.5 4H5", width = 2f)
     val calendar = icon("calendar", stroke = "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5")
+    val star = icon("star", stroke = "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z", width = 1.9f)
+    val clock = icon("clock", stroke = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2")
+    val globe = icon("globe", stroke = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18", width = 1.8f)
+    val bolt = icon("bolt", stroke = "M13 3L5 13.5h6L10 21l8-10.5h-6z", width = 1.9f)
+    val moon = icon("moon", stroke = "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z", width = 1.9f)
+    val trophy = icon("trophy", stroke = "M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4M12 13v4M8.5 20h7M10 17h4", width = 1.8f)
+    val crown = icon("crown", stroke = "M4 19h16M4.5 16L3 7l5 4 4-7 4 7 5-4-1.5 9z", width = 1.9f)
+    val gift = icon("gift", stroke = "M4.5 11h15v9h-15zM3 7.5h18V11H3zM12 7.5V20M12 7.5c-1.5-4-6-3.5-4.5-.8.7 1 2.5.8 4.5.8zM12 7.5c1.5-4 6-3.5 4.5-.8-.7 1-2.5.8-4.5.8z", width = 1.7f)
+    val reel = icon("reel", stroke = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM12 6v2M12 16v2M6 12h2M16 12h2M12 21h9", width = 1.8f)
+    val road = icon("road", stroke = "M8.5 3L4 21M15.5 3L20 21M12 4v3M12 10.5v3M12 17v3")
+    val snowflake = icon("snowflake", stroke = "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 6l-2-2M12 6l2-2M12 18l-2 2M12 18l2 2", width = 1.7f)
+    val ticket = icon("ticket", stroke = "M3 9V6h18v3a3 3 0 0 0 0 6v3H3v-3a3 3 0 0 0 0-6zM14.5 6v2.5M14.5 11v2M14.5 15.5V18", width = 1.9f)
     val sort = icon("sort", stroke = "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4")
 }
 

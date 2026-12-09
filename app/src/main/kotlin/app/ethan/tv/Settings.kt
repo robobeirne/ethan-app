@@ -61,6 +61,17 @@ class Settings(private val prefs: SharedPreferences) {
     var matchFrameRate by Pref("off")
     /** No focus zoom, drifting artwork or autoplaying previews. */
     var reduceMotion by Pref(false)
+    /** The focus halo and the rail's marker take the colour of the artwork in focus. */
+    var artColour by Pref(true)
+    /** Snow in December, and other touches that follow the calendar. */
+    var seasonal by Pref(true)
+    /** Advent doors opened this year, as "2026:1,2,5". */
+    var adventOpened by Pref("")
+    /** Movie Night winners crowned on this profile. */
+    var movieNights by Pref(0)
+    /** Sagas this profile follows in story order, ids apart by commas. The rest go by release. */
+    var sagaStory by Pref("")
+
     /** The last few searches that led somewhere, newest first, one per line. */
     var recentSearches by Pref("")
 

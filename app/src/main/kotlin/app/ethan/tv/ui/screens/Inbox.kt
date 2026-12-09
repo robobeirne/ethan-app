@@ -86,7 +86,7 @@ fun InboxTab() {
     var muted by remember { mutableStateOf(setOf<String>()) }
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
-            T("Notifications", Type.headline)
+            T("Notifications", Type.page)
             if (graph.unread > 0) { Gap(w = 12.dp); T("${graph.unread} unread", Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
         when (val l = loader.load) {

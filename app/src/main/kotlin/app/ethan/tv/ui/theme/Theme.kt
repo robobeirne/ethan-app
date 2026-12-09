@@ -91,6 +91,36 @@ val Inter = FontFamily(
     Font(R.font.inter_extrabold, FontWeight.ExtraBold),
 )
 
+/** Condensed capitals, as on a cinema marquee: the Lounge's names, countdowns and big numbers. */
+val Marquee = FontFamily(Font(R.font.demo_bebas_neue, FontWeight.Normal))
+
+/**
+ * The colour of the artwork in focus, lifted to a light a ring can wear. Cards hand it over as
+ * focus lands on them; the focus halo and the rail's marker follow. Off, both stay the app's own.
+ */
+object Aura {
+    var on by androidx.compose.runtime.mutableStateOf(true)
+    var color by androidx.compose.runtime.mutableStateOf(G.accent)
+        private set
+
+    /** Takes a picture's mood colour, as [Color], and keeps a bright, saturated cousin of it. */
+    fun take(mood: Color) {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (mood.red * 255).toInt(), (mood.green * 255).toInt(), (mood.blue * 255).toInt()), hsv)
+        hsv[1] = hsv[1].coerceIn(0.4f, 0.8f); hsv[2] = 0.96f
+        color = Color(android.graphics.Color.HSVToColor(hsv))
+    }
+
+    /** The accent to draw with now. */
+    val accent: Color get() = if (on) color else G.accent
+}
+
+/** Today, for pages that follow the calendar. Tests set the day. */
+object Today {
+    @Volatile var now: () -> java.time.LocalDate = { java.time.LocalDate.now() }
+    val date: java.time.LocalDate get() = now()
+}
+
 /** Four sizes do nearly all the work; weight carries the rest. */
 object Type {
     private val base = TextStyle(fontFamily = Inter, color = G.ink, letterSpacing = 0.sp)
@@ -101,6 +131,10 @@ object Type {
     val meta = base.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = G.inkDim)
     val label = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
     val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = G.muted)
+    /** The marquee face. It draws capitals only; set the size where it is used. */
+    val marquee = TextStyle(fontFamily = Marquee, color = G.ink, fontSize = 44.sp, lineHeight = 44.sp, letterSpacing = 1.sp)
+    /** Page headings: the condensed display face. The font draws lower case as capitals. */
+    val page = TextStyle(fontFamily = Marquee, color = G.ink, fontSize = 36.sp, lineHeight = 38.sp, letterSpacing = 0.8.sp)
 
     /** For text over artwork: a soft shadow keeps it legible on bright frames. */
     val overArt = Shadow(Color(0x99000000), blurRadius = 8f)

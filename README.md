@@ -143,6 +143,19 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.23.0
+
+- The Lounge. A new page in the side bar, under Coming Up. Six things to do with your library beyond browsing.
+- Sagas. A road map for every film and TV franchise on your server: 36 of them, from Middle-earth to Mission: Impossible. Each road shows what you watched, what comes next and what your server lacks. Play picks up where you stopped. Release order or story order, your choice per saga. A missing title opens Search with its name filled in. Sagas with a new film on the way count the days to its release.
+- Advent Calendar. In December, 24 doors with a festive film or series from your server behind each. One door opens per day. Doors you opened stay open for the year. With few festive titles, well-scored family picks fill the rest.
+- Movie Night. Eight films from your recommendations, drawn across genres. Pick between two, three rounds, one winner. Undo a pick or draw again. The draw stays the same all evening, so two people play the same bracket.
+- Your Year. Your watch history as eight cards: titles, films and series, hours of film, your genre of the year, busiest month and weekday, favourite era, three titles to remember, your habits and a poster wall. Left and Right turn the cards, Up and Down change the year.
+- Badges. 17 to earn from your history, ratings, sagas, movie nights and advent doors. Each shows how far you are.
+- Colour from artwork. The focus ring and the side bar marker take a glow from the poster you are on. Turn it off in Settings, Navigation & Cards.
+- Seasonal touches. In December the Lounge and the calendar get snow, and the side bar shows a gift. Turn them off in Settings, Navigation & Cards.
+- A display typeface for page headings and the new pages.
+- Bracket, year and badges read your own profile's history. Other profiles in your household are not counted, since Silo keeps history per profile.
+
 ## New in 0.22.1
 
 - Left opens the side bar everywhere. On a list, a category, a collection, a person or a title page, Left with nothing further left to reach opens the side bar over the page. Right or Back returns to the page. OK on a tab goes there. On the main pages, Left at the edge always opens the side bar, also in corners where the TV found nothing to its left.

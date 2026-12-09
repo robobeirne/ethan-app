@@ -73,7 +73,7 @@ fun DiagnosticsPanel(onClose: () -> Unit) {
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         val scroll = androidx.compose.runtime.rememberCoroutineScope()
         Column(Modifier.align(Alignment.CenterEnd).width(620.dp).fillMaxHeight().background(G.surface).padding(top = G.safeTop + 6.dp, start = 28.dp, end = 28.dp).modal()) {
-            T("About this Fire TV", Type.headline)
+            T("About this Fire TV", Type.page)
             T("What Ethan Aura measured here and tells your server.", Type.meta)
             LazyColumn(Modifier.fillMaxWidth().focusRequester(fr).focusable().onPreviewKeyEvent { e ->
                 // One focusable report: Up and Down scroll it.

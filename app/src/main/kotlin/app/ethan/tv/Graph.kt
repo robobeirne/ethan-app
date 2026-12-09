@@ -9,6 +9,7 @@ import app.ethan.tv.ui.screens.RowsMemo
 import app.ethan.tv.ui.screens.DetailsMemo
 import app.ethan.tv.ui.screens.TileArt
 import app.ethan.tv.ui.screens.SearchMemo
+import app.ethan.tv.ui.theme.Aura
 import app.ethan.tv.ui.theme.Motion
 import android.content.Context
 import android.content.SharedPreferences
@@ -111,11 +112,14 @@ class Graph(context: Context) {
     /** Set when the server ends the session; the root returns to sign-in and clears it. */
     var signedOut by mutableStateOf(false)
 
-    val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion) }
+    val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion); Aura.on = it.artColour }
         .also { st -> Discovery.foreignApart = { st.foreignApart } }
 
+    /** Sagas, history and the advent calendar, shared by the Lounge's pages. */
+    val lounge by lazy { Lounge(this) }
+
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; lounge.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

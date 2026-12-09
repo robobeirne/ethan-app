@@ -75,7 +75,7 @@ fun SettingsTab() {
     val paneX = G.contentX + listW + 36.dp
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp).width(listW).fillMaxHeight()) {
-            T("Settings", Type.headline)
+            T("Settings", Type.page)
             Gap(h = 2.dp)
             T(graph.store.profile?.name?.let { "For $it" } ?: "For this profile", Type.meta)
             Gap(h = 12.dp)

@@ -563,6 +563,12 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     private fun demoMatch(item: Item, r: QueryRule): Boolean {
         val want = (r.value as? JsonPrimitive)?.content ?: return true
         val hit = when (r.field) {
+            "title" -> when (r.op) {
+                "contains", "not_contains" -> item.title.contains(want, true)
+                "begins_with" -> item.title.startsWith(want, true)
+                "ends_with" -> item.title.endsWith(want, true)
+                else -> item.title.equals(want, true)
+            }
             "original_language" -> (item.originalLanguage ?: "").equals(want, true)
             "genre" -> item.genres.any { it.equals(want, true) }
             "country" -> item.countries.any { it.equals(want, true) }
@@ -571,7 +577,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             "content_rating" -> item.contentRating.equals(want, true)
             else -> return true
         }
-        return if (r.op == "is_not") !hit else hit
+        return if (r.op == "is_not" || r.op == "not_contains") !hit else hit
     }
 
     override suspend fun letters(q: CatalogQuery): List<Letter> {
@@ -590,6 +596,30 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         "c-top" to ("IMDb Top 250" to emptyList()),
         "c-emmy" to ("Emmy Winners" to listOf("s2", "s6", "s4", "s1")),
     )
+
+    /** The demo library's own roads, built from its films: a trilogy with a prequel it lacks, and two looser sets. */
+    override fun sagas(): List<app.ethan.silo.discover.Saga> = with(app.ethan.silo.discover.Sagas) {
+        listOf(
+            saga("meridian", "Meridian", 0xFF4FC3F7) {
+                terms("Meridian")
+                chapter("The Twilight Line")
+                film("Meridian", 2016); film("Meridian: Low Sun", 2019)
+                chapter("The Long Night")
+                film("Meridian: First Light", 2021); film("Meridian: Equinox", 2023)
+                story("Meridian: First Light", "Meridian", "Meridian: Low Sun", "Meridian: Equinox")
+                finale("Meridian: Solstice", "2026-12-18")
+            },
+            saga("lund", "The Lund Mysteries", 0xFFB39DDB) {
+                film("Ninefold", 2018); film("The Night Ferry", 2022); film("The Lantern Keeper", 2023); film("Salt & Static", 2024)
+            },
+            saga("tideline", "Tideline", 0xFF4DB6AC) {
+                chapter("The Harbour")
+                film("A Quiet Harbour", 2019); show("Lowtide", 2022)
+                chapter("Deep Water")
+                film("Undercurrent", 2025); film("The Drowned Bell", 2026)
+            },
+        )
+    }
 
     override suspend fun myRatings() = wait { ratings.toMap() }
 

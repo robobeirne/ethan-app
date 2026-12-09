@@ -92,7 +92,7 @@ fun ComingUpTab() {
         graph.catalog.calendar(today.toString(), today.plusDays(30).toString(), filter, zone)
     }
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-        T("Coming Up", Type.headline, Modifier.padding(start = G.contentX))
+        T("Coming Up", Type.page, Modifier.padding(start = G.contentX))
         Gap(h = 4.dp)
         T("New episodes and home releases over the next 30 days.", Type.meta, Modifier.padding(start = G.contentX))
         Gap(h = 12.dp)
