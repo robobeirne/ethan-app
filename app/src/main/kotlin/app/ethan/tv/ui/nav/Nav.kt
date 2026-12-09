@@ -118,6 +118,20 @@ class Navigator(start: Route) {
     var resets by androidx.compose.runtime.mutableIntStateOf(0)
         private set
 
+    /** The main page's tab now, so a page opened from it knows where the rail stands. */
+    var tab: Tab = Tab.Home
+
+    /** A tab asked for from another page's rail. The main page takes it and clears it. */
+    var wantTab by androidx.compose.runtime.mutableStateOf<Tab?>(null)
+
+    /** Back to the main page on [tab], dropping the pages above it. */
+    fun home(tab: Tab) {
+        val at = stack.indexOfFirst { it is Route.Main }
+        if (at < 0) { reset(Route.Main(tab)); return }
+        wantTab = tab
+        while (stack.size > at + 1) stack.removeAt(stack.lastIndex)
+    }
+
     fun back(): Boolean {
         if (stack.size <= 1) return false
         stack.removeAt(stack.lastIndex)

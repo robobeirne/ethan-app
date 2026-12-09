@@ -67,6 +67,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
@@ -133,7 +134,11 @@ private val ROWS_TOP = 300.dp
 @Composable
 fun MainScreen(start: Tab) {
     val graph = LocalGraph.current
+    val nav = LocalNav.current
     var tab by rememberSaveable(start) { mutableStateOf(start) }
+    // A tab picked from the rail on a list or title page.
+    LaunchedEffect(nav.wantTab) { nav.wantTab?.let { tab = it; nav.wantTab = null } }
+    androidx.compose.runtime.SideEffect { nav.tab = tab }
     var railOpen by remember { mutableStateOf(false) }
     val railFocus = remember { Tab.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
@@ -170,7 +175,7 @@ fun MainScreen(start: Tab) {
     CompositionLocalProvider(LocalRail provides focusRail) {
         Box(Modifier.fillMaxSize().background(G.ground)) {
             // focusRestorer: coming back from the rail lands on the card you left, not wherever geometry points.
-            Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup()) {
+            Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
                 when (tab) {
                     Tab.Home -> HomeTab()
                     Tab.Films -> LibraryTab("movies")
@@ -194,6 +199,58 @@ fun MainScreen(start: Tab) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Left with nothing further left to reach opens the rail. The TV's own search for the nearest
+ * thing to the left usually finds it; this covers the pages and corners where it finds nothing.
+ */
+@Composable
+private fun Modifier.leftOpensRail(openRail: () -> Unit): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    return onKeyEvent { e ->
+        if (e.key != androidx.compose.ui.input.key.Key.DirectionLeft || FocusTrail.panels != 0) return@onKeyEvent false
+        val down = e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+        if (down && !focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) openRail()
+        down
+    }
+}
+
+/**
+ * A page off the main tabs, such as a list, a category or a title, with the side rail one
+ * Left away. The rail stays out of sight until Left runs out of things to reach; then it
+ * opens over the page. Right or Back returns to the page, and OK on a tab goes there.
+ */
+@Composable
+fun RailPage(content: @Composable () -> Unit) {
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    val railFocus = remember { Tab.entries.associateWith { FocusRequester() } }
+    val contentFocus = remember { FocusRequester() }
+    var summoned by remember { mutableStateOf(false) }
+    var railOpen by remember { mutableStateOf(false) }
+    val tab = nav.tab
+    val openRail: () -> Unit = {
+        summoned = true
+        scope.launch {
+            // The rail draws first; then the tab the main page is on takes focus, or Home.
+            repeat(8) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (runCatching { railFocus[tab]!!.requestFocus() }.getOrDefault(false) || runCatching { railFocus[Tab.Home]!!.requestFocus() }.getOrDefault(false)) return@launch
+            }
+            summoned = false
+        }
+    }
+    fun toPage() { runCatching { contentFocus.requestFocus() } }
+    BackHandler(enabled = railOpen && FocusTrail.panels == 0) { toPage() }
+    CompositionLocalProvider(LocalRail provides openRail) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(openRail)) { content() }
+            if (summoned) SideRail(tab, railFocus, onOpen = { open ->
+                if (open) railOpen = true else if (railOpen) { railOpen = false; summoned = false }
+            }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t -> nav.home(t) }
         }
     }
 }

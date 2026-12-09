@@ -143,6 +143,10 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.22.1
+
+- Left opens the side bar everywhere. On a list, a category, a collection, a person or a title page, Left with nothing further left to reach opens the side bar over the page. Right or Back returns to the page. OK on a tab goes there. On the main pages, Left at the edge always opens the side bar, also in corners where the TV found nothing to its left.
+
 ## New in 0.22.0
 
 - Settings in two panes. The left lists Silo's sections and their pages, one short line each. The right shows the page you are on, and follows as you move down the list. Right or OK moves into the page, Left or Back returns to its name. Help text shows only on the setting you are on, so pages read as a clean list.
