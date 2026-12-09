@@ -56,6 +56,10 @@ class SiloClientTest {
                     "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[],"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
                     "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600}}}""")
                     "/api/v2/audio-prefs/s1", "/api/v2/subtitle-prefs/s1" -> json("{}")
+                    "/api/v2/notifications/preferences" -> if (request.method == "PUT") json("""{"profile_id":"p","enabled":true,"notify_next_up":false}""")
+                        else json("""{"profile_id":"p","enabled":true,"notify_next_up":true}""")
+                    "/api/v2/issues/status" -> json("""{"state":"available","allowed":true,"categories":["video","audio","subtitles","metadata","version","other","smell"],"comments_supported":true,"shared_with_tracker":true,"tracker_categories":["metadata"]}""")
+                    "/api/v2/issues" -> json("""{"id":"r1","issue_id":"i1","status":"open","category":"audio","receipt":false}""", 201)
                     "/api/v2/playback/route-events" -> MockResponse.Builder().code(202).build()
                     "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
                     "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
@@ -267,6 +271,26 @@ class SiloClientTest {
         assertEquals("""{"subtitle_track_index":2,"subtitle_mode":"always","subtitle_language":"en","track_signature":{"source":"embedded","language":"en","codec":"subrip","label":"English (SDH)","forced":false,"hearing_impaired":true}}""", seen.last().body!!.utf8())
         client.saveSubtitlePref("s1", null)
         assertEquals("""{"subtitle_track_index":-1,"subtitle_mode":"off"}""", seen.last().body!!.utf8())
+    }
+
+    @Test
+    fun alertSwitchesAndProblemReports() = runTest {
+        client.login(base, "robin", "pw")
+        assertEquals(NotificationPrefs(true, true), client.notificationPrefs())
+        val after = client.setNotificationPrefs(nextUp = false)
+        // Only the switch that changed goes: Silo keeps the others.
+        assertEquals("""{"notify_next_up":false}""", seen.last().body!!.utf8())
+        assertEquals(false, after?.notifyNextUp)
+
+        val st = client.issueStatus()!!
+        assertTrue(st.on)
+        assertTrue(st.shared("metadata"))
+        assertFalse(st.shared("audio"))
+        assertEquals("Something else", IssueCategories.label("smell"))
+        val r = client.reportIssue(NewIssue("sub-1", IssueTarget("episode", "e1"), "audio", "Out of sync with the picture", mediaFileId = "55", positionMs = 754_000, playbackSessionId = "S1"))
+        assertEquals("r1", r.id)
+        assertEquals("POST", seen.last().method)
+        assertEquals("""{"submission_id":"sub-1","target":{"kind":"episode","content_id":"e1"},"category":"audio","description":"Out of sync with the picture","media_file_id":"55","position_ms":754000,"playback_session_id":"S1"}""", seen.last().body!!.utf8())
     }
 
     @Test

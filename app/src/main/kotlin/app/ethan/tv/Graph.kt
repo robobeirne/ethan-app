@@ -154,7 +154,8 @@ class Graph(context: Context) {
             val skip = runCatching { c.profileSettings(listOf(ServerFeatures.SKIP_MODE, ServerFeatures.SKIP_CREDITS, ServerFeatures.SKIP_RECAP)) }.getOrDefault(emptyMap())
             val advice = runCatching { c.profileSettings(listOf(ServerFeatures.SHOW_ADVISORY)) }.getOrDefault(emptyMap())
             val inbox = runCatching { c.notificationsOn() }.getOrDefault(false)
-            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice, inbox)
+            val issues = runCatching { c.issueStatus() }.getOrNull()
+            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice, inbox, issues)
             if (inbox) refreshUnread()
         }
     }

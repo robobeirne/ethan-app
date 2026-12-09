@@ -637,6 +637,21 @@ class SiloClient(
         callRaw("PUT", "/audio-prefs/${enc(seriesId)}", body.toString()).close()
     }
 
+    override suspend fun notificationPrefs(): NotificationPrefs? = runCatching { get<NotificationPrefs>("/notifications/preferences") }.getOrNull()
+
+    override suspend fun setNotificationPrefs(enabled: Boolean?, nextUp: Boolean?): NotificationPrefs? {
+        val body = buildJsonObject {
+            enabled?.let { put("enabled", JsonPrimitive(it)) }
+            nextUp?.let { put("notify_next_up", JsonPrimitive(it)) }
+        }
+        return call("PUT", "/notifications/preferences", body.toString(), NotificationPrefs.serializer())
+    }
+
+    override suspend fun issueStatus(): IssueStatus? = runCatching { get<IssueStatus>("/issues/status") }.getOrNull()?.takeIf { it.on }
+
+    override suspend fun reportIssue(issue: NewIssue): IssueReport =
+        post("/issues", SiloJson.encodeToString(NewIssue.serializer(), issue))
+
     override suspend fun saveSubtitlePref(seriesId: String, track: SubtitleTrack?) {
         val body = buildJsonObject {
             put("subtitle_track_index", JsonPrimitive(track?.combinedIndex ?: -1))

@@ -143,6 +143,15 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.15.0
+
+- Playback that heals itself. When a file fails on this Fire TV, the app tells Silo what broke and asks for another route, such as a converted stream, and carries on from the same second. A note says what changed. Silo also learns how long each start took and which decoder played it, so the server owner can see slow or failing titles.
+- Ended streams. When Silo ends a stream, because it sat paused too long or the server owner stopped it, the player says so and closes instead of starting again.
+- Audio and subtitle picks stay with a series. Choose Japanese audio and English subtitles in one episode, and every episode of that series starts with them, on every screen the profile uses.
+- Report a problem. A flag on a title page, and Report a problem in the player's Playback panel. Two presses: what's wrong (picture, sound, subtitles, title or artwork, wrong file), then a one-line description. From the player the report carries the moment and how this Fire TV played it.
+- Alerts. Settings, Alerts chooses between new episodes and requests, requests only, or off. Saved on Silo for this profile.
+- Requests reach Silo. Silo refused a request that left out the title; the app now sends it.
+
 ## New in 0.14.0
 
 - Connection speed. Settings, Test connection speed measures the link to your Silo server on the path films take, and says what it is enough for: "96 Mbps. Enough for 4K remuxes as they are." Home runs a quick 3-second test when it opens. Auto quality sends the reading with each start, so Silo sends a 4K file as it is when the link can carry it, and converts it when not.

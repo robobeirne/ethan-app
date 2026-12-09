@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import app.ethan.tv.ui.components.fadeEdges
 import app.ethan.tv.ui.components.Toast
 import app.ethan.tv.ui.components.OptionPanel
+import app.ethan.tv.ui.components.ReportProblemPanel
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -161,6 +162,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
 
     var notInterested by remember(item.id) { mutableStateOf(item.userState?.notInterested == true) }
     var menu by remember { mutableStateOf<Item?>(null) }
+    var report by remember { mutableStateOf(false) }
     val page = rememberScrollState()
     BackHandler(enabled = section != null || rateOpen || page.value > 0) {
         when {
@@ -257,6 +259,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                         Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
                         scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn't reach Silo. Try again.") } }
                     })
+                    if (graph.features.issues != null) PillButton(null, Icons.flag, label = "Report a problem", onClick = { report = true })
                 } else RateRow(thumbOf(rating)) { chosen ->
                     rateOpen = false
                     val before = rating
@@ -318,6 +321,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             }
         }
         ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
+        ReportProblemPanel(item.takeIf { report }, fileId = pickedFile) { report = false }
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) },
             pickedFile ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId }?.fileId ?: versions.firstOrNull()?.fileId, { pickedFile = it }) { versionsOpen = false }
     }

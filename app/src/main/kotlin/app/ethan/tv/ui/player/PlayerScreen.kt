@@ -86,6 +86,7 @@ import app.ethan.tv.ui.components.Gap
 import app.ethan.tv.ui.components.Icon
 import app.ethan.tv.ui.components.Icons
 import app.ethan.tv.ui.components.PillButton
+import app.ethan.tv.ui.components.ReportProblemPanel
 import app.ethan.tv.ui.components.Spinner
 import app.ethan.tv.ui.components.TitleArt
 import app.ethan.tv.ui.components.friendly
@@ -112,7 +113,7 @@ private const val HIDE_AFTER_MS = 5_000L
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
 private const val STILL_WATCHING_AFTER = 2
 
-private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming }
+private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming, Report }
 
 private sealed interface Phase {
     data object Loading : Phase
@@ -623,7 +624,10 @@ fun PlayerScreen(initial: PlayRequest) {
                     e, started, modeNote = currentMode(activity), dvNote = dvNote,
                     onSpeed = { e.changeSpeed(it); panel = Panel.None; showControls() },
                     onNight = { e.setNightMode(!e.nightMode) },
+                    onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
                 )
+                Panel.Report -> ReportProblemPanel(w, fileId = (version ?: w.versions.firstOrNull())?.fileId, positionMs = (srcPos() * 1000).toLong(),
+                    sessionId = started?.sessionId?.takeIf { !graph.demo }) { panel = Panel.None; showControls() }
                 Panel.Episodes -> EpisodesStrip(w) { id -> panel = Panel.None; touch(); req = PlayRequest(id) }
                 Panel.Chapters -> ChaptersStrip(chapters, pos, w) { c -> panel = Panel.None; seekSource(c.start + 0.5); showControls() }
                 Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w) { lang ->
@@ -1016,7 +1020,7 @@ fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onCl
 
 /** Speed, night mode and what the stream is doing: direct play or transcode, and why. */
 @Composable
-private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit) {
+private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit, onReport: (() -> Unit)? = null) {
     val fr = remember { FocusRequester() }
     val current = e.speed
     Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
@@ -1034,6 +1038,11 @@ private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String
             Gap(h = 8.dp)
             OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, null, onNight)
             T("Works on sound the Fire TV decodes. A surround bitstream to your receiver passes untouched.", Type.meta, color = G.inkDim)
+            if (onReport != null) {
+                Gap(h = 14.dp)
+                OptionRow("Report a problem with this title", false, null, onReport)
+                T("Sends your server owner what's wrong, the moment and how this Fire TV plays it.", Type.meta, color = G.inkDim)
+            }
             Gap(h = 22.dp)
             T("Stream", Type.title)
             Gap(h = 8.dp)

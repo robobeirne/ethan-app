@@ -22,6 +22,8 @@ data class ServerFeatures(
     val introSkipMode: String? = null,
     val autoSkipCredits: Boolean = false,
     val autoSkipRecap: Boolean = false,
+    /** Problem reports: null when the server or this profile has them off. */
+    val issues: app.ethan.silo.IssueStatus? = null,
 ) {
     companion object {
         const val HIDE_IMAGES = "catalog.hide_unwatched_episode_images"
@@ -31,10 +33,10 @@ data class ServerFeatures(
         const val SKIP_RECAP = "playback.auto_skip_recap"
         const val SHOW_ADVISORY = "catalog.show_advisory_age"
 
-        fun from(shuffle: Set<String>, clear: Boolean, v: Map<String, JsonElement>, notifications: Boolean = false): ServerFeatures {
+        fun from(shuffle: Set<String>, clear: Boolean, v: Map<String, JsonElement>, notifications: Boolean = false, issues: app.ethan.silo.IssueStatus? = null): ServerFeatures {
             fun flag(k: String) = (v[k] as? JsonPrimitive)?.booleanOrNull == true
             val mode = (v[SKIP_MODE] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in setOf("never", "ask", "always") }
-            return ServerFeatures(shuffle, clear, notifications, flag(SHOW_ADVISORY), flag(HIDE_IMAGES), flag(HIDE_TEXT), mode, flag(SKIP_CREDITS), flag(SKIP_RECAP))
+            return ServerFeatures(shuffle, clear, notifications, flag(SHOW_ADVISORY), flag(HIDE_IMAGES), flag(HIDE_TEXT), mode, flag(SKIP_CREDITS), flag(SKIP_RECAP), issues)
         }
     }
 }
