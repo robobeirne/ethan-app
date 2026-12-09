@@ -41,12 +41,20 @@ sealed interface Route {
     data object Reports : Route { override val key = "reports" }
     /** One of Silo's Settings pages, such as playback or sessions. */
     data class SettingsPage(val id: String) : Route { override val key = "settings:$id" }
+    /** Every saga the server holds, as roads. */
+    data object Sagas : Route { override val key = "sagas" }
+    /** One saga's road map. */
+    data class Saga(val id: String) : Route { override val key = "saga:$id" }
+    data object Advent : Route { override val key = "advent" }
+    data object YearReview : Route { override val key = "year-review" }
+    data object MovieNight : Route { override val key = "movie-night" }
+    data object Badges : Route { override val key = "badges" }
     /** A YouTube trailer, played inside Ethan Aura so Back comes straight back here. */
     data class Trailer(val video: String, val title: String) : Route { override val key = "trailer:$video" }
 }
 
 enum class Tab(val label: String) {
-    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Inbox("Notifications"), Settings("Settings"),
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Lounge("Lounge"), Inbox("Notifications"), Settings("Settings"),
 }
 
 /**

@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -80,12 +81,12 @@ fun TitleCard(
 ) {
     val height = width * 9 / 16
     val rank = LocalTopTen.current[item.detailTarget]
-    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank)) { f ->
-        val img = when {
-            episodeStill -> item.stillUrl ?: item.backdropUrl
-            item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
-            else -> item.backdropUrl ?: item.posterUrl
-        }
+    val img = when {
+        episodeStill -> item.stillUrl ?: item.backdropUrl
+        item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
+        else -> item.backdropUrl ?: item.posterUrl
+    }
+    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank), aura = img) { f ->
         Art(img, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val logo = item.logoUrl
@@ -116,7 +117,7 @@ fun TitleCard(
 @Composable
 fun CollectionCard(c: app.ethan.silo.Collection, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val count = if (c.itemCount == 1) "1 title" else "${c.itemCount} titles"
-    Focusable(onClick, modifier.size(G.cardW, G.cardH), onFocus = onFocus, label = "${c.title}, collection, $count") {
+    Focusable(onClick, modifier.size(G.cardW, G.cardH), onFocus = onFocus, label = "${c.title}, collection, $count", aura = c.backdropUrl ?: c.posterUrl) {
         Art(c.backdropUrl ?: c.posterUrl, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xD8000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
@@ -138,8 +139,10 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 
 /** A 2:3 poster for grids that need density: browse, a person's films, My List. */
 @Composable
-fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null) {
-    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null)) {
+fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null,
+               focusRequester: FocusRequester? = null) {
+    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null),
+        aura = item.posterUrl ?: item.seriesPosterUrl) {
         Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 3, shadow = true)
         if (LocalTopTen.current[item.detailTarget] != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
@@ -245,11 +248,15 @@ private val SOURCES = listOf(
  * else is known.
  */
 @Composable
-fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4) {
+fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, stacked: Boolean = false) {
     val all = item.allRatings
     val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
     val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)
     if (shown.isEmpty()) return
+    if (stacked) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) { shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short, full) } }
+        return
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (full) 18.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
         shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short, full) }
     }

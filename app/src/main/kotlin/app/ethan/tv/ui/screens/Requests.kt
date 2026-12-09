@@ -261,7 +261,7 @@ fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Un
 fun RequestsGrid(requests: List<MediaRequest>, topPad: Dp, onOpen: (MediaRequest) -> Unit, chips: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxSize().padding(top = topPad)) {
         if (chips != null) {
-            T("My List", Type.headline, Modifier.padding(start = G.contentX, bottom = 10.dp))
+            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
             Row(Modifier.padding(start = G.contentX, bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
         }
         if (requests.isEmpty()) {

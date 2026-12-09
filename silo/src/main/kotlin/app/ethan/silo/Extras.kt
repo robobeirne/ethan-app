@@ -277,6 +277,9 @@ fun tmdbImage(path: String?, size: String): String? = when {
 
 /** Extra Silo features the app shows only when the server says they are on. */
 interface Extras {
+    /** The franchise roads this catalog knows. The demo library brings its own. */
+    fun sagas(): List<app.ethan.silo.discover.Saga> = app.ethan.silo.discover.Sagas.all
+
     /** A to Z jump positions for a title-sorted query; empty when the server has no letter index. */
     suspend fun letters(q: CatalogQuery): List<Letter> = emptyList()
 

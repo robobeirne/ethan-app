@@ -161,6 +161,12 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.SubtitleStyle -> SubtitleStyleScreen()
                     Route.Reports -> ReportsScreen()
                     is Route.SettingsPage -> app.ethan.tv.ui.screens.SettingsPageScreen(route.id)
+                    Route.Sagas -> RailPage { app.ethan.tv.ui.screens.SagasScreen() }
+                    is Route.Saga -> RailPage { app.ethan.tv.ui.screens.SagaScreen(route.id) }
+                    Route.Advent -> RailPage { app.ethan.tv.ui.screens.AdventScreen() }
+                    Route.YearReview -> app.ethan.tv.ui.screens.YearReviewScreen()
+                    Route.MovieNight -> RailPage { app.ethan.tv.ui.screens.MovieNightScreen() }
+                    Route.Badges -> RailPage { app.ethan.tv.ui.screens.BadgesScreen() }
                     is Route.Trailer -> app.ethan.tv.ui.screens.TrailerScreen(route.video, route.title)
                 }
             }

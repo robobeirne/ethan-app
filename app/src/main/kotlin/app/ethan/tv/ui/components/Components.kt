@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -88,9 +89,21 @@ fun Focusable(
     onPlay: (() -> Unit)? = null,
     /** What a screen reader says. Text inside is read anyway; artwork-only targets need this. */
     label: String? = null,
+    /** Artwork this target shows. In focus its colour lights a halo round the ring. */
+    aura: String? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val glow = aura != null && ring && focused && app.ethan.tv.ui.theme.Aura.on
+    if (glow) {
+        val graph = LocalGraph.current
+        val ctx = LocalContext.current
+        LaunchedEffect(aura) {
+            kotlinx.coroutines.delay(140) // a fast run along a row reads no colours
+            graph.catalog.imageUrl(aura)?.let { artMood(ctx, it) }?.let(app.ethan.tv.ui.theme.Aura::take)
+        }
+    }
+    val halo by androidx.compose.animation.animateColorAsState(app.ethan.tv.ui.theme.Aura.color, tween(Motion.ms(G.slow)), label = "halo")
     var longFired by remember { mutableStateOf(false) }
     // Reduced motion keeps the ring and drops the zoom.
     val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, tween(Motion.ms(G.normal)), label = "focus-scale")
@@ -112,6 +125,16 @@ fun Focusable(
                 if (onLongClick != null) customActions = listOf(CustomAccessibilityAction("More actions") { onLongClick(); true })
             }
             .graphicsLayer { scaleX = s; scaleY = s }
+            // Two soft bands outside the ring, in the artwork's colour: a glow without a blur.
+            .then(if (glow) Modifier.drawBehind {
+                val r = G.cardRadius.toPx()
+                fun band(inner: Float, w: Float, alpha: Float) {
+                    val o = inner + w / 2
+                    drawRoundRect(halo.copy(alpha = alpha), androidx.compose.ui.geometry.Offset(-o, -o), androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+                        androidx.compose.ui.geometry.CornerRadius(r + o), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                }
+                band(0f, 3.dp.toPx(), 0.6f); band(3.dp.toPx(), 4.dp.toPx(), 0.22f)
+            } else Modifier)
             .then(if (focused && ring) Modifier.border(G.focusRing, G.focus, shape) else Modifier)
             .clip(shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
@@ -164,14 +187,7 @@ fun Art(
                     .memoryCacheKey(if (obscure) "$resolved#obscure" else resolved)
                     .build()
             }
-            // The mood colour comes from its own 24 px copy, read off the main thread. The full-size
-            // backdrop stays a hardware bitmap: a software copy would double its memory on a 1 GB stick.
-            if (onColor != null) LaunchedEffect(resolved) {
-                val small = ImageRequest.Builder(ctx).data(resolved).size(24, 14).allowHardware(false)
-                    .memoryCacheKey("$resolved#mood").build()
-                val img = (coil3.SingletonImageLoader.get(ctx).execute(small) as? coil3.request.SuccessResult)?.image ?: return@LaunchedEffect
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { moodColor(img) }?.let(onColor)
-            }
+            if (onColor != null) LaunchedEffect(resolved) { artMood(ctx, resolved)?.let(onColor) }
             AsyncImage(
                 model = request,
                 contentDescription = null,
@@ -182,6 +198,16 @@ fun Art(
             )
         }
     }
+}
+
+/**
+ * The mood colour of the picture at [resolved], from its own 24 px copy read off the main thread.
+ * The full-size picture stays a hardware bitmap: a software copy would double its memory on a 1 GB stick.
+ */
+suspend fun artMood(ctx: android.content.Context, resolved: String): Color? {
+    val small = ImageRequest.Builder(ctx).data(resolved).size(24, 14).allowHardware(false).memoryCacheKey("$resolved#mood").build()
+    val img = (coil3.SingletonImageLoader.get(ctx).execute(small) as? coil3.request.SuccessResult)?.image ?: return null
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { moodColor(img) }
 }
 
 /** The average of a 3 x 3 shrink, pushed darker and more saturated: a backlight colour, not a swatch. */

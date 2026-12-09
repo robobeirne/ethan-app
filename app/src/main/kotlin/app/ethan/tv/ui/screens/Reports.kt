@@ -76,7 +76,7 @@ fun ReportsScreen() {
     Box(Modifier.fillMaxSize().background(G.ground)) {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                T("Your reports", Type.headline)
+                T("Your reports", Type.page)
                 if (busy) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)

@@ -96,7 +96,7 @@ fun CategoriesTab() {
     val heads = remember(kind) { mutableMapOf<Int, FocusRequester>() }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-        T("Categories", Type.headline, Modifier.padding(start = G.contentX, bottom = 10.dp))
+        T("Categories", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Films", selected = kind == MOVIES) { kind = MOVIES }
@@ -316,7 +316,7 @@ fun ListScreen(kind: String, id: String) {
             val count = if (remote != null) (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size } else items.size
             Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
                 Row(Modifier.padding(start = G.contentX, bottom = 10.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
-                    T(list.title, Type.headline, maxLines = 1)
+                    T(list.title, Type.page, maxLines = 1)
                     Gap(w = 12.dp)
                     T(listOfNotNull(count?.let(::titlesLabel), list.blurb).joinToString("  ·  "), Type.meta, Modifier.padding(bottom = 4.dp), maxLines = 1)
                 }
