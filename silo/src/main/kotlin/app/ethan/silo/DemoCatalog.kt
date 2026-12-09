@@ -359,15 +359,45 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val ids = listOf("cw" to "Continue Watching", "tp" to "Top Picks for You", "t10" to "Top 10 on Your Server Today", "nu" to "Next Up",
             "ra" to "New on Your Server", "ca" to "Critically Acclaimed", "bw" to "Because You Watched", "nn" to "Nordic Noir",
             "sb" to "Slow-Burn Mysteries", "wl" to "My List", "sw" to "Under 100 Minutes", "fl" to "International Films")
-        val order = rowOrder ?: ids.map { it.first }
-        ids.sortedBy { order.indexOf(it.first) }.mapIndexed { i, (id, t) -> SectionSetting(id, title = t, hidden = id in hiddenRows, position = i) }
+        val all = ids.map { (id, t) -> SectionSetting(id, title = t) } + customRows
+        val order = rowOrder ?: all.map { it.id }
+        all.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }.mapIndexed { i, r -> r.copy(hidden = r.id in hiddenRows, position = i) }
     }
 
     override suspend fun saveHomeRows(rows: List<SectionSetting>) = wait {
         rowOrder = rows.map { it.id }; hiddenRows.clear(); hiddenRows += rows.filter { it.hidden }.map { it.id }; Unit
     }
 
-    override suspend fun resetHomeRows() = wait { rowOrder = null; hiddenRows.clear(); Unit }
+    override suspend fun resetHomeRows() = wait { rowOrder = null; hiddenRows.clear(); customRows.clear(); Unit }
+
+    private val customRows = mutableListOf<SectionSetting>()
+    private val savedTitles = mutableListOf(requestable.first { it.tmdbId == 9002L }.let { WatchlistTitle(it.mediaType, it.tmdbId, it.title, it.year, it.posterPath, it.voteAverage) })
+    private val recipes = listOf(
+        RowRecipe("hidden_gems", "discovery", "hidden_gems", "Hidden Gems", "Well rated, rarely watched."),
+        RowRecipe("short_and_sweet", "mood", "short", "Short and Sweet", "Films under 95 minutes."),
+        RowRecipe("genre_spotlight", "personalized", "genre", "Genre Spotlight", "More from a genre you watch."),
+        RowRecipe("format_showcase", "discovery", "4k", "Best in 4K", "Top rated titles in 4K."),
+        RowRecipe("anniversaries", "editorial", "anniversaries", "Anniversaries", "Released on this week in years past."),
+        RowRecipe("seasonal_picks", "editorial", "seasonal", "Seasonal Picks", "Titles for the time of year."),
+    )
+    override suspend fun speedTestOn() = true
+    override suspend fun measureSpeed(size: Int, maxMs: Long) = wait { speedResult(60_000_000, 5_000) }
+    override suspend fun reportSpeed(result: SpeedResult, transport: String, manual: Boolean) {}
+    override suspend fun rowRecipes() = wait { recipes }
+    override suspend fun addHomeRow(recipe: RowRecipe, position: Int) = wait {
+        val id = "u${customRows.size + 1}-${recipe.key}"
+        customRows += SectionSetting(id, recipe.type, recipe.name, isCustom = true)
+        rowOrder = rowOrder?.let { it + id }
+        id
+    }
+    override suspend fun removeHomeRow(id: String) = wait { customRows.removeAll { it.id == id }; rowOrder = rowOrder?.minus(id); Unit }
+    override suspend fun watchlistTitlesOn() = true
+    override suspend fun watchlistTitles() = wait { savedTitles.toList() }
+    override suspend fun setWatchlistTitle(mediaType: String, tmdbId: Long, on: Boolean) = wait {
+        savedTitles.removeAll { it.tmdbId == tmdbId && it.mediaType == mediaType }
+        if (on) requestable.firstOrNull { it.tmdbId == tmdbId }?.let { savedTitles.add(0, WatchlistTitle(it.mediaType, it.tmdbId, it.title, it.year, it.posterPath, it.voteAverage)) }
+        Unit
+    }
 
     override suspend fun subtitleProvidersOn() = true
 

@@ -143,6 +143,12 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.14.0
+
+- Connection speed. Settings, Test connection speed measures the link to your Silo server on the path films take, and says what it is enough for: "96 Mbps. Enough for 4K remuxes as they are." Home runs a quick 3-second test when it opens. Auto quality sends the reading with each start, so Silo sends a 4K file as it is when the link can carry it, and converts it when not.
+- Add a row to Home. Settings, Home rows, Add a row lists the rows your server offers: Hidden Gems, Short and Sweet, Best in 4K, a genre spotlight and more. A row you add can be moved, hidden or removed like any other, and shows on every screen the profile uses.
+- My List for titles you don't have yet. A film or series from Search's Not on your server row has Add to My List next to Request. My List's Not on server chip shows them. When one arrives on the server, Silo moves it into My List with the date you saved it.
+
 ## New in 0.13.0
 
 - Coming Up. A calendar on the rail: the next 30 days of new episodes for shows you're watching, a row per day, with premieres and finales marked. My List shows dates for titles you saved. Everything adds the whole library, and films on the day they reach digital or disc release.

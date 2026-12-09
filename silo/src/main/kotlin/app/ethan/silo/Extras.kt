@@ -143,6 +143,11 @@ data class SectionOverride(
     val featured: Boolean? = null,
     @SerialName("item_limit") val itemLimit: Int? = null,
     val config: JsonObject? = null,
+    /** A row this profile built from the recipe gallery, not an admin row. */
+    @SerialName("is_user_added") val isUserAdded: Boolean? = null,
+    @SerialName("user_section_type") val userSectionType: String? = null,
+    @SerialName("user_config") val userConfig: JsonObject? = null,
+    @SerialName("user_title") val userTitle: String? = null,
 )
 
 @Serializable
@@ -351,6 +356,23 @@ interface Extras {
     suspend fun seedTaste(ids: List<String>): Int = 0
     suspend fun canMuteSeries(): Boolean = false
     suspend fun muteSeries(seriesId: String, mute: Boolean) {}
+
+    /** True when Silo offers the bandwidth probe that measures the path its media takes. */
+    suspend fun speedTestOn(): Boolean = false
+    /** Downloads up to [size] random bytes and times them, for no longer than [maxMs]. */
+    suspend fun measureSpeed(size: Int, maxMs: Long): SpeedResult = throw SiloException(501, "This server can't test your connection.")
+    /** Keeps the reading on Silo, so the server plans quality from it too. */
+    suspend fun reportSpeed(result: SpeedResult, transport: String, manual: Boolean) {}
+    /** Rows a profile may add to Home, from the server's gallery. */
+    suspend fun rowRecipes(): List<RowRecipe> = emptyList()
+    /** Adds a row built from [recipe] at [position]; returns its id. */
+    suspend fun addHomeRow(recipe: RowRecipe, position: Int): String = throw SiloException(501, "This server can't add rows.")
+    /** Deletes a row this profile added. */
+    suspend fun removeHomeRow(id: String) {}
+    /** True when My List can hold titles the library doesn't have yet. */
+    suspend fun watchlistTitlesOn(): Boolean = false
+    suspend fun watchlistTitles(): List<WatchlistTitle> = emptyList()
+    suspend fun setWatchlistTitle(mediaType: String, tmdbId: Long, on: Boolean) {}
 }
 
 @Serializable
@@ -616,3 +638,73 @@ data class SubtitleSyncState(
 
 @Serializable
 internal data class SubtitleSyncEnvelope(val subtitle: SubtitleSyncState)
+
+// ---------- 0.14: connection speed, Home row gallery, watchlist titles ----------
+
+/** One timed download from Silo's bandwidth probe. */
+data class SpeedResult(val kbps: Int, val bytes: Long, val ms: Int, val receipt: String? = null, val lowerBound: Boolean = false)
+
+/** Kilobits a second from [bytes] in [ms], inside the bounds Silo accepts (100 to 1,000,000). */
+fun speedResult(bytes: Long, ms: Long, receipt: String? = null, lowerBound: Boolean = false): SpeedResult {
+    val t = ms.coerceIn(1, 60_000)
+    return SpeedResult((bytes * 8 / t).coerceIn(100, 1_000_000).toInt(), bytes.coerceIn(1, 1_000_000_000), t.toInt(), receipt, lowerBound)
+}
+
+/** "84 Mbps" or "950 kbps". */
+fun speedText(kbps: Int): String = if (kbps >= 1000) "${(kbps + 500) / 1000} Mbps" else "$kbps kbps"
+
+/** What a reading is enough for. 4K remuxes run 50 to 80 Mbps, 4K streams about 25, HD about 8. */
+fun speedVerdict(kbps: Int): String = when {
+    kbps >= 60_000 -> "Enough for 4K remuxes as they are."
+    kbps >= 25_000 -> "Enough for 4K. The biggest files may be converted."
+    kbps >= 10_000 -> "Enough for HD. 4K is converted to fit."
+    kbps >= 4_000 -> "Enough for 720p. Bigger files are converted to fit."
+    else -> "Slow. Expect lower quality and some buffering."
+}
+
+/** A row a profile can add to Home, from Silo's recipe gallery. */
+data class RowRecipe(val type: String, val category: String, val key: String, val name: String, val description: String, val params: JsonObject? = null)
+
+@Serializable
+internal data class RecipePreset(
+    val key: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("description_short") val descriptionShort: String = "",
+    @SerialName("default_params") val defaultParams: JsonObject? = null,
+)
+
+@Serializable
+internal data class RecipeDefinition(
+    val type: String,
+    val category: String = "",
+    val presets: List<RecipePreset> = emptyList(),
+    @SerialName("admin_only") val adminOnly: Boolean = false,
+)
+
+@Serializable
+internal data class RecipeCategory(val category: String = "", val recipes: List<RecipeDefinition> = emptyList())
+
+@Serializable
+internal data class RecipeGallery(val categories: List<RecipeCategory> = emptyList())
+
+@Serializable
+internal data class RequestCapability(@SerialName("watchlist_titles_supported") val watchlistTitles: Boolean = false)
+
+/** A film or series saved to My List that the library doesn't have yet. */
+@Serializable
+data class WatchlistTitle(
+    @SerialName("media_type") val mediaType: String,
+    @SerialName("tmdb_id") val tmdbId: Long,
+    val title: String = "",
+    val year: Int? = null,
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("vote_average") val voteAverage: Double? = null,
+    val status: String = "active",
+) {
+    val posterUrl: String? get() = tmdbImage(posterPath, "w342")
+    /** The same title as the request service sees it, so the request panel opens on it. */
+    fun asRequest(): RequestMedia = RequestMedia(tmdbId, mediaType, title, year, posterPath = posterPath, voteAverage = voteAverage)
+}
+
+@Serializable
+internal data class WatchlistTitlePage(val items: List<WatchlistTitle> = emptyList())

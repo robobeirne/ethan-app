@@ -26,6 +26,8 @@ import app.ethan.silo.Profile
 import app.ethan.silo.SessionStore
 import app.ethan.silo.SiloClient
 import app.ethan.silo.SiloJson
+import app.ethan.silo.SiloException
+import app.ethan.silo.SpeedResult
 import app.ethan.tv.device.DeviceCapabilities
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.CoroutineScope
@@ -187,6 +189,50 @@ class Graph(context: Context) {
     fun onScreen(on: Boolean) { foreground = on; if (on) live.start() else live.stop() }
 
     private fun restartLive() { live.stop(); if (foreground) live.start() }
+
+    // ---- Connection speed ----
+    /** The latest speed test on this Fire TV, kept for an hour and sent with each start on Auto. */
+    var speed by mutableStateOf<SpeedResult?>(null)
+        private set
+    var speedTesting by mutableStateOf(false)
+        private set
+    var speedError by mutableStateOf<String?>(null)
+        private set
+    private var speedAt = 0L
+
+    fun recentKbps(): Int? = speed?.takeIf { System.currentTimeMillis() - speedAt < 3_600_000 }?.kbps
+
+    /**
+     * A quick automatic test (20 MB, at most 3 seconds) when there is no recent reading, or the
+     * accurate one from Settings (up to 8 seconds). Never while something plays: the player has the link.
+     */
+    fun testSpeed(manual: Boolean) {
+        if (speedTesting || (!manual && recentKbps() != null)) return
+        val c = catalog
+        speedTesting = true
+        speedError = null
+        scope.launch {
+            runCatching {
+                if (!c.speedTestOn()) throw SiloException(501, "This server can't test your connection.")
+                c.measureSpeed(if (manual) 400_000_000 else 20_000_000, if (manual) 8_000 else 3_000)
+            }.onSuccess { r ->
+                speed = r; speedAt = System.currentTimeMillis()
+                runCatching { c.reportSpeed(r, transport(), manual) }
+            }.onFailure { if (manual) speedError = it.message ?: "The speed test didn't finish." }
+            speedTesting = false
+        }
+    }
+
+    private fun transport(): String {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java) ?: return "other"
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "other"
+        return when {
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+            else -> "other"
+        }
+    }
 
     /** Unread notifications for the badge on the rail. */
     var unread by mutableStateOf(0)
