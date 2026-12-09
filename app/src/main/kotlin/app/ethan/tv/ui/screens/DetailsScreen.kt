@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.ethan.silo.BoxSet
+import app.ethan.silo.RequestMedia
 import app.ethan.silo.CastMember
 import app.ethan.silo.Item
 import app.ethan.silo.PlayRequest
@@ -165,6 +166,17 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var menu by remember { mutableStateOf<Item?>(null) }
     var report by remember { mutableStateOf(false) }
     var allow by remember { mutableStateOf(false) }
+    // A series here in part: the seasons Silo's request service could still fetch.
+    var askFor by remember(item.id) { mutableStateOf<RequestMedia?>(null) }
+    var canAskMissing by remember(item.id) { mutableStateOf(false) }
+    val tmdb = item.tmdbId?.toLongOrNull()
+    // Checked once a visit. After a request the button stays, and opens on the request's progress.
+    LaunchedEffect(item.id, tmdb) {
+        if (!item.isSeries || tmdb == null) return@LaunchedEffect
+        if (!runCatching { graph.catalog.requestStatus().usable }.getOrDefault(false)) return@LaunchedEffect
+        val d = graph.catalog.requestDetail("series", tmdb)
+        canAskMissing = d != null && d.request.requestable && d.missing.isNotEmpty()
+    }
     val page = rememberScrollState()
     BackHandler(enabled = section != null || rateOpen || page.value > 0) {
         when {
@@ -264,6 +276,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     if (graph.features.issues != null) PillButton(null, Icons.flag, label = "Report a problem", onClick = { report = true })
                     if (graph.features.allowances && graph.store.profile?.isPrimary == true)
                         PillButton(null, Icons.lock, label = "Who can watch", onClick = { allow = true })
+                    if (canAskMissing && tmdb != null) PillButton("Get missing seasons", Icons.plus, onClick = {
+                        askFor = RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
+                    })
                 } else RateRow(thumbOf(rating)) { chosen ->
                     rateOpen = false
                     val before = rating
@@ -327,6 +342,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
         ReportProblemPanel(item.takeIf { report }, fileId = pickedFile) { report = false }
         AllowancesPanel(item.takeIf { allow }) { allow = false }
+        RequestPanel(askFor, onClose = { askFor = null })
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) },
             pickedFile ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId }?.fileId ?: versions.firstOrNull()?.fileId, { pickedFile = it }) { versionsOpen = false }
     }

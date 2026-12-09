@@ -63,6 +63,13 @@ data class RequestMedia(
 @Serializable
 data class RequestSearch(val results: List<RequestMedia> = emptyList())
 
+/** One of Silo's request discovery rows, such as Trending Movies: titles from the request provider. */
+@Serializable
+data class DiscoverRow(val key: String = "", val title: String = "", val results: List<RequestMedia> = emptyList())
+
+@Serializable
+internal data class DiscoverRowPage(val items: List<DiscoverRow> = emptyList())
+
 @Serializable
 data class RequestDownload(val phase: String = "", val percent: Int? = null, @SerialName("estimated_completion_at") val eta: String? = null)
 
@@ -302,6 +309,8 @@ interface Extras {
     suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
     /** [seasons] picks a series' seasons; null asks for every one the library lacks. */
     suspend fun createRequest(media: RequestMedia, seasons: List<Int>? = null): MediaRequest = throw SiloException(501, "Requests are off on this server.")
+    /** Silo's discovery rows for requests: trending, popular, upcoming and the admin's own. */
+    suspend fun requestDiscover(): List<DiscoverRow> = emptyList()
     /** Seasons and request state for one title from the request provider. Null when the server can't say. */
     suspend fun requestDetail(mediaType: String, tmdbId: Long): RequestDetail? = null
     /** Be told when someone else's request arrives. Returns the new state. */

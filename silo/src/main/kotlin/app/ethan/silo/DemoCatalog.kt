@@ -202,7 +202,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 cast = cast(sh.cast, k), crew = listOf(CrewMember(people[8 + i % 6], "Creator", art("face", 8 + i % 6, people[8 + i % 6]), "p${8 + i % 6}")),
                 networks = listOf(sh.network), firstAirDate = "${sh.year}-03-0${1 + i}", lastAirDate = daysAgo(lastAired[i % lastAired.size]),
                 overlay = OverlaySummary(resolution = "4K", hdr = if (i % 2 == 0) "Dolby Vision" else "HDR10", audio = "5.1"),
-                addedAt = "2026-11-2$i", badges = sh.badges,
+                addedAt = "2026-11-2$i", badges = sh.badges, tmdbId = if (i == 1) "9101" else null,
             )
             sh.seasons.forEachIndexed { si, n ->
                 eps["$id-${si + 1}"] = (1..n).map { e ->
@@ -354,6 +354,13 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         requestedSeasons[media.tmdbId] = seasons
         requests.add(0, r); r
     }
+    override suspend fun requestDiscover() = wait {
+        fun withState(r: RequestMedia) = r.copy(request = requests.firstOrNull { it.tmdbId == r.tmdbId && it.outcome == "active" })
+        listOf(
+            DiscoverRow("trending_movies", "Trending Movies", requestable.filter { it.mediaType == "movie" }.map(::withState)),
+            DiscoverRow("popular_series", "Popular Series", requestable.filter { it.mediaType == "series" }.map(::withState)),
+        )
+    }
     private val following = mutableSetOf<Long>()
     override suspend fun requestDetail(mediaType: String, tmdbId: Long) = wait {
         val active = requests.firstOrNull { it.tmdbId == tmdbId && it.outcome == "active" }
@@ -362,6 +369,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val seasons = when (tmdbId) {
             9002L -> listOf(RequestSeason(1, episodeCount = 8), RequestSeason(2, episodeCount = 8), RequestSeason(3, episodeCount = 6))
             9005L -> (1..4).map { RequestSeason(it, episodeCount = 10, availability = if (it == 1) "available" else "missing") }
+            // The series on the server as s1: every season it has, plus a newer one it lacks.
+            9101L -> (items["s1"]?.seasonCount ?: 1).let { have -> (1..have + 1).map { RequestSeason(it, episodeCount = 8, availability = if (it <= have) "available" else "missing") } }
             else -> emptyList()
         }.map { s -> s.copy(requested = active != null && (asked == null || s.number in asked)) }
         RequestDetail(seasons, RequestState(requestable = active == null, requestId = active?.id, following = tmdbId in following || active != null,

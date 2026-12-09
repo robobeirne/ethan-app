@@ -95,6 +95,14 @@ fun SearchTab() {
     }
     var open by remember { mutableStateOf<app.ethan.silo.RequestMedia?>(null) }
     var requestTick by remember { mutableStateOf(0) }
+    // With nothing typed: what's trending and popular that the server doesn't have, from Silo's request service.
+    var discover by remember { mutableStateOf<List<app.ethan.silo.DiscoverRow>>(emptyList()) }
+    LaunchedEffect(requestsOn, requestTick) {
+        if (!requestsOn) { discover = emptyList(); return@LaunchedEffect }
+        discover = graph.catalog.requestDiscover()
+            .map { r -> r.copy(results = r.results.filter { !it.onServer }) }
+            .filter { it.results.isNotEmpty() }.take(6)
+    }
 
     LaunchedEffect(Unit) {
         if (lastId != null && results?.any { it.id == lastId } == true) back.focusSoon() else firstKey.focusSoon()
@@ -215,6 +223,28 @@ fun SearchTab() {
                         item {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 genreHits.take(18).forEach { g -> Chip(g) { nav.go(Route.Browse(BrowseFilter(genre = g))) } }
+                            }
+                        }
+                    }
+                    if (query.isBlank() && discover.isNotEmpty()) {
+                        item {
+                            Column {
+                                T("Not on your server yet", Type.title)
+                                Gap(h = 4.dp)
+                                T("Press one to ask your server for it.", Type.meta)
+                            }
+                        }
+                        discover.forEach { row ->
+                            item(key = "discover-" + row.key) {
+                                Column {
+                                    T(row.title, Type.label, color = G.inkDim)
+                                    Gap(h = 8.dp)
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        items(row.results, key = { it.mediaType + it.tmdbId }) { r ->
+                                            RequestCard(r.title, r.posterUrl, r.active?.takeIf { it.outcome == "active" }?.cardText, r.active?.download?.percent?.let { it / 100f }, { open = r })
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

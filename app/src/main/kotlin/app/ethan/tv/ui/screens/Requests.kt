@@ -119,7 +119,8 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
             if (request == null && id != null) request = runCatching { graph.catalog.myRequests().firstOrNull { it.id == id } }.getOrNull()
         }
         LaunchedEffect(m.tmdbId) {
-            saved = if (m.onServer || !graph.catalog.watchlistTitlesOn()) null
+            // A title partly in the library goes on My List from its own page, not as a saved title.
+            saved = if (m.onServer || m.availability == "partially_available" || !graph.catalog.watchlistTitlesOn()) null
             else runCatching { graph.catalog.watchlistTitles().any { it.tmdbId == m.tmdbId && it.mediaType == m.mediaType } }.getOrNull()
         }
         BackHandler { onClose() }
