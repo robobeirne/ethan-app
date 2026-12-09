@@ -123,6 +123,8 @@ fun SettingsTab() {
                     Gap(h = 12.dp)
                     SettingRow("Home rows", "Hide rows you never use and put your favourites first.", "") { nav.go(Route.HomeRows) }
                     SettingRow("Subtitle style", "Size, font, colour, background and position.", "") { nav.go(Route.SubtitleStyle) }
+                    if (graph.features.issues != null)
+                        SettingRow("Your reports", "Problems you reported, and what your server owner said. Say when one is fixed.", "") { nav.go(Route.Reports) }
                     Gap(h = 12.dp)
                     SettingRow("Switch profile", "Choose who's watching.", "") { nav.go(Route.Profiles) }
                     SettingRow(if (graph.demo) "Leave the demo library" else "Change server",

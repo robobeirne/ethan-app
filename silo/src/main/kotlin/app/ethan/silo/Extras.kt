@@ -2,6 +2,7 @@ package app.ethan.silo
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 
 // Requests, home row settings, theme songs, chapters and subtitle tools.
@@ -45,8 +46,15 @@ data class RequestMedia(
     /** available, partially_available, requested, unavailable and the like. */
     val availability: String? = null,
     @SerialName("library_content_id") val libraryContentId: String? = null,
-    val request: MediaRequest? = null,
+    /** Search and discovery answer with the request's state, not the request itself. */
+    @SerialName("request") val state: RequestState? = null,
+    /** The request itself, when the app already holds it (My List, a request just made). */
+    @Transient val request: MediaRequest? = null,
 ) {
+    /** The title's active request, from whichever of the two the answer carried. */
+    val active: MediaRequest? get() = request ?: state?.requestId?.let { id ->
+        MediaRequest(id, tmdbId, mediaType, title, year, status = state.status ?: "pending", state = state.state.orEmpty(), download = state.download)
+    }
     val posterUrl: String? get() = tmdbImage(posterPath, "w342")
     val backdropUrl: String? get() = tmdbImage(backdropPath, "w1280")
     val onServer: Boolean get() = libraryContentId != null || availability == "available"
@@ -112,6 +120,41 @@ data class NewRequest(
     val overview: String? = null,
     @SerialName("poster_path") val posterPath: String? = null,
     @SerialName("backdrop_path") val backdropPath: String? = null,
+    /** Series only: the seasons to fetch. Left out, Silo takes every aired season the library lacks. */
+    val seasons: List<Int>? = null,
+)
+
+/** GET /requests/detail: a series' seasons and where the title's request stands for this profile. */
+@Serializable
+data class RequestDetail(
+    val seasons: List<RequestSeason> = emptyList(),
+    val request: RequestState = RequestState(),
+) {
+    /** Seasons a request could still add: not all in the library and not already asked for. */
+    val missing: List<RequestSeason> get() = seasons.filter { it.availability != "available" && !it.requested }
+}
+
+@Serializable
+data class RequestSeason(
+    @SerialName("season_number") val number: Int,
+    val name: String? = null,
+    @SerialName("episode_count") val episodeCount: Int = 0,
+    val availability: String = "missing",
+    val requested: Boolean = false,
+) {
+    val label: String get() = name?.takeIf { it.isNotBlank() } ?: "Season $number"
+}
+
+@Serializable
+data class RequestState(
+    val status: String? = null,
+    val state: String? = null,
+    val download: RequestDownload? = null,
+    val requestable: Boolean = false,
+    val reason: String? = null,
+    @SerialName("request_id") val requestId: String? = null,
+    val following: Boolean = false,
+    @SerialName("requested_by_viewer") val requestedByViewer: Boolean = false,
 )
 
 /** One home row as the acting profile sees it, with its own hide flag and position. */
@@ -257,7 +300,12 @@ interface Extras {
 
     suspend fun requestStatus(): FeatureState = FeatureState()
     suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
-    suspend fun createRequest(media: RequestMedia): MediaRequest = throw SiloException(501, "Requests are off on this server.")
+    /** [seasons] picks a series' seasons; null asks for every one the library lacks. */
+    suspend fun createRequest(media: RequestMedia, seasons: List<Int>? = null): MediaRequest = throw SiloException(501, "Requests are off on this server.")
+    /** Seasons and request state for one title from the request provider. Null when the server can't say. */
+    suspend fun requestDetail(mediaType: String, tmdbId: Long): RequestDetail? = null
+    /** Be told when someone else's request arrives. Returns the new state. */
+    suspend fun followRequest(mediaType: String, tmdbId: Long, on: Boolean): RequestState = throw SiloException(501, "Not available")
     suspend fun myRequests(): List<MediaRequest> = emptyList()
     suspend fun cancelRequest(id: String) {}
 
@@ -386,6 +434,12 @@ interface Extras {
     suspend fun issueStatus(): IssueStatus? = null
     /** Files a report for the server owner. */
     suspend fun reportIssue(issue: NewIssue): IssueReport = throw SiloException(501, "Reporting isn't available on this server")
+    /** This profile's reports, newest first. */
+    suspend fun issueReports(): List<IssueReport> = emptyList()
+    /** One report with its timeline. */
+    suspend fun issueReport(id: String): IssueReport = throw SiloException(404, "Not found")
+    /** "resolve", "reopen" or "withdraw". Returns the report as it now stands; null once withdrawn. */
+    suspend fun issueAction(id: String, action: String): IssueReport? = throw SiloException(501, "Not available")
 
     /** True when Silo offers the bandwidth probe that measures the path its media takes. */
     suspend fun speedTestOn(): Boolean = false
@@ -773,8 +827,60 @@ data class NewIssue(
     @SerialName("playback_session_id") val playbackSessionId: String? = null,
 )
 
+/** One of this profile's reports, as Silo tells the reporter about it. */
 @Serializable
-data class IssueReport(val id: String = "", val status: String = "open", val category: String = "")
+data class IssueReport(
+    val id: String = "",
+    val status: String = "open",
+    val category: String = "",
+    /** The title left the library or this profile can't open it: only status and category stay. */
+    val receipt: Boolean = false,
+    val target: ReportedTarget? = null,
+    val description: String = "",
+    @SerialName("resolution_note") val resolutionNote: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+    val activity: List<IssueActivity> = emptyList(),
+) {
+    /** "The Quiet Year", or "Long Field · S2:E3 Thaw" for an episode. */
+    val titleText: String get() {
+        val t = target
+        if (receipt || t == null || t.title.isBlank()) return "A title no longer on the server"
+        val ep = listOfNotNull(
+            if (t.seasonNumber != null && t.episodeNumber != null) "S${t.seasonNumber}:E${t.episodeNumber}" else t.seasonNumber?.let { "Season $it" },
+            t.episodeTitle?.takeIf { it.isNotBlank() },
+        ).joinToString(" ")
+        return if (ep.isEmpty()) t.title else "${t.title} · $ep"
+    }
+    val statusText: String get() = when (status) { "resolved" -> "Fixed"; "dismissed" -> "Closed"; else -> "Open" }
+    /** The newest word from the server owner, if any. */
+    val lastReply: IssueActivity? get() = activity.lastOrNull { it.author == "admin" && it.kind == "comment" && it.body.isNotBlank() }
+}
+
+@Serializable
+data class ReportedTarget(
+    val kind: String = "",
+    @SerialName("content_id") val contentId: String = "",
+    @SerialName("series_id") val seriesId: String? = null,
+    @SerialName("season_number") val seasonNumber: Int? = null,
+    @SerialName("episode_number") val episodeNumber: Int? = null,
+    val title: String = "",
+    @SerialName("episode_title") val episodeTitle: String? = null,
+)
+
+@Serializable
+data class IssueActivity(
+    val id: String = "",
+    val kind: String = "comment",
+    val author: String = "",
+    @SerialName("author_name") val authorName: String? = null,
+    val body: String = "",
+    @SerialName("status_to") val statusTo: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+internal data class IssueReportPage(val items: List<IssueReport> = emptyList())
 
 /** Categories Silo knows, in its order, with words for a TV and a few one-press descriptions each. */
 object IssueCategories {

@@ -143,6 +143,13 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.18.0
+
+- Your reports. Settings, Your reports lists every problem you reported, with its status and what your server owner said. Press OK on one to say it's fixed now, reopen it if it's still wrong, go to the title, or withdraw the report. A notification about a report opens this list.
+- Season picks. Requesting a series lists its seasons, all the missing ones picked. Press OK on a season to leave it out, then Request 2 seasons asks Silo for just those. A series partly on the server offers its missing seasons under Open.
+- Tell me when it's here. When someone else in the house already asked for a title, its panel offers to tell you too when it arrives.
+- Fixed: request search on a live Silo server. Silo answers each result with its request state, which the app read as a full request and refused. Results and their Requested or Getting 40% labels now show.
+
 ## New in 0.17.0
 
 - Hidden titles. My List, Hidden lists every title you marked Not interested. Hold OK on one and choose Show in recommendations again to let it back into your rows.

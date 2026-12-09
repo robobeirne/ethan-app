@@ -63,7 +63,14 @@ class SiloClientTest {
                     "/api/v2/catalog/items/m1/title-allowances" -> json("""{"items":[{"profile_id":"2","name":"Emma","max_content_rating":"PG","max_advisory_age":10,"state":"above_limit"},{"profile_id":"3","name":"Sam","max_content_rating":"","max_advisory_age":null,"state":"within_limits"}]}""")
                     "/api/v2/profiles/2/allowed-titles/m1" -> MockResponse.Builder().code(204).build()
                     "/api/v2/issues/status" -> json("""{"state":"available","allowed":true,"categories":["video","audio","subtitles","metadata","version","other","smell"],"comments_supported":true,"shared_with_tracker":true,"tracker_categories":["metadata"]}""")
-                    "/api/v2/issues" -> json("""{"id":"r1","issue_id":"i1","status":"open","category":"audio","receipt":false}""", 201)
+                    "/api/v2/issues" -> if (request.method == "GET") json("""{"items":[
+                        {"id":"r1","issue_id":"i1","status":"open","category":"audio","receipt":false,"target":{"kind":"episode","content_id":"e1","series_id":"s1","season_number":2,"episode_number":3,"title":"Show","episode_title":"Thaw"},"version":null,"description":"Out of sync with the picture","playback_attached":true,"comments_shared_with_tracker":false,"created_at":"2026-12-02T20:14:00Z","updated_at":"2026-12-04T09:02:00Z","resolved_at":null},
+                        {"id":"r0","issue_id":"i0","status":"dismissed","category":"smell","receipt":true,"target":{"kind":"movie","content_id":""},"version":null,"description":"","playback_attached":false,"comments_shared_with_tracker":false,"created_at":"2026-10-02T19:00:00Z","updated_at":"2026-10-05T19:00:00Z","resolved_at":"2026-10-05T19:00:00Z"}],"page":{"has_more":false}}""")
+                        else json("""{"id":"r1","issue_id":"i1","status":"open","category":"audio","receipt":false}""", 201)
+                    "/api/v2/issues/r1" -> if (request.method == "DELETE") MockResponse.Builder().code(204).build()
+                        else json("""{"id":"r1","issue_id":"i1","status":"open","category":"audio","receipt":false,"target":{"kind":"episode","content_id":"e1","title":"Show"},"description":"Out of sync","created_at":"2026-12-02T20:14:00Z","updated_at":"2026-12-04T09:02:00Z","resolved_at":null,
+                        "activity":[{"id":"a0","kind":"status","author":"system","body":"","status_to":"open","created_at":"x"},{"id":"a1","kind":"comment","author":"admin","author_name":"Alex","body":"New copy tonight.","created_at":"y"},{"id":"a2","kind":"comment","author":"you","body":"Thanks","created_at":"z"}]}""")
+                    "/api/v2/issues/r1/resolve" -> json("""{"id":"r1","issue_id":"i1","status":"resolved","category":"audio","receipt":false,"target":{"kind":"episode","content_id":"e1","title":"Show"},"created_at":"x","updated_at":"y","resolved_at":"y"}""")
                     "/api/v2/playback/route-events" -> MockResponse.Builder().code(202).build()
                     "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
                     "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
@@ -72,7 +79,8 @@ class SiloClientTest {
                     "/api/v2/profile/sections/settings" -> json("""{"items":[{"id":"s-continue","section_type":"continue_watching","title":"Keep watching","default_title":"Continue Watching","featured":false,"item_limit":20,"hidden":true,"is_custom":false,"customized":true,"position":0},{"id":"u-gems","section_type":"hidden_gems","title":"Hidden gems","default_title":"","featured":false,"item_limit":12,"hidden":false,"is_custom":true,"customized":false,"position":1,"config":{"library_ids":[3]}}]}""")
                     "/api/v2/profile/sections" -> if (request.method == "PUT") MockResponse.Builder().code(204).build()
                         else json("""{"items":[{"id":"o-1","section_id":"s-continue","position":2,"hidden":true,"removed":false,"section_type":"","title":"Keep watching","is_user_added":false}]}""")
-                    "/api/v2/requests/search" -> json("""{"page":1,"total_pages":1,"total_results":1,"results":[{"tmdb_id":949,"media_type":"movie","title":"Heat","year":1995,"poster_path":"/p.jpg","availability":"unavailable","popularity":1.0}]}""")
+                    "/api/v2/requests/search" -> json("""{"page":1,"total_pages":1,"total_results":1,"results":[{"tmdb_id":949,"media_type":"movie","title":"Heat","year":1995,"poster_path":"/p.jpg","availability":"unavailable","popularity":1.0,"request":{"requestable":true,"following":false,"requested_by_viewer":false},"in_watchlist":false},
+                        {"tmdb_id":950,"media_type":"series","title":"Heat Wave","year":2024,"availability":"missing","request":{"status":"downloading","state":"processing","requestable":false,"reason":"already_requested","request_id":"rq7","following":true,"requested_by_viewer":true,"download":{"phase":"downloading","percent":40}},"in_watchlist":false}]}""")
                     "/api/v2/settings/subtitle-appearance/effective" -> json("""{"key":"subtitle_appearance","profile_id":"p","global_value":"{}","effective_value":"{\"fontSize\":\"xxlarge\"}","has_device_override":true}""")
                     // 450 titles served 200 a page, the most Silo allows; a bigger limit is a 422 there.
                     "/api/v2/catalog" -> {
@@ -119,6 +127,10 @@ class SiloClientTest {
                     "/api/v2/requests" -> json("""{"id":"rq1","tmdb_id":949,"media_type":"movie","title":"Heat","outcome":"active"}""", 201)
                     "/api/v2/playback/bandwidth-probe/results" -> MockResponse.Builder().code(204).build()
                     "/api/v2/sections/recipes" -> json("""{"categories":[{"category":"discovery","recipes":[{"type":"hidden_gems","category":"discovery","presets":[{"key":"gems","display_name":"Hidden Gems","icon":"gem","description_short":"Well rated, rarely watched.","default_params":{"min_rating":7}}],"avoid_duplicates":true,"supports_rotation":false,"admin_only":false},{"type":"admin_curated_list","category":"discovery","presets":[{"key":"staff","display_name":"Staff Picks","icon":"star","description_short":"","default_params":{}}],"avoid_duplicates":false,"supports_rotation":false,"admin_only":true}]}]}""")
+                    "/api/v2/requests/detail/series/77" -> json("""{"media_type":"series","tmdb_id":77,"title":"Show","genres":[],"production_companies":[],"networks":[],"cast":[],"creators":[],"recommendations":[],"availability":"missing","in_watchlist":false,
+                        "request":{"requestable":false,"reason":"already_requested","request_id":"rq9","following":false,"requested_by_viewer":false},
+                        "seasons":[{"season_number":1,"episode_count":8,"availability":"available","requested":false},{"season_number":2,"name":"Book Two","episode_count":8,"availability":"partial","requested":true},{"season_number":3,"episode_count":6,"availability":"missing","requested":false}]}""")
+                    "/api/v2/requests/follows/series/77" -> json("""{"requestable":false,"request_id":"rq9","following":true,"requested_by_viewer":false}""")
                     "/api/v2/requests/status" -> json("""{"allowed":true,"state":"available","requests_enabled":true,"watchlist_titles_supported":true}""")
                     "/api/v2/watchlist/titles" -> json("""{"items":[{"media_type":"movie","tmdb_id":949,"title":"Heat","year":1995,"poster_path":"/h.jpg","added_at":"2026-01-02T03:04:05.000Z","status":"active","request":{}}],"next_cursor":null}""")
                     "/api/v2/watchlist/titles/movie/949" -> json("""{"media_type":"movie","tmdb_id":949,"added_at":"2026-01-02T03:04:05.000Z","request":{}}""")
@@ -259,10 +271,34 @@ class SiloClientTest {
     @Test
     fun requestCarriesTitle() = runTest {
         client.login(base, "robin", "pw")
-        val r = client.createRequest(client.searchRequests("heat").single())
+        val found = client.searchRequests("heat")
+        // Silo's search carries each title's request state, not a request: it must decode, and an active one reads as a request.
+        assertNull(found[0].active)
+        assertEquals("rq7", found[1].active?.id)
+        assertEquals("Getting 40%", found[1].active?.cardText)
+        val r = client.createRequest(found[0])
         assertEquals("rq1", r.id)
         val body = seen.last().body!!.utf8()
         assertTrue(body, "\"title\":\"Heat\"" in body) // Silo answers 422 without it
+    }
+
+    @Test
+    fun seasonPicksAndFollow() = runTest {
+        client.login(base, "robin", "pw")
+        val d = client.requestDetail("series", 77)!!
+        assertEquals(listOf(3), d.missing.map { it.number })
+        assertEquals("Book Two", d.seasons[1].label)
+        assertEquals("Season 3", d.seasons[2].label)
+        assertEquals("rq9", d.request.requestId)
+        assertFalse(d.request.requestedByViewer)
+        assertTrue(client.followRequest("series", 77, true).following)
+        assertEquals("PUT", seen.last().method)
+        // Picked seasons go sorted; a film never sends any.
+        client.createRequest(RequestMedia(77, "series", "Show"), listOf(3, 2))
+        assertTrue(seen.last().body!!.utf8().endsWith(""""seasons":[2,3]}"""))
+        client.createRequest(RequestMedia(949, "movie", "Heat"), listOf(1))
+        assertFalse("seasons" in seen.last().body!!.utf8())
+        assertNull(client.requestDetail("movie", 1)) // 404 from the server: no detail, no picks
     }
 
     @Test
@@ -295,6 +331,28 @@ class SiloClientTest {
         assertEquals("r1", r.id)
         assertEquals("POST", seen.last().method)
         assertEquals("""{"submission_id":"sub-1","target":{"kind":"episode","content_id":"e1"},"category":"audio","description":"Out of sync with the picture","media_file_id":"55","position_ms":754000,"playback_session_id":"S1"}""", seen.last().body!!.utf8())
+    }
+
+    @Test
+    fun yourReports() = runTest {
+        client.login(base, "robin", "pw")
+        val list = client.issueReports()
+        assertEquals("/api/v2/issues", seen.last().url.encodedPath)
+        assertEquals("Show · S2:E3 Thaw", list[0].titleText)
+        assertEquals("Open", list[0].statusText)
+        // A receipt keeps only status and category: the title is gone from this profile's view.
+        assertEquals("A title no longer on the server", list[1].titleText)
+        assertEquals("Closed", list[1].statusText)
+        assertEquals("Something else", IssueCategories.label(list[1].category))
+        val one = client.issueReport("r1")
+        assertEquals("New copy tonight.", one.lastReply?.body)
+        assertEquals("Alex", one.lastReply?.authorName)
+        val fixed = client.issueAction("r1", "resolve")!!
+        assertEquals("POST", seen.last().method)
+        assertEquals("/api/v2/issues/r1/resolve", seen.last().url.encodedPath)
+        assertEquals("Fixed", fixed.statusText)
+        assertNull(client.issueAction("r1", "withdraw"))
+        assertEquals("DELETE", seen.last().method)
     }
 
     @Test
@@ -611,7 +669,7 @@ class SiloClientTest {
         val put = seen.last { it.method == "PUT" }.body!!.utf8()
         assertTrue(put, "\"listed_ids\":[\"u-gems\",\"s-continue\"]" in put)
         assertTrue(put, "\"id\":\"o-1\",\"section_id\":\"s-continue\",\"position\":1,\"hidden\":false" in put)
-        val heat = client.searchRequests("heat").single()
+        val heat = client.searchRequests("heat").first()
         assertEquals("https://image.tmdb.org/t/p/w342/p.jpg", heat.posterUrl)
         assertFalse(heat.onServer)
         assertEquals("xxlarge", client.subtitleStyle().fontSize)

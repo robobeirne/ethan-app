@@ -38,6 +38,7 @@ sealed interface Route {
     data object WatchTonight : Route { override val key = "watch-tonight" }
     data object HomeRows : Route { override val key = "home-rows" }
     data object SubtitleStyle : Route { override val key = "subtitle-style" }
+    data object Reports : Route { override val key = "reports" }
 }
 
 enum class Tab(val label: String) {
