@@ -17,6 +17,11 @@ class Settings(private val prefs: SharedPreferences) {
 
     /** Blur stills and hide synopses of episodes after the one you're on. */
     var spoilerSafe by Pref(true)
+    /**
+     * Foreign-language titles in their own category: Films, Series, genre lists and Home's
+     * discovery rows hold English titles only. False mixes them back in everywhere.
+     */
+    var foreignApart by Pref(true)
     /** Leave titles you've finished out of Home and genre rows. */
     var hideWatched by Pref(false)
     /** Seconds before the next episode starts. 0 turns autoplay off. */

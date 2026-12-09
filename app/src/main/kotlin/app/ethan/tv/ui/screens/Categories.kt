@@ -234,7 +234,7 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: Foc
             // Tiles skimmed past at speed never ask: the wait is cancelled when the tile leaves the screen.
             kotlinx.coroutines.delay(150)
             TileArt.gate.withPermit {
-                TileArt.Found(runCatching { graph.catalog.query(filter.toQuery().copy(limit = 1, skipTotal = true)).items.firstOrNull() }.getOrNull())
+                TileArt.Found(runCatching { graph.catalog.query(filter.toQuery(graph.settings.foreignApart).copy(limit = 1, skipTotal = true)).items.firstOrNull() }.getOrNull())
             }
         }.also { TileArt[key] = it }
     }
@@ -294,7 +294,7 @@ fun ListScreen(kind: String, id: String) {
                 ("critics" to "Tomatometer").takeIf { scores?.contains("rating_rt_critic") == true },
             )
             // Lists Silo can answer sort across the whole server; the rest sort the titles on the TV.
-            val server = remember(id, d) { app.ethan.silo.discover.ListQueries.of(id, d.library) }
+            val server = remember(id, d) { app.ethan.silo.discover.ListQueries.of(id, d.library, graph.settings.foreignApart) }
             val field = when (sort) {
                 "new" -> if (kind == MOVIES) "release_date" else "last_air_date"
                 "added" -> "added_at"; "title" -> "title"; "imdb" -> "rating_imdb"; "critics" -> "rating_rt_critic"
@@ -302,7 +302,7 @@ fun ListScreen(kind: String, id: String) {
             }
             val remote = if (server != null && field != null) CatalogQuery(type = if (kind == MOVIES) "movie" else "series", rules = server.all,
                 anyOf = server.any, sort = field, desc = sortDescending(field, flip), limit = GRID_PAGE) else null
-            val results = rememberLoader(Triple(id, sort to flip, graph.demo)) { remote?.let { graph.catalog.query(it) } }
+            val results = rememberLoader(Triple(id, sort to flip, graph.demo to graph.settings.foreignApart)) { remote?.let { graph.catalog.query(it) } }
             val items: List<Item> = when (sort) {
                 "new" -> list.items.sortedByDescending { it.newDate ?: "" }
                 "added" -> list.items.sortedByDescending { it.addedAt ?: "" }
@@ -334,7 +334,7 @@ fun ListScreen(kind: String, id: String) {
                         Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
                         is Load.Failed -> Centered { ErrorPanel(r.error, results::retry) }
                         is Load.Ready -> r.value?.let { first ->
-                            val paged = rememberPaged("list|$kind|$id|$sort|$flip", first) { c -> graph.catalog.query(remote.copy(cursor = c)) }
+                            val paged = rememberPaged("list|$kind|$id|$sort|$flip|${graph.settings.foreignApart}", first) { c -> graph.catalog.query(remote.copy(cursor = c)) }
                             PosterGrid(null, paged.items, results::retry, topPad = 0.dp, caption = { listCaption(it, sort, d.taste) }, onNearEnd = paged::more)
                         }
                     }

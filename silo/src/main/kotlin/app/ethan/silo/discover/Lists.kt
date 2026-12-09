@@ -8,6 +8,7 @@ enum class ListGroup(val films: String, val series: String) {
     Yours("Your library", "Your library"),
     Services("Studios", "Channels and streaming services"),
     Genres("Genres", "Genres"),
+    Foreign("Foreign language", "Foreign language"),
     Stories("Stories and themes", "Stories and themes"),
     World("From around the world", "From around the world"),
     Acclaim("Critics and fans", "Critics and fans"),
@@ -75,6 +76,12 @@ fun Item.g(vararg names: String): Boolean = genres.any { gn -> names.any { gn.eq
 
 fun Item.from(vararg codes: String): Boolean = countries.any { c -> codes.any { c.equals(it, true) } }
 fun Item.lang(vararg codes: String): Boolean = codes.any { originalLanguage.equals(it, true) }
+
+/**
+ * Made in a language other than English. A title with no language on record, or TMDB's "xx"
+ * (no spoken language), counts as English, so silent films and unmatched titles stay in view.
+ */
+val Item.isForeign: Boolean get() = originalLanguage?.trim()?.lowercase()?.let { it.isNotEmpty() && it != "en" && it != "xx" } == true
 
 val Item.imdb: Double get() = ratingImdb ?: 0.0
 val Item.critics: Int get() = ratingRtCritic ?: -1
@@ -163,7 +170,7 @@ val LIST_DEFS: List<ListDef> = buildList {
     d("action", ListGroup.Genres, films("Action Films", "Action Series")) { it.g("Action", "Action & Adventure") }
     d("adventure", ListGroup.Genres, films("Adventure Films", "Adventure Series")) { it.g("Adventure") || (it.g("Action & Adventure") && it.kw("adventure", "quest", "treasure", "expedition", "journey")) }
     d("animation", ListGroup.Genres, films("Animated Films", "Animated Series")) { it.g("Animation") && !it.isAnime }
-    d("anime", ListGroup.Genres, films("Anime Films", "Anime Series")) { it.isAnime }
+    d("anime", ListGroup.Foreign, films("Anime Films", "Anime Series")) { it.isAnime }
     d("comedy", ListGroup.Genres, films("Comedies", "Comedy Series")) { it.g("Comedy") }
     d("crime", ListGroup.Genres, films("Crime Films", "Crime Series")) { it.g("Crime") }
     d("documentary", ListGroup.Genres, films("Documentaries", "Docuseries")) { it.isDocumentary }
@@ -237,20 +244,20 @@ val LIST_DEFS: List<ListDef> = buildList {
     d("britishcomedy", ListGroup.World, films("British Comedies", "British Comedy Series")) { it.from("GB") && it.g("Comedy") }
     d("britishdrama", ListGroup.World, films("British Dramas", "British Drama Series")) { it.from("GB") && it.g("Drama") }
     d("irish", ListGroup.World, both("Irish")) { it.from("IE") }
-    d("nordicnoir", ListGroup.World, same("Nordic Noir")) { it.from(*nordic) && (it.g("Crime", "Mystery") || it.isThriller) }
-    d("nordic", ListGroup.World, both("Scandinavian")) { it.from(*nordic) }
-    d("korean", ListGroup.World, films("Korean Films", "K-Dramas")) { it.from("KR") || it.lang("ko") }
-    d("japanese", ListGroup.World, both("Japanese")) { (it.from("JP") || it.lang("ja")) && !it.isAnime }
-    d("indian", ListGroup.World, films("Indian Films", "Indian Series")) { it.from("IN") || it.lang("hi", "ta", "te", "ml") }
-    d("french", ListGroup.World, both("French")) { it.from("FR") || it.lang("fr") }
-    d("spanish", ListGroup.World, both("Spanish-Language")) { it.lang("es") }
-    d("german", ListGroup.World, both("German")) { it.from("DE", "AT") || it.lang("de") }
-    d("italian", ListGroup.World, both("Italian")) { it.from("IT") || it.lang("it") }
-    d("latam", ListGroup.World, both("Latin American")) { it.from("MX", "AR", "BR", "CO", "CL", "PE") }
-    d("chinese", ListGroup.World, both("Chinese and Hong Kong")) { it.from("CN", "HK", "TW") || it.lang("zh", "cn") }
+    d("international", ListGroup.Foreign, films("Every Foreign-Language Film", "Every Foreign-Language Series")) { it.isForeign }
+    d("nordicnoir", ListGroup.Foreign, same("Nordic Noir")) { it.from(*nordic) && (it.g("Crime", "Mystery") || it.isThriller) }
+    d("nordic", ListGroup.Foreign, both("Scandinavian")) { it.from(*nordic) }
+    d("korean", ListGroup.Foreign, films("Korean Films", "K-Dramas")) { it.from("KR") || it.lang("ko") }
+    d("japanese", ListGroup.Foreign, both("Japanese")) { (it.from("JP") || it.lang("ja")) && !it.isAnime }
+    d("indian", ListGroup.Foreign, films("Indian Films", "Indian Series")) { it.from("IN") || it.lang("hi", "ta", "te", "ml") }
+    d("french", ListGroup.Foreign, both("French")) { it.from("FR") || it.lang("fr") }
+    d("spanish", ListGroup.Foreign, both("Spanish-Language")) { it.lang("es") }
+    d("german", ListGroup.Foreign, both("German")) { it.from("DE", "AT") || it.lang("de") }
+    d("italian", ListGroup.Foreign, both("Italian")) { it.from("IT") || it.lang("it") }
+    d("latam", ListGroup.Foreign, both("Latin American")) { it.from("MX", "AR", "BR", "CO", "CL", "PE") }
+    d("chinese", ListGroup.Foreign, both("Chinese and Hong Kong")) { it.from("CN", "HK", "TW") || it.lang("zh", "cn") }
     d("australian", ListGroup.World, both("Australian and New Zealand")) { it.from("AU", "NZ") }
     d("canadian", ListGroup.World, both("Canadian")) { it.from("CA") }
-    d("international", ListGroup.World, both("International")) { it.originalLanguage != null && !it.lang("en") }
 
     // Critics and fans
     d("acclaimed", ListGroup.Acclaim, films("Critically Acclaimed Films", "Critically Acclaimed Series"), "Tomatometer 90% or more.") { it.critics >= 90 }
@@ -297,26 +304,36 @@ private val curatedLanguages = setOf("en", "ko", "ja", "hi", "ta", "te", "ml", "
  * order unless [order] ranks them, such as by a viewer's taste.
  */
 object ListEngine {
-    fun build(library: List<Item>, kind: String, order: (List<Item>) -> List<Item> = { l -> l.sortedByDescending { quality(it) } }): List<TitleList> {
-        val all = library.filter { if (kind == MOVIES) it.type == "movie" else it.isSeries }
-        if (all.isEmpty()) return emptyList()
+    fun build(
+        library: List<Item>,
+        kind: String,
+        order: (List<Item>) -> List<Item> = { l -> l.sortedByDescending { quality(it) } },
+        /** True keeps foreign-language titles in the Foreign language lists only. */
+        foreignApart: Boolean = true,
+    ): List<TitleList> {
+        val every = library.filter { if (kind == MOVIES) it.type == "movie" else it.isSeries }
+        if (every.isEmpty()) return emptyList()
+        // Every list but the foreign-language ones and the viewer's own (favourites, My List) draws on English titles.
+        val english = if (foreignApart) every.filter { !it.isForeign } else every
         val out = mutableListOf<TitleList>()
         for (def in LIST_DEFS) {
             val title = def.title(kind) ?: continue
+            val all = if (keepsForeign(def.id, def.group, foreignApart)) every else english
             val items = all.filter(def.test)
             if (items.size >= def.min && (def.group == ListGroup.Yours || items.size < all.size || all.size < 12)) out += TitleList(def.id, title, def.group, kind, order(items), def.blurb)
         }
+        val all = english
         // Services and studios, from the data: any with three titles or more.
         val byBrand = all.flatMap { t -> t.brands().map { it to t } }.groupBy({ it.first }, { it.second }).filterValues { it.size >= 3 }
         byBrand.entries.sortedWith(compareBy({ brandOrder.indexOf(it.key).let { i -> if (i < 0) 999 else i } }, { -it.value.size })).forEach { (brand, items) ->
             out += TitleList("brand-${slug(brand)}", if (kind == MOVIES) "From $brand" else brand, ListGroup.Services, kind, order(items))
         }
         // Languages the curated lists don't cover: Danish, Turkish, Polish and so on.
-        all.mapNotNull { it.originalLanguage?.lowercase() }.filter { it !in curatedLanguages }.groupingBy { it }.eachCount()
+        every.mapNotNull { it.originalLanguage?.lowercase() }.filter { it !in curatedLanguages && it != "xx" }.groupingBy { it }.eachCount()
             .filterValues { it >= 3 }.keys.sorted().forEach { code ->
                 val name = languageName(code)
-                out += TitleList("lang-$code", if (kind == MOVIES) "$name-Language Films" else "$name-Language Series", ListGroup.World, kind,
-                    order(all.filter { it.originalLanguage.equals(code, true) }))
+                out += TitleList("lang-$code", if (kind == MOVIES) "$name-Language Films" else "$name-Language Series", ListGroup.Foreign, kind,
+                    order(every.filter { it.originalLanguage.equals(code, true) }))
             }
         return out.sortedBy { it.group.ordinal }
     }
@@ -325,4 +342,10 @@ object ListEngine {
     fun quality(it: Item): Double = it.quality
 
     fun slug(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
+
+    /** The lists that hold foreign-language titles: the Foreign language section, and the viewer's own lists. */
+    fun keepsForeign(id: String, group: ListGroup? = LIST_DEFS.firstOrNull { it.id == id }?.group, foreignApart: Boolean = true): Boolean =
+        !foreignApart || group == ListGroup.Foreign || id.startsWith("lang-") || id in PERSONAL
+
+    private val PERSONAL = setOf("started", "finished", "favourites", "mylist")
 }

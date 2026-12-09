@@ -40,7 +40,7 @@ class ListQueriesTest {
     }
 
     @Test fun aBrandMatchesEveryNameItGoesBy() {
-        val q = ListQueries.of("brand-hbo", library)!!
+        val q = ListQueries.of("brand-hbo", library, foreignApart = false)!!
         val names = q.any.single().map { it.value.toString().trim('"') }.toSet()
         assertEquals(setOf("HBO", "HBO Max"), names)
         assertEquals(setOf("network", "studio"), q.any.single().map { it.field }.toSet())

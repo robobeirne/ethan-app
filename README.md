@@ -143,6 +143,12 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.20.0
+
+- Foreign-language titles in their own category. Films, Series, every genre and list, the All Films and All Series grids, filters and Home's discovery rows now hold English titles only. Foreign-language films and series wait in a Foreign language section in Categories (every foreign-language title, then Korean, Japanese, French, Nordic, anime and every other language with three titles or more) and in a row of their own on Films and Series. Titles with no language on record count as English. Continue Watching, Next Up, My List and Search are unchanged. Settings, Foreign-language titles, mixes them back in.
+- Back from a title always lands on the page. When the poster you opened has left its row (finished, hidden as watched, or the row refreshed while you were away), focus goes to the same title in another row, or to the poster now in its place, or to Play. It used to land nowhere, so the next key press went into the side menu.
+- Subtitle names show the language. A track Silo labels only with its format ("subrip") now reads English, French and so on. Labels that add something, such as SDH or Commentary, stay.
+
 ## New in 0.19.0
 
 - Not on your server yet. Search, with nothing typed, ends with Silo's request rows: trending films, popular series, what's coming soon, and any rows your server owner added. Titles the server already has are left out. Press one to request it, with season picks for a series.

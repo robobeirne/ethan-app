@@ -3,6 +3,7 @@ package app.ethan.tv.ui.screens
 import app.ethan.silo.HomeSection
 import app.ethan.silo.Item
 import app.ethan.silo.discover.brandOf
+import app.ethan.silo.discover.isForeign
 import app.ethan.silo.discover.newDate
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -77,20 +78,26 @@ fun sortDescending(field: String) = field !in setOf("title", "runtime")
  * Silo's award collections, Hidden Gems, a daily mix of the other lists,
  * Something Different, and A to Z. Every list's titles are ordered for you.
  */
-fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: Int, fresh: List<HomeSection> = emptyList()): List<HomeSection> {
-    val all = d.titles(kind).sortedByDescending { it.addedAt ?: "" }
-    if (all.isEmpty()) return emptyList()
+fun libraryRows(
+    d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: Int, fresh: List<HomeSection> = emptyList(),
+    /** True keeps foreign-language titles out of every row but Continue Watching and their own row. */
+    foreignApart: Boolean = true,
+): List<HomeSection> {
+    val every = d.titles(kind).sortedByDescending { it.addedAt ?: "" }
+    if (every.isEmpty()) return emptyList()
+    val all = if (foreignApart) every.filter { !it.isForeign } else every
     val t = d.taste
     val word = if (kind == "movies") "Films" else "Series"
     val rows = mutableListOf<HomeSection>()
-    fun add(id: String, title: String, items: List<Item>, type: String = "genre", min: Int = 3, featured: Boolean = false) {
+    fun add(id: String, title: String, items0: List<Item>, type: String = "genre", min: Int = 3, featured: Boolean = false) {
+        val items = if (foreignApart && id != "cw" && id != "foreign") items0.filter { !it.isForeign } else items0
         if (items.size >= min && rows.none { it.id == "$id-$kind" }) rows += HomeSection("$id-$kind", title, type, featured = featured, items = items.take(30))
     }
     val lists = d.lists(kind)
     val because = t.becauseYouWatched(kind, rows = 3)
     val favourites = t.favouriteLists(lists, 4)
 
-    add("cw", "Continue Watching", all.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }, "continue_watching", 1)
+    add("cw", "Continue Watching", every.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }, "continue_watching", 1)
     if (t.personal) add("picks", "Top Picks for You", t.topPicks(kind, 20), "recommended_for_you", 4, featured = true)
     if (fresh.isEmpty()) {
         add("new", "New on Your Server", all.take(20), "recently_added", 1, featured = !t.personal)
@@ -119,6 +126,9 @@ fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: I
     }
     if (kind == "movies") add("quick", if (t.personal) "Quick Watches for You" else "Under 90 Minutes", t.rank(all.filter { (it.runtime ?: 999) < 95 && !it.played }), min = 4)
     add("different", "Something Different", t.somethingDifferent(kind), min = 4)
+    // Foreign-language titles in a row of their own, best for this profile first. The Foreign language
+    // section of Categories holds the rest, by language.
+    if (foreignApart) add("foreign", if (kind == "movies") "Foreign-Language Films" else "Foreign-Language Series", t.rank(every.filter { it.isForeign }), "genre", 3)
     add("az", "All $word A to Z", all.sortedBy { it.title.removePrefix("The ").lowercase() }, "library", 1)
     return rows
 }
@@ -129,13 +139,13 @@ fun libraryRows(d: app.ethan.tv.Discovery, kind: String, cutoff: String, seed: I
  * broadcast date), New Episodes on Your Server (newest episode by the day it reached Silo) and
  * New Series on Your Server (shows Silo gained). 30 titles each. A row Silo fails to send is left out.
  */
-suspend fun serverRows(catalog: app.ethan.silo.Catalog, kind: String): List<HomeSection> = kotlinx.coroutines.coroutineScope {
+suspend fun serverRows(catalog: app.ethan.silo.Catalog, kind: String, foreignApart: Boolean = true): List<HomeSection> = kotlinx.coroutines.coroutineScope {
     val type = if (kind == "movies") "movie" else "series"
     val rows = if (kind == "movies") listOf("added_at" to "Just Added to Your Server", "release_date" to "Newest Releases")
         else listOf("last_air_date" to "Just Aired on TV", "latest_episode_added" to "New Episodes on Your Server", "added_at" to "New Series on Your Server")
     rows.map { (sort, title) ->
         async {
-            runCatching { catalog.query(app.ethan.silo.CatalogQuery(type = type, sort = sort, limit = 30, skipTotal = true)).items }.getOrNull()
+            runCatching { catalog.query(app.ethan.silo.CatalogQuery(type = type, sort = sort, limit = 30, skipTotal = true).englishOnly(foreignApart)).items }.getOrNull()
                 ?.takeIf { it.isNotEmpty() }?.let { HomeSection("srv-$sort-$kind", title, if (sort == "added_at") "recently_added" else "recently_released", items = it) }
         }
     }.awaitAll().filterNotNull()
@@ -145,13 +155,30 @@ suspend fun serverRows(catalog: app.ethan.silo.Catalog, kind: String): List<Home
  * Ethan's picks added to Silo's Home: up to two Because You Watched rows,
  * after the first two rows, across films and series.
  */
-fun withRecommendations(sections: List<HomeSection>, d: app.ethan.tv.Discovery): List<HomeSection> {
+fun withRecommendations(sections: List<HomeSection>, d: app.ethan.tv.Discovery, foreignApart: Boolean = true): List<HomeSection> {
     if (!d.taste.personal) return sections
-    val extra = d.taste.becauseYouWatched(null, rows = 2).map { (a, l) -> HomeSection("ethan-byw-${a.id}", "Because You Watched ${a.title}", "because_you_watched", items = l) }
+    val extra = d.taste.becauseYouWatched(null, rows = 2).map { (a, l) -> HomeSection("ethan-byw-${a.id}", "Because You Watched ${a.title}", "because_you_watched", items = if (foreignApart) l.filter { !it.isForeign } else l) }
+        .filter { it.items.size >= 3 }
         .filter { r -> sections.none { it.title.equals(r.title, true) } }
     if (extra.isEmpty()) return sections
     val at = minOf(2, sections.size)
     return sections.take(at) + extra + sections.drop(at)
+}
+
+/** Adds "English, or no language on record" to [this] when foreign-language titles live apart. */
+fun app.ethan.silo.CatalogQuery.englishOnly(on: Boolean = true): app.ethan.silo.CatalogQuery =
+    if (on) copy(anyOf = anyOf + listOf(app.ethan.silo.discover.ListQueries.englishGroup)) else this
+
+/**
+ * Home's rows with foreign-language titles taken out, where Silo says what language a title is in.
+ * What the viewer started, finished or saved stays as it is: Continue Watching, Next Up, My List.
+ */
+fun withoutForeign(sections: List<HomeSection>, on: Boolean = true): List<HomeSection> {
+    if (!on) return sections
+    return sections.map { s ->
+        if (s.isResumeRow || s.isNextUpRow || s.sectionType in setOf("watchlist", "my_list", "favorites", "continue_watching", "next_up")) s
+        else s.copy(items = s.items.filter { !it.isForeign })
+    }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }
 }
 
 /** Changes once a day and per profile, so the mix of rows stays put through a day and differs between people. */

@@ -523,7 +523,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             l = when (r.field) {
                 "genre" -> l.filter { str() in it.genres }
                 "country" -> l.filter { str() in it.countries }
-                "original_language" -> l.filter { it.originalLanguage == str() }
+                "original_language" -> l.filter { demoMatch(it, r) }
                 "year" -> {
                     val a = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
                     if (a.size == 2) l.filter { (it.year ?: 0) in a[0]..a[1] } else l
@@ -547,8 +547,25 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 else -> l
             }
         }
+        // "Any of these" groups: one rule in each must hold.
+        for (group in q.anyOf) l = l.filter { item -> group.any { demoMatch(item, it) } }
         val sorted = sortItems(visible(l), q.sort, q.desc)
         ItemPage(sorted.drop(q.seek ?: 0).take(q.limit).map(::live), PageInfo(false), sorted.size)
+    }
+
+    /** One rule against one title, for the fields the demo's lists and groups use. Unknown fields match. */
+    private fun demoMatch(item: Item, r: QueryRule): Boolean {
+        val want = (r.value as? JsonPrimitive)?.content ?: return true
+        val hit = when (r.field) {
+            "original_language" -> (item.originalLanguage ?: "").equals(want, true)
+            "genre" -> item.genres.any { it.equals(want, true) }
+            "country" -> item.countries.any { it.equals(want, true) }
+            "network" -> item.networks.any { it.equals(want, true) }
+            "studio" -> item.studios.any { it.equals(want, true) }
+            "content_rating" -> item.contentRating.equals(want, true)
+            else -> return true
+        }
+        return if (r.op == "is_not") !hit else hit
     }
 
     override suspend fun letters(q: CatalogQuery): List<Letter> {

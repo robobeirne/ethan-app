@@ -1099,8 +1099,7 @@ private fun AudioSubtitlePanel(
                 androidx.compose.foundation.lazy.LazyColumn(state = subList, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 60.dp)) {
                     items(subs.size) { i ->
                         val s = subs[i]
-                        val label = listOfNotNull(s.label ?: langName(s.language), if (s.forced) "Forced" else null, if (s.hearingImpaired) "CC" else null).joinToString(" · ")
-                        OptionRow(label.ifBlank { "Subtitle ${s.combinedIndex}" }, current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
+                        OptionRow(subtitleName(s), current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
                     }
                     if (onTiming != null) item { Gap(h = 8.dp); OptionRow("Subtitles early or late?", false, null, onTiming) }
                     if (online || demoSubs) item { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onFind) }
@@ -1138,8 +1137,56 @@ private fun sameLang(a: String, b: String): Boolean {
     return iso3(a) == iso3(b)
 }
 
-private fun langName(code: String?): String? = code?.takeIf { it.isNotBlank() }?.let {
-    java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { it.uppercase() }
+/** English name of a language code: two letters (en), three (eng, fre, ger) or a full tag (pt-BR). */
+internal fun langName(code: String?): String? {
+    val c = code?.trim()?.takeIf { it.isNotBlank() && !it.equals("und", true) } ?: return null
+    val base = c.substringBefore('-').substringBefore('_').lowercase()
+    val two = when {
+        base.length == 3 -> BIBLIOGRAPHIC[base] ?: java.util.Locale.getISOLanguages().firstOrNull { l ->
+            runCatching { java.util.Locale.forLanguageTag(l).isO3Language }.getOrNull() == base
+        } ?: base
+        else -> base
+    }
+    val name = java.util.Locale.forLanguageTag(two).getDisplayLanguage(java.util.Locale.ENGLISH)
+    return name.takeIf { it.isNotBlank() && !it.equals(two, true) } ?: c.uppercase()
+}
+
+/** ISO 639-2 bibliographic codes, which Java does not know, mapped to their two-letter codes. */
+private val BIBLIOGRAPHIC = mapOf(
+    "fre" to "fr", "ger" to "de", "dut" to "nl", "chi" to "zh", "cze" to "cs", "gre" to "el", "per" to "fa",
+    "rum" to "ro", "slo" to "sk", "ice" to "is", "mac" to "mk", "may" to "ms", "bur" to "my", "arm" to "hy",
+    "baq" to "eu", "geo" to "ka", "tib" to "bo", "wel" to "cy", "alb" to "sq",
+)
+
+/** Names a file format, not a track: "subrip", "SRT", "hdmv_pgs_subtitle", a file name. */
+private fun isFormatName(label: String, codec: String?): Boolean {
+    val l = label.trim().lowercase()
+    return l.replace(' ', '_') in FORMAT_NAMES || (codec != null && l == codec.lowercase()) ||
+        Regex(".+\\.(srt|ass|ssa|vtt|sub|idx|sup|smi)$").matches(l)
+}
+
+private val FORMAT_NAMES = setOf(
+    "subrip", "srt", "ass", "ssa", "webvtt", "vtt", "pgs", "hdmv_pgs_subtitle", "pgssub", "dvd_subtitle", "dvdsub", "vobsub",
+    "dvb_subtitle", "dvbsub", "mov_text", "tx3g", "text", "ttml", "sami", "smi", "microdvd", "eia_608", "subtitle", "subtitles", "sub", "idx",
+)
+
+/**
+ * What the subtitle menu calls a track: its language first, then a label only when the label says
+ * something the language doesn't (SDH, Commentary, Signs). A label that is just the format
+ * ("subrip") or the language again is dropped.
+ */
+internal fun subtitleName(s: app.ethan.silo.SubtitleTrack): String {
+    val lang = langName(s.language)
+    val label = s.label?.trim()?.takeIf { l ->
+        l.isNotEmpty() && !isFormatName(l, s.codec) && (lang == null || !l.equals(lang, true)) && !l.equals(s.language, true)
+    }
+    val base = when {
+        lang != null && label != null -> if (label.startsWith(lang, true)) label else "$lang · $label"
+        lang != null -> lang
+        label != null -> label
+        else -> "Unknown language"
+    }
+    return listOfNotNull(base, "Forced".takeIf { s.forced }, "CC".takeIf { s.hearingImpaired }).joinToString(" · ")
 }
 
 @Composable
@@ -1389,7 +1436,7 @@ private fun SubtitleTimingPanel(fileId: String, key: String, track: SubtitleTrac
         Column(Modifier.align(Alignment.CenterStart).padding(start = 120.dp).width(560.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             T("Subtitle timing", Type.title)
             Gap(h = 4.dp)
-            T(listOfNotNull(track?.label ?: langName(track?.language), state?.let { timingText(it.timing.offsetMs) }).joinToString(" · ").ifEmpty { "Loading…" }, Type.meta)
+            T(listOfNotNull(track?.let { subtitleName(it) }, state?.let { timingText(it.timing.offsetMs) }).joinToString(" · ").ifEmpty { "Loading…" }, Type.meta)
             Gap(h = 10.dp)
             val offset = state?.timing?.offsetMs ?: 0
             OptionRow(if (busy) "Listening to the audio…" else "Match to the audio", false, fr) {
