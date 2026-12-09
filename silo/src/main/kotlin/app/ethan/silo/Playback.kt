@@ -213,6 +213,10 @@ data class Quality(val label: String = "", val height: Int? = null)
 @Serializable
 data class PlaybackPlan(
     @SerialName("session_id") val sessionId: String? = null,
+    /** Opaque ids the replan loop guard needs. Clients echo them and never compute them. */
+    @SerialName("plan_id") val planId: String? = null,
+    @SerialName("plan_attempt_key") val attemptKey: String? = null,
+    @SerialName("selected_tracks") val selectedTracks: SelectedTracks? = null,
     val delivery: String,
     val stream: Stream,
     val timeline: Timeline = Timeline(),
@@ -229,6 +233,54 @@ data class PlaybackPlan(
             else -> "Transcode"
         }
 }
+
+@Serializable
+data class TrackIdentity(val id: String, val index: Int? = null)
+
+@Serializable
+data class SelectedTracks(val audio: TrackIdentity? = null, val subtitle: TrackIdentity? = null)
+
+@Serializable
+data class PlaybackFailure(val classification: String, val message: String? = null)
+
+/** Asks Silo for another way to play after the current plan failed on this Fire TV. */
+@Serializable
+data class ReplanRequest(
+    @SerialName("protocol_version") val protocolVersion: Int = PROTOCOL_V3,
+    @SerialName("client_features") val clientFeatures: List<String>,
+    val operation: String = "failure_recovery",
+    @SerialName("installation_id") val installationId: String,
+    @SerialName("playback_attempt_id") val attemptId: String,
+    @SerialName("replan_request_id") val replanRequestId: String,
+    @SerialName("failed_plan_id") val failedPlanId: String,
+    @SerialName("plan_attempt_id") val planAttemptId: String,
+    @SerialName("plan_attempt_key") val planAttemptKey: String,
+    @SerialName("attempted_plan_keys") val attemptedPlanKeys: List<String>,
+    @SerialName("attempt_count") val attemptCount: Int,
+    @SerialName("quality_preference") val qualityPreference: String,
+    @SerialName("position_seconds") val positionSeconds: Double,
+    val metered: Boolean = false,
+    @SerialName("selected_tracks") val selectedTracks: SelectedTracks = SelectedTracks(),
+    val failure: PlaybackFailure? = null,
+    @SerialName("client_capabilities") val capabilities: ClientCapabilities,
+    @SerialName("client_playback_context") val context: PlaybackContext,
+)
+
+/** One route event: what happened to a plan on this device, for Silo's diagnostics. */
+@Serializable
+data class RouteEvent(
+    @SerialName("protocol_version") val protocolVersion: Int = PROTOCOL_V3,
+    @SerialName("installation_id") val installationId: String,
+    @SerialName("event_id") val eventId: String,
+    @SerialName("playback_attempt_id") val attemptId: String,
+    @SerialName("session_id") val sessionId: String? = null,
+    @SerialName("plan_id") val planId: String? = null,
+    @SerialName("plan_attempt_id") val planAttemptId: String? = null,
+    @SerialName("plan_attempt_key") val planAttemptKey: String? = null,
+    val event: String,
+    @SerialName("failure_classification") val failureClassification: String? = null,
+    val diagnostics: Map<String, String> = emptyMap(),
+)
 
 @Serializable
 data class Terminal(val reason: String = "", val message: String = "", val retryable: Boolean = false)

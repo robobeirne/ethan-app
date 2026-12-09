@@ -69,6 +69,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.ethan.silo.Catalog
 import app.ethan.tv.ui.components.Toast
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import app.ethan.silo.Item
 import app.ethan.silo.MarkerSegment
 import app.ethan.silo.PlayRequest
@@ -84,6 +86,7 @@ import app.ethan.tv.ui.components.Gap
 import app.ethan.tv.ui.components.Icon
 import app.ethan.tv.ui.components.Icons
 import app.ethan.tv.ui.components.PillButton
+import app.ethan.tv.ui.components.ReportProblemPanel
 import app.ethan.tv.ui.components.Spinner
 import app.ethan.tv.ui.components.TitleArt
 import app.ethan.tv.ui.components.friendly
@@ -110,7 +113,7 @@ private const val HIDE_AFTER_MS = 5_000L
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
 private const val STILL_WATCHING_AFTER = 2
 
-private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming }
+private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming, Report }
 
 private sealed interface Phase {
     data object Loading : Phase
@@ -184,24 +187,76 @@ fun PlayerScreen(initial: PlayRequest) {
         val at = srcPos()
         scope.launch {
             // Silo dropped the session (30 quiet minutes, or a server restart): open a new one where the viewer is.
-            if (s.report(p, paused) == ReportOutcome.Expired && session === s) {
+            val out = s.report(p, paused)
+            if (out == ReportOutcome.Expired && session === s) {
                 val wasPlaying = engine?.playing == true
                 req = req.copy(startAt = at)
                 if (!wasPlaying) resumePaused = true
+            }
+            // An admin, or Silo's paused timeout, ended it on purpose. Restarting would undo that.
+            if (out == ReportOutcome.Ended && session === s) {
+                Toast.show("Silo ended this stream. It stayed paused too long, or the server owner stopped it.")
+                nav.back()
             }
         }
     }
 
     fun finishSession() {
-        val e = engine ?: return
+        val e = engine
+        val s = session
+        if (e == null) {
+            // Between plans during failure recovery there is no engine, but the session is still open.
+            if (s != null && s.isStarted) graph.scope.launch { s.stop(s.started.playerStartSeconds, true) }
+            session = null
+            return
+        }
         val pos = srcPos()
         if (graph.demo) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
-        val s = session
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing
         if (s != null) graph.scope.launch { s.stop(playerSec, paused) }
         e.release()
         engine = null; session = null
+    }
+
+    // ---------------------------------------------------------------- failure recovery
+    var recovering by remember { mutableStateOf(false) }
+
+    /**
+     * The file failed on this Fire TV: a decoder, container or audio output error. Ask Silo for
+     * another route to the same spot, such as a remux or a transcode, before showing an error.
+     * A dropped connection has no kind and gets the plain Try Again instead.
+     */
+    fun tryRecover(e: Engine): Boolean {
+        val s = session ?: return false
+        val kind = e.errorKind ?: return false
+        if (graph.demo || recovering || !s.canRecover) return false
+        recovering = true
+        val playerSec = e.positionMs / 1000.0
+        val msg = e.error
+        phase = Phase.Loading
+        e.release(); engine = null
+        scope.launch {
+            val st = try { s.recover(playerSec, kind, msg) } catch (c: CancellationException) { throw c } catch (x: Exception) { null }
+            if (st == null || session !== s) {
+                recovering = false
+                if (session === s) phase = Phase.Failed(msg ?: "Playback stopped.")
+                return@launch
+            }
+            started = st
+            val inv = st.plan.subtitle?.inventory.orEmpty()
+            val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
+            val embedded = inv.filter { it.delivery == "embedded" }
+            subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
+            val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
+            engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
+                embedded = embedded, avoidDolbyVision = dvNote != null)
+            subStyle?.let { engine?.applySubtitleStyle(it) }
+            phase = Phase.Playing
+            recovering = false
+            Toast.show(recoveredText(st.plan.deliveryLabel))
+        }
+        return true
     }
 
     fun currentMode(a: android.app.Activity?): String? = a?.let { act ->
@@ -321,10 +376,17 @@ fun PlayerScreen(initial: PlayRequest) {
             val now = System.currentTimeMillis()
             // Every ten seconds while playing; every five minutes while paused, so Silo keeps the session past its 30-minute timeout.
             if (now - lastReport >= if (e.playing) 10_000 else 300_000) { lastReport = now; report(!e.playing) }
-            e.error?.let { if (phase == Phase.Playing) phase = Phase.Failed(it) }
+            e.error?.let { if (phase == Phase.Playing && !tryRecover(e)) phase = Phase.Failed(it) }
         }
     }
     LaunchedEffect(engine?.playing) { if (engine != null) report(engine?.playing != true) }
+    // Tell Silo when the first picture shows, so the server owner sees how long starts take.
+    LaunchedEffect(engine) {
+        val e = engine ?: return@LaunchedEffect
+        val s = session ?: return@LaunchedEffect
+        snapshotFlow { e.playing && e.positionMs > 0 }.first { it }
+        graph.scope.launch { s.firstFrame(e.stats.videoDecoder) }
+    }
     LaunchedEffect(engine, controls) { engine?.liftSubtitles(controls) }
     LaunchedEffect(controls, lastInput, engine?.playing, panel, scrubSec) {
         if (controls && engine?.playing == true && panel == Panel.None && scrubSec == null) { delay(HIDE_AFTER_MS); controls = false }
@@ -545,6 +607,8 @@ fun PlayerScreen(initial: PlayRequest) {
                     onAudio = { idx ->
                         panel = Panel.None; showControls()
                         carryAudio = version?.audioTracks?.getOrNull(idx)
+                        // Keep the pick for the rest of the series, here and on other screens.
+                        w.seriesId?.takeIf { !graph.demo }?.let { sid -> val t = carryAudio; graph.scope.launch { runCatching { graph.catalog.saveAudioPref(sid, idx, t) } } }
                         // A direct stream carries every audio track: switch here. A transcode needs a new session.
                         if (e.showAudio(idx, version?.audioTracks?.size ?: 0)) audioPick = idx
                         else req = req.copy(startAt = srcPos(), audioTrackIndex = idx)
@@ -552,6 +616,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     onSubtitle = { t ->
                         panel = Panel.None; showControls()
                         subtitle = t; carrySub = t; carrySubSet = true
+                        w.seriesId?.takeIf { !graph.demo }?.let { sid -> graph.scope.launch { runCatching { graph.catalog.saveSubtitlePref(sid, t) } } }
                         if (!e.showSubtitle(t)) req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
                     },
                 )
@@ -559,7 +624,10 @@ fun PlayerScreen(initial: PlayRequest) {
                     e, started, modeNote = currentMode(activity), dvNote = dvNote,
                     onSpeed = { e.changeSpeed(it); panel = Panel.None; showControls() },
                     onNight = { e.setNightMode(!e.nightMode) },
+                    onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
                 )
+                Panel.Report -> ReportProblemPanel(w, fileId = (version ?: w.versions.firstOrNull())?.fileId, positionMs = (srcPos() * 1000).toLong(),
+                    sessionId = started?.sessionId?.takeIf { !graph.demo }) { panel = Panel.None; showControls() }
                 Panel.Episodes -> EpisodesStrip(w) { id -> panel = Panel.None; touch(); req = PlayRequest(id) }
                 Panel.Chapters -> ChaptersStrip(chapters, pos, w) { c -> panel = Panel.None; seekSource(c.start + 0.5); showControls() }
                 Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w) { lang ->
@@ -952,7 +1020,7 @@ fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onCl
 
 /** Speed, night mode and what the stream is doing: direct play or transcode, and why. */
 @Composable
-private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit) {
+private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit, onReport: (() -> Unit)? = null) {
     val fr = remember { FocusRequester() }
     val current = e.speed
     Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
@@ -970,6 +1038,11 @@ private fun PlaybackPanel(e: Engine, started: StartedPlayback?, modeNote: String
             Gap(h = 8.dp)
             OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, null, onNight)
             T("Works on sound the Fire TV decodes. A surround bitstream to your receiver passes untouched.", Type.meta, color = G.inkDim)
+            if (onReport != null) {
+                Gap(h = 14.dp)
+                OptionRow("Report a problem with this title", false, null, onReport)
+                T("Sends your server owner what's wrong, the moment and how this Fire TV plays it.", Type.meta, color = G.inkDim)
+            }
             Gap(h = 22.dp)
             T("Stream", Type.title)
             Gap(h = 8.dp)
@@ -1252,4 +1325,11 @@ private fun FindSubtitlesPanel(fileId: String, w: Item, onDone: (String) -> Unit
         }
         if (busy) Box(Modifier.align(Alignment.Center)) { Spinner(40.dp) }
     }
+}
+
+/** The note after Silo found another way to play a file this Fire TV couldn't. */
+fun recoveredText(delivery: String): String = when (delivery) {
+    "Transcode" -> "That file didn't play on this Fire TV, so your server is converting it."
+    "Direct stream" -> "That file didn't play on this Fire TV, so your server is repackaging it."
+    else -> "That didn't play, so your server found another copy."
 }

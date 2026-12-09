@@ -132,6 +132,10 @@ interface PlaybackApi {
     suspend fun start(request: StartRequest): PlaybackDecision
     suspend fun progress(sessionId: String, report: ProgressReport)
     suspend fun stop(sessionId: String, report: StopReport)
+    /** Failure recovery: another plan for the same session, or a terminal. */
+    suspend fun replan(sessionId: String, request: ReplanRequest): PlaybackDecision = throw SiloException(501, "This server can't replan.")
+    /** Fire and forget. Silo queues it; a 429 means drop it. */
+    suspend fun routeEvent(event: RouteEvent) {}
     /** Absolute URL for a plan's stream path, carrying the account token as the web client does. */
     fun streamUrl(path: String): String
 }
@@ -616,6 +620,55 @@ class SiloClient(
         callRaw(if (mute) "PUT" else "DELETE", "/notifications/series/${enc(seriesId)}/mute", null).close()
     }
 
+    // ---------- per-series track picks ----------
+
+    override suspend fun saveAudioPref(seriesId: String, index: Int, track: AudioTrack?) {
+        val body = buildJsonObject {
+            put("audio_track_index", JsonPrimitive(index))
+            track?.language?.takeIf { it.isNotBlank() && it != "und" }?.let { put("audio_language", JsonPrimitive(it)) }
+            if (track != null) put("track_signature", buildJsonObject {
+                track.language?.takeIf { it.isNotBlank() }?.let { put("language", JsonPrimitive(it)) }
+                track.title?.takeIf { it.isNotBlank() }?.let { put("title", JsonPrimitive(it)) }
+                track.codec?.let { put("codec", JsonPrimitive(it)) }
+                track.layout?.let { put("layout", JsonPrimitive(it)) }
+                track.channels?.let { put("channels", JsonPrimitive(it)) }
+            })
+        }
+        callRaw("PUT", "/audio-prefs/${enc(seriesId)}", body.toString()).close()
+    }
+
+    override suspend fun notificationPrefs(): NotificationPrefs? = runCatching { get<NotificationPrefs>("/notifications/preferences") }.getOrNull()
+
+    override suspend fun setNotificationPrefs(enabled: Boolean?, nextUp: Boolean?): NotificationPrefs? {
+        val body = buildJsonObject {
+            enabled?.let { put("enabled", JsonPrimitive(it)) }
+            nextUp?.let { put("notify_next_up", JsonPrimitive(it)) }
+        }
+        return call("PUT", "/notifications/preferences", body.toString(), NotificationPrefs.serializer())
+    }
+
+    override suspend fun issueStatus(): IssueStatus? = runCatching { get<IssueStatus>("/issues/status") }.getOrNull()?.takeIf { it.on }
+
+    override suspend fun reportIssue(issue: NewIssue): IssueReport =
+        post("/issues", SiloJson.encodeToString(NewIssue.serializer(), issue))
+
+    override suspend fun saveSubtitlePref(seriesId: String, track: SubtitleTrack?) {
+        val body = buildJsonObject {
+            put("subtitle_track_index", JsonPrimitive(track?.combinedIndex ?: -1))
+            put("subtitle_mode", JsonPrimitive(if (track == null) "off" else "always"))
+            track?.language?.takeIf { it.isNotBlank() && it != "und" }?.let { put("subtitle_language", JsonPrimitive(it)) }
+            if (track != null) put("track_signature", buildJsonObject {
+                put("source", JsonPrimitive(if (track.delivery == "embedded") "embedded" else "external"))
+                track.language?.takeIf { it.isNotBlank() }?.let { put("language", JsonPrimitive(it)) }
+                track.codec?.let { put("codec", JsonPrimitive(it)) }
+                track.label?.takeIf { it.isNotBlank() }?.let { put("label", JsonPrimitive(it)) }
+                put("forced", JsonPrimitive(track.forced))
+                put("hearing_impaired", JsonPrimitive(track.hearingImpaired))
+            })
+        }
+        callRaw("PUT", "/subtitle-prefs/${enc(seriesId)}", body.toString()).close()
+    }
+
     // ---------- connection speed, Home row gallery, watchlist titles ----------
 
     override suspend fun speedTestOn(): Boolean = runCatching { "bandwidth_probe_v1" in capabilities().features }.getOrDefault(false)
@@ -699,7 +752,7 @@ class SiloClient(
         get<RequestSearch>("/requests/search?q=${enc(text)}&media_type=all").results
 
     override suspend fun createRequest(media: RequestMedia): MediaRequest = post("/requests", SiloJson.encodeToString(NewRequest.serializer(),
-        NewRequest(media.tmdbId, media.mediaType, media.year, media.overview, media.posterPath, media.backdropPath)))
+        NewRequest(media.tmdbId, media.mediaType, media.title.ifBlank { "Untitled" }, media.year, media.overview, media.posterPath, media.backdropPath)))
 
     override suspend fun myRequests(): List<MediaRequest> = get<MediaRequestPage>("/requests/mine?limit=50").items
 
@@ -783,6 +836,13 @@ class SiloClient(
 
     override suspend fun stop(sessionId: String, report: StopReport) {
         callRaw("DELETE", "/playback/${enc(sessionId)}", SiloJson.encodeToString(StopReport.serializer(), report)).close()
+    }
+
+    override suspend fun replan(sessionId: String, request: ReplanRequest): PlaybackDecision =
+        post("/playback/${enc(sessionId)}/replan", SiloJson.encodeToString(ReplanRequest.serializer(), request))
+
+    override suspend fun routeEvent(event: RouteEvent) {
+        runCatching { callRaw("POST", "/playback/route-events", SiloJson.encodeToString(RouteEvent.serializer(), event), retry = false).close() }
     }
 
     override fun streamUrl(path: String): String {

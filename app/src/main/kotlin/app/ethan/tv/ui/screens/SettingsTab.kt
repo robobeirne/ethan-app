@@ -50,6 +50,11 @@ fun SettingsTab() {
     var about by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Alert switches live on Silo, per profile: read them when the server keeps an inbox.
+    var alerts by remember { mutableStateOf<app.ethan.silo.NotificationPrefs?>(null) }
+    androidx.compose.runtime.LaunchedEffect(graph.features.notifications) {
+        if (graph.features.notifications) alerts = runCatching { graph.catalog.notificationPrefs() }.getOrNull()
+    }
     val onOff = listOf("on" to "On", "off" to "Off")
     fun b(v: Boolean) = if (v) "on" else "off"
     val choices = listOf(
@@ -83,7 +88,19 @@ fun SettingsTab() {
         },
         Choice("saver", "Screensaver", "Artwork from your library after a while with no button pressed.",
             listOf("2" to "After 2 minutes", "3" to "After 3 minutes", "5" to "After 5 minutes", "10" to "After 10 minutes", "0" to "Off"), s.screensaverMinutes.toString()) { s.screensaverMinutes = it.toInt() },
-    )
+    ) + listOfNotNull(alerts?.let { a ->
+        Choice("alerts", "Alerts", "New episodes of series you watch, and requests that arrive, in Notifications. Saved on Silo for this profile.",
+            listOf("all" to "New episodes and requests", "requests" to "Requests only", "off" to "Off"),
+            when { !a.enabled -> "off"; a.notifyNextUp -> "all"; else -> "requests" }) { v ->
+            val before = alerts
+            alerts = app.ethan.silo.NotificationPrefs(v != "off", v == "all")
+            scope.launch {
+                runCatching { graph.catalog.setNotificationPrefs(v != "off", v == "all") }
+                    .onSuccess { p -> p?.let { alerts = it } }
+                    .onFailure { alerts = before; app.ethan.tv.ui.components.Toast.show("Couldn't reach Silo. Try again.") }
+            }
+        }
+    })
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
             T("Settings", Type.headline)

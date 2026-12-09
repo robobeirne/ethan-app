@@ -2,6 +2,8 @@ package app.ethan.tv
 
 import androidx.compose.ui.test.onAllNodesWithText
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -626,5 +628,31 @@ class ScreensTest {
         rule.onNode(quiet).performClick(); settle(1500)
         rule.onNodeWithText("On My List").assertExists()
         snap("70-saved-title-panel")
+    }
+
+    // ---- Added in 0.15 ----
+
+    /** Report a problem: two presses on the remote, no typing, and Silo gets the category and words. */
+    @Test fun reportProblem() {
+        graph.loadFeatures()
+        show(Route.Details("m7")); settle(1500)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Report a problem")).performClick(); settle(800)
+        rule.onNodeWithText("Sound").performClick(); settle(800)
+        snap("71-report-problem")
+        rule.onNodeWithText("Out of sync with the picture").performClick(); settle(1500)
+        val r = graph.demoCatalog.reports.single()
+        assertEquals("audio", r.category)
+        assertEquals("m7", r.target.contentId)
+        assertEquals("movie", r.target.kind)
+    }
+
+    /** Alerts: Silo's per-profile switches, from Settings. */
+    @Test fun alertsSetting() {
+        show(Route.Main(Tab.Settings)); settle(1200)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Alerts")); settle(600)
+        rule.onNodeWithText("New episodes and requests").assertExists()
+        rule.onNodeWithText("Alerts").performClick(); settle(800)
+        rule.onNodeWithText("Requests only").performClick(); settle(1500)
+        assertFalse(kotlinx.coroutines.runBlocking { graph.demoCatalog.notificationPrefs() }.notifyNextUp)
     }
 }

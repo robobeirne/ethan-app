@@ -824,6 +824,15 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     override suspend fun canMuteSeries() = true
     override suspend fun muteSeries(seriesId: String, mute: Boolean) = wait { if (mute) muted += seriesId else muted -= seriesId; Unit }
 
+    private var prefs = NotificationPrefs()
+    override suspend fun notificationPrefs() = prefs
+    override suspend fun setNotificationPrefs(enabled: Boolean?, nextUp: Boolean?) = wait {
+        prefs = NotificationPrefs(enabled ?: prefs.enabled, nextUp ?: prefs.notifyNextUp); prefs
+    }
+    override suspend fun issueStatus() = IssueStatus("available", true, listOf("video", "audio", "subtitles", "metadata", "version", "other"))
+    val reports = mutableListOf<NewIssue>()
+    override suspend fun reportIssue(issue: NewIssue) = wait { reports += issue; IssueReport("r${reports.size}", "open", issue.category) }
+
     /** Demo playback writes progress straight into the catalog. */
     fun recordPosition(id: String, seconds: Double) {
         val d = items[id]?.durationSeconds ?: return

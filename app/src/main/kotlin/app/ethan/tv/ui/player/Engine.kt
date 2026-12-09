@@ -72,6 +72,11 @@ interface Engine {
     val buffering: Boolean
     val ended: Boolean
     val error: String?
+    /**
+     * What failed, for Silo's failure recovery: decoder_error, container_error, audio_renderer_error or
+     * stream_http_error. Null for a dropped connection, which a fresh attempt at the same spot fixes.
+     */
+    val errorKind: String? get() = null
     val speed: Float
 
     fun play()
@@ -138,6 +143,7 @@ class ExoEngine(
     override var buffering by mutableStateOf(true); private set
     override var ended by mutableStateOf(false); private set
     override var error by mutableStateOf<String?>(null); private set
+    override var errorKind: String? = null; private set
     override var speed by mutableFloatStateOf(1f); private set
     override var videoFrameRate by mutableStateOf<Float?>(null); private set
     override var videoHeight by mutableStateOf<Int?>(null); private set
@@ -197,6 +203,15 @@ class ExoEngine(
                 refreshStats()
             }
             override fun onPlayerError(e: PlaybackException) {
+                errorKind = when (e.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> null
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "stream_http_error"
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> "container_error"
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> "audio_renderer_error"
+                    in 4000..4999 -> "decoder_error"
+                    else -> if (e.errorCode in 2000..2999) null else "decoder_error"
+                }
                 error = when (e.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
                         "The connection to your server dropped."

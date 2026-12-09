@@ -32,7 +32,11 @@ data class StartedPlayback(
 class PlaybackUnavailable(message: String) : Exception(message)
 
 /** How a progress report went. Silo drops a session after 30 quiet minutes and answers 404 or 410. */
-enum class ReportOutcome { Sent, Expired, Failed, Skipped }
+/**
+ * Expired: Silo dropped an idle session (404), so open a new one where the viewer is.
+ * Ended: an administrator or the paused timeout ended it (410), so leave playback.
+ */
+enum class ReportOutcome { Sent, Expired, Ended, Failed, Skipped }
 
 /**
  * Starts a Silo playback session and keeps its progress reports in order.
@@ -50,6 +54,15 @@ class PlaybackSession(
     private val lock = Mutex()
     private var sequence = 0L
     private var stopped = false
+    // Failure recovery state for this attempt. Silo's loop guard: the keys of plans already tried,
+    // and a count that stops at 8, so a file no route can play ends in a message, not a loop.
+    private var attemptId = ""
+    private var features: List<String> = emptyList()
+    private var planAttemptId = ""
+    private val attemptedKeys = mutableListOf<String>()
+    private var attemptCount = 1
+    private var requestedAt = 0L
+    private var firstFrameSent = false
     lateinit var started: StartedPlayback
         private set
 
@@ -78,13 +91,16 @@ class PlaybackSession(
             w.played -> 0.0
             else -> null // Silo applies its own resume rule
         }
+        attemptId = UUID.randomUUID().toString()
+        this.features = features
+        requestedAt = System.currentTimeMillis()
         val decision = api.start(
             StartRequest(
                 clientFeatures = features,
                 fileId = version.fileId,
                 installationId = cap.installationId,
                 profileId = profile.id,
-                attemptId = UUID.randomUUID().toString(),
+                attemptId = attemptId,
                 qualityPreference = normalizeQuality(profile.qualityPreference),
                 startPosition = start,
                 // -1 means "subtitles off" inside the app. Silo reads off as no index at all and refuses a negative one.
@@ -99,8 +115,59 @@ class PlaybackSession(
             ?: throw PlaybackUnavailable(decision.terminal?.message?.ifBlank { null } ?: "Silo found no way to play this file on this device.")
         val sid = plan.sessionId ?: decision.sessionId ?: throw PlaybackUnavailable("Silo did not open a playback session.")
         sequence = 0; stopped = false
+        planAttemptId = UUID.randomUUID().toString(); attemptedKeys.clear(); attemptCount = 1; firstFrameSent = false
         started = StartedPlayback(w, version, plan, sid, cap.installationId, api.streamUrl(plan.stream.url), plan.timeline.playerStartSeconds)
         return started
+    }
+
+    /** True while Silo might still have another route for this attempt. */
+    val canRecover: Boolean get() = isStarted && !stopped && attemptCount < 8 && started.plan.planId != null && started.plan.attemptKey != null
+
+    /**
+     * The plan failed on this Fire TV ([kind] says how). Asks Silo for another route, which never
+     * repeats one already tried. Returns the new plan, or null when Silo has none left.
+     */
+    suspend fun recover(playerSeconds: Double, kind: String, message: String?): StartedPlayback? = lock.withLock {
+        if (!canRecover) return@withLock null
+        val failed = started.plan
+        val key = failed.attemptKey!!
+        if (key !in attemptedKeys) attemptedKeys += key
+        while (attemptedKeys.size > 16) attemptedKeys.removeAt(0)
+        attemptCount++
+        val replanId = UUID.randomUUID().toString()
+        event("plan_failed", kind, mapOf("error_code_name" to message.orEmpty(), "replan_request_id" to replanId))
+        val d = api.replan(started.sessionId, ReplanRequest(
+            clientFeatures = features, installationId = started.installationId, attemptId = attemptId, replanRequestId = replanId,
+            failedPlanId = failed.planId!!, planAttemptId = planAttemptId, planAttemptKey = key, attemptedPlanKeys = attemptedKeys.toList(),
+            attemptCount = attemptCount, qualityPreference = normalizeQuality(profile.qualityPreference),
+            positionSeconds = sourceSeconds(playerSeconds).coerceAtLeast(0.0), selectedTracks = failed.selectedTracks ?: SelectedTracks(),
+            failure = PlaybackFailure(kind, message?.take(512)), capabilities = device.capabilities, context = device.context,
+        ))
+        val plan = d.plan ?: return@withLock null
+        planAttemptId = UUID.randomUUID().toString()
+        firstFrameSent = false
+        requestedAt = System.currentTimeMillis()
+        started = started.copy(plan = plan, url = api.streamUrl(plan.stream.url), playerStartSeconds = plan.timeline.playerStartSeconds)
+        started
+    }
+
+    /** The first picture is on screen. Silo times start-up from the viewer's press to here. */
+    suspend fun firstFrame(decoder: String?) {
+        if (!isStarted || firstFrameSent) return
+        firstFrameSent = true
+        event("first_frame", null, buildMap {
+            put("first_frame_ms", (System.currentTimeMillis() - requestedAt).coerceAtLeast(0).toString())
+            decoder?.let { put("decoder_name", it) }
+            put("device_model", device.context.device.model.orEmpty())
+        })
+    }
+
+    private suspend fun event(name: String, failure: String?, diagnostics: Map<String, String>) {
+        if (!isStarted) return
+        val p = started.plan
+        api.routeEvent(RouteEvent(installationId = started.installationId, eventId = UUID.randomUUID().toString(), attemptId = attemptId,
+            sessionId = started.sessionId, planId = p.planId, planAttemptId = planAttemptId, planAttemptKey = p.attemptKey, event = name,
+            failureClassification = failure, diagnostics = diagnostics.filterValues { it.isNotBlank() }.mapValues { it.value.take(256) }))
     }
 
     /** Source position for a player position. Transcodes that start mid-file have an offset. */
@@ -122,7 +189,13 @@ class PlaybackSession(
         val r = ProgressReport(started.installationId, paused, sourceSeconds(playerSeconds).coerceAtLeast(0.0), ++sequence)
         runCatching { api.progress(started.sessionId, r) }.fold(
             onSuccess = { ReportOutcome.Sent },
-            onFailure = { e -> if (e is SiloException && (e.status == 404 || e.status == 410)) ReportOutcome.Expired else ReportOutcome.Failed },
+            onFailure = { e ->
+                when {
+                    e is SiloException && e.status == 410 -> { stopped = true; ReportOutcome.Ended }
+                    e is SiloException && e.status == 404 -> ReportOutcome.Expired
+                    else -> ReportOutcome.Failed
+                }
+            },
         )
     }
 

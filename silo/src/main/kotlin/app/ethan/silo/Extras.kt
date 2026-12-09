@@ -106,6 +106,8 @@ data class MediaRequestPage(val items: List<MediaRequest> = emptyList())
 data class NewRequest(
     @SerialName("tmdb_id") val tmdbId: Long,
     @SerialName("media_type") val mediaType: String,
+    /** Required: Silo refuses a request without a title (422). */
+    val title: String,
     val year: Int? = null,
     val overview: String? = null,
     @SerialName("poster_path") val posterPath: String? = null,
@@ -356,6 +358,22 @@ interface Extras {
     suspend fun seedTaste(ids: List<String>): Int = 0
     suspend fun canMuteSeries(): Boolean = false
     suspend fun muteSeries(seriesId: String, mute: Boolean) {}
+
+    /** Keeps an audio pick for every episode of a series, on every device the profile uses. */
+    suspend fun saveAudioPref(seriesId: String, index: Int, track: AudioTrack?) {}
+    /** Keeps a subtitle pick, or subtitles off when [track] is null, for a series. */
+    suspend fun saveSubtitlePref(seriesId: String, track: SubtitleTrack?) {}
+
+    // ---- 0.15: notification preferences, problem reports ----
+    /** The profile's alert switches, or null when the server keeps none. */
+    suspend fun notificationPrefs(): NotificationPrefs? = null
+    /** Changes the switches given; a null one keeps its value. */
+    suspend fun setNotificationPrefs(enabled: Boolean? = null, nextUp: Boolean? = null): NotificationPrefs? = null
+
+    /** Whether this profile can report a problem with a title, and in which categories. Null hides the feature. */
+    suspend fun issueStatus(): IssueStatus? = null
+    /** Files a report for the server owner. */
+    suspend fun reportIssue(issue: NewIssue): IssueReport = throw SiloException(501, "Reporting isn't available on this server")
 
     /** True when Silo offers the bandwidth probe that measures the path its media takes. */
     suspend fun speedTestOn(): Boolean = false
@@ -708,3 +726,59 @@ data class WatchlistTitle(
 
 @Serializable
 internal data class WatchlistTitlePage(val items: List<WatchlistTitle> = emptyList())
+
+@Serializable
+data class NotificationPrefs(
+    val enabled: Boolean = true,
+    @SerialName("notify_next_up") val notifyNextUp: Boolean = true,
+)
+
+/** GET /issues/status: the switch clients read before offering "Report a problem". */
+@Serializable
+data class IssueStatus(
+    val state: String = "",
+    val allowed: Boolean = false,
+    val categories: List<String> = emptyList(),
+    @SerialName("shared_with_tracker") val sharedWithTracker: Boolean = false,
+    @SerialName("tracker_categories") val trackerCategories: List<String> = emptyList(),
+) {
+    val on: Boolean get() = state == "available" && allowed && categories.isNotEmpty()
+    /** True when a report in [category] also goes to an outside tracker, with the words and the profile name. */
+    fun shared(category: String): Boolean = sharedWithTracker && (trackerCategories.isEmpty() || category in trackerCategories)
+}
+
+@Serializable
+data class IssueTarget(val kind: String, @SerialName("content_id") val contentId: String)
+
+@Serializable
+data class NewIssue(
+    @SerialName("submission_id") val submissionId: String,
+    val target: IssueTarget,
+    val category: String,
+    val description: String? = null,
+    @SerialName("media_file_id") val mediaFileId: String? = null,
+    @SerialName("position_ms") val positionMs: Long? = null,
+    @SerialName("playback_session_id") val playbackSessionId: String? = null,
+)
+
+@Serializable
+data class IssueReport(val id: String = "", val status: String = "open", val category: String = "")
+
+/** Categories Silo knows, in its order, with words for a TV and a few one-press descriptions each. */
+object IssueCategories {
+    val labels = mapOf(
+        "video" to "Picture", "audio" to "Sound", "subtitles" to "Subtitles",
+        "metadata" to "Title, artwork or description", "version" to "Wrong file or version", "other" to "Something else",
+    )
+    val presets = mapOf(
+        "video" to listOf("Won't play", "Stutters or freezes", "Poor picture quality", "Wrong shape or cropped"),
+        "audio" to listOf("Out of sync with the picture", "No sound", "Wrong language", "Too quiet or distorted"),
+        "subtitles" to listOf("Out of sync", "Missing", "Wrong language", "Garbled text"),
+        "metadata" to listOf("Wrong title or year", "Wrong artwork", "Wrong description", "Episodes in the wrong order"),
+        "version" to listOf("Wrong film or episode", "Low quality copy", "Cut short or incomplete"),
+        "other" to listOf("Something else is wrong"),
+    )
+    /** An unknown category reads as other, as the contract asks. */
+    fun label(c: String) = labels[c] ?: labels.getValue("other")
+    fun presets(c: String) = presets[c] ?: presets.getValue("other")
+}

@@ -53,7 +53,14 @@ class SiloClientTest {
                         "items":[{"content_id":"e1","type":"episode","title":"Pilot","series_id":"s1","series_title":"Show","season_number":1,"episode_number":1,"position_seconds":600,"duration_seconds":2400,"genres":[],"keywords":[],"status":"available"}]}]}""")
                     "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1"],"deliveries":[],"revision":"r"}""")
                     "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start":10,"end":70}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
-                    "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[],"selected_tracks":{},"transformations":[]}}""", 201)
+                    "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[],"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
+                    "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600}}}""")
+                    "/api/v2/audio-prefs/s1", "/api/v2/subtitle-prefs/s1" -> json("{}")
+                    "/api/v2/notifications/preferences" -> if (request.method == "PUT") json("""{"profile_id":"p","enabled":true,"notify_next_up":false}""")
+                        else json("""{"profile_id":"p","enabled":true,"notify_next_up":true}""")
+                    "/api/v2/issues/status" -> json("""{"state":"available","allowed":true,"categories":["video","audio","subtitles","metadata","version","other","smell"],"comments_supported":true,"shared_with_tracker":true,"tracker_categories":["metadata"]}""")
+                    "/api/v2/issues" -> json("""{"id":"r1","issue_id":"i1","status":"open","category":"audio","receipt":false}""", 201)
+                    "/api/v2/playback/route-events" -> MockResponse.Builder().code(202).build()
                     "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
                     "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
                     "/api/v2/watched/m1" -> MockResponse.Builder().code(204).build()
@@ -105,6 +112,7 @@ class SiloClientTest {
                     "/api/v2/subtitles/f1/sync/stored-5/timing" -> json("""{"subtitle":{"key":"stored-5","media_file_id":"f1","timing":{"offset_ms":500,"scale":1}}}""")
                     "/api/v2/playback/bandwidth-probe" -> MockResponse.Builder().code(200).addHeader("Content-Type", "application/octet-stream")
                         .addHeader("Silo-Connection-Receipt", "rcpt").body(okio.Buffer().write(ByteArray(300_000) { (it * 31).toByte() })).build()
+                    "/api/v2/requests" -> json("""{"id":"rq1","tmdb_id":949,"media_type":"movie","title":"Heat","outcome":"active"}""", 201)
                     "/api/v2/playback/bandwidth-probe/results" -> MockResponse.Builder().code(204).build()
                     "/api/v2/sections/recipes" -> json("""{"categories":[{"category":"discovery","recipes":[{"type":"hidden_gems","category":"discovery","presets":[{"key":"gems","display_name":"Hidden Gems","icon":"gem","description_short":"Well rated, rarely watched.","default_params":{"min_rating":7}}],"avoid_duplicates":true,"supports_rotation":false,"admin_only":false},{"type":"admin_curated_list","category":"discovery","presets":[{"key":"staff","display_name":"Staff Picks","icon":"star","description_short":"","default_params":{}}],"avoid_duplicates":false,"supports_rotation":false,"admin_only":true}]}]}""")
                     "/api/v2/requests/status" -> json("""{"allowed":true,"state":"available","requests_enabled":true,"watchlist_titles_supported":true}""")
@@ -242,6 +250,47 @@ class SiloClientTest {
         client.setWatchlistTitle("movie", 949, true)
         assertEquals("PUT", seen.last().method)
         assertEquals("/api/v2/watchlist/titles/movie/949", seen.last().url.encodedPath)
+    }
+
+    @Test
+    fun requestCarriesTitle() = runTest {
+        client.login(base, "robin", "pw")
+        val r = client.createRequest(client.searchRequests("heat").single())
+        assertEquals("rq1", r.id)
+        val body = seen.last().body!!.utf8()
+        assertTrue(body, "\"title\":\"Heat\"" in body) // Silo answers 422 without it
+    }
+
+    @Test
+    fun seriesTrackPicksAreSaved() = runTest {
+        client.login(base, "robin", "pw")
+        client.saveAudioPref("s1", 1, AudioTrack(codec = "eac3", language = "ja", title = "Japanese 5.1", channels = 6, layout = "5.1"))
+        assertEquals("PUT", seen.last().method)
+        assertEquals("""{"audio_track_index":1,"audio_language":"ja","track_signature":{"language":"ja","title":"Japanese 5.1","codec":"eac3","layout":"5.1","channels":6}}""", seen.last().body!!.utf8())
+        client.saveSubtitlePref("s1", SubtitleTrack("file:55:subtitle:2", 2, "subrip", "en", "English (SDH)", hearingImpaired = true, delivery = "embedded"))
+        assertEquals("""{"subtitle_track_index":2,"subtitle_mode":"always","subtitle_language":"en","track_signature":{"source":"embedded","language":"en","codec":"subrip","label":"English (SDH)","forced":false,"hearing_impaired":true}}""", seen.last().body!!.utf8())
+        client.saveSubtitlePref("s1", null)
+        assertEquals("""{"subtitle_track_index":-1,"subtitle_mode":"off"}""", seen.last().body!!.utf8())
+    }
+
+    @Test
+    fun alertSwitchesAndProblemReports() = runTest {
+        client.login(base, "robin", "pw")
+        assertEquals(NotificationPrefs(true, true), client.notificationPrefs())
+        val after = client.setNotificationPrefs(nextUp = false)
+        // Only the switch that changed goes: Silo keeps the others.
+        assertEquals("""{"notify_next_up":false}""", seen.last().body!!.utf8())
+        assertEquals(false, after?.notifyNextUp)
+
+        val st = client.issueStatus()!!
+        assertTrue(st.on)
+        assertTrue(st.shared("metadata"))
+        assertFalse(st.shared("audio"))
+        assertEquals("Something else", IssueCategories.label("smell"))
+        val r = client.reportIssue(NewIssue("sub-1", IssueTarget("episode", "e1"), "audio", "Out of sync with the picture", mediaFileId = "55", positionMs = 754_000, playbackSessionId = "S1"))
+        assertEquals("r1", r.id)
+        assertEquals("POST", seen.last().method)
+        assertEquals("""{"submission_id":"sub-1","target":{"kind":"episode","content_id":"e1"},"category":"audio","description":"Out of sync with the picture","media_file_id":"55","position_ms":754000,"playback_session_id":"S1"}""", seen.last().body!!.utf8())
     }
 
     @Test
@@ -388,19 +437,44 @@ class SiloClientTest {
     }
 
     @Test
+    fun failedPlanAsksSiloForAnotherRoute() = runTest {
+        client.login(base, "robin", "pw")
+        val session = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin"))
+        session.start(PlayRequest("m1"))
+        assertTrue(session.canRecover)
+        val next = session.recover(300.0, "decoder_error", "This Fire TV can't decode this file.")!!
+        assertEquals("plan-0002", next.plan.planId)
+        assertTrue(next.url.contains("st=y"))
+        val event = seen.first { it.url.encodedPath == "/api/v2/playback/route-events" }.body!!.utf8()
+        assertTrue(event, "\"event\":\"plan_failed\"" in event && "\"failure_classification\":\"decoder_error\"" in event)
+        val body = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
+        assertTrue(body, "\"operation\":\"failure_recovery\"" in body)
+        assertTrue(body, "\"failed_plan_id\":\"plan-0001\"" in body)
+        assertTrue(body, "\"attempted_plan_keys\":[\"v3:key-one\"]" in body)
+        assertTrue(body, "\"attempt_count\":2" in body)
+        assertTrue(body, "\"position_seconds\":600.0" in body) // the start plan began 300 s in
+        assertTrue(body, "\"selected_tracks\":{\"audio\":{\"id\":\"file:55:audio:0\",\"index\":0}}" in body)
+        assertTrue(body, "\"failure\":{\"classification\":\"decoder_error\"" in body)
+        // The second failure sends both keys, so Silo never hands back a route already tried.
+        session.recover(10.0, "decoder_error", null)
+        val again = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
+        assertTrue(again, "\"attempted_plan_keys\":[\"v3:key-one\",\"v3:key-two\"]" in again)
+    }
+
+    @Test
     fun expiredSessionsAreReportedSoThePlayerCanReopen() = runTest {
         client.login(base, "robin", "pw")
         val session = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin"))
         assertEquals(ReportOutcome.Skipped, session.report(1.0, paused = false)) // not started yet
         session.start(PlayRequest("m1"))
         assertEquals(ReportOutcome.Sent, session.report(1.0, paused = true))
-        progressAnswer = 410
-        assertEquals(ReportOutcome.Expired, session.report(2.0, paused = true))
         progressAnswer = 404
         assertEquals(ReportOutcome.Expired, session.report(3.0, paused = true))
         progressAnswer = 503
         assertEquals(ReportOutcome.Failed, session.report(4.0, paused = false))
-        session.stop(5.0, paused = false)
+        // 410: an admin or the paused timeout ended it. Leave, never reopen, and send nothing more.
+        progressAnswer = 410
+        assertEquals(ReportOutcome.Ended, session.report(5.0, paused = true))
         assertEquals(ReportOutcome.Skipped, session.report(6.0, paused = false))
     }
 
