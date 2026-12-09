@@ -243,7 +243,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     PillButton("Trailer", Icons.film, onClick = {
                         when (val t = item.bestTrailer()) {
                             is app.ethan.silo.Extra -> nav.go(Route.Player(PlayRequest(t.contentId)))
-                            is app.ethan.silo.ItemVideo -> openYouTube(context, t.siteKey)
+                            is app.ethan.silo.ItemVideo -> nav.go(Route.Trailer(t.siteKey, item.title))
                             else -> scope.launch {
                                 // None yet: ask Silo to fetch one from TMDB.
                                 val status = runCatching { graph.catalog.refreshTrailers(item.id) }.getOrDefault("failed")
@@ -769,7 +769,7 @@ fun openYouTube(context: android.content.Context, key: String) {
     val tries = listOf("vnd.youtube:$key", "https://www.youtube.com/watch?v=$key")
     for (u in tries) {
         val ok = runCatching {
-            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).apply { if (context !is android.app.Activity) addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) })
         }.isSuccess
         if (ok) return
     }

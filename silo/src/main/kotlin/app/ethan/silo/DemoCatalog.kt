@@ -169,6 +169,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     // Three films out in the last few months, and when each series last aired, so "New on" rows fill.
     private val recentFilms = mapOf(19 to 12, 4 to 34, 6 to 61)
     private val lastAired = listOf(9, 23, 41, 15, 66, 160, 4, 900)
+    /** TMDB's score sits near IMDb's, a little above or below, so the two sorts differ. */
+    private fun demoTmdb(imdb: Double?, i: Int): Double? = imdb?.let { kotlin.math.round(it * 10 + (i % 7) - 3) / 10.0 }
     private fun studioOf(i: Int) = when (i) { 1, 4, 6, 9, 19 -> "Lantern Films"; 3, 7, 11, 17, 18 -> "Greyhound"; else -> "Harbour Pictures" }
 
     init {
@@ -176,7 +178,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             val id = "m$i"
             items[id] = Item(
                 id = id, type = "movie", title = f.title, year = recentFilms[i]?.let { daysAgo(it).take(4).toInt() } ?: f.year, overview = f.overview, tagline = f.tagline, genres = f.genres,
-                contentRating = f.cert, ratingImdb = f.imdb, ratingRtCritic = f.rt, ratingRtAudience = f.rtAud,
+                contentRating = f.cert, ratingImdb = f.imdb, ratingTmdb = demoTmdb(f.imdb, i), ratingRtCritic = f.rt, ratingRtAudience = f.rtAud,
                 ratings = outside(f.imdb, f.rt, f.rtAud, f.mc), keywords = f.keywords, countries = listOf(f.country), originalLanguage = f.lang,
                 runtime = f.minutes, durationSeconds = f.minutes * 60.0,
                 posterUrl = art("poster", i, f.title), backdropUrl = art("backdrop", i, f.title), logoUrl = art("logo", i, f.title),
@@ -195,7 +197,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             val id = "s$i"; val k = i + films.size
             items[id] = Item(
                 id = id, type = "series", title = sh.title, year = sh.year, overview = sh.overview, genres = sh.genres,
-                contentRating = sh.cert, ratingImdb = sh.imdb, ratingRtCritic = sh.rt, ratingRtAudience = sh.rtAud,
+                contentRating = sh.cert, ratingImdb = sh.imdb, ratingTmdb = demoTmdb(sh.imdb, k), ratingRtCritic = sh.rt, ratingRtAudience = sh.rtAud,
                 ratings = outside(sh.imdb, sh.rt, sh.rtAud, sh.mc), keywords = sh.keywords, countries = listOf(sh.country), originalLanguage = sh.lang,
                 seasonCount = sh.seasons.size, episodeCount = sh.seasons.sum(), showStatus = sh.status,
                 posterUrl = art("poster", k, sh.title), backdropUrl = art("backdrop", k, sh.title), logoUrl = art("logo", k, sh.title),
@@ -470,6 +472,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             "year" -> l.sortedBy { it.year }
             "release_date" -> l.sortedBy { it.releaseDate ?: it.firstAirDate ?: "${it.year}" }
             "rating_imdb", "rating" -> l.sortedBy { it.ratingImdb }
+            "rating_tmdb" -> l.sortedBy { it.ratingTmdb }
             "rating_rt_critic" -> l.sortedBy { it.ratingRtCritic }
             "rating_rt_audience" -> l.sortedBy { it.ratingRtAudience }
             "runtime" -> l.sortedBy { it.runtime ?: ((it.episodeCount ?: 0) * 45) }
@@ -531,8 +534,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                     val a = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
                     if (a.size == 2) l.filter { (it.year ?: 0) in a[0]..a[1] } else l
                 }
-                "rating_imdb", "rating_rt_critic", "rating_rt_audience" -> {
-                    fun score(i: Item): Double? = when (r.field) { "rating_imdb" -> i.ratingImdb; "rating_rt_critic" -> i.ratingRtCritic?.toDouble(); else -> i.ratingRtAudience?.toDouble() }
+                "rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience" -> {
+                    fun score(i: Item): Double? = when (r.field) { "rating_imdb" -> i.ratingImdb; "rating_tmdb" -> i.ratingTmdb; "rating_rt_critic" -> i.ratingRtCritic?.toDouble(); else -> i.ratingRtAudience?.toDouble() }
                     val one = (v as? JsonPrimitive)?.doubleOrNull
                     val two = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
                     l.filter { i ->

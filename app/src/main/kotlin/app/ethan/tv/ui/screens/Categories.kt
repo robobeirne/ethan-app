@@ -291,13 +291,14 @@ fun ListScreen(kind: String, id: String) {
                 "added" to "Recently added",
                 "title" to "A to Z",
                 ("imdb" to "IMDb score").takeIf { scores?.contains("rating_imdb") != false },
+                ("tmdb" to "TMDB score").takeIf { scores?.contains("rating_tmdb") != false },
                 ("critics" to "Tomatometer").takeIf { scores?.contains("rating_rt_critic") == true },
             )
             // Lists Silo can answer sort across the whole server; the rest sort the titles on the TV.
             val server = remember(id, d) { app.ethan.silo.discover.ListQueries.of(id, d.library, graph.settings.foreignApart) }
             val field = when (sort) {
                 "new" -> if (kind == MOVIES) "release_date" else "last_air_date"
-                "added" -> "added_at"; "title" -> "title"; "imdb" -> "rating_imdb"; "critics" -> "rating_rt_critic"
+                "added" -> "added_at"; "title" -> "title"; "imdb" -> "rating_imdb"; "tmdb" -> "rating_tmdb"; "critics" -> "rating_rt_critic"
                 else -> null
             }
             val remote = if (server != null && field != null) CatalogQuery(type = if (kind == MOVIES) "movie" else "series", rules = server.all,
@@ -308,6 +309,7 @@ fun ListScreen(kind: String, id: String) {
                 "added" -> list.items.sortedByDescending { it.addedAt ?: "" }
                 "title" -> list.items.sortedBy { it.title.removePrefix("The ").lowercase() }
                 "imdb" -> list.items.sortedByDescending { it.ratingImdb ?: 0.0 }
+                "tmdb" -> list.items.sortedByDescending { it.ratingTmdb ?: 0.0 }
                 "critics" -> list.items.sortedByDescending { it.ratingRtCritic ?: -1 }
                 else -> list.items
             }.let { if (flip && sort != "foryou") it.reversed() else it }
@@ -321,7 +323,7 @@ fun ListScreen(kind: String, id: String) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sorts.forEach { (k, label) ->
-                        val f = mapOf("new" to "release_date", "added" to "added_at", "title" to "title", "imdb" to "rating_imdb", "critics" to "rating_rt_critic")[k]
+                        val f = mapOf("new" to "release_date", "added" to "added_at", "title" to "title", "imdb" to "rating_imdb", "tmdb" to "rating_tmdb", "critics" to "rating_rt_critic")[k]
                         Chip(if (sort == k && f != null) sortChipLabel(f, label, flip) else label, selected = sort == k, focusRequester = if (k == sort) fr else null) {
                             // The chosen sort again turns it round.
                             if (sort == k) flip = !flip else { sort = k; flip = false }
@@ -350,6 +352,7 @@ private fun listCaption(item: Item, sort: String, taste: app.ethan.silo.discover
     "new" -> item.newDate?.let(::shortDate)
     "added" -> item.addedAt?.let { "Added " + shortDate(it) }
     "imdb" -> item.ratingImdb?.let { "IMDb $it" }
+    "tmdb" -> item.ratingTmdb?.let { "TMDB $it" }
     "critics" -> item.ratingRtCritic?.let { "$it%" }
     else -> null
 }

@@ -54,6 +54,7 @@ fun gridSorts(kind: String): List<Pair<String, String>> = if (kind == "movies") 
     "release_date" to "Release date",
     "title" to "A to Z",
     "rating_imdb" to "IMDb score",
+    "rating_tmdb" to "TMDB score",
     "rating_rt_critic" to "Tomatometer",
     "runtime" to "Running time",
 ) else listOf(
@@ -65,6 +66,7 @@ fun gridSorts(kind: String): List<Pair<String, String>> = if (kind == "movies") 
     "release_date" to "Premiere date",
     "title" to "A to Z",
     "rating_imdb" to "IMDb score",
+    "rating_tmdb" to "TMDB score",
 )
 
 /** A to Z and Shortest first run upwards, every other sort newest or highest first. */

@@ -126,7 +126,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
         while (true) {
             delay(10_000)
             val m = graph.settings.screensaverMinutes
-            if (!saver && m > 0 && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > m * 60_000L) saver = true
+            if (!saver && m > 0 && nav.current !is Route.Player && nav.current !is Route.Trailer && System.currentTimeMillis() - lastInput > m * 60_000L) saver = true
         }
     }
     // A remote drives everything: D-pad focus must work even when the system reports touch mode.
@@ -160,6 +160,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.SubtitleStyle -> SubtitleStyleScreen()
                     Route.Reports -> ReportsScreen()
                     is Route.SettingsPage -> app.ethan.tv.ui.screens.SettingsPageScreen(route.id)
+                    is Route.Trailer -> app.ethan.tv.ui.screens.TrailerScreen(route.video, route.title)
                 }
             }
             if (saver) Screensaver()

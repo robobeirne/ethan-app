@@ -55,7 +55,7 @@ import java.util.Locale
 /** Sorts people ask for, by Silo's sort field. */
 val SORTS = listOf(
     "added_at" to "Added to server", "release_date" to "Release date", "title" to "A to Z",
-    "rating_imdb" to "IMDb score", "rating_rt_critic" to "Critics score", "rating_rt_audience" to "Audience score",
+    "rating_imdb" to "IMDb score", "rating_tmdb" to "TMDB score", "rating_rt_critic" to "Critics score", "rating_rt_audience" to "Audience score",
     "runtime" to "Running time", "random" to "Shuffle",
 )
 

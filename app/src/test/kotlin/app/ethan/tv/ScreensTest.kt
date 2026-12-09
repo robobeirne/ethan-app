@@ -860,16 +860,34 @@ class ScreensTest {
 
     // ---- Added in 0.21: Silo's Settings sections ----
 
-    /** Settings lists Silo's five sections, each page a line, and OK opens one. */
+    /** Settings in two panes: Silo's sections and pages on the left, the chosen page on the right. Back returns to its name. */
     @Test fun settingsSections() {
-        show(Route.Main(Tab.Settings)); settle(800)
-        rule.onNodeWithText("Home & Discovery").assertExists()
-        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Signed-in sessions")); settle(600)
+        show(Route.Main(Tab.Settings)); settle(1500)
+        rule.onNodeWithText("HOME & DISCOVERY").assertExists()
+        // The first page shows beside the list straight away.
+        rule.onNodeWithText("Preferred quality").assertExists()
         snap("84-settings-sections")
-        rule.onNodeWithText("Signed-in sessions").performClick(); settle(1500)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Signed-in sessions")); settle(600)
+        rule.onAllNodesWithText("Signed-in sessions")[0].performClick(); settle(2000)
         rule.onNodeWithText("Firefox on macOS").assertExists()
+        assertTrue("focus never moved into the page", focused().single().left > 700f)
+        snap("97-settings-sessions-pane")
         back(); settle(800)
-        rule.onNodeWithText("Signed-in sessions").assertExists()
+        val onName = focused().single()
+        assertTrue("Back didn't return to the page's name: $onName", onName.left < 700f && onName.left > 100f)
+        rule.onNodeWithText("Firefox on macOS").assertExists()
+    }
+
+    /** Moving down the list shows each page; Left from a setting returns to its page's name. */
+    @Test fun settingsPaneFollowsFocus() {
+        show(Route.Main(Tab.Settings)); settle(1500)
+        keys(listOf(Key.DirectionDown), after = 1500)
+        rule.onNodeWithText("Audio language").assertExists()
+        keys(listOf(Key.DirectionRight), after = 1500)
+        assertTrue("Right didn't enter the page", focused().single().left > 700f)
+        keys(listOf(Key.DirectionLeft), after = 1000)
+        assertTrue("Left didn't return to the list", focused().single().left < 700f)
+        rule.onNodeWithText("Audio language").assertExists()
     }
 
     /** Playback: Silo's quality and skip settings, saved for the profile, and this Fire TV's copy cleared. */
@@ -971,5 +989,23 @@ class ScreensTest {
     @Test fun settingsAccountAndProfiles() {
         show(Route.SettingsPage("profiles")); settle(1500)
         snap("96-settings-profiles")
+    }
+
+    // ---- Added in 0.22 ----
+
+    /** A YouTube trailer plays inside Ethan Aura, with the title and the keys on screen. */
+    @Test fun trailerInApp() {
+        show(Route.Trailer("abcDEF12345", "The Long Harbour")); settle(1500)
+        rule.onNodeWithText("The Long Harbour").assertExists()
+        rule.onNodeWithText("Back  Return to The Long Harbour").assertExists()
+        snap("98-trailer")
+        keys(listOf(Key.Enter, Key.DirectionRight, Key.DirectionLeft), after = 500)
+    }
+
+    /** TMDB's score sorts the grid when IMDb's is missing. */
+    @Test fun tmdbSort() {
+        show(Route.Browse(BrowseFilter(type = "movie", sort = "rating_tmdb"))); settle(1500)
+        rule.onAllNodesWithText("TMDB score", substring = true).fetchSemanticsNodes().isNotEmpty().let { assertTrue("no TMDB sort chip", it) }
+        snap("99-browse-tmdb-sort")
     }
 }
