@@ -327,10 +327,15 @@ internal fun SettingsPageContent(
                 add(local("intermission", "Intermission", "Films of two and a half hours or more offer a ten-minute break at the halfway point.", onOff, b(s.intermission)) { s.intermission = it == "on" })
                 add(local("filmend", "Film end page", "When a film ends: rate it, and see a second feature picked to follow it.", onOff, b(s.filmEndPage)) { s.filmEndPage = it == "on" })
                 add(local("peek", "Subtitles after a jump back", "With subtitles off, a jump back shows them until you reach the point you left. For the line you missed.", onOff, b(s.subsOnSkipBack)) { s.subsOnSkipBack = it == "on" })
+                add(local("foreign-subs", "Subtitles for foreign-language sound", "Turns subtitles on when a title's sound is not in your language. Off chosen in the player stays off for that film or series.", onOff, b(s.subsForForeignAudio)) { s.subsForForeignAudio = it == "on" })
                 add(local("house", "Cinema name", "The name on the curtain before a film starts.",
                     app.ethan.silo.lounge.House.choices.map { c -> c to (app.ethan.silo.lounge.House.name(c, graph.store.profile?.name) ?: "Off") }, s.cinemaName) { s.cinemaName = it })
                 add(local("still", "Ask \"Still watching?\"", "After this long with no button pressed. Saves the server work if you fall asleep.",
                     listOf("2" to "After 2 hours", "4" to "After 4 hours", "8" to "After 8 hours", "0" to "Never"), s.stillWatchingHours.toString()) { s.stillWatchingHours = it.toInt() })
+                add(local("still-count", "Ask after episodes in a row", "Counts episodes that start by themselves with no button pressed. Any press starts the count again.",
+                    app.ethan.silo.lounge.StillWatching.counts.map { it.toString() to if (it == 0) "Off" else "After $it episodes" }, s.stillWatchingEpisodes.toString()) { s.stillWatchingEpisodes = it.toInt() })
+                add(local("still-bed", "Ask once at bedtime", "One question a night: at the first episode change after this time, when the remote has been quiet for 20 minutes.",
+                    app.ethan.silo.lounge.StillWatching.bedtimes.map { it.toString() to app.ethan.silo.lounge.StillWatching.bedtimeLabel(it) }, s.stillWatchingBedtime.toString()) { s.stillWatchingBedtime = it.toInt() })
                 add(local("rewind", "Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), s.resumeRewind.toString()) { s.resumeRewind = it.toInt() })
                 add(local("rate", "Match frame rate", "Switches the TV to the film's own frame rate, so pans stay smooth. The screen blanks for a second when it switches.",
@@ -396,6 +401,7 @@ internal fun SettingsPageContent(
                 add(local("season", "Seasonal touches", "Snow in the Lounge in December. The advent calendar hangs either way.", onOff, b(s.seasonal)) { s.seasonal = it == "on" })
                 add(local("ok", "OK on a title", "Open its page to check scores and languages first, or start it at once. The Play key always plays.",
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
+                add(SRow.Go("Simple mode", "Big cards, a thick focus border, OK plays at once and no menus. For small children, and for anyone who finds the full app hard. A PIN leaves it.", if (s.simpleMode) "On" else "Off") { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app's menu order and card buttons. The Fire TV keeps its own side menu."))
             }
             "title-pages" -> {
@@ -412,6 +418,7 @@ internal fun SettingsPageContent(
                         }.onSuccess { graph.settingSaved(ServerFeatures.HIDE_IMAGES) }
                     }
                 })
+                add(local("plots", "Hide film plots until watched", "Keeps the plot of a film you have not seen off its page and the billboard. Press OK on the hidden plot to read it.", onOff, b(s.hideFilmPlots)) { s.hideFilmPlots = it == "on" })
                 add(SRow.Pick(Choice("advice", "Show age advice", "Common Sense Media's age, or MDBList's, next to the rating. Advice from parents and critics, not a certificate.",
                     onOff, b(f.showAdvisoryAge)) { graph.setAdvisory(it == "on") }))
             }
@@ -425,7 +432,8 @@ internal fun SettingsPageContent(
                 add(web("Contrast, dates and app language", "These change Silo's web app. The Fire TV follows its own system settings."))
             }
             "home-screen" -> {
-                add(SRow.Go("Home rows", "Hide rows you never use, add rows from your server's gallery and put your favourites first.", "") { nav.go(Route.HomeRows) })
+                add(SRow.Go("Home rows", "Hide rows you never use, add rows from your server's gallery, make rows of your own and put your favourites first.", "") { nav.go(Route.HomeRows) })
+                add(local("next-film", "Your next film", "A Home row with the next film of each saga you are part of the way through. Hold OK on a film to drop its saga from the row.", onOff, b(s.nextFilmRow)) { s.nextFilmRow = it == "on"; graph.forgetHome() })
                 add(local("merge", "One row for Continue Watching and Next Up", "Titles you're part way through, then the next episodes, in one row.", onOff, b(s.mergeRows)) {
                     s.mergeRows = it == "on"
                     scope.launch { runCatching { c.saveProfileSetting(SettingKeys.NEXT_UP_MODE, JsonPrimitive(if (it == "on") "combined" else "separate")) } }

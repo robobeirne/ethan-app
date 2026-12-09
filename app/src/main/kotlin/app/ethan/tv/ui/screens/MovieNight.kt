@@ -164,7 +164,7 @@ private fun Contender(item: Item, fr: FocusRequester?, scores: Boolean, onPick: 
                 if (item.genres.isNotEmpty()) T(item.genres.take(2).joinToString(" · "), Type.caption, maxLines = 1)
                 if (scores) RatingsStrip(item, max = 2, stacked = true)
                 Gap(h = 2.dp)
-                T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 7, size = 13.sp)
+                T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty().takeIf { !app.ethan.tv.ui.components.plotHidden(app.ethan.tv.LocalGraph.current.settings.hideFilmPlots, item) }.orEmpty(), Type.body, maxLines = 7, size = 13.sp)
             }
         }
     }

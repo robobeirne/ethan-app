@@ -91,6 +91,8 @@ class GuideScreensTest {
 
     @Test fun profiles() {
         graph.enterDemo(true)
+        // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
+        graph.settings.nextFilmRow = false
         graph.store.profile = null
         show(Route.Profiles)
         snap("guide-3-profiles")
@@ -98,6 +100,8 @@ class GuideScreensTest {
 
     @Test fun home() {
         graph.enterDemo(true)
+        // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
+        graph.settings.nextFilmRow = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         show(Route.Main())
         snap("guide-4-home")

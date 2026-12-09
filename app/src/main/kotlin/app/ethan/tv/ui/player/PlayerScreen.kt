@@ -82,6 +82,9 @@ import app.ethan.silo.lounge.Intermission
 import app.ethan.silo.lounge.SecondFeature
 import app.ethan.silo.lounge.ShowTimes
 import app.ethan.silo.lounge.SleepTimer
+import app.ethan.silo.lounge.SpeedBook
+import app.ethan.silo.lounge.StillWatching
+import app.ethan.silo.lounge.SubtitleRules
 import app.ethan.silo.lounge.Stinger
 import app.ethan.silo.PlayRequest
 import app.ethan.silo.PlaybackSession
@@ -122,8 +125,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlin.math.abs
 
 private const val HIDE_AFTER_MS = 5_000L
+/** Why the speed won't move, in the panel and as a short note. */
+internal const val SPEED_LOCKED = "Speed stays at 1× for this sound. Your Fire TV is passing surround sound to your receiver untouched, and sound in that form can't be sped up. Choose a stereo audio track to change speed."
+internal const val SPEED_LOCKED_SHORT = "Speed stays at 1×: surround sound is going to your receiver untouched. Choose a stereo audio track to change speed."
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
-private const val STILL_WATCHING_AFTER = 2
 
 private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming, Report }
 
@@ -197,6 +202,13 @@ fun PlayerScreen(initial: PlayRequest) {
     /** The source second where subtitles shown for a jump back go off again. */
     var peekUntil by remember { mutableStateOf<Double?>(null) }
     val breakFocus = remember { FocusRequester() }
+    /** OK is down on a clean screen. Let go quickly it pauses; held, the film runs at double speed. */
+    var okDown by remember { mutableStateOf(false) }
+    var okHeld by remember { mutableStateOf(false) }
+    /** The speed to go back to when a held OK is let go. Null while nothing is held. */
+    var heldFrom by remember { mutableStateOf<Float?>(null) }
+    var lockTold by remember { mutableStateOf(false) }
+    val incognito = req.incognito
 
     // A Lounge channel: the film on air, joined where the schedule has reached.
     val channelId = req.channelId
@@ -224,7 +236,7 @@ fun PlayerScreen(initial: PlayRequest) {
 
     fun report(paused: Boolean) {
         val e = engine ?: return
-        if (graph.demo) { if (req.channelId == null) watch?.let { graph.demoCatalog.recordPosition(it.id, srcPos()) }; return }
+        if (graph.demo) { if (!req.leavesNoTrace) watch?.let { graph.demoCatalog.recordPosition(it.id, srcPos()) }; return }
         val s = session ?: return
         val p = e.positionMs / 1000.0
         val at = srcPos()
@@ -254,7 +266,7 @@ fun PlayerScreen(initial: PlayRequest) {
             return
         }
         val pos = srcPos()
-        if (graph.demo && req.channelId == null) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
+        if (graph.demo && !req.leavesNoTrace) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing
         if (s != null) graph.scope.launch { s.stop(playerSec, paused) }
@@ -284,6 +296,7 @@ fun PlayerScreen(initial: PlayRequest) {
 
     /** Swaps in a plan Silo just made: a recovery, a lowering or a quality pick. */
     fun adopt(st: StartedPlayback, paused: Boolean) {
+        val speed = engine?.speed ?: 1f
         engine?.release(); engine = null
         started = st
         val inv = st.plan.subtitle?.inventory.orEmpty()
@@ -292,7 +305,7 @@ fun PlayerScreen(initial: PlayRequest) {
         subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-            embedded = embedded, avoidDolbyVision = dvNote != null).also { if (paused) it.pause() }
+            embedded = embedded, avoidDolbyVision = dvNote != null).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
         stalls.newPlan(hls)
         phase = Phase.Playing
@@ -410,13 +423,16 @@ fun PlayerScreen(initial: PlayRequest) {
      * [from]: the line just missed, read once, with no trip to the subtitle menu.
      */
     fun peekSubtitles(from: Double, to: Double) {
-        if (!settings.subsOnSkipBack || subtitle != null || to >= from || from - to > 90) return
+        if (!settings.subsOnSkipBack || to >= from || from - to > 90) return
+        val cur = subtitle
+        // Full subtitles are on already: nothing to add.
+        if (cur != null && !cur.forced) return
         val en = engine ?: return
-        val inv = started?.plan?.subtitle?.inventory.orEmpty().filter { !it.forced && (it.delivery == "sidecar" || it.delivery == "embedded") }
-        val want = (profile?.subtitleLanguage?.takeIf { it.isNotBlank() } ?: "en").take(2)
-        val track = inv.firstOrNull { it.language?.startsWith(want, ignoreCase = true) == true && !it.hearingImpaired }
-            ?: inv.firstOrNull { it.language?.startsWith(want, ignoreCase = true) == true }
-            ?: (if (graph.demo) SubtitleTrack("demo-en", 99, "srt", "en", null) else null) ?: return
+        val mine = profile?.subtitleLanguage?.takeIf { it.isNotBlank() } ?: "en"
+        // Forced subtitles carry the translated lines only. For the stretch missed, every line shows.
+        val track = SubtitleRules.peek(cur, mine, started?.plan?.subtitle?.inventory.orEmpty())
+            ?: (if (graph.demo && cur == null) SubtitleTrack("demo-en", 99, "srt", "en", null) else null) ?: return
+        // A track the stream lacks would need a new session, a restart worse than a missed line: no peek then.
         if (en.showSubtitle(track)) peekUntil = maxOf(peekUntil ?: 0.0, from + 1)
     }
 
@@ -435,6 +451,13 @@ fun PlayerScreen(initial: PlayRequest) {
                 watch = w; started = null
                 val startSec = req.startAt ?: if (w.played || w.resumeSeconds <= 0) 0.0 else (w.resumeSeconds - settings.resumeRewind).coerceAtLeast(0.0)
                 engine = DemoEngine(w.stillUrl ?: w.backdropUrl ?: w.seriesBackdropUrl, (w.totalSeconds * 1000).toLong(), (startSec * 1000).toLong(), scope)
+                // The demo has no tracks to read: a title made in another language stands in for foreign sound.
+                val lang = SubtitleRules.code(w.originalLanguage)
+                if (subtitle == null && !carrySubSet && settings.subsForForeignAudio && lang != null && lang != "en" && !settings.subsKeptOff(w.seriesId ?: w.id)) {
+                    subtitle = SubtitleTrack("demo-en", 1, "srt", "en", "English")
+                    Toast.show("Subtitles on: this is in ${app.ethan.tv.ui.screens.languageName(lang)}")
+                }
+                subtitle?.let { engine?.showSubtitle(it) }
             } else {
                 val p = profile ?: throw IllegalStateException("Pick a profile first.")
                 val feat = graph.features
@@ -470,6 +493,17 @@ fun PlayerScreen(initial: PlayRequest) {
                     carried != null -> carried
                     else -> chosen ?: subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
                 }
+                // Sound in another language and no subtitles chosen: show them in the profile's language.
+                // Off picked by hand, for this title or earlier in the series, stays off.
+                if (subtitle == null && settings.subsForForeignAudio && req.subtitleTrackIndex != -1 && !carrySubSet && !settings.subsKeptOff(st.watch.seriesId ?: st.watch.id)) {
+                    val tracks = st.version.audioTracks
+                    val playing = tracks.getOrNull(ask.audioTrackIndex ?: st.version.effectiveAudioTrackIndex ?: -1) ?: tracks.firstOrNull { it.default } ?: tracks.firstOrNull()
+                    val mine = p.subtitleLanguage.takeIf { it.isNotBlank() } ?: "en"
+                    SubtitleRules.forForeignAudio(playing?.language, mine, inv)?.let { t ->
+                        subtitle = t
+                        Toast.show("Subtitles on: the sound is in ${app.ethan.tv.ui.screens.languageName(SubtitleRules.code(playing?.language) ?: "")}")
+                    }
+                }
                 val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
                 // Switch the TV's mode first, from what Silo knows of the file, so it resyncs before the picture starts.
                 val fps = st.plan.source?.frameRate?.toFloat()
@@ -488,6 +522,10 @@ fun PlayerScreen(initial: PlayRequest) {
             controls = true; touch()
             channelNote = req.channelId != null
             val w = watch!!
+            okDown = false; okHeld = false; heldFrom = null
+            // A speed chosen for this series holds for every episode of it. A bitstream snaps back to 1 by itself.
+            SpeedBook.get(settings.seriesSpeeds, w.seriesId)?.let { engine?.changeSpeed(it) }
+            if (incognito) Toast.show("Incognito: nothing about this goes into your history")
             val sid = req.shuffleId
             // A channel's next film comes from its schedule when this one ends.
             next = if (req.channelId != null) null else if (sid == null) nextEpisodeOf(graph.catalog, w) else runCatching {
@@ -643,7 +681,8 @@ fun PlayerScreen(initial: PlayRequest) {
     LaunchedEffect(peekUntil, engine) {
         val until = peekUntil ?: return@LaunchedEffect
         snapshotFlow { srcPos() >= until }.first { it }
-        if (subtitle == null) engine?.showSubtitle(null)
+        // Back to what was on before: nothing, or the forced track.
+        subtitle.let { if (it == null || it.forced) engine?.showSubtitle(it) }
         peekUntil = null
     }
     // Sleep timer: the picture dims over the last 45 seconds, then playback stops with the place saved.
@@ -662,7 +701,7 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     LaunchedEffect(channelNote, w?.id) { if (channelNote) { delay(8000); channelNote = false } }
     /** Where the film end page shows: a film that is no channel, shuffle or kids' sleep stop. */
-    val filmEndPage = isFilm && channelId == null && req.shuffleId == null && next == null && settings.filmEndPage && sleepChoice != -1
+    val filmEndPage = isFilm && channelId == null && req.shuffleId == null && next == null && settings.filmEndPage && sleepChoice != -1 && !incognito && !settings.simpleMode
 
     // Auto-skip, as the profile asks here or in Silo. Each range skips once, so seeking back into it lets it play.
     LaunchedEffect(skip?.first) {
@@ -684,20 +723,26 @@ fun PlayerScreen(initial: PlayRequest) {
         val n = next ?: return
         // A sleep timer set to the end of this episode stops here.
         if (auto && sleepChoice == -1) { nav.back(); return }
-        val hours = settings.stillWatchingHours
-        if (auto && hours > 0 && autoplays + 1 >= STILL_WATCHING_AFTER && System.currentTimeMillis() - lastInput > hours * 3_600_000L) {
-            engine?.pause(); phase = Phase.StillWatching; return
+        if (auto) {
+            // The wall clock, as the Lounge keeps it: by the hour, and one question a night at bedtime.
+            val at = java.time.Instant.ofEpochSecond(graph.lounge.clock()).atZone(java.time.ZoneId.systemDefault())
+            val night = StillWatching.nightOf(at.toLocalDate().toEpochDay(), at.hour)
+            val bedtime = settings.stillWatchingBedtime
+            if (StillWatching.ask(autoplays, System.currentTimeMillis() - lastInput, settings.stillWatchingHours, settings.stillWatchingEpisodes, bedtime, at.hour, graph.lounge.askedNight == night)) {
+                if (StillWatching.inNight(bedtime, at.hour)) graph.lounge.askedNight = night
+                engine?.pause(); phase = Phase.StillWatching; return
+            }
         }
         if (auto) autoplays++ else touch()
         val sid = req.shuffleId
-        if (sid == null) { req = PlayRequest(n.id); return }
+        if (sid == null) { req = PlayRequest(n.id, incognito = incognito); return }
         val from = watch?.id ?: req.contentId
         scope.launch {
             // Advance names the item that played, so a retry after a lost reply moves on only once.
             val sh = runCatching { graph.catalog.advanceShuffle(sid, from) }.getOrNull()
             if (sh == null) { Toast.show("Couldn't reach Silo. Try again."); nav.back(); return@launch }
             shuffle = sh
-            req = PlayRequest(sh.current.id, startAt = 0.0, shuffleId = sid)
+            req = PlayRequest(sh.current.id, startAt = 0.0, shuffleId = sid, incognito = incognito)
         }
     }
 
@@ -756,8 +801,17 @@ fun PlayerScreen(initial: PlayRequest) {
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = ev.key.nativeKeyCode
+                // OK let go on a clean screen: a short press pauses, and a hold hands the film back at the speed it had.
+                if (ev.type == KeyEventType.KeyUp && okDown && (code == AKey.KEYCODE_DPAD_CENTER || code == AKey.KEYCODE_ENTER || code == AKey.KEYCODE_NUMPAD_ENTER)) {
+                    val before = heldFrom
+                    val held = okHeld
+                    okDown = false; okHeld = false; heldFrom = null
+                    if (before != null) engine?.changeSpeed(before)
+                    else if (!held && phase == Phase.Playing) { togglePause(); showControls() }
+                    return@onPreviewKeyEvent true
+                }
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // A press while the sleep timer dims the picture means someone is still up.
                 if (sleepLeft?.let { it < SleepTimer.FADE_SECONDS * 1000L } == true) {
                     sleepChoice = 15; sleepAt = System.currentTimeMillis() + 15 * 60_000L
@@ -798,7 +852,19 @@ fun PlayerScreen(initial: PlayRequest) {
                                 showControls(focusScrub = true); true
                             }
                             AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER -> {
-                                if (skip != null || breakAsk) false else { togglePause(); showControls(); true }
+                                if (skip != null || breakAsk) false else {
+                                    if (ev.nativeKeyEvent.repeatCount == 0) okDown = true
+                                    else if (okDown && !okHeld) {
+                                        okHeld = true
+                                        val en = engine
+                                        when {
+                                            en == null || !en.playing -> Unit
+                                            en.speedLocked -> if (!lockTold) { lockTold = true; Toast.show(SPEED_LOCKED_SHORT) }
+                                            else -> { heldFrom = en.speed; en.changeSpeed(SpeedBook.HOLD) }
+                                        }
+                                    }
+                                    true
+                                }
                             }
                             AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_MENU -> { if (skip == null && !breakAsk) { showControls(); true } else false }
                             else -> false
@@ -815,7 +881,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 joining = req.startAt?.takeIf { channelId != null && it >= 60 })
             Phase.FilmEnd -> if (w != null) FilmEnd(w, onPlay = { film -> req = PlayRequest(film.playTarget) }, onDone = { nav.back() })
             is Phase.Failed -> FailedCurtain(w, ph.message, onRetry = { req = req.copy(startAt = if (engine != null) srcPos() else req.startAt) }, onBack = { nav.back() })
-            Phase.StillWatching -> StillWatching(w, onContinue = { touch(); phase = Phase.Playing; req = PlayRequest(next!!.id) }, onBack = { nav.back() })
+            Phase.StillWatching -> StillWatching(w, onContinue = { touch(); phase = Phase.Playing; req = PlayRequest(next!!.id, incognito = incognito) }, onBack = { nav.back() })
             Phase.Playing -> Unit
         }
 
@@ -847,6 +913,19 @@ fun PlayerScreen(initial: PlayRequest) {
                 Box(Modifier.align(Alignment.TopEnd).padding(top = if (controls) 104.dp else G.safeTop, end = G.safeX).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                     T("Display $note", Type.meta, color = G.ink)
                 }
+            }
+
+            if (heldFrom != null) Row(Modifier.align(Alignment.TopCenter).padding(top = G.safeTop + 6.dp).background(Color(0xD9000000), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.speed, 16.dp, G.ink)
+                Gap(w = 8.dp)
+                T("${SpeedBook.label(SpeedBook.HOLD)} while you hold OK", Type.label, color = G.ink)
+            }
+            if (incognito && controls && panel == Panel.None) Row(Modifier.align(Alignment.TopCenter).padding(top = G.safeTop + 6.dp).background(Color(0xD9000000), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.eyeOff, 14.dp, G.inkDim)
+                Gap(w = 8.dp)
+                T("Incognito: not saved to your history", Type.meta, color = G.ink)
             }
 
             val sk = skip
@@ -915,13 +994,24 @@ fun PlayerScreen(initial: PlayRequest) {
                     onSubtitle = { t ->
                         panel = Panel.None; showControls()
                         subtitle = t; carrySub = t; carrySubSet = true; peekUntil = null
+                        settings.keepSubsOff(w.seriesId ?: w.id, t == null)
                         w.seriesId?.takeIf { !graph.demo }?.let { sid -> graph.scope.launch { runCatching { graph.catalog.saveSubtitlePref(sid, t) } } }
                         if (!e.showSubtitle(t)) req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
                     },
                 )
                 Panel.Speed -> PlaybackPanel(
                     e, started, modeNote = currentMode(activity), dvNote = dvNote,
-                    onSpeed = { e.changeSpeed(it); panel = Panel.None; showControls() },
+                    onSpeed = { sp ->
+                        panel = Panel.None; showControls()
+                        if (e.speedLocked && sp != 1f) Toast.show(SPEED_LOCKED_SHORT) else {
+                            e.changeSpeed(sp)
+                            // Kept for the series: the next episode, tonight or next week, starts at this speed.
+                            w.seriesId?.let { sid ->
+                                settings.seriesSpeeds = SpeedBook.put(settings.seriesSpeeds, sid, sp)
+                                Toast.show(if (sp == 1f) "Normal speed for ${w.seriesTitle ?: "this series"}" else "${SpeedBook.label(sp)} for every episode of ${w.seriesTitle ?: "this series"}")
+                            }
+                        }
+                    },
                     onNight = { e.setNightMode(!e.nightMode) },
                     sleep = sleepChoice, sleepLeft = sleepLeft, episode = w.isEpisode, onSleep = { setSleep(it); panel = Panel.None; showControls() },
                     onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
@@ -1563,11 +1653,16 @@ private fun PlaybackPanel(
             T("Playback speed", Type.title)
             Gap(h = 12.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f).forEach { s ->
+                SpeedBook.speeds.forEach { s ->
                     PillButton(if (s == 1f) "1× (Normal)" else "${fmtSpeed(s)}×", active = abs(s - current) < 0.01f, onClick = { onSpeed(s) },
                         focusRequester = if (abs(s - current) < 0.01f) fr else null)
                 }
             }
+            T(when {
+                e.speedLocked -> SPEED_LOCKED
+                episode -> "Kept for every episode of this series. While watching, hold OK for 2× until you let go."
+                else -> "While watching, hold OK for 2× until you let go."
+            }, Type.meta, color = if (e.speedLocked) G.fair else G.inkDim, modifier = Modifier.padding(top = 6.dp))
             val rungs = started?.plan?.qualities.orEmpty()
             if (onQuality != null && rungs.isNotEmpty()) {
                 Gap(h = 22.dp)
@@ -1651,7 +1746,9 @@ private fun PausedInfo(w: Item) {
             T("You're watching", Type.meta, color = G.inkDim)
             T(if (w.isEpisode) w.seriesTitle ?: w.title else w.title, Type.headline, maxLines = 2)
             if (w.isEpisode) T(listOfNotNull(w.episodeLabel, w.title).joinToString("  "), Type.title, maxLines = 1)
-            w.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 4, color = G.ink) }
+            // A film's plot stays back while it is being watched, when the profile keeps plots hidden.
+            val hide = LocalGraph.current.settings.hideFilmPlots && !w.isEpisode && !w.played
+            (if (hide) w.tagline else w.overview)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 4, color = G.ink) }
             if (w.cast.isNotEmpty()) T("Starring " + w.cast.take(4).joinToString(", ") { it.name }, Type.meta, color = G.inkDim, maxLines = 2)
             T("Paused", Type.meta, color = G.inkDim)
         }

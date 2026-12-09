@@ -105,6 +105,8 @@ object FocusTrail {
     var last: FocusRequester? = null
     /** Panels open now. Page-level Back handlers stand aside while one is, so Back closes the panel first. */
     var panels by androidx.compose.runtime.mutableIntStateOf(0)
+    /** The card whose action panel is open, so a question an action asks can hand focus back to it. */
+    var origin: FocusRequester? = null
 }
 
 /**

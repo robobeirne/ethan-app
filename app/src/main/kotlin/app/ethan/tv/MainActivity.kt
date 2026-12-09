@@ -107,7 +107,8 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
     val nav = remember { Navigator(start) }
     // Links open only once someone is signed in and a profile is chosen.
     LaunchedEffect(link) {
-        if (link != null && start is Route.Main) nav.go(link)
+        // Simple mode has one page: a voice search or a link opens nothing there.
+        if (link != null && start is Route.Main && !graph.settings.simpleMode) nav.go(link)
         if (link != null) onLinkUsed()
     }
     // The server ended the session (refresh token revoked or expired): back to sign-in, once.
@@ -147,7 +148,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.Connect -> ConnectScreen()
                     is Route.SignIn -> SignInScreen(route.server, route.name)
                     Route.Profiles -> ProfilesScreen()
-                    is Route.Main -> MainScreen(route.tab)
+                    is Route.Main -> if (graph.settings.simpleMode) app.ethan.tv.ui.screens.SimpleHome() else MainScreen(route.tab)
                     is Route.Details -> RailPage { DetailsScreen(route.id) }
                     is Route.Player -> PlayerScreen(route.request)
                     is Route.Browse -> RailPage { BrowseScreen(route.filter) }
@@ -173,9 +174,13 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.BlindTicket -> RailPage { app.ethan.tv.ui.screens.BlindTicketScreen() }
                     Route.TimeMachine -> RailPage { app.ethan.tv.ui.screens.TimeMachineScreen() }
                     is Route.Trailer -> app.ethan.tv.ui.screens.TrailerScreen(route.video, route.title)
+                    is Route.RowGrid -> RailPage { app.ethan.tv.ui.screens.RowGridScreen(route.id, route.title) }
+                    is Route.RowMaker -> app.ethan.tv.ui.screens.RowMakerScreen(route.index)
+                    Route.SimpleSetup -> app.ethan.tv.ui.screens.SimpleSetupScreen()
                 }
             }
             if (saver) Screensaver()
+            app.ethan.tv.ui.components.Confirm.Host()
             app.ethan.tv.ui.components.Toast.Host()
         }
     }

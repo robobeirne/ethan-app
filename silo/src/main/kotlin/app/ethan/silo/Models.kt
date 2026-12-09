@@ -503,6 +503,8 @@ data class Season(
     @SerialName("episode_count") val episodeCount: Int = 0,
     @SerialName("is_specials") val isSpecials: Boolean = false,
     @SerialName("poster_url") val posterUrl: String? = null,
+    /** The season's own id. Marking it watched marks every episode in it. */
+    @SerialName("content_id") val contentId: String? = null,
 )
 
 @Serializable

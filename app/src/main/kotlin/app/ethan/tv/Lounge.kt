@@ -45,6 +45,9 @@ class Lounge(private val graph: Graph) {
     /** Seconds since 1970. Tests set the hour, so a channel shows the same film on every run. */
     @Volatile var clock: () -> Long = { System.currentTimeMillis() / 1000 }
 
+    /** The night "Still watching?" was last asked at bedtime, as StillWatching.nightOf names it. */
+    @Volatile var askedNight: Long = Long.MIN_VALUE
+
     /** Tests hand over a history of their own. */
     @Volatile var historySource: (suspend () -> List<Item>)? = null
 

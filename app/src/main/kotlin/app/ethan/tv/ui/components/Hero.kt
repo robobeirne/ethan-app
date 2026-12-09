@@ -175,7 +175,8 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
             MetaLine(it)
             MatchLine(it)
             if (showScores) RatingsStrip(it)
-            val text = it.overview ?: it.tagline
+            // A film not yet seen keeps its plot back when the profile asks: the tagline stands in.
+            val text = if (plotHidden(app.ethan.tv.LocalGraph.current.settings.hideFilmPlots, it)) it.tagline else it.overview ?: it.tagline
             val busy = (rank != null || callout != null) && showScores
             if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (busy || remainingText(it) != null) 1 else 2)
             val mood = moodLine(it)
@@ -229,3 +230,7 @@ fun advisoryText(item: Item): String? {
         else -> "Advised $age+ (${item.advisorySource})"
     }
 }
+
+
+/** True when [item] is a film this profile has not started and the profile keeps such plots back. */
+fun plotHidden(setting: Boolean, item: Item): Boolean = setting && !item.isSeries && !item.isEpisode && !item.played && item.progress == null

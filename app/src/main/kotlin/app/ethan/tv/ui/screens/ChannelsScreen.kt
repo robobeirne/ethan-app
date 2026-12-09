@@ -160,7 +160,8 @@ private fun OnAir(t: Tuned, now: Long, modifier: Modifier) {
             Spacer(Modifier.weight(1f))
             T("Ends ${wallClock(t.now.end)}", Type.caption, color = G.inkDim, shadow = true)
         }
-        film.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3, shadow = true) }
+        (if (app.ethan.tv.ui.components.plotHidden(app.ethan.tv.LocalGraph.current.settings.hideFilmPlots, film)) film.tagline else film.overview)
+            ?.takeIf { it.isNotBlank() }?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3, shadow = true) }
         Gap(h = 12.dp)
         T("COMING UP", Type.label, color = G.inkDim, shadow = true)
         Gap(h = 4.dp)

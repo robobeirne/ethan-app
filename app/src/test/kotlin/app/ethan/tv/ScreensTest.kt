@@ -54,6 +54,8 @@ class ScreensTest {
         app.ethan.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<EthanApp>()).graph
         graph.enterDemo(true)
+        // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
+        graph.settings.nextFilmRow = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
     }
 

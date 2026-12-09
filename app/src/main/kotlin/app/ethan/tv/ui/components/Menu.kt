@@ -25,9 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,6 +69,9 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
     ) {
         val it = item ?: return@AnimatedVisibility
         val first = remember { FocusRequester() }
+        // The card that opened this panel: a question one of its actions asks returns focus there.
+        val opener = remember { FocusTrail.last }
+        androidx.compose.runtime.DisposableEffect(Unit) { FocusTrail.origin = opener; onDispose { if (FocusTrail.origin === opener) FocusTrail.origin = null } }
         BackHandler { onClose() }
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
@@ -123,6 +129,8 @@ fun cardActions(
     val ep = item.episodeLabel?.let { " $it" } ?: ""
     add(MenuAction((if (resumable) "Resume" else "Play") + ep, Icons.play) { nav.go(Route.Player(PlayRequest(item.playTarget))) })
     if (resumable) add(MenuAction("Start from the beginning", Icons.restart) { nav.go(Route.Player(PlayRequest(item.playTarget, startAt = 0.0))) })
+    // No resume point, no watched mark, nothing in the history: for a peek at someone else's series, or a present to check.
+    add(MenuAction("Play incognito", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
     add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
     val inList = item.userState?.inWatchlist == true
     add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) {
@@ -144,7 +152,9 @@ fun cardActions(
     })
     val watched = item.played
     add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check) {
-        send(if (watched) "Marked as unwatched" else "Marked as watched") { catalog.setWatched(item.id, !watched) }
+        val mark = { send(if (watched) "Marked as unwatched" else "Marked as watched") { catalog.setWatched(item.id, !watched) }; Unit }
+        // A whole series changes many episodes in one press: ask first.
+        if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
     })
     if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff) {
         hide("*|${item.detailTarget}")
@@ -195,5 +205,65 @@ fun OptionPanel(
             }
         }
         LaunchedEffect(title) { sel.focusSoon() }
+    }
+}
+
+
+fun seriesMarkTitle(title: String, watched: Boolean) = "Mark all of $title as ${if (watched) "watched" else "unwatched"}?"
+fun seriesMarkDetail(watched: Boolean) =
+    if (watched) "Every episode in every season is marked watched." else "Every episode goes back to unwatched and its resume point is cleared. Your watch history stays."
+fun seriesMarkYes(watched: Boolean) = if (watched) "Mark every episode watched" else "Mark every episode unwatched"
+
+/** One question, asked before a press changes a lot at once. */
+class Ask(val title: String, val detail: String, val choices: List<Pair<String, () -> Unit>>, val returnTo: FocusRequester?)
+
+/**
+ * Asks before a whole series or season is marked. Cancel has focus first, so a second
+ * press of OK by accident changes nothing. Back cancels too.
+ */
+object Confirm {
+    var current by androidx.compose.runtime.mutableStateOf<Ask?>(null)
+        private set
+
+    fun ask(title: String, detail: String, vararg choices: Pair<String, () -> Unit>) {
+        current = Ask(title, detail, choices.toList(), FocusTrail.origin ?: FocusTrail.last)
+    }
+
+    fun close() { current = null }
+
+    @Composable
+    fun Host() {
+        val a = current
+        AnimatedVisibility(a != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
+            Box(Modifier.fillMaxSize().background(Color(0xCC000000)))
+        }
+        if (a == null) return
+        val first = remember(a) { FocusRequester() }
+        BackHandler { close() }
+        androidx.compose.runtime.DisposableEffect(a) {
+            FocusTrail.panels++
+            onDispose {
+                FocusTrail.panels--
+                // After the action panel has handed focus back, so this is the last word on where focus sits.
+                a.returnTo?.let { o -> CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch { kotlinx.coroutines.delay(80); o.focusSoon() } }
+            }
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.width(520.dp).background(Color(0xFA1C1C1E), RoundedCornerShape(14.dp)).padding(28.dp)
+                    .focusProperties { onExit = { cancelFocusChange() } }.focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                T(a.title, Type.title, maxLines = 3)
+                T(a.detail, Type.body, maxLines = 4)
+                Gap(h = 6.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton("Cancel", onClick = { close() }, focusRequester = first)
+                    a.choices.forEach { (label, run) -> PillButton(label, onClick = { close(); run() }) }
+                }
+            }
+        }
+        // The action panel that asked is closing and hands focus to its card: take it after that.
+        LaunchedEffect(a) { kotlinx.coroutines.delay(120); first.focusSoon() }
     }
 }

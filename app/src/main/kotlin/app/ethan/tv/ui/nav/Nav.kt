@@ -57,6 +57,12 @@ sealed interface Route {
     data object TimeMachine : Route { override val key = "time-machine" }
     /** A YouTube trailer, played inside Ethan Aura so Back comes straight back here. */
     data class Trailer(val video: String, val title: String) : Route { override val key = "trailer:$video" }
+    /** Every title of one Home row, as a grid: where a row's "See all" tile goes. */
+    data class RowGrid(val id: String, val title: String) : Route { override val key = "row-grid:$id" }
+    /** Make or change one of the profile's own Home rows. [index] past the end makes a new one. */
+    data class RowMaker(val index: Int) : Route { override val key = "row-maker:$index" }
+    /** Turn Simple mode on or off and choose its PIN. */
+    data object SimpleSetup : Route { override val key = "simple-setup" }
 }
 
 enum class Tab(val label: String) {

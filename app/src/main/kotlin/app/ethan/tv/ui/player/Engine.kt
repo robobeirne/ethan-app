@@ -78,6 +78,11 @@ interface Engine {
      */
     val errorKind: String? get() = null
     val speed: Float
+    /**
+     * True while the sound leaves as a surround bitstream for the receiver to decode. Sound in
+     * that form can't be sped up or slowed down, so the speed stays at 1 until a decoded track plays.
+     */
+    val speedLocked: Boolean get() = false
 
     fun play()
     fun pause()
@@ -157,6 +162,7 @@ class ExoEngine(
     override var error by mutableStateOf<String?>(null); private set
     override var errorKind: String? = null; private set
     override var speed by mutableFloatStateOf(1f); private set
+    override var speedLocked by mutableStateOf(false); private set
     override var videoFrameRate by mutableStateOf<Float?>(null); private set
     override var videoHeight by mutableStateOf<Int?>(null); private set
     override var stats by mutableStateOf(StreamStats()); private set
@@ -251,6 +257,11 @@ class ExoEngine(
             override fun onAudioDecoderInitialized(t: AnalyticsListener.EventTime, name: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 stats = stats.copy(audioDecoder = name)
             }
+            override fun onAudioTrackInitialized(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) {
+                // Anything but PCM is a bitstream: Dolby or DTS on its way to the receiver, as it is in the file.
+                speedLocked = !androidx.media3.common.util.Util.isEncodingLinearPcm(config.encoding)
+                if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
+            }
             override fun onDroppedVideoFrames(t: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 stats = stats.copy(droppedFrames = stats.droppedFrames + droppedFrames)
             }
@@ -273,7 +284,7 @@ class ExoEngine(
     override fun play() { if (ended) player.seekTo(0); player.play() }
     override fun pause() = player.pause()
     override fun seekTo(ms: Long) { player.seekTo(ms.coerceAtLeast(0)); positionMs = ms }
-    override fun changeSpeed(s: Float) { player.playbackParameters = PlaybackParameters(s); speed = s }
+    override fun changeSpeed(s: Float) { if (speedLocked && s != 1f) return; player.playbackParameters = PlaybackParameters(s); speed = s }
     override fun tick() {
         positionMs = player.currentPosition
         if (player.duration != C.TIME_UNSET) durationMs = player.duration
@@ -391,6 +402,10 @@ class ExoEngine(
 
 /** A clock over the title's artwork. Lets the demo show every player feature. */
 class DemoEngine(private val art: String?, private val duration: Long, start: Long, private val scope: CoroutineScope) : Engine {
+    companion object {
+        /** Tests set this to stand in for a surround bitstream, where speed can't change. */
+        @Volatile var lockSpeed = false
+    }
     override var positionMs by mutableLongStateOf(start); private set
     override val durationMs get() = duration
     override var playing by mutableStateOf(true); private set
@@ -417,7 +432,8 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override fun play() { if (ended) positionMs = 0; playing = true }
     override fun pause() { playing = false }
     override fun seekTo(ms: Long) { positionMs = ms.coerceIn(0, duration); run() }
-    override fun changeSpeed(s: Float) { speed = s }
+    override val speedLocked get() = lockSpeed
+    override fun changeSpeed(s: Float) { if (!lockSpeed || s == 1f) speed = s }
     private var demoSub by mutableStateOf<SubtitleTrack?>(null)
     private var demoStyle by mutableStateOf(SubtitleStyle())
     override fun showSubtitle(track: SubtitleTrack?): Boolean { demoSub = track; return true }
