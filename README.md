@@ -143,6 +143,31 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.24.0
+
+Built from a survey of what users of other TV clients ask for and what companion projects do well. Sources and what was left out: [docs/research-0.24.md](docs/research-0.24.md).
+
+In the Lounge:
+
+- Channels. Television from your film library: up to 12 channels by genre, score, age and length. The clock decides what is on, so every Fire TV in the house shows the same film at the same second. OK joins the film where it has got to. Channel up and down, or Next channel in the controls, surf. Watching a channel leaves your resume points and watched marks alone.
+- Quiz Night. Ten questions written from your own films: which film is this picture from, whose tagline, which came first, who directed, which runs longest. 20 seconds each, more points for speed. The first round of the day is the same for the whole house.
+- Blind Ticket. One unwatched film in your taste, its name kept back. The ticket gives the rating, length, decade, genres and up to three theme words. Start the film, draw another, or Reveal.
+- Time Machine. Turn a dial to any year. See that year's films, the five years before, and the series then on air.
+- The Lounge page now holds nine tiles, ten in December, four to a row.
+
+In the player:
+
+- Film end page. When a film ends, or on Back during its credits: three thumbs to rate it, and a second feature picked to follow by director, genre and themes, with the time that one would end.
+- Intermission. Films of two and a half hours or more offer a 10 minute break near the middle, at a chapter where there is one. A curtain counts down. OK ends the break early.
+- Credit scene note. A film with a scene during or after its credits says so when the credits start, and its credits are never skipped for you.
+- Sleep timer. In Playback: 15, 30, 45, 60 or 90 minutes, or the end of this film or episode. The picture dims over the last 45 seconds. Any button gives 15 more minutes. Your place is saved.
+- Subtitles after a jump back. With subtitles off, a jump back of up to 90 seconds shows them until you reach the point you left.
+- Clock, end time and stream badges. The controls show the time, when this ends at the current speed, and what the stream carries: 4K, DV, DD+, Direct play.
+- Recap, intro and credits ranges show in amber on the timeline.
+- Cinema name. The screen before a film reads "ALEX'S CINEMA presents" with the title and its certificate. Seven choices, or Off.
+- Remote keys. Captions opens Audio & Subtitles. Info opens the stream details. Next, Previous and Stop work.
+- Intermission, the credit scene note, the film end page, subtitles after a jump back and the cinema name each have a switch in Settings, Playback.
+
 ## New in 0.23.0
 
 - The Lounge. A new page in the side bar, under Coming Up. Six things to do with your library beyond browsing.

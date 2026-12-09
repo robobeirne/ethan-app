@@ -1,0 +1,317 @@
+package app.ethan.tv
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.core.app.ApplicationProvider
+import app.ethan.silo.PlayRequest
+import app.ethan.silo.Profile
+import app.ethan.silo.lounge.Channels
+import app.ethan.silo.lounge.Intermission
+import app.ethan.silo.lounge.TimeMachine
+import app.ethan.tv.ui.nav.Route
+import app.ethan.tv.ui.nav.Tab
+import app.ethan.tv.ui.theme.Today
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+
+/**
+ * 0.24, driven with the remote against the demo library: the Lounge's channels, quiz, blind
+ * ticket and time machine, and the player's cinema touches: the film end page, the
+ * intermission, the credit scene note, the sleep timer and subtitles after a jump back.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+class CinemaNightTest {
+    @get:Rule val rule = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private lateinit var graph: Graph
+    /** 9 December 2026, 20:15 UTC: the second every channel is asked about. */
+    private val evening = 1_796_847_300L
+
+    @OptIn(coil3.annotation.DelicateCoilApi::class)
+    @Before fun setUp() {
+        coil3.SingletonImageLoader.reset()
+        app.ethan.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
+        Today.now = { LocalDate.of(2026, 12, 9) }
+        graph = (ApplicationProvider.getApplicationContext<EthanApp>()).graph
+        graph.enterDemo(true)
+        graph.store.profile = Profile("p1", "Alex", isPrimary = true)
+        graph.lounge.clock = { evening }
+    }
+
+    @After fun tearDown() { Today.now = { LocalDate.now() }; graph.lounge.clock = { System.currentTimeMillis() / 1000 } }
+
+    private fun show(route: Route) { rule.setContent { EthanRoot(graph, route) }; settle() }
+
+    private fun settle(ms: Long = 4000) {
+        repeat((ms / 100).toInt()) { i ->
+            Thread.sleep(100); rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            if (i % 5 == 4) rule.onRoot().captureToImage()
+        }
+    }
+
+    private fun back(after: Long = 2500) {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle(after)
+    }
+
+    private fun keys(k: List<Key>, after: Long = 2500) {
+        k.forEach { key -> rule.onRoot().performKeyInput { pressKey(key) }; settle(300) }
+        settle(after)
+    }
+
+    /**
+     * Reads what a page already loaded. Discovery loads in the app's own scope on the test clock,
+     * so a read before any page is up would wait for ever: call this after [show].
+     */
+    private fun <T> read(block: suspend () -> T): T = kotlinx.coroutines.runBlocking { block() }
+
+    private fun focused() = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes()
+    private fun focusedLabel(): String = focused().firstOrNull()?.config?.let { c ->
+        c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString()
+            ?: c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()
+    }.orEmpty()
+    private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    // ---- The Lounge
+
+    @Test fun theLoungeHoldsTenTilesInDecember() {
+        show(Route.Main(Tab.Lounge)); settle(2000)
+        listOf("SAGAS", "CHANNELS", "MOVIE NIGHT", "QUIZ NIGHT", "BLIND TICKET", "TIME MACHINE", "ADVENT CALENDAR", "YOUR 2026", "BADGES", "CAN'T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
+        val first = read { graph.lounge.channels() }.first()
+        assertTrue("the channels tile says what is on", has("On ${first.name} now: ${graph.lounge.tune(first)!!.now.item.title}"))
+        keys(listOf(Key.DirectionRight))
+        assertTrue("right of Sagas is Channels: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
+        assertTrue("two rows down lands in the third row: ${focusedLabel()}", focusedLabel().startsWith("Badges") || focusedLabel().startsWith("Your 2026") || focusedLabel().startsWith("Can't"))
+    }
+
+    // ---- Channels
+
+    @Test fun theGuideSaysWhatIsOnEveryChannel() {
+        show(Route.Channels); settle(2000)
+        val channels = read { graph.lounge.channels() }
+        assertTrue("the demo library fills several channels: ${channels.map { it.name }}", channels.size >= 4)
+        assertTrue(has("CHANNELS"))
+        val one = graph.lounge.tune(channels[0])!!
+        assertTrue("focus starts on channel 1: ${focusedLabel()}", focusedLabel().startsWith("Channel 1, ${channels[0].name}. On now: ${one.now.item.title}"))
+        assertTrue(has("COMING UP"))
+        assertTrue("the film after it is listed", has(one.next.item.title))
+        snap("122-channels")
+        keys(listOf(Key.DirectionDown))
+        assertTrue("down moves to channel 2: ${focusedLabel()}", focusedLabel().startsWith("Channel 2, ${channels[1].name}"))
+        assertTrue("the page follows focus", has("CHANNEL 2"))
+    }
+
+    @Test fun tuningInJoinsTheFilmAndLeavesNoTrace() {
+        show(Route.Channels); settle(1500)
+        val channels = read { graph.lounge.channels() }
+        val ch = channels[0]
+        val on = graph.lounge.tune(ch)!!
+        val film = if (Channels.joinAt(on) != null) on.now.item else on.next.item
+        val before = read { graph.demoCatalog.watch(film.id) }.resumeSeconds
+        keys(listOf(Key.Enter), after = 3500)
+        assertTrue("the controls name the channel", has("CHANNEL 1 · ${ch.name.uppercase()}"))
+        assertTrue("and the film on air", has(film.title))
+        keys(listOf(Key.Enter), after = 1000) // pause: the controls come back
+        assertTrue(has("Next channel"))
+        snap("123-channel-on-air")
+        back(600); back(2000)
+        assertTrue("Back returns to the guide", has("COMING UP"))
+        assertEquals("a channel moves no resume point", before, read { graph.demoCatalog.watch(film.id) }.resumeSeconds, 0.001)
+    }
+
+    @Test fun theChannelKeySurfs() {
+        show(Route.Channels); settle(1500)
+        val channels = read { graph.lounge.channels() }
+        keys(listOf(Key.Enter), after = 3500)
+        assertTrue(has("CHANNEL 1"))
+        keys(listOf(Key.PageUp), after = 3500)
+        assertTrue("channel up tunes to channel 2", has("CHANNEL 2 · ${channels[1].name.uppercase()}"))
+        keys(listOf(Key.PageDown, Key.PageDown), after = 3500)
+        assertTrue("and down goes round the end", has("CHANNEL ${channels.size} · ${channels.last().name.uppercase()}"))
+    }
+
+    // ---- Quiz Night
+
+    @Test fun quizNightAsksTenAndKeepsScore() {
+        show(Route.Quiz); settle(1500)
+        val round = read { graph.lounge.quiz(Today.date.toEpochDay()) }
+        assertEquals(10, round.size)
+        assertTrue(has("QUIZ NIGHT"))
+        assertTrue(has("QUESTION 1 OF 10"))
+        assertTrue(has(round[0].prompt))
+        assertTrue("focus starts on answer A: ${focusedLabel()}", focusedLabel().startsWith("A. "))
+        snap("124-quiz")
+        round.forEachIndexed { i, q ->
+            assertTrue("question ${i + 1} is up", has("QUESTION ${i + 1} OF 10"))
+            // Every answer right but the third, which takes a wrong one.
+            val pick = if (i == 2) (q.answer + 1) % 4 else q.answer
+            keys(List(pick) { Key.DirectionDown } + Key.Enter, after = 300)
+            if (i == 0) { assertTrue(has("Right.")); snap("125-quiz-right") }
+            if (i == 2) assertTrue("a miss names the answer", has("It was ${q.choices[q.answer]}"))
+            settle(3200)
+        }
+        assertTrue(has("FINAL SCORE"))
+        assertTrue(has("9 of 10 right"))
+        assertTrue(has("Projectionist grade."))
+        assertTrue("the score is kept as the best", graph.settings.quizBest >= 900)
+        assertTrue("focus is on New round: ${focusedLabel()}", focusedLabel().contains("New round"))
+        snap("126-quiz-score")
+        keys(listOf(Key.Enter))
+        assertTrue("a new round starts at question 1", has("QUESTION 1 OF 10"))
+    }
+
+    // ---- Blind Ticket
+
+    @Test fun theBlindTicketKeepsItsNameBack() {
+        show(Route.BlindTicket); settle(1500)
+        val ticket = read { graph.lounge.ticket(0) }!!
+        assertTrue(has("BLIND TICKET"))
+        assertTrue(has("ADMIT"))
+        assertTrue(has("? ? ?"))
+        assertFalse("the name is nowhere on the page", has(ticket.item.title) || has(ticket.item.title.uppercase()))
+        ticket.clues.forEach { assertTrue("clue missing: $it", has(it)) }
+        assertTrue("focus starts on Start the film: ${focusedLabel()}", focusedLabel().contains("Start the film"))
+        snap("127-blind-ticket")
+        keys(listOf(Key.DirectionRight, Key.DirectionRight, Key.Enter))
+        assertTrue("Reveal shows the name", has(ticket.item.title.uppercase()))
+        assertTrue(has("More info"))
+        snap("128-blind-ticket-revealed")
+        keys(listOf(Key.DirectionLeft, Key.Enter))
+        val other = read { graph.lounge.ticket(1) }!!
+        assertNotEquals(ticket.item.id, other.item.id)
+        assertTrue("another ticket hides its name again", has("? ? ?"))
+    }
+
+    // ---- Time Machine
+
+    @Test fun theTimeMachineTurnsToAYear() {
+        show(Route.TimeMachine); settle(2500)
+        val year = TimeMachine.busiest(read { graph.lounge.films() }, 2006)
+        assertTrue(has("TIME MACHINE"))
+        assertTrue("the dial opens on the fullest year: ${focusedLabel()}", focusedLabel().startsWith("Year $year"))
+        assertTrue(has("New in cinemas, $year"))
+        assertTrue(has("In cinemas:"))
+        snap("129-time-machine")
+        keys(listOf(Key.DirectionLeft, Key.DirectionLeft))
+        assertTrue("left turns the dial back: ${focusedLabel()}", focusedLabel().startsWith("Year ${year - 2}"))
+        assertTrue(has("New in cinemas, ${year - 2}") || has("Nothing on your server came out this year."))
+        keys(listOf(Key.DirectionDown))
+        assertFalse("down leaves the dial for a shelf: ${focusedLabel()}", focusedLabel().startsWith("Year"))
+    }
+
+    // ---- The player
+
+    @Test fun theControlsTellTheTime() {
+        show(Route.Player(PlayRequest("m0", startAt = 600.0)))
+        keys(listOf(Key.Enter), after = 1000)
+        assertTrue("when the film ends", has("Ends "))
+        assertTrue("what the stream carries", has("Direct play") && has("4K"))
+    }
+
+    @Test fun aFilmEndsOnItsOwnPage() {
+        val film = read { graph.demoCatalog.watch("m0") }
+        show(Route.Player(PlayRequest("m0", startAt = film.totalSeconds - 3))); settle(4000)
+        assertTrue(has("THE END"))
+        assertTrue(has(film.title))
+        assertTrue(has("How was it?"))
+        assertTrue("a second feature is offered", has("SECOND FEATURE"))
+        assertTrue("focus starts on the middle thumb: ${focusedLabel()}", focusedLabel().contains("I like this"))
+        snap("130-film-end")
+        keys(listOf(Key.Enter))
+        assertTrue(has("Rated."))
+        assertEquals("the thumb is saved as Silo's 7", 7, read { graph.demoCatalog.watch("m0") }.userRating)
+    }
+
+    @Test fun backInTheCreditsShowsTheEndPageFirst() {
+        val film = read { graph.demoCatalog.watch("m0") }
+        show(Route.Player(PlayRequest("m0", startAt = film.totalSeconds - 120)))
+        settle(3000) // the controls hide themselves
+        assertFalse(has("THE END"))
+        back()
+        assertTrue("Back in the credits opens the end page: focus ${focusedLabel()}, controls ${has("Ends ")}", has("THE END"))
+        assertTrue(has("How was it?"))
+    }
+
+    @Test fun aLongFilmOffersAnIntermission() {
+        val film = read { graph.demoCatalog.watch("m17") }
+        val at = Intermission.at(film.totalSeconds, film.versions.firstOrNull()?.chapters.orEmpty())!!
+        show(Route.Player(PlayRequest("m17", startAt = at - 2)))
+        assertTrue("the break is offered as the film passes its middle", has("Intermission: take 10 minutes"))
+        settle(3500) // the controls hide themselves, and the offer takes focus
+        assertTrue("focus is on the offer: ${focusedLabel()}", focusedLabel().contains("Intermission"))
+        keys(listOf(Key.Enter), after = 1500)
+        assertTrue(has("INTERMISSION"))
+        assertTrue(has("The film starts again at"))
+        assertTrue("focus is on Back to the film: ${focusedLabel()}", focusedLabel().contains("Back to the film"))
+        snap("131-intermission")
+        keys(listOf(Key.Enter), after = 1500)
+        assertFalse("OK ends the break", has("INTERMISSION"))
+    }
+
+    @Test fun aShorterFilmOffersNone() {
+        val film = read { graph.demoCatalog.watch("m0") }
+        show(Route.Player(PlayRequest("m0", startAt = film.totalSeconds / 2 - 2))); settle(2500)
+        assertFalse(has("Intermission"))
+    }
+
+    @Test fun theCreditsSayWhenToStaySeated() {
+        val film = read { graph.demoCatalog.watch("m17") }
+        show(Route.Player(PlayRequest("m17", startAt = film.totalSeconds - 200))); settle(1500)
+        assertTrue("the film holds a scene after its credits", has("Stay seated: there's a scene after the credits."))
+        snap("132-stay-seated")
+    }
+
+    @Test fun theSleepTimerSetsFromThePlaybackPanel() {
+        show(Route.Player(PlayRequest("m0", startAt = 600.0)))
+        keys(listOf(Key.Enter), after = 1000)
+        rule.onNodeWithContentDescription("Playback").performClick(); settle(2000)
+        assertTrue(has("Sleep timer"))
+        assertTrue(has("End of film"))
+        snap("133-sleep-timer")
+        rule.onNodeWithText("30 min").performClick(); settle(2000)
+        assertTrue("the controls count it down", has("Sleep in 30 minutes"))
+    }
+
+    @Test fun aJumpBackShowsTheLineYouMissed() {
+        show(Route.Player(PlayRequest("m0", startAt = 600.0)))
+        keys(listOf(Key.Enter), after = 800) // pause, controls up
+        assertFalse(has("We were never meant to find this place."))
+        rule.onNodeWithContentDescription("Back 10 seconds").performClick(); settle(1000)
+        assertTrue("subtitles show after a jump back", has("We were never meant to find this place."))
+        graph.settings.subsOnSkipBack = true
+    }
+
+    @Test fun theSettingTurnsSubtitlePeeksOff() {
+        graph.settings.subsOnSkipBack = false
+        show(Route.Player(PlayRequest("m0", startAt = 600.0)))
+        keys(listOf(Key.Enter), after = 800)
+        rule.onNodeWithContentDescription("Back 10 seconds").performClick(); settle(1000)
+        assertFalse(has("We were never meant to find this place."))
+        graph.settings.subsOnSkipBack = true
+    }
+}

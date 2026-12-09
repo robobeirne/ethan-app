@@ -69,6 +69,18 @@ class Settings(private val prefs: SharedPreferences) {
     var adventOpened by Pref("")
     /** Movie Night winners crowned on this profile. */
     var movieNights by Pref(0)
+    /** A ten-minute break offered halfway through films of two and a half hours or more. */
+    var intermission by Pref(true)
+    /** A note at the credits when the film holds a scene during or after them. */
+    var stingerNotes by Pref(true)
+    /** Subtitles for the lines just missed, after a jump back with subtitles off. */
+    var subsOnSkipBack by Pref(true)
+    /** A page at a film's end: rate it, and a second feature to follow. */
+    var filmEndPage by Pref(true)
+    /** The cinema's name on the curtain before a film: one of House.choices. */
+    var cinemaName by Pref("name")
+    /** The best Quiz Night score on this profile. */
+    var quizBest by Pref(0)
     /** Sagas this profile follows in story order, ids apart by commas. The rest go by release. */
     var sagaStory by Pref("")
 

@@ -99,8 +99,9 @@ fun TintBar(fraction: Float, tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * The Lounge: the app's playful side, one tile each. Sagas to follow, an advent calendar in
- * December, a knockout to settle film night, the year in review and badges. Each tile says
+ * The Lounge: the app's playful side, one tile each. Sagas to follow, channels to tune in,
+ * a knockout to settle film night, a quiz, a blind ticket, a time machine, an advent
+ * calendar in December, the year in review and badges. Each tile says
  * where the profile stands, so the page is worth a look before any tile is opened.
  */
 @Composable
@@ -133,10 +134,23 @@ fun LoungeTab() {
     }
 
     class Tile(val name: String, val line: String, val icon: ImageVector, val tint: Color, val art: String?, val go: () -> Unit)
+    val channels = rememberLoader("lounge-channels" to (graph.store.profile?.id to graph.demo)) { graph.lounge.channels() }.load.value
+    val onAir = channels?.firstOrNull()?.let { graph.lounge.tune(it) }
+    val channelLine = when {
+        channels == null -> "Your films, on air"
+        channels.isEmpty() -> "Channels fill once you hold six films of a kind"
+        onAir != null -> "On ${onAir.channel.name} now: ${onAir.now.item.title}"
+        else -> "${channels.size} channels on air"
+    }
+    val best = graph.settings.quizBest
     val tiles = buildList {
         add(Tile("Sagas", sagaLine, Icons.road, Color(0xFF2D9CDB), roads?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Sagas) })
-        if (Advent.inSeason(today)) add(Tile("Advent Calendar", adventLine, Icons.gift, Color(0xFFC62828), null) { nav.go(Route.Advent) })
+        add(Tile("Channels", channelLine, Icons.tv, Color(0xFFEB5757), onAir?.now?.item?.backdropUrl) { nav.go(Route.Channels) })
         add(Tile("Movie Night", "Eight films. Seven matches. One winner.", Icons.trophy, Color(0xFFF2994A), null) { nav.go(Route.MovieNight) })
+        add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.bolt, Color(0xFF2D9CDB), null) { nav.go(Route.Quiz) })
+        add(Tile("Blind Ticket", "A film picked for you, its name kept back", Icons.ticket, Color(0xFFB3261E), null) { nav.go(Route.BlindTicket) })
+        add(Tile("Time Machine", "Your library as it stood in any year", Icons.clock, Color(0xFFF2B36B), null) { nav.go(Route.TimeMachine) })
+        if (Advent.inSeason(today)) add(Tile("Advent Calendar", adventLine, Icons.gift, Color(0xFFC62828), null) { nav.go(Route.Advent) })
         add(Tile("Your $year", yearLine, Icons.star, Color(0xFF9B51E0), history?.firstOrNull()?.let { it.backdropUrl ?: it.seriesBackdropUrl }) { nav.go(Route.YearReview) })
         add(Tile("Badges", badgeLine, Icons.crown, Color(0xFFF2C94C), null) { nav.go(Route.Badges) })
         add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.sparkle, Color(0xFF27AE60), null) { nav.go(Route.WatchTonight) })
@@ -146,17 +160,17 @@ fun LoungeTab() {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x333A2A5C), Color.Transparent), center = Offset(1500f, 0f), radius = 1400f)))
         if (festive(graph)) Snow()
         Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp)) {
-            MarqueeText("The Lounge", 56.sp)
-            T("Roads to follow, film nights to settle and a year to look back on.", Type.body)
-            Gap(h = 18.dp)
-            tiles.chunked(3).forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MarqueeText("The Lounge", 50.sp)
+            T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body)
+            Gap(h = 14.dp)
+            tiles.chunked(4).forEachIndexed { r, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEachIndexed { i, t ->
                         LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), if (r == 0 && i == 0) first else null, t.go)
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Gap(h = 12.dp)
+                Gap(h = 10.dp)
             }
         }
     }
@@ -165,19 +179,19 @@ fun LoungeTab() {
 
 @Composable
 private fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Color, art: String?, modifier: Modifier, fr: FocusRequester?, onClick: () -> Unit) {
-    Focusable(onClick, modifier.height(172.dp), shape = RoundedCornerShape(10.dp), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
+    Focusable(onClick, modifier.height(124.dp), shape = RoundedCornerShape(10.dp), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.6f).compositeOver(G.surface), tint.copy(alpha = 0.12f).compositeOver(G.surface)))))
         if (art != null) {
             Art(art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.75f).compositeOver(Color.Black), 0.55f to Color(0x99000000), 1f to Color(0x33000000))))
         } else {
-            Icon(icon, 112.dp, Color.White.copy(alpha = 0.1f), Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-12).dp))
+            Icon(icon, 84.dp, Color.White.copy(alpha = 0.1f), Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp))
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
-            Icon(icon, 20.dp, Color.White)
-            Gap(h = 6.dp)
-            MarqueeText(name, 30.sp, shadow = true)
-            T(line, Type.meta, color = G.ink, maxLines = 2, shadow = true)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
+            Icon(icon, 18.dp, Color.White)
+            Gap(h = 4.dp)
+            MarqueeText(name, 25.sp, shadow = true)
+            T(line, Type.meta, color = G.ink, maxLines = 2, shadow = true, size = 13.sp)
         }
     }
 }

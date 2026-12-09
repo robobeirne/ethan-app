@@ -15,6 +15,8 @@ data class PlayRequest(
     val fileId: String? = null,
     /** Set while a Silo shuffle plays: the next item comes from the shuffle, not the series order. */
     val shuffleId: String? = null,
+    /** Set while a Lounge channel plays: the next film comes from the channel's schedule, and Silo keeps no resume point or watched mark for it. */
+    val channelId: String? = null,
 )
 
 /** A started stream, ready for the player. */
@@ -100,6 +102,8 @@ class PlaybackSession(
         keptEstimate = null
         val start = when {
             req.startAt != null -> req.startAt
+            // A channel never resumes: it joins where the schedule says, and Silo wants a start for a stream it keeps no progress for.
+            req.channelId != null -> 0.0
             w.played -> 0.0
             else -> null // Silo applies its own resume rule
         }
@@ -114,6 +118,8 @@ class PlaybackSession(
                 profileId = profile.id,
                 attemptId = attemptId,
                 qualityPreference = quality,
+                // On a channel Silo saves no resume point and no watched mark: tuning in must not move either.
+                progressPersistence = if (req.channelId != null) "client" else "server",
                 startPosition = start,
                 // -1 means "subtitles off" inside the app. Silo reads off as no index at all and refuses a negative one.
                 subtitleTrackIndex = req.subtitleTrackIndex?.takeIf { it >= 0 },

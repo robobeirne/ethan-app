@@ -323,6 +323,12 @@ internal fun SettingsPageContent(
                 add(local("next", "Next episode countdown", "How long before the next episode starts on this Fire TV. Off never starts one by itself.",
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds", "0" to "Off"), s.nextCountdown.toString()) { s.nextCountdown = it.toInt() })
                 add(local("credits", "Keep credits full screen", "Credits keep playing at full size, with Next Episode in the corner. For post-credit scenes and the music.", onOff, b(s.keepCredits)) { s.keepCredits = it == "on" })
+                add(local("stinger", "Credit scene notes", "At the credits, a note says when the film holds a scene during or after them.", onOff, b(s.stingerNotes)) { s.stingerNotes = it == "on" })
+                add(local("intermission", "Intermission", "Films of two and a half hours or more offer a ten-minute break at the halfway point.", onOff, b(s.intermission)) { s.intermission = it == "on" })
+                add(local("filmend", "Film end page", "When a film ends: rate it, and see a second feature picked to follow it.", onOff, b(s.filmEndPage)) { s.filmEndPage = it == "on" })
+                add(local("peek", "Subtitles after a jump back", "With subtitles off, a jump back shows them until you reach the point you left. For the line you missed.", onOff, b(s.subsOnSkipBack)) { s.subsOnSkipBack = it == "on" })
+                add(local("house", "Cinema name", "The name on the curtain before a film starts.",
+                    app.ethan.silo.lounge.House.choices.map { c -> c to (app.ethan.silo.lounge.House.name(c, graph.store.profile?.name) ?: "Off") }, s.cinemaName) { s.cinemaName = it })
                 add(local("still", "Ask \"Still watching?\"", "After this long with no button pressed. Saves the server work if you fall asleep.",
                     listOf("2" to "After 2 hours", "4" to "After 4 hours", "8" to "After 8 hours", "0" to "Never"), s.stillWatchingHours.toString()) { s.stillWatchingHours = it.toInt() })
                 add(local("rewind", "Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",

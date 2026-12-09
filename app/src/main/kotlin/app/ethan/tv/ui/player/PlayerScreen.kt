@@ -14,6 +14,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +75,14 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import app.ethan.silo.Item
 import app.ethan.silo.MarkerSegment
+import app.ethan.silo.lounge.Channel
+import app.ethan.silo.lounge.Channels
+import app.ethan.silo.lounge.House
+import app.ethan.silo.lounge.Intermission
+import app.ethan.silo.lounge.SecondFeature
+import app.ethan.silo.lounge.ShowTimes
+import app.ethan.silo.lounge.SleepTimer
+import app.ethan.silo.lounge.Stinger
 import app.ethan.silo.PlayRequest
 import app.ethan.silo.PlaybackSession
 import app.ethan.silo.StartedPlayback
@@ -122,6 +132,8 @@ private sealed interface Phase {
     data object Playing : Phase
     data class Failed(val message: String) : Phase
     data object StillWatching : Phase
+    /** The film is over: rate it, and see what could follow. */
+    data object FilmEnd : Phase
 }
 
 @Composable
@@ -170,6 +182,35 @@ fun PlayerScreen(initial: PlayRequest) {
     var pausedInfo by remember { mutableStateOf(false) }
     var dvNote by remember { mutableStateOf<String?>(null) }
 
+    // Cinema touches.
+    /** When the sleep timer stops playback, on the wall clock. Null is off. */
+    var sleepAt by remember { mutableStateOf<Long?>(null) }
+    /** The sleep timer's setting: minutes, -1 for the end of this film or episode, null for off. */
+    var sleepChoice by remember { mutableStateOf<Int?>(null) }
+    var sleepLeft by remember { mutableStateOf<Long?>(null) }
+    /** Milliseconds left of an intermission. Null while the film runs. */
+    var breakLeft by remember { mutableStateOf<Long?>(null) }
+    var breakAsk by remember { mutableStateOf(false) }
+    /** The film whose break was already offered: once a film. */
+    var breakOffered by remember { mutableStateOf<String?>(null) }
+    var stingerShown by remember { mutableStateOf(false) }
+    /** The source second where subtitles shown for a jump back go off again. */
+    var peekUntil by remember { mutableStateOf<Double?>(null) }
+    val breakFocus = remember { FocusRequester() }
+
+    // A Lounge channel: the film on air, joined where the schedule has reached.
+    val channelId = req.channelId
+    var channels by remember { mutableStateOf(graph.lounge.channelsNow().orEmpty()) }
+    LaunchedEffect(channelId) { if (channelId != null && channels.isEmpty()) channels = runCatching { graph.lounge.channels() }.getOrDefault(emptyList()) }
+    val channel = channels.firstOrNull { it.id == channelId }
+    /** True for a few seconds after a channel's film starts: what is on, and what follows. */
+    var channelNote by remember { mutableStateOf(false) }
+    fun tuneTo(ch: Channel?) {
+        val r = ch?.let { graph.lounge.tuneIn(it) }
+        when { r == null -> nav.back(); r == req -> reopen++; else -> req = r }
+    }
+    fun surf(up: Boolean) { channelId?.let { id -> Channels.neighbour(channels, id, up) }?.let { tuneTo(it) } }
+
     val playFocus = remember { FocusRequester() }
     val scrubFocus = remember { FocusRequester() }
     val skipFocus = remember { FocusRequester() }
@@ -183,7 +224,7 @@ fun PlayerScreen(initial: PlayRequest) {
 
     fun report(paused: Boolean) {
         val e = engine ?: return
-        if (graph.demo) { watch?.let { graph.demoCatalog.recordPosition(it.id, srcPos()) }; return }
+        if (graph.demo) { if (req.channelId == null) watch?.let { graph.demoCatalog.recordPosition(it.id, srcPos()) }; return }
         val s = session ?: return
         val p = e.positionMs / 1000.0
         val at = srcPos()
@@ -213,7 +254,7 @@ fun PlayerScreen(initial: PlayRequest) {
             return
         }
         val pos = srcPos()
-        if (graph.demo) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
+        if (graph.demo && req.channelId == null) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing
         if (s != null) graph.scope.launch { s.stop(playerSec, paused) }
@@ -346,8 +387,9 @@ fun PlayerScreen(initial: PlayRequest) {
         }
     }
 
+    // An activity with no display of its own (a window being torn down) has no mode to name.
     fun currentMode(a: android.app.Activity?): String? = a?.let { act ->
-        @Suppress("DEPRECATION") val d = if (android.os.Build.VERSION.SDK_INT >= 30) act.display else act.windowManager.defaultDisplay
+        @Suppress("DEPRECATION") val d = runCatching { if (android.os.Build.VERSION.SDK_INT >= 30) act.display else act.windowManager.defaultDisplay }.getOrNull()
         d?.mode?.let { m -> "${m.physicalWidth}x${m.physicalHeight} @ ${"%.3f".format(m.refreshRate)} Hz" }
     }
 
@@ -361,6 +403,21 @@ fun PlayerScreen(initial: PlayRequest) {
         }
         engine?.seekTo(((t - offset()) * 1000).toLong())
         report(engine?.playing != true)
+    }
+
+    /**
+     * With subtitles off, a jump back of up to 90 seconds shows them until the film is back at
+     * [from]: the line just missed, read once, with no trip to the subtitle menu.
+     */
+    fun peekSubtitles(from: Double, to: Double) {
+        if (!settings.subsOnSkipBack || subtitle != null || to >= from || from - to > 90) return
+        val en = engine ?: return
+        val inv = started?.plan?.subtitle?.inventory.orEmpty().filter { !it.forced && (it.delivery == "sidecar" || it.delivery == "embedded") }
+        val want = (profile?.subtitleLanguage?.takeIf { it.isNotBlank() } ?: "en").take(2)
+        val track = inv.firstOrNull { it.language?.startsWith(want, ignoreCase = true) == true && !it.hearingImpaired }
+            ?: inv.firstOrNull { it.language?.startsWith(want, ignoreCase = true) == true }
+            ?: (if (graph.demo) SubtitleTrack("demo-en", 99, "srt", "en", null) else null) ?: return
+        if (en.showSubtitle(track)) peekUntil = maxOf(peekUntil ?: 0.0, from + 1)
     }
 
     fun touch() { lastInput = System.currentTimeMillis(); autoplays = 0; pausedInfo = false }
@@ -429,9 +486,11 @@ fun PlayerScreen(initial: PlayRequest) {
             subStyle?.let { engine?.applySubtitleStyle(it) }
             phase = Phase.Playing
             controls = true; touch()
+            channelNote = req.channelId != null
             val w = watch!!
             val sid = req.shuffleId
-            next = if (sid == null) nextEpisodeOf(graph.catalog, w) else runCatching {
+            // A channel's next film comes from its schedule when this one ends.
+            next = if (req.channelId != null) null else if (sid == null) nextEpisodeOf(graph.catalog, w) else runCatching {
                 // A shuffle plays Silo's pick next, never the following episode.
                 (shuffle?.takeIf { it.id == sid && it.current.id == w.id } ?: graph.catalog.shuffle(sid)).also { shuffle = it }.next.takeIf { it.id != w.id }
             }.getOrNull()
@@ -505,6 +564,8 @@ fun PlayerScreen(initial: PlayRequest) {
     // but keeps this page. Coming back reopens the stream paused at the same second, as Netflix does.
     var stoppedAt by rememberSaveable { mutableStateOf<Double?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // The film is over and its session closed: nothing to stop, and nothing to reopen on the way back.
+        if (phase == Phase.FilmEnd) return@LifecycleEventEffect
         val at = if (engine != null && phase == Phase.Playing) srcPos() else req.startAt
         engine?.pause(); finishSession()
         stoppedAt = at ?: -1.0
@@ -554,6 +615,55 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     val postPlay = next != null && inCredits && !postPlayDismissed && phase == Phase.Playing
 
+    // ---------------------------------------------------------------- cinema touches
+    val isFilm = w != null && !w.isEpisode
+    val stinger = remember(w?.id) { w?.takeIf { !it.isEpisode }?.let { Stinger.of(it) } ?: Stinger.None }
+    val stingerNote = stinger.note?.takeIf { settings.stingerNotes }
+    // A film's credits: from Silo's marker, else its last four minutes.
+    val atCredits by remember(dur, credits) { derivedStateOf { dur > 0 && pos() >= (credits?.start ?: maxOf(dur - 240, dur * 0.9)) } }
+    LaunchedEffect(w?.id, atCredits, stingerNote) {
+        if (atCredits && stingerNote != null) { stingerShown = true; delay(12_000) }
+        stingerShown = false
+    }
+    val breakAt = remember(w?.id, dur, chapters.size, channelId) { if (isFilm && channelId == null && settings.intermission) Intermission.at(dur, chapters) else null }
+    val atBreak by remember(breakAt) { derivedStateOf { breakAt != null && pos().let { it >= breakAt && it < breakAt + 20 } } }
+    // The break is offered once, for twenty seconds as the film passes its middle.
+    LaunchedEffect(w?.id, atBreak) {
+        if (atBreak && breakOffered != w?.id && breakLeft == null) { breakOffered = w?.id; breakAsk = true; delay(20_000) }
+        breakAsk = false
+    }
+    LaunchedEffect(breakLeft != null) {
+        while (breakLeft != null) {
+            delay(1000)
+            val left = (breakLeft ?: break) - 1000
+            if (left <= 0) { breakLeft = null; engine?.play() } else breakLeft = left
+        }
+    }
+    // Subtitles shown for a jump back go off where the jump began.
+    LaunchedEffect(peekUntil, engine) {
+        val until = peekUntil ?: return@LaunchedEffect
+        snapshotFlow { srcPos() >= until }.first { it }
+        if (subtitle == null) engine?.showSubtitle(null)
+        peekUntil = null
+    }
+    // Sleep timer: the picture dims over the last 45 seconds, then playback stops with the place saved.
+    LaunchedEffect(sleepAt) {
+        val at = sleepAt ?: run { sleepLeft = null; return@LaunchedEffect }
+        while (true) {
+            val left = at - System.currentTimeMillis()
+            sleepLeft = left.coerceAtLeast(0)
+            if (left <= 0) break
+            delay(if (left < (SleepTimer.FADE_SECONDS + 2) * 1000L) 200 else 1000)
+        }
+        engine?.pause()
+        Toast.show("Sleep timer: playback stopped. Your place is saved.")
+        sleepLeft = null; sleepChoice = null; sleepAt = null
+        nav.back()
+    }
+    LaunchedEffect(channelNote, w?.id) { if (channelNote) { delay(8000); channelNote = false } }
+    /** Where the film end page shows: a film that is no channel, shuffle or kids' sleep stop. */
+    val filmEndPage = isFilm && channelId == null && req.shuffleId == null && next == null && settings.filmEndPage && sleepChoice != -1
+
     // Auto-skip, as the profile asks here or in Silo. Each range skips once, so seeking back into it lets it play.
     LaunchedEffect(skip?.first) {
         val (m, _) = skip ?: return@LaunchedEffect
@@ -561,7 +671,8 @@ fun PlayerScreen(initial: PlayRequest) {
         val auto = when (m.kind) {
             "intro" -> f.introSkipMode == "always" || (f.introSkipMode != "never" && (settings.skipIntro == "auto" || profile?.autoSkipIntro == true))
             "recap" -> settings.skipRecap == "auto" || profile?.autoSkipRecap == true || f.autoSkipRecap
-            "credits" -> f.autoSkipCredits
+            // A film with a scene in its credits keeps them.
+            "credits" -> f.autoSkipCredits && stinger == Stinger.None
             else -> false
         }
         val k = "${m.kind}@${m.start}"
@@ -571,6 +682,8 @@ fun PlayerScreen(initial: PlayRequest) {
 
     fun playNext(auto: Boolean) {
         val n = next ?: return
+        // A sleep timer set to the end of this episode stops here.
+        if (auto && sleepChoice == -1) { nav.back(); return }
         val hours = settings.stillWatchingHours
         if (auto && hours > 0 && autoplays + 1 >= STILL_WATCHING_AFTER && System.currentTimeMillis() - lastInput > hours * 3_600_000L) {
             engine?.pause(); phase = Phase.StillWatching; return
@@ -593,7 +706,13 @@ fun PlayerScreen(initial: PlayRequest) {
     LaunchedEffect(ended) {
         // Countdown Off, or a profile that never autoplays: the next episode waits for OK.
         val autoNext = settings.nextCountdown > 0 && profile?.autoPlayNext != false && graph.features.autoPlayNext
-        if (ended) { if (next != null && !postPlayDismissed && autoNext) playNext(true) else nav.back() }
+        if (ended) when {
+            channelId != null -> tuneTo(channel)
+            sleepChoice == -1 -> nav.back()
+            next != null && !postPlayDismissed && autoNext -> playNext(true)
+            filmEndPage -> { finishSession(); phase = Phase.FilmEnd }
+            else -> nav.back()
+        }
     }
 
     // ---------------------------------------------------------------- keys
@@ -607,29 +726,61 @@ fun PlayerScreen(initial: PlayRequest) {
         if (en.playing) en.pause() else en.play()
         touch()
     }
+    fun startBreak() { breakAsk = false; engine?.pause(); controls = false; panel = Panel.None; breakLeft = 10 * 60_000L }
+    fun endBreak() { breakLeft = null; engine?.play(); touch(); runCatching { rootFocus.requestFocus() } }
+    fun setSleep(minutes: Int?) {
+        sleepChoice = minutes
+        sleepAt = minutes?.takeIf { it > 0 }?.let { System.currentTimeMillis() + it * 60_000L }
+        Toast.show(when (minutes) { null -> "Sleep timer off"; -1 -> "Playback stops when this ${if (watch?.isEpisode == true) "episode" else "film"} ends"; else -> "Playback stops in $minutes minutes" })
+    }
+    val hasTracks = (started?.version?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo
 
     // Back closes what's open first. On the loading curtain or an error, it leaves at once.
-    BackHandler(enabled = phase == Phase.Playing && (panel != Panel.None || controls || scrubSec != null || postPlay || undoLeft != null || askLeft != null)) {
+    BackHandler(enabled = phase == Phase.Playing && (breakLeft != null || panel != Panel.None || controls || scrubSec != null || postPlay || undoLeft != null || askLeft != null || (filmEndPage && atCredits))) {
         when {
+            breakLeft != null -> endBreak()
             panel != Panel.None -> { panel = Panel.None; showControls() }
             // Back hides an offer without answering it: Restore stays possible from the Playback panel's quality list.
             undoLeft != null -> { undoLeft = null; runCatching { rootFocus.requestFocus() } }
             askLeft != null -> { askLeft = null; stalls.suppress(120_000); runCatching { rootFocus.requestFocus() } }
             scrubSec != null -> { scrubSec = null }
             controls -> { controls = false; runCatching { rootFocus.requestFocus() } }
+            // Back in a film's credits: the film end page first, and Back again leaves.
+            filmEndPage && atCredits && !postPlay -> { finishSession(); phase = Phase.FilmEnd }
             else -> { postPlayDismissed = true; runCatching { rootFocus.requestFocus() } }
         }
     }
     // Controls that hide themselves hand focus back to the screen, so the next press scrubs or pauses.
-    LaunchedEffect(controls, skip == null) { if (!controls && skip == null && phase == Phase.Playing) rootFocus.focusSoon() }
+    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null) { if (!controls && skip == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = ev.key.nativeKeyCode
+                // A press while the sleep timer dims the picture means someone is still up.
+                if (sleepLeft?.let { it < SleepTimer.FADE_SECONDS * 1000L } == true) {
+                    sleepChoice = 15; sleepAt = System.currentTimeMillis() + 15 * 60_000L
+                    Toast.show("Still watching. The sleep timer has 15 more minutes.")
+                    return@onPreviewKeyEvent true
+                }
                 touch()
+                // During an intermission the remote works the curtain's two buttons; Play ends the break.
+                if (breakLeft != null) return@onPreviewKeyEvent when (code) {
+                    AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PLAY -> { endBreak(); true }
+                    AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND, AKey.KEYCODE_MEDIA_PAUSE -> true
+                    else -> false
+                }
+                val clear = phase == Phase.Playing && panel == Panel.None
                 when (code) {
+                    // Remotes with their own keys for these: subtitles, stream details, the next and last thing.
+                    AKey.KEYCODE_CAPTIONS -> { if (clear && hasTracks) panel = Panel.Audio; true }
+                    AKey.KEYCODE_INFO -> { if (clear) panel = Panel.Speed; true }
+                    AKey.KEYCODE_CHANNEL_UP, AKey.KEYCODE_PAGE_UP -> if (clear && channelId != null) { surf(true); true } else false
+                    AKey.KEYCODE_CHANNEL_DOWN, AKey.KEYCODE_PAGE_DOWN -> if (clear && channelId != null) { surf(false); true } else false
+                    AKey.KEYCODE_MEDIA_NEXT -> { if (clear) { if (channelId != null) surf(true) else if (next != null) playNext(false) }; true }
+                    AKey.KEYCODE_MEDIA_PREVIOUS -> { if (clear) { if (channelId != null) surf(false) else { seekSource(0.0); showControls() } }; true }
+                    AKey.KEYCODE_MEDIA_STOP -> { nav.back(); true }
                     AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PLAY, AKey.KEYCODE_MEDIA_PAUSE -> {
                         if (phase == Phase.Playing) { togglePause(); if (!controls) showControls() }; true
                     }
@@ -647,9 +798,9 @@ fun PlayerScreen(initial: PlayRequest) {
                                 showControls(focusScrub = true); true
                             }
                             AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER -> {
-                                if (skip != null) false else { togglePause(); showControls(); true }
+                                if (skip != null || breakAsk) false else { togglePause(); showControls(); true }
                             }
-                            AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_MENU -> { if (skip == null) { showControls(); true } else false }
+                            AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_MENU -> { if (skip == null && !breakAsk) { showControls(); true } else false }
                             else -> false
                         }
                     } else false
@@ -660,7 +811,9 @@ fun PlayerScreen(initial: PlayRequest) {
         e?.Surface(Modifier.fillMaxSize())
 
         when (val ph = phase) {
-            Phase.Loading -> LoadingCurtain(w)
+            Phase.Loading -> LoadingCurtain(w, house = House.name(settings.cinemaName, profile?.name), channel = channel,
+                joining = req.startAt?.takeIf { channelId != null && it >= 60 })
+            Phase.FilmEnd -> if (w != null) FilmEnd(w, onPlay = { film -> req = PlayRequest(film.playTarget) }, onDone = { nav.back() })
             is Phase.Failed -> FailedCurtain(w, ph.message, onRetry = { req = req.copy(startAt = if (engine != null) srcPos() else req.startAt) }, onBack = { nav.back() })
             Phase.StillWatching -> StillWatching(w, onContinue = { touch(); phase = Phase.Playing; req = PlayRequest(next!!.id) }, onBack = { nav.back() })
             Phase.Playing -> Unit
@@ -672,13 +825,17 @@ fun PlayerScreen(initial: PlayRequest) {
             AnimatedVisibility(controls && panel == Panel.None, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
                 Controls(
                     w = w, e = e, pos = pos, dur = dur, scrubSec = scrubSec, trick = trick, next = next,
-                    hasTracks = (version?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo,
+                    hasTracks = hasTracks,
                     chapters = chapters,
+                    marks = segments.ifEmpty { listOfNotNull(credits?.let { MarkerSegment("credits", it.start, it.end) }) },
+                    badges = streamBadges(started, graph.demo),
+                    sleep = when { sleepChoice == -1 -> "Stops when this ends"; else -> sleepLeft?.let { "Sleep in ${SleepTimer.label(it)}" } },
+                    channel = channel, onSurf = ::surf,
                     playFocus = playFocus, scrubFocus = scrubFocus,
                     onPlayPause = ::togglePause,
-                    onJump = { d -> seekSource(srcPos() + d); touch() },
+                    onJump = { d -> val from = srcPos(); seekSource(from + d); peekSubtitles(from, from + d); touch() },
                     onScrub = { s -> scrubSec = s?.coerceIn(0.0, dur); touch() },
-                    onCommitScrub = { scrubSec?.let { seekSource(it) }; scrubSec = null },
+                    onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); seekSource(to); peekSubtitles(from, to) }; scrubSec = null },
                     onPanel = { panel = it; touch() },
                     onNext = { playNext(false) },
                     onBack = { nav.back() },
@@ -686,7 +843,8 @@ fun PlayerScreen(initial: PlayRequest) {
             }
 
             modeNote?.let { note ->
-                Box(Modifier.align(Alignment.TopEnd).padding(top = G.safeTop, end = G.safeX).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                // Under the clock while the controls show.
+                Box(Modifier.align(Alignment.TopEnd).padding(top = if (controls) 104.dp else G.safeTop, end = G.safeX).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                     T("Display $note", Type.meta, color = G.ink)
                 }
             }
@@ -698,10 +856,30 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
             }
 
-            if (pausedInfo && !controls && panel == Panel.None && !e.playing) PausedInfo(w)
+            // The break, offered as the film passes its middle. It waits behind a skip button.
+            if (breakAsk && sk == null && panel == Panel.None && !postPlay && breakLeft == null) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = if (controls) 150.dp else G.safeBottom + 24.dp)) {
+                    PillButton("Intermission: take 10 minutes", Icons.clock, onClick = { startBreak() }, focusRequester = breakFocus)
+                }
+                LaunchedEffect(controls) { if (!controls) breakFocus.focusSoon() }
+            }
+
+            if (stingerShown && stingerNote != null && panel == Panel.None && breakLeft == null) {
+                Row(Modifier.align(Alignment.TopCenter).padding(top = G.safeTop + 6.dp).background(Color(0xD9000000), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.reel, 16.dp, G.fair)
+                    Gap(w = 8.dp)
+                    T(stingerNote, Type.label, color = G.ink)
+                }
+            }
+
+            val ch = channel
+            if (ch != null && channelNote && !controls && panel == Panel.None) ChannelBanner(ch, w, graph.lounge.tune(ch)?.next?.takeIf { it.item.id != w.id })
+
+            if (pausedInfo && !controls && panel == Panel.None && !e.playing && breakLeft == null) PausedInfo(w)
 
             // Buffering offers wait behind skip buttons and Next Up, and under any open panel.
-            if (sk == null && !postPlay && panel == Panel.None && (undoLeft != null || askLeft != null)) {
+            if (sk == null && !postPlay && !breakAsk && breakLeft == null && panel == Panel.None && (undoLeft != null || askLeft != null)) {
                 Column(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = if (controls) 150.dp else G.safeBottom + 24.dp), horizontalAlignment = Alignment.End) {
                     T(if (undoLeft != null) "Quality lowered to stop buffering" else "Playback keeps buffering", Type.label, color = G.ink)
                     Gap(h = 8.dp)
@@ -736,7 +914,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     },
                     onSubtitle = { t ->
                         panel = Panel.None; showControls()
-                        subtitle = t; carrySub = t; carrySubSet = true
+                        subtitle = t; carrySub = t; carrySubSet = true; peekUntil = null
                         w.seriesId?.takeIf { !graph.demo }?.let { sid -> graph.scope.launch { runCatching { graph.catalog.saveSubtitlePref(sid, t) } } }
                         if (!e.showSubtitle(t)) req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
                     },
@@ -745,6 +923,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     e, started, modeNote = currentMode(activity), dvNote = dvNote,
                     onSpeed = { e.changeSpeed(it); panel = Panel.None; showControls() },
                     onNight = { e.setNightMode(!e.nightMode) },
+                    sleep = sleepChoice, sleepLeft = sleepLeft, episode = w.isEpisode, onSleep = { setSleep(it); panel = Panel.None; showControls() },
                     onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
                     quality = session?.quality ?: "auto", lowered = session?.lowered == true,
                     onQuality = if (graph.demo) null else ({ label ->
@@ -780,6 +959,16 @@ fun PlayerScreen(initial: PlayRequest) {
                     if (!graph.demo) req = req.copy(startAt = srcPos())
                 }
                 Panel.None -> Unit
+            }
+
+            breakLeft?.let { left -> IntermissionCurtain(w, left, onResume = { endBreak() }, onMore = { breakLeft = left + 5 * 60_000L }) }
+        }
+
+        // The sleep timer's last 45 seconds: the picture goes dark by degrees.
+        sleepLeft?.let { left ->
+            val dim = SleepTimer.dim(left)
+            if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim * 0.94f))) {
+                T("Sleep timer. Press any button to keep watching.", Type.title, Modifier.align(Alignment.BottomCenter).padding(bottom = G.safeBottom + 30.dp), color = G.ink)
             }
         }
     }
@@ -818,6 +1007,8 @@ fun clock(seconds: Double): String {
 private fun Controls(
     w: Item, e: Engine, pos: () -> Double, dur: Double, scrubSec: Double?, trick: Trickplay?, next: Item?, hasTracks: Boolean,
     chapters: List<app.ethan.silo.Chapter>,
+    marks: List<MarkerSegment> = emptyList(), badges: List<String> = emptyList(), sleep: String? = null,
+    channel: Channel? = null, onSurf: (Boolean) -> Unit = {},
     playFocus: FocusRequester, scrubFocus: FocusRequester,
     onPlayPause: () -> Unit, onJump: (Double) -> Unit, onScrub: (Double?) -> Unit, onCommitScrub: () -> Unit,
     onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit,
@@ -834,6 +1025,7 @@ private fun Controls(
             }
             Gap(w = 12.dp)
             Column {
+                if (channel != null) T("CHANNEL ${channel.number} · ${channel.name.uppercase()}", Type.label, color = G.accent, maxLines = 1)
                 if (w.isEpisode) {
                     T(w.seriesTitle ?: "", Type.title, maxLines = 1)
                     T(listOfNotNull(w.episodeLabel, w.title).joinToString("  "), Type.meta, maxLines = 1)
@@ -841,8 +1033,22 @@ private fun Controls(
             }
         }
 
+        // The wall clock, when this ends at the speed it plays, and what the stream carries.
+        Column(Modifier.align(Alignment.TopEnd).padding(top = G.safeTop + 2.dp, end = G.safeX), horizontalAlignment = Alignment.End) {
+            val now = java.time.LocalTime.now()
+            T(ShowTimes.clock(now), Type.title)
+            if (dur > 0) T(ShowTimes.endsAt(now, dur - (scrubSec ?: pos()), e.speed), Type.meta, color = G.ink)
+            if (badges.isNotEmpty()) {
+                Gap(h = 6.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    badges.forEach { b -> T(b, Type.caption, Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = G.ink, size = 12.sp) }
+                }
+            }
+            if (sleep != null) { Gap(h = 6.dp); Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.moon, 13.dp, G.inkDim); Gap(w = 5.dp); T(sleep, Type.caption, color = G.inkDim) } }
+        }
+
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom)) {
-            Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause)
+            Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause, marks = marks)
             Gap(h = 14.dp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(null, if (e.playing) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing) "Pause" else "Play")
@@ -854,6 +1060,10 @@ private fun Controls(
                 if (hasTracks) BarButton("Audio & Subtitles", Icons.subtitles) { onPanel(Panel.Audio) }
                 BarButton(if (e.speed == 1f) "Playback" else "${fmtSpeed(e.speed)}×", Icons.speed, always = e.speed != 1f) { onPanel(Panel.Speed) }
                 if (next != null) BarButton("Next Episode", Icons.next, always = true, onClick = onNext)
+                if (channel != null) {
+                    BarButton("Channel guide", Icons.tv, onClick = onBack)
+                    BarButton("Next channel", Icons.next, always = true) { onSurf(true) }
+                }
             }
         }
     }
@@ -876,7 +1086,7 @@ private fun fmtSpeed(s: Float) = if (s == s.toInt().toFloat()) s.toInt().toStrin
  * time, faster when held; select or a short pause commits the seek.
  */
 @Composable
-private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit, chapters: List<app.ethan.silo.Chapter> = emptyList(), onToggle: () -> Unit = {}) {
+private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit, chapters: List<app.ethan.silo.Chapter> = emptyList(), onToggle: () -> Unit = {}, marks: List<MarkerSegment> = emptyList()) {
     var focused by remember { mutableStateOf(false) }
     var lastPress by remember { mutableLongStateOf(0L) }
     var streak by remember { mutableIntStateOf(0) }
@@ -926,6 +1136,10 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                     val y = size.height / 2
                     val t = thick * density / 2
                     drawLine(Color(0x4DFFFFFF), Offset(0f, y), Offset(size.width, y), t)
+                    // Recaps, intros and credits ahead show on the line, so a skip is never a guess.
+                    if (dur > 0) marks.forEach { m ->
+                        drawLine(Color(0xB3F0B43C), Offset(size.width * (m.start / dur).toFloat().coerceIn(0f, 1f), y), Offset(size.width * (m.end / dur).toFloat().coerceIn(0f, 1f), y), t)
+                    }
                     drawLine(G.accent, Offset(0f, y), Offset(size.width * playedFrac, y), t)
                     if (scrubSec != null) drawLine(Color(0xB3FFFFFF), Offset(size.width * minOf(frac, playedFrac), y), Offset(size.width * maxOf(frac, playedFrac), y), t)
                     // Chapter starts as small gaps in the line.
@@ -980,18 +1194,150 @@ private fun TrickThumb(trick: Trickplay?, positionMs: Long, w: Item, modifier: M
 
 // ---------------------------------------------------------------- overlays
 
+/**
+ * The wait before the picture. A film gets the house's name over the door and its
+ * certificate, as a cinema would show; a channel says which one this is.
+ */
 @Composable
-private fun LoadingCurtain(w: Item?) {
+private fun LoadingCurtain(w: Item?, house: String? = null, channel: Channel? = null, joining: Double? = null) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (w != null) {
             Art(w.seriesBackdropUrl.takeIf { w.isEpisode } ?: w.backdropUrl, Modifier.fillMaxSize(), placeholder = Color.Black)
             Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
         }
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spinner(48.dp)
-            if (w != null) { Gap(h = 18.dp); T(if (w.isEpisode) "${w.episodeLabel ?: ""} ${w.title}".trim() else w.title, Type.title) }
+            val film = w != null && !w.isEpisode
+            when {
+                channel != null -> { T("CHANNEL ${channel.number} · ${channel.name.uppercase()}", Type.marquee, color = G.accent, size = 30.sp); Gap(h = 10.dp) }
+                film && house != null -> {
+                    T(house.uppercase(), Type.marquee, color = G.fair, size = 30.sp)
+                    T("presents", Type.caption, color = G.inkDim)
+                    Gap(h = 10.dp)
+                }
+            }
+            if (w != null) T(if (w.isEpisode) "${w.episodeLabel ?: ""} ${w.title}".trim() else w.title, if (film) Type.headline else Type.title, align = androidx.compose.ui.text.style.TextAlign.Center)
+            if (w != null && film) {
+                val line = if (joining != null) "Joining ${(joining / 60).toInt()} minutes in" else House.certificate(w)
+                if (line.isNotEmpty()) { Gap(h = 4.dp); T(line, Type.meta) }
+            }
+            Gap(h = 18.dp)
+            Spinner(if (film && (house != null || channel != null)) 30.dp else 48.dp)
         }
     }
+}
+
+/** A few seconds after a channel's film starts: which channel, what is on and what follows. */
+@Composable
+private fun ChannelBanner(channel: Channel, w: Item, next: app.ethan.silo.lounge.Programme?) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
+        Row(Modifier.padding(start = G.safeX, top = G.safeTop + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(channel.number.toString(), Type.marquee, color = G.accent, size = 54.sp)
+            Gap(w = 14.dp)
+            Column {
+                T(channel.name.uppercase(), Type.marquee, size = 24.sp)
+                T(w.title + (w.year?.let { "  ($it)" } ?: ""), Type.title, maxLines = 1)
+                if (next != null) T("Next at ${app.ethan.tv.ui.screens.wallClock(next.start)}: ${next.item.title}", Type.meta, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** The break in a long film: a curtain, a clock counting down, and the film waiting where it stopped. */
+@Composable
+private fun IntermissionCurtain(w: Item, leftMs: Long, onResume: () -> Unit, onMore: () -> Unit) {
+    val fr = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF4A0D12), Color(0xFF1C0507)))), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            T("INTERMISSION", Type.marquee, color = Color(0xFFF3E9D2), size = 84.sp)
+            T(w.title, Type.title, color = Color(0xFFE8C9A0))
+            Gap(h = 18.dp)
+            T(clock(leftMs / 1000.0), Type.marquee, size = 60.sp)
+            T("The film starts again at ${ShowTimes.clock(java.time.LocalTime.now().plusSeconds(leftMs / 1000))}", Type.meta)
+            Gap(h = 22.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Back to the film", Icons.play, onClick = onResume, focusRequester = fr)
+                PillButton("5 more minutes", Icons.plus, onClick = onMore)
+            }
+        }
+    }
+    LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+/**
+ * A film's last page: a thumb for it, and a second feature picked to follow it, with the
+ * time that one would end if started now.
+ */
+@Composable
+private fun FilmEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    var rating by remember(w.id) { mutableStateOf(app.ethan.tv.ui.screens.thumbOf(w.userRating)) }
+    var second by remember(w.id) { mutableStateOf<Pair<Item, String>?>(null) }
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(w.id) {
+        second = runCatching { SecondFeature.pick(w, graph.lounge.films()) }.getOrNull()
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Art(w.backdropUrl, Modifier.fillMaxSize(), placeholder = Color.Black)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF2000000), Color(0xCC000000), Color(0x99000000)))))
+        Row(Modifier.fillMaxSize().padding(start = G.safeX + 24.dp, end = G.safeX, top = G.safeTop, bottom = G.safeBottom), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("THE END", Type.marquee, color = G.fair, size = 30.sp)
+                T(w.title, Type.headline, maxLines = 2)
+                Gap(h = 6.dp)
+                T(if (rating == null) "How was it?" else "Rated. Your picks lean this way from now on.", Type.title)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    app.ethan.tv.ui.screens.Thumb.entries.forEachIndexed { i, t ->
+                        val icon = when (t) { app.ethan.tv.ui.screens.Thumb.Down -> Icons.thumbDown; app.ethan.tv.ui.screens.Thumb.Up -> Icons.thumbUp; else -> Icons.thumbsTwo }
+                        PillButton(t.label, icon, active = t == rating, focusRequester = if (i == 1) fr else null, onClick = {
+                            val before = rating
+                            // The same thumb again takes the rating back.
+                            val now = t.takeIf { it != before }
+                            rating = now
+                            scope.launch { runCatching { graph.catalog.setRating(w.id, now?.score); graph.forgetDiscovery() }.onFailure { rating = before; Toast.show("Couldn't save the rating. Try again.") } }
+                        })
+                    }
+                }
+                Gap(h = 10.dp)
+                PillButton("Done", onClick = onDone)
+            }
+            second?.let { (film, why) ->
+                Gap(w = 30.dp)
+                Column(Modifier.width(300.dp).background(Color(0xE6141210), RoundedCornerShape(10.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    T("SECOND FEATURE", Type.label, color = G.fair)
+                    Row {
+                        Art(film.posterUrl, Modifier.width(92.dp).height(138.dp))
+                        Gap(w = 12.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            T(film.title, Type.title, maxLines = 3)
+                            T(listOfNotNull(film.year?.toString(), app.ethan.tv.ui.components.runtimeText(film.totalSeconds).ifEmpty { null }).joinToString(" · "), Type.caption, color = G.inkDim)
+                            T(why, Type.caption, color = G.ink, maxLines = 2)
+                        }
+                    }
+                    if (film.totalSeconds > 0) T("Start now: " + ShowTimes.endsAt(java.time.LocalTime.now(), film.totalSeconds).replaceFirstChar { it.lowercase() }, Type.meta)
+                    PillButton("Play ${film.title}", Icons.play, onClick = { onPlay(film) })
+                }
+            }
+        }
+    }
+    LaunchedEffect(w.id) { fr.focusSoon() }
+}
+
+/** What the stream carries, for the corner of the controls: "4K", "DV", "DD+", "Direct play". */
+private fun streamBadges(started: StartedPlayback?, demo: Boolean): List<String> {
+    if (demo) return listOf("4K", "DV", "DD+", "Direct play")
+    val plan = started?.plan ?: return emptyList()
+    val src = plan.source
+    val wide = src?.width ?: 0
+    val tall = src?.height ?: 0
+    val range = src?.dynamicRange.orEmpty().lowercase()
+    return listOfNotNull(
+        when { wide >= 3000 || tall >= 2000 -> "4K"; wide >= 1200 || tall >= 700 -> "HD"; wide > 0 || tall > 0 -> "SD"; else -> null },
+        when { src?.dolbyVisionProfile != null || range.contains("dolby") || range == "dv" -> "DV"; src?.hdr10Plus == true -> "HDR10+"; range.contains("hdr") || range.contains("pq") -> "HDR"; range.contains("hlg") -> "HLG"; else -> null },
+        when (src?.audioCodec?.lowercase()) { "truehd" -> "TrueHD"; "eac3" -> "DD+"; "ac3" -> "DD"; "dts", "dca" -> "DTS"; "aac" -> "AAC"; "flac" -> "FLAC"; "opus" -> "Opus"; null, "" -> null; else -> src?.audioCodec?.uppercase() },
+        plan.deliveryLabel.takeIf { it.isNotBlank() },
+    )
 }
 
 @Composable
@@ -1208,11 +1554,12 @@ fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onCl
 private fun PlaybackPanel(
     e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit, onReport: (() -> Unit)? = null,
     quality: String = "auto", lowered: Boolean = false, onQuality: ((String) -> Unit)? = null,
+    sleep: Int? = null, sleepLeft: Long? = null, episode: Boolean = false, onSleep: (Int?) -> Unit = {},
 ) {
     val fr = remember { FocusRequester() }
     val current = e.speed
     Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(760.dp)) {
+        Column(Modifier.width(760.dp).verticalScroll(rememberScrollState()).padding(vertical = G.safeTop)) {
             T("Playback speed", Type.title)
             Gap(h = 12.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1236,6 +1583,19 @@ private fun PlaybackPanel(
                 }
                 T(if (lowered) "Lowered after buffering. Auto restores the full quality." else "Auto picks the best your Fire TV and connection carry. A pick lasts for this film or episode.", Type.meta, color = G.inkDim)
             }
+            Gap(h = 22.dp)
+            T("Sleep timer", Type.title)
+            Gap(h = 8.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Off", active = sleep == null, onClick = { onSleep(null) })
+                SleepTimer.minutes.forEach { m -> PillButton("$m min", active = sleep == m, onClick = { onSleep(m) }) }
+                PillButton(if (episode) "End of episode" else "End of film", active = sleep == -1, onClick = { onSleep(-1) })
+            }
+            T(when {
+                sleep == -1 -> "Playback stops when this ${if (episode) "episode" else "film"} ends. Nothing plays after it."
+                sleepLeft != null -> "Playback stops in ${SleepTimer.label(sleepLeft)}. The picture dims for the last 45 seconds, and any button keeps it going."
+                else -> "Stops playback after a set time and keeps your place."
+            }, Type.meta, color = G.inkDim)
             Gap(h = 22.dp)
             T("Sound", Type.title)
             Gap(h = 8.dp)
