@@ -655,4 +655,17 @@ class ScreensTest {
         rule.onNodeWithText("Requests only").performClick(); settle(1500)
         assertFalse(kotlinx.coroutines.runBlocking { graph.demoCatalog.notificationPrefs() }.notifyNextUp)
     }
+
+    // ---- Added in 0.16 ----
+
+    /** Silo's buffering setting, from Settings: shown when the server knows it, saved to Silo. */
+    @Test fun bufferingSetting() {
+        show(Route.Main(Tab.Settings)); settle(1200)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Lower quality when buffering")); settle(600)
+        rule.onNodeWithText("Automatically").assertExists()
+        rule.onNodeWithText("Lower quality when buffering").performClick(); settle(800)
+        snap("72-buffering-setting")
+        rule.onNodeWithText("Ask first").performClick(); settle(1500)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("ask"), graph.demoCatalog.demoSettings[ServerFeatures.BUFFERING_MODE])
+    }
 }

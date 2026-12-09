@@ -105,6 +105,18 @@ interface Engine {
     fun setNightMode(on: Boolean): Boolean = false
     val nightMode: Boolean get() = false
 
+    // ---- For the buffering watch ----
+    /** The player wants to play and has run out of data. */
+    val waiting: Boolean get() = false
+    /** Media held past the playhead. */
+    val bufferedAheadMs: Long get() = 0
+    /** Since the last media byte arrived, or null before any did. */
+    val msSinceLastByte: Long? get() = null
+    /** Throughput of this stream while bytes flowed, or null without a reading of a second or more. */
+    val throughputKbps: Int? get() = null
+    /** Goes up on every seek, the remote's and Alexa's included. */
+    val seeks: Int get() = 0
+
     @Composable
     fun Surface(modifier: Modifier)
 }
@@ -154,13 +166,19 @@ class ExoEngine(
     /** A subtitle asked for before the stream listed its tracks. */
     private var pendingSubtitle: SubtitleTrack? = null
     private var pendingAudio: Int? = null
+    private val meter = LinkMeter()
+    override val waiting: Boolean get() = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
+    override val bufferedAheadMs: Long get() = player.totalBufferedDuration
+    override val msSinceLastByte: Long? get() = meter.msSinceLastByte()
+    override val throughputKbps: Int? get() = meter.kbps()
+    @Volatile override var seeks = 0; private set
 
     private var lift = false
     override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift) } }
     override fun liftSubtitles(lift: Boolean) { if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift) } } }
 
     init {
-        val data = OkHttpDataSource.Factory(http)
+        val data = OkHttpDataSource.Factory(http).setTransferListener(meter)
         val base = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(FireTvCodecs.selector(avoidDolbyVision))
@@ -196,6 +214,9 @@ class ExoEngine(
                 buffering = p.playbackState == Player.STATE_BUFFERING
                 ended = p.playbackState == Player.STATE_ENDED
                 if (p.duration != C.TIME_UNSET) durationMs = p.duration
+            }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) seeks++
             }
             override fun onTracksChanged(tracks: Tracks) {
                 pendingSubtitle?.let { if (selectText(it)) pendingSubtitle = null }
@@ -448,4 +469,34 @@ fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Boolean = false) {
     val top = (1f - s.heightFraction * 2.8f - 0.06f).coerceIn(0.5f, 0.85f)
     val base = when (s.position) { "lower-third" -> 0.22f; "top" -> top; else -> 0.08f }
     sv.setBottomPaddingFraction(if (lift && s.position != "top") maxOf(base, 0.30f) else base)
+}
+
+/**
+ * Times media bytes as Silo's contract asks: only while they flow, from a response's first
+ * body byte to its last. Waits for the first byte and gaps between requests never count,
+ * so a transcode the server produces slowly doesn't read as a slow link.
+ */
+class LinkMeter(private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) : androidx.media3.datasource.TransferListener {
+    private var bytes = 0L
+    private var flowMs = 0L
+    private var lastRead = 0L
+    @Volatile private var lastByte = 0L
+
+    override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
+    @Synchronized override fun onTransferStart(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) { lastRead = 0 }
+    @Synchronized override fun onBytesTransferred(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, n: Int) {
+        if (!isNetwork || n <= 0) return
+        val t = clock()
+        // A gap over half a second is the link idle (buffer full) or the server busy, not transfer time.
+        if (lastRead > 0 && t - lastRead < 500) flowMs += t - lastRead
+        bytes += n
+        lastRead = t
+        lastByte = t
+    }
+    @Synchronized override fun onTransferEnd(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) { lastRead = 0 }
+
+    fun msSinceLastByte(): Long? = lastByte.takeIf { it > 0 }?.let { clock() - it }
+
+    /** Bits per millisecond is kbps. Under a second of flow, or under 100 kbps, is no reading. */
+    @Synchronized fun kbps(): Int? = if (flowMs < 1000) null else (bytes * 8 / flowMs).toInt().takeIf { it >= 100 }
 }

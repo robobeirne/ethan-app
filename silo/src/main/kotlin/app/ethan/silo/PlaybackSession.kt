@@ -63,6 +63,14 @@ class PlaybackSession(
     private var attemptCount = 1
     private var requestedAt = 0L
     private var firstFrameSent = false
+    // Buffering quality: whether Silo learns limits, the quality this attempt plays at,
+    // and the step-down estimate of the latest lowering, repeated on later replans.
+    private var bufferingFeature = false
+    var quality = "auto"
+        private set
+    private var keptEstimate: Int? = null
+    /** Auto is held below the source after buffering, until Restore quality or another pick. */
+    val lowered: Boolean get() = keptEstimate != null
     lateinit var started: StartedPlayback
         private set
 
@@ -85,7 +93,11 @@ class PlaybackSession(
             // Our passthrough entries come from the sink's real encodings and channel counts.
             if (device.capabilities.audioPassthrough?.entries?.isNotEmpty() == true) add("layout_aware_passthrough")
             if ("playback_route_diagnostics" in cap.features) add("playback_route_diagnostics")
+            if (BUFFERING_FEATURE in cap.features) add(BUFFERING_FEATURE)
         }
+        bufferingFeature = BUFFERING_FEATURE in cap.features
+        quality = normalizeQuality(profile.qualityPreference)
+        keptEstimate = null
         val start = when {
             req.startAt != null -> req.startAt
             w.played -> 0.0
@@ -101,14 +113,14 @@ class PlaybackSession(
                 installationId = cap.installationId,
                 profileId = profile.id,
                 attemptId = attemptId,
-                qualityPreference = normalizeQuality(profile.qualityPreference),
+                qualityPreference = quality,
                 startPosition = start,
                 // -1 means "subtitles off" inside the app. Silo reads off as no index at all and refuses a negative one.
                 subtitleTrackIndex = req.subtitleTrackIndex?.takeIf { it >= 0 },
                 audioTrackIndex = req.audioTrackIndex?.takeIf { it >= 0 },
                 capabilities = device.capabilities,
                 context = device.context,
-                bandwidthKbps = bandwidthKbps().takeIf { normalizeQuality(profile.qualityPreference) == "auto" },
+                bandwidthKbps = bandwidthKbps().takeIf { quality == "auto" },
             )
         )
         val plan = decision.plan
@@ -139,9 +151,10 @@ class PlaybackSession(
         val d = api.replan(started.sessionId, ReplanRequest(
             clientFeatures = features, installationId = started.installationId, attemptId = attemptId, replanRequestId = replanId,
             failedPlanId = failed.planId!!, planAttemptId = planAttemptId, planAttemptKey = key, attemptedPlanKeys = attemptedKeys.toList(),
-            attemptCount = attemptCount, qualityPreference = normalizeQuality(profile.qualityPreference),
+            attemptCount = attemptCount, qualityPreference = quality,
             positionSeconds = sourceSeconds(playerSeconds).coerceAtLeast(0.0), selectedTracks = failed.selectedTracks ?: SelectedTracks(),
             failure = PlaybackFailure(kind, message?.take(512)), capabilities = device.capabilities, context = device.context,
+            bandwidthKbps = keptEstimate.takeIf { quality == "auto" },
         ))
         val plan = d.plan ?: return@withLock null
         planAttemptId = UUID.randomUUID().toString()
@@ -149,6 +162,68 @@ class PlaybackSession(
         requestedAt = System.currentTimeMillis()
         started = started.copy(plan = plan, url = api.streamUrl(plan.stream.url), playerStartSeconds = plan.timeline.playerStartSeconds)
         started
+    }
+
+    /**
+     * Playback keeps buffering on Auto: asks Silo for a stream about 56% the size of this one
+     * (an estimate of 70% of its bitrate, which Auto plans at 80% of). With [observedKbps] below
+     * the delivered bitrate, Silo also learns the limit for this device and network for a day.
+     */
+    suspend fun lower(playerSeconds: Double, observedKbps: Int?): QualityChange = lock.withLock {
+        if (!canChangeQuality || quality != "auto") return@withLock QualityChange.Refused
+        val delivered = started.plan.deliveredKbps ?: return@withLock QualityChange.NoLowerRung
+        val estimate = stepDown(delivered)
+        if (estimate < 100) return@withLock QualityChange.NoLowerRung
+        val evidence = observedKbps?.takeIf { bufferingFeature && it in 100 until delivered && it <= 1_000_000 }
+        keptEstimate = estimate
+        change(playerSeconds, "auto", estimate, if (evidence != null) "observed_rebuffer" else null, evidence, null) { plan ->
+            val now = plan.deliveredKbps
+            val lower = !plan.couldNotLower && (now == null || now < delivered)
+            if (lower) QualityChange.Lowered(started) else QualityChange.NotLower(started)
+        }
+    }
+
+    /** Undoes a lowering: Auto again, and Silo forgets the limit it learned. */
+    suspend fun restore(playerSeconds: Double): QualityChange = lock.withLock {
+        if (!canChangeQuality) return@withLock QualityChange.Refused
+        keptEstimate = null
+        quality = "auto"
+        change(playerSeconds, "auto", null, null, null, if (bufferingFeature) "clear" else null) { QualityChange.Changed(started) }
+    }
+
+    /** The viewer picked a quality from the player's menu: a rung label, or auto. For this playback only. */
+    suspend fun pick(playerSeconds: Double, label: String): QualityChange = lock.withLock {
+        if (!canChangeQuality) return@withLock QualityChange.Refused
+        keptEstimate = null
+        val before = quality
+        quality = label
+        change(playerSeconds, label, null, null, null, null) { QualityChange.Changed(started) }.also { if (it == QualityChange.Failed) quality = before }
+    }
+
+    private val canChangeQuality get() = isStarted && !stopped && started.plan.planId != null && started.plan.attemptKey != null
+
+    private suspend fun change(
+        playerSeconds: Double, pref: String, estimate: Int?, source: String?, observed: Int?, learned: String?,
+        result: (PlaybackPlan) -> QualityChange,
+    ): QualityChange {
+        val current = started.plan
+        val key = current.attemptKey!!
+        val d = runCatching {
+            api.replan(started.sessionId, ReplanRequest(
+                clientFeatures = features, operation = "quality_change", installationId = started.installationId, attemptId = attemptId,
+                replanRequestId = UUID.randomUUID().toString(), failedPlanId = current.planId!!, planAttemptId = planAttemptId,
+                planAttemptKey = key, attemptedPlanKeys = listOf(key), attemptCount = attemptCount, qualityPreference = pref,
+                positionSeconds = sourceSeconds(playerSeconds).coerceAtLeast(0.0), selectedTracks = current.selectedTracks ?: SelectedTracks(),
+                capabilities = device.capabilities, context = device.context,
+                bandwidthKbps = estimate, bandwidthSource = source, observedKbps = observed, learnedLimit = learned,
+            ))
+        }.getOrElse { e -> if (e is SiloException && e.status == 410) stopped = true; return QualityChange.Failed }
+        val plan = d.plan ?: return QualityChange.Failed
+        planAttemptId = UUID.randomUUID().toString()
+        firstFrameSent = false
+        requestedAt = System.currentTimeMillis()
+        started = started.copy(plan = plan, url = api.streamUrl(plan.stream.url), playerStartSeconds = plan.timeline.playerStartSeconds)
+        return result(plan)
     }
 
     /** The first picture is on screen. Silo times start-up from the viewer's press to here. */
@@ -218,3 +293,20 @@ class PlaybackSession(
         }.getOrNull()
     }
 }
+
+/** What a quality change came to. A changed plan means the player reloads [StartedPlayback]. */
+sealed interface QualityChange {
+    data class Lowered(val started: StartedPlayback) : QualityChange
+    /** Silo answered with nothing smaller. */
+    data class NotLower(val started: StartedPlayback) : QualityChange
+    data class Changed(val started: StartedPlayback) : QualityChange
+    /** This stream has no known bitrate, or is already as small as Silo goes. */
+    data object NoLowerRung : QualityChange
+    data object Refused : QualityChange
+    data object Failed : QualityChange
+}
+
+const val BUFFERING_FEATURE = "buffering_quality_v1"
+
+/** 70% of [deliveredKbps], in exact integer arithmetic as the contract asks: 22120 gives 15484. */
+fun stepDown(deliveredKbps: Int): Int = (deliveredKbps.toLong() * 7 / 10).toInt()

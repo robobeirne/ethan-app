@@ -143,6 +143,12 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.16.0
+
+- Less buffering. When a film keeps stopping to load on Auto, the app asks Silo for a smaller stream, about half the size, and carries on from the same second. A note offers Restore quality for 15 seconds. Silo remembers the slow link for this Fire TV for a day, so the next film starts at a size that plays. It follows Silo's own buffering rules: waits after a seek or a pause, the first 10 seconds, a slow decoder and a dropped connection never count.
+- Settings, Lower quality when buffering: Automatically, Ask first or Never. Saved on Silo for this profile. A quality you pick yourself is never lowered.
+- A quality menu. The player's Playback panel lists Auto and every size Silo offers for the title, such as 4K, 1080p or 720p. A pick lasts for that film or episode.
+
 ## New in 0.15.0
 
 - Playback that heals itself. When a file fails on this Fire TV, the app tells Silo what broke and asks for another route, such as a converted stream, and carries on from the same second. A note says what changed. Silo also learns how long each start took and which decoder played it, so the server owner can see slow or failing titles.

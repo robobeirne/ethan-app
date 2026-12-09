@@ -153,9 +153,10 @@ class Graph(context: Context) {
             val spoil = runCatching { c.profileSettings(listOf(ServerFeatures.HIDE_IMAGES, ServerFeatures.HIDE_TEXT)) }.getOrDefault(emptyMap())
             val skip = runCatching { c.profileSettings(listOf(ServerFeatures.SKIP_MODE, ServerFeatures.SKIP_CREDITS, ServerFeatures.SKIP_RECAP)) }.getOrDefault(emptyMap())
             val advice = runCatching { c.profileSettings(listOf(ServerFeatures.SHOW_ADVISORY)) }.getOrDefault(emptyMap())
+            val buffering = runCatching { c.profileSettings(listOf(ServerFeatures.BUFFERING_MODE)) }.getOrDefault(emptyMap())
             val inbox = runCatching { c.notificationsOn() }.getOrDefault(false)
             val issues = runCatching { c.issueStatus() }.getOrNull()
-            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice, inbox, issues)
+            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice + buffering, inbox, issues)
             if (inbox) refreshUnread()
         }
     }
@@ -250,6 +251,16 @@ class Graph(context: Context) {
         val c = catalog
         scope.launch {
             runCatching { c.saveProfileSetting(ServerFeatures.SHOW_ADVISORY, kotlinx.serialization.json.JsonPrimitive(on)) }
+                .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
+        }
+    }
+
+    fun setBufferingMode(mode: String) {
+        val before = features
+        features = features.copy(bufferingMode = mode)
+        val c = catalog
+        scope.launch {
+            runCatching { c.saveProfileSetting(ServerFeatures.BUFFERING_MODE, kotlinx.serialization.json.JsonPrimitive(mode)) }
                 .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
         }
     }
