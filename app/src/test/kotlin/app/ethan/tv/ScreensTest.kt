@@ -95,6 +95,16 @@ class ScreensTest {
         settle(after)
     }
 
+    /** Back as a real remote sends it: key down then key up through the activity's window. */
+    private fun remoteBack(after: Long = 3000) {
+        rule.runOnUiThread {
+            val a = rule.activity
+            a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+            a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        }
+        settle(after)
+    }
+
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
 
     @Test fun connect() { graph.enterDemo(false); graph.store.server = null; show(Route.Connect); snap("01-connect") }
@@ -516,6 +526,7 @@ class ScreensTest {
 
     /** Tomatometer range: the panel offers Fresh, and 90% and up leaves the eight demo films that score it. */
     @Test fun browseTomatometer() {
+        graph.settings.foreignApart = false // all eight, the French and Korean films too
         show(Route.Browse(BrowseFilter(type = "movie", sort = "rating_rt_critic")))
         rule.onNodeWithText("Any Tomatometer").performClick(); settle(1500)
         rule.onNodeWithText("Fresh: 60% and up").assertExists()
@@ -554,6 +565,75 @@ class ScreensTest {
         keys(listOf(Key.Enter))
         back()
         snap("46-grid-back-to-poster")
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** Back from a series opened on the Series rows lands on that poster, not the rail. */
+    @Test fun seriesRowsBackReturnsToPoster() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        rule.onNodeWithText("Episodes", substring = true).assertExists()
+        remoteBack()
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** Deep in the page and far along a row: Back still lands on that poster. */
+    @Test fun seriesDeepBackReturnsToPoster() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown) + List(7) { Key.DirectionRight })
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        remoteBack()
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** From the All Series grid, Back lands on the poster. */
+    @Test fun seriesGridBackReturnsToPoster() {
+        show(Route.Main(Tab.Series))
+        rule.onNodeWithText("All Series").performClick(); settle()
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        remoteBack()
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** Back to a series that has left its row (watched, with watched titles hidden): focus stays on the page, not the rail. */
+    @Test fun seriesGoneBackStaysOnPage() {
+        graph.settings.hideWatched = true
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        rule.onNodeWithText("Mark watched").performClick(); settle(1000)
+        app.ethan.tv.ui.screens.RowsMemo.clear(); graph.forgetDiscovery()
+        remoteBack(5000)
+        val now = focusedLabel()
+        org.junit.Assert.assertNotEquals(before, now)
+        org.junit.Assert.assertFalse("focus went to the side rail: $now", Tab.entries.any { now.startsWith(it.label) })
+        snap("80-back-after-watched")
+    }
+
+    /** The same from the Films rows. */
+    @Test fun filmRowsBackReturnsToPoster() {
+        show(Route.Main(Tab.Films))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        back()
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** From the Series rows, down into the episodes and Back twice: the poster again. */
+    @Test fun seriesEpisodesBackReturnsToPoster() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        keys(listOf(Key.Enter))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        back(); back()
         org.junit.Assert.assertEquals(before, focusedLabel())
     }
 
@@ -597,6 +677,34 @@ class ScreensTest {
 
     private fun scroller() = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
         androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
+
+    // ---- Added in 0.20 ----
+
+    /** Categories gathers foreign-language films under a section of their own. */
+    @Test fun foreignCategory() {
+        show(Route.Main(Tab.Browse)); settle(1500)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Foreign language")); settle(800)
+        rule.onNodeWithText("Foreign language").assertExists()
+        snap("81-foreign-category")
+    }
+
+    /** Films keeps foreign-language titles to a row of their own. */
+    @Test fun foreignRow() {
+        show(Route.Main(Tab.Films)); settle(1500)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Foreign-Language Films")); settle(800)
+        rule.onNodeWithText("Foreign-Language Films").assertExists()
+        snap("82-foreign-row")
+    }
+
+    /** The setting that mixes them back in. */
+    @Test fun foreignSetting() {
+        show(Route.Main(Tab.Settings)); settle(800)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Foreign-language titles")); settle(400)
+        rule.onNodeWithText("Foreign-language titles").performClick(); settle(800)
+        snap("83-foreign-setting")
+        rule.onNodeWithText("Mixed in everywhere").performClick(); settle(600)
+        org.junit.Assert.assertFalse(graph.settings.foreignApart)
+    }
 
     /** Settings measures the link to Silo and says what it is enough for. */
     @Test fun speedTest() {

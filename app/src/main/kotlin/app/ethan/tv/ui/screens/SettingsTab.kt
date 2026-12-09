@@ -60,6 +60,8 @@ fun SettingsTab() {
     val choices = listOf(
         Choice("spoil", "Hide spoilers in episode lists", "Blurs stills and hides descriptions of episodes after the one you're on.", onOff, b(s.spoilerSafe)) { s.spoilerSafe = it == "on" },
         Choice("hide", "Hide watched titles in rows", "Finished films and series drop out of Home and genre rows. Continue Watching stays.", onOff, b(s.hideWatched)) { s.hideWatched = it == "on" },
+        Choice("foreign", "Foreign-language titles", "In their own category keeps them out of Films, Series, genres and Home's rows. They wait under Foreign language in Categories, and in their own row. Search always finds them.",
+            listOf("apart" to "In their own category", "mixed" to "Mixed in everywhere"), if (s.foreignApart) "apart" else "mixed") { s.foreignApart = it == "apart" },
         Choice("titles", "Titles under posters", "Shows each title's name under its poster in All Films, All Series, filters and lists.", onOff, b(s.posterTitles)) { s.posterTitles = it == "on" },
         Choice("scores", "Show critic and audience scores", "IMDb, Rotten Tomatoes and Metacritic on the billboard and title pages, when Silo has them.", onOff, b(s.showScores)) { s.showScores = it == "on" },
         Choice("advice", "Show age advice", "Common Sense Media's age, or MDBList's, next to the rating. Advice from parents and critics, not a certificate. Saved on Silo for this profile.",

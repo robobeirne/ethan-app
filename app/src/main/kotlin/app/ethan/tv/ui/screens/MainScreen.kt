@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -301,7 +302,8 @@ fun RowsPage(
     var menu by remember { mutableStateOf<Pair<HomeSection?, Item>?>(null) }
     val playFocus = remember { FocusRequester() }
     // Where focus sits (row id, index) and a requester per visible card, so focus can step to a neighbour.
-    var focusAt by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    // Saved with the page, so Back from a title knows the card's row and place even if the card has gone.
+    var focusAt by rememberSaveable(pageKey) { mutableStateOf<Pair<String, Int>?>(null) }
     val cardFocus = remember { HashMap<String, FocusRequester>() }
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     val scope = rememberCoroutineScope()
@@ -415,7 +417,7 @@ fun RowsPage(
                                                 onFocus = onFocus, onMenu = onMenu,
                                                 onPlay = { nav.go(Route.Player(PlayRequest(item.playTarget))) },
                                             )
-                                            if (restorePending && key == focusKey) LaunchedEffect(Unit) { fr.focusSoon(); restorePending = false }
+                                            if (restorePending && key == focusKey) LaunchedEffect(Unit) { restorePending = false; fr.focusSoon() }
                                         }
                                     }
                                 }
@@ -431,6 +433,40 @@ fun RowsPage(
         }
     }
     LaunchedEffect(Unit) { if (focusKey == null) { delay(16); playFocus.focusSoon(); restorePending = false } }
+    // Back from a title whose card has left its row (finished, hidden as watched, a row refreshed while away):
+    // focus goes to the same title in another row, else its neighbour, else Play. Never nowhere, where the
+    // next key press would land in the side rail.
+    LaunchedEffect(Unit) {
+        val k = focusKey ?: return@LaunchedEffect
+        repeat(6) { androidx.compose.runtime.withFrameNanos { } }
+        if (!restorePending) return@LaunchedEffect
+        restorePending = false
+        val target = restoreTarget(rows, k, focusAt)
+        if (target == null) { focusKey = null; list.scrollToItem(0); playFocus.focusSoon(); return@LaunchedEffect }
+        val (rowAt, cardAt) = target
+        val row = rows[rowAt]
+        val key = "${row.id}|${row.items[cardAt].id}"
+        focusKey = key
+        list.scrollToItem(rowAt + 1)
+        androidx.compose.runtime.withFrameNanos { }
+        rowStates[row.id]?.scrollToItem(cardAt)
+        androidx.compose.runtime.withFrameNanos { }
+        cardFocus[key]?.focusSoon() ?: playFocus.focusSoon()
+    }
+}
+
+/**
+ * Where focus goes on return to a rows page: the card [key] names, else the same title in any row,
+ * else the card now at the old place in the old row. Row and card positions, or null for Play.
+ */
+internal fun restoreTarget(rows: List<HomeSection>, key: String, at: Pair<String, Int>?): Pair<Int, Int>? {
+    rows.forEachIndexed { ri, r -> r.items.forEachIndexed { ci, it -> if ("${r.id}|${it.id}" == key) return ri to ci } }
+    val id = key.substringAfterLast('|')
+    rows.forEachIndexed { ri, r -> r.items.forEachIndexed { ci, it -> if (it.id == id) return ri to ci } }
+    val (rowId, pos) = at ?: return null
+    val ri = rows.indexOfFirst { it.id == rowId && it.items.isNotEmpty() }
+    if (ri < 0) return null
+    return ri to pos.coerceIn(0, rows[ri].items.lastIndex)
 }
 
 @Composable
@@ -480,8 +516,10 @@ private fun HomeTab() {
             val merge = graph.settings.mergeRows
             val d = if (graph.settings.recsOnHome) graph.discoveryState.value else null
             val server = (forYou.load as? Load.Ready)?.value.orEmpty().takeIf { graph.settings.recsOnHome }.orEmpty()
-            val sections = remember(l.value, merge, d, server) {
-                (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d) else s }.let { s -> withServerRows(s, server) }
+            val apart = graph.settings.foreignApart
+            val sections = remember(l.value, merge, d, server, apart) {
+                (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d, apart) else s }.let { s -> withServerRows(s, server) }
+                    .let { s -> withoutForeign(s, apart) }
             }
             val featured = remember(sections) { featuredOf(sections) }
             if (sections.all { it.items.isEmpty() }) Centered {
@@ -549,11 +587,12 @@ private fun LibraryTab(kind: String) {
     var grid by rememberSaveable(kind) { mutableStateOf(false) }
     val window = graph.settings.newWindowDays
     // Built rows are kept for five minutes: switching tabs, or Back from a title, shows them at once.
-    val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}"
-    val loader = rememberLoader(Triple(kind, graph.demo, window) to graph.store.profile?.id) {
+    val apart = graph.settings.foreignApart
+    val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}|$apart"
+    val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart)) {
         RowsMemo.get(memoKey) ?: kotlinx.coroutines.coroutineScope {
-            val fresh = async { serverRows(graph.catalog, kind) }
-            libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await())
+            val fresh = async { serverRows(graph.catalog, kind, apart) }
+            libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await(), apart)
         }.also { RowsMemo.put(memoKey, it) }
     }
     if (grid) { LibraryGrid(kind) { grid = false }; return }
@@ -613,9 +652,9 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     val gridFirst = remember { FocusRequester() }
     // Back after a jump returns to the start of the list before it leaves the grid.
     androidx.activity.compose.BackHandler(enabled = jump != null && FocusTrail.panels == 0) { jump = null }
-    val letters = if (sort == "title") rememberLoader(Triple(kind, flip, graph.demo)) { graph.catalog.letters(gridQuery(kind, sort, flip)) }.load.let { (it as? Load.Ready)?.value } else null
-    val loader = rememberLoader(Triple(kind, sort to flip, graph.demo to jump?.position)) {
-        graph.catalog.query(gridQuery(kind, sort, flip).copy(seek = jump?.position))
+    val letters = if (sort == "title") rememberLoader(Triple(kind, flip, graph.demo to graph.settings.foreignApart)) { graph.catalog.letters(gridQuery(kind, sort, flip, graph.settings.foreignApart)) }.load.let { (it as? Load.Ready)?.value } else null
+    val loader = rememberLoader(Triple(kind, sort to flip, Triple(graph.demo, jump?.position, graph.settings.foreignApart))) {
+        graph.catalog.query(gridQuery(kind, sort, flip, graph.settings.foreignApart).copy(seek = jump?.position))
     }
     val scope = rememberCoroutineScope()
     // Shuffle a whole library: Silo picks, and nothing repeats until everything has played.
@@ -648,7 +687,7 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
                 is Load.Ready -> Row(Modifier.fillMaxSize()) {
-                    val paged = rememberPaged("grid|$kind|$sort|$flip|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip).copy(cursor = c)) }
+                    val paged = rememberPaged("grid|$kind|$sort|$flip|${graph.settings.foreignApart}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip, graph.settings.foreignApart).copy(cursor = c)) }
                     PosterGrid(null, paged.items, loader::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = { gridCaption(it, sort) }, onNearEnd = paged::more)
                     if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked ->
                         jump = picked.takeIf { it.position > 0 }
@@ -691,8 +730,8 @@ internal fun LetterRail(letters: List<Letter>, current: String?, onPick: (Letter
     }
 }
 
-private fun gridQuery(kind: String, sort: String, flip: Boolean = false) =
-    CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE)
+private fun gridQuery(kind: String, sort: String, flip: Boolean = false, foreignApart: Boolean = false) =
+    CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE).englishOnly(foreignApart)
 
 /**
  * Grids show Silo's first 100 titles as soon as they arrive and fetch the next 100 straight away,
@@ -878,9 +917,13 @@ fun PosterGrid(
     val shown = items.filter { "*|${it.detailTarget}" !in hidden }
     // Back from a title lands on the poster you opened, as users of every TV client ask.
     var lastId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastAt by rememberSaveable { mutableIntStateOf(-1) }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val back = remember { FocusRequester() }
-    val restoreAt = remember { lastId?.let { id -> shown.indexOfFirst { it.id == id } } ?: -1 }
+    // A poster that has left the grid (watched and hidden, say) hands focus to the one now in its place.
+    val restoreAt = remember {
+        lastId?.let { id -> shown.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: lastAt.takeIf { it >= 0 && shown.isNotEmpty() }?.coerceAtMost(shown.lastIndex) } ?: -1
+    }
     LaunchedEffect(Unit) {
         if (restoreAt < 0) return@LaunchedEffect
         if (gridState.layoutInfo.visibleItemsInfo.none { it.index == restoreAt }) gridState.scrollToItem(restoreAt)
@@ -903,7 +946,7 @@ fun PosterGrid(
             ) {
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
                     if (onNearEnd != null && i == maxOf(0, shown.size - NEAR_END)) LaunchedEffect(shown.size) { onNearEnd() }
-                    Column(Modifier.width(G.posterW).onFocusChanged { if (it.hasFocus) lastId = item.id }) {
+                    Column(Modifier.width(G.posterW).onFocusChanged { if (it.hasFocus) { lastId = item.id; lastAt = i } }) {
                         PosterCard(item, onClick = { openItem(nav, item, graph.settings.okAction == "play") },
                             modifier = when {
                                 i == restoreAt -> Modifier.focusRequester(back)

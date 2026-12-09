@@ -10,6 +10,7 @@ import app.ethan.silo.discover.Recommender
 import app.ethan.silo.discover.SERIES
 import app.ethan.silo.discover.Signals
 import app.ethan.silo.discover.TitleList
+import app.ethan.silo.discover.isForeign
 import app.ethan.tv.ui.screens.matchesKind
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -34,8 +35,10 @@ class Discovery(
 
     /** Every list for [kind], each ordered best first for this profile, Silo's collections included. */
     fun lists(kind: String): List<TitleList> = synchronized(cache) {
-        cache.getOrPut(kind) {
-            (ListEngine.build(library, kind, taste::rank) + collections.filter { it.kind == kind }).sortedBy { it.group.ordinal }
+        val apart = foreignApart()
+        cache.getOrPut("$kind|$apart") {
+            val own = collections.filter { it.kind == kind }.map { c -> if (apart) c.copy(items = c.items.filter { !it.isForeign }) else c }.filter { it.items.size >= 3 }
+            (ListEngine.build(library, kind, taste::rank, apart) + own).sortedBy { it.group.ordinal }
         }
     }
 
@@ -57,6 +60,9 @@ class Discovery(
     data class SavedList(val id: String, val title: String, val kind: String, val items: List<Item>)
 
     companion object {
+        /** True keeps foreign-language titles in their own category. Graph points this at the profile's setting. */
+        @Volatile var foreignApart: () -> Boolean = { true }
+
         /**
          * Titles kept on the TV for each of films and series: Silo's newest, in two pages of 200.
          * Taste and lists draw on these. Every row, grid and category asks Silo instead, 200 at a time,

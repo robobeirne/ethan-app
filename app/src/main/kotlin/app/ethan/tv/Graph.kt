@@ -110,6 +110,7 @@ class Graph(context: Context) {
     var signedOut by mutableStateOf(false)
 
     val settings = Settings(app.getSharedPreferences("ethan-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion) }
+        .also { st -> Discovery.foreignApart = { st.foreignApart } }
 
     /** Call after choosing a profile: settings and caches are per profile. */
     fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }

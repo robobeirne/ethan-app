@@ -82,10 +82,20 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
     }
 }
 
-fun BrowseFilter.toQuery() = CatalogQuery(
-    type = type ?: "video", rules = rules(), sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, libraryId = libraryId,
-    anyOf = preset?.let { app.ethan.silo.discover.MicroGenres.find(it) }?.any.orEmpty(),
-)
+/**
+ * The filter as a Silo query. With [foreignApart], a filter that names no language or country
+ * (Action, the 1990s, IMDb 8 and up) holds English titles only; one that does ("Korean TV",
+ * Language: Danish) holds what it names.
+ */
+fun BrowseFilter.toQuery(foreignApart: Boolean = false): CatalogQuery {
+    val rules = rules()
+    val any = preset?.let { app.ethan.silo.discover.MicroGenres.find(it) }?.any.orEmpty()
+    val namesPlace = (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
+    return CatalogQuery(
+        type = type ?: "video", rules = rules, sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, libraryId = libraryId,
+        anyOf = any + if (foreignApart && !namesPlace) listOf(app.ethan.silo.discover.ListQueries.englishGroup) else emptyList(),
+    )
+}
 
 /** IMDb ranges offered first, as "from-to" with either end open. */
 val SCORE_RANGES = listOf("-" to "Any score", "8.0-" to "8 and up", "7.0-" to "7 and up", "6.0-" to "6 and up",
@@ -138,8 +148,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     var jump by rememberSaveable(f.encode()) { mutableStateOf<Letter?>(null) }
     val gridFirst = remember { FocusRequester() }
     androidx.activity.compose.BackHandler(enabled = jump != null && FocusTrail.panels == 0) { jump = null }
-    val letters = if (f.sort == "title") rememberLoader(f.encode() to graph.demo) { graph.catalog.letters(f.toQuery()) }.load.let { (it as? Load.Ready)?.value } else null
-    val results = rememberLoader(Triple(f.encode(), graph.demo, jump?.position)) { graph.catalog.query(f.toQuery().copy(seek = jump?.position)) }
+    val letters = if (f.sort == "title") rememberLoader(f.encode() to graph.demo) { graph.catalog.letters(f.toQuery(graph.settings.foreignApart)) }.load.let { (it as? Load.Ready)?.value } else null
+    val results = rememberLoader(Triple(f.encode(), graph.demo, jump?.position)) { graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(seek = jump?.position)) }
     val firstChip = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
@@ -190,7 +200,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                     is Load.Ready -> if (l.value.items.isEmpty()) {
                         EmptyNote("Nothing matches", "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
                     } else Row(Modifier.fillMaxSize()) {
-                        val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery().copy(cursor = c)) }
+                        val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(cursor = c)) }
                         PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, onNearEnd = paged::more)
                         if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked -> jump = picked.takeIf { it.position > 0 } }
                         if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }

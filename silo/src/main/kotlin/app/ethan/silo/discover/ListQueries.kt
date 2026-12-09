@@ -23,6 +23,11 @@ object ListQueries {
     private fun years(a: Int, b: Int) = QueryRule("year", "between", JsonArray(listOf(JsonPrimitive(a), JsonPrimitive(b))))
     private fun anyOf(rules: List<QueryRule>) = ListQuery(emptyList(), listOf(rules))
 
+    /** Titles in English, or with no language on record ("" or TMDB's "xx"): one of these holds. */
+    val englishGroup: List<QueryRule> = listOf(r("original_language", "is", "en"), r("original_language", "is", ""), r("original_language", "is", "xx"))
+    /** Titles in any other language: all of these hold. */
+    val foreignRules: List<QueryRule> = listOf(r("original_language", "is_not", "en"), r("original_language", "is_not", ""), r("original_language", "is_not", "xx"))
+
     private val nordicCountries = countries("DK", "SE", "NO", "IS", "FI")
     private val crimeish = genres("Crime", "Mystery", "Thriller")
 
@@ -72,7 +77,7 @@ object ListQueries {
         "chinese" to anyOf(countries("CN", "HK", "TW") + langs("zh", "cn")),
         "australian" to anyOf(countries("AU", "NZ")),
         "canadian" to anyOf(countries("CA")),
-        "international" to ListQuery(listOf(r("original_language", "is_not", "en"))),
+        "international" to ListQuery(foreignRules),
         // Critics and fans
         "imdb8" to ListQuery(listOf(r("rating_imdb", "gte", 8.0))),
         // Decades
@@ -89,7 +94,13 @@ object ListQueries {
      * The query for list [id], or null when Silo has no field for it. Services and studios
      * ("brand-hbo") match every name the [library] files under that brand, as a network or a studio.
      */
-    fun of(id: String, library: List<Item> = emptyList()): ListQuery? {
+    fun of(id: String, library: List<Item> = emptyList(), foreignApart: Boolean = true): ListQuery? {
+        val q = plain(id, library) ?: return null
+        // Outside the Foreign language lists, only English titles, as on the TV's own lists.
+        return if (ListEngine.keepsForeign(id, foreignApart = foreignApart)) q else q.copy(any = q.any + listOf(englishGroup))
+    }
+
+    private fun plain(id: String, library: List<Item>): ListQuery? {
         fixed[id]?.let { return it }
         Regex("d(\\d{4})").matchEntire(id)?.let { val y = it.groupValues[1].toInt(); return ListQuery(listOf(years(y, y + 9))) }
         if (id.startsWith("lang-")) return ListQuery(langs(id.removePrefix("lang-")))
