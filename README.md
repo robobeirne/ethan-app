@@ -414,13 +414,19 @@ Everywhere
 
 Settings > Check for updates reads the releases of github.com/robobeirne/ethan-app. It downloads the newest APK, checks it against the release's .sha256 file, its package name, version and signing key, then opens the Fire TV installer. The first time, Fire OS asks you to allow Ethan Aura to install apps.
 
-To publish an update, push a tag:
+To publish an update, either press a button or push a tag.
+
+The button: on GitHub open Actions, Release, Run workflow. Type the version, such as 0.26.0, and press Run. The run takes the newest commit on main with that version, creates the tag and publishes the release. The GitHub phone app has the same button.
+
+The tag:
 
 ```
 git tag v0.6.1 && git push origin v0.6.1
 ```
 
-The Release workflow runs the tests, builds and signs the APK, and publishes it with its .sha256. It needs four repository secrets (Settings > Secrets and variables > Actions):
+Either way the Release workflow runs the tests, builds and signs the APK, and publishes it with its .sha256. The release text comes from docs/release-notes/<tag>.md when that file exists. Without the file, GitHub writes the notes from the merged pull requests.
+
+The workflow needs four repository secrets (Settings > Secrets and variables > Actions). Without them the run stops at the signing step and publishes nothing:
 
 | Secret | Value |
 |---|---|
@@ -428,6 +434,7 @@ The Release workflow runs the tests, builds and signs the APK, and publishes it 
 | ETHAN_KEYSTORE_PASSWORD | from keystore.properties |
 | ETHAN_KEY_ALIAS | ethan |
 | ETHAN_KEY_PASSWORD | from keystore.properties |
+| ETHAN_DEFAULT_SERVER | optional: your server address, built into the APK |
 
 To build a signed APK locally, put keystore.properties in the project root (git ignores it):
 
