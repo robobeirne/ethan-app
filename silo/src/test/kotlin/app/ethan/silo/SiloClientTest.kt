@@ -90,6 +90,19 @@ class SiloClientTest {
                     "/api/v2/notifications/unread-count" -> json("""{"count":2}""")
                     "/api/v2/notifications/read-all" -> MockResponse.Builder().code(204).build()
                     "/api/v2/settings/values/catalog.show_advisory_age" -> json("""{"key":"catalog.show_advisory_age","value":true}""")
+                    "/api/v2/calendar" -> json("""{"events":[{"date":"2026-12-10","items":[{"content_id":"e9","type":"episode","title":"Show","series_id":"s1","season_number":2,"episode_number":1,"air_date":"2026-12-09","air_at":"2026-12-10T02:00:00Z","local_air_date":"2026-12-10","watched":false,"badges":["season_premiere"]}]}]}""")
+                    "/api/v2/catalog/box-sets" -> json("""{"items":[{"id":"1241","library_id":"L1","title":"Harry Potter Box Set","movie_count":8,"played_count":3}]}""")
+                    "/api/v2/catalog/box-sets/1241" -> json("""{"id":"1241","library_id":"L1","title":"Harry Potter Box Set","movie_count":8,"played_count":3,"items":[{"content_id":"m1","type":"movie","title":"One"}]}""")
+                    "/api/v2/catalog/people" -> json("""{"items":[{"id":"p7","name":"Jean-Luc Picard","photo_url":"/p.jpg"}]}""")
+                    "/api/v2/catalog/items/m1/collections" -> json("""{"items":[{"id":"c9","title":"Oscar Winners","item_count":12,"source":"library","library_id":"1"}],"preview_items":[{"content_id":"m2","type":"movie","title":"Two"}]}""")
+                    "/api/v2/collections/capabilities" -> json("""{"imports":false,"contains_item":true}""")
+                    "/api/v2/collections" -> json("""{"items":[{"id":"u1","name":"Rainy days","collection_type":"manual","item_count":4,"contains":false},{"id":"u2","name":"Synced","collection_type":"mdblist","item_count":9}]}""")
+                    "/api/v2/collections/u1/items/m1" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/notifications/series/s1/mute" -> MockResponse.Builder().code(204).build()
+                    "/api/v2/recommendations/taste-seed" -> json("""{"added":2}""")
+                    "/api/v2/subtitles/f1/sync/stored-5" -> MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").addHeader("ETag", "\"v3\"")
+                        .body("""{"key":"stored-5","media_file_id":"f1","timing":{"offset_ms":0,"scale":1},"sync":{"id":"j","status":"no_match","trigger":"manual"}}""").build()
+                    "/api/v2/subtitles/f1/sync/stored-5/timing" -> json("""{"subtitle":{"key":"stored-5","media_file_id":"f1","timing":{"offset_ms":500,"scale":1}}}""")
                     else -> json("""{"title":"Not found","status":404}""", 404)
                 }
             }
@@ -160,6 +173,41 @@ class SiloClientTest {
         assertEquals("PUT", seen.last().method)
         assertEquals("profile", seen.last().url.queryParameter("scope"))
         assertEquals("""{"value":true}""", seen.last().body!!.utf8())
+    }
+
+    @Test
+    fun calendarBoxSetsPeopleCollectionsAndTiming() = runTest {
+        client.login(base, "robin", "pw")
+        val day = client.calendar("2026-12-09", "2026-12-31", "following", "Europe/London").single()
+        val q = seen.last().url
+        assertEquals("Europe/London", q.queryParameter("timezone"))
+        assertEquals("following", q.queryParameter("filter"))
+        assertEquals("s1", day.items.single().target)
+        assertEquals(listOf("season_premiere"), day.items.single().badges)
+        val box = client.searchBoxSets("potter").single()
+        assertEquals(8, box.movieCount)
+        assertEquals("L1", client.boxSetById("1241", box.libraryId)!!.libraryId)
+        assertEquals("L1", seen.last().url.queryParameter("library_id"))
+        assertEquals("Jean-Luc Picard", client.searchPeople("luc").single().name)
+        val also = client.itemCollections("m1")
+        assertEquals("Oscar Winners", also.items.single().title)
+        assertEquals("m2", also.previewItems.single().id)
+        val mine = client.ownCollectionsFor("m1")
+        assertEquals("m1", seen.last().url.queryParameter("contains_item"))
+        assertEquals(listOf("u1"), mine.map { it.id }) // a synced list carries no contains and can't be edited
+        client.setInCollection(mine.single(), "m1", true)
+        assertEquals("PUT", seen.last().method)
+        assertEquals("""{"position":4}""", seen.last().body!!.utf8())
+        client.muteSeries("s1", true)
+        assertEquals("PUT", seen.last().method)
+        assertEquals(2, client.seedTaste(listOf("m1", "m2")))
+        assertEquals("""{"item_ids":["m1","m2"]}""", seen.last().body!!.utf8())
+        val sub = client.subtitleSync("f1", "stored-5")
+        assertEquals("\"v3\"", sub.etag)
+        assertEquals("no_match", sub.sync?.status)
+        assertEquals(500, client.setSubtitleTiming("f1", "stored-5", 500, 1.0, sub.etag).timing.offsetMs)
+        assertEquals("\"v3\"", seen.last().headers["If-Match"])
+        assertEquals("""{"offset_ms":500,"scale":1.0}""", seen.last().body!!.utf8())
     }
 
     @Test

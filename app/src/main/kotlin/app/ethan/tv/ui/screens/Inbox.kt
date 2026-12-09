@@ -82,6 +82,8 @@ fun InboxTab() {
     var tick by remember { mutableStateOf(0) }
     val loader = rememberLoader(Triple(graph.store.profile?.id, graph.demo, tick)) { graph.catalog.notifications() }
     val first = remember { FocusRequester() }
+    val canMute by androidx.compose.runtime.produceState(false, graph.demo) { value = runCatching { graph.catalog.canMuteSeries() }.getOrDefault(false) }
+    var muted by remember { mutableStateOf(setOf<String>()) }
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
             T("Notifications", Type.headline)
@@ -105,7 +107,16 @@ fun InboxTab() {
                 }
                 LazyColumn(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(page.items, key = { _, n -> n.id }) { i, n ->
-                        NotificationRow(n, if (i == 0) first else null) {
+                        val sid = n.seriesId?.takeIf { canMute && n.type == "episode.available" }
+                        NotificationRow(n, if (i == 0) first else null, mute = sid?.let { id -> (id in muted) to {
+                            val on = id !in muted
+                            muted = if (on) muted + id else muted - id
+                            scope.launch {
+                                runCatching { graph.catalog.muteSeries(id, on) }
+                                    .onSuccess { Toast.show(if (on) "No more new-episode alerts for ${n.seriesTitle ?: "this series"}" else "Alerts back on for ${n.seriesTitle ?: "this series"}") }
+                                    .onFailure { muted = if (on) muted - id else muted + id; Toast.show("Couldn't reach Silo. Try again.") }
+                            }
+                        } }) {
                             if (n.unread) scope.launch { runCatching { graph.catalog.markNotificationRead(n.id) }; graph.refreshUnread() }
                             when {
                                 n.episodeId != null && n.type == "episode.available" -> nav.go(Route.Player(PlayRequest(n.episodeId!!)))
@@ -121,10 +132,24 @@ fun InboxTab() {
 }
 
 @Composable
-private fun NotificationRow(n: NotificationItem, fr: FocusRequester?, onClick: () -> Unit) {
+private fun NotificationRow(n: NotificationItem, fr: FocusRequester?, mute: Pair<Boolean, () -> Unit>? = null, onClick: () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    NotificationCard(n, fr, if (mute == null) 900.dp else 720.dp, onClick)
+    mute?.let { (isMuted, toggle) ->
+        Focusable(toggle, shape = RoundedCornerShape(20.dp), scale = 1.04f, ring = false, label = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}") { f ->
+            Row(Modifier.background(if (f) G.focus else Color(0x14F5F5F2)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(if (isMuted) "Alerts off" else "Stop alerts", Type.label, color = if (f) Color.Black else G.inkDim, maxLines = 1)
+            }
+        }
+    }
+  }
+}
+
+@Composable
+private fun NotificationCard(n: NotificationItem, fr: FocusRequester?, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val (head, sub) = notificationText(n)
     val spoken = listOfNotNull(if (n.unread) "Unread" else null, head, sub, watchedWhen(n.createdAt)).joinToString(", ")
-    Focusable(onClick, Modifier.width(900.dp).then(if (fr != null) Modifier.focusRequester(fr) else Modifier), shape = RoundedCornerShape(10.dp), scale = 1.02f, label = spoken) { f ->
+    Focusable(onClick, Modifier.width(width).then(if (fr != null) Modifier.focusRequester(fr) else Modifier), shape = RoundedCornerShape(10.dp), scale = 1.02f, label = spoken) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) Color(0x26FFFFFF) else Color(0x0FFFFFFF)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(if (n.unread) G.accent else Color.Transparent, CircleShape))
             Gap(w = 12.dp)

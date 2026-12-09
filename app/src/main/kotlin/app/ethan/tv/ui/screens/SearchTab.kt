@@ -83,6 +83,16 @@ fun SearchTab() {
     val firstKey = remember { FocusRequester() }
     var requestsOn by remember { mutableStateOf(false) }
     var requestable by remember { mutableStateOf<List<app.ethan.silo.RequestMedia>>(emptyList()) }
+    var boxSets by remember { mutableStateOf<List<app.ethan.silo.BoxSet>>(emptyList()) }
+    var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
+    // Box sets and Silo's own people search: best effort, a little after the titles.
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2) { boxSets = emptyList(); serverPeople = emptyList(); return@LaunchedEffect }
+        delay(320)
+        boxSets = runCatching { graph.catalog.searchBoxSets(q) }.getOrDefault(emptyList())
+        serverPeople = runCatching { graph.catalog.searchPeople(q, 12).map { CastMember(it.name, "", it.photoUrl, it.id) } }.getOrDefault(emptyList())
+    }
     var open by remember { mutableStateOf<app.ethan.silo.RequestMedia?>(null) }
     var requestTick by remember { mutableStateOf(0) }
 
@@ -110,11 +120,11 @@ fun SearchTab() {
     }
 
     val q = query.trim().lowercase()
-    val people: List<CastMember> = remember(results, q) {
+    val people: List<CastMember> = remember(results, q, serverPeople) {
         if (q.length < 2) emptyList()
-        else results.orEmpty().flatMap { it.cast + it.crew.map { c -> CastMember(c.name, c.job, c.photoUrl, c.personId) } }
-            .filter { it.name.lowercase().split(' ').any { w -> w.startsWith(q) } || it.name.lowercase().startsWith(q) }
-            .distinctBy { it.personId ?: it.name }.take(8)
+        else (serverPeople + results.orEmpty().flatMap { it.cast + it.crew.map { c -> CastMember(c.name, c.job, c.photoUrl, c.personId) } }
+            .filter { it.name.lowercase().split(' ').any { w -> w.startsWith(q) } || it.name.lowercase().startsWith(q) })
+            .distinctBy { it.personId ?: it.name.lowercase() }.take(12)
     }
     val genreHits = if (q.isEmpty()) genres else genres.filter { it.lowercase().contains(q) }
 
@@ -152,6 +162,18 @@ fun SearchTab() {
                             Gap(h = 8.dp)
                             Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 recent.take(4).forEach { r -> Chip(r, icon = Icons.search) { query = r } }
+                            }
+                        }
+                    }
+                    if (query.isNotBlank() && boxSets.isNotEmpty()) {
+                        item { T("Box sets", Type.title) }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(boxSets, key = { it.id }) { b ->
+                                    app.ethan.tv.ui.components.CollectionCard(app.ethan.silo.Collection(b.id, b.title, posterUrl = b.posterUrl, backdropUrl = b.backdropUrl, itemCount = b.movieCount)) {
+                                        graph.settings.rememberSearch(query); nav.go(Route.BoxSet(b.id, b.libraryId, b.title))
+                                    }
+                                }
                             }
                         }
                     }

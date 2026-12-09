@@ -194,6 +194,8 @@ data class SubtitleTrack(
     @SerialName("hearing_impaired") val hearingImpaired: Boolean = false,
     val delivery: String = "sidecar",
     val url: String? = null,
+    /** Present on subtitles Silo can retime or align to the audio. Opaque. */
+    @SerialName("sync_key") val syncKey: String? = null,
 )
 
 @Serializable

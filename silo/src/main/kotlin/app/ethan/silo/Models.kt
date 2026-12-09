@@ -183,6 +183,10 @@ data class BoxSet(
     @SerialName("first_year") val firstYear: Int? = null,
     @SerialName("last_year") val lastYear: Int? = null,
     val items: List<Item> = emptyList(),
+    @SerialName("library_id") val libraryId: String? = null,
+    @SerialName("movie_count") val movieCount: Int = 0,
+    @SerialName("played_count") val playedCount: Int = 0,
+    @SerialName("poster_url") val posterUrl: String? = null,
 )
 
 @Serializable
@@ -315,6 +319,8 @@ data class Item(
     val availability: Availability? = null,
     @SerialName("last_air_date") val lastAirDate: String? = null,
     @SerialName("air_date") val airDate: String? = null,
+    /** "air_date" for daily shows and sport: episodes go by date, not number. */
+    @SerialName("episode_labels") val episodeLabels: String? = null,
     @SerialName("progress_updated_at") val progressUpdatedAt: String? = null,
     @SerialName("backdrop_urls") val backdropUrls: List<String> = emptyList(),
     val runtime: Int? = null,
@@ -425,7 +431,13 @@ data class Item(
     fun rating(source: String): ExternalRating? = allRatings.firstOrNull { it.source == source }
 
     val episodeLabel: String?
-        get() = if (seasonNumber != null && episodeNumber != null) "S$seasonNumber:E$episodeNumber" else null
+        get() = airDateLabel ?: if (seasonNumber != null && episodeNumber != null) "S$seasonNumber:E$episodeNumber" else null
+
+    /** "8 Dec 2026" for a series Silo labels by air date. Any other value keeps the numbers. */
+    val airDateLabel: String?
+        get() = if (episodeLabels != "air_date") null else airDate?.let { d ->
+            runCatching { java.time.LocalDate.parse(d.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.UK)) }.getOrNull()
+        }
 }
 
 @Serializable

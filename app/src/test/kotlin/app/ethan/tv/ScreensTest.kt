@@ -450,6 +450,67 @@ class ScreensTest {
         assertTrue(rule.onAllNodes(advice, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     }
 
+    // ---- Added in 0.13 ----
+
+    /** Coming Up: a row per day of new episodes for shows in progress; Everything adds home releases. */
+    @Test fun comingUp() {
+        show(Route.Main(Tab.Coming)); settle(1200)
+        rule.onAllNodesWithText("Premiere".uppercase(), substring = true).fetchSemanticsNodes()
+        snap("61-coming-up")
+        rule.onNodeWithText("Everything").performClick(); settle(1200)
+        assertTrue(rule.onAllNodesWithText("Digital release").fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText("On disc").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    /** Search finds the box set ahead of its films, and Silo's people search adds people. */
+    @Test fun searchBoxSetAndPeople() {
+        graph.pendingSearch = "meridian"
+        show(Route.Main(Tab.Search)); settle(1500)
+        rule.onNodeWithText("Box sets").assertExists()
+        snap("62-search-box-set")
+        rule.onAllNodesWithText("Meridian Box Set")[0].performClick(); settle(1200)
+        rule.onAllNodesWithText("Meridian", substring = true)[0].assertExists()
+        rule.onNodeWithText("Resume Meridian", substring = true).assertExists()
+        snap("63-box-set")
+    }
+
+    @Test fun peopleFromSilo() {
+        graph.pendingSearch = "okaf"
+        show(Route.Main(Tab.Search)); settle(1500)
+        rule.onAllNodesWithText("June Okafor")[0].assertExists()
+    }
+
+    /** A title page lists the collections that hold it, and adds it to one of the profile's own. */
+    @Test fun alsoInCollections() {
+        show(Route.Details("m1"))
+        rule.onNodeWithText("Collections").performClick(); settle(1200)
+        rule.onNodeWithText("In 2 collections").assertExists()
+        snap("64-also-in")
+        rule.onAllNodesWithText("Add to a collection")[0].performClick(); settle(1200)
+        rule.onNodeWithText("Rainy days").assertExists()
+        snap("65-add-to-collection")
+        rule.onNodeWithText("Rainy days").performClick(); settle(700)
+        rule.onNodeWithText("Added to Rainy days").assertExists()
+    }
+
+    /** A new profile gets a picker on Home; OK ticks a title and Done counts the picks. */
+    @Test fun tasteSeed() {
+        graph.demoCatalog.demoCold = true
+        show(Route.Main()); settle(800)
+        rule.onNodeWithText("Tell us what you like").performClick(); settle(1200)
+        rule.onNodeWithText("What do you like?").assertExists()
+        keys(listOf(Key.Enter))
+        rule.onNodeWithText("Done: 1 favourite").assertExists()
+        snap("66-taste-seed")
+    }
+
+    /** New-episode alerts can be stopped per series from the inbox. */
+    @Test fun inboxMute() {
+        graph.loadFeatures()
+        show(Route.Main(Tab.Inbox)); settle(1500)
+        rule.onAllNodesWithText("Stop alerts")[0].performClick(); settle(700)
+        rule.onAllNodesWithText("Alerts off")[0].assertExists()
+    }
+
     /** Tomatometer range: the panel offers Fresh, and 90% and up leaves the eight demo films that score it. */
     @Test fun browseTomatometer() {
         show(Route.Browse(BrowseFilter(type = "movie", sort = "rating_rt_critic")))

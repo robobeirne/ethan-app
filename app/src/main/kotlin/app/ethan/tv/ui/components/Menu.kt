@@ -157,7 +157,12 @@ fun cardActions(
  * value has a check and takes focus first.
  */
 @Composable
-fun OptionPanel(title: String?, options: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit, ticks: Boolean = true, onClose: () -> Unit) {
+fun OptionPanel(
+    title: String?, options: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit, ticks: Boolean = true,
+    /** Several can be on at once: each pick toggles one, ticks follow this set and the panel stays open. */
+    checked: Set<String>? = null,
+    onClose: () -> Unit,
+) {
     AnimatedVisibility(title != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
         Box(Modifier.fillMaxSize().background(Color(0x99000000)))
     }
@@ -177,11 +182,12 @@ fun OptionPanel(title: String?, options: List<Pair<String, String>>, selected: S
                     items(options.size) { i ->
                         val (value, label) = options[i]
                         val isSel = value == selected || (selected == null && i == 0)
-                        Focusable({ onPick(value); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
-                            focusRequester = if (isSel) sel else null) { f ->
+                        val ticked = if (checked != null) value in checked else isSel && ticks
+                        Focusable({ onPick(value); if (checked == null) onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
+                            focusRequester = if (isSel) sel else null, label = if (checked != null) "$label, ${if (ticked) "in" else "not in"}" else null) { f ->
                             Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                T(label, Type.label, color = if (f) Color.Black else if (isSel) G.ink else G.inkDim, modifier = Modifier.weight(1f), maxLines = 1)
-                                if (isSel && ticks) Icon(Icons.check, 16.dp, if (f) Color.Black else G.accent)
+                                T(label, Type.label, color = if (f) Color.Black else if (isSel || ticked) G.ink else G.inkDim, modifier = Modifier.weight(1f), maxLines = 1)
+                                if (ticked) Icon(Icons.check, 16.dp, if (f) Color.Black else G.accent)
                             }
                         }
                     }

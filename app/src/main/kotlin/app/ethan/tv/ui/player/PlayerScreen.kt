@@ -110,7 +110,7 @@ private const val HIDE_AFTER_MS = 5_000L
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
 private const val STILL_WATCHING_AFTER = 2
 
-private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs }
+private enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming }
 
 private sealed interface Phase {
     data object Loading : Phase
@@ -152,6 +152,7 @@ fun PlayerScreen(initial: PlayRequest) {
     val skipped = remember { mutableStateMapOf<String, Boolean>() }
     var subStyle by remember { mutableStateOf<app.ethan.silo.SubtitleStyle?>(null) }
     var subsOnline by remember { mutableStateOf(false) }
+    var syncOn by remember { mutableStateOf(false) }
     var wantSubLanguage by remember { mutableStateOf<String?>(null) }
     var modeNote by remember { mutableStateOf<String?>(null) }
     /** The audio track picked here when the stream switched without a new session. */
@@ -297,6 +298,7 @@ fun PlayerScreen(initial: PlayRequest) {
     LaunchedEffect(Unit) {
         subStyle = runCatching { graph.catalog.subtitleStyle() }.getOrNull()?.also { engine?.applySubtitleStyle(it) }
         subsOnline = runCatching { graph.catalog.subtitleProvidersOn() }.getOrDefault(false)
+        syncOn = runCatching { graph.catalog.subtitleSyncOn() }.getOrDefault(false)
     }
     // Fallback: match the TV's frame rate once the stream reports it, when Silo did not know it.
     LaunchedEffect(engine?.videoFrameRate, settings.matchFrameRate) {
@@ -539,6 +541,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     started, subtitle, demoSubs = graph.demo, online = subsOnline && (version ?: w.versions.firstOrNull()) != null,
                     audioPick = audioPick,
                     onFind = { panel = Panel.FindSubs },
+                    onTiming = if (syncOn && (subtitle?.syncKey != null || (graph.demo && subtitle != null)) && (version ?: w.versions.firstOrNull()) != null) ({ panel = Panel.SubTiming }) else null,
                     onAudio = { idx ->
                         panel = Panel.None; showControls()
                         carryAudio = version?.audioTracks?.getOrNull(idx)
@@ -564,6 +567,11 @@ fun PlayerScreen(initial: PlayRequest) {
                     wantSubLanguage = lang
                     if (graph.demo) { val t = SubtitleTrack("demo-$lang", 99, "srt", lang, null); subtitle = t; e.showSubtitle(t) }
                     else req = req.copy(startAt = srcPos())
+                }
+                Panel.SubTiming -> SubtitleTimingPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), subtitle?.syncKey ?: subtitle?.trackId.orEmpty(), subtitle) {
+                    // The fix applies when the subtitle is served again: pick up the stream where it is.
+                    panel = Panel.None; showControls()
+                    if (!graph.demo) req = req.copy(startAt = srcPos())
                 }
                 Panel.None -> Unit
             }
@@ -854,6 +862,7 @@ private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, playing: B
 @Composable
 private fun AudioSubtitlePanel(
     started: StartedPlayback?, current: SubtitleTrack?, demoSubs: Boolean = false, online: Boolean = false, audioPick: Int? = null, onFind: () -> Unit = {},
+    onTiming: (() -> Unit)? = null,
     onAudio: (Int) -> Unit, onSubtitle: (SubtitleTrack?) -> Unit,
 ) {
     val fr = remember { FocusRequester() }
@@ -891,6 +900,7 @@ private fun AudioSubtitlePanel(
                         val label = listOfNotNull(s.label ?: langName(s.language), if (s.forced) "Forced" else null, if (s.hearingImpaired) "CC" else null).joinToString(" · ")
                         OptionRow(label.ifBlank { "Subtitle ${s.combinedIndex}" }, current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
                     }
+                    if (onTiming != null) item { Gap(h = 8.dp); OptionRow("Subtitles early or late?", false, null, onTiming) }
                     if (online || demoSubs) item { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onFind) }
                 }
             }
@@ -1106,6 +1116,81 @@ private fun ChaptersStrip(chapters: List<app.ethan.silo.Chapter>, pos: () -> Dou
  * Subtitles from the server's providers, such as OpenSubtitles: pick a
  * language, then a release. Silo stores the file and playback picks it up.
  */
+/** "0.5 s later", "1.2 s earlier" or "Original timing", for a stored offset. */
+internal fun timingText(offsetMs: Int): String = when {
+    offsetMs == 0 -> "Original timing"
+    else -> String.format(java.util.Locale.UK, "%.1f s %s", kotlin.math.abs(offsetMs) / 1000.0, if (offsetMs > 0) "later" else "earlier")
+}
+
+/** What a finished sync job means, in words. Null while it runs. */
+internal fun syncOutcome(job: app.ethan.silo.SubtitleSyncJob?): String? = when (job?.status) {
+    "synced" -> "Matched to the audio."
+    "already_synced" -> "Already in step with the audio."
+    "no_match" -> "Couldn't match these to the audio. Use earlier or later instead."
+    "failed" -> if (job.failure == "no_audio") "This file has no audio Silo can listen to." else "Silo couldn't check this subtitle."
+    else -> null
+}
+
+/**
+ * Subtitle timing: Silo listens to the audio and lines the subtitle up, or the viewer nudges it
+ * half a second at a time. Silo stores the fix for everyone who plays this file.
+ */
+@Composable
+private fun SubtitleTimingPanel(fileId: String, key: String, track: SubtitleTrack?, onChanged: () -> Unit) {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    val fr = remember { FocusRequester() }
+    var state by remember { mutableStateOf<app.ethan.silo.SubtitleSyncState?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(key) { state = runCatching { graph.catalog.subtitleSync(fileId, key) }.onFailure { note = friendly(it) }.getOrNull() }
+    fun nudge(to: Int) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val etag = state?.etag ?: runCatching { graph.catalog.subtitleSync(fileId, key).etag }.getOrNull()
+                state = graph.catalog.setSubtitleTiming(fileId, key, to, state?.timing?.scale ?: 1.0, etag)
+                Toast.show("Subtitles: ${timingText(to).lowercase()}")
+                onChanged()
+            } catch (c: CancellationException) { throw c } catch (e: Exception) {
+                note = if (e is app.ethan.silo.SiloException && e.status == 412) "Someone changed this subtitle meanwhile. Try again." else friendly(e)
+                state = runCatching { graph.catalog.subtitleSync(fileId, key) }.getOrNull()
+            }
+            busy = false
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000))) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 120.dp).width(560.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            T("Subtitle timing", Type.title)
+            Gap(h = 4.dp)
+            T(listOfNotNull(track?.label ?: langName(track?.language), state?.let { timingText(it.timing.offsetMs) }).joinToString(" · ").ifEmpty { "Loading…" }, Type.meta)
+            Gap(h = 10.dp)
+            val offset = state?.timing?.offsetMs ?: 0
+            OptionRow(if (busy) "Listening to the audio…" else "Match to the audio", false, fr) {
+                if (busy) return@OptionRow
+                busy = true; note = null
+                scope.launch {
+                    try {
+                        var s = graph.catalog.startSubtitleSync(fileId, key)
+                        var polls = 0
+                        while (s.sync?.active == true && polls < 90) { delay(2_000); polls++; s = graph.catalog.subtitleSync(fileId, key) }
+                        state = s
+                        note = syncOutcome(s.sync) ?: "Still working. Silo keeps going: check again in a minute."
+                        if (s.sync?.status == "synced") { Toast.show("Subtitles matched to the audio"); onChanged() }
+                    } catch (c: CancellationException) { throw c } catch (e: Exception) { note = friendly(e) }
+                    busy = false
+                }
+            }
+            OptionRow("Show 0.5 s earlier", false) { nudge(offset - 500) }
+            OptionRow("Show 0.5 s later", false) { nudge(offset + 500) }
+            if (offset != 0) OptionRow("Back to original timing", false) { nudge(0) }
+            note?.let { Gap(h = 8.dp); T(it, Type.body, color = G.inkDim) }
+        }
+    }
+    LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
 @Composable
 private fun FindSubtitlesPanel(fileId: String, w: Item, onDone: (String) -> Unit) {
     val graph = LocalGraph.current

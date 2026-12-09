@@ -33,13 +33,15 @@ sealed interface Route {
     /** A profile's own collection, such as a list synced from MDBList. */
     /** A personal collection, or with [server] one an admin built in Silo. */
     data class Collection(val id: String, val name: String, val server: Boolean = false) : Route { override val key = "collection:$id" }
+    data class BoxSet(val id: String, val libraryId: String?, val name: String) : Route { override val key = "boxset:$id" }
+    data object TasteSeed : Route { override val key = "taste-seed" }
     data object WatchTonight : Route { override val key = "watch-tonight" }
     data object HomeRows : Route { override val key = "home-rows" }
     data object SubtitleStyle : Route { override val key = "subtitle-style" }
 }
 
 enum class Tab(val label: String) {
-    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Inbox("Notifications"), Settings("Settings"),
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Inbox("Notifications"), Settings("Settings"),
 }
 
 /**

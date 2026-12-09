@@ -91,7 +91,7 @@ import app.ethan.tv.ui.theme.Type
 import kotlinx.coroutines.launch
 
 private enum class Section(val label: String) {
-    Episodes("Episodes"), Collection("Collection"), More("More Like This"), Cast("Cast & Crew"), Extras("Trailers & More"), About("Details"),
+    Episodes("Episodes"), Collection("Box Set"), More("More Like This"), Cast("Cast & Crew"), AlsoIn("Collections"), Extras("Trailers & More"), About("Details"),
 }
 
 /** Thumbs as Silo's 1 to 10 scale: not for me, I like this, I love this. */
@@ -270,6 +270,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     if (box != null && box.items.size > 1) add(Section.Collection)
                     add(Section.More)
                     if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
+                    add(Section.AlsoIn)
                     if (item.extras.isNotEmpty()) add(Section.Extras)
                     add(Section.About)
                 }
@@ -310,6 +311,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     Section.Collection -> CollectionPanel(box!!, item)
                     Section.Cast -> CastPanel(item)
                     Section.More -> MorePanel(item)
+                    Section.AlsoIn -> AlsoInPanel(item)
                     Section.Extras -> ExtrasPanel(item)
                     Section.About -> AboutPanel(item)
                 }
@@ -533,6 +535,77 @@ private fun MorePanel(item: Item) {
             CardGrid(null, s.value, topPad = 4.dp, firstFocus = first)
             LaunchedEffect(Unit) { first.focusSoon() }
         }
+    }
+}
+
+/**
+ * The collections that hold this title, Silo's own and the family's, and a tile to add it to
+ * one of this profile's collections. With one collection, a few of its other titles follow.
+ */
+@Composable
+private fun AlsoInPanel(item: Item) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    var tick by remember { mutableStateOf(0) }
+    val l = rememberLoader(item.id to tick) { graph.catalog.itemCollections(item.id) }
+    var own by remember { mutableStateOf<List<app.ethan.silo.PersonalCollection>?>(null) }
+    val first = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize()) {
+        Column {
+            when (val s = l.load) {
+                Load.Loading -> Spinner(28.dp, modifier = Modifier.padding(start = G.safeX))
+                is Load.Failed -> Box(Modifier.padding(start = G.safeX)) { ErrorPanel(s.error, l::retry) }
+                is Load.Ready -> {
+                    val v = s.value
+                    T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(start = G.safeX))
+                    Gap(h = 12.dp)
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+                        items(v.items.size) { i ->
+                            val c = v.items[i]
+                            app.ethan.tv.ui.components.CollectionCard(c, if (i == 0) Modifier.focusRequester(first) else Modifier) { nav.go(Route.Collection(c.id, c.title, server = c.source != "user")) }
+                        }
+                        item {
+                            Focusable({
+                                scope.launch {
+                                    val mine = runCatching { graph.catalog.ownCollectionsFor(item.id) }.getOrDefault(emptyList())
+                                    if (mine.isEmpty()) Toast.show("No collections of your own yet. Make one in Silo, then add titles here.") else own = mine
+                                }
+                            }, Modifier.size(G.cardW, G.cardH), focusRequester = if (v.items.isEmpty()) first else null, label = "Add to a collection") { f ->
+                                Column(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x14F5F5F2)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Icon(Icons.plus, 28.dp, if (f) Color.Black else G.ink)
+                                    Gap(h = 6.dp)
+                                    T("Add to a collection", Type.label, color = if (f) Color.Black else G.ink, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                    if (v.previewItems.isNotEmpty() && v.items.size == 1) {
+                        Gap(h = 18.dp)
+                        T("More from ${v.items[0].title}", Type.title, Modifier.padding(start = G.safeX))
+                        Gap(h = 8.dp)
+                        androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+                            items(v.previewItems.size) { i -> val it = v.previewItems[i]
+                                app.ethan.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.detailTarget)) })
+                            }
+                        }
+                    }
+                    LaunchedEffect(Unit) { first.focusSoon() }
+                }
+            }
+        }
+        val o = own
+        OptionPanel(if (o != null) "Add to a collection" else null, o.orEmpty().map { it.id to it.name }, null, onPick = { id ->
+            val c = o?.firstOrNull { it.id == id } ?: return@OptionPanel
+            val on = c.contains != true
+            fun flip(v: Boolean) { own = own?.map { if (it.id == id) it.copy(contains = v, itemCount = (it.itemCount + if (v) 1 else -1).coerceAtLeast(0)) else it } }
+            flip(on)
+            scope.launch {
+                runCatching { graph.catalog.setInCollection(c, item.id, on) }
+                    .onSuccess { Toast.show(if (on) "Added to ${c.name}" else "Removed from ${c.name}") }
+                    .onFailure { flip(!on); Toast.show("Couldn't change ${c.name}. Try again.") }
+            }
+        }, checked = o.orEmpty().filter { it.contains == true }.map { it.id }.toSet()) { own = null; tick++ }
     }
 }
 
