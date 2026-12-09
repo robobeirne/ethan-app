@@ -692,4 +692,37 @@ class ScreensTest {
         rule.onNodeWithText("Robin · Above PG, age 9").performClick(); settle(1500)
         assertTrue("kid|m7" in graph.demoCatalog.allowed)
     }
+
+    // ---- Added in 0.18 ----
+
+    /** Your reports: the owner's reply shows, and one press says a problem is fixed. */
+    @Test fun yourReports() {
+        graph.loadFeatures()
+        show(Route.Main(Tab.Settings)); settle(800)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Your reports")); settle(600)
+        rule.onNodeWithText("Your reports").performClick(); settle(1500)
+        rule.onNodeWithText("A title no longer on the server").assertExists()
+        snap("75-your-reports")
+        rule.onAllNodesWithText("Open")[0].performClick(); settle(1500)
+        rule.onNodeWithText("It's fixed now").assertExists()
+        snap("76-report-reply")
+        rule.onNodeWithText("It's fixed now").performClick(); settle(1500)
+        assertEquals("resolved", kotlinx.coroutines.runBlocking { graph.catalog.issueReports() }.first().status)
+    }
+
+    /** A series request lists its seasons. Leaving one out asks only for the rest. */
+    @Test fun requestSeasons() {
+        kotlinx.coroutines.runBlocking { graph.demoCatalog.cancelRequest("r2") } // the demo's own request for The Quiet Year
+        show(Route.Main(Tab.MyList)); settle(800)
+        rule.onNodeWithText("Not on server").performScrollTo().performClick(); settle(1500)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("The Quiet Year", substring = true)).performClick(); settle(1500)
+        // A picked chip speaks "Season 3, selected", so find it by its spoken label.
+        val third = androidx.compose.ui.test.hasContentDescription("Season 3, selected")
+        rule.onNode(third).assertExists()
+        rule.onNode(third).performClick(); settle(600)
+        rule.onNodeWithText("Request 2 seasons").assertExists()
+        snap("77-request-seasons")
+        rule.onNodeWithText("Request 2 seasons").performClick(); settle(1500)
+        assertEquals(listOf(1, 2), graph.demoCatalog.requestedSeasons[9002L])
+    }
 }

@@ -33,6 +33,7 @@ import app.ethan.tv.ui.nav.NavHost
 import app.ethan.tv.ui.nav.Navigator
 import app.ethan.tv.ui.nav.Route
 import app.ethan.tv.ui.screens.BrowseScreen
+import app.ethan.tv.ui.screens.ReportsScreen
 import app.ethan.tv.ui.screens.ConnectScreen
 import app.ethan.tv.ui.screens.PersonScreen
 import app.ethan.tv.ui.screens.HomeRowsScreen
@@ -157,6 +158,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     is Route.Person -> PersonScreen(route.id, route.name)
                     Route.HomeRows -> HomeRowsScreen()
                     Route.SubtitleStyle -> SubtitleStyleScreen()
+                    Route.Reports -> ReportsScreen()
                 }
             }
             if (saver) Screensaver()

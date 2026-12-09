@@ -44,7 +44,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ethan.silo.MediaRequest
+import app.ethan.silo.RequestDetail
 import app.ethan.silo.RequestMedia
+import app.ethan.silo.RequestSeason
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import app.ethan.silo.WatchlistTitle
 import app.ethan.tv.LocalGraph
 import app.ethan.tv.ui.components.Art
@@ -96,11 +100,24 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         val nav = LocalNav.current
         val scope = rememberCoroutineScope()
         val first = remember { FocusRequester() }
-        var request by remember(m.tmdbId) { mutableStateOf(m.request) }
+        var request by remember(m.tmdbId) { mutableStateOf(m.active) }
         var busy by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         // My List can hold titles the library lacks, when Silo's request service is on for this profile.
         var saved by remember(m.tmdbId) { mutableStateOf<Boolean?>(null) }
+        // A series lists its seasons, so a request can skip the ones already here or not wanted.
+        var detail by remember(m.tmdbId) { mutableStateOf<RequestDetail?>(null) }
+        var picked by remember(m.tmdbId) { mutableStateOf<Set<Int>>(emptySet()) }
+        var following by remember(m.tmdbId) { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(m.tmdbId, request?.id) {
+            val d = graph.catalog.requestDetail(m.mediaType, m.tmdbId)
+            detail = d
+            if (d != null && picked.isEmpty()) picked = d.missing.map { it.number }.toSet()
+            following = d?.request?.takeIf { it.requestId != null && !it.requestedByViewer }?.following
+            // Opened from a saved title or a row that doesn't carry the request: show the one Silo has.
+            val id = d?.request?.requestId
+            if (request == null && id != null) request = runCatching { graph.catalog.myRequests().firstOrNull { it.id == id } }.getOrNull()
+        }
         LaunchedEffect(m.tmdbId) {
             saved = if (m.onServer || !graph.catalog.watchlistTitlesOn()) null
             else runCatching { graph.catalog.watchlistTitles().any { it.tmdbId == m.tmdbId && it.mediaType == m.mediaType } }.getOrNull()
@@ -124,24 +141,63 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                     m.overview?.let { T(it, Type.body, maxLines = 6) }
                     Gap(h = 20.dp)
                     val r = request
+                    val missing = detail?.missing.orEmpty().takeIf { m.mediaType == "series" && detail?.request?.requestable != false }.orEmpty()
+                    fun ask() {
+                        if (busy || (missing.isNotEmpty() && picked.isEmpty())) return
+                        busy = true
+                        scope.launch {
+                            try {
+                                request = graph.catalog.createRequest(m, picked.takeIf { missing.isNotEmpty() && it.size < missing.size }?.toList())
+                                error = null; onChanged()
+                            } catch (e: Exception) { error = friendly(e) }
+                            busy = false
+                        }
+                    }
+                    val askLabel = when {
+                        busy -> "Requesting"
+                        missing.isEmpty() || picked.size == missing.size && !m.onServer -> "Request"
+                        picked.isEmpty() -> "Pick a season"
+                        picked.size == 1 -> "Request season ${picked.single()}"
+                        else -> "Request ${picked.size} seasons"
+                    }
                     when {
-                        m.onServer && m.libraryContentId != null -> PillButton("Open", Icons.play, { onClose(); nav.go(Route.Details(m.libraryContentId!!)) }, focusRequester = first)
+                        m.onServer && m.libraryContentId != null -> {
+                            PillButton("Open", Icons.play, { onClose(); nav.go(Route.Details(m.libraryContentId!!)) }, focusRequester = first)
+                            // A series here in part: ask for the seasons it lacks.
+                            if (missing.isNotEmpty() && (r == null || r.outcome != "active")) {
+                                Gap(h = 14.dp)
+                                SeasonPicks(missing, picked) { picked = it }
+                                Gap(h = 10.dp)
+                                PillButton(askLabel, Icons.plus, { ask() })
+                            }
+                        }
                         r != null && r.outcome == "active" -> {
                             T(r.statusText, Type.title)
                             r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(260.dp)) }
+                            detail?.seasons?.filter { it.requested }?.takeIf { it.isNotEmpty() && it.size < (detail?.seasons?.size ?: 0) }?.let { s ->
+                                Gap(h = 6.dp)
+                                T(s.joinToString(", ", prefix = "Asked for ") { it.label }, Type.meta)
+                            }
                             Gap(h = 14.dp)
-                            PillButton("Cancel request", Icons.close, {
+                            val f = following
+                            if (f != null) {
+                                // Someone else asked for it: this profile can still be told when it lands.
+                                PillButton(if (f) "You'll be told when it's here" else "Tell me when it's here", if (f) Icons.check else Icons.plus, {
+                                    following = !f
+                                    scope.launch {
+                                        runCatching { graph.catalog.followRequest(m.mediaType, m.tmdbId, !f) }
+                                            .onSuccess { following = it.following }
+                                            .onFailure { following = f; error = friendly(it) }
+                                    }
+                                }, focusRequester = first, active = f)
+                            } else PillButton("Cancel request", Icons.close, {
                                 scope.launch { runCatching { graph.catalog.cancelRequest(r.id) }; request = null; onChanged() }
                             }, focusRequester = first)
                         }
-                        else -> PillButton(if (busy) "Requesting" else "Request", Icons.plus, {
-                            if (busy) return@PillButton
-                            busy = true
-                            scope.launch {
-                                try { request = graph.catalog.createRequest(m); error = null; onChanged() } catch (e: Exception) { error = friendly(e) }
-                                busy = false
-                            }
-                        }, focusRequester = first)
+                        else -> {
+                            if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 10.dp) }
+                            PillButton(askLabel, Icons.plus, { ask() }, focusRequester = first)
+                        }
                     }
                     saved?.let { on ->
                         Gap(h = 10.dp)
@@ -162,6 +218,21 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         }
         // Request and Cancel swap the button: keep focus on whichever is there now.
         LaunchedEffect(m.tmdbId, request?.id, request?.outcome) { first.focusSoon() }
+    }
+}
+
+/** Season chips: OK toggles one. All the missing seasons start picked. */
+@Composable
+private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    T("Which seasons", Type.label)
+    Gap(h = 6.dp)
+    Row(Modifier.horizontalScroll(rememberScrollState()).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        seasons.forEach { s ->
+            val on = s.number in picked
+            Chip(s.label + if (s.availability == "partial") " · part here" else "", selected = on) {
+                onChange(if (on) picked - s.number else picked + s.number)
+            }
+        }
     }
 }
 

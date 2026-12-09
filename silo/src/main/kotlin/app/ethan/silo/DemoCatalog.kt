@@ -347,9 +347,29 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         off + onServer
     }
 
-    override suspend fun createRequest(media: RequestMedia) = wait {
+    /** The seasons each asked-for series got, for tests. */
+    val requestedSeasons = mutableMapOf<Long, List<Int>?>()
+    override suspend fun createRequest(media: RequestMedia, seasons: List<Int>?) = wait {
         val r = MediaRequest("r${requests.size + 1}", media.tmdbId, media.mediaType, media.title, media.year, posterPath = media.posterPath)
+        requestedSeasons[media.tmdbId] = seasons
         requests.add(0, r); r
+    }
+    private val following = mutableSetOf<Long>()
+    override suspend fun requestDetail(mediaType: String, tmdbId: Long) = wait {
+        val active = requests.firstOrNull { it.tmdbId == tmdbId && it.outcome == "active" }
+        val asked = requestedSeasons[tmdbId]
+        // The Quiet Year has two seasons out and a third announced; Harbour Lights has four, the first already here.
+        val seasons = when (tmdbId) {
+            9002L -> listOf(RequestSeason(1, episodeCount = 8), RequestSeason(2, episodeCount = 8), RequestSeason(3, episodeCount = 6))
+            9005L -> (1..4).map { RequestSeason(it, episodeCount = 10, availability = if (it == 1) "available" else "missing") }
+            else -> emptyList()
+        }.map { s -> s.copy(requested = active != null && (asked == null || s.number in asked)) }
+        RequestDetail(seasons, RequestState(requestable = active == null, requestId = active?.id, following = tmdbId in following || active != null,
+            requestedByViewer = active != null))
+    }
+    override suspend fun followRequest(mediaType: String, tmdbId: Long, on: Boolean) = wait {
+        if (on) following += tmdbId else following -= tmdbId
+        RequestState(following = on)
     }
 
     override suspend fun myRequests() = wait { requests.toList() }
@@ -842,7 +862,34 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     }
     override suspend fun issueStatus() = IssueStatus("available", true, listOf("video", "audio", "subtitles", "metadata", "version", "other"))
     val reports = mutableListOf<NewIssue>()
-    override suspend fun reportIssue(issue: NewIssue) = wait { reports += issue; IssueReport("r${reports.size}", "open", issue.category) }
+    override suspend fun reportIssue(issue: NewIssue) = wait {
+        reports += issue
+        val t = items[issue.target.contentId]
+        IssueReport("r${reports.size}", "open", issue.category, target = ReportedTarget(issue.target.kind, issue.target.contentId, title = t?.title.orEmpty()),
+            description = issue.description.orEmpty(), createdAt = "2026-12-09T08:00:00Z", updatedAt = "2026-12-09T08:00:00Z").also { filed.add(0, it) }
+    }
+    private val filed by lazy {
+        mutableListOf(
+            IssueReport("r-ep", "open", "audio", target = ReportedTarget("episode", "s1e1x3", "s1", 1, 3, items["s1"]?.title.orEmpty(), items["s1e1x3"]?.title),
+                description = "Out of sync with the picture", createdAt = "2026-12-02T20:14:00Z", updatedAt = "2026-12-04T09:02:00Z",
+                activity = listOf(IssueActivity("a1", "comment", "admin", "Alex", "Thanks. A better copy is on its way, give it a day or two.", createdAt = "2026-12-04T09:02:00Z"))),
+            IssueReport("r-film", "resolved", "subtitles", target = ReportedTarget("movie", "m3", title = items["m3"]?.title.orEmpty()),
+                description = "Missing", resolutionNote = "English subtitles added.", createdAt = "2026-11-20T21:30:00Z", updatedAt = "2026-11-22T10:00:00Z"),
+            IssueReport("r-gone", "dismissed", "video", receipt = true, createdAt = "2026-10-02T19:00:00Z", updatedAt = "2026-10-05T19:00:00Z"),
+        )
+    }
+    override suspend fun issueReports() = wait { filed.map { it.copy(activity = emptyList()) } }
+    override suspend fun issueReport(id: String) = wait { filed.firstOrNull { it.id == id } ?: throw SiloException(404, "Not found") }
+    override suspend fun issueAction(id: String, action: String) = wait {
+        val i = filed.indexOfFirst { it.id == id }
+        if (i < 0) throw SiloException(404, "Not found")
+        when (action) {
+            "withdraw" -> { filed.removeAt(i); null }
+            "resolve" -> filed[i].copy(status = "resolved", updatedAt = "2026-12-09T08:00:00Z").also { filed[i] = it }
+            "reopen" -> filed[i].copy(status = "open", resolutionNote = "", updatedAt = "2026-12-09T08:00:00Z").also { filed[i] = it }
+            else -> throw IllegalArgumentException(action)
+        }
+    }
 
     /** Demo playback writes progress straight into the catalog. */
     fun recordPosition(id: String, seconds: Double) {

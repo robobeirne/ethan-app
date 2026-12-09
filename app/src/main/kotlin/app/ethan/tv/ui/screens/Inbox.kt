@@ -119,6 +119,7 @@ fun InboxTab() {
                         } }) {
                             if (n.unread) scope.launch { runCatching { graph.catalog.markNotificationRead(n.id) }; graph.refreshUnread() }
                             when {
+                                n.type.startsWith("issue.") -> nav.go(Route.Reports)
                                 n.episodeId != null && n.type == "episode.available" -> nav.go(Route.Player(PlayRequest(n.episodeId!!)))
                                 n.seriesId != null -> nav.go(Route.Details(n.seriesId!!))
                             }

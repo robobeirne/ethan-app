@@ -666,6 +666,16 @@ class SiloClient(
     override suspend fun reportIssue(issue: NewIssue): IssueReport =
         post("/issues", SiloJson.encodeToString(NewIssue.serializer(), issue))
 
+    override suspend fun issueReports(): List<IssueReport> = get<IssueReportPage>("/issues?limit=100").items
+
+    override suspend fun issueReport(id: String): IssueReport = get("/issues/${enc(id)}")
+
+    override suspend fun issueAction(id: String, action: String): IssueReport? = when (action) {
+        "withdraw" -> { callRaw("DELETE", "/issues/${enc(id)}", null).close(); null }
+        "resolve", "reopen" -> post("/issues/${enc(id)}/$action", "{}")
+        else -> throw IllegalArgumentException(action)
+    }
+
     override suspend fun saveSubtitlePref(seriesId: String, track: SubtitleTrack?) {
         val body = buildJsonObject {
             put("subtitle_track_index", JsonPrimitive(track?.combinedIndex ?: -1))
@@ -765,8 +775,15 @@ class SiloClient(
     override suspend fun searchRequests(text: String): List<RequestMedia> =
         get<RequestSearch>("/requests/search?q=${enc(text)}&media_type=all").results
 
-    override suspend fun createRequest(media: RequestMedia): MediaRequest = post("/requests", SiloJson.encodeToString(NewRequest.serializer(),
-        NewRequest(media.tmdbId, media.mediaType, media.title.ifBlank { "Untitled" }, media.year, media.overview, media.posterPath, media.backdropPath)))
+    override suspend fun createRequest(media: RequestMedia, seasons: List<Int>?): MediaRequest = post("/requests", SiloJson.encodeToString(NewRequest.serializer(),
+        NewRequest(media.tmdbId, media.mediaType, media.title.ifBlank { "Untitled" }, media.year, media.overview, media.posterPath, media.backdropPath,
+            seasons?.takeIf { media.mediaType == "series" && it.isNotEmpty() }?.sorted())))
+
+    override suspend fun requestDetail(mediaType: String, tmdbId: Long): RequestDetail? =
+        runCatching { get<RequestDetail>("/requests/detail/${enc(mediaType)}/$tmdbId") }.getOrNull()
+
+    override suspend fun followRequest(mediaType: String, tmdbId: Long, on: Boolean): RequestState =
+        call(if (on) "PUT" else "DELETE", "/requests/follows/${enc(mediaType)}/$tmdbId", if (on) "{}" else null, RequestState.serializer())
 
     override suspend fun myRequests(): List<MediaRequest> = get<MediaRequestPage>("/requests/mine?limit=50").items
 

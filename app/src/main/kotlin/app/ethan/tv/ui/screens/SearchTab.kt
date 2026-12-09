@@ -205,7 +205,7 @@ fun SearchTab() {
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 items(requestable, key = { it.mediaType + it.tmdbId }) { r ->
-                                    RequestCard(r.title, r.posterUrl, r.request?.takeIf { it.outcome == "active" }?.cardText, r.request?.download?.percent?.let { it / 100f }, { open = r })
+                                    RequestCard(r.title, r.posterUrl, r.active?.takeIf { it.outcome == "active" }?.cardText, r.active?.download?.percent?.let { it / 100f }, { open = r })
                                 }
                             }
                         }
