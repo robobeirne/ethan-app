@@ -143,6 +143,18 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.27.0
+
+Scores: filters which follow what your server holds, and one score on every card.
+
+- Score filters by what the server holds. The filter page counts how many films or series carry each score, once per visit to the app. A score chip shows only where the server has that score. Where IMDb scores cover fewer than nine titles in ten, a TMDB score filter joins the row, since TMDB's score comes with every title Silo matches.
+- The page says what a filter leaves out. A score filter drops every title without that score. On a server with thin scores the page now says so in figures: "IMDb scores: 312 of 4,100 films. The rest have no IMDb score and are left out. TMDB scores cover them all." The filter's panel carries the same count.
+- Results show the score. With a score filter or a score sort on, each poster carries its score underneath: "IMDb 8.1", "TMDB 7.3", "Tomatometer 91%". Before, an "IMDb 8 and up" grid gave no way to check a single title.
+- Score on cards. Settings, Interface, Score on cards: Off, IMDb, Rotten Tomatoes or Best available. Best available takes IMDb, then the Tomatometer, then TMDB. Posters carry the score top left, wide cards bottom right. With Titles under posters on, the score follows the name instead: "Heat · 8.3". Off by default. Children's profiles never show scores.
+- More score rules for your own Home rows. The row maker's Score rule offers IMDb floors, TMDB floors where IMDb is thin, and Tomatometer floors where the server holds them. One floor per row. A "Top rated on TMDB" order joins where IMDb is thin.
+- Limits. Silo filters and sorts on four scores: IMDb, TMDB, Tomatometer and Rotten Tomatoes audience. Metacritic, Letterboxd and Trakt scores reach title pages only. Silo has no rule for vote counts, so a "minimum votes" rule is not offered. The coverage count is for the whole kind, before the foreign-language split.
+- More scores on the server. Scores come from Silo, not from this app. An MDBList metadata provider on the server fills IMDb and Rotten Tomatoes scores for every matched title. Rotten Tomatoes scores then show only after an administrator lists them in the server setting `catalog.extra_rating_sources`.
+
 ## New in 0.26.0
 
 Ten changes drawn from what Emby and Kodi users ask for most. None needs a server change.

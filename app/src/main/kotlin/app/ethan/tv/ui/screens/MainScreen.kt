@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import app.ethan.silo.BrowseQuery
 import app.ethan.silo.HomeSection
 import app.ethan.silo.Item
+import app.ethan.silo.cardScore
 import app.ethan.silo.ItemPage
 import app.ethan.silo.PlayRequest
 import app.ethan.tv.LocalGraph
@@ -1077,14 +1078,22 @@ fun PosterGrid(
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
                     if (onNearEnd != null && i == maxOf(0, shown.size - NEAR_END)) LaunchedEffect(shown.size) { onNearEnd() }
                     Column(Modifier.width(G.posterW).onFocusChanged { if (it.hasFocus) { lastId = item.id; lastAt = i } }) {
+                        val titleScore = if (graph.settings.posterTitles) item.cardScore(app.ethan.tv.ui.components.LocalCardScore.current) else null
                         PosterCard(item, onClick = { openItem(nav, item, graph.settings.okAction == "play") },
                             modifier = when {
                                 i == restoreAt -> Modifier.focusRequester(back)
                                 i == 0 && firstFocus != null -> Modifier.focusRequester(firstFocus)
                                 else -> Modifier
                             },
-                            onMenu = { menu = item })
-                        if (graph.settings.posterTitles) { Gap(h = 6.dp); T(item.title, Type.label, maxLines = 1) }
+                            onMenu = { menu = item }, score = titleScore == null)
+                        if (graph.settings.posterTitles) {
+                            Gap(h = 6.dp)
+                            // With titles on, the score follows the name: "Heat · 8.3". The poster then drops its own mark.
+                            Row {
+                                T(item.title, Type.label, Modifier.weight(1f, fill = false), maxLines = 1)
+                                titleScore?.let { T(" · $it", Type.label, color = G.muted, maxLines = 1) }
+                            }
+                        }
                         caption?.invoke(item)?.let { Gap(h = if (graph.settings.posterTitles) 2.dp else 6.dp); T(it, Type.caption, maxLines = 1) }
                     }
                 }

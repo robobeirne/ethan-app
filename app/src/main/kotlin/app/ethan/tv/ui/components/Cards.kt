@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ethan.silo.ExternalRating
 import app.ethan.silo.Item
+import app.ethan.silo.cardScore
 import app.ethan.tv.ui.theme.G
 import app.ethan.tv.ui.theme.Inter
 import app.ethan.tv.ui.theme.T
@@ -43,6 +44,17 @@ import java.time.temporal.ChronoUnit
 
 /** Rank of each title in the server's Top 10 today, filled by Home. Cards show a TOP 10 mark. */
 val LocalTopTen = compositionLocalOf<Map<String, Int>> { emptyMap() }
+
+/** Which score cards draw: "off", "imdb", "rt" or "best". Set once at the root from Settings. */
+val LocalCardScore = compositionLocalOf { "off" }
+
+/** A title's score on its artwork: "8.3" or "93%" in a dark tab, read at a glance from the sofa. */
+@Composable
+fun ScoreMark(text: String, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xE6101012)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+        T(text, Type.caption, color = Color.White, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
+    }
+}
 
 /** What a card shouts about, in the order that matters most. */
 enum class Callout(val short: String) {
@@ -101,6 +113,8 @@ fun TitleCard(
         if (item.isEpisode && !episodeStill) item.episodeLabel?.let {
             T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPad), color = G.ink, shadow = true)
         }
+        // The score sits bottom right, the one corner a wide card leaves free. Episodes carry none.
+        item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = bottomPad)) }
         if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
         else if (item.played && !item.isSeries) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
@@ -140,11 +154,13 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 /** A 2:3 poster for grids that need density: browse, a person's films, My List. */
 @Composable
 fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null,
-               focusRequester: FocusRequester? = null) {
+               focusRequester: FocusRequester? = null, score: Boolean = true) {
     Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null),
         aura = item.posterUrl ?: item.seriesPosterUrl) {
         Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 3, shadow = true)
+        // Top left is free on a poster: marks sit top right, the callout and progress along the bottom.
+        if (score) item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.TopStart).padding(5.dp)) }
         if (LocalTopTen.current[item.detailTarget] != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
         else if (item.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }

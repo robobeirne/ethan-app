@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import app.ethan.silo.CatalogQuery
 import app.ethan.silo.Facets
+import app.ethan.silo.Item
 import app.ethan.silo.Letter
 import app.ethan.tv.ui.components.FocusTrail
 import app.ethan.silo.QueryRule
@@ -73,8 +74,9 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
         minImdb != null -> add(Rules.imdbAtLeast(minImdb))
         maxImdb != null -> add(Rules.imdbBelow(maxImdb))
     }
-    critics?.let { pctRange("rating_rt_critic", it) }?.let(::add)
-    audience?.let { pctRange("rating_rt_audience", it) }?.let(::add)
+    tmdb?.let { rangeRule("rating_tmdb", it) }?.let(::add)
+    critics?.let { rangeRule("rating_rt_critic", it) }?.let(::add)
+    audience?.let { rangeRule("rating_rt_audience", it) }?.let(::add)
     when (watched) {
         "unwatched" -> add(Rules.watched(false))
         "watched" -> add(Rules.watched(true))
@@ -107,8 +109,45 @@ val SCORE_STEPS = listOf(1.0, 2.0, 3.0, 4.0, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 
 /** Rotten Tomatoes ranges in percent, as "from-to" with either end open. 60% is the Fresh line. */
 val PCT_RANGES = listOf("" to "Any score", "90-" to "90% and up", "75-" to "75% and up", "60-" to "Fresh: 60% and up", "-60" to "Rotten: under 60%")
 
-private fun pctRange(field: String, key: String): QueryRule? =
+/** TMDB ranges on its 0 to 10 scale, as "from-to" with either end open. */
+val TMDB_RANGES = listOf("" to "Any score", "8.0-" to "8 and up", "7.0-" to "7 and up", "6.0-" to "6 and up", "7.0-8.0" to "7 to 8", "6.0-7.0" to "6 to 7", "-6.0" to "Under 6")
+
+private fun rangeRule(field: String, key: String): QueryRule? =
     key.split('-').takeIf { it.size == 2 }?.let { (a, b) -> Rules.scoreRange(field, a.toDoubleOrNull(), b.toDoubleOrNull()) }
+
+fun tmdbLabel(key: String?): String {
+    val (a, b) = key?.split('-')?.takeIf { it.size == 2 }?.let { it[0].toDoubleOrNull() to it[1].toDoubleOrNull() } ?: (null to null)
+    return when {
+        a != null && b != null -> "TMDB ${trim(a)} to ${trim(b)}"
+        a != null -> "TMDB ${trim(a)} and up"
+        b != null -> "TMDB under ${trim(b)}"
+        else -> "Any TMDB score"
+    }
+}
+
+/**
+ * The line under a poster on a filtered grid: the score the filter or the sort is about, so a
+ * person who asked for "IMDb 8 and up" sees each title's score and can tell the filter held.
+ */
+fun scoreCaption(item: Item, field: String?): String? = when (field) {
+    "rating_imdb" -> item.ratingImdb?.let { "IMDb $it" }
+    "rating_tmdb" -> item.ratingTmdb?.let { "TMDB ${Math.round(it * 10) / 10.0}" }
+    "rating_rt_critic" -> item.ratingRtCritic?.let { "Tomatometer $it%" }
+    "rating_rt_audience" -> item.ratingRtAudience?.let { "Audience $it%" }
+    else -> null
+}
+
+/**
+ * Which score chips the filter page offers. IMDb leads while the server holds any. TMDB joins when
+ * IMDb covers fewer than nine titles in ten, since TMDB's score comes with every title Silo
+ * matches. A chip with a filter set always shows, so the filter can be taken off.
+ */
+fun scoreChips(f: BrowseFilter, coverage: ScoreCoverage?, sorts: Set<String>?): List<String> = buildList {
+    if (coverage == null || !coverage.none("rating_imdb") || f.minImdb != null || f.maxImdb != null) add("rating_imdb")
+    if (f.tmdb != null || (coverage != null && !coverage.none("rating_tmdb") && !coverage.full("rating_imdb"))) add("rating_tmdb")
+    if (sorts?.contains("rating_rt_critic") == true || f.critics != null) add("rating_rt_critic")
+    if (sorts?.contains("rating_rt_audience") == true || f.audience != null) add("rating_rt_audience")
+}
 
 fun pctLabel(name: String, key: String?): String = when {
     key == null -> "Any $name"
@@ -160,6 +199,12 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     // Score sorts the server can't fill are left out: a Tomatometer sort with no scores is just A to Z.
     val scores = rememberScoreSorts(f.type?.takeIf { it != "video" })
     val sorts = withScores(SORTS, scores)
+    // How many titles carry each score: decides which score chips show and what the page says about them.
+    val coverage = rememberScoreCoverage(f.type?.takeIf { it != "video" })
+    val scoreChips = scoreChips(f, coverage, scores)
+    // The score shown under each poster: the one the sort is by, or else the one a filter is on.
+    val shownScore = f.sort.takeIf { it in SCORE_SORTS } ?: f.scoreField
+    val coverageNote = f.scoreField?.let { coverage?.note(it, f.type) }
     // A saved or linked sort the server can't fill (Tomatometer with no scores) would quietly sort A to Z.
     LaunchedEffect(scores, f.sort) { if (scores != null && sorts.none { it.first == f.sort }) update(f.copy(sort = "added_at", flip = false)) }
     val heading = f.title ?: when (f.type) { "movie" -> f.genre?.let { "$it Films" } ?: "Films"; "series" -> f.genre?.let { "$it Series" } ?: "Series"; else -> f.genre ?: "Browse" }
@@ -171,10 +216,11 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(f.genre ?: "All genres", f.genre != null, Icons.chevronDown) { open = "genre" }
             Chip(f.decade?.let { "${it}s" } ?: "Any year", f.decade != null, Icons.chevronDown) { open = "decade" }
             Chip(f.language?.let(::languageName) ?: f.country?.let(::countryName) ?: "Any language", f.language != null || f.country != null, Icons.chevronDown) { open = "language" }
-            Chip(scoreLabel(f.minImdb, f.maxImdb), f.minImdb != null || f.maxImdb != null, Icons.chevronDown) { open = "score" }
-            // Rotten Tomatoes ranges show only where most titles carry the score, or a filter is already set.
-            if (scores?.contains("rating_rt_critic") == true || f.critics != null) Chip(pctLabel("Tomatometer", f.critics), f.critics != null, Icons.chevronDown) { open = "critics" }
-            if (scores?.contains("rating_rt_audience") == true || f.audience != null) Chip(pctLabel("Audience", f.audience), f.audience != null, Icons.chevronDown) { open = "audience" }
+            // A score chip shows only where the server holds that score, or a filter on it is already set.
+            if ("rating_imdb" in scoreChips) Chip(scoreLabel(f.minImdb, f.maxImdb), f.minImdb != null || f.maxImdb != null, Icons.chevronDown) { open = "score" }
+            if ("rating_tmdb" in scoreChips) Chip(tmdbLabel(f.tmdb), f.tmdb != null, Icons.chevronDown) { open = "tmdb" }
+            if ("rating_rt_critic" in scoreChips) Chip(pctLabel("Tomatometer", f.critics), f.critics != null, Icons.chevronDown) { open = "critics" }
+            if ("rating_rt_audience" in scoreChips) Chip(pctLabel("Audience", f.audience), f.audience != null, Icons.chevronDown) { open = "audience" }
             Chip(when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }, f.watched != "all", Icons.chevronDown) { open = "watched" }
             Chip(sortChipLabel(f.sort, sorts.firstOrNull { it.first == f.sort }?.second ?: "Sort", f.flip), true, Icons.sort) { open = "sort" }
             // One press turns the sort round: newest to oldest, highest to lowest.
@@ -195,28 +241,33 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) { chips() }
+            // A score filter on a server where few titles have that score: say so, in figures.
+            if (coverageNote != null) T(coverageNote, Type.meta, Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), color = G.fair, maxLines = 2)
             Box(Modifier.weight(1f)) {
                 when (val l = results.load) {
                     Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
                     is Load.Ready -> if (l.value.items.isEmpty()) {
-                        EmptyNote("Nothing matches", "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
+                        EmptyNote("Nothing matches", if (coverageNote != null) "Try another score, loosen a filter or press Clear." else "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
                     } else Row(Modifier.fillMaxSize()) {
                         val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(cursor = c)) }
-                        PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, onNearEnd = paged::more)
+                        PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = shownScore?.let { field -> { item: Item -> scoreCaption(item, field) } }, onNearEnd = paged::more)
                         if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked -> jump = picked.takeIf { it.position > 0 } }
                         if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }
                     }
                 }
             }
         }
+        // A score panel's title says how many titles carry the score, when many don't.
+        fun held(field: String) = coverage?.takeIf { !it.full(field) }?.let { ": ${"%,d".format(it.of(field))} of ${"%,d".format(it.total)} have one" }.orEmpty()
         val (title, options, current) = when (open) {
             "type" -> Triple("Show", listOf("" to "Films & Series", "movie" to "Films", "series" to "Series"), f.type ?: "")
             "genre" -> Triple("Genre", listOf("" to "All genres") + fx.genres.map { it to it }, f.genre ?: "")
             "decade" -> Triple("Released", listOf("" to "Any year") + (2020 downTo 1930 step 10).map { "$it" to "${it}s" }, f.decade?.toString() ?: "")
             "language" -> Triple("Language", listOf("" to "Any language") + fx.originalLanguages.map { "lang:$it" to languageName(it) } + fx.countries.map { "country:$it" to "Made in ${countryName(it)}" },
                 f.language?.let { "lang:$it" } ?: f.country?.let { "country:$it" } ?: "")
-            "score" -> Triple("IMDb score", SCORE_RANGES + ("custom" to "Choose a range…"), rangeKey(f.minImdb, f.maxImdb))
+            "score" -> Triple("IMDb score" + held("rating_imdb"), SCORE_RANGES + ("custom" to "Choose a range…"), rangeKey(f.minImdb, f.maxImdb))
+            "tmdb" -> Triple("TMDB score" + held("rating_tmdb"), TMDB_RANGES, f.tmdb.orEmpty())
             "from" -> Triple("IMDb score from", SCORE_STEPS.dropLast(1).map { "$it" to "$it" }, f.minImdb?.toString())
             "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
             "critics" -> Triple("Tomatometer", PCT_RANGES, f.critics.orEmpty())
@@ -236,6 +287,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                 "language" -> f.copy(language = v.removePrefix("lang:").takeIf { v.startsWith("lang:") }, country = v.removePrefix("country:").takeIf { v.startsWith("country:") })
                 "score" -> v.split('-').let { (a, b) -> f.copy(minImdb = a.toDoubleOrNull(), maxImdb = b.toDoubleOrNull()) }
                 "to" -> f.copy(maxImdb = v.toDoubleOrNull())
+                "tmdb" -> f.copy(tmdb = v.ifEmpty { null })
                 "critics" -> f.copy(critics = v.ifEmpty { null })
                 "audience" -> f.copy(audience = v.ifEmpty { null })
                 "watched" -> f.copy(watched = v)

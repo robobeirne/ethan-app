@@ -395,6 +395,8 @@ internal fun SettingsPageContent(
             "interface" -> {
                 add(local("titles", "Titles under posters", "Shows each title's name under its poster in All Films, All Series, filters and lists.", onOff, b(s.posterTitles)) { s.posterTitles = it == "on" })
                 add(local("scores", "Show critic and audience scores", "IMDb, Rotten Tomatoes and Metacritic on the billboard and title pages, when Silo has them.", onOff, b(s.showScores)) { s.showScores = it == "on" })
+                add(local("cardscore", "Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none. Children's profiles never show scores.",
+                    listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), s.scoreOnCards) { s.scoreOnCards = it })
                 add(local("colour", "Colour from artwork", "The glow round a poster in focus and the side menu's marker take the colour of that poster.", onOff, b(s.artColour)) {
                     s.artColour = it == "on"; app.ethan.tv.ui.theme.Aura.on = s.artColour
                 })

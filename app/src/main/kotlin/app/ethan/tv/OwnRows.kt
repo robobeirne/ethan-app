@@ -72,13 +72,15 @@ object OwnRows {
         val lead = when (f.sort) {
             "added_at" -> "Recently added $core"
             "release_date" -> "Newest $core"
-            "rating_imdb" -> "Top rated $core"
+            "rating_imdb", "rating_tmdb" -> "Top rated $core"
             "random" -> "A mix of $core"
             else -> core.replaceFirstChar { it.uppercase() }
         }
         val tail = listOfNotNull(
             f.decade?.let { "from the ${it}s" },
             f.minImdb?.let { "with IMDb ${if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()} and up" },
+            f.tmdb?.substringBefore('-')?.toDoubleOrNull()?.let { "with TMDB ${if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()} and up" },
+            f.critics?.substringBefore('-')?.toIntOrNull()?.let { "with a Tomatometer of $it% and up" },
             library?.takeIf { f.libraryId != null }?.let { "in $it" },
             "A to Z".takeIf { f.sort == "title" },
         )
