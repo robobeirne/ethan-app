@@ -637,6 +637,20 @@ class SiloClient(
         callRaw("PUT", "/audio-prefs/${enc(seriesId)}", body.toString()).close()
     }
 
+    override suspend fun notInterestedOn(): Boolean = runCatching { get<SimpleCapability>("/capabilities/not-interested").on }.getOrDefault(false)
+
+    override suspend fun notInterestedTitles(cursor: String?, limit: Int): ItemPage =
+        get("/not-interested?limit=$limit" + (cursor?.let { "&cursor=${enc(it)}" } ?: "") + "&$imageParams")
+
+    override suspend fun allowancesOn(): Boolean = runCatching { get<SimpleCapability>("/capabilities/title-allowances").on }.getOrDefault(false)
+
+    override suspend fun titleAllowances(id: String): List<TitleAllowance> =
+        get<TitleAllowancePage>("/catalog/items/${enc(id)}/title-allowances").items
+
+    override suspend fun setTitleAllowed(profileId: String, id: String, allowed: Boolean) {
+        callRaw(if (allowed) "PUT" else "DELETE", "/profiles/${enc(profileId)}/allowed-titles/${enc(id)}", null).close()
+    }
+
     override suspend fun notificationPrefs(): NotificationPrefs? = runCatching { get<NotificationPrefs>("/notifications/preferences") }.getOrNull()
 
     override suspend fun setNotificationPrefs(enabled: Boolean?, nextUp: Boolean?): NotificationPrefs? {

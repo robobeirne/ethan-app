@@ -143,6 +143,11 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.17.0
+
+- Hidden titles. My List, Hidden lists every title you marked Not interested. Hold OK on one and choose Show in recommendations again to let it back into your rows.
+- Who can watch. On the household's main profile, a lock button on a title page lists the other profiles. A child profile above its age or rating limit can be allowed one film or series with a press, and the allowance taken back the same way. Profiles that can watch already, or can't see that library, say so.
+
 ## New in 0.16.0
 
 - Less buffering. When a film keeps stopping to load on Auto, the app asks Silo for a smaller stream, about half the size, and carries on from the same second. A note offers Restore quality for 15 seconds. Silo remembers the slow link for this Fire TV for a day, so the next film starts at a size that plays. It follows Silo's own buffering rules: waits after a seek or a pause, the first 10 seconds, a slow decoder and a dropped connection never count.

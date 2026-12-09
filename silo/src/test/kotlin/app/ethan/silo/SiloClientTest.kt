@@ -58,6 +58,10 @@ class SiloClientTest {
                     "/api/v2/audio-prefs/s1", "/api/v2/subtitle-prefs/s1" -> json("{}")
                     "/api/v2/notifications/preferences" -> if (request.method == "PUT") json("""{"profile_id":"p","enabled":true,"notify_next_up":false}""")
                         else json("""{"profile_id":"p","enabled":true,"notify_next_up":true}""")
+                    "/api/v2/capabilities/not-interested", "/api/v2/capabilities/title-allowances" -> json("""{"revision":"1","state":"available","allowed":true}""")
+                    "/api/v2/not-interested" -> json("""{"items":[{"content_id":"m9","type":"movie","title":"Hidden One"}],"page":{"has_more":false}}""")
+                    "/api/v2/catalog/items/m1/title-allowances" -> json("""{"items":[{"profile_id":"2","name":"Emma","max_content_rating":"PG","max_advisory_age":10,"state":"above_limit"},{"profile_id":"3","name":"Sam","max_content_rating":"","max_advisory_age":null,"state":"within_limits"}]}""")
+                    "/api/v2/profiles/2/allowed-titles/m1" -> MockResponse.Builder().code(204).build()
                     "/api/v2/issues/status" -> json("""{"state":"available","allowed":true,"categories":["video","audio","subtitles","metadata","version","other","smell"],"comments_supported":true,"shared_with_tracker":true,"tracker_categories":["metadata"]}""")
                     "/api/v2/issues" -> json("""{"id":"r1","issue_id":"i1","status":"open","category":"audio","receipt":false}""", 201)
                     "/api/v2/playback/route-events" -> MockResponse.Builder().code(202).build()
@@ -291,6 +295,23 @@ class SiloClientTest {
         assertEquals("r1", r.id)
         assertEquals("POST", seen.last().method)
         assertEquals("""{"submission_id":"sub-1","target":{"kind":"episode","content_id":"e1"},"category":"audio","description":"Out of sync with the picture","media_file_id":"55","position_ms":754000,"playback_session_id":"S1"}""", seen.last().body!!.utf8())
+    }
+
+    @Test
+    fun hiddenTitlesAndAllowances() = runTest {
+        client.login(base, "robin", "pw")
+        assertTrue(client.notInterestedOn())
+        assertEquals("Hidden One", client.notInterestedTitles().items.single().title)
+        assertTrue(client.allowancesOn())
+        val rows = client.titleAllowances("m1")
+        assertEquals("Above PG, age 10", rows[0].note)
+        assertTrue(rows[0].canToggle)
+        assertFalse(rows[1].canToggle)
+        client.setTitleAllowed("2", "m1", true)
+        assertEquals("PUT", seen.last().method)
+        client.setTitleAllowed("2", "m1", false)
+        assertEquals("DELETE", seen.last().method)
+        assertEquals("/api/v2/profiles/2/allowed-titles/m1", seen.last().url.encodedPath)
     }
 
     @Test

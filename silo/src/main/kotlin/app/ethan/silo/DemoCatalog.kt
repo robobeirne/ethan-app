@@ -705,6 +705,17 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
 
     override suspend fun dismiss(surface: String, item: Item) = wait { dismissed += item.id; Unit }
     override suspend fun setNotInterested(id: String, on: Boolean) = wait { if (on) notInterested += id else notInterested -= id; Unit }
+    override suspend fun notInterestedOn() = true
+    override suspend fun notInterestedTitles(cursor: String?, limit: Int) = wait { ItemPage(notInterested.toList().reversed().mapNotNull { items[it] }.map(::live)) }
+    override suspend fun allowancesOn() = true
+    val allowed = mutableSetOf<String>()
+    override suspend fun titleAllowances(id: String) = wait {
+        listOf(
+            TitleAllowance("kid", "Robin", "PG", 9, if ("kid|$id" in allowed) "allowed" else "above_limit"),
+            TitleAllowance("teen", "Sam", "12", null, "within_limits"),
+        )
+    }
+    override suspend fun setTitleAllowed(profileId: String, id: String, allowed: Boolean) = wait { if (allowed) this.allowed += "$profileId|$id" else this.allowed -= "$profileId|$id"; Unit }
 
     override suspend fun person(id: String) = wait {
         val n = id.removePrefix("p").toIntOrNull() ?: throw SiloException(404, "Not found")

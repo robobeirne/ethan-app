@@ -28,6 +28,7 @@ import org.junit.Test
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -621,7 +622,7 @@ class ScreensTest {
     /** My List keeps titles the server doesn't have yet, and the request panel shows they're saved. */
     @Test fun savedTitles() {
         show(Route.Main(Tab.MyList)); settle(800)
-        rule.onNodeWithText("Not on server").performClick(); settle(1500)
+        rule.onNodeWithText("Not on server").performScrollTo().performClick(); settle(1500)
         val quiet = androidx.compose.ui.test.hasContentDescription("The Quiet Year", substring = true)
         rule.onNode(quiet).assertExists()
         snap("69-saved-titles")
@@ -667,5 +668,28 @@ class ScreensTest {
         snap("72-buffering-setting")
         rule.onNodeWithText("Ask first").performClick(); settle(1500)
         assertEquals(kotlinx.serialization.json.JsonPrimitive("ask"), graph.demoCatalog.demoSettings[ServerFeatures.BUFFERING_MODE])
+    }
+
+    // ---- Added in 0.17 ----
+
+    /** My List, Hidden: titles marked Not interested, with the way back. */
+    @Test fun hiddenTitles() {
+        kotlinx.coroutines.runBlocking { graph.demoCatalog.setNotInterested("m7", true) }
+        graph.loadFeatures()
+        show(Route.Main(Tab.MyList)); settle(1200)
+        rule.onNodeWithText("Hidden").performClick(); settle(1500)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Paper Moons", substring = true)).assertExists()
+        snap("73-hidden-titles")
+    }
+
+    /** Who can watch: the primary profile allows a title above a child's limit. */
+    @Test fun whoCanWatch() {
+        graph.loadFeatures()
+        show(Route.Details("m7")); settle(1500)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Who can watch")).performClick(); settle(1500)
+        rule.onNodeWithText("Robin · Above PG, age 9").assertExists()
+        snap("74-who-can-watch")
+        rule.onNodeWithText("Robin · Above PG, age 9").performClick(); settle(1500)
+        assertTrue("kid|m7" in graph.demoCatalog.allowed)
     }
 }
