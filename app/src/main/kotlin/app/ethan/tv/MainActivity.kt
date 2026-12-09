@@ -168,6 +168,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.MovieNight -> RailPage { app.ethan.tv.ui.screens.MovieNightScreen() }
                     Route.Badges -> RailPage { app.ethan.tv.ui.screens.BadgesScreen() }
                     Route.Channels -> RailPage { app.ethan.tv.ui.screens.ChannelsScreen() }
+                    Route.Networks -> RailPage { app.ethan.tv.ui.screens.NetworksScreen() }
                     Route.Quiz -> RailPage { app.ethan.tv.ui.screens.QuizScreen() }
                     Route.BlindTicket -> RailPage { app.ethan.tv.ui.screens.BlindTicketScreen() }
                     Route.TimeMachine -> RailPage { app.ethan.tv.ui.screens.TimeMachineScreen() }

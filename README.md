@@ -143,6 +143,17 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.25.0
+
+Networks: a section for every channel and streaming service your server holds series from.
+
+- A Networks page with five shelves: streaming services, British and Irish channels, American channels, channels around the world, and the rest. Each tile shows how many series the network has on your server and opens them all.
+- One tile per broadcaster. BBC One, BBC Two and BBC iPlayer are the BBC. HBO, HBO Max and Max are HBO. ITV1 and ITVX are ITV. The table knows 155 channels and services and every name TMDB files them under. A channel the table does not know still gets a tile, on the last shelf.
+- Whole server, not a sample. Silo names every network it holds and counts the series under each, so a library too big to load in full still shows them all.
+- A channel's grid keeps its series in any language, so a Danish drama sits under DR whatever the foreign-language setting says.
+- Where to find them: a Networks button on the Series tab, and a Channels and streaming services row at the top of Categories for series. The row ends with a tile that opens the full page.
+- Tiles carry a colour and the network's name in the display face. No logos: those belong to their owners.
+
 ## New in 0.24.0
 
 Built from a survey of what users of other TV clients ask for and what companion projects do well. Sources and what was left out: [docs/research-0.24.md](docs/research-0.24.md).

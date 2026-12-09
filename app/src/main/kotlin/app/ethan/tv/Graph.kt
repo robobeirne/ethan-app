@@ -117,9 +117,10 @@ class Graph(context: Context) {
 
     /** Sagas, history and the advent calendar, shared by the Lounge's pages. */
     val lounge by lazy { Lounge(this) }
+    val networks by lazy { NetworkBook(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; lounge.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; lounge.forget(); networks.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

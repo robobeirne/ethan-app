@@ -668,6 +668,8 @@ private fun LibraryTab(kind: String) {
             } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }) {
                 PillButton("All $word", Icons.grid, onClick = { grid = true })
                 PillButton("Genres", Icons.chevronDown, onClick = { genres = true })
+                // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.
+                if (kind == "series") PillButton("Networks", Icons.tv, onClick = { nav.go(Route.Networks) })
             }
         }
         // Netflix-style: Genres opens a list right here; a pick opens that genre's grid.

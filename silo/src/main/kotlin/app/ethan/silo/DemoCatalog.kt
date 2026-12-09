@@ -516,7 +516,19 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             countries = l.flatMap { it.countries }.distinct().sorted(),
             originalLanguages = l.mapNotNull { it.originalLanguage }.distinct().sorted(),
             contentRatings = l.mapNotNull { it.contentRating }.distinct(),
+            studios = l.flatMap { it.studios }.distinct().sorted(),
+            networks = l.flatMap { it.networks }.distinct().sorted(),
         )
+    }
+
+    override suspend fun facetValues(facet: String, type: String?, limit: Int): List<FacetValue> = wait {
+        val l = when (type) { "movie" -> movies; "series" -> series; else -> titles }
+        val values: (Item) -> List<String> = when (facet) {
+            "network" -> { it -> it.networks }; "studio" -> { it -> it.studios }; "genre" -> { it -> it.genres }; "country" -> { it -> it.countries }
+            else -> { _ -> emptyList() }
+        }
+        l.flatMap { values(it).distinct() }.groupingBy { it }.eachCount().map { FacetValue(it.key, it.value) }
+            .sortedWith(compareBy({ -it.count }, { it.value })).take(limit)
     }
 
     override suspend fun query(q: CatalogQuery) = wait {

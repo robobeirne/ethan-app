@@ -51,6 +51,7 @@ sealed interface Route {
     data object Badges : Route { override val key = "badges" }
     /** Television from the film library: what each channel shows now. */
     data object Channels : Route { override val key = "channels" }
+    data object Networks : Route { override val key = "networks" }
     data object Quiz : Route { override val key = "quiz" }
     data object BlindTicket : Route { override val key = "blind-ticket" }
     data object TimeMachine : Route { override val key = "time-machine" }

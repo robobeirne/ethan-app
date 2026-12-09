@@ -344,6 +344,11 @@ class SiloClient(
     override suspend fun facets(type: String?): Facets =
         get("/catalog/filters?skip_technical=true" + (type?.let { "&type=${enc(it)}" } ?: ""))
 
+    /** Older servers have no counts, or no such route: the caller falls back to the names in [facets]. */
+    override suspend fun facetValues(facet: String, type: String?, limit: Int): List<FacetValue> = runCatching {
+        get<FacetMatches>("/catalog/filters/search?facet=${enc(facet)}&limit=${limit.coerceIn(1, 100)}" + (type?.let { "&type=${enc(it)}" } ?: "")).values
+    }.getOrDefault(emptyList())
+
     /** Filtered queries page at 100 titles: larger asks are joined from several pages. */
     override suspend fun query(q: CatalogQuery): ItemPage {
         if (q.limit <= QUERY_PAGE) return queryPage(q)
