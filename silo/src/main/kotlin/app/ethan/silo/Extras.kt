@@ -282,6 +282,11 @@ interface Extras {
 
     /** A to Z jump positions for a title-sorted query; empty when the server has no letter index. */
     suspend fun letters(q: CatalogQuery): List<Letter> = emptyList()
+    /**
+     * The commonest values of one facet ("network", "studio", "genre") with how many titles carry each.
+     * Empty on a server that cannot say, and in that case [Catalog.facets] still names the values.
+     */
+    suspend fun facetValues(facet: String, type: String? = null, limit: Int = 100): List<FacetValue> = emptyList()
 
     /** The profile's thumbs ratings, item id to 1 to 10. */
     suspend fun myRatings(): Map<String, Int> = emptyMap()

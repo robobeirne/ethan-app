@@ -92,22 +92,10 @@ val Item.newDate: String? get() = if (isSeries) lastAirDate ?: firstAirDate else
 
 /**
  * One name per service or studio. TMDB lists a broadcaster under several
- * names over the years: HBO, HBO Max and Max are one.
+ * names over the years: HBO, HBO Max and Max are one. Channels and services
+ * come from the [Networks] table; the studios are named here.
  */
-fun brandOf(name: String): String = when (val n = name.trim().lowercase()) {
-    "hbo", "hbo max", "max", "hbo films" -> "HBO"
-    "netflix", "netflix studios", "netflix animation" -> "Netflix"
-    "amazon", "amazon prime video", "prime video", "amazon studios", "amazon mgm studios", "amazon freevee", "freevee" -> "Prime Video"
-    "apple tv+", "apple tv", "apple tv plus", "apple studios", "apple original films" -> "Apple TV+"
-    "disney+", "disney plus" -> "Disney+"
-    "bbc", "bbc one", "bbc two", "bbc three", "bbc four", "bbc iplayer", "bbc scotland", "bbc film", "bbc films", "bbc studios" -> "BBC"
-    "channel 4", "e4", "all 4", "film4", "film4 productions" -> "Channel 4"
-    "itv", "itv1", "itv2", "itvx", "itv studios" -> "ITV"
-    "sky", "sky one", "sky1", "sky atlantic", "sky max", "sky showcase", "sky comedy", "sky witness", "now", "now tv", "sky studios" -> "Sky"
-    "paramount+", "paramount plus", "paramount+ with showtime" -> "Paramount+"
-    "showtime" -> "Showtime"
-    "fx", "fxx", "fx productions" -> "FX"
-    "amc", "amc+" -> "AMC"
+fun brandOf(name: String): String = Networks.brand(name)?.name ?: when (val n = name.trim().lowercase()) {
     "walt disney pictures", "walt disney animation studios" -> "Disney"
     "pixar", "pixar animation studios" -> "Pixar"
     "marvel studios", "marvel entertainment" -> "Marvel Studios"
@@ -121,7 +109,7 @@ fun brandOf(name: String): String = when (val n = name.trim().lowercase()) {
 
 /** The best-known services and studios first; others follow by size. */
 private val brandOrder = listOf(
-    "Netflix", "HBO", "BBC", "Apple TV+", "Disney+", "Prime Video", "Channel 4", "ITV", "Sky", "Hulu", "Paramount+", "Peacock",
+    "Netflix", "HBO", "BBC", "Apple TV", "Disney+", "Prime Video", "Channel 4", "ITV", "Sky", "RTÉ", "NBC", "ABC", "CBS", "FOX", "Hulu", "Paramount+", "Peacock",
     "FX", "AMC", "Showtime", "A24", "Pixar", "Studio Ghibli", "Disney", "Marvel Studios", "Lucasfilm", "DreamWorks", "Neon", "Blumhouse Productions",
 )
 

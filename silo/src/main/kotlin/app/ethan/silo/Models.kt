@@ -162,6 +162,13 @@ data class Facets(
     val networks: List<String> = emptyList(),
 )
 
+/** One value of a facet and the number of titles that carry it. */
+@Serializable
+data class FacetValue(val value: String, val count: Int = 0)
+
+@Serializable
+data class FacetMatches(val values: List<FacetValue> = emptyList())
+
 @Serializable
 data class Person(
     val id: String,

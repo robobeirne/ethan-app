@@ -89,8 +89,10 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
  */
 fun BrowseFilter.toQuery(foreignApart: Boolean = false): CatalogQuery {
     val rules = rules()
-    val any = preset?.let { app.ethan.silo.discover.MicroGenres.find(it) }?.any.orEmpty()
-    val namesPlace = (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
+    // A channel's grid holds every series it made, in any language.
+    val network = app.ethan.silo.discover.Networks.anyOf(preset)
+    val any = preset?.let { app.ethan.silo.discover.MicroGenres.find(it) }?.any.orEmpty() + listOfNotNull(network)
+    val namesPlace = network != null || (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
     return CatalogQuery(
         type = type ?: "video", rules = rules, sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, libraryId = libraryId,
         anyOf = any + if (foreignApart && !namesPlace) listOf(app.ethan.silo.discover.ListQueries.englishGroup) else emptyList(),
