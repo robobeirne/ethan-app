@@ -156,7 +156,9 @@ class Graph(context: Context) {
             val buffering = runCatching { c.profileSettings(listOf(ServerFeatures.BUFFERING_MODE)) }.getOrDefault(emptyMap())
             val inbox = runCatching { c.notificationsOn() }.getOrDefault(false)
             val issues = runCatching { c.issueStatus() }.getOrNull()
-            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice + buffering, inbox, issues)
+            val hidden = runCatching { c.notInterestedOn() }.getOrDefault(false)
+            val allow = runCatching { c.allowancesOn() }.getOrDefault(false)
+            if (featuresKey == key) features = ServerFeatures.from(shuffle, clear, spoil + skip + advice + buffering, inbox, issues).copy(hiddenList = hidden, allowances = allow)
             if (inbox) refreshUnread()
         }
     }

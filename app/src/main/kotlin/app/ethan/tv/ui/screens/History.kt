@@ -66,3 +66,34 @@ private fun removeAction(item: Item, hide: () -> Unit, scope: kotlinx.coroutines
                 .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
         }
     }
+
+/**
+ * Titles this profile marked Not interested, newest first. They stay out of recommendations
+ * and discovery rows; Show in recommendations again lets one back.
+ */
+@Composable
+fun HiddenGrid() {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    val loader = rememberLoader("hidden" to (graph.store.profile?.id to graph.demo)) { graph.catalog.notInterestedTitles(limit = 60) }
+    when (val l = loader.load) {
+        Load.Loading -> RowsSkeleton()
+        is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+        is Load.Ready -> if (l.value.items.isEmpty()) {
+            Centered { EmptyNote("Nothing hidden", "Press Not interested on a title page and it leaves your recommendations. It shows here, to bring back.") }
+        } else {
+            val paged = rememberPaged("hidden|${graph.store.profile?.id}", l.value) { c -> graph.catalog.notInterestedTitles(cursor = c, limit = 60) }
+            PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, onNearEnd = paged::more,
+                extraActions = { item, hide ->
+                    listOf(MenuAction("Show in recommendations again", Icons.eyeOff) {
+                        hide()
+                        scope.launch {
+                            runCatching { graph.catalog.setNotInterested(item.id, false); graph.forgetDiscovery() }
+                                .onSuccess { Toast.show("Back in your recommendations") }
+                                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+                        }
+                    })
+                })
+        }
+    }
+}

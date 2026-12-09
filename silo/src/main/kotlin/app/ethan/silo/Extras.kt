@@ -364,6 +364,18 @@ interface Extras {
     /** Keeps a subtitle pick, or subtitles off when [track] is null, for a series. */
     suspend fun saveSubtitlePref(seriesId: String, track: SubtitleTrack?) {}
 
+    // ---- 0.17: titles hidden from recommendations, allowed titles for limited profiles ----
+    /** True when Silo lists the titles this profile marked Not interested. */
+    suspend fun notInterestedOn(): Boolean = false
+    /** Titles marked Not interested, newest first. */
+    suspend fun notInterestedTitles(cursor: String? = null, limit: Int = 60): ItemPage = ItemPage(emptyList())
+
+    /** True when Silo keeps allowed titles; the household's primary profile manages them. */
+    suspend fun allowancesOn(): Boolean = false
+    /** Every other profile's standing for a film or series. */
+    suspend fun titleAllowances(id: String): List<TitleAllowance> = emptyList()
+    suspend fun setTitleAllowed(profileId: String, id: String, allowed: Boolean) {}
+
     // ---- 0.15: notification preferences, problem reports ----
     /** The profile's alert switches, or null when the server keeps none. */
     suspend fun notificationPrefs(): NotificationPrefs? = null
@@ -781,4 +793,34 @@ object IssueCategories {
     /** An unknown category reads as other, as the contract asks. */
     fun label(c: String) = labels[c] ?: labels.getValue("other")
     fun presets(c: String) = presets[c] ?: presets.getValue("other")
+}
+
+/** One profile's standing for a title above its limits. */
+@Serializable
+data class TitleAllowance(
+    @SerialName("profile_id") val profileId: String,
+    val name: String = "",
+    @SerialName("max_content_rating") val maxRating: String = "",
+    @SerialName("max_advisory_age") val maxAge: Int? = null,
+    /** within_limits, allowed, allowed_by_collection, above_limit or no_library_access. */
+    val state: String = "",
+) {
+    /** The press toggles an allowance only for these. */
+    val canToggle: Boolean get() = state == "allowed" || state == "above_limit"
+    val note: String get() = when (state) {
+        "within_limits" -> "Can watch already"
+        "allowed" -> "Allowed"
+        "allowed_by_collection" -> "Allowed by a collection"
+        "above_limit" -> "Above " + (listOfNotNull(maxRating.takeIf { it.isNotBlank() }, maxAge?.let { "age $it" }).joinToString(", ").ifBlank { "their limit" })
+        "no_library_access" -> "Can't see this library"
+        else -> ""
+    }
+}
+
+@Serializable
+internal data class TitleAllowancePage(val items: List<TitleAllowance> = emptyList())
+
+@Serializable
+internal data class SimpleCapability(val state: String = "", val allowed: Boolean? = null) {
+    val on: Boolean get() = state == "available" && allowed != false
 }

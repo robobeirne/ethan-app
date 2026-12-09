@@ -28,6 +28,10 @@ data class ServerFeatures(
     val bufferingMode: String = "always",
     /** The server knows the setting; an older one has no row for it in Settings. */
     val bufferingSetting: Boolean = false,
+    /** Silo lists the titles marked Not interested. */
+    val hiddenList: Boolean = false,
+    /** Silo keeps allowed titles for limited profiles. */
+    val allowances: Boolean = false,
 ) {
     companion object {
         const val HIDE_IMAGES = "catalog.hide_unwatched_episode_images"

@@ -805,6 +805,7 @@ private fun MyListTab() {
         }
         if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
         Chip("Watched", selected = sort == "watched") { sort = "watched" }
+        if (graph.features.hiddenList) Chip("Hidden", selected = sort == "hidden") { sort = "hidden" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
         if ((titlesOn.load as? Load.Ready)?.value == true) Chip("Not on server", selected = showSaved) { sort = "saved" }
     }
@@ -816,6 +817,7 @@ private fun MyListTab() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (sort == "watched") WatchedGrid()
+                else if (sort == "hidden") HiddenGrid()
                 else if (showCollections) when (val l = collections.load) {
                     Load.Loading -> RowsSkeleton()
                     is Load.Failed -> Centered { ErrorPanel(l.error, collections::retry) }
