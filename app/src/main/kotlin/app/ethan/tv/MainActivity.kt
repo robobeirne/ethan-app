@@ -36,6 +36,7 @@ import app.ethan.tv.ui.screens.BrowseScreen
 import app.ethan.tv.ui.screens.ReportsScreen
 import app.ethan.tv.ui.screens.ConnectScreen
 import app.ethan.tv.ui.screens.PersonScreen
+import app.ethan.tv.ui.screens.RailPage
 import app.ethan.tv.ui.screens.HomeRowsScreen
 import app.ethan.tv.ui.screens.SubtitleStyleScreen
 import app.ethan.tv.ui.screens.DetailsScreen
@@ -147,15 +148,15 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     is Route.SignIn -> SignInScreen(route.server, route.name)
                     Route.Profiles -> ProfilesScreen()
                     is Route.Main -> MainScreen(route.tab)
-                    is Route.Details -> DetailsScreen(route.id)
+                    is Route.Details -> RailPage { DetailsScreen(route.id) }
                     is Route.Player -> PlayerScreen(route.request)
-                    is Route.Browse -> BrowseScreen(route.filter)
-                    is Route.Lists -> app.ethan.tv.ui.screens.ListScreen(route.kind, route.id)
-                    Route.WatchTonight -> app.ethan.tv.ui.screens.WatchTonightScreen()
-                    is Route.Collection -> app.ethan.tv.ui.screens.CollectionScreen(route.id, route.name, route.server)
+                    is Route.Browse -> RailPage { BrowseScreen(route.filter) }
+                    is Route.Lists -> RailPage { app.ethan.tv.ui.screens.ListScreen(route.kind, route.id) }
+                    Route.WatchTonight -> RailPage { app.ethan.tv.ui.screens.WatchTonightScreen() }
+                    is Route.Collection -> RailPage { app.ethan.tv.ui.screens.CollectionScreen(route.id, route.name, route.server) }
                     Route.TasteSeed -> app.ethan.tv.ui.screens.TasteSeedScreen()
-                    is Route.BoxSet -> app.ethan.tv.ui.screens.BoxSetScreen(route.id, route.libraryId, route.name)
-                    is Route.Person -> PersonScreen(route.id, route.name)
+                    is Route.BoxSet -> RailPage { app.ethan.tv.ui.screens.BoxSetScreen(route.id, route.libraryId, route.name) }
+                    is Route.Person -> RailPage { PersonScreen(route.id, route.name) }
                     Route.HomeRows -> HomeRowsScreen()
                     Route.SubtitleStyle -> SubtitleStyleScreen()
                     Route.Reports -> ReportsScreen()

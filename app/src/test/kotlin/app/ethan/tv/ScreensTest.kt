@@ -1008,4 +1008,32 @@ class ScreensTest {
         rule.onAllNodesWithText("TMDB score", substring = true).fetchSemanticsNodes().isNotEmpty().let { assertTrue("no TMDB sort chip", it) }
         snap("99-browse-tmdb-sort")
     }
+
+    // ---- Added in 0.23 ----
+
+    /** On a list page, Left with nothing further left opens the side rail. Back closes it; OK on a tab goes there. */
+    @Test fun leftOpensRailOnAList() {
+        show(Route.Browse(BrowseFilter(type = "movie"))); settle(1500)
+        keys(List(8) { Key.DirectionLeft }, after = 1500)
+        val onRail = focused().single()
+        assertTrue("Left never opened the rail: $onRail", onRail.left < 100f)
+        snap("100-rail-over-list")
+        back(1500)
+        assertTrue("Back didn't return to the page", focused().single().left > 100f)
+        keys(List(8) { Key.DirectionLeft }, after = 1500)
+        assertTrue("Left didn't open the rail a second time", focused().single().left < 100f)
+        keys(listOf(Key.DirectionRight), after = 1500)
+        assertTrue("Right didn't return to the page", focused().single().left > 100f)
+        keys(List(8) { Key.DirectionLeft } + Key.DirectionDown + Key.Enter, after = 3000)
+        rule.onNodeWithText("All Films").assertExists()
+    }
+
+    /** A title page has the rail one Left away too. */
+    @Test fun leftOpensRailOnATitle() {
+        show(Route.Details("m1")); settle(1500)
+        keys(List(4) { Key.DirectionLeft }, after = 1500)
+        val onRail = focused().single()
+        assertTrue("Left never opened the rail: $onRail", onRail.left < 100f)
+        snap("101-rail-over-title")
+    }
 }
