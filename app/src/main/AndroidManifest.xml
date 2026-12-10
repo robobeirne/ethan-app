@@ -17,14 +17,14 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <application
-        android:name=".EthanApp"
+        android:name=".AuroraApp"
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appName}"
         android:networkSecurityConfig="@xml/network_security"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Ethan">
+        android:theme="@style/Theme.Aurora">
 
         <activity
             android:name=".MainActivity"
@@ -37,12 +37,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- ethan://search?query=.., ethan://item/<id>, ethan://play/<id> -->
+            <!-- <scheme>://search?query=.., <scheme>://item/<id>, <scheme>://play/<id>. The scheme is the brand key, such as aurora. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="ethan" />
+                <data android:scheme="${linkScheme}" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEARCH" />

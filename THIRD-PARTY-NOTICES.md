@@ -1,0 +1,45 @@
+# Third-party notices
+
+Aurora itself is licensed under the GNU General Public License, version 3 (see LICENSE). It ships with the fonts and libraries below, each under its own licence.
+
+## Fonts
+
+All fonts are under the SIL Open Font License 1.1. The licence text is in `app/src/main/assets/licenses/` and at https://openfontlicense.org.
+
+| Font | Copyright | Used for |
+|---|---|---|
+| Inter | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | Interface text |
+| Fredoka | Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One) | Kids mode |
+| Abril Fatface | Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Abril" and "Abril Fatface" | Demo title logos |
+| Archivo Black | Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack) | Demo title logos |
+| Bebas Neue | Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue) | Demo title logos |
+| Cinzel | Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel) | Demo title logos |
+| DM Serif Display | Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC. | Demo title logos |
+| Fraunces | Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces) | Demo title logos |
+| Oswald | Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont) | Demo title logos |
+| Space Grotesk | Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) | Demo title logos |
+| Syne | Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface) | Demo title logos |
+
+## Libraries in the app
+
+| Library | Licence |
+|---|---|
+| AndroidX: Compose, Activity, Lifecycle, Media3 (ExoPlayer, HLS, Session, UI) | Apache License 2.0 |
+| Kotlin standard library, kotlinx.coroutines, kotlinx.serialization | Apache License 2.0 |
+| OkHttp | Apache License 2.0 |
+| Coil | Apache License 2.0 |
+| ZXing core | Apache License 2.0 |
+| ass-media (io.github.peerless2012) | MIT License |
+| libass, bundled by ass-media | ISC License |
+| FreeType, bundled by ass-media | FreeType License |
+| HarfBuzz, bundled by ass-media | MIT License |
+| FriBidi, bundled by ass-media | GNU LGPL 2.1 or later |
+| desugar_jdk_libs | GNU GPL 2 with the Classpath Exception |
+
+## Libraries used only to build and test
+
+JUnit (EPL 1.0), Robolectric (MIT), Roborazzi (Apache 2.0), MockWebServer (Apache 2.0), the Android Gradle Plugin and Gradle (Apache 2.0).
+
+## Names
+
+Silo is a trademark of Silo Media L.L.C. IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt, Netflix, Amazon and Fire TV are trademarks of their owners. Aurora shows scores as plain text supplied by your Silo server and uses no third-party logos. The film and series titles in the demo library are invented.

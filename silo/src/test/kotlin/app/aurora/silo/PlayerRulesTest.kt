@@ -1,0 +1,148 @@
+package app.aurora.silo
+
+import app.aurora.silo.lounge.AutoSkip
+import app.aurora.silo.lounge.LiveStats
+import app.aurora.silo.lounge.NextUp
+import app.aurora.silo.lounge.OnDeck
+import app.aurora.silo.lounge.PictureFit
+import app.aurora.silo.lounge.PreviousKey
+import app.aurora.silo.lounge.SpeedBook
+import app.aurora.silo.lounge.SubtitleDelay
+import app.aurora.silo.lounge.SubtitleLanguages
+import app.aurora.silo.lounge.TrackNames
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+
+class PlayerRulesTest {
+    @Test fun pictureFitReadsSilosKeysAndFallsBackToFit() {
+        assertEquals(PictureFit.Fill, PictureFit.of("fill"))
+        assertEquals(PictureFit.Stretch, PictureFit.of("stretch"))
+        assertEquals(PictureFit.Fit, PictureFit.of(null))
+        assertEquals(PictureFit.Fit, PictureFit.of("zoom"))
+        assertEquals(listOf("fit", "fill", "stretch"), PictureFit.entries.map { it.key })
+    }
+
+    @Test fun nextUpOpensAtTheCreditsMarkerFirst() {
+        assertEquals(2500.0, NextUp.opensAt(2700.0, 2500.0, 30, keepCredits = false))
+        // A marker past the end is no marker.
+        assertEquals(2670.0, NextUp.opensAt(2700.0, 2800.0, 30, keepCredits = false))
+    }
+
+    @Test fun nextUpFollowsSilosPromptSeconds() {
+        assertEquals(2640.0, NextUp.opensAt(2700.0, null, 60, keepCredits = false))
+        assertEquals(2690.0, NextUp.opensAt(2700.0, null, 10, keepCredits = false))
+        assertTrue(NextUp.open(2650.0, 2700.0, null, 60, keepCredits = false))
+        assertFalse(NextUp.open(2650.0, 2700.0, null, 30, keepCredits = false))
+    }
+
+    @Test fun nextUpAtEndOpensForTheLastThreeSeconds() {
+        assertEquals(2697.0, NextUp.opensAt(2700.0, null, 0, keepCredits = false))
+        assertFalse(NextUp.open(2690.0, 2700.0, null, 0, keepCredits = false))
+        assertTrue(NextUp.open(2698.0, 2700.0, null, 0, keepCredits = false))
+        // A credits marker still opens it: the marker is the episode's own end.
+        assertTrue(NextUp.open(2600.0, 2700.0, 2500.0, 0, keepCredits = false))
+    }
+
+    @Test fun keepCreditsWaitsForTheLastSeconds() {
+        assertEquals(2688.0, NextUp.opensAt(2700.0, 2500.0, 60, keepCredits = true))
+        assertNull(NextUp.opensAt(0.0, null, 30, keepCredits = true))
+    }
+
+    @Test fun aLongPromptNeverCoversHalfAShortClip() {
+        assertEquals(60.0, NextUp.opensAt(120.0, null, 600, keepCredits = false))
+    }
+
+    @Test fun autoSkipNamesWhatWasSkipped() {
+        assertEquals("Intro skipped", AutoSkip.done("intro"))
+        assertEquals("Watch the recap", AutoSkip.undo("recap"))
+        assertEquals("Skipped ahead", AutoSkip.done("advert"))
+        assertEquals("Go back", AutoSkip.undo("advert"))
+    }
+
+    @Test fun previousRestartsFirstThenGoesBackAnEpisode() {
+        assertEquals(PreviousKey.Does.Restart, PreviousKey.press(600.0, hasPrevious = true))
+        assertEquals(PreviousKey.Does.Previous, PreviousKey.press(2.0, hasPrevious = true))
+        assertEquals(PreviousKey.Does.Restart, PreviousKey.press(2.0, hasPrevious = false))
+    }
+
+    @Test fun previousEpisodeIsTheOneBeforeOrTheLastOfTheSeasonBefore() {
+        fun ep(s: Int, n: Int) = Item(id = "s${s}e$n", type = "episode", title = "E$n", seasonNumber = s, episodeNumber = n)
+        val two = (1..4).map { ep(2, it) }
+        val one = (1..6).map { ep(1, it) }
+        assertEquals("s2e2", PreviousKey.of(ep(2, 3), two, one)?.id)
+        assertEquals("s1e6", PreviousKey.of(ep(2, 1), two, one)?.id)
+        assertNull(PreviousKey.of(ep(1, 1), one))
+        // A gap in the numbering: the nearest earlier one.
+        assertEquals("s2e2", PreviousKey.of(ep(2, 4), two.filter { it.episodeNumber != 3 })?.id)
+    }
+
+    @Test fun subtitleDelayStepsInTenthsAndStopsAtTenSeconds() {
+        assertEquals(300, SubtitleDelay.step(200, 100))
+        assertEquals(-900, SubtitleDelay.step(100, -1000))
+        assertEquals(10_000, SubtitleDelay.step(9_950, 100))
+        assertEquals(-10_000, SubtitleDelay.step(-9_500, -1000))
+        assertEquals(listOf("1 s earlier", "0.1 s earlier", "0.1 s later", "1 s later"), SubtitleDelay.steps.map { SubtitleDelay.stepLabel(it) })
+    }
+
+    @Test fun subtitleDelayAppliesOnceAndOnlyWhenChanged() {
+        assertNull(SubtitleDelay.apply(500, 500))
+        assertEquals("Use 0.3 s later", SubtitleDelay.apply(0, 300))
+        assertEquals("Use 1.2 s earlier", SubtitleDelay.apply(0, -1200))
+        assertEquals("Use the original timing", SubtitleDelay.apply(500, 0))
+        assertEquals("Original timing", SubtitleDelay.text(0))
+    }
+
+    @Test fun audioRowsNameTheCodecAndMarkTheDefault() {
+        val a = AudioTrack(codec = "eac3", language = "en", channels = 6, default = true)
+        assertEquals("Dolby Digital+ · 5.1 · Default", TrackNames.audioDetail(a, several = true))
+        assertEquals("Dolby Digital+ · 5.1", TrackNames.audioDetail(a, several = false))
+        assertEquals("Dolby TrueHD · 7.1", TrackNames.audioDetail(AudioTrack(codec = "truehd", channels = 8), several = true))
+        assertEquals("AAC · Stereo", TrackNames.audioDetail(AudioTrack(codec = "aac", layout = "stereo"), several = true))
+        assertEquals("", TrackNames.audioDetail(AudioTrack(), several = true))
+    }
+
+    @Test fun subtitleRowsNameTheFormatAndTheSource() {
+        assertEquals("SRT · Default", TrackNames.subtitleDetail(SubtitleTrack("a", 1, "subrip", "en", default = true), several = true))
+        assertEquals("PGS (picture)", TrackNames.subtitleDetail(SubtitleTrack("b", 2, "hdmv_pgs_subtitle", "en", delivery = "embedded"), several = true))
+        assertEquals("ASS", TrackNames.subtitleDetail(SubtitleTrack("c", 3, "ass", "ja"), several = false))
+    }
+
+    @Test fun subtitleSearchOffersEveryLanguageOnce() {
+        val first = SubtitleLanguages.first("ga-IE", "ja")
+        assertEquals(listOf("ga", "en", "ja"), first)
+        val rest = SubtitleLanguages.rest(first) { it }
+        assertTrue(rest.none { it in first })
+        assertEquals(SubtitleLanguages.more.size - 3, rest.size)
+        assertEquals(rest.sorted(), rest)
+        assertEquals(listOf("en"), SubtitleLanguages.first("en", "en"))
+    }
+
+    @Test fun onDeckTakesOneCardATitleAndLeavesOutTheSeriesJustFinished() {
+        fun ep(series: String, n: Int) = Item(id = "$series-e$n", type = "episode", title = "E$n", seriesId = series, episodeNumber = n)
+        val home = listOf(
+            HomeSection("cw", "Continue Watching", "continue_watching", items = listOf(ep("a", 3), ep("done", 9), Item(id = "film1", title = "Film"))),
+            HomeSection("nu", "Next Up", "next_up", items = listOf(ep("a", 4), ep("b", 1), ep("c", 2), ep("d", 5), ep("e", 1))),
+            HomeSection("new", "Recently Added", "recently_added", items = listOf(Item(id = "x", title = "X"))),
+        )
+        val deck = OnDeck.pick(home, "done")
+        assertEquals(listOf("a-e3", "film1", "b-e1", "c-e2"), deck.map { it.id })
+        assertEquals(OnDeck.MAX, deck.size)
+        assertTrue(OnDeck.pick(emptyList(), "done").isEmpty())
+    }
+
+    @Test fun speedsReachThreeTimes() {
+        assertEquals(3f, SpeedBook.speeds.max())
+        assertEquals("2.5×", SpeedBook.label(2.5f))
+        assertEquals(2.5f, SpeedBook.get(SpeedBook.put("", "s1", 2.5f), "s1"))
+    }
+
+    @Test fun liveStatsReadInPlainUnits() {
+        assertEquals("18.4 Mbps", LiveStats.mbps(18_400))
+        assertEquals("640 kbps", LiveStats.mbps(640))
+        assertNull(LiveStats.mbps(null))
+        assertEquals("24 s ahead", LiveStats.buffer(23_600))
+    }
+}

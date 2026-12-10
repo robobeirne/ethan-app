@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "ethan"
+rootProject.name = "aurora"
 include(":silo", ":app")

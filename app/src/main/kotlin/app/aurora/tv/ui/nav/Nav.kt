@@ -1,0 +1,209 @@
+package app.aurora.tv.ui.nav
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.aurora.silo.PlayRequest
+import app.aurora.tv.ui.theme.G
+
+/** Every place the app can be. Keys keep each screen's saved state apart. */
+sealed interface Route {
+    val key: String
+
+    data object Connect : Route { override val key = "connect" }
+    data class SignIn(val server: String, val name: String? = null) : Route { override val key = "signin:$server" }
+    data object Profiles : Route { override val key = "profiles" }
+    data class Main(val tab: Tab = Tab.Home) : Route { override val key = "main" }
+    data class Details(val id: String) : Route { override val key = "details:$id" }
+    data class Player(val request: PlayRequest) : Route { override val key = "player:${request.contentId}" }
+    data class Browse(val filter: BrowseFilter) : Route { override val key = "browse:${filter.encode()}" }
+    data class Person(val id: String, val name: String = "") : Route { override val key = "person:$id" }
+    data class Lists(val kind: String, val id: String) : Route { override val key = "list:$kind:$id" }
+    /** A profile's own collection, such as a list synced from MDBList. */
+    /** A personal collection, or with [server] one an admin built in Silo. */
+    data class Collection(val id: String, val name: String, val server: Boolean = false) : Route { override val key = "collection:$id" }
+    data class BoxSet(val id: String, val libraryId: String?, val name: String) : Route { override val key = "boxset:$id" }
+    data object TasteSeed : Route { override val key = "taste-seed" }
+    /** What Silo has learned of the profile's taste. */
+    data object Taste : Route { override val key = "taste" }
+    data object WatchTonight : Route { override val key = "watch-tonight" }
+    data object HomeRows : Route { override val key = "home-rows" }
+    data object SubtitleStyle : Route { override val key = "subtitle-style" }
+    data object Reports : Route { override val key = "reports" }
+    /** One of Silo's Settings pages, such as playback or sessions. */
+    data class SettingsPage(val id: String) : Route { override val key = "settings:$id" }
+    /** Every saga the server holds, as roads. */
+    data object Sagas : Route { override val key = "sagas" }
+    /** Kids mode for this profile: on or off, and the age band. */
+    data object KidsSetup : Route { override val key = "kids-setup" }
+    /** Every director the server holds films of. A director's own road is a [Saga] whose id starts "dir-". */
+    data object Directors : Route { override val key = "directors" }
+    /** Every film studio the server holds films from, on shelves. */
+    data object Studios : Route { override val key = "studios" }
+    /** One saga's road map. */
+    data class Saga(val id: String) : Route { override val key = "saga:$id" }
+    data object Advent : Route { override val key = "advent" }
+    data object YearReview : Route { override val key = "year-review" }
+    data object MovieNight : Route { override val key = "movie-night" }
+    data object Badges : Route { override val key = "badges" }
+    /** Television from the film library: what each channel shows now. */
+    data object Channels : Route { override val key = "channels" }
+    data object Networks : Route { override val key = "networks" }
+    data object Quiz : Route { override val key = "quiz" }
+    data object BlindTicket : Route { override val key = "blind-ticket" }
+    data object TimeMachine : Route { override val key = "time-machine" }
+    /** A YouTube trailer, played inside Aurora so Back comes straight back here. */
+    data class Trailer(val video: String, val title: String) : Route { override val key = "trailer:$video" }
+    /** Every title of one Home row, as a grid: where a row's "See all" tile goes. */
+    data class RowGrid(val id: String, val title: String) : Route { override val key = "row-grid:$id" }
+    /** Make or change one of the profile's own Home rows. [index] past the end makes a new one. */
+    data class RowMaker(val index: Int) : Route { override val key = "row-maker:$index" }
+    /** Turn Simple mode on or off and choose its PIN. */
+    data object SimpleSetup : Route { override val key = "simple-setup" }
+}
+
+enum class Tab(val label: String) {
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Lounge("Lounge"), Inbox("Notifications"), Settings("Settings"),
+}
+
+/**
+ * Everything the browse grid can filter and sort by. Saved per profile so the
+ * grid opens the way it was left.
+ */
+data class BrowseFilter(
+    val type: String? = null,
+    val genre: String? = null,
+    val decade: Int? = null,
+    val country: String? = null,
+    val language: String? = null,
+    val minImdb: Double? = null,
+    val watched: String = "all", // all, unwatched, inprogress, watched
+    val sort: String = "added_at",
+    val title: String? = null,
+    /** One Silo library only, such as "Movies - 4K" or "Anime". */
+    val libraryId: String? = null,
+    /** A Netflix-style category from MicroGenres, such as "Action comedies". */
+    val preset: String? = null,
+    /** Top of an IMDb score range, with [minImdb] its bottom. */
+    val maxImdb: Double? = null,
+    /** True runs the sort the other way: lowest, oldest or Z first. */
+    val flip: Boolean = false,
+    /** Tomatometer range as "from-to" in percent, either end open: "75-", "-60". */
+    val critics: String? = null,
+    /** Rotten Tomatoes audience score range, the same shape as [critics]. */
+    val audience: String? = null,
+    /** TMDB score range as "from-to" on TMDB's 0 to 10 scale, either end open: "7.0-", "-6.0". */
+    val tmdb: String? = null,
+) {
+    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title, libraryId, preset, maxImdb, if (flip) "1" else "", critics, audience, tmdb).joinToString("\u001f") { it?.toString() ?: "" }
+
+    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb, critics, audience, tmdb).size + if (watched != "all") 1 else 0
+
+    /** The score a filter on this page is about, as Silo's field: the first range set, IMDb leading. */
+    val scoreField: String? get() = when {
+        minImdb != null || maxImdb != null -> "rating_imdb"
+        tmdb != null -> "rating_tmdb"
+        critics != null -> "rating_rt_critic"
+        audience != null -> "rating_rt_audience"
+        else -> null
+    }
+
+    /** This filter with every score range taken off. */
+    fun withoutScores() = copy(minImdb = null, maxImdb = null, critics = null, audience = null, tmdb = null)
+
+    companion object {
+        fun decode(s: String): BrowseFilter? = runCatching {
+            val p = s.split("\u001f")
+            if (p.size < 8) return null
+            BrowseFilter(p[0].ifEmpty { null }, p[1].ifEmpty { null }, p[2].toIntOrNull(), p[3].ifEmpty { null }, p[4].ifEmpty { null },
+                p[5].toDoubleOrNull(), p[6].ifEmpty { "all" }, p[7].ifEmpty { "added_at" }, p.getOrNull(8)?.ifEmpty { null },
+                p.getOrNull(9)?.ifEmpty { null }, p.getOrNull(10)?.ifEmpty { null }, p.getOrNull(11)?.toDoubleOrNull(), p.getOrNull(12) == "1",
+                p.getOrNull(13)?.ifEmpty { null }, p.getOrNull(14)?.ifEmpty { null }, p.getOrNull(15)?.ifEmpty { null })
+        }.getOrNull()
+    }
+}
+
+/**
+ * A plain back stack. TV apps go deep and come back the same way, so a stack
+ * with per-entry saved state covers every journey, and Back always lands on
+ * the card the person left from.
+ */
+@Stable
+class Navigator(start: Route) {
+    val stack = mutableStateListOf(start)
+    val current: Route get() = stack.last()
+
+    fun go(route: Route) {
+        // Re-entering a page already on the stack returns to it instead of stacking a copy.
+        val at = stack.indexOfFirst { it.key == route.key }
+        if (at >= 0) { while (stack.size > at + 1) stack.removeAt(stack.lastIndex); stack[at] = route } else stack += route
+    }
+
+    /** Swap the current page, for flows such as sign-in that should not come back on Back. */
+    fun replace(route: Route) { stack[stack.lastIndex] = route }
+
+    /** Start over at [route], forgetting everything before. */
+    fun reset(route: Route) { stack.clear(); stack += route; resets++ }
+
+    /** Counts resets. Each one forgets every page's saved state: a new profile starts clean, not on the last one's tab. */
+    var resets by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    /** The main page's tab now, so a page opened from it knows where the rail stands. */
+    var tab: Tab = Tab.Home
+
+    /** A tab asked for from another page's rail. The main page takes it and clears it. */
+    var wantTab by androidx.compose.runtime.mutableStateOf<Tab?>(null)
+
+    /** Back to the main page on [tab], dropping the pages above it. */
+    fun home(tab: Tab) {
+        val at = stack.indexOfFirst { it is Route.Main }
+        if (at < 0) { reset(Route.Main(tab)); return }
+        wantTab = tab
+        while (stack.size > at + 1) stack.removeAt(stack.lastIndex)
+    }
+
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        return true
+    }
+}
+
+val LocalNav = staticCompositionLocalOf<Navigator> { error("Navigator not provided") }
+
+@Composable
+fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
+    val holder = rememberSaveableStateHolder()
+    val keys = remember { mutableSetOf<String>() }
+    BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+    val seen = remember { intArrayOf(nav.resets) }
+    if (seen[0] != nav.resets) {
+        seen[0] = nav.resets
+        (keys - nav.current.key).forEach { holder.removeState(it) }
+        keys.clear()
+    }
+    AnimatedContent(
+        targetState = nav.current,
+        contentKey = { it.key },
+        transitionSpec = { fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast)) },
+        label = "nav",
+    ) { route ->
+        holder.SaveableStateProvider(route.key) { content(route) }
+    }
+    // Drop saved state for pages that left the stack, so memory stays flat on long sessions.
+    val live = nav.stack.map { it.key }.toSet()
+    (keys - live).forEach { holder.removeState(it) }
+    keys.clear(); keys += live
+}
