@@ -143,6 +143,26 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.29.0
+
+The player, after a side-by-side read of Silo's own. The comparison is in `docs/silo-assessment-0.28.md`.
+
+- Picture. Fit, Fill or Stretch, from the Playback panel. Fill trims the edges so a wide film covers a 16:9 TV. The choice holds for every title on the profile.
+- Version. A film with two cuts or two files lists them in the Playback panel. Playback carries on from the same minute.
+- Subtitle delay. Steps of 0.1 s and 1 s, up to ten seconds each way, shown as a draft. Apply saves once. Before, each half-second press saved and reopened the stream.
+- Subtitle search in every language. Your TV's language, English and the film's own first, then More languages: 41 in all, with up to 30 releases each.
+- Tracks say what they are. "Dolby Digital+ · 5.1 · Default" under an audio track. SRT, ASS or PGS (picture) under a subtitle.
+- A way back after an automatic skip. "Intro skipped", with "Watch the intro", for seven seconds.
+- Skip intervals from Silo on the on-screen buttons, as on the rewind and fast-forward keys. Each button draws its own number.
+- Next Up opens when Silo says. Settings, Playback, Next Up opens: at the end, or 10 seconds to 2 minutes before. A credits marker still wins.
+- Pick another, on the Next Up card during a shuffle.
+- Previous means previous. Once for the start. Again within five seconds for the episode before.
+- All caught up. The last episode on the server ends on a page with up to four titles from Continue Watching and Next Up. It shows only when Silo confirms nothing follows.
+- Live stream figures in a corner, on request: delivery, video, audio, network speed, buffer, dropped frames.
+- Speeds to 3×.
+- The chosen pill of a set keeps an outline when focus is elsewhere: speed, picture, sleep timer, sorts.
+- Not in this release: an instant subtitle delay with no reopen, track changes through Silo's replan call, the admin control socket and AI subtitles. Fill and Stretch are untested on a real Fire TV in this build.
+
 ## New in 0.28.0
 
 Directors, studios, a Kids mode and a taste picker.

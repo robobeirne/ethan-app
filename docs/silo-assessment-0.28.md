@@ -134,20 +134,20 @@ Ethan Aura 0.28 adds a client-side Kids mode on top:
 
 Value is for a family on Fire TV. Effort is my estimate from the code paths.
 
-| # | Change | Value | Effort | Release |
+| # | Change | Value | Effort | Status |
 |---|---|---|---|---|
-| 1 | Local subtitle delay in 100 ms steps, saved to `player.subtitle_sync_ms` | High | Small | 0.29 |
-| 2 | Fill and zoom, saved to `player.video_gravity` | High | Small | 0.29 |
-| 3 | Undo after an automatic skip. On-screen skip buttons follow the profile's intervals. Honour `next_up_prompt_seconds` | High | Small | 0.29 |
-| 4 | Series-end page: "You finished X", what is on deck, and for shuffle "Pick another" | High | Medium | 0.29 |
-| 5 | Previous episode on a second press. Speeds to 3x. Codec and Default marks in track lists | Medium | Small | 0.29 |
-| 6 | Replan for audio and subtitle changes in place of a new session | High | Medium, needs a real server to verify | 0.29 if verifiable, else 0.30 |
-| 7 | Live stats overlay | Medium | Small | 0.29 |
-| 8 | Version list inside the player. Read `effective_media_file_id` | Medium | Medium | 0.29 |
-| 9 | Control socket: `subtitle_ready`, server messages | Medium | Medium, needs a real server to verify | Later |
-| 10 | AI subtitle translation | Medium where enabled | Medium, needs a real server to verify | Later |
-| 11 | Send `plan_summary` throughput | Low for the viewer, helps the server choose | Small | Later |
-| 12 | Subtitle search in any language | Medium | Small | 0.29 |
+| 1 | Subtitle delay in 100 ms steps | High | Small | Partly shipped in 0.29. The delay moves in 0.1 s and 1 s steps as a draft and saves once. It still saves to Silo and reopens the stream. An instant local delay needs work inside Media3's subtitle pipeline and a real device |
+| 2 | Fill and zoom | High | Small | Shipped in 0.29: Fit, Fill, Stretch. Kept on the Fire TV. Not yet written to `player.video_gravity` |
+| 3 | Undo after an automatic skip. On-screen skip buttons follow the profile's intervals. Honour `next_up_prompt_seconds` | High | Small | Shipped in 0.29, with a Settings row for the prompt time |
+| 4 | Series-end page, what is on deck, and for shuffle "Pick another" | High | Medium | Shipped in 0.29 |
+| 5 | Previous episode on a second press. Speeds to 3x. Codec and Default marks in track lists | Medium | Small | Shipped in 0.29 |
+| 6 | Replan for audio and subtitle changes in place of a new session | High | Medium | Open. Needs a real server to verify |
+| 7 | Live stats overlay | Medium | Small | Shipped in 0.29 |
+| 8 | Version list inside the player. Read `effective_media_file_id` | Medium | Medium | Shipped in 0.29 |
+| 9 | Control socket: `subtitle_ready`, server messages | Medium | Medium | Open. Needs a real server to verify |
+| 10 | AI subtitle translation | Medium where enabled | Medium | Open. Needs a real server to verify |
+| 11 | Send `plan_summary` throughput | Low for the viewer, helps the server choose | Small | Open |
+| 12 | Subtitle search in any language | Medium | Small | Shipped in 0.29: 41 languages, 30 releases |
 
 Not recommended: marker editing, marker confidence lines, admin remote control, Watch Together.
 

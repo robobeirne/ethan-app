@@ -168,7 +168,7 @@ class Graph(context: Context) {
 
     // ---- What this server and profile can do, read once per profile ----
     var features by mutableStateOf(ServerFeatures())
-        private set
+        internal set
     private var featuresKey: String? = null
 
     /** Reads shuffle, progress and the profile's roaming settings. Cheap to call often: it runs once per profile. */

@@ -28,6 +28,10 @@ class Settings(private val prefs: SharedPreferences) {
     var nextCountdown by Pref(10)
     /** Keep the credits full screen; offer Next Episode in the corner instead. */
     var keepCredits by Pref(false)
+    /** How the picture sits on the TV: fit, fill or stretch, as Silo names them. */
+    var pictureFit by Pref("fit")
+    /** The live stream readout in the corner of the player. */
+    var liveStats by Pref(false)
     /** Hours of no input before "Still watching?". 0 never asks. */
     var stillWatchingHours by Pref(4)
     /** "ask" shows a Skip button; "auto" skips by itself. */

@@ -39,6 +39,8 @@ data class ServerFeatures(
     /** Seconds the rewind and fast-forward keys move. */
     val skipBackSeconds: Int = 10,
     val skipForwardSeconds: Int = 30,
+    /** Seconds before the end where Next Up opens when a file has no credits marker. 0: only at the end. */
+    val nextPromptSeconds: Int = 30,
     /** Off stops the next episode starting by itself, whatever the countdown. */
     val autoPlayNext: Boolean = true,
     /** False shows a title's name in text instead of its logo art. */
@@ -54,7 +56,7 @@ data class ServerFeatures(
         const val BUFFERING_MODE = "playback.buffering_quality_mode"
         /** Keys read with the profile's other roaming settings, on servers that know them. */
         val PLAYBACK_KEYS = listOf(app.ethan.silo.SettingKeys.QUALITY, app.ethan.silo.SettingKeys.MAX_BITRATE, app.ethan.silo.SettingKeys.SKIP_BACK,
-            app.ethan.silo.SettingKeys.SKIP_FORWARD, app.ethan.silo.SettingKeys.AUTO_NEXT, app.ethan.silo.SettingKeys.TITLE_ART)
+            app.ethan.silo.SettingKeys.SKIP_FORWARD, app.ethan.silo.SettingKeys.AUTO_NEXT, app.ethan.silo.SettingKeys.TITLE_ART, app.ethan.silo.SettingKeys.NEXT_PROMPT)
 
         fun from(shuffle: Set<String>, clear: Boolean, v: Map<String, JsonElement>, notifications: Boolean = false, issues: app.ethan.silo.IssueStatus? = null): ServerFeatures {
             fun flag(k: String) = (v[k] as? JsonPrimitive)?.booleanOrNull == true
@@ -66,6 +68,7 @@ data class ServerFeatures(
                 maxBitrateKbps = int(v[app.ethan.silo.SettingKeys.MAX_BITRATE])?.takeIf { it > 0 },
                 skipBackSeconds = int(v[app.ethan.silo.SettingKeys.SKIP_BACK])?.takeIf { it in 1..600 } ?: 10,
                 skipForwardSeconds = int(v[app.ethan.silo.SettingKeys.SKIP_FORWARD])?.takeIf { it in 1..600 } ?: 30,
+                nextPromptSeconds = int(v[app.ethan.silo.SettingKeys.NEXT_PROMPT])?.takeIf { it in 0..600 } ?: 30,
                 autoPlayNext = (v[app.ethan.silo.SettingKeys.AUTO_NEXT] as? JsonPrimitive)?.booleanOrNull ?: true,
                 titleArt = (v[app.ethan.silo.SettingKeys.TITLE_ART] as? JsonPrimitive)?.booleanOrNull ?: true)
         }

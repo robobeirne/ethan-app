@@ -14,7 +14,7 @@ import app.ethan.silo.discover.SagaRoad
 /** A playback speed kept for each series, saved as "id=1.25;id=1.5", oldest first. */
 object SpeedBook {
     /** The speeds the player offers. 1.15 is the one talk-heavy shows are watched at. */
-    val speeds = listOf(0.5f, 0.75f, 1f, 1.15f, 1.25f, 1.5f, 2f)
+    val speeds = listOf(0.5f, 0.75f, 1f, 1.15f, 1.25f, 1.5f, 2f, 2.5f, 3f)
     /** What holding OK plays at. */
     const val HOLD = 2f
     private const val MAX = 40
