@@ -63,7 +63,7 @@ For the household
 Updates
 - Settings > Check for updates installs the newest release from this repository. Aurora checks the download's checksum, package, version and signing key before the Fire TV installer opens.
 
-The full history is in [CHANGELOG.md](CHANGELOG.md). All screenshots are in [docs/screenshots](docs/screenshots).
+The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install on a Fire TV
 
@@ -87,7 +87,7 @@ Each release also carries `aurora.apk.sha256`. Compare it with `sha256sum aurora
 
 ## Screens
 
-Rendered by the test suite against the demo library at 1920x1080.
+Rendered by the test suite against the demo library at 1920x1080. `./gradlew :app:recordRoborazziAuroraDebug` writes every screen, about 200 of them, to `app/build/outputs/roborazzi`.
 
 | | |
 |---|---|

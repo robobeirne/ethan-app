@@ -39,6 +39,14 @@ for d in "$OUT"/app/src/*/; do
 done
 printf '%s\n' "$BRAND" > "$OUT/brands/default"
 
+# Screenshots: only the ones a public document shows. The full set is large,
+# and the test suite writes every screen to app/build/outputs/roborazzi.
+for f in "$OUT"/docs/screenshots/*.png; do
+  [ -e "$f" ] || continue
+  n="$(basename "$f")"
+  grep -rqF "docs/screenshots/$n" "$OUT" --include='*.md' || grep -rqF "screenshots/$n" "$OUT/docs" --include='*.md' || rm -f "$f"
+done
+
 # Release notes from the first public version on.
 FIRST="${EXPORT_FIRST_VERSION:-0.32.0}"
 for f in "$OUT"/docs/release-notes/v*.md; do
