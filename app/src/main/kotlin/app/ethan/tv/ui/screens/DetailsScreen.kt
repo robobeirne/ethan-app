@@ -188,8 +188,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         canAskMissing = d != null && d.request.requestable && d.missing.isNotEmpty()
     }
     // A film's page ends on titles like it, as a series' page ends on its episodes.
-    val similar = rememberLoader(item.id to "shelf") { if (item.isSeries) emptyList() else graph.catalog.moreLikeThis(item.id).take(14) }
-    val shelf = (similar.load as? Load.Ready)?.value.orEmpty()
+    val similar = rememberLoader(item.id to "shelf") { if (item.isSeries) emptyList() else graph.catalog.moreLikeThis(item.id) }
+    val alike = (similar.load as? Load.Ready)?.value.orEmpty()
+    val shelf = alike.take(14)
+    val shelfState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val shelfAll = remember { FocusRequester() }
     val page = rememberScrollState()
     BackHandler(enabled = section != null || rateOpen || page.value > 0) {
         when {
@@ -342,7 +345,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 val tabs = buildList {
                     if (item.isSeries) add(Section.Episodes)
                     if (box != null && box.items.size > 1) add(Section.Collection)
-                    add(Section.More)
+                    // A film's similar titles are the row at the foot of its page: a tab with the same name would say it twice.
+                    if (item.isSeries) add(Section.More)
                     if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
                     add(Section.AlsoIn)
                     if (item.extras.isNotEmpty()) add(Section.Extras)
@@ -362,13 +366,14 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 }
             }
             if (item.isSeries) InlineEpisodes(item, next) { menu = it }
-            else if (shelf.isNotEmpty()) InlineMore(shelf) { menu = it }
+            else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
           }
             LaunchedEffect(rateOpen) {
                 if (!rateOpen) {
                     val back = when (val c = cameFrom) {
                         null -> playFocus
                         "rate" -> rateFocus
+                        "shelf" -> shelfAll
                         else -> runCatching { tabFocus[Section.valueOf(c)] }.getOrNull() ?: playFocus
                     }
                     cameFrom = null
@@ -405,9 +410,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     }
 }
 
-/** Titles like this film, in a row at the foot of its page. The More Like This tab still opens them all as a grid. */
+/** Titles like this film, in a row at the foot of its page. Past the first fourteen, a last tile opens them all as a grid. */
 @Composable
-private fun InlineMore(list: List<Item>, onMenu: (Item) -> Unit) {
+private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.foundation.lazy.LazyListState, allFocus: FocusRequester, onAll: () -> Unit, onMenu: (Item) -> Unit) {
     val nav = LocalNav.current
     val pad = G.safeX + 16.dp
     val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -417,11 +422,13 @@ private fun InlineMore(list: List<Item>, onMenu: (Item) -> Unit) {
         .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
         .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to G.ground.copy(alpha = 0.94f), 1f to G.ground)).padding(top = 10.dp, bottom = 40.dp)) {
         T("More Like This", Type.title, Modifier.padding(start = pad, bottom = 10.dp))
-        androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(start = pad, end = pad, top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
                 app.ethan.tv.ui.components.PosterCard(m, onClick = { nav.go(Route.Details(m.detailTarget)) }, onMenu = { onMenu(m) })
             }
+            // The server knows more than the row holds: the last tile opens them all as a grid.
+            if (total > list.size) item(key = "all") { SeeAllTile(total, "More Like This", G.posterW, G.posterH, Modifier.focusRequester(allFocus), onClick = onAll) }
         }
     }
 }

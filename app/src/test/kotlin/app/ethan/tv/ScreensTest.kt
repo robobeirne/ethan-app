@@ -345,7 +345,9 @@ class ScreensTest {
         try {
             show(Route.Main(Tab.Films))
             rule.onNodeWithText("All Films").performClick(); settle()
-            rule.onNodeWithText("A to Z").performClick(); settle()
+            rule.onNodeWithText("Sort: Added to server").performClick(); settle(1200)
+            rule.onNodeWithText("Title").performClick(); settle()
+            rule.onNodeWithText("Sort: Title").assertExists()
             val rail = rule.onAllNodesWithContentDescription("Jump to", substring = true)
             org.junit.Assert.assertTrue("no letter rail", rail.fetchSemanticsNodes().size >= 4)
             rail[3].performClick(); settle()
@@ -357,13 +359,14 @@ class ScreensTest {
         } finally { graph.settings.posterTitles = false }
     }
 
-    /** All Films: choosing the chosen sort again turns it round. */
+    /** All Films: the chip beside Sort turns the order round. */
     @Test fun gridSortTurnsRound() {
         show(Route.Main(Tab.Films))
         rule.onNodeWithText("All Films").performClick(); settle()
         snap("41-all-films")
-        rule.onNodeWithText("Added to server, newest first").performClick(); settle()
-        rule.onNodeWithText("Added to server, oldest first").assertExists()
+        rule.onNodeWithText("Sort: Added to server").assertExists()
+        rule.onNodeWithText("Newest first").performClick(); settle()
+        rule.onNodeWithText("Oldest first").assertExists()
         snap("42-all-films-oldest-first")
     }
 

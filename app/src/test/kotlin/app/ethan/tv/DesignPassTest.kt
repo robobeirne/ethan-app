@@ -182,6 +182,52 @@ class DesignPassTest {
         assertTrue("Up did not come back to the buttons: ${focusedLabel()}", focusedLabel().let { it.startsWith("Play") || it.startsWith("Resume") })
     }
 
+    // ---- 0.31: one Sort chip, and a film page that says More Like This once
+
+    @Test fun oneSortChipOpensTheOrders() {
+        show(Route.Main(Tab.Films))
+        rule.onNodeWithText("All Films").performClick(); settle()
+        assertTrue(has("Sort: Added to server"))
+        assertFalse("the orders no longer sit in the row", has("Running time"))
+        val start = focusedLabel()
+        repeat(6) { if (focusedLabel() != "Sort: Added to server") keys(listOf(Key.DirectionRight), after = 200) }
+        assertEquals("from $start", "Sort: Added to server", focusedLabel())
+        keys(listOf(Key.Enter), after = 900)
+        assertTrue(has("Sort All Films by"))
+        assertTrue(has("Running time"))
+        snap("193-sort-panel")
+        rule.onNodeWithText("Release date").performClick(); settle(2000)
+        assertTrue(has("Sort: Release date"))
+        assertTrue(has("Newest first"))
+        assertEquals("focus comes back to the chip", "Sort: Release date", focusedLabel())
+        snap("194-all-films-one-sort")
+    }
+
+    @Test fun myListKeepsItsOrderAcrossLists() {
+        show(Route.Main(Tab.MyList))
+        assertTrue(has("Sort: Order added"))
+        rule.onNodeWithText("Sort: Order added").performClick(); settle(1200)
+        assertTrue(has("Sort My List by"))
+        rule.onNodeWithText("A to Z").performClick(); settle(1500)
+        assertTrue(has("Sort: A to Z"))
+        snap("195-my-list-chips")
+        rule.onNodeWithText("Watched").performClick(); settle(1500)
+        assertFalse("Watched has its own order", has("Sort:"))
+        rule.onNodeWithText("Saved").performClick(); settle(1500)
+        assertTrue("Saved comes back in the order it had", has("Sort: A to Z"))
+    }
+
+    @Test fun aFilmPageSaysMoreLikeThisOnce() {
+        show(Route.Details("m7")); settle(1200)
+        assertEquals(1, rule.onAllNodesWithText("More Like This").fetchSemanticsNodes().size)
+        assertTrue(has("Cast & Crew"))
+    }
+
+    @Test fun aSeriesKeepsItsMoreLikeThisTab() {
+        show(Route.Details("s0")); settle(1200)
+        assertTrue(has("More Like This"))
+    }
+
     // ---- Player: a switch says which way it stands
 
     @Test fun nightModeSaysOnOrOff() {

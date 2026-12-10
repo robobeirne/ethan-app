@@ -825,6 +825,7 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
         rememberLoader("libs" to graph.demo) { graph.catalog.libraries() }.load.let { (it as? Load.Ready)?.value.orEmpty() }.filter { matchesKind(it.type, kind) }
     } else emptyList()
     var pickLibrary by remember { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -839,13 +840,10 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
                 if (shuffleLibs.size == 1) startShuffle(graph.catalog, nav, scope, "library", shuffleLibs[0].id) else pickLibrary = true
             }
             ChipRule()
-            sorts.forEach { (k, label) ->
-                val chosen = sort == k
-                Chip(if (chosen) sortChipLabel(k, label, flip) else label,
-                    selected = chosen, icon = if (chosen && k != "random") Icons.sort else null, focusRequester = if (chosen) fr else null) {
-                    if (chosen) flip = !flip else { sort = k; flip = false; if (kind == "movies") s.filmsSort = k else s.seriesSort = k }
-                }
-            }
+            // One chip names the order and opens the list of orders. The chip beside it turns that order round.
+            // Eight sort chips in a row ran off the right edge.
+            Chip("Sort: " + sortName(sort, sorts), icon = Icons.chevronDown, focusRequester = fr) { sortOpen = true }
+            if (sort != "random") directionLabels(sort).let { (usual, other) -> Chip(if (flip) other else usual, icon = Icons.sort) { flip = !flip } }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loader.load) {
@@ -865,6 +863,9 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     OptionPanel(if (pickLibrary) "Shuffle which library?" else null, shuffleLibs.map { it.id to it.name }, null, { id ->
         startShuffle(graph.catalog, nav, scope, "library", id)
     }, ticks = false) { pickLibrary = false }
+    OptionPanel(if (sortOpen) "Sort All $word by" else null, sorts.map { (k, label) -> k to if (k == "title") "Title" else label }, sort, { k ->
+        if (k != sort) { sort = k; flip = false; if (kind == "movies") s.filmsSort = k else s.seriesSort = k }
+    }) { sortOpen = false }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
 }
@@ -981,6 +982,9 @@ fun matchesKind(type: String, kind: String): Boolean = when (kind) {
 private fun MyListTab() {
     val graph = LocalGraph.current
     var sort by rememberSaveable { mutableStateOf("added") }
+    // The order the saved titles were last in: the Saved chip comes back to it from Watched or Collections.
+    var listSort by rememberSaveable { mutableStateOf("added") }
+    var sortOpen by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<app.ethan.silo.RequestMedia?>(null) }
     val requestsOn = rememberLoader(graph.demo) { runCatching { graph.catalog.requestStatus().usable }.getOrDefault(false) }
@@ -1002,21 +1006,21 @@ private fun MyListTab() {
     // Collections and the MDBList account load once per profile; an add bumps tick to read them again.
     val collections = rememberLoader(Triple(graph.store.profile?.id, graph.demo, tick)) { runCatching { loadCollections(graph.catalog) }.getOrNull() }
     val hasCollections = (collections.load as? Load.Ready)?.value?.let { it.collections.isNotEmpty() || it.caps.mdbListAccountLists } == true
+    // A score sort only when the list has those scores to sort by.
+    val have = (loader.load as? Load.Ready)?.value
+    val rated = have?.any { it.ratingImdb != null } != false
+    val tmdb = have?.any { it.ratingTmdb != null } != false
+    val listSorts = listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, ("tmdb" to "TMDB score").takeIf { tmdb }, "unwatched" to "Not watched")
+    val inList = sort !in setOf("collections", "watched", "hidden", "requests", "saved")
     val chips: @Composable () -> Unit = {
-        // A score sort only when the list has those scores to sort by.
-        val have = (loader.load as? Load.Ready)?.value
-        val rated = have?.any { it.ratingImdb != null } != false
-        val tmdb = have?.any { it.ratingTmdb != null } != false
-        listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, ("tmdb" to "TMDB score").takeIf { tmdb }, "unwatched" to "Not watched").forEach { (k, label) ->
-            Chip(label, selected = sort == k) { sort = k }
-        }
-        // Sorts of the list to the left of the line, other lists to the right of it.
-        ChipRule()
+        // The lists first, each one a chip. The order of the saved titles is one chip after the line, and only while they show.
+        Chip("Saved", selected = inList) { sort = listSort }
         if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
         Chip("Watched", selected = sort == "watched") { sort = "watched" }
         if (graph.features.hiddenList) Chip("Hidden", selected = sort == "hidden") { sort = "hidden" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
         if ((titlesOn.load as? Load.Ready)?.value == true) Chip("Not on server", selected = showSaved) { sort = "saved" }
+        if (inList) { ChipRule(); Chip("Sort: " + (listSorts.firstOrNull { it.first == sort }?.second ?: "Order added"), icon = Icons.chevronDown) { sortOpen = true } }
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
     Box(Modifier.fillMaxSize()) {
@@ -1060,6 +1064,7 @@ private fun MyListTab() {
             }
         }
         RequestPanel(open, onClose = { open = null }, onChanged = { tick++ })
+        OptionPanel(if (sortOpen) "Sort My List by" else null, listSorts, sort.takeIf { inList }, { k -> sort = k; listSort = k }) { sortOpen = false }
     }
 }
 
