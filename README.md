@@ -4,6 +4,8 @@ A Silo client for Fire TV. Open source, free, no account beyond your own Silo se
 
 Download the newest build: https://github.com/robobeirne/aurora/releases/latest/download/aurora.apk
 
+On a Fire TV: open the Downloader app and enter the code 4033282.
+
 Aurora runs on every Fire TV Stick and Fire TV Cube with Fire OS 6 or later. It does not run on Vega OS: the Fire TV Stick 4K Select (2025) and the 2026 Fire TV Stick 4K and HD cannot install Android apps.
 
 Aurora is an independent project. It is not made or endorsed by Silo Media.
@@ -70,7 +72,13 @@ The full history is in [CHANGELOG.md](CHANGELOG.md).
 1. On the Fire TV open Settings > My Fire TV > Developer options. No Developer options? Open Settings > My Fire TV > About and press OK seven times on the device name.
 2. Install the Downloader app from the Amazon Appstore.
 3. In Developer options, turn on "Install unknown apps" for Downloader.
-4. In Downloader, enter this address and install the file:
+4. In Downloader, enter this code and install the file:
+
+```
+4033282
+```
+
+The code is a short form of this address. Either one works:
 
 ```
 https://github.com/robobeirne/aurora/releases/latest/download/aurora.apk
