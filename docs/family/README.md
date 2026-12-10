@@ -23,9 +23,11 @@ In this repository, `brands/default` holds `ethan`. Actions > Release > Run work
 
 ## Release Aurora
 
-1. Run `tools/export-public.sh <folder>` to write the public tree. The script stops if the tree still names the family app, the family server or a secret file.
-2. Commit the tree to robobeirne/aurora and push.
+1. Merge the version into main here.
+2. From a clean checkout of main, run `tools/publish-aurora.sh`. It exports the public tree, commits it to robobeirne/aurora as "Aurora <version>" and pushes. The export stops if the tree still names the family app, the family server or a secret file. `--dry-run` shows the change without pushing.
 3. In robobeirne/aurora: Actions > Release > Run workflow, with the same version.
+
+The public repository holds one commit per published version.
 
 ## Older documents
 
