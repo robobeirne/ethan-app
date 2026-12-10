@@ -537,8 +537,16 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             .sortedWith(compareBy({ -it.count }, { it.value })).take(limit)
     }
 
+    /**
+     * A server with a thin ratings source, for trying the score filters: two titles in three lose
+     * their IMDb score and every title loses its Rotten Tomatoes scores. TMDB stays.
+     */
+    var demoSparseScores = false
+    private fun sparse(l: List<Item>) = l.mapIndexed { i, it -> it.copy(ratingImdb = it.ratingImdb.takeIf { _ -> i % 3 == 0 }, ratingRtCritic = null, ratingRtAudience = null) }
+
     override suspend fun query(q: CatalogQuery) = wait {
         var l = when (q.type) { "movie" -> movies; "series" -> series; else -> titles }
+        if (demoSparseScores) l = sparse(l)
         q.personId?.let { p -> l = titles.filter { t -> t.cast.any { it.personId == p } || t.crew.any { it.personId == p } } }
         q.namePrefix?.let { p -> l = l.filter { it.title.removePrefix("The ").startsWith(p, true) } }
         for (r in q.rules) {

@@ -37,6 +37,8 @@ class Settings(private val prefs: SharedPreferences) {
     var okAction by Pref("details")
     /** Show critic and audience scores on the billboard and title pages. */
     var showScores by Pref(true)
+    /** The score drawn on every poster and card: "off", "imdb", "rt" or "best". */
+    var scoreOnCards by Pref("off")
     /** Show "92% match" and the reason for a pick on the billboard and title pages. */
     var showMatch by Pref(true)
     /** Add Ethan's Because You Watched rows to Home. */

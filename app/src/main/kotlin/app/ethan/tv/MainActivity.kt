@@ -134,7 +134,9 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
     // A remote drives everything: D-pad focus must work even when the system reports touch mode.
     val inputMode = LocalInputModeManager.current
     DisposableEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); onDispose { } }
-    CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav) {
+    // One score on every card, when the profile asks for it. Children's profiles never see scores.
+    val cardScore = if (graph.store.profile?.isChild == true) "off" else graph.settings.scoreOnCards
+    CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav, app.ethan.tv.ui.components.LocalCardScore provides cardScore) {
         Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { e ->
             lastInput = System.currentTimeMillis()
             when {

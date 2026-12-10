@@ -543,3 +543,20 @@ data class Problem(
 )
 
 private fun fmt1(v: Double): String = (Math.round(v * 10) / 10.0).toString()
+
+/**
+ * The one score a card shows, as the source writes it: "8.3" or "93%". [mode] is "imdb", "rt"
+ * (Tomatometer) or "best": IMDb first, then the Tomatometer, then TMDB. Null for "off", for an
+ * episode, and for a title the server holds no such score for.
+ */
+fun Item.cardScore(mode: String): String? {
+    if (isEpisode) return null
+    val imdb = ratingImdb?.takeIf { it > 0 }?.let(::fmt1)
+    val rt = ratingRtCritic?.let { "$it%" }
+    return when (mode) {
+        "imdb" -> imdb
+        "rt" -> rt
+        "best" -> imdb ?: rt ?: ratingTmdb?.takeIf { it > 0 }?.let(::fmt1)
+        else -> null
+    }
+}

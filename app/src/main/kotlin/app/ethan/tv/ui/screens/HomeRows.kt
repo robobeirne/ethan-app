@@ -184,7 +184,47 @@ fun RowGridScreen(id: String, title: String) {
     }
 }
 
-private val IMDB_FLOORS = listOf("" to "Any score", "6.0" to "6 and up", "7.0" to "7 and up", "8.0" to "8 and up")
+/**
+ * The score floors a row can ask for, as "source:floor". Only the scores the server holds are
+ * offered: IMDb while any title has one, TMDB when IMDb covers fewer than nine titles in ten,
+ * the Tomatometer where cards carry it. A floor already saved stays in the list.
+ */
+fun rowScoreFloors(f: BrowseFilter, coverage: ScoreCoverage?, sorts: Set<String>?): List<Pair<String, String>> = buildList {
+    add("" to "Any score")
+    val chips = scoreChips(f, coverage, sorts)
+    if ("rating_imdb" in chips) listOf("6.0", "7.0", "8.0").forEach { add("imdb:$it" to "IMDb ${it.substringBefore('.')} and up") }
+    if ("rating_tmdb" in chips) listOf("6.0", "7.0", "8.0").forEach { add("tmdb:$it" to "TMDB ${it.substringBefore('.')} and up") }
+    if ("rating_rt_critic" in chips) listOf("60", "75", "90").forEach { add("rt:$it" to "Tomatometer $it% and up") }
+    val now = rowScoreKey(f)
+    if (now.isNotEmpty() && none { it.first == now }) add(now to rowScoreLabel(f))
+}
+
+/** The floor [f] holds, as [rowScoreFloors] keys it. Empty for none. */
+fun rowScoreKey(f: BrowseFilter): String = when {
+    f.minImdb != null -> "imdb:${f.minImdb}"
+    f.tmdb != null -> "tmdb:${f.tmdb.substringBefore('-')}"
+    f.critics != null -> "rt:${f.critics.substringBefore('-')}"
+    else -> ""
+}
+
+fun rowScoreLabel(f: BrowseFilter): String = when {
+    f.minImdb != null -> scoreLabel(f.minImdb, null)
+    f.tmdb != null -> tmdbLabel(f.tmdb)
+    f.critics != null -> pctLabel("Tomatometer", f.critics)
+    else -> "Any score"
+}
+
+/** [f] with the floor [key] names, and every other score range taken off. */
+fun withRowScore(f: BrowseFilter, key: String): BrowseFilter {
+    val bare = f.withoutScores()
+    val floor = key.substringAfter(':', "")
+    return when (key.substringBefore(':')) {
+        "imdb" -> bare.copy(minImdb = floor.toDoubleOrNull())
+        "tmdb" -> bare.copy(tmdb = "$floor-")
+        "rt" -> bare.copy(critics = "$floor-")
+        else -> bare
+    }
+}
 
 /**
  * Make a Home row from a few rules: what to show, from which library, which genre, watched
@@ -208,6 +248,11 @@ fun RowMakerScreen(index: Int) {
     val library = libs.firstOrNull { it.id == f.libraryId }?.name
     val name = OwnRow(existing?.name.orEmpty(), f, posters).title(library)
     val preview = rememberLoader(f.encode() to graph.demo) { graph.catalog.query(f.toQuery(settings.foreignApart).copy(limit = 6)) }
+    val coverage = rememberScoreCoverage(f.type)
+    val floors = rowScoreFloors(f, coverage, rememberScoreSorts(f.type))
+    val coverageNote = f.scoreField?.let { coverage?.note(it, f.type) }
+    // "Top rated" by TMDB joins the orders where IMDb scores are thin, or the row already uses it.
+    val orders = OwnRows.sorts + if (f.sort == "rating_tmdb" || (coverage != null && !coverage.full("rating_imdb") && !coverage.none("rating_tmdb"))) listOf("rating_tmdb" to "Top rated on TMDB") else emptyList()
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
         Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX)) {
@@ -222,8 +267,8 @@ fun RowMakerScreen(index: Int) {
                 SettingRow("Genre", "", f.genre ?: "All genres") { open = "genre" }
                 SettingRow("Watched", "", when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }) { open = "watched" }
                 SettingRow("Released", "", f.decade?.let { "${it}s" } ?: "Any year") { open = "decade" }
-                SettingRow("IMDb score", "", IMDB_FLOORS.firstOrNull { it.first == (f.minImdb?.toString() ?: "") }?.second ?: "Any score") { open = "score" }
-                SettingRow("Order", "", OwnRows.sorts.firstOrNull { it.first == f.sort }?.second ?: "Recently added") { open = "sort" }
+                SettingRow("Score", "", rowScoreLabel(f)) { open = "score" }
+                SettingRow("Order", "", orders.firstOrNull { it.first == f.sort }?.second ?: "Recently added") { open = "sort" }
                 SettingRow("Cards", "", if (posters) "Posters" else "Wide cards") { open = "cards" }
                 Gap(h = 8.dp)
                 SettingRow(if (existing == null) "Add this row to Home" else "Save", "", "") {
@@ -248,6 +293,7 @@ fun RowMakerScreen(index: Int) {
                     is Load.Failed -> T("Couldn't reach Silo to try these rules.", Type.meta)
                     is Load.Ready -> {
                         val total = l.value.total ?: l.value.items.size
+                        if (coverageNote != null) { T(coverageNote, Type.meta, Modifier.width(380.dp), color = G.fair, maxLines = 3); Gap(h = 4.dp) }
                         if (l.value.items.isEmpty()) T("Nothing matches. Loosen a rule.", Type.meta, color = G.fair)
                         else {
                             T(titlesLabel(total) + if (total > OwnRows.SHOWN) ". The row shows $SEE_ALL_AFTER, then a See all tile." else "", Type.meta)
@@ -276,8 +322,8 @@ fun RowMakerScreen(index: Int) {
             "genre" -> Triple("Genre", listOf("" to "All genres") + genres.map { it to it }, f.genre ?: "")
             "watched" -> Triple("Watched", listOf("all" to "Watched or not", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched"), f.watched)
             "decade" -> Triple("Released", listOf("" to "Any year") + (2020 downTo 1930 step 10).map { "$it" to "${it}s" }, f.decade?.toString() ?: "")
-            "score" -> Triple("IMDb score", IMDB_FLOORS, f.minImdb?.toString() ?: "")
-            "sort" -> Triple("Order", OwnRows.sorts, f.sort)
+            "score" -> Triple("Score", floors, rowScoreKey(f))
+            "sort" -> Triple("Order", orders, f.sort)
             "cards" -> Triple("Cards", listOf("wide" to "Wide cards", "posters" to "Posters"), if (posters) "posters" else "wide")
             else -> Triple(null, emptyList(), null)
         }
@@ -288,7 +334,7 @@ fun RowMakerScreen(index: Int) {
                 "genre" -> f = f.copy(genre = v.ifEmpty { null })
                 "watched" -> f = f.copy(watched = v)
                 "decade" -> f = f.copy(decade = v.toIntOrNull())
-                "score" -> f = f.copy(minImdb = v.toDoubleOrNull())
+                "score" -> f = withRowScore(f, v)
                 "sort" -> f = f.copy(sort = v, flip = false)
                 "cards" -> posters = v == "posters"
             }
