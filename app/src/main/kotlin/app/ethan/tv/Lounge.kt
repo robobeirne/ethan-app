@@ -31,6 +31,7 @@ class Lounge(private val graph: Graph) {
 
     private val lock = Mutex()
     private var roads: Kept<List<SagaRoad>>? = null
+    private var directors: Kept<List<SagaRoad>>? = null
     private var history: Kept<List<Item>>? = null
     private var doors: Kept<List<AdventDoor>>? = null
 
@@ -62,6 +63,16 @@ class Lounge(private val graph: Graph) {
             roads.fresh() ?: Sagas.roads(graph.catalog).also { roads = Kept(key, System.currentTimeMillis(), it) }
         }
     }
+
+    /** Every director the server holds two films of, as roads: in progress first. */
+    suspend fun directorRoads(): List<SagaRoad> {
+        directors.fresh()?.let { return it }
+        return lock.withLock {
+            directors.fresh() ?: app.ethan.silo.discover.Directors.roads(graph.catalog).also { directors = Kept(key, System.currentTimeMillis(), it) }
+        }
+    }
+
+    fun directorsNow(): List<SagaRoad>? = directors.fresh()
 
     /** The roads already read, for a tile that should not wait. */
     fun roadsNow(): List<SagaRoad>? = roads.fresh()
@@ -154,7 +165,7 @@ class Lounge(private val graph: Graph) {
         nights = graph.settings.movieNights,
     )
 
-    fun forget() { channels = null; roads = null; history = null; doors = null; night = null; nightCounted = false; nightSeed = Today.date.toEpochDay() }
+    fun forget() { channels = null; roads = null; directors = null; history = null; doors = null; night = null; nightCounted = false; nightSeed = Today.date.toEpochDay() }
 
     companion object {
         private const val KEEP_MS = 10 * 60_000L

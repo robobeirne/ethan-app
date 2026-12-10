@@ -265,6 +265,8 @@ private val SOURCES = listOf(
  */
 @Composable
 fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, stacked: Boolean = false) {
+    // Critics' numbers mean nothing to a child choosing a cartoon.
+    if (app.ethan.tv.LocalGraph.current.kids) return
     val all = item.allRatings
     val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
     val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)

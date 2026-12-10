@@ -38,9 +38,9 @@ class ComingUpTest {
     }
 
     @Test fun smallWordsForSmallControls() {
-        assertEquals("Pick a few you like", seedButton(0))
-        assertEquals("Done: 1 favourite", seedButton(1))
-        assertEquals("Done: 4 favourites", seedButton(4))
+        assertEquals("Pick 3 to start", app.ethan.silo.discover.Taste.button(0))
+        assertEquals("Pick 2 more", app.ethan.silo.discover.Taste.button(1))
+        assertEquals("Done: 4 picked", app.ethan.silo.discover.Taste.button(4))
         assertEquals("Original timing", timingText(0))
         assertEquals("0.5 s later", timingText(500))
         assertEquals("1.2 s earlier", timingText(-1200))

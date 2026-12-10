@@ -33,6 +33,10 @@ data class Saga(
     val story: List<String> = emptyList(),
     val terms: List<String> = emptyList(),
     val finale: SagaFinale? = null,
+    /** True for one film-maker's work, false for a franchise. The road is drawn the same. */
+    val director: Boolean = false,
+    /** Other names a director is credited under on a server: each of a pair, or another spelling. */
+    val credits: List<String> = emptyList(),
 ) {
     val hasStoryOrder: Boolean get() = story.isNotEmpty()
 

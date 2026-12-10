@@ -507,15 +507,48 @@ class ScreensTest {
         rule.onNodeWithText("Added to Rainy days").assertExists()
     }
 
-    /** A new profile gets a picker on Home; OK ticks a title and Done counts the picks. */
+    /** A new profile is shown the picker once. OK ticks a title, three ticks make a taste, and Done says what was learned. */
     @Test fun tasteSeed() {
         graph.demoCatalog.demoCold = true
-        show(Route.Main()); settle(800)
-        rule.onNodeWithText("Tell us what you like").performClick(); settle(1200)
-        rule.onNodeWithText("What do you like?").assertExists()
-        keys(listOf(Key.Enter))
-        rule.onNodeWithText("Done: 1 favourite").assertExists()
+        graph.settings.tasteAsked = false
+        show(Route.Main()); settle(1500)
+        rule.onNodeWithText("What do you love?").assertExists()
+        org.junit.Assert.assertTrue("it is offered once", graph.settings.tasteAsked)
+        // The demo's two favourites arrive ticked.
+        rule.onNodeWithText("Pick 1 more").assertExists()
+        keys(listOf(Key.Enter), 800)
+        rule.onNodeWithText("Done: 3 picked").assertExists()
         snap("66-taste-seed")
+        rule.onNodeWithText("Done: 3 picked").performClick(); settle(2500)
+        rule.onNodeWithText("ALEX'S TASTE").assertExists()
+        rule.onNodeWithText("See your Home").assertExists()
+        snap("175-taste-result")
+        rule.onNodeWithText("See your Home").performClick(); settle(2000)
+        rule.onNodeWithText("What do you love?").assertDoesNotExist()
+        org.junit.Assert.assertFalse("the profile is no longer cold", graph.demoCatalog.demoCold)
+    }
+
+    /** Fewer than three ticks does not save: the button says how many are missing. Not now leaves, and is remembered. */
+    @Test fun tasteSeedAsksForThree() {
+        graph.demoCatalog.demoCold = true
+        graph.settings.tasteAsked = true
+        show(Route.Main()); settle(1200)
+        rule.onNodeWithText("Tell us what you like").performClick(); settle(1500)
+        rule.onNodeWithText("Pick 1 more").performClick(); settle(600)
+        rule.onNodeWithText("What do you love?").assertExists()
+        rule.onNodeWithText("Not now").performClick(); settle(1200)
+        rule.onNodeWithText("What do you love?").assertDoesNotExist()
+        rule.onNodeWithText("Tell us what you like").assertExists()
+    }
+
+    /** Settings shows the taste Silo has learned, and the way into the picker. */
+    @Test fun tastePage() {
+        show(Route.Taste); settle(2000)
+        rule.onNodeWithText("ALEX'S TASTE").assertExists()
+        rule.onNodeWithText("Change picks").assertExists()
+        snap("176-taste-page")
+        rule.onNodeWithText("Change picks").performClick(); settle(1500)
+        rule.onNodeWithText("What do you love?").assertExists()
     }
 
     /** New-episode alerts can be stopped per series from the inbox. */

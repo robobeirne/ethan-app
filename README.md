@@ -143,6 +143,17 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.28.0
+
+Directors, studios, a Kids mode and a taste picker.
+
+- Directors. A road for each of 58 film-makers, from Scorsese and Tarantino to Miyazaki and Bong Joon-ho: their films oldest first, drawn like a saga, with what you own, what you watched and what the server lacks. A director's own road also asks Silo for every film it credits to them, so films outside the table join at their year. Open it from Films, from the Lounge, or from the pill on a director's page.
+- Studios. Films by studio, the way Series has networks. About 90 studios, each under one tile whatever spellings the server holds: Warner Bros. and Warner Bros. Pictures are one tile. Shelves for the majors, independent and arthouse, animation, labels such as Marvel Studios and Lucasfilm, Britain and Ireland, and the rest of the world. Open it from Films or from Categories. No logos.
+- Kids mode. A Home made for a child: bright, large posters, rows a child would name. Every list in the app goes through one check: Home, search, Films, Series, My List, a person's films, collections, suggestions, a title opened from a link. Three age bands: Little ones (U), Kids (to PG), Older kids (to 12). Horror never shows. Thrillers, crime and war show only for older kids. A title with no rating shows only when filed as Family or Kids. Scores, reports and requests are off. The side bar is short, and Settings sit behind a times-table sum. On by default for a profile Silo marks as a child. Settings, Interface, Kids mode.
+- Kids mode is a filter in the app, not a lock. For a hard limit, set a rating ceiling on the profile in Silo. The server then holds titles back itself.
+- Taste picker. A new profile is shown a wall of well-known posters once. OK ticks the ones you love. Three ticks start rows of your own on Home, ten put them first. Favourites you already have arrive ticked, and a tick you remove is a favourite removed. More posters load as you move down. Done shows what Silo learned: "You lean towards Drama, Mystery and Crime." Home then refreshes three times over the next minute as the server works the picks in. "Not now" is remembered. Settings, Personalize holds the picker and Your taste.
+- The demo library gains a family shelf, shown in Kids mode only.
+
 ## New in 0.27.0
 
 Scores: filters which follow what your server holds, and one score on every card.

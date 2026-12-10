@@ -206,7 +206,7 @@ fun EmptyNote(title: String, text: String, modifier: Modifier = Modifier) {
 @Composable
 fun MatchLine(item: Item, full: Boolean = false) {
     val graph = app.ethan.tv.LocalGraph.current
-    if (!graph.settings.showMatch || graph.store.profile?.isChild == true) return
+    if (!graph.settings.showMatch || graph.store.profile?.isChild == true || graph.kids) return
     androidx.compose.runtime.LaunchedEffect(Unit) { if (graph.discoveryState.value == null) runCatching { graph.discovery() } }
     val d = graph.discoveryState.value ?: return
     val own = d.find(item) ?: return

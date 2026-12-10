@@ -614,6 +614,11 @@ class SiloClient(
 
     override suspend fun tasteSeedItems(limit: Int): List<Item> = get<ItemPage>("/recommendations/taste-seed/items?limit=$limit&$imageParams").items
 
+    override suspend fun tasteSeedPage(cursor: String?, limit: Int): ItemPage =
+        get<ItemPage>("/recommendations/taste-seed/items?limit=${limit.coerceIn(1, 60)}${cursor?.let { "&cursor=${enc(it)}" }.orEmpty()}&$imageParams")
+
+    override suspend fun tasteProfile(): TasteProfile? = runCatching { get<TasteProfile>("/recommendations/taste-profile") }.getOrNull()
+
     // One inaccessible id refuses the whole batch with 404.
     override suspend fun seedTaste(ids: List<String>): Int {
         val body = kotlinx.serialization.json.buildJsonObject {

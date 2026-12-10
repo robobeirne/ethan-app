@@ -241,8 +241,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, focusRequester = playFocus)
                     if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0, fileId = pickedFile))) }, label = "Play from the start")
-                    PillButton(null, Icons.incognito, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile, incognito = true))) }, label = "Play incognito: nothing is saved to your history")
-                    if (versions.size > 1) {
+                    // Kids mode keeps the row to what a child uses: play, trailer from the server, My List, a thumb.
+                    val kid = graph.kids
+                    if (!kid) PillButton(null, Icons.incognito, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile, incognito = true))) }, label = "Play incognito: nothing is saved to your history")
+                    if (versions.size > 1 && !kid) {
                         val current = versions.firstOrNull { it.fileId == pickedFile } ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId } ?: versions.first()
                         PillButton(versionLabel(current, short = true), Icons.film, onClick = { versionsOpen = true }, label = "Version: ${versionLabel(current)}")
                     }
@@ -250,7 +252,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     if (item.isSeries && "series" in graph.features.shuffle) PillButton("Shuffle", Icons.shuffle, onClick = {
                         app.ethan.tv.ui.components.startShuffle(graph.catalog, nav, scope, "series", item.id)
                     })
-                    PillButton("Trailer", Icons.film, onClick = {
+                    // A trailer on YouTube leaves the app, and Kids mode with it: there, only a trailer the server holds.
+                    if (!kid || item.bestTrailer() is app.ethan.silo.Extra) PillButton("Trailer", Icons.film, onClick = {
                         when (val t = item.bestTrailer()) {
                             is app.ethan.silo.Extra -> nav.go(Route.Player(PlayRequest(t.contentId)))
                             is app.ethan.silo.ItemVideo -> nav.go(Route.Trailer(t.siteKey, item.title))
@@ -273,7 +276,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     })
                     val t = thumbOf(rating)
                     PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { cameFrom = "rate"; rateOpen = true }, label = "Rate", focusRequester = rateFocus)
-                    PillButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.check else null, active = watched, onClick = {
+                    if (!kid) PillButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.check else null, active = watched, onClick = {
                         val on = !watched
                         val mark = {
                             watched = on
@@ -288,15 +291,15 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                         if (item.isSeries) app.ethan.tv.ui.components.Confirm.ask(app.ethan.tv.ui.components.seriesMarkTitle(item.title, on),
                             app.ethan.tv.ui.components.seriesMarkDetail(on), app.ethan.tv.ui.components.seriesMarkYes(on) to mark) else mark()
                     })
-                    PillButton(null, Icons.eyeOff, active = notInterested, label = if (notInterested) "Show in recommendations again" else "Not interested", onClick = {
+                    if (!kid) PillButton(null, Icons.eyeOff, active = notInterested, label = if (notInterested) "Show in recommendations again" else "Not interested", onClick = {
                         val on = !notInterested; notInterested = on
                         Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
                         scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn't reach Silo. Try again.") } }
                     })
-                    if (graph.features.issues != null) PillButton(null, Icons.flag, label = "Report a problem", onClick = { report = true })
-                    if (graph.features.allowances && graph.store.profile?.isPrimary == true)
+                    if (graph.features.issues != null && !kid) PillButton(null, Icons.flag, label = "Report a problem", onClick = { report = true })
+                    if (graph.features.allowances && graph.store.profile?.isPrimary == true && !kid)
                         PillButton(null, Icons.lock, label = "Who can watch", onClick = { allow = true })
-                    if (canAskMissing && tmdb != null) PillButton("Get missing seasons", Icons.plus, onClick = {
+                    if (canAskMissing && tmdb != null && !kid) PillButton("Get missing seasons", Icons.plus, onClick = {
                         askFor = RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
                     })
                 } else RateRow(thumbOf(rating)) { chosen ->

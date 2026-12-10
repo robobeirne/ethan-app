@@ -177,8 +177,10 @@ fun MainScreen(start: Tab) {
         Box(Modifier.fillMaxSize().background(G.ground)) {
             // focusRestorer: coming back from the rail lands on the card you left, not wherever geometry points.
             Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
-                when (tab) {
-                    Tab.Home -> HomeTab()
+                // Kids mode: its own Home, the library pages through the Kids catalog, and nothing else until a grown-up opens Settings.
+                val shown = if (graph.kids && tab !in KIDS_TABS && !(tab == Tab.Settings && graph.grownUp)) Tab.Home else tab
+                when (shown) {
+                    Tab.Home -> if (graph.kids) KidsHome() else HomeTab()
                     Tab.Films -> LibraryTab("movies")
                     Tab.Series -> LibraryTab("series")
                     Tab.Browse -> CategoriesTab()
@@ -295,21 +297,29 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
             }
         }
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
-        if (graph.store.profile?.isChild == true) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 11.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
+        if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 11.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 11.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
-        Gap(h = if (graph.demo || graph.store.profile?.isChild == true) 6.dp else 18.dp)
-        val main = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar,
+        Gap(h = if (graph.demo || graph.store.profile?.isChild == true || graph.kids) 6.dp else 18.dp)
+        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar,
             Tab.Lounge to (if (festive(graph)) Icons.gift else Icons.ticket))
+        val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all
         main.forEach { (t, icon) -> RailItem(t, icon, t == current, labels, focus[t]!!) { onSelect(t) } }
-        if (graph.features.notifications) RailItem(Tab.Inbox, Icons.bell, current == Tab.Inbox, labels, focus[Tab.Inbox]!!, badge = graph.unread) { onSelect(Tab.Inbox) }
+        if (graph.features.notifications && !graph.kids) RailItem(Tab.Inbox, Icons.bell, current == Tab.Inbox, labels, focus[Tab.Inbox]!!, badge = graph.unread) { onSelect(Tab.Inbox) }
         Spacer(Modifier.weight(1f))
-        RailItem(Tab.Settings, Icons.gear, current == Tab.Settings, labels, focus[Tab.Settings]!!) { onSelect(Tab.Settings) }
+        if (graph.kids) {
+            // Settings wait behind a sum only a grown-up answers at a glance.
+            var asking by remember { mutableStateOf(false) }
+            RailItem(Tab.Settings, Icons.lock, current == Tab.Settings, labels, focus[Tab.Settings]!!, name = "Grown-ups") { asking = true }
+            if (asking) androidx.compose.ui.window.Dialog(onDismissRequest = { asking = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel = { asking = false }) { asking = false; nav.go(Route.KidsSetup) }
+            }
+        } else RailItem(Tab.Settings, Icons.gear, current == Tab.Settings, labels, focus[Tab.Settings]!!) { onSelect(Tab.Settings) }
     }
 }
 
 @Composable
-private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, onClick: () -> Unit) {
-    val spoken = if (badge > 0) "${t.label}, $badge unread" else t.label
+private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
+    val spoken = if (badge > 0) "$name, $badge unread" else name
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
         Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> Color.Black; selected -> G.ink; else -> G.muted }
@@ -320,13 +330,16 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
                 }
             }
             Gap(w = 16.dp)
-            T(t.label, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
+            T(name, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
         }
         // The marker wears the colour of the artwork in focus, when the profile lets it.
         val mark by androidx.compose.animation.animateColorAsState(app.ethan.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-mark")
         if (selected && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 18.dp).background(mark, RoundedCornerShape(2.dp)))
     }
 }
+
+/** The pages Kids mode keeps in the side bar. */
+val KIDS_TABS = setOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.MyList)
 
 // ---------------------------------------------------------------- Rows page
 
@@ -418,7 +431,7 @@ fun RowsPage(
         Box(Modifier.fillMaxSize()) {
             Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl })
             Box(Modifier.fillMaxWidth().height(ROWS_TOP - 12.dp).padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
-                HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true) { item ->
+                HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true && !graph.kids) { item ->
                     // The focused row's heading has scrolled away: say why this film is offered.
                     if (nextNote != null && focusKey == "$NEXT_FILM_ROW|${item.id}") T(nextNote, Type.caption, color = G.inkDim, maxLines = 1)
                     remainingText(item)?.let { left ->
@@ -614,6 +627,10 @@ private fun HomeTab() {
     LaunchedEffect(graph.homeTick) { if (graph.homeTick > 0) loader.retry() }
     // A new profile: Silo knows nothing of its taste yet, so offer the picker on Home.
     val cold by androidx.compose.runtime.produceState(false, homeKey, graph.homeTick) { value = runCatching { graph.catalog.isColdProfile() }.getOrDefault(false) }
+    // The picker opens by itself once for a new profile. After that it waits behind a button on Home and in Settings.
+    LaunchedEffect(cold) {
+        if (cold && !graph.settings.tasteAsked && !graph.kids && !graph.settings.simpleMode) { graph.settings.tasteAsked = true; nav.go(Route.TasteSeed) }
+    }
     val forYou = rememberLoader("for-you" to homeKey) { runCatching { graph.catalog.forYouRows() }.getOrDefault(emptyList()) }
     // "Your next film": the saga roads, read in the background and kept, so Back to Home finds the row in place.
     val nextOn = graph.settings.nextFilmRow
@@ -734,6 +751,9 @@ private fun LibraryTab(kind: String) {
                 PillButton("Genres", Icons.chevronDown, onClick = { genres = true })
                 // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.
                 if (kind == "series") PillButton("Networks", Icons.tv, onClick = { nav.go(Route.Networks) })
+                // A24, Warner, Pixar and the rest, and the film-makers behind them.
+                if (kind == "movies" && !graph.kids) PillButton("Studios", Icons.film, onClick = { nav.go(Route.Studios) })
+                if (kind == "movies" && !graph.kids) PillButton("Directors", Icons.reel, onClick = { nav.go(Route.Directors) })
             }
         }
         // Netflix-style: Genres opens a list right here; a pick opens that genre's grid.

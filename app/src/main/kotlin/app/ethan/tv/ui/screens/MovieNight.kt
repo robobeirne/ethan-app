@@ -71,7 +71,7 @@ fun MovieNightScreen() {
     var tick by remember { mutableStateOf(0) }
     val left = remember { FocusRequester() }
     val play = remember { FocusRequester() }
-    val scores = graph.settings.showScores && graph.store.profile?.isChild != true
+    val scores = graph.settings.showScores && graph.store.profile?.isChild != true && !graph.kids
 
     LaunchedEffect(seed, tick) {
         if (lounge.night != null) { state = Unit; return@LaunchedEffect }

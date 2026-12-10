@@ -35,6 +35,8 @@ sealed interface Route {
     data class Collection(val id: String, val name: String, val server: Boolean = false) : Route { override val key = "collection:$id" }
     data class BoxSet(val id: String, val libraryId: String?, val name: String) : Route { override val key = "boxset:$id" }
     data object TasteSeed : Route { override val key = "taste-seed" }
+    /** What Silo has learned of the profile's taste. */
+    data object Taste : Route { override val key = "taste" }
     data object WatchTonight : Route { override val key = "watch-tonight" }
     data object HomeRows : Route { override val key = "home-rows" }
     data object SubtitleStyle : Route { override val key = "subtitle-style" }
@@ -43,6 +45,12 @@ sealed interface Route {
     data class SettingsPage(val id: String) : Route { override val key = "settings:$id" }
     /** Every saga the server holds, as roads. */
     data object Sagas : Route { override val key = "sagas" }
+    /** Kids mode for this profile: on or off, and the age band. */
+    data object KidsSetup : Route { override val key = "kids-setup" }
+    /** Every director the server holds films of. A director's own road is a [Saga] whose id starts "dir-". */
+    data object Directors : Route { override val key = "directors" }
+    /** Every film studio the server holds films from, on shelves. */
+    data object Studios : Route { override val key = "studios" }
     /** One saga's road map. */
     data class Saga(val id: String) : Route { override val key = "saga:$id" }
     data object Advent : Route { override val key = "advent" }

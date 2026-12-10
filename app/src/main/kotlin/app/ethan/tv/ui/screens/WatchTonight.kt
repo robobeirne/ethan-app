@@ -93,7 +93,7 @@ fun WatchTonightScreen() {
                     Chip("Pick up again", mode == "continue") { mode = "continue" }
                 }
                 T(pickReason(pick, cold).uppercase(), Type.caption, color = G.accent)
-                HeroInfo(pick, showScores = graph.settings.showScores && graph.store.profile?.isChild != true)
+                HeroInfo(pick, showScores = graph.settings.showScores && graph.store.profile?.isChild != true && !graph.kids)
                 Gap(h = 4.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val started = pick.progress != null
