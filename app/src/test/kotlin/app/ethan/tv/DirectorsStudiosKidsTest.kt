@@ -226,7 +226,7 @@ class DirectorsStudiosKidsTest {
         val seen = texts()
         assertTrue("the film opens: $seen", has("follows a whale"))
         assertFalse("without critics' scores", seen.any { it == "Tomatometer" || it == "IMDb" })
-        assertFalse("no reporting, hiding or marking from a child's page", seen.any { it == "Report a problem" || it == "Not interested" || it == "Mark watched" })
+        assertFalse("no reporting, hiding or marking from a child's page", seen.any { it == "Report a problem" || it == "Not interested" || it == "Mark watched" || it == "Mark as watched" })
     }
 
     @Test fun aBlockedTitleDoesNotOpenInKidsMode() {

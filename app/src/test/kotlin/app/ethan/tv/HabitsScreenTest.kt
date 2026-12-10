@@ -319,14 +319,14 @@ class HabitsScreenTest {
     @Test fun markingAWholeSeriesAsksFirst() {
         show(Route.Details("s3"))
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        rule.onNodeWithText("Mark as watched").performClick(); settle(1500)
         assertTrue(has("Mark all of Signal Fires as watched?"))
         assertEquals("Cancel has focus, so a second press of OK is safe", "Cancel", focusedLabel())
         snap("151-confirm-series-mark")
         keys(listOf(Key.Enter), after = 1500)
         assertFalse("Cancel changes nothing", read { graph.demoCatalog.item("s3") }.played)
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        rule.onNodeWithText("Mark as watched").performClick(); settle(1500)
         rule.onNodeWithText("Mark every episode watched").performClick(); settle(2500)
         assertTrue(read { graph.demoCatalog.item("s3") }.played)
     }

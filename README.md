@@ -18,7 +18,7 @@ Navigation and Home
 - Five to six cards per row instead of three or four. The 2025 Netflix tiles were the top complaint about that redesign.
 - Top 10 on your server today, with the large numerals, from Silo's own watch data.
 - Callouts on cards: New Series, New Season, New Episode, Finale, Recently Added.
-- Hold OK or press Menu on any card: Play, Start from the beginning, More info, My List, Remove from Continue Watching, Mark watched, Not interested. Netflix hides most of these or has none.
+- Hold OK or press Menu on any card: Play, Start from the beginning, More info, My List, Remove from Continue Watching, Mark as watched, Not interested. Netflix hides most of these or has none.
 - Play key on a card plays at once. OK opens the title page, or plays, per profile.
 - Rows from real data: Critically Acclaimed, Hidden Gems, genre rows, mood rows from keywords, International, Under 100 Minutes, by decade, Unwatched, A to Z.
 

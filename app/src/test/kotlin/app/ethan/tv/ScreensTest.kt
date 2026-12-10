@@ -138,7 +138,8 @@ class ScreensTest {
     @Test fun myList() { show(Route.Main(Tab.MyList)); snap("08-my-list") }
 
     @Test fun player() {
-        show(Route.Player(PlayRequest("s0e1x4")))
+        // Past the intro, so OK pauses the episode and does not press Skip Intro.
+        show(Route.Player(PlayRequest("s0e1x4", startAt = 600.0)))
         keys(listOf(Key.Enter), after = 1000) // pause: controls come back
         snap("09-player")
     }
@@ -647,7 +648,7 @@ class ScreensTest {
         val before = focusedLabel()
         keys(listOf(Key.Enter))
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
-        rule.onNodeWithText("Mark watched").performClick(); settle(1000)
+        rule.onNodeWithText("Mark as watched").performClick(); settle(1000)
         app.ethan.tv.ui.screens.RowsMemo.clear(); graph.forgetDiscovery()
         remoteBack(5000)
         val now = focusedLabel()

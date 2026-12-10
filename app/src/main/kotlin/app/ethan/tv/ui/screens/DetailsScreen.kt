@@ -210,7 +210,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             add("version" to "Version: ${versionLabel(current, short = true)}")
         }
         if (item.isSeries && "series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
-        add("watched" to if (watched) "Mark unwatched" else "Mark watched")
+        add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
         add("hide" to if (notInterested) "Show in recommendations again" else "Not interested")
         if (graph.features.issues != null) add("report" to "Report a problem")
         if (graph.features.allowances && graph.store.profile?.isPrimary == true) add("allow" to "Who can watch")

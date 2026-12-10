@@ -163,11 +163,11 @@ class DesignPassTest {
         show(Route.Details("m7")); settle(1200)
         assertFalse(has("Watched"))
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
-        rule.onNodeWithText("Mark watched").performClick(); settle(2000)
+        rule.onNodeWithText("Mark as watched").performClick(); settle(2000)
         assertTrue("the page does not say Watched", rule.onAllNodesWithText("Watched").fetchSemanticsNodes().isNotEmpty())
         snap("189-details-watched")
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
-        assertTrue(has("Mark unwatched"))
+        assertTrue(has("Mark as unwatched"))
     }
 
     /** A film page ends in a shelf of films like it: Down from the buttons, then Down from the tabs. */
