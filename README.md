@@ -143,6 +143,16 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.31.0
+
+One chip for the order, and a film page that says a thing once.
+
+- One Sort chip on All Films, All Series and My List. It names the order and opens the list of orders in a side panel. A chip beside it turns the order round.
+- My List leads with its lists: Saved, Collections, Watched, Hidden, Requests, Not on server. The Sort chip shows only for Saved and keeps your order.
+- The chip rows fit the screen. Before, the sorts ran off the right edge.
+- A film's page says More Like This once: the row at its foot. The tab of the same name is gone from film pages. Past fourteen films the row ends on See all.
+- Tests run two classes at a time. A full run on GitHub takes 28 minutes, down from 40.
+
 ## New in 0.30.0
 
 A calmer screen: a design pass over Home, Films, Series, the title page and the player. Nothing was removed.

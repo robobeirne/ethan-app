@@ -117,6 +117,9 @@ fun <T> withScores(sorts: List<Pair<String, T>>, available: Set<String>?): List<
 private val COMMON_SCORES = setOf("rating_imdb", "rating_tmdb")
 
 /** A chosen sort chip says which way it runs: "IMDb score, highest first", "Z to A". */
+/** The name of a sort on its chip: "Title" for the A to Z sort, whose two directions are A to Z and Z to A. */
+fun sortName(sort: String, sorts: List<Pair<String, String>>): String = if (sort == "title") "Title" else sorts.firstOrNull { it.first == sort }?.second.orEmpty()
+
 fun sortChipLabel(sort: String, label: String, flip: Boolean): String {
     val (usual, other) = directionLabels(sort)
     return when (sort) {
