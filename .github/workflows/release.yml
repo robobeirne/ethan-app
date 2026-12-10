@@ -4,20 +4,23 @@ name: Release
 # APK plus its .sha256 checksum. Two ways to start a release:
 #
 #   1. Push a tag such as v0.6.0.
-#   2. Actions > Release > Run workflow, and type a version such as 0.26.0.
+#   2. Actions > Release > Run workflow, and type a version such as 0.32.0.
 #      The run takes the newest commit on main whose versionName is that
 #      version, builds that commit, creates the tag and publishes.
 #
 # The release text comes from docs/release-notes/<tag>.md when that file
 # exists. Without the file, GitHub writes the notes from the merged pull requests.
 #
+# The brand in brands/default decides what is built: its name titles the release
+# and its apk= line names the file.
+#
 # Repository secrets (Settings > Secrets and variables > Actions):
-#   ETHAN_KEYSTORE_BASE64    base64 of ethan-release.jks
-#   ETHAN_KEYSTORE_PASSWORD  keystore password
-#   ETHAN_KEY_ALIAS          key alias (ethan)
-#   ETHAN_KEY_PASSWORD       key password
-#   ETHAN_DEFAULT_SERVER     optional: the server address a fresh install opens on.
-#                            Anyone with the APK can read the address.
+#   RELEASE_KEYSTORE_BASE64    base64 of the keystore file
+#   RELEASE_KEYSTORE_PASSWORD  keystore password
+#   RELEASE_KEY_ALIAS          key alias
+#   RELEASE_KEY_PASSWORD       key password
+#   DEFAULT_SERVER             optional: the server address a fresh install opens on.
+#                              Anyone with the APK can read the address.
 
 on:
   push:
@@ -25,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, such as 0.26.0"
+        description: "Version to release, such as 0.32.0"
         required: true
         type: string
       commit:
@@ -55,44 +58,47 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_COMMIT: ${{ inputs.commit }}
         run: bash .github/scripts/release-target.sh
+      - name: Brand
+        run: bash .github/scripts/brand.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Tests
-        run: ./gradlew :silo:test :app:testDebugUnitTest
+        run: ./gradlew :silo:test ":app:test${VARIANT}DebugUnitTest"
       - name: Signing key
         env:
-          KEYSTORE_B64: ${{ secrets.ETHAN_KEYSTORE_BASE64 }}
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          test -n "$KEYSTORE_B64" || { echo "ETHAN_KEYSTORE_BASE64 secret is missing"; exit 1; }
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ethan-release.jks"
-          echo "ETHAN_KEYSTORE=$RUNNER_TEMP/ethan-release.jks" >> "$GITHUB_ENV"
+          test -n "$KEYSTORE_B64" || { echo "RELEASE_KEYSTORE_BASE64 secret is missing"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "RELEASE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
       - name: Build signed APK
         env:
-          ETHAN_KEYSTORE_PASSWORD: ${{ secrets.ETHAN_KEYSTORE_PASSWORD }}
-          ETHAN_KEY_ALIAS: ${{ secrets.ETHAN_KEY_ALIAS }}
-          ETHAN_KEY_PASSWORD: ${{ secrets.ETHAN_KEY_PASSWORD }}
-          ETHAN_DEFAULT_SERVER: ${{ secrets.ETHAN_DEFAULT_SERVER }}
-        run: ./gradlew :app:assembleRelease
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          DEFAULT_SERVER: ${{ secrets.DEFAULT_SERVER }}
+        run: |
+          # The build reads a built-in server per brand: DEFAULT_SERVER_<KEY>.
+          export "DEFAULT_SERVER_${BRAND^^}=$DEFAULT_SERVER"
+          ./gradlew ":app:assemble${VARIANT}Release"
       - name: Check signature and write checksum
         run: |
-          # A fixed name keeps releases/latest/download/ethan-aura.apk working for every release.
-          APK="ethan-aura.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          # A fixed name keeps releases/latest/download/<name> working for every release.
+          cp "app/build/outputs/apk/$BRAND/release/app-$BRAND-release.apk" "$APK_NAME"
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          "$APKSIGNER" verify --print-certs "$APK" | head -3
-          sha256sum "$APK" > "$APK.sha256"
-          echo "APK=$APK" >> "$GITHUB_ENV"
-          rm -f "$RUNNER_TEMP/ethan-release.jks"
+          "$APKSIGNER" verify --print-certs "$APK_NAME" | head -3
+          sha256sum "$APK_NAME" > "$APK_NAME.sha256"
+          rm -f "$RUNNER_TEMP/release.jks"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # --target makes the tag when the run came from the Run workflow button.
           if [ -n "$NOTES" ]; then
-            gh release create "$TAG" "$APK" "$APK.sha256" --title "Ethan Aura $VERSION" --target "$SHA" --notes-file "$NOTES"
+            gh release create "$TAG" "$APK_NAME" "$APK_NAME.sha256" --title "$BRAND_NAME $VERSION" --target "$SHA" --notes-file "$NOTES"
           else
-            gh release create "$TAG" "$APK" "$APK.sha256" --title "Ethan Aura $VERSION" --target "$SHA" --generate-notes
+            gh release create "$TAG" "$APK_NAME" "$APK_NAME.sha256" --title "$BRAND_NAME $VERSION" --target "$SHA" --generate-notes
           fi

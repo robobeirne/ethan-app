@@ -1,0 +1,540 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package app.aurora.tv.ui.player
+
+import app.aurora.tv.Brand
+import android.content.Context
+import android.graphics.Typeface
+import android.net.Uri
+import android.view.ViewGroup
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.MediaSession
+import android.media.audiofx.DynamicsProcessing
+import android.os.Build
+import io.github.peerless2012.ass.media.AssHandler
+import io.github.peerless2012.ass.media.factory.AssRenderersFactory
+import io.github.peerless2012.ass.media.kt.withAssMkvSupport
+import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
+import io.github.peerless2012.ass.media.type.AssRenderType
+import io.github.peerless2012.ass.media.widget.AssSubtitleView
+import java.util.UUID
+import app.aurora.silo.SubtitleStyle
+import app.aurora.silo.SubtitleTrack
+import app.aurora.silo.lounge.PictureFit
+import app.aurora.tv.ui.components.Art
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+
+/**
+ * What the player screen drives. The real engine wraps Media3; the demo
+ * engine runs a clock over artwork, so every control works without a server.
+ */
+interface Engine {
+    val positionMs: Long
+    val durationMs: Long
+    val playing: Boolean
+    val buffering: Boolean
+    val ended: Boolean
+    val error: String?
+    /**
+     * What failed, for Silo's failure recovery: decoder_error, container_error, audio_renderer_error or
+     * stream_http_error. Null for a dropped connection, which a fresh attempt at the same spot fixes.
+     */
+    val errorKind: String? get() = null
+    val speed: Float
+    /**
+     * True while the sound leaves as a surround bitstream for the receiver to decode. Sound in
+     * that form can't be sped up or slowed down, so the speed stays at 1 until a decoded track plays.
+     */
+    val speedLocked: Boolean get() = false
+
+    fun play()
+    fun pause()
+    fun seekTo(ms: Long)
+    fun changeSpeed(s: Float)
+    /** Shows a subtitle the stream carries. False when the stream lacks it and the server must add it. */
+    fun showSubtitle(track: SubtitleTrack?): Boolean
+    fun release()
+
+    /** Pulls position from the engine into observable state. Called on a short timer. */
+    fun tick()
+
+    /** Text subtitles drawn in the profile's style from Silo. */
+    fun applySubtitleStyle(style: SubtitleStyle) {}
+    /** Raises subtitles above the controls while they show, so a line is never hidden behind the timeline. */
+    fun liftSubtitles(lift: Boolean) {}
+    /** The video's frame rate and size once known, for matching the TV's display mode. */
+    val videoFrameRate: Float? get() = null
+    val videoHeight: Int? get() = null
+    /** Codecs, decoders and dropped frames, for the info overlay. */
+    val stats: StreamStats get() = StreamStats()
+    /** Selects audio track [index] of [count] without a new session. False when the stream lacks it. */
+    fun showAudio(index: Int, count: Int): Boolean = false
+    /** Night mode: compresses loud peaks and lifts speech. False when the device cannot. */
+    fun setNightMode(on: Boolean): Boolean = false
+    val nightMode: Boolean get() = false
+
+    // ---- For the buffering watch ----
+    /** The player wants to play and has run out of data. */
+    val waiting: Boolean get() = false
+    /** Media held past the playhead. */
+    val bufferedAheadMs: Long get() = 0
+    /** Since the last media byte arrived, or null before any did. */
+    val msSinceLastByte: Long? get() = null
+    /** Throughput of this stream while bytes flowed, or null without a reading of a second or more. */
+    val throughputKbps: Int? get() = null
+    /** Goes up on every seek, the remote's and Alexa's included. */
+    val seeks: Int get() = 0
+
+    /** How the picture sits on the TV. */
+    fun setFit(fit: PictureFit) {}
+
+    @Composable
+    fun Surface(modifier: Modifier)
+}
+
+/** What an engine knows about the stream, for the info overlay. */
+data class StreamStats(
+    val video: String? = null,
+    val videoDecoder: String? = null,
+    val audio: String? = null,
+    val audioDecoder: String? = null,
+    val droppedFrames: Int = 0,
+)
+
+class ExoEngine(
+    context: Context,
+    http: OkHttpClient,
+    url: String,
+    hls: Boolean,
+    sidecars: List<Pair<SubtitleTrack, String>>,
+    startMs: Long,
+    initialSubtitle: SubtitleTrack?,
+    /** Subtitle tracks the stream itself carries, in file order. */
+    private val embedded: List<SubtitleTrack> = emptyList(),
+    /** Set when Dolby Vision must play through the HEVC decoder on this device. */
+    avoidDolbyVision: Boolean = false,
+) : Engine {
+    private val player: ExoPlayer
+    private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
+    private val session: MediaSession?
+    private var night: DynamicsProcessing? = null
+    private val sidecarIds = sidecars.map { it.first.trackId }.toSet()
+
+    override var positionMs by mutableLongStateOf(startMs); private set
+    override var durationMs by mutableLongStateOf(0L); private set
+    override var playing by mutableStateOf(false); private set
+    override var buffering by mutableStateOf(true); private set
+    override var ended by mutableStateOf(false); private set
+    override var error by mutableStateOf<String?>(null); private set
+    override var errorKind: String? = null; private set
+    override var speed by mutableFloatStateOf(1f); private set
+    override var speedLocked by mutableStateOf(false); private set
+    override var videoFrameRate by mutableStateOf<Float?>(null); private set
+    override var videoHeight by mutableStateOf<Int?>(null); private set
+    override var stats by mutableStateOf(StreamStats()); private set
+    override var nightMode by mutableStateOf(false); private set
+    private var style = SubtitleStyle()
+    private var view: PlayerView? = null
+    /** A subtitle asked for before the stream listed its tracks. */
+    private var pendingSubtitle: SubtitleTrack? = null
+    private var pendingAudio: Int? = null
+    private val meter = LinkMeter()
+    override val waiting: Boolean get() = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
+    override val bufferedAheadMs: Long get() = player.totalBufferedDuration
+    override val msSinceLastByte: Long? get() = meter.msSinceLastByte()
+    override val throughputKbps: Int? get() = meter.kbps()
+    @Volatile override var seeks = 0; private set
+
+    private var lift = false
+    override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift) } }
+    override fun liftSubtitles(lift: Boolean) { if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift) } } }
+
+    init {
+        val data = OkHttpDataSource.Factory(http).setTransferListener(meter)
+        val base = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(FireTvCodecs.selector(avoidDolbyVision))
+        val renderers = ass?.let { AssRenderersFactory(it, base) } ?: base
+        val sources = ass?.let { h ->
+            val parser = AssSubtitleParserFactory(h)
+            DefaultMediaSourceFactory(data, DefaultExtractorsFactory().withAssMkvSupport(parser, h)).setSubtitleParserFactory(parser)
+        } ?: DefaultMediaSourceFactory(context).setDataSourceFactory(data)
+        player = ExoPlayer.Builder(context, renderers)
+            .setMediaSourceFactory(sources)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
+            .build()
+        ass?.init(player)
+        // Alexa and the remote's media keys reach the player through the session.
+        session = runCatching { MediaSession.Builder(context, player).setId(Brand.KEY + "-" + UUID.randomUUID()).build() }.getOrNull()
+        val subs = sidecars.map { (t, u) ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
+                .setId(t.trackId)
+                .setLanguage(t.language)
+                .setLabel(t.label)
+                .setMimeType(subtitleMime(t.codec, u))
+                .setSelectionFlags(if (t.forced) C.SELECTION_FLAG_FORCED else 0)
+                .build()
+        }
+        val item = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subs)
+            .apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
+            .build()
+        player.addListener(object : Player.Listener {
+            override fun onEvents(p: Player, events: Player.Events) {
+                playing = p.isPlaying
+                buffering = p.playbackState == Player.STATE_BUFFERING
+                ended = p.playbackState == Player.STATE_ENDED
+                if (p.duration != C.TIME_UNSET) durationMs = p.duration
+            }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) seeks++
+            }
+            override fun onTracksChanged(tracks: Tracks) {
+                pendingSubtitle?.let { if (selectText(it)) pendingSubtitle = null }
+                pendingAudio?.let { if (selectAudio(it)) pendingAudio = null }
+                refreshStats()
+            }
+            override fun onPlayerError(e: PlaybackException) {
+                errorKind = when (e.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> null
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "stream_http_error"
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> "container_error"
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> "audio_renderer_error"
+                    in 4000..4999 -> "decoder_error"
+                    else -> if (e.errorCode in 2000..2999) null else "decoder_error"
+                }
+                error = when (e.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                        "The connection to your server dropped."
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Your server refused the stream" +
+                        ((e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.let { " (${it.responseCode})." } ?: ".")
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ->
+                        "This Fire TV can't decode this file."
+                    else -> "Playback stopped (${e.errorCodeName})."
+                }
+            }
+        })
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(t: AnalyticsListener.EventTime, name: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                stats = stats.copy(videoDecoder = name)
+            }
+            override fun onAudioDecoderInitialized(t: AnalyticsListener.EventTime, name: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                stats = stats.copy(audioDecoder = name)
+            }
+            override fun onAudioTrackInitialized(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) {
+                // Anything but PCM is a bitstream: Dolby or DTS on its way to the receiver, as it is in the file.
+                speedLocked = !androidx.media3.common.util.Util.isEncodingLinearPcm(config.encoding)
+                if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
+            }
+            override fun onDroppedVideoFrames(t: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                stats = stats.copy(droppedFrames = stats.droppedFrames + droppedFrames)
+            }
+        })
+        player.setMediaItem(item, startMs)
+        player.prepare()
+        player.playWhenReady = true
+        showSubtitle(initialSubtitle)
+    }
+
+    private fun refreshStats() {
+        val v = player.videoFormat
+        val a = player.audioFormat
+        stats = stats.copy(
+            video = v?.let { f -> listOfNotNull(f.codecs ?: f.sampleMimeType, if (f.height > 0) "${f.width}x${f.height}" else null, if (f.frameRate > 0) "%.3f fps".format(f.frameRate) else null).joinToString(" · ") },
+            audio = a?.let { f -> listOfNotNull(f.codecs ?: f.sampleMimeType, if (f.channelCount > 0) "${f.channelCount} ch" else null, if (f.sampleRate > 0) "${f.sampleRate / 1000} kHz" else null).joinToString(" · ") },
+        )
+    }
+
+    override fun play() { if (ended) player.seekTo(0); player.play() }
+    override fun pause() = player.pause()
+    override fun seekTo(ms: Long) { player.seekTo(ms.coerceAtLeast(0)); positionMs = ms }
+    override fun changeSpeed(s: Float) { if (speedLocked && s != 1f) return; player.playbackParameters = PlaybackParameters(s); speed = s }
+    override fun tick() {
+        positionMs = player.currentPosition
+        if (player.duration != C.TIME_UNSET) durationMs = player.duration
+        player.videoFormat?.let { f ->
+            if (f.frameRate > 0 && videoFrameRate != f.frameRate) videoFrameRate = f.frameRate
+            if (f.height > 0 && videoHeight != f.height) videoHeight = f.height
+        }
+    }
+    override fun release() {
+        runCatching { night?.release() }
+        session?.release()
+        player.release()
+    }
+
+    override fun setNightMode(on: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 28) return false
+        nightMode = on
+        runCatching { night?.release() }
+        night = null
+        if (!on) return true
+        // Quieter peaks, louder speech: a compressor-limiter on the decoded mix. A bitstream to the receiver skips it.
+        return runCatching {
+            val cfg = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, false, 0, false, 0, false, 0, true).build()
+            DynamicsProcessing(0, player.audioSessionId, cfg).apply {
+                setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 4f, -24f, 9f))
+                enabled = true
+            }
+        }.onSuccess { night = it }.isSuccess
+    }
+
+    override fun showSubtitle(track: SubtitleTrack?): Boolean {
+        val b = player.trackSelectionParameters.buildUpon()
+        if (track == null) {
+            pendingSubtitle = null
+            player.trackSelectionParameters = b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
+            return true
+        }
+        if (track.delivery != "sidecar" && embedded.none { it.trackId == track.trackId }) return false
+        player.trackSelectionParameters = b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        if (selectText(track)) { pendingSubtitle = null; return true }
+        // Tracks are not listed until the stream loads; pick it once they are.
+        pendingSubtitle = track
+        return true
+    }
+
+    /** Selects a text track by its Silo id (sidecars) or its place among the stream's own tracks (embedded). */
+    private fun selectText(track: SubtitleTrack): Boolean {
+        val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        if (groups.isEmpty()) return false
+        val match = if (track.delivery == "sidecar") {
+            groups.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.getTrackFormat(it).id?.endsWith(track.trackId) == true }?.let { g to it } }
+        } else {
+            val own = groups.filter { g -> (0 until g.length).none { i -> sidecarIds.any { id -> g.getTrackFormat(i).id?.endsWith(id) == true } } }
+            val place = embedded.sortedBy { it.combinedIndex }.indexOfFirst { it.trackId == track.trackId }
+            if (place >= 0 && own.size == embedded.size) own[place] to 0
+            else own.firstOrNull { g -> val f = g.getTrackFormat(0); sameLanguage(f.language, track.language) && ((f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0) == track.forced }?.let { it to 0 }
+        } ?: return false
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(match.first.mediaTrackGroup, match.second)).build()
+        return true
+    }
+
+    override fun showAudio(index: Int, count: Int): Boolean {
+        val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        // Only a stream that carries every audio track of the file can switch here; a transcode carries one.
+        if (groups.size != count || index !in groups.indices) return false
+        return selectAudio(index)
+    }
+
+    private fun selectAudio(index: Int): Boolean {
+        val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(index) ?: return false
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
+        return true
+    }
+
+    private fun sameLanguage(a: String?, b: String?): Boolean {
+        if (a == null || b == null) return false
+        fun norm(x: String) = runCatching { java.util.Locale.forLanguageTag(x).isO3Language }.getOrNull()?.takeIf { it.isNotEmpty() } ?: x.lowercase()
+        return norm(a) == norm(b)
+    }
+
+    private var fit = PictureFit.Fit
+    override fun setFit(fit: PictureFit) { this.fit = fit; view?.resizeMode = resizeOf(fit) }
+    private fun resizeOf(f: PictureFit) = when (f) {
+        PictureFit.Fit -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        // Media3's names run the other way: ZOOM fills and trims, FILL stretches.
+        PictureFit.Fill -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        PictureFit.Stretch -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    }
+
+    @Composable
+    override fun Surface(modifier: Modifier) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    useController = false
+                    resizeMode = resizeOf(fit)
+                    keepScreenOn = true
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    styleSubtitles(this, style, lift)
+                    ass?.let { h -> subtitleView?.addView(AssSubtitleView(ctx, h)) }
+                    view = this
+                    player = this@ExoEngine.player
+                }
+            },
+            onRelease = { it.player = null; view = null },
+            modifier = modifier,
+        )
+    }
+
+    private fun subtitleMime(codec: String?, url: String): String {
+        val c = (codec ?: url.substringAfterLast('.', "").substringBefore('?')).lowercase()
+        return when {
+            c.contains("srt") || c.contains("subrip") -> MimeTypes.APPLICATION_SUBRIP
+            c.contains("ass") || c.contains("ssa") -> MimeTypes.TEXT_SSA
+            c.contains("ttml") || c.contains("dfxp") -> MimeTypes.APPLICATION_TTML
+            else -> MimeTypes.TEXT_VTT
+        }
+    }
+}
+
+/** A clock over the title's artwork. Lets the demo show every player feature. */
+class DemoEngine(private val art: String?, private val duration: Long, start: Long, private val scope: CoroutineScope) : Engine {
+    companion object {
+        /** Tests set this to stand in for a surround bitstream, where speed can't change. */
+        @Volatile var lockSpeed = false
+    }
+    override var positionMs by mutableLongStateOf(start); private set
+    override val durationMs get() = duration
+    override var playing by mutableStateOf(true); private set
+    override var buffering by mutableStateOf(false); private set
+    override val ended get() = positionMs >= duration
+    override val error: String? = null
+    override var speed by mutableFloatStateOf(1f); private set
+    private var job: Job? = null
+
+    init { run() }
+
+    private fun run() {
+        job?.cancel()
+        job = scope.launch {
+            buffering = true; delay(400); buffering = false
+            while (isActive) {
+                delay(250)
+                if (playing) positionMs = (positionMs + (250 * speed).toLong()).coerceAtMost(duration)
+                if (positionMs >= duration) playing = false
+            }
+        }
+    }
+
+    override fun play() { if (ended) positionMs = 0; playing = true }
+    override fun pause() { playing = false }
+    override fun seekTo(ms: Long) { positionMs = ms.coerceIn(0, duration); run() }
+    override val speedLocked get() = lockSpeed
+    override fun changeSpeed(s: Float) { if (!lockSpeed || s == 1f) speed = s }
+    private var demoSub by mutableStateOf<SubtitleTrack?>(null)
+    private var demoStyle by mutableStateOf(SubtitleStyle())
+    override fun showSubtitle(track: SubtitleTrack?): Boolean { demoSub = track; return true }
+    override fun showAudio(index: Int, count: Int) = true
+    override var nightMode by mutableStateOf(false); private set
+    override fun setNightMode(on: Boolean): Boolean { nightMode = on; return true }
+    override val stats get() = StreamStats("hevc · 3840x2160 · 23.976 fps", "demo", "eac3 · 6 ch · 48 kHz", "demo")
+    override val bufferedAheadMs: Long get() = 24_000
+    override val throughputKbps: Int? get() = 18_400
+    override fun applySubtitleStyle(style: SubtitleStyle) { demoStyle = style }
+    override fun tick() {}
+    override fun release() { job?.cancel() }
+
+    var demoFit by mutableStateOf(PictureFit.Fit); private set
+    override fun setFit(fit: PictureFit) { demoFit = fit }
+
+    @Composable
+    override fun Surface(modifier: Modifier) {
+        val t = rememberInfiniteTransition(label = "demo-kenburns")
+        val s by t.animateFloat(1.04f, 1.14f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "demo-scale")
+        // The demo has no bars to lose: Fill moves in and Stretch widens, so the setting shows.
+        val fx = when (demoFit) { PictureFit.Fit -> 1f; PictureFit.Fill -> 1.2f; PictureFit.Stretch -> 1.18f }
+        val fy = if (demoFit == PictureFit.Fill) 1.2f else 1f
+        Box(modifier.fillMaxSize()) {
+            Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = s * fx; scaleY = s * fy }, placeholder = androidx.compose.ui.graphics.Color.Black)
+            if (demoSub != null) app.aurora.tv.ui.screens.SubtitlePreview(demoStyle, "We were never meant to find this place.", Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** Silo's shared subtitle style mapped onto Media3's caption view. */
+fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Boolean = false) {
+    val sv = view.subtitleView ?: return
+    fun argb(hex: String, opacity: Int): Int {
+        val c = runCatching { android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex") }.getOrDefault(android.graphics.Color.WHITE)
+        return (c and 0x00FFFFFF) or ((opacity.coerceIn(0, 100) * 255 / 100) shl 24)
+    }
+    val face = when (s.fontFamily) { "serif" -> Typeface.SERIF; "monospace" -> Typeface.MONOSPACE; else -> Typeface.SANS_SERIF }
+    val box = s.backgroundStyle == "box"
+    val edge = when {
+        s.backgroundStyle == "outline" || s.textOutline -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        s.backgroundStyle == "shadow" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+        box -> CaptionStyleCompat.EDGE_TYPE_NONE
+        else -> CaptionStyleCompat.EDGE_TYPE_NONE
+    }
+    sv.setApplyEmbeddedStyles(true)
+    sv.setApplyEmbeddedFontSizes(false)
+    sv.setStyle(CaptionStyleCompat(
+        argb(s.fontColor, s.textOpacity),
+        if (box) argb(s.backgroundColor, s.backgroundOpacity) else 0,
+        0, edge,
+        if (s.backgroundStyle == "outline" || s.textOutline) argb(s.textOutlineColor, 100) else 0xCC000000.toInt(),
+        Typeface.create(face, Typeface.BOLD),
+    ))
+    sv.setFractionalTextSize(s.heightFraction)
+    // Top: room for two lines at the chosen size, so the first line never leaves the screen.
+    val top = (1f - s.heightFraction * 2.8f - 0.06f).coerceIn(0.5f, 0.85f)
+    val base = when (s.position) { "lower-third" -> 0.22f; "top" -> top; else -> 0.08f }
+    sv.setBottomPaddingFraction(if (lift && s.position != "top") maxOf(base, 0.30f) else base)
+}
+
+/**
+ * Times media bytes as Silo's contract asks: only while they flow, from a response's first
+ * body byte to its last. Waits for the first byte and gaps between requests never count,
+ * so a transcode the server produces slowly doesn't read as a slow link.
+ */
+class LinkMeter(private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) : androidx.media3.datasource.TransferListener {
+    private var bytes = 0L
+    private var flowMs = 0L
+    private var lastRead = 0L
+    @Volatile private var lastByte = 0L
+
+    override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
+    @Synchronized override fun onTransferStart(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) { lastRead = 0 }
+    @Synchronized override fun onBytesTransferred(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, n: Int) {
+        if (!isNetwork || n <= 0) return
+        val t = clock()
+        // A gap over half a second is the link idle (buffer full) or the server busy, not transfer time.
+        if (lastRead > 0 && t - lastRead < 500) flowMs += t - lastRead
+        bytes += n
+        lastRead = t
+        lastByte = t
+    }
+    @Synchronized override fun onTransferEnd(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) { lastRead = 0 }
+
+    fun msSinceLastByte(): Long? = lastByte.takeIf { it > 0 }?.let { clock() - it }
+
+    /** Bits per millisecond is kbps. Under a second of flow, or under 100 kbps, is no reading. */
+    @Synchronized fun kbps(): Int? = if (flowMs < 1000) null else (bytes * 8 / flowMs).toInt().takeIf { it >= 100 }
+}

@@ -1,7 +1,7 @@
 # Startup and scrolling paths compiled ahead of time on install, so the first minutes on a
 # Fire TV Stick don't run in the interpreter. Compose, Media3 and Coil ship their own profiles;
-# these rules cover Ethan Aura's own code and the Silo client.
-HSPLapp/ethan/tv/**->**(**)**
-HSPLapp/ethan/silo/**->**(**)**
-Lapp/ethan/tv/**;
-Lapp/ethan/silo/**;
+# these rules cover the app's own code and the Silo client.
+HSPLapp/aurora/tv/**->**(**)**
+HSPLapp/aurora/silo/**->**(**)**
+Lapp/aurora/tv/**;
+Lapp/aurora/silo/**;

@@ -1,0 +1,333 @@
+package app.aurora.tv.ui.components
+
+import app.aurora.tv.Brand
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.aurora.silo.SiloException
+import app.aurora.silo.TEMPORARY_PASSWORD
+import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.T
+import app.aurora.tv.ui.theme.Type
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.CancellationException
+
+/** The three states every remote read passes through. */
+sealed interface Load<out T> {
+    data object Loading : Load<Nothing>
+    data class Ready<T>(val value: T) : Load<T>
+    data class Failed(val error: Throwable) : Load<Nothing>
+}
+
+val <T> Load<T>.value: T? get() = (this as? Load.Ready<T>)?.value
+
+class Loader<T>(val state: MutableState<Load<T>>, private val retryTick: MutableState<Int>) {
+    val load: Load<T> get() = state.value
+    fun retry() { retryTick.value++ }
+    fun set(v: T) { state.value = Load.Ready(v) }
+}
+
+/**
+ * Where loaders run their work: network replies are parsed, libraries ranked and rows
+ * built away from the UI thread. Tests set it to the main dispatcher for determinism.
+ */
+@Volatile var loaderDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
+
+/**
+ * Runs [block] when [key] changes or on [Loader.retry]. A cached [initial]
+ * value shows at once and the fresh read replaces it without a spinner.
+ */
+@Composable
+fun <T> rememberLoader(key: Any?, initial: T? = null, block: suspend () -> T): Loader<T> {
+    val state = remember(key) { mutableStateOf<Load<T>>(if (initial != null) Load.Ready(initial) else Load.Loading) }
+    val tick = remember(key) { mutableIntStateOf(0) }
+    val loader = remember(key) { Loader(state, tick) }
+    LaunchedEffect(key, tick.intValue) {
+        if (tick.intValue > 0 && state.value !is Load.Ready) state.value = Load.Loading
+        state.value = try { Load.Ready(kotlinx.coroutines.withContext(loaderDispatcher) { block() }) } catch (c: CancellationException) { throw c } catch (t: Throwable) {
+            if (state.value is Load.Ready) state.value else Load.Failed(t)
+        }
+    }
+    return loader
+}
+
+/** The last thing the remote focused, so a closing panel can hand focus back to what opened it. */
+object FocusTrail {
+    var last: FocusRequester? = null
+    /** Panels open now. Page-level Back handlers stand aside while one is, so Back closes the panel first. */
+    var panels by androidx.compose.runtime.mutableIntStateOf(0)
+    /** The card whose action panel is open, so a question an action asks can hand focus back to it. */
+    var origin: FocusRequester? = null
+    /** Where a panel that has just closed is sending focus, until focus lands there. */
+    var returning: FocusRequester? = null
+    /** What opened each panel on screen now, oldest first. */
+    val openers = ArrayList<FocusRequester>()
+}
+
+/**
+ * For a line of buttons: Right from the last one stays put. Without this the D-pad
+ * hunts for the nearest thing to the right, which is often a line above or below.
+ */
+fun Modifier.endsRight(): Modifier = this.focusProperties {
+    onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) cancelFocusChange() }
+}.focusGroup()
+
+/**
+ * For a panel over a page: the D-pad can't wander onto the page behind it,
+ * and when the panel goes, focus returns to the card, chip or row that opened it.
+ */
+@Composable
+fun Modifier.modal(): Modifier {
+    // A panel that opens while another is still handing focus back takes that panel's opener:
+    // More, then Report a problem, then Back lands on More, however slow the frames are.
+    val opener = remember { FocusTrail.returning ?: FocusTrail.last }
+    // Opened from a row of a panel that then goes away: that panel's own opener is the next best place.
+    val fallback = remember { FocusTrail.openers.lastOrNull() }
+    DisposableEffect(Unit) {
+        FocusTrail.panels++
+        opener?.let { FocusTrail.openers.add(it) }
+        onDispose {
+            FocusTrail.panels--
+            opener?.let { o ->
+                FocusTrail.openers.remove(o)
+                FocusTrail.returning = o
+                kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch {
+                    if (!o.focusSoon() && fallback != null && fallback !== o) { FocusTrail.returning = fallback; fallback.focusSoon() }
+                    if (FocusTrail.returning === o || FocusTrail.returning === fallback) FocusTrail.returning = null
+                }
+            }
+        }
+    }
+    return this.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+}
+
+/**
+ * Moves focus here once the node is attached, retrying for a few frames: a
+ * screen's first request can land before layout or before key mode is on.
+ */
+suspend fun FocusRequester.focusSoon(): Boolean {
+    var ok = false
+    repeat(4) {
+        androidx.compose.runtime.withFrameNanos { }
+        // Throws when the thing it names has left the screen.
+        val r = runCatching<Any?> { requestFocus() }
+        ok = r.isSuccess && r.getOrNull() != false
+        if (ok && it >= 1) return true
+    }
+    return ok
+}
+
+/** Words a person can act on, never a stack trace. */
+fun friendly(t: Throwable): String = when {
+    t is SiloException && t.isInsecure -> t.message
+    t is SiloException && t.needsNewPassword -> TEMPORARY_PASSWORD
+    t is SiloException && t.isOffline -> "${Brand.NAME} can't reach your Silo server. Check it is on and on the same network."
+    t is SiloException && t.isAuth -> "Your sign-in has expired. Sign in again to continue."
+    t is SiloException && t.status == 404 -> "This title is no longer on your server."
+    t is SiloException && t.status >= 500 -> "Your Silo server had a problem. Try again in a moment."
+    t is SiloException && t.status == 429 -> "Your Silo server is busy. Try again in a moment."
+    // Any other refusal: show Silo's own reason and code, so the cause is never hidden behind "can't reach".
+    t is SiloException && t.status in 400..499 -> "Silo refused this request (${t.status}). ${t.message}".trim()
+    t is java.net.SocketTimeoutException -> "Your Silo server took too long to answer."
+    t is java.io.IOException -> "${Brand.NAME} can't reach your Silo server. Check your network."
+    else -> t.message?.takeIf { it.length < 160 } ?: "Something went wrong."
+}
+
+@Composable
+fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier, retryFocus: FocusRequester? = null) {
+    val fr = retryFocus ?: remember { FocusRequester() }
+    Column(modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        T("Can't load this", Type.headline, align = TextAlign.Center)
+        T(friendly(error), Type.body, align = TextAlign.Center)
+        PillButton("Try again", onClick = onRetry, focusRequester = fr)
+    }
+    LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+@Composable
+fun Spinner(size: Dp = 40.dp, color: Color = G.ink, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "spin")
+    val a by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "spin-angle")
+    Canvas(modifier.size(size)) {
+        val w = this.size.width * 0.09f
+        rotate(a) {
+            drawArc(color, 0f, 270f, false, Offset(w / 2, w / 2), Size(this.size.width - w, this.size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+        }
+    }
+}
+
+@Composable
+fun Centered(modifier: Modifier = Modifier.fillMaxSize(), content: @Composable () -> Unit) {
+    Box(modifier, contentAlignment = Alignment.Center) { content() }
+}
+
+/** A QR code drawn as modules on a white tile, so phones read it from across the room. */
+@Composable
+fun QrCode(text: String, modifier: Modifier = Modifier) {
+    val matrix = remember(text) {
+        runCatching {
+            QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 1, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M))
+        }.getOrNull()
+    }
+    Canvas(modifier.background(Color.White, RoundedCornerShape(8.dp)).padding(8.dp)) {
+        val m = matrix ?: return@Canvas
+        val cell = minOf(size.width / m.width, size.height / m.height)
+        val ox = (size.width - cell * m.width) / 2
+        val oy = (size.height - cell * m.height) / 2
+        for (y in 0 until m.height) for (x in 0 until m.width) {
+            if (m[x, y]) drawRect(Color.Black, Offset(ox + x * cell, oy + y * cell), Size(cell + 0.5f, cell + 0.5f))
+        }
+    }
+}
+
+/**
+ * The on-screen keyboard: a letter grid moved with the D-pad, as on every
+ * big streaming app. [extended] adds the symbols server addresses and
+ * passwords need.
+ */
+@Composable
+fun Keyboard(
+    onKey: (String) -> Unit,
+    onBackspace: () -> Unit,
+    modifier: Modifier = Modifier,
+    extended: Boolean = false,
+    firstKey: FocusRequester? = null,
+    columns: Int = 6,
+    /** Shown as a Clear key, and on a long press of Delete. */
+    onClear: (() -> Unit)? = null,
+) {
+    var shift by remember { mutableStateOf(false) }
+    var symbols by remember { mutableStateOf(false) }
+    val letters = ('a'..'z').map { it.toString() } + ('1'..'9').map { it.toString() } + "0"
+    val syms = listOf(".", ":", "/", "-", "_", "@", "!", "?", "#", "$", "%", "&", "*", "+", "=", "(", ")", "~", ",", ";", "'", "\"", "<", ">", "[", "]", "{", "}", "|", "\\", "^", "`")
+    val keys = if (symbols) syms else letters
+    val keyW = 40.dp
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (onClear != null) {
+                KeyCap(null, Icons.space, keyW * 2 + 4.dp) { onKey(" ") }
+                KeyCap(null, Icons.backspace, keyW * 2 + 4.dp, onLong = onClear) { onBackspace() }
+                KeyCap("Clear", null, keyW * 2 + 4.dp) { onClear() }
+            } else {
+                KeyCap(null, Icons.space, keyW * 3 + 8.dp) { onKey(" ") }
+                KeyCap(null, Icons.backspace, keyW * 3 + 8.dp) { onBackspace() }
+            }
+        }
+        keys.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { k ->
+                    val shown = if (shift && !symbols) k.uppercase() else k
+                    // Focus starts on a letter, so the first OK types something you can see.
+                    KeyCap(shown, null, keyW, if (k == keys.first()) firstKey else null) { onKey(shown) }
+                }
+            }
+        }
+        if (extended) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            KeyCap(if (shift) "abc" else "ABC", null, keyW * 2 + 4.dp) { shift = !shift; symbols = false }
+            KeyCap(if (symbols) "abc" else "#+=", null, keyW * 2 + 4.dp) { symbols = !symbols }
+            KeyCap(".", null, keyW) { onKey(".") }
+            KeyCap(":", null, keyW) { onKey(":") }
+        }
+    }
+}
+
+@Composable
+private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusRequester? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.width(width).height(36.dp), shape = RoundedCornerShape(4.dp), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong,
+        label = label ?: if (icon == Icons.space) "Space" else "Delete") { f ->
+        Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
+            val c = if (f) Color.Black else G.ink
+            if (label != null) T(label, Type.label, color = c, size = 16.sp, weight = FontWeight.SemiBold)
+            if (icon != null) Icon(icon, 18.dp, c)
+        }
+    }
+}
+
+/** A short confirmation at the bottom of the screen, such as "Added to My List". */
+object Toast {
+    var message by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+    private var serial by androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun show(text: String) { message = text; serial++ }
+
+    @Composable
+    fun Host() {
+        val text = message
+        androidx.compose.runtime.LaunchedEffect(serial) { if (message != null) { kotlinx.coroutines.delay(2500); message = null } }
+        androidx.compose.animation.AnimatedVisibility(
+            text != null,
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+        ) {
+            Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
+                Box(
+                    Modifier.background(Color(0xF22A2A2D), RoundedCornerShape(8.dp)).padding(horizontal = 20.dp, vertical = 10.dp)
+                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                ) { T(text ?: "", Type.label) }
+            }
+        }
+    }
+}
+
+/** Fades a scrolling list into the page at its top and bottom, so a part-scrolled row never looks cut. */
+fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, ground: Color = G.ground): Modifier = this
+    // Drawn over the list in the page colour. A DstIn mask would need an offscreen layer,
+    // which redraws the whole list into a buffer on every scroll frame on a Fire TV stick.
+    .drawWithContent {
+        drawContent()
+        val t = top.toPx(); val b = bottom.toPx()
+        if (size.height <= t + b) return@drawWithContent
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground, 1f to ground.copy(alpha = 0f), endY = t), size = androidx.compose.ui.geometry.Size(size.width, t))
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 1f to ground, startY = size.height - b, endY = size.height),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - b), size = androidx.compose.ui.geometry.Size(size.width, b))
+    }

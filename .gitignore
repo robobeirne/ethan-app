@@ -11,3 +11,4 @@ keystore.properties
 family.properties
 *.jks
 tools/setup-guide/out/
+brands/*.local.properties

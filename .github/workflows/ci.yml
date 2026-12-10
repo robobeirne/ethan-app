@@ -19,12 +19,14 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - name: Brand
+        run: bash .github/scripts/brand.sh
       - name: Unit and screenshot tests
-        run: ./gradlew :silo:test :app:testDebugUnitTest --stacktrace
-      - name: Debug build
+        run: ./gradlew :silo:test ":app:test${VARIANT}DebugUnitTest" --stacktrace
+      - name: Debug build of every brand
         run: ./gradlew :app:assembleDebug
       - name: Lint
-        run: ./gradlew :app:lintDebug
+        run: ./gradlew ":app:lint${VARIANT}Debug"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
