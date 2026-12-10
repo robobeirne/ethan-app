@@ -1294,7 +1294,8 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
     val thick by animateFloatAsState(if (focused) 6f else 4f, label = "scrub-thick")
 
     Column {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(if (scrubSec != null) 120.dp else 0.dp)) {
+        // The preview rides the line itself, which starts and ends inside the two clocks.
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 70.dp, end = 78.dp).height(if (scrubSec != null) 120.dp else 0.dp)) {
             if (scrubSec != null) {
                 val thumbW = 192.dp
                 val x = (maxWidth * frac - thumbW / 2).coerceIn(0.dp, maxWidth - thumbW)
@@ -1307,6 +1308,9 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Time gone on the left, time left on the right: no sum to do in your head.
+            T(clock(scrubSec ?: pos), Type.meta, Modifier.width(56.dp), color = G.ink, size = 14.sp, maxLines = 1)
+            Gap(w = 14.dp)
             Box(
                 Modifier.weight(1f).height(24.dp).focusRequester(focus)
                     .onFocusChanged { focused = it.isFocused; if (!it.isFocused && scrubSec != null) onCommit() }
@@ -1349,7 +1353,7 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                 }
             }
             Gap(w = 14.dp)
-            T(if (scrubSec != null) clock(scrubSec) else "-" + clock(dur - pos), Type.meta, color = G.ink, size = 14.sp)
+            T("-" + clock((dur - (scrubSec ?: pos)).coerceAtLeast(0.0)), Type.meta, Modifier.width(64.dp), color = G.ink, size = 14.sp, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.End)
         }
     }
 }
@@ -1595,9 +1599,9 @@ private fun LiveStatsCorner(e: Engine, started: StartedPlayback?, modifier: Modi
     }
 }
 
-/** What the stream carries, for the corner of the controls: "4K", "DV", "DD+", "Direct play". */
+/** What the stream carries, for the corner of the controls, in the names on the box: "4K", "Dolby Vision", "Dolby Digital+", "Direct play". */
 private fun streamBadges(started: StartedPlayback?, demo: Boolean): List<String> {
-    if (demo) return listOf("4K", "DV", "DD+", "Direct play")
+    if (demo) return listOf("4K", "Dolby Vision", "Dolby Digital+", "Direct play")
     val plan = started?.plan ?: return emptyList()
     val src = plan.source
     val wide = src?.width ?: 0
@@ -1605,8 +1609,8 @@ private fun streamBadges(started: StartedPlayback?, demo: Boolean): List<String>
     val range = src?.dynamicRange.orEmpty().lowercase()
     return listOfNotNull(
         when { wide >= 3000 || tall >= 2000 -> "4K"; wide >= 1200 || tall >= 700 -> "HD"; wide > 0 || tall > 0 -> "SD"; else -> null },
-        when { src?.dolbyVisionProfile != null || range.contains("dolby") || range == "dv" -> "DV"; src?.hdr10Plus == true -> "HDR10+"; range.contains("hdr") || range.contains("pq") -> "HDR"; range.contains("hlg") -> "HLG"; else -> null },
-        when (src?.audioCodec?.lowercase()) { "truehd" -> "TrueHD"; "eac3" -> "DD+"; "ac3" -> "DD"; "dts", "dca" -> "DTS"; "aac" -> "AAC"; "flac" -> "FLAC"; "opus" -> "Opus"; null, "" -> null; else -> src?.audioCodec?.uppercase() },
+        when { src?.dolbyVisionProfile != null || range.contains("dolby") || range == "dv" -> "Dolby Vision"; src?.hdr10Plus == true -> "HDR10+"; range.contains("hdr") || range.contains("pq") -> "HDR"; range.contains("hlg") -> "HLG"; else -> null },
+        when (src?.audioCodec?.lowercase()) { "truehd" -> "TrueHD"; "eac3" -> "Dolby Digital+"; "ac3" -> "Dolby Digital"; "dts", "dca" -> "DTS"; "aac" -> "AAC"; "flac" -> "FLAC"; "opus" -> "Opus"; null, "" -> null; else -> src?.audioCodec?.uppercase() },
         plan.deliveryLabel.takeIf { it.isNotBlank() },
     )
 }
@@ -1724,8 +1728,8 @@ private fun AudioSubtitlePanel(
                         val s = subs[i]
                         TrackRow(subtitleName(s), TrackNames.subtitleDetail(s, subs.size > 1), current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
                     }
-                    if (onTiming != null) item { Gap(h = 8.dp); OptionRow("Subtitles early or late?", false, null, onTiming) }
-                    if (online || demoSubs) item { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onFind) }
+                    if (onTiming != null) item { Gap(h = 8.dp); OptionRow("Subtitles early or late?", false, null, onClick = onTiming) }
+                    if (online || demoSubs) item { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onClick = onFind) }
                 }
             }
         }
@@ -1813,11 +1817,13 @@ internal fun subtitleName(s: app.ethan.silo.SubtitleTrack): String {
 }
 
 @Composable
-fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = fr) { f ->
+fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, toggle: Boolean = false, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = fr, label = if (toggle) "$label, ${if (selected) "on" else "off"}" else null) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(22.dp)) { if (selected) Icon(Icons.check, 16.dp, if (f) Color.Black else G.ink) }
-            T(label, Type.label, color = if (f) Color.Black else if (selected) G.ink else G.inkDim, maxLines = 2)
+            T(label, Type.label, modifier = Modifier.weight(1f, fill = !toggle), color = if (f) Color.Black else if (selected) G.ink else G.inkDim, maxLines = 2)
+            // A switch says which way it stands: a missing tick alone reads as a plain button.
+            if (toggle) { Gap(w = 16.dp); T(if (selected) "On" else "Off", Type.label, color = if (f) Color(0xB3000000) else if (selected) G.ink else G.muted) }
         }
     }
 }
@@ -1912,11 +1918,11 @@ private fun PlaybackPanel(
             Gap(h = 22.dp)
             T("Sound", Type.title)
             Gap(h = 8.dp)
-            OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, null, onNight)
+            OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, null, toggle = true, onClick = onNight)
             T("Works on sound the Fire TV decodes. A surround bitstream to your receiver passes untouched.", Type.meta, color = G.inkDim)
             if (onReport != null) {
                 Gap(h = 14.dp)
-                OptionRow("Report a problem with this title", false, null, onReport)
+                OptionRow("Report a problem with this title", false, null, onClick = onReport)
                 T("Sends your server owner what's wrong, the moment and how this Fire TV plays it.", Type.meta, color = G.inkDim)
             }
             Gap(h = 22.dp)
@@ -1941,7 +1947,7 @@ private fun PlaybackPanel(
                 }
             }
             Gap(h = 8.dp)
-            OptionRow("Keep live stream figures in the corner while you watch", live, null, onLive)
+            OptionRow("Keep live stream figures in the corner while you watch", live, null, toggle = true, onClick = onLive)
         }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }

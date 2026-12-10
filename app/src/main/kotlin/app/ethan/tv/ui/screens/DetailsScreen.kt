@@ -159,6 +159,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     val versions = if (item.isSeries) emptyList() else item.versions
     var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     var versionsOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    val moreFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     // Back from a section or the rating row lands on the tab or button that opened it, not on Play.
     var cameFrom by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,6 +187,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         val d = graph.catalog.requestDetail("series", tmdb)
         canAskMissing = d != null && d.request.requestable && d.missing.isNotEmpty()
     }
+    // A film's page ends on titles like it, as a series' page ends on its episodes.
+    val similar = rememberLoader(item.id to "shelf") { if (item.isSeries) emptyList() else graph.catalog.moreLikeThis(item.id).take(14) }
+    val shelf = (similar.load as? Load.Ready)?.value.orEmpty()
     val page = rememberScrollState()
     BackHandler(enabled = section != null || rateOpen || page.value > 0) {
         when {
@@ -197,6 +202,56 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
 
     val target = next ?: item
     val resumable = target.progress != null
+    // Everything a visit rarely needs, by name, in one panel. Kids mode has none of it.
+    val moreOptions = if (graph.kids) emptyList() else buildList {
+        add("incognito" to "Play without saving to history")
+        if (versions.size > 1) {
+            val current = versions.firstOrNull { it.fileId == pickedFile } ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId } ?: versions.first()
+            add("version" to "Version: ${versionLabel(current, short = true)}")
+        }
+        if (item.isSeries && "series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
+        add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
+        add("hide" to if (notInterested) "Show in recommendations again" else "Not interested")
+        if (graph.features.issues != null) add("report" to "Report a problem")
+        if (graph.features.allowances && graph.store.profile?.isPrimary == true) add("allow" to "Who can watch")
+        if (canAskMissing && tmdb != null) add("missing" to "Get missing seasons")
+    }
+    // A second panel or question waits for this one to close, so focus has a button to come back to.
+    fun afterMore(block: () -> Unit) { scope.launch { kotlinx.coroutines.delay(G.fast + 130L); block() } }
+    val onMore: (String) -> Unit = { key ->
+        when (key) {
+            "incognito" -> nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile, incognito = true)))
+            "version" -> afterMore { versionsOpen = true }
+            "shuffle" -> app.ethan.tv.ui.components.startShuffle(graph.catalog, nav, scope, "series", item.id)
+            "watched" -> {
+                val on = !watched
+                val mark = {
+                    watched = on
+                    Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
+                    scope.launch {
+                        runCatching { graph.catalog.setWatched(item.id, on) }.onSuccess { if (item.isSeries) DetailsMemo.clear() }
+                            .onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") }
+                    }
+                    Unit
+                }
+                // One press here would change every episode of a series: ask first.
+                if (item.isSeries) afterMore {
+                    app.ethan.tv.ui.components.Confirm.ask(app.ethan.tv.ui.components.seriesMarkTitle(item.title, on),
+                        app.ethan.tv.ui.components.seriesMarkDetail(on), app.ethan.tv.ui.components.seriesMarkYes(on) to mark)
+                } else mark()
+            }
+            "hide" -> {
+                val on = !notInterested; notInterested = on
+                Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
+                scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn't reach Silo. Try again.") } }
+            }
+            "report" -> afterMore { report = true }
+            "allow" -> afterMore { allow = true }
+            "missing" -> if (tmdb != null) afterMore {
+                askFor = RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
+            }
+        }
+    }
     val playLabel = when {
         item.isSeries && next != null -> (if (resumable) "Resume " else "Play ") + (next.episodeLabel ?: "")
         resumable -> "Resume"
@@ -210,12 +265,16 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
           // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
           // episodes sit under the buttons, as on Netflix, Max and Disney+.
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
-            Column(Modifier.heightIn(min = if (item.isSeries) screenH - 56.dp else screenH).padding(start = G.safeX + 16.dp, top = G.safeTop + 18.dp, bottom = G.safeBottom).width(540.dp)) {
+            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - 56.dp else screenH).padding(start = G.safeX + 16.dp, top = G.safeTop + 18.dp, bottom = G.safeBottom).width(540.dp)) {
                 TitleArt(item, maxWidth = 360.dp, height = 100.dp)
                 Gap(h = 12.dp)
                 val rank = app.ethan.tv.ui.components.calloutOf(item)
                 if (rank != null) { T(rank.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold); Gap(h = 6.dp) }
-                MetaLine(item)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MetaLine(item)
+                    // Seen it: said once, beside the facts. Marking it unwatched lives under More.
+                    if (watched) { Gap(w = 12.dp); Icon(Icons.check, 14.dp, app.ethan.tv.ui.components.MATCH_GREEN); Gap(w = 4.dp); T("Watched", Type.meta, color = G.ink) }
+                }
                 app.ethan.tv.ui.components.MatchLine(item, full = true)
                 if (graph.settings.showScores) { Gap(h = 10.dp); RatingsStrip(item, full = true, max = 5) }
                 moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.inkDim) }
@@ -232,24 +291,19 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                         ProgressLine(target.progress ?: 0f, Modifier.size(140.dp, 3.dp)); Gap(w = 10.dp); T(left, Type.caption, color = G.inkDim)
                     }
                 }
-                val people = item.cast.take(3).joinToString(", ") { it.name }
-                if (people.isNotEmpty()) { Gap(h = 10.dp); T("Starring: $people", Type.caption, maxLines = 1) }
+                // A series gives these two lines to its episodes, which then show at the foot of the page. Cast & Crew holds the names.
+                val people = if (item.isSeries) "" else item.cast.take(3).joinToString(", ") { it.name }
+                if (people.isNotEmpty()) { Gap(h = 10.dp); T("Starring: $people", Type.caption, color = G.inkDim, maxLines = 1) }
                 val makers = item.crew.filter { it.job.equals("Director", true) || it.job.equals("Creator", true) }
-                if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, maxLines = 1)
+                if (makers.isNotEmpty() && !item.isSeries) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1)
                 Gap(h = 22.dp)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
                 if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, focusRequester = playFocus)
                     if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0, fileId = pickedFile))) }, label = "Play from the start")
-                    // Kids mode keeps the row to what a child uses: play, trailer from the server, My List, a thumb.
+                    // The row holds what most visits use: play, trailer, My List, a thumb. The rest sits one press away under More.
                     val kid = graph.kids
-                    if (!kid) PillButton(null, Icons.incognito, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile, incognito = true))) }, label = "Play incognito: nothing is saved to your history")
-                    if (versions.size > 1 && !kid) {
-                        val current = versions.firstOrNull { it.fileId == pickedFile } ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId } ?: versions.first()
-                        PillButton(versionLabel(current, short = true), Icons.film, onClick = { versionsOpen = true }, label = "Version: ${versionLabel(current)}")
-                    }
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    if (item.isSeries && "series" in graph.features.shuffle) PillButton("Shuffle", Icons.shuffle, onClick = {
+                    if (kid && item.isSeries && "series" in graph.features.shuffle) PillButton("Shuffle", Icons.shuffle, onClick = {
                         app.ethan.tv.ui.components.startShuffle(graph.catalog, nav, scope, "series", item.id)
                     })
                     // A trailer on YouTube leaves the app, and Kids mode with it: there, only a trailer the server holds.
@@ -276,32 +330,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     })
                     val t = thumbOf(rating)
                     PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { cameFrom = "rate"; rateOpen = true }, label = "Rate", focusRequester = rateFocus)
-                    if (!kid) PillButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.check else null, active = watched, onClick = {
-                        val on = !watched
-                        val mark = {
-                            watched = on
-                            Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
-                            scope.launch {
-                                runCatching { graph.catalog.setWatched(item.id, on) }.onSuccess { if (item.isSeries) DetailsMemo.clear() }
-                                    .onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") }
-                            }
-                            Unit
-                        }
-                        // One press here would change every episode of a series: ask first.
-                        if (item.isSeries) app.ethan.tv.ui.components.Confirm.ask(app.ethan.tv.ui.components.seriesMarkTitle(item.title, on),
-                            app.ethan.tv.ui.components.seriesMarkDetail(on), app.ethan.tv.ui.components.seriesMarkYes(on) to mark) else mark()
-                    })
-                    if (!kid) PillButton(null, Icons.eyeOff, active = notInterested, label = if (notInterested) "Show in recommendations again" else "Not interested", onClick = {
-                        val on = !notInterested; notInterested = on
-                        Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
-                        scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn't reach Silo. Try again.") } }
-                    })
-                    if (graph.features.issues != null && !kid) PillButton(null, Icons.flag, label = "Report a problem", onClick = { report = true })
-                    if (graph.features.allowances && graph.store.profile?.isPrimary == true && !kid)
-                        PillButton(null, Icons.lock, label = "Who can watch", onClick = { allow = true })
-                    if (canAskMissing && tmdb != null && !kid) PillButton("Get missing seasons", Icons.plus, onClick = {
-                        askFor = RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
-                    })
+                    if (moreOptions.isNotEmpty()) PillButton(null, Icons.more, label = "More", onClick = { moreOpen = true }, focusRequester = moreFocus)
                 } else RateRow(thumbOf(rating)) { chosen ->
                     rateOpen = false
                     val before = rating
@@ -319,10 +348,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     if (item.extras.isNotEmpty()) add(Section.Extras)
                     add(Section.About)
                 }
-                // A film: Down past the tabs opens More Like This. A series scrolls on to its episodes.
+                // Down past the tabs moves on to the shelf under them: episodes for a series, similar titles for a film.
+                // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
                 Row(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
-                    if (!item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                    if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else false
                 }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -332,6 +362,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 }
             }
             if (item.isSeries) InlineEpisodes(item, next) { menu = it }
+            else if (shelf.isNotEmpty()) InlineMore(shelf) { menu = it }
           }
             LaunchedEffect(rateOpen) {
                 if (!rateOpen) {
@@ -368,8 +399,30 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         SynopsisPanel(item.takeIf { synopsis }, next?.takeIf { item.isSeries }) { synopsis = false }
         AllowancesPanel(item.takeIf { allow }) { allow = false }
         RequestPanel(askFor, onClose = { askFor = null })
+        OptionPanel(if (moreOpen) "More" else null, moreOptions, null, onMore, ticks = false) { moreOpen = false }
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) },
             pickedFile ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId }?.fileId ?: versions.firstOrNull()?.fileId, { pickedFile = it }) { versionsOpen = false }
+    }
+}
+
+/** Titles like this film, in a row at the foot of its page. The More Like This tab still opens them all as a grid. */
+@Composable
+private fun InlineMore(list: List<Item>, onMenu: (Item) -> Unit) {
+    val nav = LocalNav.current
+    val pad = G.safeX + 16.dp
+    val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth()
+        .bringIntoViewRequester(whole)
+        .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
+        .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to G.ground.copy(alpha = 0.94f), 1f to G.ground)).padding(top = 10.dp, bottom = 40.dp)) {
+        T("More Like This", Type.title, Modifier.padding(start = pad, bottom = 10.dp))
+        androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(start = pad, end = pad, top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(list.size, key = { list[it].id }) { i ->
+                val m = list[i]
+                app.ethan.tv.ui.components.PosterCard(m, onClick = { nav.go(Route.Details(m.detailTarget)) }, onMenu = { onMenu(m) })
+            }
+        }
     }
 }
 

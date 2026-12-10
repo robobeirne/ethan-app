@@ -152,7 +152,7 @@ private fun Door(door: AdventDoor, locked: Boolean, open: Boolean, today: Boolea
                 }
             }
             Box(Modifier.align(Alignment.TopStart).padding(5.dp).size(22.dp).background(Color(0xD9101012), CircleShape), contentAlignment = Alignment.Center) {
-                T("${door.day}", Type.label, size = 11.sp, maxLines = 1)
+                T("${door.day}", Type.label, size = 12.sp, maxLines = 1)
             }
         } else if (locked) {
             Box(Modifier.fillMaxSize().background(Color(0xFF13202F)))
@@ -164,7 +164,7 @@ private fun Door(door: AdventDoor, locked: Boolean, open: Boolean, today: Boolea
             Box(Modifier.fillMaxSize().padding(5.dp).border(1.dp, GOLD.copy(alpha = 0.65f), RoundedCornerShape(4.dp)))
             MarqueeText("${door.day}", 50.sp, Modifier.align(Alignment.Center), color = Color(0xFFFFF3D6))
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(6.dp).background(GOLD, CircleShape))
-            if (today) T("TODAY", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), color = GOLD, size = 11.sp, maxLines = 1)
+            if (today) T("TODAY", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), color = GOLD, size = 12.sp, maxLines = 1)
         }
     }
 }

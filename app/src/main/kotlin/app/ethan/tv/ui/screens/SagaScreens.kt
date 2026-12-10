@@ -374,12 +374,12 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
                     Gap(h = 8.dp)
                     T(stop.title.title, Type.caption, color = G.inkDim, align = TextAlign.Center, maxLines = 4, size = 12.sp)
                 }
-                T(if (f) "OK to search" else "Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp), color = if (f) G.ink else G.muted, size = 11.sp, maxLines = 1)
+                T(if (f) "OK to search" else "Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp), color = if (f) G.ink else G.muted, size = 12.sp, maxLines = 1)
             }
         }
         Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).padding(horizontal = 6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 12.sp)
-            T("${stop.title.year}" + if (stop.title.series) " · Series" else "", Type.caption, size = 11.sp, maxLines = 1)
+            T("${stop.title.year}" + if (stop.title.series) " · Series" else "", Type.caption, size = 12.sp, maxLines = 1)
         }
     }
 }
@@ -400,7 +400,7 @@ private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
             Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.flag, 18.dp, lit)
                 Gap(h = 4.dp)
-                T(if ((days ?: 1) > 0) "STILL TO COME" else "OUT NOW", Type.caption, color = lit, size = 10.sp, maxLines = 1)
+                T(if ((days ?: 1) > 0) "STILL TO COME" else "OUT NOW", Type.caption, color = lit, size = 12.sp, maxLines = 1)
                 Gap(h = 4.dp)
                 MarqueeText(title, 19.sp, maxLines = 3, align = TextAlign.Center)
             }
@@ -408,7 +408,7 @@ private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
         }
         Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).width(CELL_W).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T("In cinemas", Type.label, align = TextAlign.Center, maxLines = 1, size = 12.sp)
-            T(whenText, Type.caption, size = 11.sp, maxLines = 1)
+            T(whenText, Type.caption, size = 12.sp, maxLines = 1)
         }
     }
 }

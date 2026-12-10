@@ -130,7 +130,7 @@ fun cardActions(
     add(MenuAction((if (resumable) "Resume" else "Play") + ep, Icons.play) { nav.go(Route.Player(PlayRequest(item.playTarget))) })
     if (resumable) add(MenuAction("Start from the beginning", Icons.restart) { nav.go(Route.Player(PlayRequest(item.playTarget, startAt = 0.0))) })
     // No resume point, no watched mark, nothing in the history: for a peek at someone else's series, or a present to check.
-    add(MenuAction("Play incognito", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
+    add(MenuAction("Play without saving to history", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
     add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
     val inList = item.userState?.inWatchlist == true
     add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) {

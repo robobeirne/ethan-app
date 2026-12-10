@@ -173,14 +173,16 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
                 else if (callout != null) T(callout.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
             MetaLine(it)
-            MatchLine(it)
-            if (showScores) RatingsStrip(it)
+            // One line of judgement: how well it fits you, two scores, what kind of story. The reasons wait on the title page.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                MatchLine(it, compact = true)
+                if (showScores) RatingsStrip(it, max = 2)
+                val kind = moodLine(it, max = 2)
+                if (kind.isNotEmpty()) T(kind, Type.caption, color = G.inkDim, maxLines = 1, modifier = Modifier.weight(1f))
+            }
             // A film not yet seen keeps its plot back when the profile asks: the tagline stands in.
             val text = if (plotHidden(app.ethan.tv.LocalGraph.current.settings.hideFilmPlots, it)) it.tagline else it.overview ?: it.tagline
-            val busy = (rank != null || callout != null) && showScores
-            if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (busy || remainingText(it) != null) 1 else 2)
-            val mood = moodLine(it)
-            if (mood.isNotEmpty() && remainingText(it) == null) T(mood, Type.caption, color = G.inkDim)
+            if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (remainingText(it) != null) 1 else 2)
             extra(it)
         }
     }
@@ -204,13 +206,14 @@ fun EmptyNote(title: String, text: String, modifier: Modifier = Modifier) {
  * and the traits you share. Shown once Ethan knows the profile's taste.
  */
 @Composable
-fun MatchLine(item: Item, full: Boolean = false) {
+fun MatchLine(item: Item, full: Boolean = false, compact: Boolean = false) {
     val graph = app.ethan.tv.LocalGraph.current
     if (!graph.settings.showMatch || graph.store.profile?.isChild == true || graph.kids) return
     androidx.compose.runtime.LaunchedEffect(Unit) { if (graph.discoveryState.value == null) runCatching { graph.discovery() } }
     val d = graph.discoveryState.value ?: return
     val own = d.find(item) ?: return
     val match = d.taste.match(own) ?: return
+    if (compact) { T("$match% match", Type.label, color = MATCH_GREEN, weight = androidx.compose.ui.text.font.FontWeight.Bold); return }
     val why = d.taste.reason(own)?.text()
     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         T("$match% match", Type.label, color = MATCH_GREEN, weight = androidx.compose.ui.text.font.FontWeight.Bold)

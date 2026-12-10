@@ -138,7 +138,8 @@ class ScreensTest {
     @Test fun myList() { show(Route.Main(Tab.MyList)); snap("08-my-list") }
 
     @Test fun player() {
-        show(Route.Player(PlayRequest("s0e1x4")))
+        // Past the intro, so OK pauses the episode and does not press Skip Intro.
+        show(Route.Player(PlayRequest("s0e1x4", startAt = 600.0)))
         keys(listOf(Key.Enter), after = 1000) // pause: controls come back
         snap("09-player")
     }
@@ -288,8 +289,10 @@ class ScreensTest {
 
     @Test fun allSeries() {
         show(Route.Main(Tab.Series))
-        keys(listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.Enter))
+        // The page's own chips sit above Play: Up, then OK on "All Series".
+        keys(listOf(Key.DirectionUp, Key.Enter))
         snap("33-all-series")
+        org.junit.Assert.assertTrue("All Series did not open", rule.onAllNodesWithText("Filter", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun filmsCollections() {
@@ -414,7 +417,8 @@ class ScreensTest {
     @Test fun seriesShuffle() {
         graph.loadFeatures()
         show(Route.Details("s0"))
-        rule.onNodeWithText("Shuffle").assertExists()
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
+        rule.onNodeWithText("Shuffle episodes").assertExists()
         snap("57-details-shuffle")
     }
 
@@ -448,10 +452,11 @@ class ScreensTest {
         rule.onNodeWithText("2 unread").assertDoesNotExist()
     }
 
-    /** A film with two cuts: the version button names the edition and the panel lists both. */
+    /** A film with two cuts: More names the edition and the panel lists both. */
     @Test fun versionPicker() {
         show(Route.Details("m7"))
-        rule.onNodeWithText("Extended Edition").performClick(); settle()
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
+        rule.onNodeWithText("Version: Extended Edition").performClick(); settle(1200)
         rule.onNodeWithText("Theatrical Cut", substring = true).assertExists()
         snap("60-version-picker")
     }
@@ -642,7 +647,8 @@ class ScreensTest {
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         val before = focusedLabel()
         keys(listOf(Key.Enter))
-        rule.onNodeWithText("Mark watched").performClick(); settle(1000)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
+        rule.onNodeWithText("Mark as watched").performClick(); settle(1000)
         app.ethan.tv.ui.screens.RowsMemo.clear(); graph.forgetDiscovery()
         remoteBack(5000)
         val now = focusedLabel()
@@ -780,7 +786,8 @@ class ScreensTest {
     @Test fun reportProblem() {
         graph.loadFeatures()
         show(Route.Details("m7")); settle(1500)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Report a problem")).performClick(); settle(800)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
+        rule.onNodeWithText("Report a problem").performClick(); settle(1000)
         rule.onNodeWithText("Sound").performClick(); settle(800)
         snap("71-report-problem")
         rule.onNodeWithText("Out of sync with the picture").performClick(); settle(1500)
@@ -828,7 +835,8 @@ class ScreensTest {
     @Test fun whoCanWatch() {
         graph.loadFeatures()
         show(Route.Details("m7")); settle(1500)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Who can watch")).performClick(); settle(1500)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
+        rule.onNodeWithText("Who can watch").performClick(); settle(1500)
         rule.onNodeWithText("Robin · Above PG, age 9").assertExists()
         snap("74-who-can-watch")
         rule.onNodeWithText("Robin · Above PG, age 9").performClick(); settle(1500)
@@ -886,7 +894,8 @@ class ScreensTest {
     /** A series the server has in part offers its missing seasons from its own page. */
     @Test fun missingSeasons() {
         show(Route.Details("s1")); settle(2500)
-        rule.onNodeWithText("Get missing seasons").performScrollTo().performClick(); settle(1500)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
+        rule.onNodeWithText("Get missing seasons").performClick(); settle(1500)
         rule.onNodeWithText("Which seasons").assertExists()
         snap("79-missing-seasons")
         rule.onNodeWithText("Request").performClick(); settle(1500)

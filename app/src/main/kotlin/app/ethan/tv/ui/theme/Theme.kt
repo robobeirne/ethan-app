@@ -53,7 +53,7 @@ object G {
     val posterW = 104.dp
     val posterH = 156.dp // 2:3
     val cardGap = 10.dp
-    val cardRadius = 6.dp
+    val cardRadius = 8.dp
     val focusScale = 1.06f
     val focusRing = 2.dp
 
