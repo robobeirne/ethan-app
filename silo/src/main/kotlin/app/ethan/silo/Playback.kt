@@ -252,6 +252,8 @@ data class PlaybackPlan(
     @SerialName("effective_recipe") val effectiveRecipe: EffectiveRecipe? = null,
     @SerialName("degradation_warnings") val warnings: List<DegradationWarning> = emptyList(),
     @SerialName("bandwidth_limit") val bandwidthLimit: BandwidthLimit? = null,
+    /** The file Silo plays, which differs from the one asked for when it chose another version. */
+    @SerialName("effective_media_file_id") val effectiveFileId: String? = null,
 ) {
     /** The delivered bitrate, as Silo's buffering contract defines it. */
     val deliveredKbps: Int? get() = effectiveRecipe?.bitrateKbps ?: source?.bitrateKbps

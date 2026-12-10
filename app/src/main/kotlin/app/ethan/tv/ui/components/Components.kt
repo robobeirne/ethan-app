@@ -239,9 +239,10 @@ fun PillButton(
 ) {
     val shape = RoundedCornerShape(8.dp)
     Focusable(onClick, modifier, shape = shape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = onFocus, label = label ?: text) { f ->
-        val bg = if (f) G.focus else Color(0x4DF3EFE9)
+        // The chosen one of a set keeps an outline when focus is elsewhere, so a row of speeds or sorts shows its pick.
+        val bg = if (f) G.focus else if (active) Color(0x73F3EFE9) else Color(0x4DF3EFE9)
         val fg = if (f) Color.Black else G.ink
-        Column(Modifier.background(bg)) {
+        Column(Modifier.background(bg).then(if (active && !f) Modifier.border(1.5.dp, G.ink.copy(alpha = 0.9f), shape) else Modifier)) {
             Row(
                 Modifier.height(40.dp).padding(horizontal = if (text == null) 10.dp else 18.dp),
                 verticalAlignment = Alignment.CenterVertically,

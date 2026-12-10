@@ -53,6 +53,7 @@ import io.github.peerless2012.ass.media.widget.AssSubtitleView
 import java.util.UUID
 import app.ethan.silo.SubtitleStyle
 import app.ethan.silo.SubtitleTrack
+import app.ethan.silo.lounge.PictureFit
 import app.ethan.tv.ui.components.Art
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -121,6 +122,9 @@ interface Engine {
     val throughputKbps: Int? get() = null
     /** Goes up on every seek, the remote's and Alexa's included. */
     val seeks: Int get() = 0
+
+    /** How the picture sits on the TV. */
+    fun setFit(fit: PictureFit) {}
 
     @Composable
     fun Surface(modifier: Modifier)
@@ -368,6 +372,15 @@ class ExoEngine(
         return norm(a) == norm(b)
     }
 
+    private var fit = PictureFit.Fit
+    override fun setFit(fit: PictureFit) { this.fit = fit; view?.resizeMode = resizeOf(fit) }
+    private fun resizeOf(f: PictureFit) = when (f) {
+        PictureFit.Fit -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        // Media3's names run the other way: ZOOM fills and trims, FILL stretches.
+        PictureFit.Fill -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        PictureFit.Stretch -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    }
+
     @Composable
     override fun Surface(modifier: Modifier) {
         AndroidView(
@@ -375,7 +388,7 @@ class ExoEngine(
                 PlayerView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = resizeOf(fit)
                     keepScreenOn = true
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                     styleSubtitles(this, style, lift)
@@ -441,16 +454,24 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override var nightMode by mutableStateOf(false); private set
     override fun setNightMode(on: Boolean): Boolean { nightMode = on; return true }
     override val stats get() = StreamStats("hevc · 3840x2160 · 23.976 fps", "demo", "eac3 · 6 ch · 48 kHz", "demo")
+    override val bufferedAheadMs: Long get() = 24_000
+    override val throughputKbps: Int? get() = 18_400
     override fun applySubtitleStyle(style: SubtitleStyle) { demoStyle = style }
     override fun tick() {}
     override fun release() { job?.cancel() }
+
+    var demoFit by mutableStateOf(PictureFit.Fit); private set
+    override fun setFit(fit: PictureFit) { demoFit = fit }
 
     @Composable
     override fun Surface(modifier: Modifier) {
         val t = rememberInfiniteTransition(label = "demo-kenburns")
         val s by t.animateFloat(1.04f, 1.14f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "demo-scale")
+        // The demo has no bars to lose: Fill moves in and Stretch widens, so the setting shows.
+        val fx = when (demoFit) { PictureFit.Fit -> 1f; PictureFit.Fill -> 1.2f; PictureFit.Stretch -> 1.18f }
+        val fy = if (demoFit == PictureFit.Fill) 1.2f else 1f
         Box(modifier.fillMaxSize()) {
-            Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s }, placeholder = androidx.compose.ui.graphics.Color.Black)
+            Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = s * fx; scaleY = s * fy }, placeholder = androidx.compose.ui.graphics.Color.Black)
             if (demoSub != null) app.ethan.tv.ui.screens.SubtitlePreview(demoStyle, "We were never meant to find this place.", Modifier.fillMaxSize())
         }
     }
