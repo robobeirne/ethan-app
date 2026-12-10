@@ -57,12 +57,36 @@ import app.ethan.tv.ui.theme.T
 import app.ethan.tv.ui.theme.Type
 
 /** The grid a network tile opens: every series of that channel on the whole server, newest first. */
-fun NetworkTile.filter() = BrowseFilter(type = "series", title = name, preset = preset)
+fun NetworkTile.filter() = BrowseFilter(type = if (studio) "movie" else "series", title = name, preset = preset)
 
 private fun seriesCount(n: Int?) = when (n) { null -> "Series"; 1 -> "1 series"; else -> "$n series" }
+private fun filmCount(n: Int?) = when (n) { null -> "Films"; 1 -> "1 film"; else -> "$n films" }
+private fun NetworkTile.holds() = if (studio) filmCount(count) else seriesCount(count)
 
 /** What a screen reader says for a tile. */
-fun NetworkTile.spoken() = if (count == null) name else "$name, ${seriesCount(count)}"
+fun NetworkTile.spoken() = if (count == null) name else "$name, ${holds()}"
+
+/**
+ * Studios: every film company the server holds films from, on shelves. The majors, the
+ * independents, animation houses, franchise makers, British and Irish film, the rest of the
+ * world, then any other company with three films or more. Each tile opens that studio's films.
+ */
+@Composable
+fun StudiosScreen() {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val loader = rememberLoader("studios" to (graph.store.profile?.id to graph.demo)) { graph.studios.tiles() }
+    Box(Modifier.fillMaxSize().background(G.ground)) {
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x336B4A26), Color.Transparent), center = Offset(1500f, 0f), radius = 1400f)))
+        when (val l = loader.load) {
+            Load.Loading -> Centered { Spinner(36.dp) }
+            is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
+            is Load.Ready ->
+                if (l.value.isEmpty()) Centered { EmptyNote("No studios yet", "Studios show once your server holds a film with a studio on record.") }
+                else NetworksPage(l.value, "Studios", "Every studio your server holds films from. ${l.value.size} in all.") { nav.go(Route.Browse(it.filter())) }
+        }
+    }
+}
 
 /**
  * Networks: every channel and streaming service the server holds series from, on shelves.
@@ -88,7 +112,10 @@ fun NetworksScreen() {
 
 /** The page itself, given its tiles: shelves of five across. */
 @Composable
-fun NetworksPage(tiles: List<NetworkTile>, onOpen: (NetworkTile) -> Unit) {
+fun NetworksPage(
+    tiles: List<NetworkTile>, title: String = "Networks",
+    blurb: String = "Every channel and streaming service your server holds series from. ${tiles.size} in all.", onOpen: (NetworkTile) -> Unit,
+) {
     val shelves = remember(tiles) { Networks.shelves(tiles) }
     // Back from a network lands on its tile.
     var last by rememberSaveable { mutableStateOf<String?>(null) }
@@ -96,11 +123,8 @@ fun NetworksPage(tiles: List<NetworkTile>, onOpen: (NetworkTile) -> Unit) {
     val target = last?.takeIf { n -> tiles.any { it.name == n } } ?: tiles.first().name
     val state = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
-        MarqueeText("Networks", 44.sp, Modifier.padding(start = G.contentX))
-        T(
-            "Every channel and streaming service your server holds series from. ${tiles.size} in all.",
-            Type.body, Modifier.padding(start = G.contentX, end = G.safeX),
-        )
+        MarqueeText(title, 44.sp, Modifier.padding(start = G.contentX))
+        T(blurb, Type.body, Modifier.padding(start = G.contentX, end = G.safeX))
         Gap(h = 8.dp)
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 6.dp, bottom = 60.dp)) {
             shelves.forEach { (shelf, list) ->
@@ -134,10 +158,10 @@ fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = nul
     val tint = Color(tile.tint)
     Focusable(onClick, modifier, shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = fr, label = tile.spoken()) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), tint.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        Icon(if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
+        Icon(if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
             MarqueeText(tile.name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
-            T(seriesCount(tile.count), Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
+            T(tile.holds(), Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         }
     }
 }
@@ -147,23 +171,23 @@ fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = nul
  * when the row cannot hold them all.
  */
 @Composable
-fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) {
+fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: Boolean = false, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) {
     val top = remember(tiles) { tiles.sortedWith(compareBy({ -(it.count ?: 0) }, { it.shelf.ordinal }, { it.name })).take(ROW_TILES) }
     Column {
         Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T("Channels and streaming services", Type.title)
+            T(if (studios) STUDIO_ROW else NETWORK_ROW, Type.title)
             Gap(w = 10.dp)
             T("${tiles.size}", Type.meta, Modifier.padding(bottom = 2.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             itemsIndexed(top, key = { _, it -> it.name }) { i, t -> NetworkCard(t, Modifier.size(190.dp, 106.dp), if (i == 0) head else null, nameSize = 24) { onOpen(t) } }
             item(key = "all-networks") {
-                Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = "All ${tiles.size} networks") {
+                Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
                     Box(Modifier.fillMaxSize().background(G.surface))
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText("All networks", 24.sp, maxLines = 1)
+                        MarqueeText(if (studios) "All studios" else "All networks", 24.sp, maxLines = 1)
                         T("${tiles.size} on shelves", Type.caption, maxLines = 1)
                     }
                 }
@@ -173,3 +197,5 @@ fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, onAll: ()
 }
 
 private const val ROW_TILES = 18
+const val NETWORK_ROW = "Channels and streaming services"
+const val STUDIO_ROW = "Studios"

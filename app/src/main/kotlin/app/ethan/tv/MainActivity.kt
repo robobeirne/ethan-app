@@ -135,7 +135,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
     val inputMode = LocalInputModeManager.current
     DisposableEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); onDispose { } }
     // One score on every card, when the profile asks for it. Children's profiles never see scores.
-    val cardScore = if (graph.store.profile?.isChild == true) "off" else graph.settings.scoreOnCards
+    val cardScore = if (graph.store.profile?.isChild == true || graph.kids) "off" else graph.settings.scoreOnCards
     CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav, app.ethan.tv.ui.components.LocalCardScore provides cardScore) {
         Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { e ->
             lastInput = System.currentTimeMillis()
@@ -158,6 +158,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.WatchTonight -> RailPage { app.ethan.tv.ui.screens.WatchTonightScreen() }
                     is Route.Collection -> RailPage { app.ethan.tv.ui.screens.CollectionScreen(route.id, route.name, route.server) }
                     Route.TasteSeed -> app.ethan.tv.ui.screens.TasteSeedScreen()
+                    Route.Taste -> app.ethan.tv.ui.screens.TasteScreen()
                     is Route.BoxSet -> RailPage { app.ethan.tv.ui.screens.BoxSetScreen(route.id, route.libraryId, route.name) }
                     is Route.Person -> RailPage { PersonScreen(route.id, route.name) }
                     Route.HomeRows -> HomeRowsScreen()
@@ -165,6 +166,8 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     Route.Reports -> ReportsScreen()
                     is Route.SettingsPage -> app.ethan.tv.ui.screens.SettingsPageScreen(route.id)
                     Route.Sagas -> RailPage { app.ethan.tv.ui.screens.SagasScreen() }
+                    Route.Directors -> RailPage { app.ethan.tv.ui.screens.SagasScreen(directors = true) }
+                    Route.Studios -> RailPage { app.ethan.tv.ui.screens.StudiosScreen() }
                     is Route.Saga -> RailPage { app.ethan.tv.ui.screens.SagaScreen(route.id) }
                     Route.Advent -> RailPage { app.ethan.tv.ui.screens.AdventScreen() }
                     Route.YearReview -> app.ethan.tv.ui.screens.YearReviewScreen()
@@ -179,6 +182,7 @@ fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link:
                     is Route.RowGrid -> RailPage { app.ethan.tv.ui.screens.RowGridScreen(route.id, route.title) }
                     is Route.RowMaker -> app.ethan.tv.ui.screens.RowMakerScreen(route.index)
                     Route.SimpleSetup -> app.ethan.tv.ui.screens.SimpleSetupScreen()
+                    Route.KidsSetup -> app.ethan.tv.ui.screens.KidsSetupScreen()
                 }
             }
             if (saver) Screensaver()

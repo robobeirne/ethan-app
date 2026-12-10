@@ -100,6 +100,60 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             listOf("theatre", "ambition", "dark comedy"), country = "US", director = 14, cast = listOf(0, 7, 6)),
     )
 
+    private val familyFilms = listOf(
+        F("Pip and the Paper Boat", 2022, listOf("Animation", "Family", "Adventure"), 84, "U", 7.6, 94, 90, 80,
+            "A mouse folds a boat from a page of the newspaper and sails the gutter to the sea.", "Small boat. Big river.",
+            listOf("mouse", "river", "friendship"), director = 13, cast = listOf(2, 5, 7)),
+        F("The Biscuit Bandits", 2023, listOf("Animation", "Comedy", "Family"), 88, "U", 7.2, 89, 86, 72,
+            "Three raccoons plan the perfect raid on a village bakery and keep getting adopted instead.", "They came for the shortbread.",
+            listOf("raccoons", "bakery", "heist"), director = 14, cast = listOf(0, 3, 6)),
+        F("Moonwhale", 2021, listOf("Animation", "Fantasy", "Family"), 96, "PG", 8.0, 97, 93, 86,
+            "A girl who cannot sleep follows a whale that swims between the stars and learns why the tide comes in.", "Look up.",
+            listOf("whale", "night", "bedtime"), country = "IE", director = 13, cast = listOf(4, 2, 1)),
+        F("Captain Marmalade", 2024, listOf("Family", "Adventure", "Comedy"), 101, "PG", 6.9, 82, 84, 66,
+            "A ship's cat is promoted to captain by mistake and has one voyage to prove the crew right.", "Paws on deck.",
+            listOf("cat", "ship", "sea"), director = 12, cast = listOf(1, 6, 5)),
+        F("The Hedgehog Express", 2020, listOf("Animation", "Family"), 79, "U", 7.4, 91, 88, 75,
+            "The last train before winter is late, and a hedgehog guard will not let anyone sleep until it leaves.", "All aboard before the frost.",
+            listOf("train", "winter", "hedgehog"), director = 15, cast = listOf(7, 0, 3)),
+        F("Lighthouse Cats", 2025, listOf("Animation", "Comedy", "Family"), 86, "U", 7.5, 93, 89, 77,
+            "Five cats keep a lighthouse running after the keeper goes to town for milk and does not come back by dark.", "Nine lives. One lamp.",
+            listOf("cats", "lighthouse", "storm"), director = 13, cast = listOf(2, 4, 6)),
+        F("Otter Space", 2023, listOf("Animation", "Science Fiction", "Family"), 92, "PG", 7.3, 88, 87, 73,
+            "Two otters build a rocket from a bathtub to bring back the moon, which they believe they borrowed.", "One small splash.",
+            listOf("otters", "rocket", "moon"), country = "US", director = 14, cast = listOf(5, 1, 7)),
+        F("The Singing Orchard", 2019, listOf("Animation", "Music", "Family"), 90, "U", 7.8, 95, 92, 82,
+            "Every tree in the orchard has a song, except the smallest, who has to go and find one.", "Find your tune.",
+            listOf("songs", "trees", "musical"), country = "FR", lang = "fr", director = 11, cast = listOf(3, 2, 0)),
+        F("Nettle and the Giant", 2022, listOf("Fantasy", "Family", "Adventure"), 104, "PG", 7.1, 86, 85, 70,
+            "A giant falls asleep across the only road out of the valley, and the smallest child is sent to wake him.", "Mind the giant.",
+            listOf("giant", "valley", "courage"), director = 12, cast = listOf(4, 7, 6)),
+        F("Puddle Jumpers", 2024, listOf("Comedy", "Family"), 89, "U", 6.8, 80, 83, 64,
+            "The rainiest town in the country enters the national puddle jumping finals with a team of four and one welly.", "Jump in.",
+            listOf("rain", "sport", "team"), director = 15, cast = listOf(0, 5, 2)),
+        F("The Kite Thief", 2021, listOf("Animation", "Adventure", "Family"), 87, "U", 7.7, 92, 90, 79,
+            "A magpie steals the wrong kite, and a brother and sister chase it across every roof in the city.", "Hold the string.",
+            listOf("kite", "city", "siblings"), country = "IT", lang = "it", director = 12, cast = listOf(6, 3, 1)),
+        F("Bramble Hollow", 2025, listOf("Animation", "Fantasy", "Music"), 94, "U", 7.9, 96, 91, 84,
+            "The badgers of Bramble Hollow hold a midsummer concert, and this year the fox has asked to sing.", "Everyone gets a verse.",
+            listOf("badgers", "concert", "woodland"), director = 13, cast = listOf(2, 0, 7)),
+    )
+
+    private val familyShows = listOf(
+        S("Tiny Harbour", 2023, listOf("Animation", "Family"), "U", 8.1, 96, 94, 83,
+            "A tugboat, a crane and a very small ferry keep the harbour moving, one job a day.", listOf("boats", "harbour", "preschool"),
+            listOf(8, 8), "Halcyon", cast = listOf(2, 7, 5)),
+        S("Detective Dumpling", 2024, listOf("Animation", "Comedy", "Family"), "U", 7.9, 93, 92, 79,
+            "A dumpling with a magnifying glass solves the kitchen's smallest mysteries before the dinner rush.", listOf("mystery", "kitchen", "comedy"),
+            listOf(10), "Northlight", cast = listOf(0, 6, 3)),
+        S("The Burrow Club", 2022, listOf("Animation", "Family", "Adventure"), "U", 7.7, 90, 91, 76,
+            "Four young rabbits map every tunnel under the big field and find a few nobody dug.", listOf("rabbits", "maps", "adventure"),
+            listOf(6, 6), "RTÉ One", status = "Ended", cast = listOf(4, 1, 7)),
+        S("Wild About Weather", 2025, listOf("Family", "Documentary"), "U", 7.5, null, 88, null,
+            "Two presenters and a very brave dog chase rain, snow, fog and one enormous rainbow.", listOf("weather", "science", "nature"),
+            listOf(6), "BBC Two", cast = listOf(5, 2)),
+    )
+
     private val shows = listOf(
         S("Lowtide", 2022, listOf("Drama", "Mystery"), "15", 8.2, 95, 90, 85,
             "A coastal town learns to live with a sea that rises a little more each season.", listOf("coastal", "climate", "slow burn"),
@@ -176,8 +230,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     private fun studioOf(i: Int) = when (i) { 1, 4, 6, 9, 19 -> "Lantern Films"; 3, 7, 11, 17, 18 -> "Greyhound"; else -> "Harbour Pictures" }
 
     init {
-        films.forEachIndexed { i, f ->
-            val id = "m$i"
+        fun film(id: String, i: Int, f: F, studio: String = studioOf(i)) {
             items[id] = Item(
                 id = id, type = "movie", title = f.title, year = recentFilms[i]?.let { daysAgo(it).take(4).toInt() } ?: f.year, overview = f.overview, tagline = f.tagline, genres = f.genres,
                 contentRating = f.cert, ratingImdb = f.imdb, ratingTmdb = demoTmdb(f.imdb, i), ratingRtCritic = f.rt, ratingRtAudience = f.rtAud,
@@ -189,14 +242,13 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                     audio = if (i % 2 == 0) "Dolby Atmos" else "5.1", audioChannels = if (i % 2 == 0) "7.1" else "5.1",
                 ),
                 cast = cast(f.cast, i), crew = listOf(CrewMember(people[f.director], "Director", art("face", f.director, people[f.director]), "p${f.director}")),
-                studios = listOf(studioOf(i)),
+                studios = listOf(studio),
                 releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = "2026-${if (i >= 17) 12 else 10 + i % 2}-${10 + i % 18}",
                 preview = TimeRange(600.0, 630.0),
                 badges = if (i == 19 || i == 4) listOf("new") else emptyList(),
             )
         }
-        shows.forEachIndexed { i, sh ->
-            val id = "s$i"; val k = i + films.size
+        fun show(id: String, i: Int, k: Int, sh: S) {
             items[id] = Item(
                 id = id, type = "series", title = sh.title, year = sh.year, overview = sh.overview, genres = sh.genres,
                 contentRating = sh.cert, ratingImdb = sh.imdb, ratingTmdb = demoTmdb(sh.imdb, k), ratingRtCritic = sh.rt, ratingRtAudience = sh.rtAud,
@@ -204,9 +256,9 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 seasonCount = sh.seasons.size, episodeCount = sh.seasons.sum(), showStatus = sh.status,
                 posterUrl = art("poster", k, sh.title), backdropUrl = art("backdrop", k, sh.title), logoUrl = art("logo", k, sh.title),
                 cast = cast(sh.cast, k), crew = listOf(CrewMember(people[8 + i % 6], "Creator", art("face", 8 + i % 6, people[8 + i % 6]), "p${8 + i % 6}")),
-                networks = listOf(sh.network), firstAirDate = "${sh.year}-03-0${1 + i}", lastAirDate = daysAgo(lastAired[i % lastAired.size]),
+                networks = listOf(sh.network), firstAirDate = "${sh.year}-03-0${1 + i % 9}", lastAirDate = daysAgo(lastAired[i % lastAired.size]),
                 overlay = OverlaySummary(resolution = "4K", hdr = if (i % 2 == 0) "Dolby Vision" else "HDR10", audio = "5.1"),
-                addedAt = "2026-11-2$i", badges = sh.badges, tmdbId = if (i == 1) "9101" else null,
+                addedAt = "2026-11-2${i % 10}", badges = sh.badges, tmdbId = if (i == 1) "9101" else null,
             )
             sh.seasons.forEachIndexed { si, n ->
                 eps["$id-${si + 1}"] = (1..n).map { e ->
@@ -222,6 +274,11 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 }
             }
         }
+        films.forEachIndexed { i, f -> film("m$i", i, f) }
+        shows.forEachIndexed { i, sh -> show("s$i", i, i + films.size, sh) }
+        // The family shelf: in the library, on show only in Kids mode.
+        familyFilms.forEachIndexed { i, f -> film("kf$i", 40 + i, f, studio = if (i % 3 == 2) "Harbour Pictures" else "Paper Kite Animation") }
+        familyShows.forEachIndexed { i, sh -> show("ks$i", i, 60 + i, sh) }
         // Earlier seasons of the shows in progress count as watched.
         listOf("s0" to 3, "s4" to 2).forEach { (sid, upTo) ->
             allEps(sid).filter { (it.seasonNumber ?: 0) < upTo || ((it.seasonNumber ?: 0) == upTo && (it.episodeNumber ?: 0) < 3) }.forEach { seen += it.id }
@@ -273,8 +330,11 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
 
     /** Films with a second cut on the server, for the version picker. */
     private val twoCuts = setOf("m7")
-    private val movies get() = items.values.filter { it.type == "movie" }
-    private val series get() = items.values.filter { it.isSeries }
+    /** Kids mode opens the family shelf: titles a child would pick, kept off the grown-up demo so its rows stay as they were. */
+    @Volatile var family = false
+    private fun shelved(it: Item) = !family && it.id.startsWith("k")
+    private val movies get() = items.values.filter { it.type == "movie" && !shelved(it) }
+    private val series get() = items.values.filter { it.isSeries && !shelved(it) }
     private val titles get() = movies + series
     private fun visible(l: List<Item>) = l.filter { it.id !in notInterested }
 
@@ -553,9 +613,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             val v = r.value
             fun str() = (v as? JsonPrimitive)?.content
             l = when (r.field) {
-                "genre" -> l.filter { str() in it.genres }
-                "country" -> l.filter { str() in it.countries }
-                "original_language" -> l.filter { demoMatch(it, r) }
+                "genre", "country", "original_language", "content_rating" -> l.filter { demoMatch(it, r) }
                 "year" -> {
                     val a = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
                     if (a.size == 2) l.filter { (it.year ?: 0) in a[0]..a[1] } else l
@@ -601,6 +659,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             "network" -> item.networks.any { it.equals(want, true) }
             "studio" -> item.studios.any { it.equals(want, true) }
             "content_rating" -> item.contentRating.equals(want, true)
+            "director" -> item.crew.any { it.job.equals("Director", true) && it.name.equals(want, true) }
             else -> return true
         }
         return if (r.op == "is_not" || r.op == "not_contains") !hit else hit
@@ -644,6 +703,24 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 chapter("Deep Water")
                 film("Undercurrent", 2025); film("The Drowned Bell", 2026)
             },
+        )
+    }
+
+    /** The demo's own film-makers. Aoife Kearney's table leaves Northbound out, so the server's credit adds it. */
+    override fun directors(): List<app.ethan.silo.discover.Saga> = with(app.ethan.silo.discover.Directors) {
+        listOf(
+            director("lund", "Petra Lund", 0xFFB39DDB) {
+                film("First Signal", 2015); film("Ninefold", 2018); film("The Night Ferry", 2022); film("The Lantern Keeper", 2023); film("Salt & Static", items["m6"]?.year ?: 2024)
+            },
+            director("cortese", "Dario Cortese", 0xFF4FC3F7) {
+                era("The Meridian years")
+                film("Meridian", 2016); film("Meridian: Low Sun", 2019); film("Meridian: First Light", 2021)
+                era("Chases")
+                film("Ember Road", 2023); film("Meridian: Equinox", 2023); film("Undercurrent", 2025)
+                next("Meridian: Solstice", "2026-12-18")
+            },
+            director("kearney", "Aoife Kearney", 0xFF81C784) { film("A Quiet Harbour", 2019); film("The Long Field", 2020) },
+            director("fontaine", "Léa Fontaine", 0xFFF48FB1) { film("La Grève", 2020); film("Paper Moons", 2022); film("Glass Orchard", 2024) },
         )
     }
 
@@ -990,6 +1067,21 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     var demoCold = false
     override suspend fun isColdProfile() = demoCold
     override suspend fun tasteSeedItems(limit: Int) = wait { titles.sortedByDescending { it.ratingImdb ?: 0.0 }.take(limit).map(::live) }
+    override suspend fun tasteSeedPage(cursor: String?, limit: Int) = wait {
+        val all = titles.sortedByDescending { it.ratingImdb ?: 0.0 }
+        val from = cursor?.toIntOrNull() ?: 0
+        val next = (from + limit).takeIf { it < all.size }
+        ItemPage(all.drop(from).take(limit).map(::live), PageInfo(next != null, next?.toString()))
+    }
+    /** The demo's taste, read from its favourites the way the server reads a profile's. */
+    override suspend fun tasteProfile() = wait {
+        val liked = fav.mapNotNull { items[it] }
+        app.ethan.silo.discover.Taste.summary(liked).copy(signalCounts = buildMap {
+            if (fav.isNotEmpty()) put("favorited", fav.size)
+            if (ratings.isNotEmpty()) put("rated", ratings.size)
+            if (seen.isNotEmpty()) put("watched", seen.count { it in items })
+        }, updatedAt = "2026-12-09T20:00:00Z")
+    }
     override suspend fun seedTaste(ids: List<String>) = wait { val new = ids.count { it !in fav }; fav += ids; demoCold = false; new }
     override suspend fun canMuteSeries() = true
     override suspend fun muteSeries(seriesId: String, mute: Boolean) = wait { if (mute) muted += seriesId else muted -= seriesId; Unit }

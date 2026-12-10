@@ -100,13 +100,15 @@ class CinemaNightTest {
 
     // ---- The Lounge
 
-    @Test fun theLoungeHoldsTenTilesInDecember() {
+    @Test fun theLoungeHoldsElevenTilesInDecember() {
         show(Route.Main(Tab.Lounge)); settle(2000)
-        listOf("SAGAS", "CHANNELS", "MOVIE NIGHT", "QUIZ NIGHT", "BLIND TICKET", "TIME MACHINE", "ADVENT CALENDAR", "YOUR 2026", "BADGES", "CAN'T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
+        listOf("SAGAS", "DIRECTORS", "CHANNELS", "MOVIE NIGHT", "QUIZ NIGHT", "BLIND TICKET", "TIME MACHINE", "ADVENT CALENDAR", "YOUR 2026", "BADGES", "CAN'T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
         val first = read { graph.lounge.channels() }.first()
         assertTrue("the channels tile says what is on", has("On ${first.name} now: ${graph.lounge.tune(first)!!.now.item.title}"))
         keys(listOf(Key.DirectionRight))
-        assertTrue("right of Sagas is Channels: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
+        assertTrue("right of Sagas is Directors: ${focusedLabel()}", focusedLabel().startsWith("Directors"))
+        keys(listOf(Key.DirectionRight))
+        assertTrue("then Channels: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
         keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertTrue("two rows down lands in the third row: ${focusedLabel()}", focusedLabel().startsWith("Badges") || focusedLabel().startsWith("Your 2026") || focusedLabel().startsWith("Can't"))
     }

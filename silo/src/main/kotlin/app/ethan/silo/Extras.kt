@@ -279,6 +279,8 @@ fun tmdbImage(path: String?, size: String): String? = when {
 interface Extras {
     /** The franchise roads this catalog knows. The demo library brings its own. */
     fun sagas(): List<app.ethan.silo.discover.Saga> = app.ethan.silo.discover.Sagas.all
+    /** The directors this catalog knows, each as a road of their films. */
+    fun directors(): List<app.ethan.silo.discover.Saga> = app.ethan.silo.discover.Directors.all
 
     /** A to Z jump positions for a title-sorted query; empty when the server has no letter index. */
     suspend fun letters(q: CatalogQuery): List<Letter> = emptyList()
@@ -419,8 +421,13 @@ interface Extras {
     suspend fun isColdProfile(): Boolean = false
     /** Well-known titles for a new profile to pick favourites from. */
     suspend fun tasteSeedItems(limit: Int = 30): List<Item> = emptyList()
+    /** One page of the picker's titles. [cursor] is the last page's next cursor; null asks for the first. */
+    suspend fun tasteSeedPage(cursor: String? = null, limit: Int = 30): ItemPage =
+        if (cursor == null) ItemPage(tasteSeedItems(limit)) else ItemPage()
     /** Saves the picks as favourites, which seed recommendations. Returns how many were new. */
     suspend fun seedTaste(ids: List<String>): Int = 0
+    /** What the server has learned of this profile's taste. Null on a server that keeps none. */
+    suspend fun tasteProfile(): TasteProfile? = null
     suspend fun canMuteSeries(): Boolean = false
     suspend fun muteSeries(seriesId: String, mute: Boolean) {}
 
@@ -750,6 +757,18 @@ internal data class PeoplePage(val items: List<Person> = emptyList())
 
 @Serializable
 internal data class SeedResult(val added: Int = 0)
+
+/** A profile's taste as the server sums it up: strongest genres first, and how many signals of each kind fed it. */
+@Serializable
+data class TasteProfile(
+    @SerialName("top_genres") val topGenres: List<String> = emptyList(),
+    @SerialName("favorite_directors") val favoriteDirectors: List<String> = emptyList(),
+    @SerialName("signal_counts") val signalCounts: Map<String, Int> = emptyMap(),
+    @SerialName("updated_at") val updatedAt: String? = null,
+) {
+    val isEmpty: Boolean get() = topGenres.isEmpty() && favoriteDirectors.isEmpty()
+    val signals: Int get() = signalCounts.values.sum()
+}
 
 @Serializable
 data class SubtitleTiming(@SerialName("offset_ms") val offsetMs: Int = 0, val scale: Double = 1.0)

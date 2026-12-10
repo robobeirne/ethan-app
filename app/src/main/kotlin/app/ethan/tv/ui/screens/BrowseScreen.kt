@@ -92,7 +92,7 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
 fun BrowseFilter.toQuery(foreignApart: Boolean = false): CatalogQuery {
     val rules = rules()
     // A channel's grid holds every series it made, in any language.
-    val network = app.ethan.silo.discover.Networks.anyOf(preset)
+    val network = app.ethan.silo.discover.Networks.anyOf(preset) ?: app.ethan.silo.discover.Studios.anyOf(preset)
     val any = preset?.let { app.ethan.silo.discover.MicroGenres.find(it) }?.any.orEmpty() + listOfNotNull(network)
     val namesPlace = network != null || (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
     return CatalogQuery(
@@ -308,6 +308,9 @@ fun PersonScreen(id: String, name: String) {
     val first = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(G.ground)) {
         val p = (person.load as? Load.Ready)?.value
+        val nav = app.ethan.tv.ui.nav.LocalNav.current
+        val curated = remember(p?.name, name, graph.demo) { app.ethan.silo.discover.Directors.byName(p?.name ?: name, graph.catalog.directors()) }
+        val gridTop = if (curated != null) 198.dp else 150.dp
         Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
             Art(p?.photoUrl, Modifier.size(96.dp).clip(CircleShape))
             Gap(w = 22.dp)
@@ -316,15 +319,20 @@ fun PersonScreen(id: String, name: String) {
                 val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(" · ")
                 if (life.isNotEmpty()) { Gap(h = 4.dp); T(life, Type.meta) }
                 p?.bio?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3) }
+                // A film-maker the app keeps a list for: their films in order, with the ones the server lacks.
+                curated?.let { d ->
+                    Gap(h = 8.dp)
+                    app.ethan.tv.ui.components.PillButton("${d.name}: every film in order", Icons.reel, onClick = { nav.go(app.ethan.tv.ui.nav.Route.Saga(d.id)) })
+                }
             }
         }
         when (val l = credits.load) {
-            Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 200.dp)) { Spinner(28.dp) }
-            is Load.Failed -> Box(Modifier.padding(top = 160.dp)) { ErrorPanel(l.error, credits::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = 170.dp)) {
+            Load.Loading -> Box(Modifier.padding(start = G.contentX, top = gridTop + 50.dp)) { Spinner(28.dp) }
+            is Load.Failed -> Box(Modifier.padding(top = gridTop + 10.dp)) { ErrorPanel(l.error, credits::retry) }
+            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = gridTop + 20.dp)) {
                 EmptyNote("None of their work is on your server", "Search finds titles your server could fetch.")
             } else {
-                PosterGrid("On your server", l.value, credits::retry, topPad = 150.dp, firstFocus = first, subtitle = titlesLabel(l.value.size))
+                PosterGrid("On your server", l.value, credits::retry, topPad = gridTop, firstFocus = first, subtitle = titlesLabel(l.value.size))
                 LaunchedEffect(Unit) { first.focusSoon() }
             }
         }

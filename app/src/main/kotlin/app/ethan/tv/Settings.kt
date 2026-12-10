@@ -108,6 +108,12 @@ class Settings(private val prefs: SharedPreferences) {
     var simpleMode by Pref(false)
     /** The four digits that leave Simple mode, kept as a hash. */
     var simplePin by Pref("")
+    /** Kids mode: "auto" turns it on for a kids profile, "on" and "off" say so for this profile whatever its kind. */
+    /** True once this profile has seen the taste picker, or said not now: it is offered once, never pressed. */
+    var tasteAsked by Pref(false)
+    var kidsMode by Pref("auto")
+    /** The age band Kids mode checks against: little, kids or older, as KidsLevel keys them. */
+    var kidsLevel by Pref("kids")
 
     fun keepSubsOff(id: String, off: Boolean) {
         val l = subsOffFor.split(',').filter { it.isNotBlank() && it != id }

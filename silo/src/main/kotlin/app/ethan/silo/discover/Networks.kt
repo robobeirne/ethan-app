@@ -11,6 +11,14 @@ enum class NetworkShelf(val title: String) {
     American("American channels"),
     World("Channels around the world"),
     More("More channels"),
+    // Film studios have shelves of their own, on the Studios page.
+    Majors("The major studios"),
+    Indie("Independent and arthouse"),
+    Animation("Animation"),
+    Labels("Franchise makers and producers"),
+    Islands("British and Irish film"),
+    Abroad("Studios around the world"),
+    MoreStudios("More studios"),
 }
 
 /**
@@ -24,7 +32,9 @@ class NetworkBrand(val name: String, val shelf: NetworkShelf, val tint: Long, va
  * must match to the letter. [count] is how many series carry one of them, where Silo said.
  */
 data class NetworkTile(val name: String, val shelf: NetworkShelf, val tint: Long, val names: List<String>, val count: Int? = null) {
-    val preset: String get() = Networks.preset(names)
+    /** True for a film studio, false for a channel or service. */
+    val studio: Boolean get() = shelf >= NetworkShelf.Majors
+    val preset: String get() = if (studio) Studios.preset(names) else Networks.preset(names)
 }
 
 /**
@@ -235,18 +245,22 @@ object Networks {
      * The server's network [names] as tiles, one per brand. [counts] gives the series under
      * each name where Silo said. Biggest first on each shelf; a name with no count follows, A to Z.
      */
-    fun group(names: Collection<String>, counts: Map<String, Int> = emptyMap()): List<NetworkTile> {
+    fun group(names: Collection<String>, counts: Map<String, Int> = emptyMap()): List<NetworkTile> =
+        group(names, counts, brands, ::brand, NetworkShelf.More)
+
+    /** [group] for any table of brands: [find] names a spelling's brand, [more] is the shelf for the rest. */
+    internal fun group(names: Collection<String>, counts: Map<String, Int>, table: List<NetworkBrand>, find: (String) -> NetworkBrand?, more: NetworkShelf): List<NetworkTile> {
         val clean = (names + counts.keys).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val known = LinkedHashMap<String, MutableList<String>>()
         val other = LinkedHashMap<String, MutableList<String>>()
         for (n in clean) {
-            val brand = brand(n)
+            val brand = find(n)
             if (brand != null) known.getOrPut(brand.name) { mutableListOf() } += n
             else other.getOrPut(fold(n)) { mutableListOf() } += n
         }
         fun count(of: List<String>) = of.mapNotNull { counts[it] }.takeIf { it.isNotEmpty() }?.sum()
-        val tiles = known.map { (name, held) -> brands.first { it.name == name }.let { NetworkTile(it.name, it.shelf, it.tint, held.sorted(), count(held)) } } +
-            other.values.map { held -> NetworkTile(held.first(), NetworkShelf.More, tintOf(held.first()), held.sorted(), count(held)) }
+        val tiles = known.map { (name, held) -> table.first { it.name == name }.let { NetworkTile(it.name, it.shelf, it.tint, held.sorted(), count(held)) } } +
+            other.values.map { held -> NetworkTile(held.first(), more, tintOf(held.first()), held.sorted(), count(held)) }
         return tiles.sortedWith(compareBy<NetworkTile>({ it.shelf.ordinal }, { -(it.count ?: 0) }, { fold(it.name) }))
     }
 

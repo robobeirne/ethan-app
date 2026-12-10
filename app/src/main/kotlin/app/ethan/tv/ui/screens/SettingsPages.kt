@@ -403,6 +403,8 @@ internal fun SettingsPageContent(
                 add(local("season", "Seasonal touches", "Snow in the Lounge in December. The advent calendar hangs either way.", onOff, b(s.seasonal)) { s.seasonal = it == "on" })
                 add(local("ok", "OK on a title", "Open its page to check scores and languages first, or start it at once. The Play key always plays.",
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
+                add(SRow.Go("Kids mode", "A Home made for a child, and a check on every list: nothing above the age band you choose, and no horror. On by default for a kids profile.",
+                    if (graph.kids) "On" else "Off") { nav.go(Route.KidsSetup) })
                 add(SRow.Go("Simple mode", "Big cards, a thick focus border, OK plays at once and no menus. For small children, and for anyone who finds the full app hard. A PIN leaves it.", if (s.simpleMode) "On" else "Off") { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app's menu order and card buttons. The Fire TV keeps its own side menu."))
             }
@@ -464,7 +466,8 @@ internal fun SettingsPageContent(
                     listOf("apart" to "In their own category", "mixed" to "Mixed in everywhere"), if (s.foreignApart) "apart" else "mixed") { s.foreignApart = it == "apart" })
             }
             "personalize" -> {
-                add(SRow.Go("Pick favourites", "Choose well-known titles you like, so recommendations start from your taste.", "") { nav.go(Route.TasteSeed) })
+                add(SRow.Go("Your taste", "What Silo has learned from your favourites, ratings and what you finish.", "") { nav.go(Route.Taste) })
+                add(SRow.Go("Pick favourites", "Tick well-known titles you love. Three or more start rows of your own on Home.", "") { nav.go(Route.TasteSeed) })
                 add(local("match", "Show match and why", "\"94% match\" and the reason for each pick, on the billboard and title pages. Worked out on this Fire TV from what you watch and rate.", onOff, b(s.showMatch)) { s.showMatch = it == "on" })
                 if (f.hiddenList) add(SRow.Go("Not interested", "Titles you hid from recommendations. In My List, sort by Hidden to bring one back.", "") { nav.go(Route.Main(Tab.MyList)) })
                 remotePick(SettingKeys.AUTO_REQUEST, "Request titles I add to My List", "A title your server doesn't have yet goes to Requests when you save it.", listOf(yes to "On", no to "Off"))?.let(::add)

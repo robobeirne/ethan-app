@@ -85,7 +85,9 @@ fun CategoriesTab() {
     // Series: Silo names every channel and service on the server, so that row replaces the one built from the titles in memory.
     // Asked for as the page opens, Films or Series, so the row is in place before anyone switches to Series and presses Down.
     val everyNet = rememberLoader("networks" to (graph.store.profile?.id to graph.demo)) { graph.networks.tiles() }.load.let { (it as? Load.Ready)?.value.orEmpty() }
-    val nets = if (kind == SERIES) everyNet else emptyList()
+    // Films: the same for studios, A24 to Warner.
+    val everyStudio = rememberLoader("studios" to (graph.store.profile?.id to graph.demo)) { graph.studios.tiles() }.load.let { (it as? Load.Ready)?.value.orEmpty() }
+    val nets = if (kind == SERIES) everyNet else everyStudio
     val netRow = if (nets.isNotEmpty()) 1 else 0
     val groups = d?.lists(kind)?.groupBy { it.group }?.toList().orEmpty().filter { netRow == 0 || it.first != app.ethan.silo.discover.ListGroup.Services }
     val fx = (facets.load as? Load.Ready)?.value
@@ -97,7 +99,7 @@ fun CategoriesTab() {
     val serverRows = micro + serverRows(kind, fx)
     // Rows above the lists: Libraries, the server rows, and the note on a sampled library.
     val lead = 1 + netRow + serverRows.size + 1
-    val jumps = (if (netRow == 1) listOf(1 to "Channels and streaming services") else emptyList()) +
+    val jumps = (if (netRow == 1) listOf(1 to if (kind == SERIES) NETWORK_ROW else STUDIO_ROW) else emptyList()) +
         serverRows.mapIndexed { i, (t, _) -> (1 + netRow + i) to t } + groups.mapIndexed { i, (g, _) -> (lead + i) to g.label(kind) }
     val heads = remember(kind) { mutableMapOf<Int, FocusRequester>() }
     Box(Modifier.fillMaxSize()) {
@@ -113,7 +115,7 @@ fun CategoriesTab() {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
-            if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), onAll = { nav.go(Route.Networks) }) { nav.go(Route.Browse(it.filter())) } }
+            if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Browse(it.filter())) } }
             itemsIndexed(serverRows, key = { _, it -> "server-$kind-${it.first}" }) { i, (title, tiles) -> TileRow(title, tiles, head = heads.head(1 + netRow + i)) }
             item(key = "state-$kind") {
                 when (val l = loader.load) {

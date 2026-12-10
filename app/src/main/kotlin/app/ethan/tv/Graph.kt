@@ -1,5 +1,7 @@
 package app.ethan.tv
 
+import app.ethan.silo.discover.Kids
+import app.ethan.silo.discover.KidsCatalog
 import app.ethan.silo.SettingKeys
 
 import app.ethan.tv.ui.components.Toast
@@ -118,6 +120,7 @@ class Graph(context: Context) {
     /** Sagas, history and the advent calendar, shared by the Lounge's pages. */
     val lounge by lazy { Lounge(this) }
     val networks by lazy { NetworkBook(this) }
+    val studios by lazy { StudioBook(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
     fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; lounge.forget(); networks.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
@@ -129,7 +132,27 @@ class Graph(context: Context) {
     var demo by mutableStateOf(store.demo)
         private set
 
-    val catalog: Catalog get() = if (demo) demoCatalog else silo
+    /** True while this profile browses in Kids mode: on by choice, or by default for a kids profile. */
+    val kids: Boolean get() = when (settings.kidsMode) { "on" -> true; "off" -> false; else -> store.profile?.isChild == true }
+    /** A grown-up answered the sum: the full settings are open until Home shows again. */
+    var grownUp by mutableStateOf(false)
+    private val kidsLevel get() = Kids.level(settings.kidsLevel)
+    private val kidsDemo by lazy { KidsCatalog(demoCatalog) { kidsLevel } }
+    private val kidsSilo by lazy { KidsCatalog(silo) { kidsLevel } }
+
+    /** Every screen reads titles through here, so in Kids mode nothing reaches any of them unchecked. */
+    val catalog: Catalog get() {
+        // The demo library keeps a shelf of family titles for Kids mode.
+        if (demo && demoCatalog.family != kids) demoCatalog.family = kids
+        return if (kids) (if (demo) kidsDemo else kidsSilo) else if (demo) demoCatalog else silo
+    }
+
+    /** Kids mode went on or off, or its age band moved: everything kept for the other view is dropped. */
+    fun kidsChanged() {
+        PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()
+        memHome = null; lounge.forget(); networks.forget(); studios.forget()
+        homeTick++
+    }
     val playback: PlaybackApi get() = silo
 
     /** Measured once; codec support does not change while the app runs. */
@@ -288,8 +311,8 @@ class Graph(context: Context) {
 
     // ---- Home cache: memory for going back, disk for an instant first screen ----
     private var memHome: Pair<String, List<HomeSection>>? = null
-    private val homeKey get() = (if (demo) "demo-" else "") + (store.profile?.id ?: "none")
-    private val homeFile get() = File(app.cacheDir, "home-${store.profile?.id ?: "none"}.json")
+    private val homeKey get() = (if (demo) "demo-" else "") + (if (kids) "kids-${settings.kidsLevel}-" else "") + (store.profile?.id ?: "none")
+    private val homeFile get() = File(app.cacheDir, "home-${if (kids) "kids-${settings.kidsLevel}-" else ""}${store.profile?.id ?: "none"}.json")
 
     /** The Home already in memory, for use during composition: never touches the disk. */
     fun memoryHome(): List<HomeSection>? = memHome?.takeIf { it.first == homeKey }?.second
@@ -326,7 +349,8 @@ class Graph(context: Context) {
     private var discoveryJobKey: String? = null
     private val discoveryLock = kotlinx.coroutines.sync.Mutex()
     // "lib3": older copies hold up to the whole library, too big for a Fire TV Stick to reopen.
-    private val discoveryFile get() = File(app.cacheDir, "lib3-${store.profile?.id ?: "none"}.json")
+    // Kids mode keeps a library file of its own: the full one must never be read back into it.
+    private val discoveryFile get() = File(app.cacheDir, "lib3-${if (kids) "kids-${settings.kidsLevel}-" else ""}${store.profile?.id ?: "none"}.json")
 
     /**
      * The library, history, ratings and collections for this profile.
@@ -392,6 +416,19 @@ class Graph(context: Context) {
 
     /** Marks the library as out of date after a rating or a Not interested: the next read refreshes it in the background. */
     fun forgetDiscovery() { discoveryAt = 0L }
+
+    private var tasteBumps: kotlinx.coroutines.Job? = null
+    /**
+     * The profile's favourites changed in the taste picker. Home is read again now, and three
+     * more times as the server finishes working the new taste into its rows.
+     */
+    fun tasteChanged() {
+        forgetHome(); forgetDiscovery(); RowsMemo.clear(); homeTick++
+        tasteBumps?.cancel()
+        tasteBumps = scope.launch {
+            for (wait in listOf(4_000L, 15_000L, 45_000L)) { kotlinx.coroutines.delay(wait); forgetHome(); RowsMemo.clear(); homeTick++ }
+        }
+    }
 
     /** Checks GitHub for newer releases of Ethan. */
     val updater by lazy { Updater(app, http, BuildConfig.VERSION_NAME) }

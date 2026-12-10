@@ -91,6 +91,9 @@ val Inter = FontFamily(
     Font(R.font.inter_extrabold, FontWeight.ExtraBold),
 )
 
+/** Round and friendly: Kids mode's own face. */
+val Rounded = FontFamily(Font(R.font.fredoka_medium, FontWeight.Medium), Font(R.font.fredoka_semibold, FontWeight.SemiBold))
+
 /** Condensed capitals, as on a cinema marquee: the Lounge's names, countdowns and big numbers. */
 val Marquee = FontFamily(Font(R.font.demo_bebas_neue, FontWeight.Normal))
 
