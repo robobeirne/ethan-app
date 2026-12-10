@@ -143,6 +143,23 @@ The recommendation engine runs on the Fire TV. Nothing leaves your server. It re
 
 It powers Top Picks for You, three Because You Watched rows, More of your favourite lists, Something Different, and the order of every list. Top Picks mixes in variety, so one franchise does not fill the row. A thumbs up or Not interested updates it straight away. Turn the match line or the Home rows off in Settings.
 
+## New in 0.30.0
+
+A calmer screen: a design pass over Home, Films, Series, the title page and the player. Nothing was removed.
+
+- Title page. Six buttons at most: Play, From the start, Trailer, My List, a thumb and More. More lists the rest by name. A tick and "Watched" beside the year.
+- A film's page ends on a More Like This row. A series shows its Episodes heading on the first screen.
+- Hero. Match, two scores and the kind of story on one line. Two full lines of synopsis.
+- Films and Series name themselves. A top bar holds All Films, Genres, Studios and Directors, or All Series, Genres and Networks. Up from Play reaches it.
+- A focused row keeps its heading, with "3 of 12" on long rows.
+- One mark per card. What is new beats Top 10. The watched tick is white on a dark disc.
+- Focus and choice look different. White fill or ring means focus. A tick and a brighter fill mean chosen.
+- Filter and Shuffle lead the chip row on All Films and All Series. A rule separates sorts from other lists in My List.
+- Player. Time gone on the left of the line, time left on the right. "Dolby Vision" and "Dolby Digital+" spelled out. Night mode says On or Off.
+- Right from the last button of a line stays there.
+- Solid rail edge, fainter Off values in Settings, no text under 12 sp, one 8 dp radius for cards and buttons.
+- Not in this release: a shorter side rail, and a single Sort chip for the long chip rows.
+
 ## New in 0.29.0
 
 The player, after a side-by-side read of Silo's own. The comparison is in `docs/silo-assessment-0.28.md`.

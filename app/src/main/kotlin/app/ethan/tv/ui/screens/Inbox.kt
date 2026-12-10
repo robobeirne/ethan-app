@@ -135,7 +135,8 @@ fun InboxTab() {
 @Composable
 private fun NotificationRow(n: NotificationItem, fr: FocusRequester?, mute: Pair<Boolean, () -> Unit>? = null, onClick: () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    NotificationCard(n, fr, if (mute == null) 900.dp else 720.dp, onClick)
+    // The page is 828 dp wide inside its margins. A row with a Stop alerts button gives up room for the whole label.
+    NotificationCard(n, fr, if (mute == null) 828.dp else 700.dp, onClick)
     mute?.let { (isMuted, toggle) ->
         Focusable(toggle, shape = RoundedCornerShape(20.dp), scale = 1.04f, ring = false, label = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}") { f ->
             Row(Modifier.background(if (f) G.focus else Color(0x14F5F5F2)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

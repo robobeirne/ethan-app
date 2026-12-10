@@ -106,6 +106,7 @@ import app.ethan.tv.ui.components.Skeleton
 import app.ethan.tv.ui.components.TitleCard
 import app.ethan.tv.ui.components.TopTenCard
 import app.ethan.tv.ui.components.cardActions
+import app.ethan.tv.ui.components.endsRight
 import app.ethan.tv.ui.components.startShuffle
 import app.ethan.tv.ui.components.focusSoon
 import app.ethan.tv.ui.components.remainingText
@@ -125,7 +126,9 @@ import kotlinx.coroutines.launch
 /** Moves focus to the side rail. Pages call it when Back has nothing left to do. */
 val LocalRail = staticCompositionLocalOf<() -> Unit> { {} }
 
-private val ROWS_TOP = 300.dp
+private val ROWS_TOP = 284.dp
+/** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
+private val ROW_HEAD = 36.dp
 
 /**
  * Every top-level page under one left rail. The rail sits collapsed as icons
@@ -268,6 +271,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
     val labels by animateFloatAsState(if (open) 1f else 0f, tween(G.normal), label = "rail-labels")
     val shade by animateFloatAsState(if (open) 1f else 0f, tween(G.normal), label = "rail-shade")
 
+    // Closed, the rail still owns its strip: a row scrolled left passes under a solid edge, not through the icons.
+    Box(Modifier.fillMaxHeight().width(G.railW + 22.dp).background(Brush.horizontalGradient(0f to G.ground, 0.72f to G.ground.copy(alpha = 0.94f), 1f to Color.Transparent)))
     Box(Modifier.fillMaxHeight().width(720.dp).alpha(shade).background(Brush.horizontalGradient(0f to Color(0xFA000000), 0.4f to Color(0xF0000000), 0.7f to Color(0xA0000000), 1f to Color.Transparent)))
     Column(
         Modifier.fillMaxHeight().width(width)
@@ -297,8 +302,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
             }
         }
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
-        if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 11.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
-        if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 11.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
+        if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 12.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
+        if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 12.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         Gap(h = if (graph.demo || graph.store.profile?.isChild == true || graph.kids) 6.dp else 18.dp)
         val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar,
             Tab.Lounge to (if (festive(graph)) Icons.gift else Icons.ticket))
@@ -362,6 +367,10 @@ fun RowsPage(
     featured: Item?,
     pageKey: String,
     refresh: () -> Unit,
+    /** The page's name, top left: Films and Series look like Home without it. */
+    pageTitle: String? = null,
+    /** Ways into the whole library, as chips beside the name. Up from Play reaches them. */
+    browse: (@Composable () -> Unit)? = null,
     extraButton: (@Composable () -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
@@ -441,12 +450,19 @@ fun RowsPage(
                     }
                 }
             }
-            val pivotRows = remember(density) { PivotSpec(0f) }
+            // The bar belongs to the top of the page: once a row has focus the title's own details take the space.
+            val atTop by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 12 } }
+            if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (pageTitle != null) { T(pageTitle, Type.page, size = 24.sp, shadow = true); Gap(w = 8.dp) }
+                browse?.invoke()
+            } }
+            // A focused row keeps its heading: the name and "3 of 12" stay in view above the cards.
+            val pivotRows = remember(density) { PivotSpec(with(density) { ROW_HEAD.toPx() }) }
             val pivotCards = remember(density) { PivotSpec(with(density) { G.contentX.toPx() }) }
             CompositionLocalProvider(LocalBringIntoViewSpec provides pivotRows) {
                 LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP), contentPadding = PaddingValues(bottom = 260.dp)) {
                     item(key = "billboard") {
-                        Row(Modifier.padding(start = G.contentX, bottom = 20.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.padding(start = G.contentX, bottom = 20.dp, top = 2.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             val f = featured
                             if (f != null) {
                                 PillButton(if (f.progress != null) "Resume" else "Play", Icons.play, onClick = { nav.go(Route.Player(PlayRequest(f.playTarget))) },
@@ -746,15 +762,15 @@ private fun LibraryTab(kind: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }) {
-                PillButton("All $word", Icons.grid, onClick = { grid = true })
-                PillButton("Genres", Icons.chevronDown, onClick = { genres = true })
+            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }, pageTitle = word, browse = {
+                Chip("All $word", icon = Icons.grid) { grid = true }
+                Chip("Genres", icon = Icons.chevronDown) { genres = true }
                 // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.
-                if (kind == "series") PillButton("Networks", Icons.tv, onClick = { nav.go(Route.Networks) })
+                if (kind == "series") Chip("Networks") { nav.go(Route.Networks) }
                 // A24, Warner, Pixar and the rest, and the film-makers behind them.
-                if (kind == "movies" && !graph.kids) PillButton("Studios", Icons.film, onClick = { nav.go(Route.Studios) })
-                if (kind == "movies" && !graph.kids) PillButton("Directors", Icons.reel, onClick = { nav.go(Route.Directors) })
-            }
+                if (kind == "movies" && !graph.kids) Chip("Studios") { nav.go(Route.Studios) }
+                if (kind == "movies" && !graph.kids) Chip("Directors") { nav.go(Route.Directors) }
+            })
         }
         // Netflix-style: Genres opens a list right here; a pick opens that genre's grid.
         val names = (facets.load as? Load.Ready)?.value?.genres.orEmpty()
@@ -817,16 +833,18 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Filter and Shuffle lead the row. After the sorts they sat off the right edge, where few found them.
+            Chip("Filter", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter(type = type, sort = sort, flip = flip, title = "All $word"))) }
+            if (shuffleLibs.isNotEmpty()) Chip("Shuffle", icon = Icons.shuffle) {
+                if (shuffleLibs.size == 1) startShuffle(graph.catalog, nav, scope, "library", shuffleLibs[0].id) else pickLibrary = true
+            }
+            ChipRule()
             sorts.forEach { (k, label) ->
                 val chosen = sort == k
                 Chip(if (chosen) sortChipLabel(k, label, flip) else label,
                     selected = chosen, icon = if (chosen && k != "random") Icons.sort else null, focusRequester = if (chosen) fr else null) {
                     if (chosen) flip = !flip else { sort = k; flip = false; if (kind == "movies") s.filmsSort = k else s.seriesSort = k }
                 }
-            }
-            Chip("Filter", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter(type = type, sort = sort, flip = flip, title = "All $word"))) }
-            if (shuffleLibs.isNotEmpty()) Chip("Shuffle", icon = Icons.shuffle) {
-                if (shuffleLibs.size == 1) startShuffle(graph.catalog, nav, scope, "library", shuffleLibs[0].id) else pickLibrary = true
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -992,6 +1010,8 @@ private fun MyListTab() {
         listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, ("tmdb" to "TMDB score").takeIf { tmdb }, "unwatched" to "Not watched").forEach { (k, label) ->
             Chip(label, selected = sort == k) { sort = k }
         }
+        // Sorts of the list to the left of the line, other lists to the right of it.
+        ChipRule()
         if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
         Chip("Watched", selected = sort == "watched") { sort = "watched" }
         if (graph.features.hiddenList) Chip("Hidden", selected = sort == "hidden") { sort = "hidden" }
@@ -1146,13 +1166,19 @@ fun CardGrid(title: String?, items: List<Item>, modifier: Modifier = Modifier, c
     }
 }
 
+/** A thin line between two jobs in one row of chips: sorts on one side, other lists or actions on the other. */
+@Composable
+fun ChipRule() {
+    Box(Modifier.height(33.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(1.dp, 18.dp).background(Color(0x40FFFFFF))) }
+}
+
 /** A small pill used for sorts and filters. */
 @Composable
 fun Chip(label: String, selected: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
     Focusable(onClick, shape = RoundedCornerShape(16.dp), scale = 1.04f, ring = false, focusRequester = focusRequester, label = if (selected) "$label, selected" else null) { f ->
         Row(
-            Modifier.background(when { f -> G.focus; selected -> Color(0x4DF5F5F2); else -> Color(0x14F5F5F2) })
-                .then(if (selected && !f) Modifier.border(1.5.dp, G.ink, RoundedCornerShape(16.dp)) else Modifier)
+            // A white ring means focus, on cards. The chosen chip says so with a tick and a brighter fill instead.
+            Modifier.background(when { f -> G.focus; selected -> Color(0x61F5F5F2); else -> Color(0x14F5F5F2) })
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

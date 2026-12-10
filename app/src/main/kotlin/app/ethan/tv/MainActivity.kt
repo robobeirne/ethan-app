@@ -104,7 +104,8 @@ fun startRoute(graph: Graph): Route = when {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun EthanRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link: Route? = null, onLinkUsed: () -> Unit = {}) {
-    val nav = remember { Navigator(start) }
+    // A fresh start owes no panel its focus back.
+    val nav = remember { app.ethan.tv.ui.components.FocusTrail.returning = null; app.ethan.tv.ui.components.FocusTrail.openers.clear(); Navigator(start) }
     // Links open only once someone is signed in and a profile is chosen.
     LaunchedEffect(link) {
         // Simple mode has one page: a voice search or a link opens nothing there.

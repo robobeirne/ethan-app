@@ -134,7 +134,8 @@ fun SettingRow(title: String, help: String, value: String, helpOnFocus: Boolean 
                 if (help.isNotBlank() && (f || !helpOnFocus)) T(help, Type.caption, color = if (f) Color(0xFF4A4A4A) else G.muted, maxLines = 3)
             }
             Gap(w = 16.dp)
-            T(value, Type.label, color = if (f) Color.Black else G.inkDim)
+            // What is switched off reads fainter, so a page of settings shows at a glance what is on.
+            T(value, Type.label, color = if (f) Color.Black else if (value == "Off") G.muted else G.ink)
         }
     }
 }

@@ -107,7 +107,19 @@ object FocusTrail {
     var panels by androidx.compose.runtime.mutableIntStateOf(0)
     /** The card whose action panel is open, so a question an action asks can hand focus back to it. */
     var origin: FocusRequester? = null
+    /** Where a panel that has just closed is sending focus, until focus lands there. */
+    var returning: FocusRequester? = null
+    /** What opened each panel on screen now, oldest first. */
+    val openers = ArrayList<FocusRequester>()
 }
+
+/**
+ * For a line of buttons: Right from the last one stays put. Without this the D-pad
+ * hunts for the nearest thing to the right, which is often a line above or below.
+ */
+fun Modifier.endsRight(): Modifier = this.focusProperties {
+    onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) cancelFocusChange() }
+}.focusGroup()
 
 /**
  * For a panel over a page: the D-pad can't wander onto the page behind it,
@@ -115,10 +127,25 @@ object FocusTrail {
  */
 @Composable
 fun Modifier.modal(): Modifier {
-    val opener = remember { FocusTrail.last }
+    // A panel that opens while another is still handing focus back takes that panel's opener:
+    // More, then Report a problem, then Back lands on More, however slow the frames are.
+    val opener = remember { FocusTrail.returning ?: FocusTrail.last }
+    // Opened from a row of a panel that then goes away: that panel's own opener is the next best place.
+    val fallback = remember { FocusTrail.openers.lastOrNull() }
     DisposableEffect(Unit) {
         FocusTrail.panels++
-        onDispose { FocusTrail.panels--; opener?.let { o -> kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch { o.focusSoon() } } }
+        opener?.let { FocusTrail.openers.add(it) }
+        onDispose {
+            FocusTrail.panels--
+            opener?.let { o ->
+                FocusTrail.openers.remove(o)
+                FocusTrail.returning = o
+                kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch {
+                    if (!o.focusSoon() && fallback != null && fallback !== o) { FocusTrail.returning = fallback; fallback.focusSoon() }
+                    if (FocusTrail.returning === o || FocusTrail.returning === fallback) FocusTrail.returning = null
+                }
+            }
+        }
     }
     return this.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
 }
@@ -127,11 +154,16 @@ fun Modifier.modal(): Modifier {
  * Moves focus here once the node is attached, retrying for a few frames: a
  * screen's first request can land before layout or before key mode is on.
  */
-suspend fun FocusRequester.focusSoon() {
+suspend fun FocusRequester.focusSoon(): Boolean {
+    var ok = false
     repeat(4) {
         androidx.compose.runtime.withFrameNanos { }
-        if (runCatching { requestFocus() }.isSuccess && it >= 1) return
+        // Throws when the thing it names has left the screen.
+        val r = runCatching<Any?> { requestFocus() }
+        ok = r.isSuccess && r.getOrNull() != false
+        if (ok && it >= 1) return true
     }
+    return ok
 }
 
 /** Words a person can act on, never a stack trace. */

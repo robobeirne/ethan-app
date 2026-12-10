@@ -115,11 +115,12 @@ fun TitleCard(
         }
         // The score sits bottom right, the one corner a wide card leaves free. Episodes carry none.
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = bottomPad)) }
-        if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
+        // One mark along the top of a card. What is new about a title says more than its rank.
+        val callout = calloutOf(item).takeIf { item.progress == null }
+        if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
+        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
         else if (item.played && !item.isSeries) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
-        val callout = calloutOf(item)
-        if (callout != null && item.progress == null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
         val p = item.progress
         if (showProgress && p != null) {
             ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), height = 3.dp)
@@ -161,7 +162,7 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 3, shadow = true)
         // Top left is free on a poster: marks sit top right, the callout and progress along the bottom.
         if (score) item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.TopStart).padding(5.dp)) }
-        if (LocalTopTen.current[item.detailTarget] != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
+        if (LocalTopTen.current[item.detailTarget] != null && item.progress == null && calloutOf(item) == null) TopTenMark(Modifier.align(Alignment.TopEnd))
         else if (item.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
         calloutOf(item)?.let { CalloutStrip(it, Modifier.align(Alignment.BottomCenter).offset(y = 5.dp)) }
@@ -219,7 +220,8 @@ fun CalloutStrip(c: Callout, modifier: Modifier) {
 
 @Composable
 fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.padding(6.dp).size(20.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center, content = content)
+    // A quiet dark disc: the accent red is for what is new and for progress, and a red tick reads as a fault.
+    Box(modifier.padding(6.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape), contentAlignment = Alignment.Center, content = content)
 }
 
 /** Episodes still to watch on a series the profile has started, or null when it hasn't or has finished. */
