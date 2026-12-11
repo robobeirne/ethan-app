@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What the Kids section knows about the films or the series on one server. [base] is the
- * question every Kids grid starts from. [genres] and [ratings] are the server's own spellings.
+ * question every Kids grid starts from. [genres], [ratings] and [languages] are the server's own spellings.
  * [tiles] are the makers with at least one title, and [samples] their best titles by maker name.
  */
 class KidsMakers(
@@ -26,6 +26,8 @@ class KidsMakers(
     val ratings: List<String> = emptyList(),
     val tiles: List<KidsTile> = emptyList(),
     val samples: Map<String, List<Item>> = emptyMap(),
+    /** The languages the server names for this half, as codes: "ja", "fr". */
+    val languages: List<String> = emptyList(),
 )
 
 /**
@@ -69,7 +71,7 @@ class KidsBook(private val graph: Graph) {
                 t.name to library.filter { i -> KidsShelf.holds(i) && (i.studios.any { it.trim() in t.studios } || (!films && i.networks.any { it.trim() in t.networks })) }
                     .sortedByDescending { it.ratingImdb ?: 0.0 }.take(SAMPLE)
             }
-            KidsMakers(base, f.genres, f.contentRatings, known.map { it.first } + extra, known.associate { it.first.name to it.second } + extraSamples)
+            KidsMakers(base, f.genres, f.contentRatings, known.map { it.first } + extra, known.associate { it.first.name to it.second } + extraSamples, f.originalLanguages)
         }
         // A server that did not answer is asked again next time.
         if (made.genres.isNotEmpty() || made.tiles.isNotEmpty()) synchronized(kept) { kept[type] = Triple(key, System.currentTimeMillis(), made) }

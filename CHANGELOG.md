@@ -2,6 +2,15 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.34.0
+
+More ways in, and a logo on most tiles.
+
+- Films and Series open with two strips of tiles under the buttons. Genres: up to sixteen of your server's own genre names, the familiar ones first. Decades: the 2020s back to the 1930s. A tile shows when the page holds three titles for it, wears the backdrop of its best title, and opens a grid sorted by IMDb score. Kids mode keeps both strips inside the age band you set.
+- Kids gets three more strips, set between the rows so the top of the page stays as it was. Characters and Worlds after the second row: a saga with two or more titles on the Kids shelf, opening its road. Ages after the fourth: Little Ones, Ages 7 and Up, Ages 12 and Up, read from your server's own certificates. Languages after the sixth: every language the shelf holds beside English, up to ten.
+- 236 networks, studios and kids' makers now show their logo, up from 33. Each came from a TMDB lookup and was checked by eye. A group of channels with no mark of its own (BBC, ITV, RTÉ and eleven more) keeps its name in type. So does a mark too faint to read in white.
+- Fixed: on a strip longer than the screen, the first tile slid part of the way under the side rail when focus reached it. This showed on the Kids makers strip in 0.33.0 on a well-stocked server.
+
 ## 0.33.0
 
 A Kids section.

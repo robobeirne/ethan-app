@@ -379,6 +379,8 @@ fun RowsPage(
      * tile to put focus back on after Back, if any, and tells the page which tile focus is on.
      */
     strip: (@Composable (restore: String?, onTile: (String) -> Unit) -> Unit)? = null,
+    /** Rows of tiles between the rows of titles, each after a number of rows. They restore focus as [strip] does. */
+    midStrips: List<MidStrip> = emptyList(),
     /** Takes focus in place of Play when the page opens with nothing to return to: the chip that brought the page up. */
     startFocus: FocusRequester? = null,
 ) {
@@ -491,12 +493,19 @@ fun RowsPage(
                             extraButton?.invoke()
                         }
                     }
+                    // A strip's tiles pin to the left edge as cards do: under the rows' own rule a long strip slides its first tile under the rail.
                     if (strip != null) item(key = "strip") {
-                        strip(focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)) { name ->
-                            restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
+                            strip(focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)) { name ->
+                                restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null
+                            }
                         }
                     }
-                    rows.forEach { s ->
+                    val stripCall: (String) -> Unit = { name -> restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null }
+                    val stripRestore = focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)
+                    rows.forEachIndexed { rowAt, s ->
+                        // A strip set after more rows than the page has closes the page.
+                        midStrips.filter { it.after.coerceAtMost(rows.size) == rowAt && rowAt > 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall) } } }
                         item(key = "row:${s.id}") {
                             val top = isTopTen(s)
                             Column(Modifier.padding(bottom = if (top) 10.dp else 16.dp)) {
@@ -554,6 +563,7 @@ fun RowsPage(
                             }
                         }
                     }
+                    midStrips.filter { it.after >= rows.size || it.after <= 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall) } } }
                 }
             }
             // Cards slide under a soft edge on the left instead of being cut off.
@@ -582,13 +592,17 @@ fun RowsPage(
         val row = rows[rowAt]
         val key = "${row.id}|${row.items[cardAt].id}"
         focusKey = key
-        list.scrollToItem(rowAt + 1)
+        // The billboard, the top strip, and the strips set before this row all sit above it.
+        list.scrollToItem(rowAt + 1 + (if (strip != null) 1 else 0) + midStrips.count { it.after in 1..rowAt && it.after < rows.size })
         androidx.compose.runtime.withFrameNanos { }
         rowStates[row.id]?.scrollToItem(cardAt)
         androidx.compose.runtime.withFrameNanos { }
         cardFocus[key]?.focusSoon() ?: playFocus.focusSoon()
     }
 }
+
+/** A row of tiles set between a page's rows of titles: after [after] of them. [key] is its own on the page. */
+class MidStrip(val after: Int, val key: String, val content: @Composable (restore: String?, onTile: (String) -> Unit) -> Unit)
 
 /** The focus key of a row's "See all" tile, in place of a title's id. */
 const val SEE_ALL_KEY = "see-all"
@@ -767,10 +781,15 @@ private fun LibraryTab(kind: String) {
     // Built rows are kept for five minutes: switching tabs, or Back from a title, shows them at once.
     val apart = graph.settings.foreignApart
     val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}|$apart"
+    val doorsKey = "doors|$memoKey|${graph.kids}"
     val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart)) {
         RowsMemo.get(memoKey) ?: kotlinx.coroutines.coroutineScope {
             val fresh = async { serverRows(graph.catalog, kind, apart) }
-            libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await(), apart)
+            // Genres and decades for the strips at the top, asked while the rows are built.
+            val doors = async { runCatching { libraryDoors(graph, type, apart) }.getOrNull() }
+            val rows = libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await(), apart)
+            doors.await()?.let { RowsMemo.put(doorsKey, it) }
+            rows
         }.also { RowsMemo.put(memoKey, it) }
     }
     if (grid) { LibraryGrid(kind) { grid = false }; return }
@@ -782,7 +801,14 @@ private fun LibraryTab(kind: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }, pageTitle = word, browse = {
+            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }, pageTitle = word, strip = RowsMemo.get<LibraryDoors>(doorsKey)?.takeIf { it.genres.isNotEmpty() || it.decades.isNotEmpty() }?.let { doors ->
+                { restore, onTile ->
+                    Column {
+                        if (doors.genres.isNotEmpty()) DoorStrip("Genres", doors.genres, word, restore, onTile) { nav.go(it.target) }
+                        if (doors.decades.isNotEmpty()) DoorStrip("Decades", doors.decades, word, restore, onTile) { nav.go(it.target) }
+                    }
+                }
+            }, browse = {
                 Chip("All $word", icon = Icons.grid) { grid = true }
                 Chip("Genres", icon = Icons.chevronDown) { genres = true }
                 // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.

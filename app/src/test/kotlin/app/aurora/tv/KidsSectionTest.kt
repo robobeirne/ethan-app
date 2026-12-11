@@ -166,7 +166,7 @@ class KidsSectionTest {
         assertTrue("children's favourites lead: ${page.genres.map { it.name }}", page.genres.first().name == "Animation")
         assertTrue("no tile for what every title is, nor for horror", page.genres.none { it.name in setOf("Family", "Kids", "Horror") })
         page.genres.forEach { d ->
-            val q = d.filter.toQuery(true)
+            val q = d.filter!!.toQuery(true)
             assertTrue("${d.name} is a Kids question", q.kidsShelf)
             val items = runBlocking { graph.catalog.query(q.copy(limit = 50)).items }
             assertTrue("${d.name} holds at least three titles: ${items.size}", items.size >= 3)
@@ -214,13 +214,112 @@ class KidsSectionTest {
         val genres = app.aurora.tv.ui.screens.kidsGenreDoors("series", makers)
         assertEquals(listOf("Animation", "Comedy", "Sci-Fi & Fantasy", "Zebra"), genres.map { it.name })
         val comedy = genres.first { it.name == "Comedy" }
-        assertEquals("Comedy", comedy.filter.genre)
-        assertEquals("Kids Comedy Series", comedy.filter.title)
-        assertNotNull(KidsShelf.parse(comedy.filter.preset))
+        assertEquals("Comedy", comedy.filter!!.genre)
+        assertEquals("Kids Comedy Series", comedy.filter!!.title)
+        assertNotNull(KidsShelf.parse(comedy.filter!!.preset))
         val decades = app.aurora.tv.ui.screens.kidsDecadeDoors("movie", makers)
         assertEquals("2020s", decades.first().name)
-        assertEquals(1950, decades.last().filter.decade)
-        assertEquals("Kids Films of the 1990s", decades.first { it.filter.decade == 1990 }.filter.title)
+        assertEquals(1950, decades.last().filter!!.decade)
+        assertEquals("Kids Films of the 1990s", decades.first { it.filter!!.decade == 1990 }.filter!!.title)
+    }
+
+    @Test fun agesAreBandsOfTheServersOwnCertificates() {
+        val makers = KidsMakers(KidsPreset(), ratings = listOf("G", "U", "TV-Y", "PG", "TV-Y7", "12A", "PG-13", "R", "NR", "Zebra"))
+        val doors = app.aurora.tv.ui.screens.kidsAgeDoors("movie", makers)
+        assertEquals(listOf("Little Ones", "Ages 7 and Up", "Ages 12 and Up"), doors.map { it.name })
+        fun asked(i: Int) = KidsShelf.parse(doors[i].filter!!.preset)!!.ratings
+        assertEquals("the youngest band asks for the universal certificates only", listOf("G", "U", "TV-Y"), asked(0))
+        assertEquals(listOf("PG", "TV-Y7"), asked(1))
+        assertEquals("no band asks for R, nor for a word the table cannot read", listOf("12A", "PG-13"), asked(2))
+        assertEquals("Kids Films: Little Ones", doors[0].filter!!.title)
+        val few = app.aurora.tv.ui.screens.kidsAgeDoors("series", KidsMakers(KidsPreset(), ratings = listOf("TV-Y", "TV-MA")))
+        assertEquals("a band the server names no certificate of gets no tile", listOf("Little Ones"), few.map { it.name })
+    }
+
+    @Test fun languagesLeaveEnglishOutAndLeadWithTheFamiliar() {
+        val makers = KidsMakers(KidsPreset(), languages = listOf("en", "sv", "fr", "JA", "xh", "", "fr"))
+        val doors = app.aurora.tv.ui.screens.kidsLanguageDoors("series", makers)
+        assertEquals(listOf("Japanese", "French", "Swedish", "Xhosa"), doors.map { it.name })
+        assertEquals("ja", doors.first().filter!!.language)
+        assertEquals("Kids Series in Japanese", doors.first().filter!!.title)
+        val q = doors.first().filter!!.toQuery(true)
+        assertTrue("a language tile is a Kids question", q.kidsShelf)
+        assertTrue("and one that names its language holds no English-only rule", q.anyOf.none { g -> g.any { it.field == "original_language" && it.value.toString().contains("en") } })
+    }
+
+    @Test fun worldsAreSagasTheShelfMostlyHolds() {
+        fun film(id: String, title: String, kid: Boolean, series: Boolean = false) = app.aurora.silo.Item(id, type = if (series) "series" else "movie", title = title,
+            genres = if (kid) listOf("Animation", "Family") else listOf("Thriller"), contentRating = if (kid) "PG" else "R", backdropUrl = "b/$id")
+        fun road(id: String, director: Boolean, vararg items: app.aurora.silo.Item?): app.aurora.silo.discover.SagaRoad {
+            val titles = items.mapIndexed { i, it -> app.aurora.silo.discover.SagaTitle(it?.title ?: "$id $i", 2000 + i) }
+            return app.aurora.silo.discover.SagaRoad(app.aurora.silo.discover.Saga(id, id.uppercase(), 0xFF112233, titles, director = director),
+                titles.zip(items.toList()).map { (t, it) -> app.aurora.silo.discover.SagaStop(t, it) })
+        }
+        val roads = listOf(
+            road("toys", false, film("t1", "Toys", true), film("t2", "Toys 2", true), null),
+            road("spies", false, film("s1", "Spies", false), film("s2", "Spies 2", false), film("s3", "Spy Kids", true)),
+            road("lone", false, film("l1", "Lone", true)),
+            road("maker", true, film("m1", "One", true), film("m2", "Two", true)),
+            road("mixed", false, film("x1", "Mixed", true), film("x2", "Mixed: The Series", true, series = true), film("x3", "Mixed 3", false)),
+            road("shows", false, film("h1", "Show", true, series = true), film("h2", "Show Again", true, series = true)),
+        )
+        val films = app.aurora.tv.ui.screens.kidsWorldDoors(roads, "movie")
+        assertEquals("a saga needs two kids' titles, most of what the server holds, and a film among them", listOf("TOYS", "MIXED"), films.map { it.name })
+        assertEquals("a world opens its road", Route.Saga("toys"), films.first().target)
+        assertEquals("and wears its saga's colour and a picture of its own", 0xFF112233 to "b/t1", films.first().tint to films.first().art)
+        assertEquals(listOf("MIXED", "SHOWS"), app.aurora.tv.ui.screens.kidsWorldDoors(roads, "series").map { it.name })
+    }
+
+    @Test fun theDemoShelfHasAgesAndLanguages() {
+        val page = runBlocking { app.aurora.tv.ui.screens.kidsPage(graph, "movie", true) }
+        assertTrue("the demo's family films span age bands: ${page.ages.map { it.name }}", page.ages.isNotEmpty())
+        page.ages.forEach { d ->
+            val band = KidsShelf.parse(d.filter!!.preset)!!.ratings
+            val items = runBlocking { graph.catalog.query(d.filter!!.toQuery(true).copy(limit = 50)).items }
+            assertTrue("${d.name} holds at least three titles: ${items.size}", items.size >= 3)
+            assertTrue("${d.name} holds only its own certificates: ${items.map { it.contentRating }.distinct()} of $band", items.all { KidsShelf.holds(it) && it.contentRating in band })
+            assertNotNull("${d.name} wears a picture", d.art)
+        }
+        page.languages.forEach { d ->
+            val items = runBlocking { graph.catalog.query(d.filter!!.toQuery(true).copy(limit = 50)).items }
+            assertTrue("${d.name} holds a title, and only its own: ${items.map { it.originalLanguage }}", items.isNotEmpty() && items.all { KidsShelf.holds(it) && it.originalLanguage == d.filter!!.language })
+        }
+        assertTrue("no English tile: ${page.languages.map { it.name }}", page.languages.none { it.name == "English" })
+        val pictures = (page.genres + page.decades + page.ages + page.languages).mapNotNull { it.art }
+        assertEquals("no two tiles of the page wear one picture", pictures.size, pictures.distinct().size)
+    }
+
+    @Test fun worldsAgesAndLanguagesSitBetweenTheRows() {
+        val built = runBlocking { app.aurora.tv.ui.screens.kidsPage(graph, "movie", true) }
+        val art = built.rows.flatMap { it.items }.mapNotNull { it.backdropUrl }.distinct()
+        val saga = graph.catalog.sagas().first()
+        val worlds = listOf(app.aurora.tv.ui.screens.KidsDoor("world:${saga.id}", saga.name, null, saga.accent, art[0], Route.Saga(saga.id)),
+            app.aurora.tv.ui.screens.KidsDoor("world:other", "Paper Kite Tales", null, 0xFF2E9E5B, art[1], Route.Saga(saga.id)))
+        val ages = app.aurora.tv.ui.screens.kidsAgeDoors("movie", KidsMakers(built.makers.base, ratings = listOf("G", "PG", "12A"))).mapIndexed { i, d -> d.wearing(art[2 + i]) }
+        val languages = app.aurora.tv.ui.screens.kidsLanguageDoors("movie", KidsMakers(built.makers.base, languages = listOf("ja", "fr", "ga"))).mapIndexed { i, d -> d.wearing(art[5 + i]) }
+        assertTrue("the demo page has rows to sit between: ${built.rows.size}", built.rows.size >= 3)
+        RowsMemo.put(app.aurora.tv.ui.screens.kidsMemo(graph, "movie"), app.aurora.tv.ui.screens.KidsPage(built.makers, built.rows, built.genres, emptyList(), worlds, ages, languages))
+        show(Route.Main(Tab.Kids))
+        // Play, makers, genres, two rows, then the worlds.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        snap("208-kids-worlds")
+        assertTrue("two rows down, the worlds: ${focusedLabels()} ${texts()}", has("Characters and Worlds") && focusedLabels().any { it == "${saga.name}, Films" })
+        keys(listOf(Key.DirectionCenter))
+        assertTrue("OK opens the saga's road: ${texts()}", has(saga.name) && !has("Characters and Worlds"))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
+        assertTrue("Back lands on the world: ${focusedLabels()}", focusedLabels().any { it == "${saga.name}, Films" })
+        var steps = 0
+        while (focusedLabels().none { it == "Little Ones, Films" } && steps++ < 6) keys(listOf(Key.DirectionDown))
+        snap("209-kids-ages")
+        assertTrue("further down, the ages: ${focusedLabels()}", has("Ages") && focusedLabels().any { it == "Little Ones, Films" })
+        keys(listOf(Key.DirectionRight, Key.DirectionCenter))
+        assertTrue("OK opens the band's kids grid: ${texts()}", has("Kids Films: Ages 7 and Up"))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
+        assertTrue("Back lands on the band: ${focusedLabels()}", focusedLabels().any { it == "Ages 7 and Up, Films" })
+        steps = 0
+        while (focusedLabels().none { it.endsWith(", Films") && (it.startsWith("Japanese") || it.startsWith("French") || it.startsWith("Irish")) } && steps++ < 6) keys(listOf(Key.DirectionDown))
+        snap("210-kids-languages")
+        assertTrue("and the languages: ${focusedLabels()}", has("Languages") && focusedLabels().any { it.endsWith(", Films") })
     }
 
     @Test fun allKidsFilmsIsOneGrid() {
