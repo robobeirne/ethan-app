@@ -45,6 +45,7 @@ Films and Series
 Kids
 - One section for every animated, family and children's film and series on your server, in two halves: Films and Series.
 - A tile for each maker your server holds titles from: Disney, Pixar, DreamWorks, Illumination, Nickelodeon, Cartoon Network, Studio Ghibli, Aardman, CBeebies and more. A tile opens everything the maker made.
+- Genres and Decades strips under the makers: Animation, Adventure, Comedy, the 2010s, the 1990s and so on, each a grid of its own.
 - Rows for new arrivals, cartoons, live action, the youngest viewers, adventures, comedies and classics.
 - Nothing rated above 12 or PG-13, no horror, no late-night cartoon channels.
 

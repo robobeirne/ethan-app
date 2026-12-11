@@ -97,44 +97,47 @@ class BrandLogosTest {
 
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+    private fun just(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    /** True while the tile of [name] draws a logo, or waits for one. */
+    private fun logo(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("logo:$name"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun said(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true, ignoreCase = true)).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun aNetworkWithALogoShowsItInPlaceOfItsName() {
         marks()
         show(Route.Networks); settle(1500)
         snap("202-network-logos")
-        assertFalse("the logo stands where the name stood", has("Hulu"))
+        assertTrue("the logo is on the tile", logo("Hulu") && logo("Netflix"))
+        assertTrue("with the name in type under it, and how many series beside", has("Hulu") && just("8"))
         assertTrue("the tile still says its name aloud", said("Hulu"))
-        assertTrue("how many series stays under the logo", has("8 series"))
-        assertTrue("a network with no logo keeps its name in type", has("Channel 4") && has("FX"))
+        assertTrue("a network with no logo keeps its name in the display face", has("Channel 4") && has("FX") && !logo("FX"))
     }
 
     @Test fun aStudioWithALogoShowsIt() {
         marks()
         show(Route.Studios); settle(1500)
         snap("203-studio-logos")
-        assertFalse("the logo stands where the name stood", has("Universal"))
+        assertTrue("the logo is on the tile, over the studio's name", logo("Universal") && has("Universal") && just("48"))
         assertTrue(said("Universal"))
-        assertTrue("a studio with no logo keeps its name in type", has("Pixar"))
+        assertTrue("a studio with no logo keeps its name in the display face", has("Pixar") && !logo("Pixar"))
     }
 
     @Test fun aLogoThatDoesNotLoadLeavesTheName() {
         BrandArt.standIn = { File(dir, "missing-$it.png").toURI().toString() }
         show(Route.Networks); settle(1500)
-        assertTrue("the name is back", has("Hulu") && has("Netflix"))
+        assertTrue("the name is back in the display face, and the logo gone", has("Hulu") && has("Netflix") && !logo("Hulu"))
     }
 
     @Test fun logosOffKeepsEveryNameInType() {
         marks()
         graph.settings.brandLogos = false
         show(Route.Networks)
-        assertTrue(has("Hulu") && has("Netflix"))
+        assertTrue(has("Hulu") && has("Netflix") && !logo("Hulu") && !logo("Netflix"))
     }
 
     @Test fun theDemoLoadsNoLogo() {
         // No stand-in: the real table answers, and the demo never asks it.
         show(Route.Networks)
-        assertTrue(has("Hulu") && has("Netflix"))
+        assertTrue(has("Hulu") && has("Netflix") && !logo("Hulu") && !logo("Netflix"))
     }
 
     @Test fun aKidsMakerShowsItsLogo() {
@@ -142,7 +145,8 @@ class BrandLogosTest {
         show(Route.Main(app.aurora.tv.ui.nav.Tab.Kids), 6000)
         snap("204-kids-maker-logos")
         assertTrue("the strip is there", has("Studios and Channels"))
-        assertFalse("the maker's logo stands where its name stood", has("Paper Kite Animation"))
+        assertTrue("the maker's logo is on its tile, with its name under it", logo("Paper Kite Animation") && has("Paper Kite Animation"))
+        assertFalse("the tile no longer says only Films under a logo", rule.onAllNodesWithText("Films").fetchSemanticsNodes().size > 2)
         assertTrue(said("Paper Kite Animation"))
     }
 
