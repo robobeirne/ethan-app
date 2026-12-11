@@ -42,4 +42,8 @@ JUnit (EPL 1.0), Robolectric (MIT), Roborazzi (Apache 2.0), MockWebServer (Apach
 
 ## Names
 
-Silo is a trademark of Silo Media L.L.C. IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt, Netflix, Amazon and Fire TV are trademarks of their owners. Aurora shows scores as plain text supplied by your Silo server and uses no third-party logos. The film and series titles in the demo library are invented.
+Silo is a trademark of Silo Media L.L.C. IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt, Netflix, Amazon and Fire TV are trademarks of their owners. Aurora shows scores as plain text supplied by your Silo server, with no score-site logos. The film and series titles in the demo library are invented.
+
+## Logos and portraits
+
+The logos on network, studio and kids' maker tiles belong to their owners. Aurora stores none of them. The app loads each one at run time from TMDB's image server, to name the brand whose titles a tile opens, and Settings turns them off. Portraits of directors come from your own Silo server. This product uses TMDB images but is not endorsed or certified by TMDB.

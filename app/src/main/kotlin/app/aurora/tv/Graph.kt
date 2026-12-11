@@ -123,6 +123,7 @@ class Graph(context: Context) {
     val networks by lazy { NetworkBook(this) }
     val studios by lazy { StudioBook(this) }
     val kidsBook by lazy { KidsBook(this) }
+    val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
     fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }

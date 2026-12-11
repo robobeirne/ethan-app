@@ -31,6 +31,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import kotlinx.coroutines.delay
+import app.aurora.silo.discover.BrandArt
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -158,22 +166,51 @@ fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = nul
     BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
         modifier, fr, nameSize, tile.spoken(), onClick = onClick)
 
-/** A maker's tile: its colour, its name in the marquee face, and a line under it. No logos. */
+/** Where a brand's logo loads from, or null when its tile keeps the name in type: no logo known, logos off, or the demo. */
+@Composable
+fun brandLogo(name: String): String? {
+    val graph = LocalGraph.current
+    val on = graph.settings.brandLogos && (!graph.demo || BrandArt.standIn != null)
+    return remember(name, on) { if (on) BrandArt.logo(name) else null }
+}
+
+/**
+ * A maker's tile: its colour, its official logo in white, and a line under it. A brand with no
+ * logo keeps its name in the marquee face, and so does a tile whose logo does not load: the
+ * name stands in once the wait gets long, and stays if the load fails.
+ */
 @Composable
 fun BrandCard(
     name: String, tint: Long, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, fr: FocusRequester? = null,
     nameSize: Int = 21, spoken: String = name, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
 ) {
     val colour = Color(tint)
+    val logo = brandLogo(name)
+    var shown by remember(logo) { mutableStateOf(false) }
+    var failed by remember(logo) { mutableStateOf(false) }
+    var slow by remember(logo) { mutableStateOf(false) }
+    if (logo != null) LaunchedEffect(logo) { delay(LOGO_WAIT); slow = true }
+    val typed = logo == null || failed || (!shown && slow)
     Focusable(onClick, modifier, shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = fr, onFocus = onFocus, label = spoken) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
+        if (typed) Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
+        if (logo != null && !failed) {
+            val ctx = LocalContext.current
+            val request = remember(logo) { ImageRequest.Builder(ctx).data(logo).crossfade(G.normal).build() }
+            val box = Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 13.dp, bottom = 31.dp)
+            // The same mark in black, a touch lower: a white logo then holds on the palest tile.
+            if (shown) AsyncImage(request, null, box.offset(y = 1.5.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.35f)))
+            AsyncImage(request, null, box, contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
-            MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
+            if (typed) MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
             T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         }
     }
 }
+
+/** How long a tile waits for its logo before the name stands in, in milliseconds. A logo from the cache beats it. */
+private const val LOGO_WAIT = 450L
 
 /**
  * The biggest networks in one row, for Categories. The last tile opens the full Networks page

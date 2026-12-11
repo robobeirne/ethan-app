@@ -15,6 +15,13 @@ A Kids section.
 - The section shows in Kids mode too, inside the age band you set.
 - The side rail holds one more entry. Its rows are 3 dp shorter so Settings stays on screen.
 
+Logos and faces.
+
+- A network, a studio or a kids' maker shows its official logo on its tile, in white on the tile's colour. 33 of the biggest names carry one in this release. Any other brand keeps its name in type, and so does a tile whose logo does not load.
+- Logos load from TMDB's image server. The app stores no artwork.
+- A director shows a portrait from your Silo server, on the Directors page and on their road, in black and white under the road's colour.
+- Settings, Interface, Logos and faces turns both off.
+
 ## 0.32.0
 
 Open source, and a second name. No screen changes. See docs/release-notes/v0.32.0.md.
