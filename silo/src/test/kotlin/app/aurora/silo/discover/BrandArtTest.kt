@@ -35,11 +35,18 @@ class BrandArtTest {
         val tiles = (Networks.brands.map { it.name } + Studios.brands.map { it.name } + KidsShelf.brands.map { it.name }).map(Networks::fold).toSet()
         val stray = BrandArt.names.filterNot { it in tiles }
         assertTrue("logos no tile asks for: $stray", stray.isEmpty())
-        assertTrue("a logo table worth having", BrandArt.size >= 30)
+        assertTrue("a logo table worth having", BrandArt.size >= 200)
     }
 
-    @Test fun noTwoBrandsShareAPicture() {
-        assertEquals(BrandArt.size, BrandArt.names.mapNotNull { BrandArt.logo(it) }.toSet().size)
+    @Test fun everyLogoIsAPngOnTheImageServer() {
+        // Two names of one company may share a mark: DreamWorks on the Kids strip and DreamWorks Animation under Studios.
+        val odd = BrandArt.names.mapNotNull { BrandArt.logo(it) }.filterNot { Regex("https://image\\.tmdb\\.org/t/p/w500_filter\\(duotone,ffffff,bababa\\)/[A-Za-z0-9]+\\.png").matches(it) }
+        assertTrue("$odd", odd.isEmpty())
+    }
+
+    @Test fun aGroupOfChannelsKeepsItsNameWhereNoMarkCoversTheGroup() {
+        // The BBC tile holds BBC One to Four. A logo that reads BBC ONE would name one channel only.
+        for (group in listOf("BBC", "ITV", "RTÉ")) assertNull(group, BrandArt.logo(group))
     }
 
     @Test fun aStandInTakesTheTablesPlace() {
