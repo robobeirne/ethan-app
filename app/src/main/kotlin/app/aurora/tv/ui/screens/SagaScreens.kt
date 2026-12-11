@@ -168,17 +168,21 @@ private fun SagaCard(r: SagaRoad, fr: FocusRequester?, onClick: () -> Unit) {
     val tint = r.saga.tint
     val owned = r.stops.filter { it.owned }
     // The next stop leads the fan of posters, so the card shows where the road goes.
-    val fan = (listOfNotNull(r.next) + owned).distinctBy { it.item!!.id }.take(3)
+    val face = directorFace(r.saga)
+    val fan = (listOfNotNull(r.next) + owned).distinctBy { it.item!!.id }.take(if (face != null) 2 else 3)
+    // A face stands clear of the posters: a portrait half under a poster reads as one more film.
+    val lead = if (face != null) 70.dp else 0.dp
     val countdown = finaleLine(r.saga, Today.date)
     Focusable(onClick, Modifier.fillMaxWidth().height(122.dp), shape = RoundedCornerShape(10.dp), scale = 1.03f, focusRequester = fr,
         label = "${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", aura = fan.firstOrNull()?.item?.posterUrl) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.3f).compositeOver(G.surface), G.surface))))
         Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(62.dp + 26.dp * (fan.size - 1).coerceAtLeast(0)).height(96.dp)) {
+            Box(Modifier.width(lead + 62.dp + 26.dp * (fan.size - 1).coerceAtLeast(0)).height(96.dp)) {
                 fan.reversed().forEachIndexed { i, s ->
                     val at = fan.size - 1 - i
-                    Art(s.item?.posterUrl ?: s.item?.seriesPosterUrl, Modifier.offset(x = 26.dp * at).size(62.dp, 93.dp).clip(RoundedCornerShape(4.dp)))
+                    Art(s.item?.posterUrl ?: s.item?.seriesPosterUrl, Modifier.offset(x = lead + 26.dp * at).size(62.dp, 93.dp).clip(RoundedCornerShape(4.dp)))
                 }
+                if (face != null) Portrait(face, tint, Modifier.size(62.dp, 93.dp))
             }
             Gap(w = 14.dp)
             Column(Modifier.weight(1f)) {
@@ -194,6 +198,28 @@ private fun SagaCard(r: SagaRoad, fr: FocusRequester?, onClick: () -> Unit) {
         if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(22.dp).background(tint, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
             Icon(Icons.check, 13.dp, Color.Black)
         }
+    }
+}
+
+/**
+ * A director's portrait from the server, or null: a saga has none, the server may know no
+ * face, and Settings turns faces off with the logos.
+ */
+@Composable
+private fun directorFace(saga: Saga): String? {
+    val graph = LocalGraph.current
+    if (!saga.director || !graph.settings.brandLogos) return null
+    var face by remember(saga.id, graph.demo) { mutableStateOf(graph.faces.known(saga.name)) }
+    LaunchedEffect(saga.id, graph.demo) { if (face == null) face = graph.faces.of(saga.name, saga.credits) }
+    return face
+}
+
+/** A face in black and white under a wash of the road's colour, so any photograph sits in the page. */
+@Composable
+private fun Portrait(url: String, tint: Color, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(4.dp))) {
+        Art(url, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, mono = true)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.10f), tint.copy(alpha = 0.34f)))))
     }
 }
 
@@ -238,11 +264,17 @@ fun SagaScreen(id: String) {
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(330.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to G.ground.copy(alpha = 0.9f), 1f to G.ground)))
 
                     Column(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).width(560.dp)) {
-                        T(if (saga.director) "DIRECTOR · ${road.stops.size} FILMS" else "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else "", Type.caption, color = lit)
-                        MarqueeText(saga.name, 48.sp, shadow = true)
-                        T(roadLine(road), Type.meta, shadow = true)
-                        Gap(h = 8.dp)
-                        TintBar(road.progress, tint, Modifier.width(260.dp))
+                        val face = directorFace(saga)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (face != null) { Portrait(face, tint, Modifier.size(66.dp, 99.dp)); Gap(w = 16.dp) }
+                            Column {
+                                T(if (saga.director) "DIRECTOR · ${road.stops.size} FILMS" else "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else "", Type.caption, color = lit)
+                                MarqueeText(saga.name, 48.sp, shadow = true)
+                                T(roadLine(road), Type.meta, shadow = true)
+                                Gap(h = 8.dp)
+                                TintBar(road.progress, tint, Modifier.width(260.dp))
+                            }
+                        }
                         Gap(h = 14.dp)
                         Row(Modifier.focusProperties { down = nextFocus }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             val target = next ?: road.stops.first { it.owned }

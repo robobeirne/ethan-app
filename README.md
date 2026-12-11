@@ -42,14 +42,20 @@ Films and Series
 - Sort by date added, release, title, IMDb, Tomatometer or length.
 - Rows by network, studio, collection, director and saga.
 
+Kids
+- One section for every animated, family and children's film and series on your server, in two halves: Films and Series.
+- A tile for each maker your server holds titles from: Disney, Pixar, DreamWorks, Illumination, Nickelodeon, Cartoon Network, Studio Ghibli, Aardman, CBeebies and more. A tile opens everything the maker made.
+- Rows for new arrivals, cartoons, live action, the youngest viewers, adventures, comedies and classics.
+- Nothing rated above 12 or PG-13, no horror, no late-night cartoon channels.
+
 Categories
 - More than 100 lists built from your own library: genres, themes, countries, decades, awards, picture quality.
-- Networks, studios, directors and film sagas each have a page.
+- Networks, studios, directors and film sagas each have a page. Networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
 
 Title page
 - Episodes with spoiler protection: stills blurred and descriptions hidden until watched.
 - Cast and crew pages, collections in release order, trailers played inside the app.
-- All scores your server holds, in each site's own colour bands. Plain text marks, no third-party logos.
+- All scores your server holds, in each site's own colour bands. Plain text marks, no score-site logos.
 
 Player
 - Direct play wherever the Fire TV and TV allow. Aurora reports codecs, HDR and surround formats to Silo, so the server transcodes only when it must.
@@ -104,6 +110,7 @@ Rendered by the test suite against the demo library at 1920x1080. `./gradlew :ap
 | ![](docs/screenshots/33-all-series.png) | ![](docs/screenshots/35-categories-films.png) |
 | ![](docs/screenshots/07-search.png) | ![](docs/screenshots/27-player-chapters.png) |
 | ![](docs/screenshots/20-settings.png) | ![](docs/screenshots/15-card-menu.png) |
+| ![](docs/screenshots/198-kids-big-names.png) | ![](docs/screenshots/199-kids-maker-grid.png) |
 
 ## Build it yourself
 

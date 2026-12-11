@@ -25,6 +25,8 @@ class SiloClientTest {
     private var accessValid = "AT1"
     private var refreshAnswer = 200
     private var progressAnswer = 200
+    /** Set to serve /catalog/query in pages, by cursor "1", "2" and so on. */
+    private var queryPages: List<String>? = null
 
     private fun json(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
@@ -75,7 +77,9 @@ class SiloClientTest {
                     "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
                     "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
                     "/api/v2/watched/m1" -> MockResponse.Builder().code(204).build()
-                    "/api/v2/catalog/query" -> json("""{"items":[],"page":{"has_more":false}}""")
+                    "/api/v2/catalog/query" -> queryPages?.let { pages ->
+                        json(pages[Regex("\"cursor\":\"(\\d+)\"").find(request.body!!.utf8())?.groupValues?.get(1)?.toInt() ?: 0])
+                    } ?: json("""{"items":[],"page":{"has_more":false}}""")
                     "/api/v2/profile/sections/settings" -> json("""{"items":[{"id":"s-continue","section_type":"continue_watching","title":"Keep watching","default_title":"Continue Watching","featured":false,"item_limit":20,"hidden":true,"is_custom":false,"customized":true,"position":0},{"id":"u-gems","section_type":"hidden_gems","title":"Hidden gems","default_title":"","featured":false,"item_limit":12,"hidden":false,"is_custom":true,"customized":false,"position":1,"config":{"library_ids":[3]}}]}""")
                     "/api/v2/profile/sections" -> if (request.method == "PUT") MockResponse.Builder().code(204).build()
                         else json("""{"items":[{"id":"o-1","section_id":"s-continue","position":2,"hidden":true,"removed":false,"section_type":"","title":"Keep watching","is_user_added":false}]}""")
@@ -479,6 +483,27 @@ class SiloClientTest {
         assertEquals("all", body.getValue("match").jsonPrimitive.content)
         assertTrue(groups[1].getValue("rules").jsonArray.size >= 3)
         assertTrue("skip_total" !in body)
+    }
+
+    @Test
+    fun aKidsPageReadsPastARunOfTitlesThatDoNotFit() = runTest {
+        client.login(base, "robin", "pw")
+        fun t(id: String, rating: String?) = """{"content_id":"$id","type":"movie","title":"$id","genres":["Animation"]${rating?.let { ""","content_rating":"$it"""" }.orEmpty()}}"""
+        queryPages = listOf(
+            """{"items":[${t("r1", "R")},${t("r2", "R")},${t("r3", "18")}],"page":{"has_more":true,"next_cursor":"1"},"total":8}""",
+            """{"items":[${t("m1", "TV-MA")},${t("m2", "15")}],"page":{"has_more":true,"next_cursor":"2"},"total":8}""",
+            """{"items":[${t("a", "U")},${t("b", "15")},${t("c", null)}],"page":{"has_more":false},"total":8}""",
+        )
+        val before = seen.count { it.url.encodedPath == "/api/v2/catalog/query" }
+        val page = client.query(CatalogQuery(type = "movie", limit = 24, kidsShelf = true))
+        assertEquals("only what fits comes back", listOf("a", "c"), page.items.map { it.id })
+        assertEquals("three pages were read to find them", 3, seen.count { it.url.encodedPath == "/api/v2/catalog/query" } - before)
+        assertEquals("the list has ended", false, page.page?.hasMore)
+        assertEquals("the count leaves out what was dropped", 2, page.total)
+
+        // Any other question takes the first page as it is.
+        assertEquals(listOf("r1", "r2", "r3"), client.query(CatalogQuery(type = "movie", limit = 24)).items.map { it.id })
+        queryPages = null
     }
 
     @Test

@@ -160,11 +160,14 @@ private fun remoteKeys(e: KeyEvent, onLong: (() -> Unit)?, onPlay: (() -> Unit)?
     }
 }
 
+/** Black and white, for a portrait that has to sit in any tile's colour. */
+private val MONO = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
+
 /**
  * Remote artwork with a quiet placeholder. `demo:` URLs are drawn locally.
  * [obscure] loads a tiny copy and stretches it, a blur that works on every
  * Fire OS version (RenderEffect blur needs Android 12). [onColor] reports the
- * picture's mood colour, for tinting the page behind it.
+ * picture's mood colour, for tinting the page behind it. [mono] draws it in black and white.
  */
 @Composable
 fun Art(
@@ -174,6 +177,7 @@ fun Art(
     alignment: Alignment = Alignment.Center,
     placeholder: Color = G.surface,
     obscure: Boolean = false,
+    mono: Boolean = false,
     onColor: ((Color) -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
@@ -194,6 +198,7 @@ fun Art(
                 contentScale = scale,
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
+                colorFilter = if (mono) MONO else null,
                 modifier = Modifier.fillMaxSize(),
             )
         }

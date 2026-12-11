@@ -122,9 +122,11 @@ class Graph(context: Context) {
     val lounge by lazy { Lounge(this) }
     val networks by lazy { NetworkBook(this) }
     val studios by lazy { StudioBook(this) }
+    val kidsBook by lazy { KidsBook(this) }
+    val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; lounge.forget(); networks.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -151,7 +153,7 @@ class Graph(context: Context) {
     /** Kids mode went on or off, or its age band moved: everything kept for the other view is dropped. */
     fun kidsChanged() {
         PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()
-        memHome = null; lounge.forget(); networks.forget(); studios.forget()
+        memHome = null; lounge.forget(); networks.forget(); studios.forget(); kidsBook.forget()
         homeTick++
     }
     val playback: PlaybackApi get() = silo

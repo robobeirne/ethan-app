@@ -69,6 +69,8 @@ class Settings(private val prefs: SharedPreferences) {
     var reduceMotion by Pref(false)
     /** The focus halo and the rail's marker take the colour of the artwork in focus. */
     var artColour by Pref(true)
+    /** Networks, studios and kids' makers show their logo, and directors their face. Off: names in type. */
+    var brandLogos by Pref(true)
     /** Snow in December, and other touches that follow the calendar. */
     var seasonal by Pref(true)
     /** Advent doors opened this year, as "2026:1,2,5". */

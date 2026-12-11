@@ -90,14 +90,17 @@ fun BrowseFilter.rules(): List<QueryRule> = buildList {
  * Language: Danish) holds what it names.
  */
 fun BrowseFilter.toQuery(foreignApart: Boolean = false): CatalogQuery {
-    val rules = rules()
+    // A Kids section grid: animated, family and children's titles, of one maker where the preset names one.
+    val kids = app.aurora.silo.discover.KidsShelf.parse(preset)
+    val rules = rules() + kids?.rules(type).orEmpty()
     // A channel's grid holds every series it made, in any language.
     val network = app.aurora.silo.discover.Networks.anyOf(preset) ?: app.aurora.silo.discover.Studios.anyOf(preset)
-    val any = preset?.let { app.aurora.silo.discover.MicroGenres.find(it) }?.any.orEmpty() + listOfNotNull(network)
-    val namesPlace = network != null || (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
+    val any = preset?.let { app.aurora.silo.discover.MicroGenres.find(it) }?.any.orEmpty() + listOfNotNull(network) + kids?.anyOf().orEmpty()
+    val namesPlace = network != null || kids?.branded == true || (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
     return CatalogQuery(
         type = type ?: "video", rules = rules, sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, libraryId = libraryId,
         anyOf = any + if (foreignApart && !namesPlace) listOf(app.aurora.silo.discover.ListQueries.englishGroup) else emptyList(),
+        kidsShelf = kids != null,
     )
 }
 

@@ -187,6 +187,7 @@ fun MainScreen(start: Tab) {
                     Tab.Home -> if (graph.kids) KidsHome() else HomeTab()
                     Tab.Films -> LibraryTab("movies")
                     Tab.Series -> LibraryTab("series")
+                    Tab.Kids -> KidsTab()
                     Tab.Browse -> CategoriesTab()
                     Tab.MyList -> MyListTab()
                     Tab.Search -> SearchTab()
@@ -306,7 +307,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
         if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 12.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 12.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         Gap(h = if (graph.demo || graph.store.profile?.isChild == true || graph.kids) 6.dp else 18.dp)
-        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar,
+        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar,
             Tab.Lounge to (if (festive(graph)) Icons.gift else Icons.ticket))
         val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all
         main.forEach { (t, icon) -> RailItem(t, icon, t == current, labels, focus[t]!!) { onSelect(t) } }
@@ -327,7 +328,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
 private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
     val spoken = if (badge > 0) "$name, $badge unread" else name
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(35.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> Color.Black; selected -> G.ink; else -> G.muted }
             Box {
                 Icon(icon, 20.dp, c)
@@ -345,7 +346,7 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 /** The pages Kids mode keeps in the side bar. */
-val KIDS_TABS = setOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.MyList)
+val KIDS_TABS = setOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.Kids, Tab.MyList)
 
 // ---------------------------------------------------------------- Rows page
 
@@ -373,6 +374,13 @@ fun RowsPage(
     /** Ways into the whole library, as chips beside the name. Up from Play reaches them. */
     browse: (@Composable () -> Unit)? = null,
     extraButton: (@Composable () -> Unit)? = null,
+    /**
+     * A row of tiles between the buttons and the first row: the Kids section's makers. It is given the
+     * tile to put focus back on after Back, if any, and tells the page which tile focus is on.
+     */
+    strip: (@Composable (restore: String?, onTile: (String) -> Unit) -> Unit)? = null,
+    /** Takes focus in place of Play when the page opens with nothing to return to: the chip that brought the page up. */
+    startFocus: FocusRequester? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -412,6 +420,7 @@ fun RowsPage(
     // Focus then steps to the card now in its place, or to Play, never into the rail.
     LaunchedEffect(rows) {
         val k = focusKey ?: return@LaunchedEffect
+        if (k.startsWith(STRIP_KEY)) return@LaunchedEffect
         if (rows.any { r -> r.items.any { "${r.id}|${it.id}" == k } || (k == "${r.id}|$SEE_ALL_KEY" && r.id in more) }) return@LaunchedEffect
         val (rowId, at) = focusAt ?: return@LaunchedEffect
         val row = rows.firstOrNull { it.id == rowId }
@@ -480,6 +489,11 @@ fun RowsPage(
                                 })
                             }
                             extraButton?.invoke()
+                        }
+                    }
+                    if (strip != null) item(key = "strip") {
+                        strip(focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)) { name ->
+                            restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null
                         }
                     }
                     rows.forEach { s ->
@@ -551,7 +565,7 @@ fun RowsPage(
             }.orEmpty()) { menu = null }
         }
     }
-    LaunchedEffect(Unit) { if (focusKey == null) { delay(16); playFocus.focusSoon(); restorePending = false } }
+    LaunchedEffect(Unit) { if (focusKey == null) { delay(16); if (startFocus?.focusSoon() != true) playFocus.focusSoon(); restorePending = false } }
     // Back from a title whose card has left its row (finished, hidden as watched, a row refreshed while away):
     // focus goes to the same title in another row, else its neighbour, else Play. Never nowhere, where the
     // next key press would land in the side rail.
@@ -560,6 +574,8 @@ fun RowsPage(
         repeat(6) { androidx.compose.runtime.withFrameNanos { } }
         if (!restorePending) return@LaunchedEffect
         restorePending = false
+        // A tile of the strip that has gone: Play takes focus.
+        if (k.startsWith(STRIP_KEY)) { focusKey = null; playFocus.focusSoon(); return@LaunchedEffect }
         val target = restoreTarget(rows, k, focusAt)
         if (target == null) { focusKey = null; list.scrollToItem(0); playFocus.focusSoon(); return@LaunchedEffect }
         val (rowAt, cardAt) = target
@@ -576,6 +592,9 @@ fun RowsPage(
 
 /** The focus key of a row's "See all" tile, in place of a title's id. */
 const val SEE_ALL_KEY = "see-all"
+
+/** Starts the focus key of a tile in a page's strip. No row id starts this way. */
+const val STRIP_KEY = "strip|"
 
 /** What Your next film adds to a card's menu: open the saga's road, or drop the saga from the row. */
 fun nextFilmActions(item: Item, graph: app.aurora.tv.Graph, nav: Navigator, hide: () -> Unit): List<app.aurora.tv.ui.components.MenuAction> {
