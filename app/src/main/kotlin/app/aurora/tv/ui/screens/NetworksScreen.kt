@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -164,7 +165,7 @@ private fun ShelfHeading(shelf: NetworkShelf, size: Int) {
 @Composable
 fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 21, onClick: () -> Unit) =
     BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
-        modifier, fr, nameSize, tile.spoken(), onClick = onClick)
+        modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(), onClick = onClick)
 
 /** Where a brand's logo loads from, or null when its tile keeps the name in type: no logo known, logos off, or the demo. */
 @Composable
@@ -175,14 +176,16 @@ fun brandLogo(name: String): String? {
 }
 
 /**
- * A maker's tile: its colour, its official logo in white, and a line under it. A brand with no
- * logo keeps its name in the marquee face, and so does a tile whose logo does not load: the
- * name stands in once the wait gets long, and stays if the load fails.
+ * A maker's tile: its colour, its official logo in white, and its name in small type under the
+ * logo, with [tally], a bare count, beside the name where the page counts titles: the name
+ * gets the width, and a screen reader still hears "41 series" from the tile's label. A brand with no logo keeps
+ * its name in the marquee face over [caption], and so does a tile whose logo does not load:
+ * the name stands in once the wait gets long, and stays if the load fails.
  */
 @Composable
 fun BrandCard(
     name: String, tint: Long, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, fr: FocusRequester? = null,
-    nameSize: Int = 21, spoken: String = name, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
+    nameSize: Int = 21, spoken: String = name, tally: String? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
 ) {
     val colour = Color(tint)
     val logo = brandLogo(name)
@@ -200,11 +203,15 @@ fun BrandCard(
             val box = Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 13.dp, bottom = 31.dp)
             // The same mark in black, a touch lower: a white logo then holds on the palest tile.
             if (shown) AsyncImage(request, null, box.offset(y = 1.5.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.35f)))
-            AsyncImage(request, null, box, contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
+            AsyncImage(request, null, box.testTag("logo:$name"), contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
-            if (typed) MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
-            T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
+        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
+            MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
+            if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
+        } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp, end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+            // A logo names the brand to those who know it. The name in type names it to everyone else.
+            T(name, Type.caption, Modifier.weight(1f), color = Color.White, maxLines = 1)
+            if (tally != null) { Gap(w = 8.dp); T(tally, Type.caption, color = Color(0xB3FFFFFF), maxLines = 1) }
         }
     }
 }

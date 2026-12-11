@@ -87,11 +87,12 @@ class KidsSectionTest {
         show(Route.Main(Tab.Kids))
         snap("196-kids-films")
         assertTrue("the page is named and split in two: ${texts()}", has("Kids") && has("Films") && has("Series"))
-        assertTrue("fresh rows lead", has("Just Added"))
         assertTrue("the whole shelf is one press away", has("All Kids Films"))
         assertTrue("makers have a strip of their own", has("Studios and Channels"))
         assertTrue("the demo's cartoon studio has a tile: ${texts()}", has("Paper Kite Animation"))
-        assertTrue("a family film is on the page", said("Moonwhale") || said("Pip and the Paper Boat") || said("Lighthouse Cats"))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        assertTrue("fresh rows follow the strips: ${texts()}", has("Just Added"))
+        assertTrue("a family film is on the page", said("Moonwhale") || said("Pip and the Paper Boat") || said("Lighthouse Cats") || said("Bramble Hollow"))
         assertFalse("a thriller is not", said("Meridian"))
     }
 
@@ -99,8 +100,8 @@ class KidsSectionTest {
         show(Route.Main(Tab.Kids))
         press("Series")
         snap("197-kids-series")
-        assertTrue("series rows: ${texts()}", has("New Series on Your Server") || has("Just Aired on TV") || has("Cartoon Favourites"))
-        assertTrue("the chip for the whole shelf follows", has("All Kids Series"))
+        assertTrue("the chip for the whole shelf follows: ${texts()}", has("All Kids Series"))
+        assertTrue("series rows: ${texts()}", has("New Series on Your Server") || has("Just Aired on TV") || has("Cartoon Favourites") || has("New Episodes on Your Server"))
         assertTrue("a family series is on the page", said("Tiny Harbour") || said("Detective Dumpling") || said("The Burrow Club"))
         press("Films")
         assertTrue("and back again", has("All Kids Films"))
@@ -139,6 +140,10 @@ class KidsSectionTest {
         c.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: c.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
     }.orEmpty()
 
+    private fun focusedLabels(): List<String> = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().map { n ->
+        n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+    }
+
     @Test fun theRemoteReachesTheStripAndBackReturnsToTheTile() {
         show(Route.Main(Tab.Kids))
         keys(listOf(Key.DirectionDown))
@@ -153,6 +158,69 @@ class KidsSectionTest {
         assertFalse("Down goes on to the first row: ${focusedLabel()}", focusedLabel().contains("Harbour Pictures"))
         keys(listOf(Key.DirectionUp, Key.DirectionUp, Key.DirectionUp))
         assertTrue("Up from Play reaches the chips: ${focusedLabel()}", focusedLabel().contains("Films") || focusedLabel().contains("Series"))
+    }
+
+    @Test fun genresHaveAStripOfTheirOwn() {
+        val page = runBlocking { app.aurora.tv.ui.screens.kidsPage(graph, "movie", true) }
+        assertTrue("the demo's family shelf has genres: ${page.genres.map { it.name }}", page.genres.size >= 2)
+        assertTrue("children's favourites lead: ${page.genres.map { it.name }}", page.genres.first().name == "Animation")
+        assertTrue("no tile for what every title is, nor for horror", page.genres.none { it.name in setOf("Family", "Kids", "Horror") })
+        page.genres.forEach { d ->
+            val q = d.filter.toQuery(true)
+            assertTrue("${d.name} is a Kids question", q.kidsShelf)
+            val items = runBlocking { graph.catalog.query(q.copy(limit = 50)).items }
+            assertTrue("${d.name} holds at least three titles: ${items.size}", items.size >= 3)
+            assertTrue("${d.name} holds only what belongs", items.all { KidsShelf.holds(it) && it.type == "movie" && d.name in it.genres })
+            assertNotNull("${d.name} wears a picture", d.art)
+        }
+        assertEquals("no two tiles wear one picture", page.genres.size, page.genres.map { it.art }.distinct().size)
+        assertTrue("a shelf all of one decade gets no Decades strip: ${page.decades.map { it.name }}", page.decades.isEmpty())
+    }
+
+    @Test fun decadesHaveAStripWhereTheShelfSpansThem() {
+        val built = runBlocking { app.aurora.tv.ui.screens.kidsPage(graph, "movie", true) }
+        val art = built.rows.flatMap { it.items }.mapNotNull { it.backdropUrl }.distinct()
+        val decades = app.aurora.tv.ui.screens.kidsDecadeDoors("movie", built.makers).take(4).mapIndexed { i, d -> app.aurora.tv.ui.screens.KidsDoor(d.key, d.name, d.filter, d.tint, art[i]) }
+        RowsMemo.put(app.aurora.tv.ui.screens.kidsMemo(graph, "movie"), app.aurora.tv.ui.screens.KidsPage(built.makers, built.rows, built.genres, decades))
+        show(Route.Main(Tab.Kids))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
+        snap("206-kids-genres")
+        keys(listOf(Key.DirectionDown))
+        snap("207-kids-decades")
+        assertTrue("both strips are named: ${texts()}", has("Genres") && has("Decades"))
+        assertTrue("the third Down lands on a decade: ${focusedLabels()}", focusedLabels().any { it == "2020s, Films" })
+        keys(listOf(Key.DirectionCenter))
+        assertTrue("OK opens the decade's kids grid: ${texts()}", has("Kids Films of the 2020s"))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
+        assertTrue("Back lands on the decade: ${focusedLabels()}", focusedLabels().any { it == "2020s, Films" })
+        keys(listOf(Key.DirectionDown))
+        assertTrue("and Down goes on to the first row: ${texts()}", has("Just Added"))
+    }
+
+    @Test fun aGenreTileOpensItsGridAndBackReturnsToIt() {
+        show(Route.Main(Tab.Kids))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val tile = focusedLabel()
+        assertTrue("two Downs from Play reach the genres, and Right steps along them: $tile", tile.endsWith(", Films") && !tile.contains("Animation,") && !tile.contains("Paper Kite"))
+        val genre = tile.removeSuffix(", Films")
+        keys(listOf(Key.DirectionCenter))
+        assertTrue("OK opens the genre's kids grid: ${texts()}", has("Kids $genre Films"))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
+        assertEquals("Back lands on the tile that was opened", tile, focusedLabel())
+    }
+
+    @Test fun doorsAreAskedByTheServersOwnNames() {
+        val makers = KidsMakers(KidsPreset(), genres = listOf("Kids", "Family", "Horror", "Zebra", "Comedy", "Talk", "Sci-Fi & Fantasy", "Animation", "War & Politics"))
+        val genres = app.aurora.tv.ui.screens.kidsGenreDoors("series", makers)
+        assertEquals(listOf("Animation", "Comedy", "Sci-Fi & Fantasy", "Zebra"), genres.map { it.name })
+        val comedy = genres.first { it.name == "Comedy" }
+        assertEquals("Comedy", comedy.filter.genre)
+        assertEquals("Kids Comedy Series", comedy.filter.title)
+        assertNotNull(KidsShelf.parse(comedy.filter.preset))
+        val decades = app.aurora.tv.ui.screens.kidsDecadeDoors("movie", makers)
+        assertEquals("2020s", decades.first().name)
+        assertEquals(1950, decades.last().filter.decade)
+        assertEquals("Kids Films of the 1990s", decades.first { it.filter.decade == 1990 }.filter.title)
     }
 
     @Test fun allKidsFilmsIsOneGrid() {
@@ -206,7 +274,7 @@ class KidsSectionTest {
         graph.settings.kidsMode = "on"; graph.kidsChanged()
         show(Route.Main(Tab.Kids))
         snap("201-kids-section-in-kids-mode")
-        assertTrue("the section shows in Kids mode: ${texts()}", has("Just Added") && has("All Kids Films"))
+        assertTrue("the section shows in Kids mode: ${texts()}", has("Studios and Channels") && has("All Kids Films"))
     }
 
     @Test fun theRailStillFitsTheScreen() {
