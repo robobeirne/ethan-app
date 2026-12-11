@@ -177,7 +177,19 @@ data class CatalogQuery(
     val skipTotal: Boolean = false,
     /** Start the result at this zero-based position, for an A to Z jump. */
     val seek: Int? = null,
-)
+    /**
+     * A Kids section question: titles the section does not hold are dropped from each page after
+     * the server answers. Silo cannot say "rated 12 at most, or not rated", so the last check is here.
+     */
+    val kidsShelf: Boolean = false,
+) {
+    /** [page] as this question wants it. */
+    fun kept(page: ItemPage): ItemPage {
+        if (!kidsShelf) return page
+        val items = page.items.filter(app.aurora.silo.discover.KidsShelf::fits)
+        return page.copy(items = items, total = page.total?.let { it - (page.items.size - items.size) }?.coerceAtLeast(items.size))
+    }
+}
 
 /** One letter of an A to Z jump bar: where its first title sits in a title-sorted query. */
 @kotlinx.serialization.Serializable
@@ -188,6 +200,10 @@ internal data class LetterIndex(val total: Int = 0, val letters: List<Letter> = 
 
 private const val BROWSE_PAGE = 200
 private const val QUERY_PAGE = 100
+/** A Kids section page is topped up until it holds this many titles, or the page size asked for if smaller. */
+private const val KIDS_FILL = 30
+/** Pages read at most to fill one Kids section page. */
+private const val KIDS_ROUNDS = 8
 
 class SiloClient(
     private val store: SessionStore,
@@ -363,7 +379,31 @@ class SiloClient(
         return last.copy(items = out)
     }
 
+    /**
+     * One page of [q]. A Kids section page loses the titles that do not fit once the server has
+     * answered, so it is topped up from the pages after it: a run of unfit titles must not read
+     * as the end of the list. The cursor handed back is the last one read.
+     */
     private suspend fun queryPage(q: CatalogQuery): ItemPage {
+        if (!q.kidsShelf) return rawPage(q)
+        val out = mutableListOf<Item>()
+        val want = minOf(q.limit, KIDS_FILL)
+        var cursor = q.cursor
+        var dropped = 0
+        var rounds = 0
+        var last: ItemPage
+        do {
+            last = rawPage(q.copy(cursor = cursor))
+            val fit = q.kept(last).items
+            dropped += last.items.size - fit.size
+            out += fit
+            cursor = last.page?.nextCursor
+            rounds++
+        } while (last.page?.hasMore == true && cursor != null && last.items.isNotEmpty() && out.size < want && rounds < KIDS_ROUNDS)
+        return last.copy(items = out, total = last.total?.let { (it - dropped).coerceAtLeast(out.size) })
+    }
+
+    private suspend fun rawPage(q: CatalogQuery): ItemPage {
         val body = kotlinx.serialization.json.buildJsonObject {
             put("source", kotlinx.serialization.json.JsonPrimitive(if (q.personId != null) "person" else "query"))
             q.personId?.let { put("person_id", kotlinx.serialization.json.JsonPrimitive(it)) }

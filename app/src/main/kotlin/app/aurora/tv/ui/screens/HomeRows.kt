@@ -95,6 +95,8 @@ object RowShelf {
 /** Where a row's "See all" tile goes: an own row opens its filter, any other row its grid. */
 fun seeAllRoute(s: HomeSection, settings: Settings): Route {
     OwnRows.indexOf(s.id)?.let { OwnRows.parse(settings.ownRows).getOrNull(it) }?.let { return Route.Browse(it.filter.copy(title = s.title)) }
+    // A Kids section row opens the whole of what it shows a part of.
+    KidsRows.filter(s.id)?.let { return Route.Browse(it) }
     RowShelf.put(s)
     return Route.RowGrid(s.id, s.title)
 }

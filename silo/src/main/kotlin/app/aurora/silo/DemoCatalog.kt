@@ -575,8 +575,18 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     override suspend fun trickplay(id: String, fileId: String): Trickplay? = null
     override fun imageUrl(path: String?) = path
 
-    override suspend fun facets(type: String?) = wait {
-        val l = when (type) { "movie" -> movies; "series" -> series; else -> titles }
+    override suspend fun facets(type: String?) = wait { facetsOf(when (type) { "movie" -> movies; "series" -> series; else -> titles }) }
+
+    /**
+     * The names the Kids section asks by. The family shelf counts here in any mode: the section
+     * is where the grown-up demo shows it.
+     */
+    suspend fun kidsFacets(type: String?) = wait { facetsOf(whole(type)) }
+
+    /** Every film or series, the family shelf included. */
+    private fun whole(type: String?) = items.values.filter { when (type) { "movie" -> it.type == "movie"; "series" -> it.isSeries; else -> it.type == "movie" || it.isSeries } }
+
+    private fun facetsOf(l: List<Item>) = run {
         Facets(
             genres = l.flatMap { it.genres }.distinct().sorted(),
             countries = l.flatMap { it.countries }.distinct().sorted(),
@@ -605,7 +615,8 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     private fun sparse(l: List<Item>) = l.mapIndexed { i, it -> it.copy(ratingImdb = it.ratingImdb.takeIf { _ -> i % 3 == 0 }, ratingRtCritic = null, ratingRtAudience = null) }
 
     override suspend fun query(q: CatalogQuery) = wait {
-        var l = when (q.type) { "movie" -> movies; "series" -> series; else -> titles }
+        // A Kids section question reaches the family shelf in any mode.
+        var l = if (q.kidsShelf) whole(q.type) else when (q.type) { "movie" -> movies; "series" -> series; else -> titles }
         if (demoSparseScores) l = sparse(l)
         q.personId?.let { p -> l = titles.filter { t -> t.cast.any { it.personId == p } || t.crew.any { it.personId == p } } }
         q.namePrefix?.let { p -> l = l.filter { it.title.removePrefix("The ").startsWith(p, true) } }
@@ -640,7 +651,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         // "Any of these" groups: one rule in each must hold.
         for (group in q.anyOf) l = l.filter { item -> group.any { demoMatch(item, it) } }
         val sorted = sortItems(visible(l), q.sort, q.desc)
-        ItemPage(sorted.drop(q.seek ?: 0).take(q.limit).map(::live), PageInfo(false), sorted.size)
+        q.kept(ItemPage(sorted.drop(q.seek ?: 0).take(q.limit).map(::live), PageInfo(false), sorted.size))
     }
 
     /** One rule against one title, for the fields the demo's lists and groups use. Unknown fields match. */

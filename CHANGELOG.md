@@ -2,6 +2,23 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.33.0
+
+A Kids section.
+
+- Kids sits under Series in the side rail. It holds every animated, family and children's film and series on your server.
+- Two halves, Films and Series, on chips at the top. All Kids Films and All Kids Series open the whole shelf as one grid with sorts and filters.
+- A strip of makers: Disney, Pixar, DreamWorks, Illumination, Nickelodeon, Cartoon Network, Warner Bros. Animation, Studio Ghibli, Sony Pictures Animation, Aardman, Blue Sky, Laika, Cartoon Saloon, LEGO, The Muppets, Sesame Workshop, CBeebies, CBBC, RTÉjr, PBS Kids, Hasbro, Mattel and more. Only makers with titles on your server get a tile. A tile opens everything the maker made.
+- Studios and channels outside the table get a tile too, once your library holds three of their children's titles.
+- Rows: Just Added, Newest Releases, Animated Favourites, a row for each of the biggest makers, Live-Action Family Films, For Little Ones, Adventures, Funny Films, Magic and Make-Believe, Sing Along, Classics from Before 2000. Series get Just Aired on TV and New Episodes.
+- What belongs: a title filed as Animation, Family or Kids, rated 12 or PG-13 at most. No horror. Nothing from Adult Swim. A title with no rating stays in unless it is a thriller, a crime story or a war story.
+- The section shows in Kids mode too, inside the age band you set.
+- The side rail holds one more entry. Its rows are 3 dp shorter so Settings stays on screen.
+
+## 0.32.0
+
+Open source, and a second name. No screen changes. See docs/release-notes/v0.32.0.md.
+
 ## 0.31.0
 
 One chip for the order, and a film page that says a thing once.

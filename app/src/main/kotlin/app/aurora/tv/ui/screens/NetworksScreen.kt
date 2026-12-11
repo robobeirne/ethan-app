@@ -154,14 +154,23 @@ private fun ShelfHeading(shelf: NetworkShelf, size: Int) {
 
 /** One network: its colour, its name in the marquee face, and how many series it has here. */
 @Composable
-fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 21, onClick: () -> Unit) {
-    val tint = Color(tile.tint)
-    Focusable(onClick, modifier, shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = fr, label = tile.spoken()) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), tint.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        Icon(if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
+fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 21, onClick: () -> Unit) =
+    BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
+        modifier, fr, nameSize, tile.spoken(), onClick = onClick)
+
+/** A maker's tile: its colour, its name in the marquee face, and a line under it. No logos. */
+@Composable
+fun BrandCard(
+    name: String, tint: Long, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, fr: FocusRequester? = null,
+    nameSize: Int = 21, spoken: String = name, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
+) {
+    val colour = Color(tint)
+    Focusable(onClick, modifier, shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = fr, onFocus = onFocus, label = spoken) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
+        Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
-            MarqueeText(tile.name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
-            T(tile.holds(), Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
+            MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
+            T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         }
     }
 }
