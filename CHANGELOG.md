@@ -10,6 +10,7 @@ More ways in, and a logo on most tiles.
 - Kids gets three more strips, set between the rows so the top of the page stays as it was. Characters and Worlds after the second row: a saga with two or more titles on the Kids shelf, opening its road. Ages after the fourth: Little Ones, Ages 7 and Up, Ages 12 and Up, read from your server's own certificates. Languages after the sixth: every language the shelf holds beside English, up to ten.
 - 236 networks, studios and kids' makers now show their logo, up from 33. Each came from a TMDB lookup and was checked by eye. A group of channels with no mark of its own (BBC, ITV, RTÉ and eleven more) keeps its name in type. So does a mark too faint to read in white.
 - Fixed: on a strip longer than the screen, the first tile slid part of the way under the side rail when focus reached it. This showed on the Kids makers strip in 0.33.0 on a well-stocked server.
+- Fixed: Films, Series or Kids left on screen for more than five minutes, then a title, then Back: the page came back empty and loading, with focus in the side rail. A page now keeps for five minutes from when you last saw it.
 
 ## 0.33.0
 

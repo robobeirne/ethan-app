@@ -781,7 +781,7 @@ private fun LibraryTab(kind: String) {
     // Two views of one library: rows to browse like Home, or every title in a grid with a sort.
     var grid by rememberSaveable(kind) { mutableStateOf(false) }
     val window = graph.settings.newWindowDays
-    // A built page is kept for five minutes: switching tabs, or Back from a title, shows it at once.
+    // A built page is kept for five minutes after it leaves the screen: switching tabs, or Back from a title, shows it at once.
     // Rows and strips are kept as one, so the strips never leave a page whose rows stay.
     val apart = graph.settings.foreignApart
     val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}|$apart"
@@ -794,6 +794,9 @@ private fun LibraryTab(kind: String) {
             LibraryPage(rows, doors.await())
         }.also { RowsMemo.put(memoKey, it) }
     }
+    // The five minutes count from when the page was last on screen: a title opened from a page
+    // that had been up for six still finds it on Back.
+    androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
     if (grid) { LibraryGrid(kind) { grid = false }; return }
     var genres by remember { mutableStateOf(false) }
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
@@ -831,9 +834,17 @@ private fun LibraryTab(kind: String) {
 /** Films and Series rows, kept briefly so a tab switch doesn't rebuild them. */
 object RowsMemo {
     private val map = HashMap<String, Pair<Long, Any>>()
+    /** The time, in milliseconds. A test moves it on. */
+    @Volatile var clock: () -> Long = System::currentTimeMillis
     @Suppress("UNCHECKED_CAST")
-    fun <T> get(key: String): T? = map[key]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }?.second as T?
-    fun put(key: String, v: Any) { map[key] = System.currentTimeMillis() to v }
+    fun <T> get(key: String): T? = map[key]?.takeIf { clock() - it.first < 5 * 60_000L }?.second as T?
+    fun put(key: String, v: Any) { map[key] = clock() to v }
+    /**
+     * The page under [key] was on screen until now: its five minutes start again. Without this a
+     * page built six minutes ago was thrown away the moment a title opened from it, and Back
+     * found an empty page with focus in the side rail.
+     */
+    fun seen(key: String) { map[key]?.let { map[key] = clock() to it.second } }
     fun clear() = map.clear()
 }
 

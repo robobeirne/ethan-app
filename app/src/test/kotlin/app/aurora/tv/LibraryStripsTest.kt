@@ -61,6 +61,7 @@ class LibraryStripsTest {
 
     @After fun tearDown() {
         graph.settings.kidsMode = "off"; graph.grownUp = false; graph.kidsBook.standIn = null; graph.kidsChanged(); RowsMemo.clear()
+        RowsMemo.clock = System::currentTimeMillis
     }
 
     private fun show(route: Route, ms: Long = 5000) { rule.setContent { AuroraRoot(graph, route) }; settle(ms) }
@@ -144,6 +145,40 @@ class LibraryStripsTest {
         assertTrue("OK opens the title: ${texts()}", has("Episodes"))
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
         assertEquals("Back lands on the poster that was opened: ${texts().take(30)}", before, focusedLabels())
+    }
+
+    /**
+     * A page keeps for five minutes from when it was last on screen, not from when it was built.
+     * Six minutes on Series, then a title, then Back: the page is there at once with its poster
+     * in focus. Before, the page was thrown away as the title opened, Back showed a page being
+     * built again, and focus sat in the side rail until the rows came.
+     */
+    @Test fun backAfterALongSitOnThePageStillLandsOnThePoster() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabels()
+        val start = System.currentTimeMillis()
+        RowsMemo.clock = { System.currentTimeMillis() + 6 * 60_000L }
+        keys(listOf(Key.DirectionCenter))
+        assertTrue("OK opens the title: ${texts()}", has("Episodes"))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(600)
+        assertEquals("Back lands on the poster at once: ${texts().take(30)}", before, focusedLabels())
+        assertTrue(System.currentTimeMillis() - start < 60_000L)
+    }
+
+    @Test fun aPageKeepsFiveMinutesFromWhenItWasLastSeen() {
+        var now = 1_000_000L
+        RowsMemo.clock = { now }
+        RowsMemo.put("page", "rows")
+        now += 4 * 60_000L
+        assertEquals("rows", RowsMemo.get<String>("page"))
+        RowsMemo.seen("page")
+        now += 4 * 60_000L
+        assertEquals("seen four minutes ago", "rows", RowsMemo.get<String>("page"))
+        now += 2 * 60_000L
+        assertEquals("six minutes unseen", null, RowsMemo.get<String>("page"))
+        RowsMemo.seen("nothing here")
+        assertEquals(null, RowsMemo.get<String>("nothing here"))
     }
 
     @Test fun tilesAreAskedByTheServersOwnNames() {

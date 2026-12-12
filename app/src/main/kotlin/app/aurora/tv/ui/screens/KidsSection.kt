@@ -303,6 +303,7 @@ fun KidsTab() {
     val apart = graph.settings.foreignApart
     fun memo(t: String) = kidsMemo(graph, t, apart)
     val memoKey = memo(type)
+    androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
     val loader = rememberLoader(memoKey, initial = RowsMemo.get<KidsPage>(memoKey)) {
         RowsMemo.get<KidsPage>(memoKey) ?: kidsPage(graph, type, apart).also { RowsMemo.put(memoKey, it) }
     }
