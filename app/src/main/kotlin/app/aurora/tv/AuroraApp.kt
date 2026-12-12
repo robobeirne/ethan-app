@@ -18,6 +18,7 @@ class AuroraApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        Pulse.born(if (android.os.Build.VERSION.SDK_INT >= 24) android.os.Process.getStartUptimeMillis() else android.os.SystemClock.uptimeMillis())
         graph.warmHome()
     }
 

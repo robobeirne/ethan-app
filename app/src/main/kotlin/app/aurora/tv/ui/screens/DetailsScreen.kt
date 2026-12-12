@@ -1,5 +1,9 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import app.aurora.tv.ui.components.cardActions
@@ -295,10 +299,14 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     }
                 }
                 // A series gives these two lines to its episodes, which then show at the foot of the page. Cast & Crew holds the names.
-                val people = if (item.isSeries) "" else item.cast.take(3).joinToString(", ") { it.name }
-                if (people.isNotEmpty()) { Gap(h = 10.dp); T("Starring: $people", Type.caption, color = G.inkDim, maxLines = 1) }
-                val makers = item.crew.filter { it.job.equals("Director", true) || it.job.equals("Creator", true) }
-                if (makers.isNotEmpty() && !item.isSeries) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1)
+                val stars = if (item.isSeries) emptyList() else item.cast.take(3)
+                val makers = if (item.isSeries) emptyList() else item.crew.filter { it.job.equals("Director", true) || it.job.equals("Creator", true) }
+                if (graph.settings.brandLogos && (stars.isNotEmpty() || makers.isNotEmpty())) { Gap(h = 12.dp); FaceLine(stars, makers) }
+                else {
+                    // With Logos and faces off, the same people in type.
+                    if (stars.isNotEmpty()) { Gap(h = 10.dp); T("Starring: " + stars.joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1) }
+                    if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1)
+                }
                 Gap(h = 22.dp)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
                 if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -801,6 +809,37 @@ private fun Fact(label: String, value: String) {
         T(label, Type.caption)
         Gap(h = 3.dp)
         T(value, Type.meta, color = G.ink, maxLines = 6)
+    }
+}
+
+/**
+ * Who is in the film and who made it, as small faces above the buttons: up to three of the
+ * cast, then the director. A face the server has no photo for shows initials. The line takes
+ * no focus: Cast & Crew below holds every name, each one a button.
+ */
+@Composable
+private fun FaceLine(stars: List<CastMember>, makers: List<app.aurora.silo.CrewMember>) {
+    val maker = makers.firstOrNull()
+    val role = if (maker?.job.equals("Creator", true)) "Created by" else "Director"
+    val spoken = listOfNotNull(stars.takeIf { it.isNotEmpty() }?.let { c -> "Starring " + c.joinToString(", ") { it.name } }, maker?.let { "$role ${it.name}" }).joinToString(". ")
+    Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        stars.forEach { Face(it.name, null, it.photoUrl) }
+        if (maker != null) Face(maker.name, role, maker.photoUrl)
+    }
+}
+
+@Composable
+private fun Face(name: String, role: String?, photo: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x38FFFFFF)), contentAlignment = Alignment.Center) {
+            if (photo != null) Art(photo, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+            else T(name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), Type.caption, color = G.ink, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+        Gap(w = 9.dp)
+        Column {
+            if (role != null) T(role.uppercase(), Type.caption, color = G.muted, maxLines = 1, size = 14.sp)
+            T(name, Type.caption, color = G.ink, maxLines = 1)
+        }
     }
 }
 

@@ -55,6 +55,12 @@ class MainActivity : ComponentActivity() {
         val graph = (application as AuroraApp).graph
         if (savedInstanceState == null) link.value = linkRoute(intent, graph)
         setContent { AuroraRoot(graph, link = link.value, onLinkUsed = { link.value = null }) }
+        // Speed on this Fire TV: the window reports each frame it draws, and the second frame
+        // callback means the first frame is out.
+        Pulse.watch(window)
+        // The window opens on the mark (res/drawable/splash). Once the app has drawn, the mark goes:
+        // the pages paint the whole screen, and a picture under them would be drawn for nothing.
+        android.view.Choreographer.getInstance().let { c -> c.postFrameCallback { c.postFrameCallback { Pulse.firstFrame(); window.setBackgroundDrawableResource(R.color.ground) } } }
     }
 
     override fun onStart() { super.onStart(); (application as AuroraApp).graph.onScreen(true) }
@@ -141,6 +147,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav, app.aurora.tv.ui.components.LocalCardScore provides cardScore) {
         Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { e ->
             lastInput = System.currentTimeMillis()
+            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) Pulse.key(e.nativeKeyEvent.eventTime)
             when {
                 saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
                 swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }

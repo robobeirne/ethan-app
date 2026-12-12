@@ -433,8 +433,12 @@ class ScreensTest {
         keys(listOf(Key.DirectionDown, Key.Menu))
         rule.onNodeWithText("Clear progress").assertExists()
         snap("56-clear-progress")
-        rule.onNodeWithText("Clear progress").performClick(); settle(700)
-        rule.onNodeWithText("Progress cleared").assertExists()
+        rule.onNodeWithText("Clear progress").performClick()
+        // The note stays 2.5 seconds on the app's clock. The test clock runs ahead while Home reloads
+        // (1.4 to 2 seconds in one step), so look in short steps from the press, not once at the end.
+        var said = false
+        repeat(8) { if (!said) { settle(100); said = rule.onAllNodesWithText("Progress cleared").fetchSemanticsNodes().isNotEmpty() } }
+        assertTrue("the app says the progress is cleared", said)
     }
 
     /** My List > Watched: newest plays first with the day under each poster, and the menu takes one out of history. */

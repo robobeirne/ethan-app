@@ -2,6 +2,17 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.36.0
+
+Proof. See docs/release-notes/v0.36.0.md.
+
+- Settings, Speed on this Fire TV: the app times its own start, its answer to a key press, its frames, its memory and the start of playback, and sets each beside Amazon's published bar. Nothing leaves the device.
+- Every page tells a screen reader its name as the page opens.
+- A film's page shows its cast and director as small portraits above the buttons.
+- The app opens on its mark, not on a black screen.
+- `-Pstore=true` builds an APK for an app store: no in-app updater, no permission to install packages.
+- docs/store/listing.md: texts, icons and a screenshot list for an Amazon Appstore submission.
+
 ## 0.35.0
 
 The app gets a face. See docs/release-notes/v0.35.0.md.

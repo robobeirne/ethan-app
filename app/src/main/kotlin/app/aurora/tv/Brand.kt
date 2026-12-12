@@ -15,6 +15,8 @@ object Brand {
     const val KEY: String = BuildConfig.BRAND_KEY
     /** The GitHub repository whose releases update this build, as owner/name. Empty: no in-app updates. */
     const val UPDATE_REPO: String = BuildConfig.UPDATE_REPO
+    /** False in a store build: the store updates the app, and Settings shows no update lines. */
+    val UPDATES: Boolean = UPDATE_REPO.isNotEmpty()
     /** A server address built into this build, or empty. Debug builds never carry one. */
     val SERVER: String = if (BuildConfig.USE_BRAND_SERVER) BuildConfig.BRAND_SERVER else ""
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the window shows from the press on the icon until the first frame: the ground, the lift of blue at the top, and the mark. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ground" />
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#FF0B1424" android:centerColor="#330B1424" android:endColor="#000B1424" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/mark" android:gravity="center" android:width="132dp" android:height="132dp" />
+</layer-list>
