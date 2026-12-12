@@ -1,6 +1,6 @@
 # Aurora 0.34.0: full assessment, scores and plan
 
-12 December 2026. Covers the app as it stands at 0.34.0, then the plan to close the gaps. Section 8 re-scores the app after the work.
+12 December 2026. Covers the app as it stands at 0.34.0, then the plan to close the gaps. Section 8 re-scores the app after the work. Section 9 re-scores 0.37.0.
 
 ## 1. Verdict
 
@@ -179,3 +179,51 @@ Twelve of twenty criteria moved. Of the eight at rest, three wait for a televisi
 3. The rail. Eleven destinations against a benchmark of five or six. The honest fix folds Categories into Films and Series, Coming Up into Home and Notifications into the profile row. A household steers by habit, so this change wants the owner's yes before the family's remotes meet it. Not built.
 4. A poster-to-page transition. Needs eyes on hardware to judge. Not built.
 5. Amazon Appstore submission and a stated position on Vega OS. The listing kit and a store build (`-Pstore=true`, no updater, no install permission) are ready. The account and the press of Submit are the owner's.
+
+## 9. Re-score after 0.37.0
+
+Same rubric and the same rule as section 8. 0.37.0 is the build of section 8.4, items 3 and 4, plus the five smaller items the 0.36 table left open. Nothing here ran on a television. The caps for motion, performance and accessibility hold.
+
+### 9.1 Design craft
+
+| # | Criterion | 0.36.0 | 0.37.0 | What moved the score | Still open |
+|---|---|---|---|---|---|
+| 1 | Time to content | 9 | 9 | Nothing. | Not timed on a stick. |
+| 2 | Navigation | 6 | 8 | The side menu lists seven rows where eleven stood: six places and Settings (`Tab.rail`, test `theRailHoldsSixDestinations`, screen 221). Notifications, Coming Up and the Lounge open from the profile's row (screen 222). Categories opens from a chip on Films and Series, and Back returns to the chip. | A household steers by habit. Nobody has used the new menu yet. The profile's row and Settings make eight stops, not six. |
+| 3 | Focus | 8 | 8 | Back from Categories, Networks, Studios and Directors lands on the chip pressed, not on Play. A fix. | Not checked at three metres. |
+| 4 | Density and cards | 8 | 9 | Home stands New on Your Server as posters between rows of wide cards (`shelfRow`, screen 224). A switch brings wide cards back. | Unseen on a television. |
+| 5 | Hero and preview | 9 | 9 | Nothing. | Preview video unseen on hardware. |
+| 6 | Typography | 8 | 9 | One scale: six sizes for reading, six for display. Twelve sizes where thirty-five stood. Text at 12 and 13 is 14 now, so nothing read is under 28 pixels. `TypeScaleTest` reads the source and fails on a size off the scale. | Three counts inside badges stay at 7 and 9. |
+| 7 | Colour and ambience | 9 | 9 | Nothing. | Banding unchecked on a real panel. |
+| 8 | Motion | 6 | 7 | A page opens out of the card pressed and folds back into the card on Back (`Lift`, tested in `TrackBTest`). A switch and Reduce motion turn the move into a fade. The speed page counts the frames of every page turn. | Capped. Motion judged from code and tests, not from sight. The move scales whole pages, the side menu included. |
+| 9 | Title page | 8 | 9 | The tagline leads. The first sentence of the synopsis is bright, the rest dim (`leadOf`, `taglineOf`, screen 05). | A title without a tagline and with one long sentence still shows a block. |
+| 10 | Player chrome | 8 | 9 | The Playback panel lists its parts with what each stands at and opens one at a time. Nothing scrolls (screens 177 and 226, test `thePanelListsItsPartsAndOpensOneAtATime`). The test found an old fault: a panel opened with the Info key left the arrows to the film behind. Fixed. | Speed now takes the same presses as before. Sleep timer takes fewer. Not timed with a remote. |
+| 11 | Performance | 6 | 6 | A seventh line on the speed page. An instrument, not a result. | No number from a stick exists. The new move adds work per page turn. Unknown cost. |
+| 12 | Accessibility | 7 | 7 | Nothing. The profile's row says its unread count to a screen reader. | Never run with VoiceView. |
+| 13 | Identity and voice | 8 | 9 | Advent, Movie Night, Channels, Blind Ticket, Your Year and Can't Decide stand under the sky. The profile has a page that greets by the hour. | The Sagas road and the quiz keep their own grounds by design. |
+| 14 | Respect and control | 10 | 10 | Each change of 0.37 that alters a habit has a switch: the page move, the poster shelf. The rail has none. | The rail change has no way back. |
+
+Design craft: 110 of 140 before, 118 of 140 after. Average 7.9 to 8.4.
+
+### 9.2 Product and position
+
+No criterion moved. 0.37.0 is a design release. Feature depth 9, differentiation 9, playback trust 7, platform reach 3, distribution 5, proof on hardware 3. 36 of 60. Average 6.0.
+
+### 9.3 Overall
+
+| Area | 0.34.0 | 0.36.0 | 0.37.0 |
+|---|---|---|---|
+| Design craft | 6.9 | 7.9 | 8.4 |
+| Product and position | 5.3 | 6.0 | 6.0 |
+| Overall, 20 criteria at equal weight | 6.4 | 7.3 | 7.7 |
+
+Seven criteria moved, eight points in all. The estimate given before the work was up to ten points. Two points did not arrive: motion stays capped at 7 until someone watches the move on a stick, and performance gained an instrument and no result.
+
+### 9.4 What stays open, in order
+
+1. Run Settings, Speed on this Fire TV on the slowest stick in the family after opening ten titles. Read Page turns, Frames on time and Key press to screen. Those lines decide criteria 8, 11 and 20, worth up to seven points together. If Page turns misses, switch Pages open from the card off and read the lines again.
+2. Turn VoiceView on and walk Home, the profile's page, a title page and the player. Criterion 12.
+3. Watch the family use the new side menu for a week. If Notifications or the Lounge go unfound, the profile's row needs a clearer name. Criterion 2.
+4. Owner's decisions, unchanged from 8.4: a family GitHub release, an Appstore submission, a position on Vega OS. Criteria 18 and 19.
+
+Design craft at 8.4 leaves 22 points on the table. Eleven of those sit behind a television: criteria 1, 3, 5, 7, 8, 11 and 12 each name a hardware check as the open item. The rest are single points on criteria already at 9.

@@ -74,6 +74,8 @@ fun AdventScreen() {
     val start = remember { FocusRequester() }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0C1B2E), G.ground)))) {
+        // Under the same sky as the rest of the app: stars, and a cold blue in the far curtain.
+        if (!app.aurora.tv.ui.theme.Look.classic) app.aurora.tv.ui.theme.Sky(stars = true, tint = Color(0xFF5BA8FF))
         if (graph.settings.seasonal) Snow()
         if (!Advent.inSeason(today)) Centered { EmptyNote("The calendar hangs in December", "Come back on 1 December for a film a night until Christmas Eve.") }
         else when (val l = loader.load) {
@@ -85,7 +87,7 @@ fun AdventScreen() {
                 Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f)) {
-                            MarqueeText("Advent $year", 46.sp)
+                            MarqueeText("Advent $year", 50.sp)
                             T("A film a night until Christmas Eve. ${opened.size} of ${Advent.DOORS} doors opened.", Type.body)
                         }
                         // What the door in focus holds, or when it opens.
@@ -148,15 +150,15 @@ private fun Door(door: AdventDoor, locked: Boolean, open: Boolean, today: Boolea
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.snowflake, 26.dp, Color(0xFF9FC4E8))
                     Gap(h = 6.dp)
-                    T(item?.title ?: "A night off", Type.caption, color = G.inkDim, size = 12.sp, maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
+                    T(item?.title ?: "A night off", Type.caption, color = G.inkDim, size = 14.sp, maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
             Box(Modifier.align(Alignment.TopStart).padding(5.dp).size(22.dp).background(Color(0xD9101012), CircleShape), contentAlignment = Alignment.Center) {
-                T("${door.day}", Type.label, size = 12.sp, maxLines = 1)
+                T("${door.day}", Type.label, size = 14.sp, maxLines = 1)
             }
         } else if (locked) {
             Box(Modifier.fillMaxSize().background(Color(0xFF13202F)))
-            MarqueeText("${door.day}", 44.sp, Modifier.align(Alignment.Center), color = Color(0xFF55677B))
+            MarqueeText("${door.day}", 50.sp, Modifier.align(Alignment.Center), color = Color(0xFF55677B))
             Icon(Icons.lock, 12.dp, Color(0xFF55677B), Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         } else {
             val red = door.day % 2 == 1
@@ -164,7 +166,7 @@ private fun Door(door: AdventDoor, locked: Boolean, open: Boolean, today: Boolea
             Box(Modifier.fillMaxSize().padding(5.dp).border(1.dp, GOLD.copy(alpha = 0.65f), RoundedCornerShape(4.dp)))
             MarqueeText("${door.day}", 50.sp, Modifier.align(Alignment.Center), color = Color(0xFFFFF3D6))
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(6.dp).background(GOLD, CircleShape))
-            if (today) T("TODAY", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), color = GOLD, size = 12.sp, maxLines = 1)
+            if (today) T("TODAY", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), color = GOLD, size = 14.sp, maxLines = 1)
         }
     }
 }

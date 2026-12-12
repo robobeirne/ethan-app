@@ -86,8 +86,10 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
         assertTrue(has("Picture"))
-        assertTrue("Fit explains itself", has("The whole picture"))
         assertTrue("speeds reach three times", has("3×") && has("2.5×"))
+        // 0.37: the panel lists its parts on the left. A part's choices show when it is opened.
+        click("Picture")
+        assertTrue("Fit explains itself", has("The whole picture"))
         snap("177-playback-panel")
         click("Fill")
         assertEquals("fill", graph.settings.pictureFit)
@@ -99,8 +101,9 @@ class PlayerPolishTest {
     @Test fun anotherVersionIsOnePressAway() {
         show(Route.Player(PlayRequest("m7", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
+        assertTrue("the film's files are a part of the panel", has("Version"))
+        click("Version")
         snap("186-version-in-player")
-        assertTrue("the film's files are listed", has("Version"))
         assertTrue(has("Another cut or file of this title"))
     }
 
@@ -108,6 +111,8 @@ class PlayerPolishTest {
         graph.settings.pictureFit = "stretch"
         show(Route.Player(PlayRequest("m4", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
+        assertTrue("the part says what it stands at", has("Stretch"))
+        click("Picture")
         assertTrue(has("shapes change"))
     }
 
@@ -115,6 +120,7 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         assertFalse("off unless asked for", has("s ahead"))
         keys(listOf(Key.Info))
+        click("Stream")
         click("Keep live stream figures")
         assertTrue(graph.settings.liveStats)
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

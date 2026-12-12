@@ -455,10 +455,11 @@ class ScreensTest {
         graph.loadFeatures()
         show(Route.Main(Tab.Inbox)); settle(1500)
         rule.onAllNodesWithText("New episode of", substring = true)[0].assertExists()
-        rule.onNodeWithText("2 unread").assertExists()
+        // The count stands twice: on the page and on the profile row of the rail.
+        assertTrue(rule.onAllNodesWithText("2 unread").fetchSemanticsNodes().size == 2)
         snap("59-inbox")
         rule.onNodeWithText("Mark all as read").performClick(); settle(1200)
-        rule.onNodeWithText("2 unread").assertDoesNotExist()
+        assertTrue("a count outlived Mark all as read", rule.onAllNodesWithText("2 unread").fetchSemanticsNodes().isEmpty())
     }
 
     /** A film with two cuts: More names the edition and the panel lists both. */

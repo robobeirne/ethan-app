@@ -147,7 +147,7 @@ fun SagasScreen(directors: Boolean = false) {
                 ) {
                     item(span = { GridItemSpan(2) }) {
                         Column(Modifier.padding(bottom = 6.dp)) {
-                            MarqueeText(if (directors) "Directors" else "Sagas", 56.sp)
+                            MarqueeText(if (directors) "Directors" else "Sagas", 50.sp)
                             val going = roads.count { it.started && !it.complete }
                             val done = roads.count { it.complete }
                             T(listOfNotNull(if (directors) (if (roads.size == 1) "1 director with films on your server" else "${roads.size} directors with films on your server")
@@ -186,7 +186,7 @@ private fun SagaCard(r: SagaRoad, fr: FocusRequester?, onClick: () -> Unit) {
             }
             Gap(w = 14.dp)
             Column(Modifier.weight(1f)) {
-                MarqueeText(r.saga.name, 26.sp, color = tint.copy(alpha = 0.55f).compositeOver(Color.White))
+                MarqueeText(r.saga.name, 24.sp, color = tint.copy(alpha = 0.55f).compositeOver(Color.White))
                 T(roadLine(r), Type.meta, maxLines = 1)
                 Gap(h = 7.dp)
                 TintBar(r.progress, tint, Modifier.fillMaxWidth(0.9f))
@@ -269,7 +269,7 @@ fun SagaScreen(id: String) {
                             if (face != null) { Portrait(face, tint, Modifier.size(66.dp, 99.dp)); Gap(w = 16.dp) }
                             Column {
                                 T(if (saga.director) "DIRECTOR · ${road.stops.size} FILMS" else "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else "", Type.caption, color = lit)
-                                MarqueeText(saga.name, 48.sp, shadow = true)
+                                MarqueeText(saga.name, 50.sp, shadow = true)
                                 T(roadLine(road), Type.meta, shadow = true)
                                 Gap(h = 8.dp)
                                 TintBar(road.progress, tint, Modifier.width(260.dp))
@@ -305,7 +305,7 @@ fun SagaScreen(id: String) {
                                 MarqueeText("$days", 84.sp, color = lit, shadow = true)
                                 T(if (days == 1L) "DAY TO" else "DAYS TO", Type.caption, color = G.ink, shadow = true)
                             } else T(if (days == 0L) "IN CINEMAS TODAY" else "IN CINEMAS NOW", Type.caption, color = lit, shadow = true)
-                            MarqueeText(f.title, 22.sp, shadow = true)
+                            MarqueeText(f.title, 24.sp, shadow = true)
                         }
                     }
 
@@ -388,7 +388,7 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
     Box(Modifier.width(CELL_W).height(ROAD_H)) {
         RoadPiece(index, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" })
         if (chapter != null) T(chapter.uppercase(), Type.caption, Modifier.padding(start = 11.dp).wrapContentWidth(Alignment.Start, unbounded = true),
-            color = tint.copy(alpha = 0.6f).compositeOver(Color.White), size = 12.sp, maxLines = 1)
+            color = tint.copy(alpha = 0.6f).compositeOver(Color.White), size = 14.sp, maxLines = 1)
         val top = nodeY(index) - 12.dp - POSTER_H
         val card = Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).width(POSTER_W)
         if (item != null) {
@@ -405,14 +405,14 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
                     Gap(h = 10.dp)
                     Icon(Icons.lock, 18.dp, G.muted)
                     Gap(h = 8.dp)
-                    T(stop.title.title, Type.caption, color = G.inkDim, align = TextAlign.Center, maxLines = 4, size = 12.sp)
+                    T(stop.title.title, Type.caption, color = G.inkDim, align = TextAlign.Center, maxLines = 4, size = 14.sp)
                 }
-                T(if (f) "OK to search" else "Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp), color = if (f) G.ink else G.muted, size = 12.sp, maxLines = 1)
+                T(if (f) "OK to search" else "Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp), color = if (f) G.ink else G.muted, size = 14.sp, maxLines = 1)
             }
         }
         Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).padding(horizontal = 6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 12.sp)
-            T("${stop.title.year}" + if (stop.title.series) " · Series" else "", Type.caption, size = 12.sp, maxLines = 1)
+            T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 14.sp)
+            T("${stop.title.year}" + if (stop.title.series) " · Series" else "", Type.caption, size = 14.sp, maxLines = 1)
         }
     }
 }
@@ -433,15 +433,16 @@ private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
             Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.flag, 18.dp, lit)
                 Gap(h = 4.dp)
-                T(if ((days ?: 1) > 0) "STILL TO COME" else "OUT NOW", Type.caption, color = lit, size = 12.sp, maxLines = 1)
+                T(if ((days ?: 1) > 0) "TO COME" else "OUT NOW", Type.caption, color = lit, size = 14.sp, maxLines = 1)
                 Gap(h = 4.dp)
-                MarqueeText(title, 19.sp, maxLines = 3, align = TextAlign.Center)
+                // The reading face: three lines of a long title fit above the count of days.
+                T(title, Type.label, align = TextAlign.Center, maxLines = 3, size = 15.sp)
             }
-            if (days != null && days > 0) MarqueeText(if (days == 1L) "1 day" else "$days days", 22.sp, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), color = lit)
+            if (days != null && days > 0) MarqueeText(if (days == 1L) "1 day" else "$days days", 24.sp, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), color = lit)
         }
         Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).width(CELL_W).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            T("In cinemas", Type.label, align = TextAlign.Center, maxLines = 1, size = 12.sp)
-            T(whenText, Type.caption, size = 12.sp, maxLines = 1)
+            T("In cinemas", Type.label, align = TextAlign.Center, maxLines = 1, size = 14.sp)
+            T(day?.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)) ?: date, Type.caption, size = 14.sp, maxLines = 1)
         }
     }
 }

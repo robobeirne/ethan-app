@@ -299,6 +299,8 @@ class CinemaNightTest {
         keys(listOf(Key.Enter), after = 1000)
         rule.onNodeWithContentDescription("Playback").performClick(); settle(2000)
         assertTrue(has("Sleep timer"))
+        // 0.37: the timer is a part of the panel. Opening it shows the times.
+        rule.onNodeWithText("Sleep timer").performClick(); settle(1200)
         assertTrue(has("End of film"))
         snap("133-sleep-timer")
         rule.onNodeWithText("30 min").performClick(); settle(2000)

@@ -235,6 +235,8 @@ class DesignPassTest {
     @Test fun nightModeSaysOnOrOff() {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
+        // 0.37: Sound is a part of the panel. Opening it shows the switch.
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Sound", substring = true) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1200)
         val off = androidx.compose.ui.test.hasContentDescription("Night mode: softer explosions, clearer speech, off")
         val on = androidx.compose.ui.test.hasContentDescription("Night mode: softer explosions, clearer speech, on")
         assertTrue("the row does not say Off", rule.onAllNodes(off).fetchSemanticsNodes().isNotEmpty())

@@ -71,10 +71,10 @@ import app.aurora.tv.ui.components.OptionPanel
  * genres, stories, countries, critics, decades and more. Each opens a grid.
  */
 @Composable
-fun CategoriesTab() {
+fun CategoriesTab(start: String = MOVIES) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    var kind by rememberSaveable { mutableStateOf(MOVIES) }
+    var kind by rememberSaveable { mutableStateOf(if (start == SERIES) SERIES else MOVIES) }
     // Lists are built here, off the main thread, so drawing the page never waits on them.
     val loader = rememberLoader(Triple(graph.store.profile?.id, graph.demo, kind)) { graph.discovery().also { it.lists(kind) } }
     val type = if (kind == MOVIES) "movie" else "series"

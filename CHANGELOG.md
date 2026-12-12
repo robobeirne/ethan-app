@@ -2,6 +2,23 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.37.0
+
+Fewer places, one motion. See docs/release-notes/v0.37.0.md.
+
+- The side menu lists seven rows where eleven stood: Search, Home, Films, Series, Kids, My List and Settings. Your profile's row stays above them.
+- Your profile's row opens a page of your own: Switch profile, Notifications, Coming Up and the Lounge. The row shows the count of unread notifications.
+- Categories opens from a chip on Films and on Series, on the half you came from. Back returns focus to the chip. Networks, Studios and Directors chips do the same now.
+- Tonight on Home gains two tiles: the next date on your calendar, and the Lounge.
+- A page opens out of the card you pressed and folds back into the card on Back. Settings, Appearance, Navigation & Cards, Pages open from the card switches to a fade. Reduce motion does too.
+- Speed on this Fire TV gains a line, Page turns: the share of frames drawn on time while one page opens from another.
+- Title page: the film's tagline leads in a stronger voice. The first sentence of the synopsis is set bright, the rest dimmer.
+- Type: six sizes for the reading face (14, 15, 18, 22, 28, 40) and six for the display face (24, 30, 36, 50, 84, 150). A test fails when a screen uses any other size. Text set at 12 or 13 before is 14 now.
+- Player: the Playback panel lists its parts on the left, each with what it stands at, and shows the open part's choices on the right. Nothing scrolls. The panel comes back on the part you last used.
+- Fixed: a Playback or subtitles panel opened with the remote's Info or subtitles key over a clean screen now owns the arrows and OK. Before, Left and Right scrubbed the film behind the panel.
+- Home shows New on Your Server as a shelf of posters. Settings, Home screen, New arrivals as posters brings the wide cards back.
+- Advent, Movie Night, Channels, Blind Ticket, Your Year and Can't Decide stand under the sky.
+
 ## 0.36.0
 
 Proof. See docs/release-notes/v0.36.0.md.

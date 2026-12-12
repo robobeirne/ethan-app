@@ -191,7 +191,7 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
             item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().height(5.dp)) }
         }
         Gap(h = 10.dp)
-        T(name, Type.title, size = 20.sp, maxLines = 1, color = if (focused) G.ink else G.inkDim)
+        T(name, Type.title, size = 22.sp, maxLines = 1, color = if (focused) G.ink else G.inkDim)
         if (under.isNotEmpty()) T(under, Type.meta, maxLines = 1)
     }
 }
@@ -232,7 +232,7 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, onPin: (String) -> String?
                                 when (k) {
                                     "⌫" -> Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
                                     "✕" -> Icon(Icons.close, 18.dp, if (f) Color.Black else G.ink)
-                                    else -> T(k, Type.title, color = if (f) Color.Black else G.ink, size = 20.sp)
+                                    else -> T(k, Type.title, color = if (f) Color.Black else G.ink, size = 22.sp)
                                 }
                             }
                         }

@@ -63,6 +63,8 @@ object Icons {
     val bell = icon("bell", stroke = "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0")
     val flag = icon("flag", stroke = "M5 21V4M5 4h12l-2.5 4 2.5 4H5", width = 2f)
     val calendar = icon("calendar", stroke = "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5")
+    /** A head and shoulders: whose page this is. */
+    val person = icon("person", stroke = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0")
     /** A smiling face, for the Kids section. */
     val kids = icon("kids", stroke = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9.8v.7M15 9.8v.7M8 14c1 1.7 2.4 2.5 4 2.5s3-.8 4-2.5", width = 1.9f)
     val star = icon("star", stroke = "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z", width = 1.9f)

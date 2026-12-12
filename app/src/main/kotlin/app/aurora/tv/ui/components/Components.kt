@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.tv.LocalGraph
+import app.aurora.tv.ui.nav.liftSource
 import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
@@ -112,6 +113,7 @@ fun Focusable(
     Box(
         modifier
             .focusRequester(own)
+            .liftSource()
             .onFocusChanged {
                 if (it.isFocused) FocusTrail.last = own else if (focused) longFired = false
                 focused = it.isFocused; onFocus(it.isFocused)

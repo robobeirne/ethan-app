@@ -59,6 +59,8 @@ class Settings(private val prefs: SharedPreferences) {
     var homeOpens by Pref("resume")
     /** Tonight's programme on Home: what is on air, a film for the evening, today's advent door and the Lounge's games. */
     var tonightStrip by Pref(true)
+    /** Home shows its row of new arrivals as posters. */
+    var posterShelf by Pref(true)
     /** Title under each poster in grids, for libraries where art alone isn't enough to tell films apart. */
     var posterTitles by Pref(false)
     /** Play a title's theme song softly on its page, when Silo has one. */
@@ -75,6 +77,8 @@ class Settings(private val prefs: SharedPreferences) {
     var artColour by Pref(true)
     /** "aurora": northern light on every ground and a green accent. "classic": the plain ground and red accent of every release before 0.35. */
     var look by Pref("aurora")
+    /** A page opens out of the card that was pressed. Off: pages fade. */
+    var pageLift by Pref(true)
     /** Networks, studios and kids' makers show their logo, and directors their face. Off: names in type. */
     var brandLogos by Pref(true)
     /** Snow in December, and other touches that follow the calendar. */

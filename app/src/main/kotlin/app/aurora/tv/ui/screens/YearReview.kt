@@ -90,6 +90,8 @@ fun YearReviewScreen() {
     val focus = remember { FocusRequester() }
     val today = Today.date
     Box(Modifier.fillMaxSize().background(G.ground)) {
+        // A year is a night sky's worth: stars come out for this page.
+        app.aurora.tv.ui.theme.Sky(stars = true)
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -178,10 +180,10 @@ private fun MonthChart(months: List<Int>, tint: Color) {
     Row(Modifier.height(150.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
         months.forEachIndexed { m, n ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (n > 0) T("$n", Type.caption, color = G.ink, size = 12.sp)
+                if (n > 0) T("$n", Type.caption, color = G.ink, size = 14.sp)
                 Box(Modifier.width(36.dp).height(110.dp * (n.toFloat() / most).coerceAtLeast(0.02f)).background(if (n == most && n > 0) tint else Color(0x59FFFFFF), RoundedCornerShape(3.dp)))
                 Gap(h = 5.dp)
-                T(Month.of(m + 1).getDisplayName(TextStyle.SHORT, Locale.UK).take(3), Type.caption, size = 12.sp)
+                T(Month.of(m + 1).getDisplayName(TextStyle.SHORT, Locale.UK).take(3), Type.caption, size = 14.sp)
             }
         }
     }
@@ -217,7 +219,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
 
     card(r.latest?.wide(), "$whose ${r.year}. ${plural(r.titles, "title")}.") { tint ->
         Kicker(if (running) "$whose year so far" else "$whose year", tint)
-        MarqueeText("${r.year}", 160.sp, shadow = true)
+        MarqueeText("${r.year}", 150.sp, shadow = true)
         T(plural(r.titles, "title") + (if (span.size == 2) ", from ${span[0].title} to ${span[1].title}." else "."), Type.title, maxLines = 2)
     }
     card(r.first?.wide(), "${plural(r.films, "film")}, ${r.series} series, ${plural(r.filmHours, "hour")} of film.") { tint ->
@@ -233,7 +235,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
     }
     if (r.genres.isNotEmpty()) card(r.best?.wide(), "Your genre of the year: ${r.genres.first().first}.") { tint ->
         Kicker("Your genre of the year", tint)
-        MarqueeText(r.genres.first().first, 92.sp, shadow = true)
+        MarqueeText(r.genres.first().first, 84.sp, shadow = true)
         Gap(h = 14.dp)
         Bars(r.genres, tint)
     }
@@ -241,7 +243,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
         val day = r.busiestWeekday?.let { DayOfWeek.of(it).getDisplayName(TextStyle.FULL, Locale.UK) }
         card(r.longest?.wide(), "Your busiest month: ${monthName(m)}, ${plural(r.months[m - 1], "title")}.") { tint ->
             Kicker("Your busiest month", tint)
-            MarqueeText(monthName(m), 92.sp, shadow = true)
+            MarqueeText(monthName(m), 84.sp, shadow = true)
             Gap(h = 10.dp)
             MonthChart(r.months, tint)
             Gap(h = 12.dp)
@@ -250,7 +252,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
     }
     if (r.decades.isNotEmpty()) card(r.oldest?.wide(), "Your favourite era: the ${r.decades.first().first}s.") { tint ->
         Kicker("Your favourite era", tint)
-        MarqueeText("The ${r.decades.first().first}s", 92.sp, shadow = true)
+        MarqueeText("The ${r.decades.first().first}s", 84.sp, shadow = true)
         Gap(h = 14.dp)
         Bars(r.decades.take(5).sortedByDescending { it.first }.map { "${it.first}s" to it.second }, tint)
         Gap(h = 12.dp)
@@ -282,7 +284,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
         // A wall of what was watched, newest first.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.wall.take(7).forEach { Art(it.tall(), Modifier.size(104.dp, 156.dp).clip(RoundedCornerShape(5.dp))) } }
         Gap(h = 18.dp)
-        MarqueeText(if (running) "${r.year} so far" else "That was ${r.year}", 76.sp, shadow = true)
+        MarqueeText(if (running) "${r.year} so far" else "That was ${r.year}", 84.sp, shadow = true)
         T(plural(r.titles, "title") + " down. See what they earned you.", Type.title)
     }
     return out

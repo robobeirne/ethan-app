@@ -117,15 +117,17 @@ class LoungeScreensTest {
         assertTrue(has("MOVIE NIGHT"))
     }
 
-    @Test fun theRailFitsWithTheLounge() {
+    @Test fun theRailFitsAndTheLoungeHasLeftIt() {
         show(Route.Main()); settle(1500)
         keys(List(6) { Key.DirectionLeft }, after = 1500)
         assertTrue("the rail did not open", focused().single().boundsInRoot.left < 100f)
-        assertTrue(has("Lounge"))
+        // The Lounge moved behind the profile row: the rail holds places, not games.
+        assertTrue("My List is missing from the rail", has("My List"))
+        assertTrue("the Lounge still sits on the rail", rule.onAllNodesWithText("Lounge").fetchSemanticsNodes().isEmpty())
         // Settings is the last item: it must sit inside the TV's safe area.
         val settings = rule.onNodeWithText("Settings").fetchSemanticsNode().boundsInRoot
         assertTrue("Settings runs off the screen: $settings", settings.bottom <= 1080f - 40f)
-        snap("103-rail-with-lounge")
+        snap("103-rail")
     }
 
     // ---- Sagas

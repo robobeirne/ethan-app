@@ -290,8 +290,13 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label)
                     Gap(h = 4.dp)
                     Synopsis(next.overview ?: item.overview.orEmpty(), 3) { synopsis = true }
-                } else if (plotHidden) HiddenPlot { plotShown = true }
-                else Synopsis(item.overview ?: item.tagline.orEmpty(), 4) { synopsis = true }
+                } else {
+                    // The film's own line first, in a stronger voice than the plot under it.
+                    val hook = taglineOf(item)
+                    if (hook != null) { T(hook, Type.title, maxLines = 2); Gap(h = 6.dp) }
+                    if (plotHidden) HiddenPlot { plotShown = true }
+                    else Synopsis(item.overview ?: item.tagline.orEmpty(), if (hook != null) 3 else 4) { synopsis = true }
+                }
                 app.aurora.tv.ui.components.remainingEnds(target)?.let { left ->
                     Gap(h = 10.dp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -925,6 +930,47 @@ fun openYouTube(context: android.content.Context, key: String) {
 
 private fun seasonName(s: Season) = s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }
 
+/**
+ * A title's own line, when it has one and it says something the plot does not open with.
+ * It leads the synopsis on the title page.
+ */
+internal fun taglineOf(item: Item): String? {
+    val t = item.tagline?.trim().orEmpty()
+    val plot = item.overview?.trim().orEmpty()
+    return t.takeIf { it.length in 4..120 && plot.isNotEmpty() && !plot.startsWith(it.trimEnd('.', '!', '?'), ignoreCase = true) }
+}
+
+/**
+ * A synopsis split for the eye: its first sentence, which says what the title is, and the rest.
+ * The rest is empty when the text is one sentence, or when the first stop comes too early or
+ * too late to be a sentence worth setting apart ("Dr." is no sentence).
+ */
+internal fun leadOf(text: String): Pair<String, String> {
+    val t = text.trim()
+    // The first stop that ends a sentence of some length: "Dr." and "No." are passed over.
+    for (stop in Regex("""[.!?]["'”’)]?\s+(?=["“‘(]?[A-Z0-9])""").findAll(t)) {
+        val lead = t.substring(0, stop.range.last + 1).trimEnd()
+        if (lead.length < 24) continue
+        val rest = t.substring(stop.range.last + 1).trimStart()
+        return if (lead.length <= 170 && rest.isNotEmpty()) lead to rest else t to ""
+    }
+    return t to ""
+}
+
+/** The synopsis as it is set: the first sentence bright, what follows dimmer. One sentence alone is set bright when it is short. */
+@Composable
+private fun SynopsisText(text: String, lines: Int) {
+    val (lead, rest) = remember(text) { leadOf(text) }
+    if (rest.isEmpty()) { T(text, Type.body, maxLines = lines, color = if (text.length <= 170) G.ink else Color.Unspecified); return }
+    val set = remember(text) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = G.ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)); append(lead); pop()
+            append(" "); append(rest)
+        }
+    }
+    androidx.compose.foundation.text.BasicText(set, style = Type.body, maxLines = lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}
+
 /** How long a synopsis runs before it is cut on the page and OK opens the whole of it. */
 private fun runsLong(text: String, lines: Int) = text.length > lines * 62
 
@@ -934,10 +980,10 @@ private fun runsLong(text: String, lines: Int) = text.length > lines * 62
  */
 @Composable
 private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
-    if (!runsLong(text, lines)) { T(text, Type.body, maxLines = lines); return }
+    if (!runsLong(text, lines)) { SynopsisText(text, lines); return }
     Focusable(onOpen, shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, label = "Synopsis. $text. Press OK to read all of it.") { f ->
         Column(Modifier.background(if (f) Color(0x26F3EFE9) else Color.Transparent).padding(horizontal = if (f) 8.dp else 0.dp, vertical = if (f) 6.dp else 0.dp)) {
-            T(text, Type.body, maxLines = lines)
+            SynopsisText(text, lines)
             T(if (f) "Press OK to read all of it" else "More…", Type.caption, color = if (f) G.ink else G.inkDim)
         }
     }

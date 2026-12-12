@@ -67,6 +67,11 @@ object Pulse {
     private var frames = 0L
     private var late = 0L
     private var watching = false
+    private var turnFrom = 0L
+    private var turnUntil = 0L
+    private var turns = 0L
+    private var turnFrames = 0L
+    private var turnLate = 0L
 
     /** The process began at [startedAt]. Called once, from the application. */
     fun born(startedAt: Long) { if (born == 0L) born = startedAt }
@@ -88,6 +93,7 @@ object Pulse {
     @Synchronized fun frame(vsync: Long, total: Double, deadline: Double) {
         frames++
         if (total > deadline) late++
+        if (turns > 0 && vsync in turnFrom..turnUntil) { turnFrames++; if (total > deadline) turnLate++ }
         val k = pendingKey
         if (k > 0 && vsync + 1 >= k) {
             val took = Math.round(vsync + total - k)
@@ -95,6 +101,9 @@ object Pulse {
             pendingKey = 0
         }
     }
+
+    /** One page began to open from another and moves for [ms]. Frames begun until then are that page turn's. */
+    @Synchronized fun pageTurn(ms: Long) { turns++; turnFrom = clock(); turnUntil = turnFrom + ms }
 
     /** Play was pressed: the clock for the first picture starts. */
     fun playAsked(): Long { playAsked = clock(); return playAsked }
@@ -105,12 +114,14 @@ object Pulse {
     class Report(
         val firstFrameMs: Long?, val homeReadyMs: Long?, val keyMedianMs: Long?, val keySlowMs: Long?, val keyCount: Long,
         val fluidPercent: Double?, val frames: Long, val firstPictureMs: Long?, val memoryMb: Long?,
+        val turnPercent: Double? = null, val turns: Long = 0, val turnFrames: Long = 0,
     )
 
     @Synchronized fun report(memoryMb: Long? = null): Report {
         val k = keys.values()
         return Report(firstFrameMs, homeReadyMs, percentile(k, 0.5), percentile(k, 0.95), keys.count,
-            if (frames >= 120) 100.0 * (frames - late) / frames else null, frames, firstPictureMs, memoryMb)
+            if (frames >= 120) 100.0 * (frames - late) / frames else null, frames, firstPictureMs, memoryMb,
+            if (turnFrames >= 40) 100.0 * (turnFrames - turnLate) / turnFrames else null, turns, turnFrames)
     }
 
     /** One line of the speed page: what was timed, the number, and how it stands against the bar. */
@@ -136,6 +147,11 @@ object Pulse {
             Line("Frames on time", "The share of frames drawn within the screen's own beat" + (if (r.frames > 0) ", over ${r.frames} frames" else "") + ". Amazon's bar: over 99%.",
                 said(r.fluidPercent?.let { "%.1f%%".format(java.util.Locale.ENGLISH, it) }, v), v)
         },
+        fluidVerdict(r.turnPercent).let { v ->
+            Line("Page turns", "Frames on time while one page opens from another" + (if (r.turns > 0) ", over ${r.turns} page turns" else "") +
+                ". The same bar: over 99%. If this misses, switch Pages open from the card off in Settings, Appearance, Navigation & Cards. Pages then fade.",
+                if (r.turnPercent == null) "Open a few titles first" else said("%.1f%%".format(java.util.Locale.ENGLISH, r.turnPercent), v), v)
+        },
         verdict(r.memoryMb, MEMORY_BAR).let { v ->
             Line("Memory", "What the app holds now, artwork included. Amazon's bar: under 400 MiB.", said(r.memoryMb?.let { "$it MiB" }, v), v)
         },
@@ -146,6 +162,7 @@ object Pulse {
     /** Forgets every number. A test starts clean with this. */
     @Synchronized fun reset() {
         born = 0; firstFrameMs = null; homeReadyMs = null; firstPictureMs = null; playAsked = 0; pendingKey = 0; keys.clear(); frames = 0; late = 0
+        turnFrom = 0; turnUntil = 0; turns = 0; turnFrames = 0; turnLate = 0
     }
 
     /** Listens to the window's own frame timings. The system calls back on a thread of ours, once per frame drawn. */

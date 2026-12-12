@@ -86,7 +86,7 @@ private fun OnboardingFrame(heading: String, help: String, right: @Composable ()
             Column(Modifier.weight(0.42f).fillMaxHeight().padding(end = 32.dp), verticalArrangement = Arrangement.Center) {
                 BrandMark(size = 40.dp)
                 Gap(h = 30.dp)
-                T(heading, Type.page, size = 46.sp, maxLines = 3)
+                T(heading, Type.page, size = 50.sp, maxLines = 3)
                 Gap(h = 10.dp)
                 T(help, Type.body)
             }
@@ -279,7 +279,7 @@ fun SignInScreen(server: String, name: String?) {
                         T(c.verificationUri.removePrefix("http://").removePrefix("https://"), Type.title, maxLines = 2, modifier = Modifier.width(300.dp))
                         Gap(h = 6.dp)
                         T("2. Enter this code", Type.meta)
-                        T(c.userCode.chunked(4).joinToString(" "), Type.display, size = 44.sp, weight = FontWeight.ExtraBold)
+                        T(c.userCode.chunked(4).joinToString(" "), Type.display, size = 40.sp, weight = FontWeight.ExtraBold)
                         Gap(h = 4.dp)
                         T(status, Type.meta, color = G.muted, modifier = Modifier.width(300.dp))
                         Gap(h = 10.dp)
@@ -368,7 +368,7 @@ fun ProfilesScreen() {
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     T(app.aurora.tv.ui.theme.Today.greeting() + ".", Type.title, color = G.inkDim, weight = FontWeight.Medium)
                     Gap(h = 4.dp)
-                    T("Who's watching?", Type.page, size = 56.sp)
+                    T("Who's watching?", Type.page, size = 50.sp)
                     Gap(h = 30.dp)
                     // Scrolls when a household has more profiles than fit, centred when it doesn't.
                     val profiles = l.value
@@ -425,7 +425,7 @@ private fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, onFocus: 
         Focusable(onClick, Modifier.size(116.dp), shape = CircleShape, scale = 1.12f, focusRequester = fr, onFocus = { focused = it; if (it) onFocus() }, label = p.name) {
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(color, app.aurora.tv.ui.theme.Aurora.cousin(color).copy(alpha = 0.55f).compositeOver(color)))), contentAlignment = Alignment.Center) {
                 if (p.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
-                else T(p.name.take(1).uppercase(), Type.marquee, size = 64.sp, color = Color(0xF2FFFFFF))
+                else T(p.name.take(1).uppercase(), Type.marquee, size = 50.sp, color = Color(0xF2FFFFFF))
                 if (!focused) Box(Modifier.fillMaxSize().background(Color(0x59000000)))
             }
         }
@@ -518,7 +518,7 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
                         ) { f ->
                             Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
                                 if (k == "⌫") Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
-                                else T(k, Type.title, color = if (f) Color.Black else G.ink, size = 20.sp)
+                                else T(k, Type.title, color = if (f) Color.Black else G.ink, size = 22.sp)
                             }
                         }
                     }

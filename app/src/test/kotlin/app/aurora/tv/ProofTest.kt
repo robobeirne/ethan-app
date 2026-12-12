@@ -129,19 +129,41 @@ class ProofTest {
     }
 
     @Test fun theReportReadsAsPlainLines() {
-        val lines = Pulse.lines(Pulse.Report(1100, 2900, 48, 96, 240, 99.4, 5210, 1300, 212))
-        assertEquals(listOf("Start to first picture", "Start to Home", "Key press to screen", "Frames on time", "Memory", "Play to picture"), lines.map { it.title })
+        val lines = Pulse.lines(Pulse.Report(1100, 2900, 48, 96, 240, 99.4, 5210, 1300, 212, turnPercent = 98.2, turns = 14, turnFrames = 290))
+        assertEquals(listOf("Start to first picture", "Start to Home", "Key press to screen", "Frames on time", "Page turns", "Memory", "Play to picture"), lines.map { it.title })
         assertEquals("1.1 s · Meets the bar", lines[0].value)
         assertEquals("48 ms · Meets the bar", lines[2].value)
         assertTrue(lines[2].help, lines[2].help.contains("last 200 presses") && lines[2].help.contains("96 ms"))
         assertEquals("99.4% · Meets the bar", lines[3].value)
-        assertEquals("212 MiB · Meets the bar", lines[4].value)
-        assertEquals("1.3 s", lines[5].value)
+        assertEquals("98.2% · Near the bar", lines[4].value)
+        assertTrue(lines[4].help, lines[4].help.contains("over 14 page turns") && lines[4].help.contains("Pages open from the card"))
+        assertEquals("212 MiB · Meets the bar", lines[5].value)
+        assertEquals("1.3 s", lines[6].value)
         val empty = Pulse.lines(Pulse.Report(null, null, null, null, 0, null, 0, null, null))
         assertEquals("Not measured yet", empty[2].value)
-        assertEquals("Play something first", empty[5].value)
-        val slow = Pulse.lines(Pulse.Report(2600, 9000, 180, 400, 50, 93.0, 900, 4000, 460))
-        assertEquals(listOf(Pulse.Verdict.Misses, Pulse.Verdict.Near, Pulse.Verdict.Misses, Pulse.Verdict.Misses, Pulse.Verdict.Near, Pulse.Verdict.Misses), slow.map { it.verdict })
+        assertEquals("Open a few titles first", empty[4].value)
+        assertEquals("Play something first", empty[6].value)
+        val slow = Pulse.lines(Pulse.Report(2600, 9000, 180, 400, 50, 93.0, 900, 4000, 460, turnPercent = 90.0, turns = 3, turnFrames = 60))
+        assertEquals(listOf(Pulse.Verdict.Misses, Pulse.Verdict.Near, Pulse.Verdict.Misses, Pulse.Verdict.Misses, Pulse.Verdict.Misses, Pulse.Verdict.Near, Pulse.Verdict.Misses), slow.map { it.verdict })
+    }
+
+    @Test fun framesDrawnWhileAPageOpensAreCountedOnTheirOwn() {
+        var now = 10_000L
+        Pulse.clock = { now }
+        repeat(50) { Pulse.frame(it * 17L, 9.0, 16.7) }
+        assertNull("no page has turned yet", Pulse.report().turnPercent)
+        // Three page turns of 400 ms each: twenty frames apiece, two of them late in the last.
+        repeat(3) { n ->
+            now = 20_000L + n * 5_000L
+            Pulse.pageTurn(400)
+            repeat(20) { i -> Pulse.frame(now + i * 17L, if (n == 2 && i < 2) 30.0 else 9.0, 16.7) }
+            // Frames after the move belong to the page, not to the turn.
+            repeat(30) { i -> Pulse.frame(now + 1000 + i * 17L, 9.0, 16.7) }
+        }
+        val r = Pulse.report()
+        assertEquals(3L, r.turns)
+        assertEquals(60L, r.turnFrames)
+        assertEquals(100.0 * 58 / 60, r.turnPercent!!, 0.001)
     }
 
     // ---- Every page has a name ----

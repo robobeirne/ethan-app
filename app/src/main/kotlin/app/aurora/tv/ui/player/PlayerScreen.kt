@@ -51,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -180,6 +182,8 @@ fun PlayerScreen(initial: PlayRequest) {
 
     var controls by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(Panel.None) }
+    // The part of the Playback panel last looked at: the panel comes back on it.
+    var playbackPart by remember { mutableStateOf(PlaybackPart.Speed) }
     var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var scrubSec by remember { mutableStateOf<Double?>(null) }
     var postPlayDismissed by remember { mutableStateOf(false) }
@@ -884,7 +888,9 @@ fun PlayerScreen(initial: PlayRequest) {
                         val step = if (code == AKey.KEYCODE_MEDIA_FAST_FORWARD) graph.features.skipForwardSeconds.toDouble() else -graph.features.skipBackSeconds.toDouble()
                         scrubSec = ((scrubSec ?: srcPos()) + step).coerceIn(0.0, srcDuration()); showControls(focusScrub = true); true
                     }
-                    else -> if (!controls && phase == Phase.Playing && !postPlay) {
+                    // A panel owns the arrows and OK while it is open, however it was opened: the Info and
+                    // subtitles keys open one over a clean screen, with the controls still hidden.
+                    else -> if (!controls && phase == Phase.Playing && !postPlay && panel == Panel.None) {
                         when (code) {
                             AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_DPAD_RIGHT -> {
                                 // Netflix-style: left or right from a clean screen starts scrubbing.
@@ -1065,6 +1071,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 )
                 Panel.Speed -> PlaybackPanel(
                     e, started, modeNote = currentMode(activity), dvNote = dvNote,
+                    part = playbackPart, onPart = { playbackPart = it },
                     onSpeed = { sp ->
                         panel = Panel.None; showControls()
                         if (e.speedLocked && sp != 1f) Toast.show(SPEED_LOCKED_SHORT) else {
@@ -1227,7 +1234,7 @@ private fun Controls(
             if (badges.isNotEmpty()) {
                 Gap(h = 6.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    badges.forEach { b -> T(b, Type.caption, Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = G.ink, size = 12.sp) }
+                    badges.forEach { b -> T(b, Type.caption, Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = G.ink, size = 14.sp) }
                 }
             }
             if (sleep != null) { Gap(h = 6.dp); Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.moon, 13.dp, G.inkDim); Gap(w = 5.dp); T(sleep, Type.caption, color = G.inkDim) } }
@@ -1435,7 +1442,7 @@ private fun ChannelBanner(channel: Channel, w: Item, next: app.aurora.silo.loung
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
         Row(Modifier.padding(start = G.safeX, top = G.safeTop + 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(channel.number.toString(), Type.marquee, color = G.accent, size = 54.sp)
+            T(channel.number.toString(), Type.marquee, color = G.accent, size = 50.sp)
             Gap(w = 14.dp)
             Column {
                 T(channel.name.uppercase(), Type.marquee, size = 24.sp)
@@ -1455,7 +1462,7 @@ private fun IntermissionCurtain(w: Item, leftMs: Long, onResume: () -> Unit, onM
             T("INTERMISSION", Type.marquee, color = Color(0xFFF3E9D2), size = 84.sp)
             T(w.title, Type.title, color = Color(0xFFE8C9A0))
             Gap(h = 18.dp)
-            T(clock(leftMs / 1000.0), Type.marquee, size = 60.sp)
+            T(clock(leftMs / 1000.0), Type.marquee, size = 50.sp)
             T("The film starts again at ${ShowTimes.clock(java.time.LocalTime.now().plusSeconds(leftMs / 1000))}", Type.meta)
             Gap(h = 22.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1594,8 +1601,8 @@ private fun LiveStatsCorner(e: Engine, started: StartedPlayback?, modifier: Modi
     Column(modifier.background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         rows.forEach { (k, v) ->
             Row {
-                T(k, Type.caption, Modifier.width(74.dp), color = G.inkDim, size = 12.sp)
-                T(v, Type.caption, color = G.ink, size = 12.sp, maxLines = 1)
+                T(k, Type.caption, Modifier.width(88.dp), color = G.inkDim)
+                T(v, Type.caption, color = G.ink, maxLines = 1)
             }
         }
     }
@@ -1838,13 +1845,42 @@ private fun TrackRow(label: String, detail: String, selected: Boolean, fr: Focus
             Box(Modifier.width(22.dp)) { if (selected) Icon(Icons.check, 16.dp, if (f) Color.Black else G.ink) }
             Column {
                 T(label, Type.label, color = if (f) Color.Black else if (selected) G.ink else G.inkDim, maxLines = 1)
-                if (detail.isNotEmpty()) T(detail, Type.caption, color = if (f) Color(0xB3000000) else G.muted, maxLines = 1, size = 12.sp)
+                if (detail.isNotEmpty()) T(detail, Type.caption, color = if (f) Color(0xB3000000) else G.muted, maxLines = 1, size = 14.sp)
             }
         }
     }
 }
 
-/** Speed, night mode and what the stream is doing: direct play or transcode, and why. */
+/** The parts of the Playback panel, in the order they are listed. */
+enum class PlaybackPart(val label: String) {
+    Speed("Playback speed"), Quality("Quality"), Picture("Picture"), Version("Version"), Sleep("Sleep timer"), Sound("Sound"), Stream("Stream"), Report("Report a problem")
+}
+
+/** What each part of the panel stands at now, said in a word or two beside its name. */
+internal fun playbackValue(
+    part: PlaybackPart, speed: Float, quality: String, lowered: Boolean, fit: String, version: String?, sleep: Int?, sleepLeft: Long?, episode: Boolean, night: Boolean, delivery: String?,
+): String = when (part) {
+    PlaybackPart.Speed -> if (abs(speed - 1f) < 0.01f) "Normal" else "${fmtSpeed(speed)}×"
+    PlaybackPart.Quality -> when { lowered -> "Auto (lowered)"; quality == "auto" -> "Auto"; else -> quality }
+    PlaybackPart.Picture -> fit
+    PlaybackPart.Version -> version.orEmpty()
+    PlaybackPart.Sleep -> when {
+        sleep == -1 -> if (episode) "End of episode" else "End of film"
+        sleepLeft != null -> SleepTimer.label(sleepLeft)
+        sleep != null -> "$sleep min"
+        else -> "Off"
+    }
+    PlaybackPart.Sound -> if (night) "Night mode" else "As mixed"
+    PlaybackPart.Stream -> delivery.orEmpty()
+    PlaybackPart.Report -> ""
+}
+
+/**
+ * Speed, quality, picture, sleep timer, sound and what the stream is doing. The parts are listed
+ * on the left with what each stands at, so the whole panel reads at a glance. The part in focus
+ * shows its choices on the right. Nothing scrolls.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PlaybackPanel(
     e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, onSpeed: (Float) -> Unit, onNight: () -> Unit, onReport: (() -> Unit)? = null,
@@ -1852,107 +1888,137 @@ private fun PlaybackPanel(
     sleep: Int? = null, sleepLeft: Long? = null, episode: Boolean = false, onSleep: (Int?) -> Unit = {},
     fit: PictureFit = PictureFit.Fit, onFit: (PictureFit) -> Unit = {}, live: Boolean = false, onLive: () -> Unit = {},
     versions: List<app.aurora.silo.Version> = emptyList(), fileId: String? = null, onVersion: (app.aurora.silo.Version) -> Unit = {},
+    part: PlaybackPart = PlaybackPart.Speed, onPart: (PlaybackPart) -> Unit = {},
 ) {
-    val fr = remember { FocusRequester() }
+    // The choice in use, in whichever part is open: focus starts there, and Right from the list lands there.
+    val choice = remember { FocusRequester() }
+    val rows = remember { PlaybackPart.entries.associateWith { FocusRequester() } }
+    val scope = rememberCoroutineScope()
     val current = e.speed
-    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(760.dp).verticalScroll(rememberScrollState()).padding(vertical = G.safeTop)) {
-            T("Playback speed", Type.title)
-            Gap(h = 12.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpeedBook.speeds.forEach { s ->
-                    PillButton(if (s == 1f) "Normal" else "${fmtSpeed(s)}×", active = abs(s - current) < 0.01f, onClick = { onSpeed(s) },
-                        focusRequester = if (abs(s - current) < 0.01f) fr else null)
-                }
-            }
-            T(when {
-                e.speedLocked -> SPEED_LOCKED
-                episode -> "Kept for every episode of this series. While watching, hold OK for 2× until you let go."
-                else -> "While watching, hold OK for 2× until you let go."
-            }, Type.meta, color = if (e.speedLocked) G.fair else G.inkDim, modifier = Modifier.padding(top = 6.dp))
-            val rungs = started?.plan?.qualities.orEmpty()
-            if (onQuality != null && rungs.isNotEmpty()) {
-                Gap(h = 22.dp)
-                T("Quality", Type.title)
-                Gap(h = 8.dp)
-                val now = started?.plan?.effectiveRecipe?.height?.let { "${it}p" }
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item {
-                        PillButton(when { lowered -> "Auto (lowered)"; quality == "auto" && now != null -> "Auto · $now"; else -> "Auto" },
-                            active = quality == "auto", onClick = { onQuality("auto") })
-                    }
-                    items(rungs.size) { i -> val q = rungs[i]; PillButton(q.name, active = quality == q.label, onClick = { onQuality(q.label) }) }
-                }
-                T(if (lowered) "Lowered after buffering. Auto restores the full quality." else "Auto picks the best your Fire TV and connection carry. A pick lasts for this film or episode.", Type.meta, color = G.inkDim)
-            }
-            Gap(h = 22.dp)
-            T("Picture", Type.title)
-            Gap(h = 8.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PictureFit.entries.forEach { f -> PillButton(f.label, active = f == fit, onClick = { onFit(f) }) }
-            }
-            T(fit.note, Type.meta, color = G.inkDim)
-            if (versions.size > 1) {
-                Gap(h = 22.dp)
-                T("Version", Type.title)
-                Gap(h = 8.dp)
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(versions.size) { i ->
-                        val v = versions[i]
-                        PillButton(app.aurora.tv.ui.screens.versionLabel(v), active = v.fileId == fileId, onClick = { if (v.fileId != fileId) onVersion(v) })
-                    }
-                }
-                T("Another cut or file of this title. Playback carries on from the same minute.", Type.meta, color = G.inkDim)
-            }
-            Gap(h = 22.dp)
-            T("Sleep timer", Type.title)
-            Gap(h = 8.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("Off", active = sleep == null, onClick = { onSleep(null) })
-                SleepTimer.minutes.forEach { m -> PillButton("$m min", active = sleep == m, onClick = { onSleep(m) }) }
-                PillButton(if (episode) "End of episode" else "End of film", active = sleep == -1, onClick = { onSleep(-1) })
-            }
-            T(when {
-                sleep == -1 -> "Playback stops when this ${if (episode) "episode" else "film"} ends. Nothing plays after it."
-                sleepLeft != null -> "Playback stops in ${SleepTimer.label(sleepLeft)}. The picture dims for the last 45 seconds, and any button keeps it going."
-                else -> "Stops playback after a set time and keeps your place."
-            }, Type.meta, color = G.inkDim)
-            Gap(h = 22.dp)
-            T("Sound", Type.title)
-            Gap(h = 8.dp)
-            OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, null, toggle = true, onClick = onNight)
-            T("Works on sound the Fire TV decodes. A surround bitstream to your receiver passes untouched.", Type.meta, color = G.inkDim)
-            if (onReport != null) {
-                Gap(h = 14.dp)
-                OptionRow("Report a problem with this title", false, null, onClick = onReport)
-                T("Sends your server owner what's wrong, the moment and how this Fire TV plays it.", Type.meta, color = G.inkDim)
-            }
-            Gap(h = 22.dp)
-            T("Stream", Type.title)
-            Gap(h = 8.dp)
-            val plan = started?.plan
-            val st = e.stats
-            val rows = listOfNotNull(
-                plan?.let { "Delivery" to it.deliveryLabel },
-                plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
-                plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
-                st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
-                st.audio?.let { "Audio" to it + (st.audioDecoder?.let { d -> "  ($d)" } ?: "") },
-                dvNote?.let { "HDR" to it },
-                modeNote?.let { "Display" to it },
-                "Dropped frames" to st.droppedFrames.toString(),
-            )
-            rows.forEach { (k, v) ->
-                Row(Modifier.padding(vertical = 2.dp)) {
-                    T(k, Type.meta, Modifier.width(150.dp), color = G.inkDim)
-                    T(v, Type.meta, color = G.ink, maxLines = 2)
-                }
-            }
-            Gap(h = 8.dp)
-            OptionRow("Keep live stream figures in the corner while you watch", live, null, toggle = true, onClick = onLive)
+    val plan = started?.plan
+    val rungs = plan?.qualities.orEmpty()
+    val parts = PlaybackPart.entries.filter {
+        when (it) {
+            PlaybackPart.Quality -> onQuality != null && rungs.isNotEmpty()
+            PlaybackPart.Version -> versions.size > 1
+            PlaybackPart.Report -> onReport != null
+            else -> true
         }
     }
-    LaunchedEffect(Unit) { fr.focusSoon() }
+    val open = part.takeIf { it in parts } ?: PlaybackPart.Speed
+    val gap = Arrangement.spacedBy(8.dp)
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
+        Row(Modifier.width(880.dp).height(430.dp)) {
+            Column(Modifier.width(296.dp).focusProperties { right = choice }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                parts.forEach { p ->
+                    val value = playbackValue(p, current, quality, lowered, fit.label, versions.firstOrNull { it.fileId == fileId }?.let { app.aurora.tv.ui.screens.versionLabel(it) },
+                        sleep, sleepLeft, episode, e.nightMode, plan?.deliveryLabel)
+                    PartRow(p.label, value, p == open, rows.getValue(p), onFocus = { onPart(p) }) { onPart(p); scope.launch { choice.focusSoon() } }
+                }
+            }
+            Gap(w = 28.dp)
+            // Left goes back to the open part's name. No other way leads out: Down from a choice never lands on another part.
+            Column(Modifier.weight(1f).padding(top = 4.dp).focusProperties {
+                onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Left) rows.getValue(open).requestFocus() else cancelFocusChange() }
+            }.focusGroup()) {
+                when (open) {
+                    PlaybackPart.Speed -> {
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+                            // A speed off the list (2× while OK is held) still leaves focus somewhere: on its nearest neighbour.
+                            val nearest = SpeedBook.speeds.minByOrNull { abs(it - current) }
+                            SpeedBook.speeds.forEach { s ->
+                                PillButton(if (s == 1f) "Normal" else "${fmtSpeed(s)}×", active = abs(s - current) < 0.01f, onClick = { onSpeed(s) },
+                                    focusRequester = if (s == nearest) choice else null)
+                            }
+                        }
+                        T(when {
+                            e.speedLocked -> SPEED_LOCKED
+                            episode -> "Kept for every episode of this series. While watching, hold OK for 2× until you let go."
+                            else -> "While watching, hold OK for 2× until you let go."
+                        }, Type.meta, color = if (e.speedLocked) G.fair else G.inkDim, modifier = Modifier.padding(top = 10.dp))
+                    }
+                    PlaybackPart.Quality -> {
+                        val now = plan?.effectiveRecipe?.height?.let { "${it}p" }
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+                            PillButton(when { lowered -> "Auto (lowered)"; quality == "auto" && now != null -> "Auto · $now"; else -> "Auto" },
+                                active = quality == "auto", onClick = { onQuality?.invoke("auto") }, focusRequester = if (quality == "auto" || rungs.none { it.label == quality }) choice else null)
+                            rungs.forEach { q -> PillButton(q.name, active = quality == q.label, onClick = { onQuality?.invoke(q.label) }, focusRequester = if (quality == q.label) choice else null) }
+                        }
+                        T(if (lowered) "Lowered after buffering. Auto restores the full quality." else "Auto picks the best your Fire TV and connection carry. A pick lasts for this film or episode.",
+                            Type.meta, color = G.inkDim, modifier = Modifier.padding(top = 10.dp))
+                    }
+                    PlaybackPart.Picture -> {
+                        Row(horizontalArrangement = gap) {
+                            PictureFit.entries.forEach { f -> PillButton(f.label, active = f == fit, onClick = { onFit(f) }, focusRequester = if (f == fit) choice else null) }
+                        }
+                        T(fit.note, Type.meta, color = G.inkDim, modifier = Modifier.padding(top = 10.dp))
+                    }
+                    PlaybackPart.Version -> {
+                        val at = versions.indexOfFirst { it.fileId == fileId }.coerceAtLeast(0)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+                            versions.forEachIndexed { i, v ->
+                                PillButton(app.aurora.tv.ui.screens.versionLabel(v), active = v.fileId == fileId, onClick = { if (v.fileId != fileId) onVersion(v) }, focusRequester = if (i == at) choice else null)
+                            }
+                        }
+                        T("Another cut or file of this title. Playback carries on from the same minute.", Type.meta, color = G.inkDim, modifier = Modifier.padding(top = 10.dp))
+                    }
+                    PlaybackPart.Sleep -> {
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+                            PillButton("Off", active = sleep == null, onClick = { onSleep(null) }, focusRequester = if (sleep == null || (sleep != -1 && sleep !in SleepTimer.minutes)) choice else null)
+                            SleepTimer.minutes.forEach { m -> PillButton("$m min", active = sleep == m, onClick = { onSleep(m) }, focusRequester = if (sleep == m) choice else null) }
+                            PillButton(if (episode) "End of episode" else "End of film", active = sleep == -1, onClick = { onSleep(-1) }, focusRequester = if (sleep == -1) choice else null)
+                        }
+                        T(when {
+                            sleep == -1 -> "Playback stops when this ${if (episode) "episode" else "film"} ends. Nothing plays after it."
+                            sleepLeft != null -> "Playback stops in ${SleepTimer.label(sleepLeft)}. The picture dims for the last 45 seconds, and any button keeps it going."
+                            else -> "Stops playback after a set time and keeps your place."
+                        }, Type.meta, color = G.inkDim, modifier = Modifier.padding(top = 10.dp))
+                    }
+                    PlaybackPart.Sound -> {
+                        OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, choice, toggle = true, onClick = onNight)
+                        T("Works on sound the Fire TV decodes. A surround bitstream to your receiver passes untouched.", Type.meta, color = G.inkDim, modifier = Modifier.padding(start = 12.dp, top = 6.dp))
+                    }
+                    PlaybackPart.Stream -> {
+                        val st = e.stats
+                        val facts = listOfNotNull(
+                            plan?.let { "Delivery" to it.deliveryLabel },
+                            plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
+                            plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
+                            st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
+                            st.audio?.let { "Audio" to it + (st.audioDecoder?.let { d -> "  ($d)" } ?: "") },
+                            dvNote?.let { "HDR" to it },
+                            modeNote?.let { "Display" to it },
+                            "Dropped frames" to st.droppedFrames.toString(),
+                        )
+                        facts.forEach { (k, v) ->
+                            Row(Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp)) {
+                                T(k, Type.meta, Modifier.width(140.dp), color = G.inkDim)
+                                T(v, Type.meta, color = G.ink, maxLines = 2)
+                            }
+                        }
+                        Gap(h = 8.dp)
+                        OptionRow("Keep live stream figures in the corner while you watch", live, choice, toggle = true, onClick = onLive)
+                    }
+                    PlaybackPart.Report -> {
+                        PillButton("Report a problem with this title", onClick = { onReport?.invoke() }, focusRequester = choice)
+                        T("Sends your server owner what's wrong, the moment and how this Fire TV plays it.", Type.meta, color = G.inkDim, modifier = Modifier.padding(top = 10.dp))
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { choice.focusSoon() }
+}
+
+/** A part of the Playback panel in the list on the left: its name, and what it stands at. */
+@Composable
+private fun PartRow(label: String, value: String, open: Boolean, fr: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(10.dp), scale = 1f, ring = false, focusRequester = fr, onFocus = { if (it) onFocus() }) { f ->
+        Row(Modifier.fillMaxWidth().background(when { f -> G.focus; open -> Color(0x29FFFFFF); else -> Color.Transparent }).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(label, Type.label, Modifier.weight(1f), color = if (f) Color.Black else if (open) G.ink else G.inkDim, maxLines = 1)
+            if (value.isNotEmpty()) { Gap(w = 10.dp); T(value, Type.caption, color = if (f) Color(0xB3000000) else if (open) G.ink else G.muted, maxLines = 1) }
+        }
+    }
 }
 
 /** Silo's decision codes in plain words. */
