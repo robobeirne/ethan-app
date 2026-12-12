@@ -25,8 +25,9 @@ import app.aurora.tv.R
  * 2 px. Sizes below are chosen for a viewer about three metres away.
  */
 object G {
-    // Colour: near-black ground, white ink, one red accent for progress, badges and Top 10.
-    val ground = Color(0xFF0F0F10)
+    // Colour: a night-sky ground, white ink, and one accent for progress, badges and Top 10:
+    // aurora green, or the red of the Classic look.
+    val ground: Color get() = if (Look.classic) Color(0xFF0F0F10) else Color(0xFF0B0C10)
     val surface = Color(0xFF1C1C1E)
     val surfaceHi = Color(0xFF2A2A2D)
     val scrim = Color(0xD90F0F10)
@@ -34,7 +35,18 @@ object G {
     val inkDim = Color(0xFFCACAC5)
     val muted = Color(0xFFA2A2A7)
     val line = Color(0x33F5F5F2)
-    val accent = Color(0xFFE8473B)
+    val accent: Color get() = if (Look.classic) Color(0xFFE8473B) else aurora
+    /** Ink for text and icons that sit on [accent]. */
+    val onAccent: Color get() = if (Look.classic) Color.White else Color(0xFF04241A)
+    /** The aurora's own colours: the green of its near curtain, the violet of the far one, and the ice between. */
+    val aurora = Color(0xFF52E8B4)
+    val auroraIce = Color(0xFF45C8F2)
+    val auroraFar = Color(0xFF9B7BFF)
+    /** [accent] as a line that runs from green to ice: progress bars and the player's track. */
+    val accentLine: androidx.compose.ui.graphics.Brush get() =
+        if (Look.classic) androidx.compose.ui.graphics.SolidColor(accent) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(aurora, auroraIce))
+    /** Errors and warnings keep red, whatever the accent. */
+    val alert = Color(0xFFFF6B5E)
     val focus = Color(0xFFFFFFFF)
     val good = Color(0xFF46C96E)
     val fair = Color(0xFFF0B43C)
@@ -103,7 +115,10 @@ val Marquee = FontFamily(Font(R.font.demo_bebas_neue, FontWeight.Normal))
  */
 object Aura {
     var on by androidx.compose.runtime.mutableStateOf(true)
-    var color by androidx.compose.runtime.mutableStateOf(G.accent)
+    var color by androidx.compose.runtime.mutableStateOf(G.aurora)
+        private set
+    /** True once a picture has lent its colour: until then the sky keeps its own. */
+    var lit by androidx.compose.runtime.mutableStateOf(false)
         private set
 
     /** Takes a picture's mood colour, as [Color], and keeps a bright, saturated cousin of it. */
@@ -111,17 +126,30 @@ object Aura {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (mood.red * 255).toInt(), (mood.green * 255).toInt(), (mood.blue * 255).toInt()), hsv)
         hsv[1] = hsv[1].coerceIn(0.4f, 0.8f); hsv[2] = 0.96f
-        color = Color(android.graphics.Color.HSVToColor(hsv))
+        color = Color(android.graphics.Color.HSVToColor(hsv)); lit = true
     }
 
+    /** Back to the app's own colour: a new profile, or a page with no artwork. */
+    fun rest() { lit = false }
+
     /** The accent to draw with now. */
-    val accent: Color get() = if (on) color else G.accent
+    val accent: Color get() = if (on && lit) color else G.accent
 }
 
 /** Today, for pages that follow the calendar. Tests set the day. */
 object Today {
     @Volatile var now: () -> java.time.LocalDate = { java.time.LocalDate.now() }
     val date: java.time.LocalDate get() = now()
+    /** The time of day, for greetings and for when a film would end. Tests set it too. */
+    @Volatile var clock: () -> java.time.LocalTime = { java.time.LocalTime.now() }
+    val time: java.time.LocalTime get() = clock()
+
+    /** "Good evening": the hour's own hello. */
+    fun greeting(at: java.time.LocalTime = time): String = when (at.hour) {
+        in 5..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        else -> "Good evening"
+    }
 }
 
 /** Four sizes do nearly all the work; weight carries the rest. */

@@ -164,8 +164,7 @@ fun LoungeTab() {
         add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.sparkle, Color(0xFF27AE60), null) { nav.go(Route.WatchTonight) })
     }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x333A2A5C), Color.Transparent), center = Offset(1500f, 0f), radius = 1400f)))
+    app.aurora.tv.ui.theme.SkyBox {
         if (festive(graph)) Snow()
         Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp)) {
             MarqueeText("The Lounge", 50.sp)

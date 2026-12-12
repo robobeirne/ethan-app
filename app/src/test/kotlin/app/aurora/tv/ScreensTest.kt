@@ -56,6 +56,8 @@ class ScreensTest {
         graph.enterDemo(true)
         // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
         graph.settings.nextFilmRow = false
+        // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
+        graph.settings.tonightStrip = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
     }
 
@@ -692,6 +694,7 @@ class ScreensTest {
         rule.onNodeWithText("More info").assertExists()
         back()
         org.junit.Assert.assertEquals(before, focusedLabel())
+        org.junit.Assert.assertNull("the debt is paid", app.aurora.tv.ui.components.FocusTrail.returning)
     }
 
     /** Back from a search result lands on that result, with the results still there. */

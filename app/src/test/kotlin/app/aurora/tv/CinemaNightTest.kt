@@ -59,6 +59,8 @@ class CinemaNightTest {
         graph.enterDemo(true)
         // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
         graph.settings.nextFilmRow = false
+        // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
+        graph.settings.tonightStrip = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         graph.lounge.clock = { evening }
     }

@@ -178,7 +178,7 @@ fun MainScreen(start: Tab) {
     BackHandler(enabled = railOpen && tab != Tab.Home && FocusTrail.panels == 0) { tab = Tab.Home; scope.launch { railFocus[Tab.Home]!!.focusSoon() } }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
-        Box(Modifier.fillMaxSize().background(G.ground)) {
+        app.aurora.tv.ui.theme.SkyBox(follow = true) {
             // focusRestorer: coming back from the rail lands on the card you left, not wherever geometry points.
             Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
                 // Kids mode: its own Home, the library pages through the Kids catalog, and nothing else until a grown-up opens Settings.
@@ -294,7 +294,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
         Focusable({ nav.go(Route.Profiles) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false) { f ->
             Row(Modifier.fillMaxWidth().height(44.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).background(G.accent, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-                    T(p?.name?.take(1)?.uppercase() ?: "?", Type.label, color = Color.White, weight = FontWeight.Bold)
+                    T(p?.name?.take(1)?.uppercase() ?: "?", Type.label, color = G.onAccent, weight = FontWeight.Bold)
                 }
                 Gap(w = 12.dp)
                 Column(Modifier.alpha(labels)) {
@@ -333,7 +333,7 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
             Box {
                 Icon(icon, 20.dp, c)
                 if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp).size(15.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) {
-                    T(if (badge > 9) "9+" else "$badge", Type.caption, color = Color.White, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
+                    T(if (badge > 9) "9+" else "$badge", Type.caption, color = G.onAccent, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
                 }
             }
             Gap(w = 16.dp)
@@ -452,10 +452,10 @@ fun RowsPage(
         Box(Modifier.fillMaxSize()) {
             Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl })
             Box(Modifier.fillMaxWidth().height(ROWS_TOP - 12.dp).padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
-                HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true && !graph.kids) { item ->
+                HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true && !graph.kids, carryOn = featured?.id?.takeIf { featured.progress != null }) { item ->
                     // The focused row's heading has scrolled away: say why this film is offered.
                     if (nextNote != null && focusKey == "$NEXT_FILM_ROW|${item.id}") T(nextNote, Type.caption, color = G.inkDim, maxLines = 1)
-                    remainingText(item)?.let { left ->
+                    app.aurora.tv.ui.components.remainingEnds(item)?.let { left ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ProgressLine(item.progress ?: 0f, Modifier.size(120.dp, 3.dp)); Gap(w = 10.dp); T(left, Type.caption, color = G.inkDim)
                         }
@@ -696,6 +696,14 @@ private fun HomeTab() {
         if (ownSaved.isEmpty()) { value = emptyList(); return@produceState }
         runCatching { loadOwnRows(graph, ownSaved) }.onSuccess { value = it; RowsMemo.put(ownKey, it) }
     }
+    // Tonight's programme: the Lounge's own things, read in the background and kept, as the saga roads are.
+    val tonightOn = graph.settings.tonightStrip
+    val day = app.aurora.tv.ui.theme.Today.date
+    val tonightKey = "home-tonight|$homeKey|$day"
+    val tonight by androidx.compose.runtime.produceState(if (tonightOn) RowsMemo.get<TonightFacts>(tonightKey) else null, homeKey, graph.homeTick, tonightOn, day) {
+        if (!tonightOn) { value = null; return@produceState }
+        runCatching { tonightFacts(graph) }.onSuccess { value = it; RowsMemo.put(tonightKey, it) }
+    }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -708,18 +716,28 @@ private fun HomeTab() {
                 (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d, apart) else s }.let { s -> withServerRows(s, server) }
                     .let { s -> withoutForeign(s, apart) }
             }
-            // The billboard stays with the server's pick: rows added below never take it over.
-            val featured = remember(base) { featuredOf(base) }
+            // Home opens on the title in progress, Resume in focus: most evenings start by carrying on.
+            // With nothing in progress, or when the profile prefers it, the billboard is the server's pick.
+            // Rows added below never take it over.
+            val opens = graph.settings.homeOpens
+            val featured = remember(base, opens) { (if (opens == "resume") resumeLead(base) else null) ?: featuredOf(base) }
             val dropped = graph.settings.nextFilmDropped
             val sections = remember(base, roads, dropped, own) {
                 withRowsAfterResume(base, listOfNotNull(nextFilmRow(app.aurora.silo.lounge.NextFilms.offers(roads, dropped))) + own)
             }
             if (sections.all { it.items.isEmpty() }) Centered {
                 EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here.")
-            } else RowsPage(sections, featured, "home", loader::retry, extraButton = {
-                PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
-                if (cold) PillButton("Tell us what you like", Icons.thumbUp, onClick = { nav.go(Route.TasteSeed) })
-            })
+            } else {
+                val bill = remember(tonight, day) { tonight?.let { tonightBill(it, day, app.aurora.tv.ui.theme.Today.time) }.orEmpty() }
+                // Under the rows that carry on, so what was in progress stays first.
+                val lead = sections.takeWhile { it.isResumeRow || it.isNextUpRow }.count { it.items.isNotEmpty() }.coerceAtLeast(1)
+                RowsPage(sections, featured, "home", loader::retry, extraButton = {
+                    PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
+                    if (cold) PillButton("Tell us what you like", Icons.thumbUp, onClick = { nav.go(Route.TasteSeed) })
+                }, midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight") { restore, onTile ->
+                    TonightStrip(bill, day, restore, onTile) { nav.go(it.route) }
+                }))
+            }
         }
     }
 }
@@ -749,6 +767,10 @@ fun mergeResumeRows(sections: List<HomeSection>): List<HomeSection> {
     val merged = cw.copy(id = app.aurora.tv.ui.components.MERGED_ROW, title = cw.title.ifBlank { "Continue Watching" }, items = items)
     return sections.mapNotNull { s -> when (s) { cw -> merged; nu -> null; else -> s } }
 }
+
+/** The title to carry on with: the first of the rows that resume, which the server lists most recent first. */
+fun resumeLead(sections: List<HomeSection>): Item? =
+    sections.firstOrNull { (it.isResumeRow || it.isNextUpRow) && it.items.isNotEmpty() }?.items?.first()
 
 fun featuredOf(sections: List<HomeSection>): Item? =
     sections.firstOrNull { it.featured && it.items.isNotEmpty() }?.items?.first()

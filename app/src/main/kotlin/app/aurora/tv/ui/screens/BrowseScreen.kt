@@ -172,7 +172,7 @@ private fun trim(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.to
 /** A browse screen opened from a genre button, a keyword or a details page. */
 @Composable
 fun BrowseScreen(filter: BrowseFilter) {
-    Box(Modifier.fillMaxSize().background(G.ground)) { BrowsePage(filter, persist = false) }
+    app.aurora.tv.ui.theme.SkyBox(follow = true) { BrowsePage(filter, persist = false) }
 }
 
 /**
@@ -309,7 +309,7 @@ fun PersonScreen(id: String, name: String) {
     val person = rememberLoader(id to graph.demo) { runCatching { graph.catalog.person(id) }.getOrNull() }
     val credits = rememberLoader("credits" to id to graph.demo) { graph.catalog.query(CatalogQuery(personId = id, sort = "release_date", limit = 200)).items }
     val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         val p = (person.load as? Load.Ready)?.value
         val nav = app.aurora.tv.ui.nav.LocalNav.current
         val curated = remember(p?.name, name, graph.demo) { app.aurora.silo.discover.Directors.byName(p?.name ?: name, graph.catalog.directors()) }

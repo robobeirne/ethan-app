@@ -50,6 +50,8 @@ class ScoresScreenTest {
         graph.enterDemo(true)
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         graph.settings.nextFilmRow = false
+        // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
+        graph.settings.tonightStrip = false
         graph.demoCatalog.demoSparseScores = false
         ScoreProbe.clear(); PagedCache.clear()
     }

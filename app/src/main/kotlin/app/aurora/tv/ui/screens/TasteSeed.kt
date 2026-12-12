@@ -141,7 +141,7 @@ fun TasteSeedScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 4.dp)) {
             Row(Modifier.padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -203,7 +203,7 @@ private fun TasteTick(on: Boolean) {
     val a by animateFloatAsState(if (on) 1f else 0f, tween(G.fast), label = "tick")
     if (a <= 0f) return
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * a)), contentAlignment = Alignment.Center) {
-        Box(Modifier.size((44 * (0.8f + 0.2f * a)).dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.check, 26.dp, Color.White) }
+        Box(Modifier.size((44 * (0.8f + 0.2f * a)).dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.check, 26.dp, G.onAccent) }
     }
 }
 
@@ -236,7 +236,7 @@ private fun TastePage(taste: TasteProfile?, picks: List<Item>, fromServer: Boole
     val go = remember { FocusRequester() }
     val line = Taste.line(taste)
     val name = graph.store.profile?.name.orEmpty()
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         // A wash of the accent from the corner the posters sit in.
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(G.accent.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1500f, 300f), radius = 1100f)))
         Row(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop, bottom = G.safeBottom), verticalAlignment = Alignment.CenterVertically) {

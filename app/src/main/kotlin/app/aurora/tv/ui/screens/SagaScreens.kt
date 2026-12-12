@@ -129,7 +129,7 @@ fun SagasScreen(directors: Boolean = false) {
         if (directors) graph.lounge.directorRoads() else graph.lounge.roads()
     }
     val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         when (val l = loader.load) {
             Load.Loading -> Centered {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Spinner(36.dp); Gap(h = 14.dp); T(if (directors) "Finding your directors" else "Finding the roads on your server", Type.body) }

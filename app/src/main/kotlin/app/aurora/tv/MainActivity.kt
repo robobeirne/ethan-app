@@ -105,7 +105,8 @@ fun startRoute(graph: Graph): Route = when {
 @Composable
 fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link: Route? = null, onLinkUsed: () -> Unit = {}) {
     // A fresh start owes no panel its focus back.
-    val nav = remember { app.aurora.tv.ui.components.FocusTrail.returning = null; app.aurora.tv.ui.components.FocusTrail.openers.clear(); Navigator(start) }
+    val nav = remember { app.aurora.tv.ui.components.FocusTrail.returning = null; app.aurora.tv.ui.components.FocusTrail.lastWord = null; app.aurora.tv.ui.components.FocusTrail.openers.clear(); Navigator(start) }
+    app.aurora.tv.ui.components.FocusHandBack()
     // Links open only once someone is signed in and a profile is chosen.
     LaunchedEffect(link) {
         // Simple mode has one page: a voice search or a link opens nothing there.
