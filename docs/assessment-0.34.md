@@ -122,4 +122,60 @@ Ranked by rubric points gained per unit of risk. Items 1 to 8 need no hardware.
 
 ## 7. Plan
 
-0.35.0 builds ranks 1 to 5, 7 and 8. A following release takes rank 6 and the title page. Ranks 9 and 10 need the owner.
+0.35.0 builds ranks 1 to 5, 7 and 8. 0.36.0 takes the title page and builds the instruments for rank 9: a speed page and page names for a screen reader. Rank 6, the rail, stays open: see 8.4. Ranks 9 and 10 need the owner.
+
+## 8. Re-score after 0.35.0 and 0.36.0
+
+Same rubric, same rule: a score moves only on evidence in the code, a test or a screenshot. Nothing here ran on a television, so the caps from section 2 still hold for motion, performance and accessibility.
+
+### 8.1 Design craft
+
+| # | Criterion | 0.34.0 | 0.36.0 | What moved the score | Still open |
+|---|---|---|---|---|---|
+| 1 | Time to content | 6 | 9 | Home opens on the title in progress with Resume in focus (`resumeLead`, test `homeOpensOnWhatYouAreWatching`). A setting restores the server's pick. | Not timed on a stick. |
+| 2 | Navigation | 6 | 6 | Nothing. | Eleven destinations. See 8.4. |
+| 3 | Focus | 8 | 8 | Back from a title lands on the poster even after a background refresh or a long sit (three new tests). A fix, not a new strength. | Not checked at three metres. |
+| 4 | Density and cards | 8 | 8 | Category tiles the server cannot fill no longer show. | Home still uses landscape cards only. |
+| 5 | Hero and preview | 8 | 9 | The billboard says when the title ends ("Ends 22:47") and marks a title in progress with CARRY ON. | Preview video unseen on hardware. |
+| 6 | Typography | 7 | 8 | The display face now carries the greeting, the first-run screens and the Tonight strip, so the voice no longer stops at page names. | Nine sizes remain. |
+| 7 | Colour and ambience | 7 | 9 | An aurora of light on every ground: brand colours at rest, the artwork's colour in the near curtain when a card takes focus. Screens 214 to 218. | Banding unchecked on a real panel. |
+| 8 | Motion | 6 | 6 | Nothing. | No transition ties a poster to its page. |
+| 9 | Title page | 7 | 8 | Cast and director as round portraits above the buttons. End time in the facts line. | Long synopsis block unchanged. |
+| 10 | Player chrome | 8 | 8 | Nothing. | Settings panel depth. |
+| 11 | Performance | 5 | 6 | The app measures itself: Settings, Speed on this Fire TV prints five numbers beside Amazon's bars, plus play-to-picture. The window opens on the mark, not on black. | One point only. The instrument exists. No number from a stick exists. |
+| 12 | Accessibility | 6 | 7 | Every page names itself to a screen reader (`paneName`, tests on Home, Series and a title page). | Never run with VoiceView. |
+| 13 | Identity and voice | 5 | 8 | Aurora green replaces Netflix red. A sky, a mark, two banners, a greeting by time of day, a Tonight programme. Hide the logo on screen 214 and the app is still recognisable. | The Lounge pages themselves keep their old dress. |
+| 14 | Respect and control | 9 | 10 | Settings, Interface, Look: Classic brings back the dark ground and the red accent, with a written promise to keep the switch. | None. |
+
+Design craft: 96 of 140 before, 110 of 140 after. Average 6.9 to 7.9.
+
+### 8.2 Product and position
+
+| # | Criterion | 0.34.0 | 0.36.0 | What moved the score | Still open |
+|---|---|---|---|---|---|
+| 15 | Feature depth | 9 | 9 | Brand logos for 236 of 283 networks, studios and kids makers. Genre and decade strips on Films, Series and Kids. Depth was already the lead. | None of weight. |
+| 16 | Differentiation | 7 | 9 | The Tonight strip puts the Lounge on Home with times: tonight's channel programme, the advent door, Movie Night. The best ideas no longer sit behind the tenth icon. | The strip is new and unseen by a household. |
+| 17 | Playback trust | 7 | 7 | Nothing. | Proven by tests only. |
+| 18 | Platform reach | 3 | 3 | Nothing. | Vega OS sticks cannot install an APK. Owner's decision. |
+| 19 | Distribution | 4 | 5 | A store listing kit: texts, three icon sizes, a screenshot list (docs/store). | No submission. A store build without the updater exists (`-Pstore=true`). Amazon's review has not seen it. |
+| 20 | Proof on hardware | 2 | 3 | The speed page turns any household stick into a test bench. | Zero device runs. |
+
+Product and position: 32 of 60 before, 36 of 60 after. Average 5.3 to 6.0.
+
+### 8.3 Overall
+
+| Area | 0.34.0 | 0.36.0 |
+|---|---|---|
+| Design craft | 6.9 | 7.9 |
+| Product and position | 5.3 | 6.0 |
+| Overall, 20 criteria at equal weight | 6.4 | 7.3 |
+
+Twelve of twenty criteria moved. Of the eight at rest, three wait for a television and a hand on the remote (8, 10, 17), one waits for the owner (18), one waits for a decision on the rail (2), and three held a level already at 8 or 9 (3, 4, 15). The scores for 11, 12 and 20 moved one point each and stay capped until a hardware run.
+
+### 8.4 What stays open, in order
+
+1. Run the speed page on the slowest stick in the family. Five minutes. Those numbers decide criteria 11 and 20, worth up to six points together.
+2. Turn VoiceView on and walk Home, a title page and the player. Criterion 12.
+3. The rail. Eleven destinations against a benchmark of five or six. The honest fix folds Categories into Films and Series, Coming Up into Home and Notifications into the profile row. A household steers by habit, so this change wants the owner's yes before the family's remotes meet it. Not built.
+4. A poster-to-page transition. Needs eyes on hardware to judge. Not built.
+5. Amazon Appstore submission and a stated position on Vega OS. The listing kit and a store build (`-Pstore=true`, no updater, no install permission) are ready. The account and the press of Submit are the owner's.

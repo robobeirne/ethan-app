@@ -117,6 +117,7 @@ object SettingsPages {
         SettingsPage("account", SettingsSection.Account, "Account", "Server, sign-in and password."),
         SettingsPage("sessions", SettingsSection.Account, "Signed-in sessions", "Every place this account is signed in."),
         SettingsPage("app", SettingsSection.App, "Updates & Profile", "This app's version, updates and who's watching."),
+        SettingsPage("speed", SettingsSection.App, "Speed on this Fire TV", "How fast the app runs here, against Amazon's bars."),
     )
     val byId = all.associateBy { it.id }
 }
@@ -589,16 +590,24 @@ internal fun SettingsPageContent(
                 if (data.passwordCap?.on == true) add(web("Password", "Change it on a computer or phone, where typing is easier."))
                 data.identities.forEach { add(SRow.Go(it.providerName.ifBlank { "Linked sign-in" }, listOf(it.displayName, it.username, it.email).firstOrNull { s -> s.isNotBlank() }.orEmpty(), "Linked") {}) }
                 add(SRow.Head("${Brand.NAME}"))
-                PendingUpdate.offer?.let { o -> add(SRow.Go("Update ready: ${Brand.NAME} ${o.release.version.removePrefix("v")}", "Press OK to see what's new and install it.", "Install") { nav.go(Route.Main(Tab.Settings)) }) }
+                if (Brand.UPDATES) PendingUpdate.offer?.let { o -> add(SRow.Go("Update ready: ${Brand.NAME} ${o.release.version.removePrefix("v")}", "Press OK to see what's new and install it.", "Install") { nav.go(Route.Main(Tab.Settings)) }) }
                 if (f.issues != null) add(SRow.Go("Your reports", "Problems you reported, and what your server owner said. Say when one is fixed.", "") { nav.go(Route.Reports) })
             }
             "app" -> {
-                PendingUpdate.offer?.let { o ->
+                // A store build has no updater: the store brings new versions.
+                if (Brand.UPDATES) PendingUpdate.offer?.let { o ->
                     add(SRow.Go("Update ready: ${Brand.NAME} ${o.release.version.removePrefix("v")}", "Press OK to see what's new and install it.", "Install") { update = true })
                 }
-                add(SRow.Go("Check for updates", "Installs the newest ${Brand.NAME} from GitHub. Sign-in and settings stay.", "Version ${app.aurora.tv.BuildConfig.VERSION_NAME}") { update = true })
+                if (Brand.UPDATES) add(SRow.Go("Check for updates", "Installs the newest ${Brand.NAME} from GitHub. Sign-in and settings stay.", "Version ${app.aurora.tv.BuildConfig.VERSION_NAME}") { update = true })
                 add(SRow.Go("Switch profile", "Choose who's watching.", graph.store.profile?.name.orEmpty()) { nav.go(Route.Profiles) })
                 add(SRow.Go("About this Fire TV", "Decoders, HDR, sound, display modes and server reply time.", "") { about = true })
+            }
+            "speed" -> {
+                // Measured by the app as it is used. Nothing is sent anywhere.
+                val report = app.aurora.tv.Pulse.report(app.aurora.tv.Pulse.memoryMb())
+                app.aurora.tv.Pulse.lines(report).forEach { l -> add(SRow.Go(l.title, l.help, l.value, quiet = true) {}) }
+                add(SRow.Go("Measure again", "The numbers come from this session. Use the app for a minute, start a film, then come back here.", "") { tick++ })
+                add(SRow.Go("This Fire TV", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}. ${Brand.NAME} ${app.aurora.tv.BuildConfig.VERSION_NAME}.", "", quiet = true) {})
             }
             "sessions" -> {
                 val cap = data.sessionsCap

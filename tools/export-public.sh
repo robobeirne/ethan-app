@@ -28,7 +28,7 @@ git archive HEAD -- \
   README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md CONTRIBUTING.md .gitignore \
   build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat gradle \
   app silo "brands/$BRAND.properties" \
-  docs/server-setup.md docs/brands.md docs/releasing.md docs/screens-overview.png docs/screenshots docs/release-notes \
+  docs/server-setup.md docs/brands.md docs/releasing.md docs/screens-overview.png docs/screenshots docs/release-notes docs/store \
   .github/workflows .github/scripts \
   | tar -x -C "$OUT"
 

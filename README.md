@@ -64,6 +64,7 @@ Categories
 
 Title page
 - Episodes with spoiler protection: stills blurred and descriptions hidden until watched.
+- Up to three of the cast and the director as round portraits with names, above the buttons.
 - Cast and crew pages, collections in release order, trailers played inside the app.
 - All scores your server holds, in each site's own colour bands. Plain text marks, no score-site logos.
 
@@ -77,6 +78,10 @@ For the household
 - Profiles with PIN lock. Kids mode. Simple mode with large tiles.
 - Requests: search finds titles not on your server, and Silo's request service fetches them.
 - Movie Night bracket, Watch Tonight, an Advent calendar in December, a year in review, badges.
+
+Proof
+- Settings, Speed on this Fire TV: Aurora times its own start, its answer to a key press, its frames, its memory and the start of playback, and sets each beside the bar Amazon publishes. Nothing leaves the device.
+- Every page tells a screen reader its name as the page opens.
 
 Updates
 - Settings > Check for updates installs the newest release from this repository. Aurora checks the download's checksum, package, version and signing key before the Fire TV installer opens.
@@ -120,7 +125,7 @@ Rendered by the test suite against the demo library at 1920x1080. `./gradlew :ap
 | ![](docs/screenshots/05-details.png) | ![](docs/screenshots/06-episodes.png) |
 | ![](docs/screenshots/33-all-series.png) | ![](docs/screenshots/35-categories-films.png) |
 | ![](docs/screenshots/07-search.png) | ![](docs/screenshots/27-player-chapters.png) |
-| ![](docs/screenshots/20-settings.png) | ![](docs/screenshots/15-card-menu.png) |
+| ![](docs/screenshots/220-speed-on-this-fire-tv.png) | ![](docs/screenshots/15-card-menu.png) |
 | ![](docs/screenshots/198-kids-big-names.png) | ![](docs/screenshots/199-kids-maker-grid.png) |
 
 ## Build it yourself

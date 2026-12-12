@@ -162,6 +162,7 @@ fun PlayerScreen(initial: PlayRequest) {
     val profile = graph.store.profile
     val settings = graph.settings
 
+    remember { app.aurora.tv.Pulse.playAsked() }
     var req by remember { mutableStateOf(initial) }
     /** Bumped to reopen the same request, which an equal copy of req would not. */
     var reopen by remember { mutableIntStateOf(0) }
@@ -603,6 +604,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val e = engine ?: return@LaunchedEffect
         val s = session ?: return@LaunchedEffect
         snapshotFlow { e.playing && e.positionMs > 0 }.first { it }
+        app.aurora.tv.Pulse.firstPicture()
         graph.scope.launch { s.firstFrame(e.stats.videoDecoder) }
     }
     LaunchedEffect(engine, controls) { engine?.liftSubtitles(controls) }

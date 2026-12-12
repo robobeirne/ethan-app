@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.nav
 
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -183,6 +185,49 @@ class Navigator(start: Route) {
 
 val LocalNav = staticCompositionLocalOf<Navigator> { error("Navigator not provided") }
 
+/**
+ * What a screen reader says when a page opens, so a listener knows where a press has taken them.
+ * Home's own tabs name themselves; a title page and a person's page speak their own heading.
+ */
+fun paneName(route: Route): String? = when (route) {
+    Route.Connect -> "Connect to your server"
+    is Route.SignIn -> "Sign in"
+    Route.Profiles -> "Who's watching"
+    is Route.Main -> null
+    is Route.Details -> "Title page"
+    is Route.Player -> "Player"
+    is Route.Browse -> "Browse"
+    is Route.Person -> route.name.ifBlank { "Person" }
+    is Route.Lists -> "List"
+    is Route.Collection -> route.name.ifBlank { "Collection" }
+    is Route.BoxSet -> route.name.ifBlank { "Box set" }
+    Route.TasteSeed -> "Tell us what you like"
+    Route.Taste -> "Your taste"
+    Route.WatchTonight -> "Can't decide"
+    Route.HomeRows -> "Home rows"
+    Route.SubtitleStyle -> "Subtitle style"
+    Route.Reports -> "Your reports"
+    is Route.SettingsPage -> "Settings, " + route.id.replace('-', ' ')
+    Route.Sagas -> "Sagas"
+    Route.KidsSetup -> "Kids mode"
+    Route.Directors -> "Directors"
+    Route.Studios -> "Studios"
+    is Route.Saga -> "Road"
+    Route.Advent -> "Advent calendar"
+    Route.YearReview -> "Your year"
+    Route.MovieNight -> "Movie Night"
+    Route.Badges -> "Badges"
+    Route.Channels -> "Channels"
+    Route.Networks -> "Networks"
+    Route.Quiz -> "Quiz"
+    Route.BlindTicket -> "Blind ticket"
+    Route.TimeMachine -> "Time Machine"
+    is Route.Trailer -> "Trailer, " + route.title
+    is Route.RowGrid -> route.title
+    is Route.RowMaker -> "Make a row"
+    Route.SimpleSetup -> "Simple mode"
+}
+
 @Composable
 fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     val holder = rememberSaveableStateHolder()
@@ -200,7 +245,11 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
         transitionSpec = { fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast)) },
         label = "nav",
     ) { route ->
-        holder.SaveableStateProvider(route.key) { content(route) }
+        holder.SaveableStateProvider(route.key) {
+            val name = paneName(route)
+            if (name == null) content(route)
+            else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.semantics { paneTitle = name }) { content(route) }
+        }
     }
     // Drop saved state for pages that left the stack, so memory stays flat on long sessions.
     val live = nav.stack.map { it.key }.toSet()

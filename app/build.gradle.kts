@@ -32,6 +32,9 @@ fun builtInServer(key: String): String {
     val fromFile = if (f.exists()) props(f).getProperty("server") else null
     return (fromFile ?: System.getenv("DEFAULT_SERVER_" + key.uppercase())).orEmpty().trim().trimEnd('/')
 }
+// A store build (-Pstore=true or STORE_BUILD=1) carries no updater and no right to install packages:
+// an app store updates the app itself, and Amazon's policy asks a store app to leave updates to the store.
+val storeBuild: Boolean = (findProperty("store") as String?)?.toBoolean() ?: (System.getenv("STORE_BUILD") == "1")
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -43,8 +46,8 @@ android {
     defaultConfig {
         minSdk = 25 // Fire OS 6 (Android 7.1) and later: every Fire TV Stick and Cube still sold or supported
         targetSdk = 34 // Fire OS 14
-        versionCode = 43
-        versionName = "0.35.0"
+        versionCode = 44
+        versionName = "0.36.0"
         // Every Fire TV is ARM: 32-bit Fire OS, 64-bit only on newer sticks. Leaving out x86 saves about 8 MB.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
@@ -63,11 +66,13 @@ android {
                 buildConfigField("String", "BRAND_MARK", quoted(b.mark))
                 buildConfigField("String", "BRAND_TAG", quoted(b.tag))
                 buildConfigField("String", "BRAND_KEY", quoted(b.key))
-                buildConfigField("String", "UPDATE_REPO", quoted(b.updateRepo))
+                buildConfigField("String", "UPDATE_REPO", quoted(if (storeBuild) "" else b.updateRepo))
                 buildConfigField("String", "BRAND_SERVER", quoted(builtInServer(b.key)))
             }
         }
     }
+    // The store overlay removes REQUEST_INSTALL_PACKAGES from the merged manifest.
+    if (storeBuild) brands.forEach { b -> sourceSets.getByName(b.key).manifest.srcFile("src/store/AndroidManifest.xml") }
 
     // Release builds are signed with a private key that never enters git. It is read from
     // keystore.properties (local builds) or RELEASE_* environment variables (CI). Without it,

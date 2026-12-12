@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import app.aurora.tv.Brand
 import app.aurora.silo.Letter
 import app.aurora.tv.ui.components.FocusTrail
@@ -162,7 +164,7 @@ fun MainScreen(start: Tab) {
     // Once a day the app looks for a newer Aurora on GitHub and offers it. Nothing installs without OK.
     LaunchedEffect(Unit) {
         val now = System.currentTimeMillis()
-        if (app.aurora.tv.BuildConfig.DEBUG || now - graph.store.updateCheckedAt < 20 * 3_600_000L) return@LaunchedEffect
+        if (app.aurora.tv.BuildConfig.DEBUG || !Brand.UPDATES || now - graph.store.updateCheckedAt < 20 * 3_600_000L) return@LaunchedEffect
         delay(5_000) // let Home load first
         val found = runCatching { graph.updater.check() }.getOrNull() ?: return@LaunchedEffect
         graph.store.updateCheckedAt = now
@@ -178,7 +180,7 @@ fun MainScreen(start: Tab) {
     BackHandler(enabled = railOpen && tab != Tab.Home && FocusTrail.panels == 0) { tab = Tab.Home; scope.launch { railFocus[Tab.Home]!!.focusSoon() } }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
-        app.aurora.tv.ui.theme.SkyBox(follow = true) {
+        app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {
             // focusRestorer: coming back from the rail lands on the card you left, not wherever geometry points.
             Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
                 // Kids mode: its own Home, the library pages through the Kids catalog, and nothing else until a grown-up opens Settings.
@@ -731,6 +733,8 @@ private fun HomeTab() {
                 val bill = remember(tonight, day) { tonight?.let { tonightBill(it, day, app.aurora.tv.ui.theme.Today.time) }.orEmpty() }
                 // Under the rows that carry on, so what was in progress stays first.
                 val lead = sections.takeWhile { it.isResumeRow || it.isNextUpRow }.count { it.items.isNotEmpty() }.coerceAtLeast(1)
+                // Speed on this Fire TV: the first time Home shows its rows ends the cold start.
+                LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; app.aurora.tv.Pulse.homeReady() }
                 RowsPage(sections, featured, "home", loader::retry, extraButton = {
                     PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
                     if (cold) PillButton("Tell us what you like", Icons.thumbUp, onClick = { nav.go(Route.TasteSeed) })
