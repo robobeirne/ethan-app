@@ -135,6 +135,17 @@ class LibraryStripsTest {
         assertTrue("OK opens a grid of series: ${texts()}", has("${doors.genres.first().name} Series"))
     }
 
+    @Test fun backFromATitleInTheFirstRowLandsOnItsPoster() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabels()
+        assertTrue("two Downs and a Right reach the second card of the first row: $before", before.none { it.endsWith(", Series") || it == "Series" } && before.isNotEmpty())
+        keys(listOf(Key.DirectionCenter))
+        assertTrue("OK opens the title: ${texts()}", has("Episodes"))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
+        assertEquals("Back lands on the poster that was opened: ${texts().take(30)}", before, focusedLabels())
+    }
+
     @Test fun tilesAreAskedByTheServersOwnNames() {
         val genres = app.aurora.tv.ui.screens.libraryGenreDoors("movie", listOf("Zebra", "TV Movie", "Horror", "comedy", "Comedy", "", "Action", "News"))
         assertEquals("the familiar lead, a server's own follow, and what nobody browses stays out", listOf("Action", "comedy", "Horror", "Zebra"), genres.map { it.name })

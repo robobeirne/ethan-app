@@ -768,6 +768,9 @@ fun LibraryProgress(modifier: Modifier = Modifier) {
     }
 }
 
+/** One built page of Films or Series: its rows, and the genre and decade strips above them. */
+class LibraryPage(val rows: List<HomeSection>, val doors: LibraryDoors?)
+
 /** Films or Series: rows built from the library's own genres, moods, decades and scores, plus a Genres button. */
 @Composable
 private fun LibraryTab(kind: String) {
@@ -778,18 +781,17 @@ private fun LibraryTab(kind: String) {
     // Two views of one library: rows to browse like Home, or every title in a grid with a sort.
     var grid by rememberSaveable(kind) { mutableStateOf(false) }
     val window = graph.settings.newWindowDays
-    // Built rows are kept for five minutes: switching tabs, or Back from a title, shows them at once.
+    // A built page is kept for five minutes: switching tabs, or Back from a title, shows it at once.
+    // Rows and strips are kept as one, so the strips never leave a page whose rows stay.
     val apart = graph.settings.foreignApart
     val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}|$apart"
-    val doorsKey = "doors|$memoKey|${graph.kids}"
-    val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart)) {
-        RowsMemo.get(memoKey) ?: kotlinx.coroutines.coroutineScope {
+    val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart), initial = RowsMemo.get<LibraryPage>(memoKey)) {
+        RowsMemo.get<LibraryPage>(memoKey) ?: kotlinx.coroutines.coroutineScope {
             val fresh = async { serverRows(graph.catalog, kind, apart) }
             // Genres and decades for the strips at the top, asked while the rows are built.
             val doors = async { runCatching { libraryDoors(graph, type, apart) }.getOrNull() }
             val rows = libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await(), apart)
-            doors.await()?.let { RowsMemo.put(doorsKey, it) }
-            rows
+            LibraryPage(rows, doors.await())
         }.also { RowsMemo.put(memoKey, it) }
     }
     if (grid) { LibraryGrid(kind) { grid = false }; return }
@@ -799,9 +801,9 @@ private fun LibraryTab(kind: String) {
         when (val l = loader.load) {
             Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Centered {
+            is Load.Ready -> if (l.value.rows.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }, pageTitle = word, strip = RowsMemo.get<LibraryDoors>(doorsKey)?.takeIf { it.genres.isNotEmpty() || it.decades.isNotEmpty() }?.let { doors ->
+            } else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.clear(); loader.retry() }, pageTitle = word, strip = l.value.doors?.takeIf { it.genres.isNotEmpty() || it.decades.isNotEmpty() }?.let { doors ->
                 { restore, onTile ->
                     Column {
                         if (doors.genres.isNotEmpty()) DoorStrip("Genres", doors.genres, word, restore, onTile) { nav.go(it.target) }
