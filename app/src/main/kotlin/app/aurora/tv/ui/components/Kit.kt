@@ -112,6 +112,36 @@ object FocusTrail {
     var returning: FocusRequester? = null
     /** What opened each panel on screen now, oldest first. */
     val openers = ArrayList<FocusRequester>()
+    /** Where focus goes when [returning] has left the screen. */
+    var fallback: FocusRequester? = null
+    /** Where a question an action asked wants focus once it has closed, after any panel has been paid. */
+    var lastWord: FocusRequester? = null
+    /** Bumped each time a panel closes and owes its opener focus: the page's root then pays. */
+    var owed by androidx.compose.runtime.mutableIntStateOf(0)
+    /** Page roots on screen now. With none, a closing panel hands focus back itself. */
+    var roots = 0
+
+    /** Focus back to what opened the panel that has just closed, or to that panel's own opener. */
+    suspend fun handBack(o: FocusRequester, fallback: FocusRequester?) {
+        if (!o.focusSoon() && fallback != null && fallback !== o) { returning = fallback; fallback.focusSoon() }
+        if (returning === o || returning === fallback) returning = null
+    }
+}
+
+/**
+ * Pays focus back for panels that have closed. It sits at the root of the app, so its clock is
+ * the clock the screen is drawn by, and it is still there after the panel and the panel's own
+ * scope have gone.
+ */
+@Composable
+fun FocusHandBack() {
+    DisposableEffect(Unit) { FocusTrail.roots++; onDispose { FocusTrail.roots-- } }
+    LaunchedEffect(FocusTrail.owed) {
+        val last = FocusTrail.lastWord
+        FocusTrail.returning?.let { FocusTrail.handBack(it, FocusTrail.fallback) }
+        // A question an action asked has the last word on where focus sits.
+        if (last != null) { if (FocusTrail.lastWord === last) FocusTrail.lastWord = null; last.focusSoon() }
+    }
 }
 
 /**
@@ -141,10 +171,10 @@ fun Modifier.modal(): Modifier {
             opener?.let { o ->
                 FocusTrail.openers.remove(o)
                 FocusTrail.returning = o
-                kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch {
-                    if (!o.focusSoon() && fallback != null && fallback !== o) { FocusTrail.returning = fallback; fallback.focusSoon() }
-                    if (FocusTrail.returning === o || FocusTrail.returning === fallback) FocusTrail.returning = null
-                }
+                FocusTrail.fallback = fallback
+                // The app's root pays the focus back. A panel shown with no root around it pays for itself.
+                if (FocusTrail.roots > 0) FocusTrail.owed++
+                else kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch { FocusTrail.handBack(o, fallback) }
             }
         }
     }

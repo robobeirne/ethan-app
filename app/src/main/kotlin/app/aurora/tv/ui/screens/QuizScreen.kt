@@ -78,7 +78,7 @@ fun QuizScreen() {
     val answers = remember { List(4) { FocusRequester() } }
     val again = remember { FocusRequester() }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(QuizTint.copy(alpha = 0.22f), Color.Transparent), center = Offset(1700f, 0f), radius = 1300f)))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }

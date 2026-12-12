@@ -246,7 +246,10 @@ object Confirm {
             onDispose {
                 FocusTrail.panels--
                 // After the action panel has handed focus back, so this is the last word on where focus sits.
-                a.returnTo?.let { o -> CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch { kotlinx.coroutines.delay(80); o.focusSoon() } }
+                a.returnTo?.let { o ->
+                    if (FocusTrail.roots > 0) { FocusTrail.lastWord = o; FocusTrail.owed++ }
+                    else CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main).launch { kotlinx.coroutines.delay(80); o.focusSoon() }
+                }
             }
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

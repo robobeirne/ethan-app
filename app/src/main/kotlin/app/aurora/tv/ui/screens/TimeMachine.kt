@@ -91,7 +91,7 @@ fun TimeMachineScreen() {
     val dial = remember { FocusRequester() }
     var jumps by remember { mutableIntStateOf(0) }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Amber.copy(alpha = 0.2f), Color.Transparent), center = Offset(960f, 0f), radius = 1100f)))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop, bottom = 40.dp)) {
             MarqueeText("Time Machine", 44.sp, Modifier.padding(start = G.contentX))

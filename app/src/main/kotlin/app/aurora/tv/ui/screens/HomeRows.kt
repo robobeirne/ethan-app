@@ -175,7 +175,7 @@ fun RowGridScreen(id: String, title: String) {
         else r.items
     }
     val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -257,7 +257,7 @@ fun RowMakerScreen(index: Int) {
     // "Top rated" by TMDB joins the orders where IMDb scores are thin, or the row already uses it.
     val orders = OwnRows.sorts + if (f.sort == "rating_tmdb" || (coverage != null && !coverage.full("rating_imdb") && !coverage.none("rating_tmdb"))) listOf("rating_tmdb" to "Top rated on TMDB") else emptyList()
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX)) {
             Column(Modifier.width(420.dp).verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 T(if (existing == null) "Make your own row" else "Change your row", Type.page)

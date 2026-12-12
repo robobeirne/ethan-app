@@ -62,7 +62,8 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
 fun Backdrop(url: String?, modifier: Modifier = Modifier, widthFraction: Float = 0.8f, heightFraction: Float = 0.8f) {
     var mood by remember { mutableStateOf(G.ground) }
     val tint by animateColorAsState(mood, tween(700), label = "mood")
-    Box(modifier.fillMaxSize()) {
+    // The artwork owns this page: its own ground, so the sky behind never shows a seam at the art's edge.
+    Box(modifier.fillMaxSize().background(G.ground)) {
         Crossfade(url, Modifier.align(Alignment.TopEnd).fillMaxWidth(widthFraction).fillMaxHeight(heightFraction), tween(G.slow), label = "backdrop") { u ->
             Box(Modifier.fillMaxSize()) {
                 Art(u, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onColor = { mood = it; app.aurora.tv.ui.theme.Aura.take(it) })
@@ -84,7 +85,7 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, widthFraction: Float =
 
 /** Year, age rating, length and picture badges: the line under every title. */
 @Composable
-fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true) {
+fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true, ends: Boolean = false) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (item.isEpisode) {
             item.episodeLabel?.let { T(it, Type.meta, color = G.ink) }
@@ -108,8 +109,18 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true) {
                 else -> null
             }
         }
+        // When it would end if started this minute: the fact that settles a late evening.
+        if (ends) endsText(item)?.let { T(it, Type.meta, color = G.muted, maxLines = 1) }
     }
 }
+
+/** "Ends 23:10" for a film or episode not yet begun. A title in progress says it beside its time left. */
+fun endsText(item: Item, now: java.time.LocalTime = app.aurora.tv.ui.theme.Today.time): String? =
+    if (item.isSeries || item.totalSeconds <= 0 || item.progress != null) null else app.aurora.silo.lounge.ShowTimes.endsAt(now, item.totalSeconds)
+
+/** "23 min left, ends 21:47" for a title in progress. */
+fun remainingEnds(item: Item, now: java.time.LocalTime = app.aurora.tv.ui.theme.Today.time): String? =
+    remainingText(item)?.let { "$it, " + app.aurora.silo.lounge.ShowTimes.endsAt(now, item.totalSeconds - item.resumeSeconds).replaceFirstChar { c -> c.lowercase() } }
 
 fun qualityBadge(item: Item): String? {
     val r = item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution ?: return null
@@ -159,7 +170,7 @@ fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Mo
  * cross-fading, so details never need a separate page to judge a title.
  */
 @Composable
-fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = true, extra: @Composable (Item) -> Unit = {}) {
+fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = true, carryOn: String? = null, extra: @Composable (Item) -> Unit = {}) {
     val topTen = LocalTopTen.current
     AnimatedContent(item, modifier, transitionSpec = { fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast)) }, contentKey = { it?.id }, label = "hero") { it ->
         if (it == null) return@AnimatedContent
@@ -168,11 +179,13 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
             TitleArt(it, height = 72.dp)
             val rank = topTen[it.detailTarget]
             val callout = calloutOf(it)
-            if (rank != null || callout != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            // The title in progress says so before any rank or award: that is why it leads the page.
+            if (carryOn != null && it.id == carryOn) T("CARRY ON", Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+            else if (rank != null || callout != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (rank != null) { TopTenMark(Modifier.offset(x = (-5).dp)); T("#$rank on your server today", Type.label, color = G.ink) }
                 else if (callout != null) T(callout.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
-            MetaLine(it)
+            MetaLine(it, ends = true)
             // One line of judgement: how well it fits you, two scores, what kind of story. The reasons wait on the title page.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 MatchLine(it, compact = true)

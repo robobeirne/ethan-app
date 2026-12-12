@@ -256,7 +256,7 @@ fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
             T("Grown-ups only", Type.headline)
             Gap(h = 6.dp)
-            T(if (wrong) "Not quite. What is ${sum.text}?" else "What is ${sum.text}?", Type.title, color = if (wrong) G.accent else G.inkDim)
+            T(if (wrong) "Not quite. What is ${sum.text}?" else "What is ${sum.text}?", Type.title, color = if (wrong) G.alert else G.inkDim)
             Gap(h = 18.dp)
             Row(Modifier.height(40.dp).semantics { contentDescription = "${typed.length} of 2 digits entered" }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(2) { i ->

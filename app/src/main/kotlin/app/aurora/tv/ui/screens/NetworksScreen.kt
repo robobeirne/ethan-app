@@ -85,7 +85,7 @@ fun StudiosScreen() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val loader = rememberLoader("studios" to (graph.store.profile?.id to graph.demo)) { graph.studios.tiles() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x336B4A26), Color.Transparent), center = Offset(1500f, 0f), radius = 1400f)))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
@@ -107,7 +107,7 @@ fun NetworksScreen() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val loader = rememberLoader("networks" to (graph.store.profile?.id to graph.demo)) { graph.networks.tiles() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x33264A6B), Color.Transparent), center = Offset(1500f, 0f), radius = 1400f)))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }

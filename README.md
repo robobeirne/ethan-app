@@ -30,8 +30,15 @@ The guide: [docs/server-setup.md](docs/server-setup.md)
 
 ## What it does
 
+A look of its own
+- A sky of northern light behind every page, drawn by the app. Green and violet at rest. On Home, Films, Series and Categories the light takes the colour of the artwork in focus.
+- A display typeface for page names. A green accent. No red.
+- Settings, Interface, Look switches to Classic: a flat ground and a red accent. Classic stays in every later release.
+
 Home
-- A billboard for the focused title: logo, scores, age rating, length, 4K, HDR, Dolby Vision, Atmos, synopsis.
+- Opens on the title you are part-way through, with Resume in focus, the time left and the time the title would end. One press continues.
+- A billboard for the focused title: logo, scores, age rating, length, end time, 4K, HDR, Dolby Vision, Atmos, synopsis.
+- Tonight: a strip of things to do this evening. The film on air on your first channel, one film pick with its end time, the advent door in December, your saga road, a blind ticket, a film-night bracket, a quiz about your own library.
 - Continue Watching and Next Up in one row. Top 10 on your server. New episodes and new releases.
 - Top Picks and Because You Watched rows from a recommendation engine that runs on the Fire TV. Nothing leaves your server.
 - Hide rows, reorder them, or build your own row from genre, score and year rules.
@@ -108,7 +115,8 @@ Rendered by the test suite against the demo library at 1920x1080. `./gradlew :ap
 
 | | |
 |---|---|
-| ![](docs/screenshots/03-home.png) | ![](docs/screenshots/14-top-ten.png) |
+| ![](docs/screenshots/214-home-aurora.png) | ![](docs/screenshots/216-profiles-aurora.png) |
+| ![](docs/screenshots/215-home-tonight.png) | ![](docs/screenshots/14-top-ten.png) |
 | ![](docs/screenshots/05-details.png) | ![](docs/screenshots/06-episodes.png) |
 | ![](docs/screenshots/33-all-series.png) | ![](docs/screenshots/35-categories-films.png) |
 | ![](docs/screenshots/07-search.png) | ![](docs/screenshots/27-player-chapters.png) |

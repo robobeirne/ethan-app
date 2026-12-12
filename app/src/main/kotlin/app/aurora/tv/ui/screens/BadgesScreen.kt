@@ -70,7 +70,7 @@ fun BadgesScreen() {
     val loader = rememberLoader("badges" to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) { Badges.all(graph.lounge.badgeFacts(), ZoneId.systemDefault()) }
     val first = remember { FocusRequester() }
     var focused by remember { mutableStateOf<Badge?>(null) }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x33F2C94C), Color.Transparent), center = Offset(1700f, 0f), radius = 1300f)))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }

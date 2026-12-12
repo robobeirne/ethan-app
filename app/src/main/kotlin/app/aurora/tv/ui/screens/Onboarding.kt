@@ -39,11 +39,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.Profile
@@ -79,23 +81,17 @@ import kotlinx.coroutines.CancellationException
 /** Brand panel shared by the sign-in pages: the mark, a heading and one line of help. */
 @Composable
 private fun OnboardingFrame(heading: String, help: String, right: @Composable () -> Unit) {
-    Row(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF1A120E), G.ground))).padding(horizontal = G.safeX, vertical = G.safeTop + 16.dp)) {
-        Column(Modifier.weight(0.42f).fillMaxHeight().padding(end = 32.dp), verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.mark), null, Modifier.size(28.dp))
-                Gap(w = 10.dp)
-                T(Brand.MARK, Type.title, size = 22.sp, weight = FontWeight.ExtraBold)
-                if (Brand.TAG.isNotEmpty()) {
-                    Gap(w = 6.dp)
-                    T(Brand.TAG, Type.title, size = 22.sp, weight = FontWeight.Medium, color = G.accent)
-                }
+    app.aurora.tv.ui.theme.SkyBox(drift = true) {
+        Row(Modifier.fillMaxSize().padding(horizontal = G.safeX, vertical = G.safeTop + 16.dp)) {
+            Column(Modifier.weight(0.42f).fillMaxHeight().padding(end = 32.dp), verticalArrangement = Arrangement.Center) {
+                BrandMark(size = 40.dp)
+                Gap(h = 30.dp)
+                T(heading, Type.page, size = 46.sp, maxLines = 3)
+                Gap(h = 10.dp)
+                T(help, Type.body)
             }
-            Gap(h = 28.dp)
-            T(heading, Type.headline)
-            Gap(h = 12.dp)
-            T(help, Type.body)
+            Box(Modifier.weight(0.58f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { right() }
         }
-        Box(Modifier.weight(0.58f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { right() }
     }
 }
 
@@ -168,7 +164,7 @@ fun ConnectScreen() {
                 ChoiceRow("Explore the demo library", "See ${Brand.NAME} with sample titles, no server needed") {
                     graph.enterDemo(true); nav.reset(Route.Profiles)
                 }
-                error?.let { T(it, Type.meta, color = G.accent) }
+                error?.let { T(it, Type.meta, color = G.alert) }
             }
             // A server found later never pulls focus off the row you are on.
             LaunchedEffect(found.size) { if (!inList) first.focusSoon() }
@@ -183,7 +179,7 @@ fun ConnectScreen() {
                         PillButton("Back", onClick = { manual = false; error = null })
                     }
                 }
-                error?.let { T(it, Type.meta, color = G.accent, modifier = Modifier.width(460.dp)) }
+                error?.let { T(it, Type.meta, color = G.alert, modifier = Modifier.width(460.dp)) }
             }
             LaunchedEffect(Unit) { key.focusSoon() }
         }
@@ -334,7 +330,7 @@ fun SignInScreen(server: String, name: String?) {
                         PillButton("Use another server", onClick = otherServer)
                     }
                 }
-                error?.let { T(it, Type.meta, color = G.accent) }
+                error?.let { T(it, Type.meta, color = G.alert) }
             }
             LaunchedEffect(Unit) { key.focusSoon() }
         }
@@ -360,32 +356,38 @@ fun ProfilesScreen() {
         nav.reset(Route.Main())
     }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    // The sky wears the colour of the profile in focus: move along the row and the light follows.
+    var lit by remember { mutableStateOf<Color?>(null) }
+    app.aurora.tv.ui.theme.SkyBox(drift = true, tint = lit) {
+        BrandMark(Modifier.align(Alignment.TopStart).padding(start = G.safeX, top = G.safeTop + 6.dp))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner() }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> {
                 val first = remember { FocusRequester() }
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    T("Who's watching?", Type.display, size = 36.sp)
-                    Gap(h = 36.dp)
+                    T(app.aurora.tv.ui.theme.Today.greeting() + ".", Type.title, color = G.inkDim, weight = FontWeight.Medium)
+                    Gap(h = 4.dp)
+                    T("Who's watching?", Type.page, size = 56.sp)
+                    Gap(h = 30.dp)
                     // Scrolls when a household has more profiles than fit, centred when it doesn't.
                     val profiles = l.value
                     val at = profiles.indexOfFirst { it.id == graph.store.profile?.id }.coerceAtLeast(0)
                     androidx.compose.foundation.lazy.LazyRow(
                         Modifier.fillMaxWidth(),
                         state = androidx.compose.foundation.lazy.rememberLazyListState((at - 2).coerceAtLeast(0)),
-                        contentPadding = PaddingValues(horizontal = G.safeX),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                        contentPadding = PaddingValues(horizontal = G.safeX, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(30.dp, Alignment.CenterHorizontally),
                     ) {
                         items(profiles.size, key = { profiles[it].id }) { i ->
                             val p = profiles[i]
-                            ProfileTile(p, avatarColors[i % avatarColors.size], if (i == at) first else null) {
+                            val c = avatarColors[i % avatarColors.size]
+                            ProfileTile(p, c, if (i == at) first else null, onFocus = { lit = c }) {
                                 if (p.hasPin) pinFor = p else choose(p)
                             }
                         }
                     }
-                    Gap(h = 44.dp)
+                    Gap(h = 30.dp)
                     PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
                         scope.launch {
                             if (graph.demo) graph.enterDemo(false) else runCatching { graph.silo.logout() }
@@ -414,23 +416,39 @@ fun ProfilesScreen() {
     }
 }
 
+/** One profile: a round face in its own colour. In focus it grows, brightens and lights the sky. */
 @Composable
-private fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, onClick: () -> Unit) {
+private fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val dim by animateFloatAsState(if (focused) 1f else 0.62f, label = "profile-dim")
+    val dim by animateFloatAsState(if (focused) 1f else 0.6f, label = "profile-dim")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Focusable(onClick, Modifier.size(108.dp), shape = RoundedCornerShape(10.dp), scale = 1.08f, focusRequester = fr, onFocus = { focused = it }, label = p.name) {
-            Box(Modifier.fillMaxSize().background(color), contentAlignment = Alignment.Center) {
+        Focusable(onClick, Modifier.size(116.dp), shape = CircleShape, scale = 1.12f, focusRequester = fr, onFocus = { focused = it; if (it) onFocus() }, label = p.name) {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(color, app.aurora.tv.ui.theme.Aurora.cousin(color).copy(alpha = 0.55f).compositeOver(color)))), contentAlignment = Alignment.Center) {
                 if (p.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
-                else T(p.name.take(1).uppercase(), Type.display, size = 52.sp, color = Color(0xE6FFFFFF))
-                if (p.hasPin) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(22.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.lock, 13.dp, Color.White)
-                }
+                else T(p.name.take(1).uppercase(), Type.marquee, size = 64.sp, color = Color(0xF2FFFFFF))
+                if (!focused) Box(Modifier.fillMaxSize().background(Color(0x59000000)))
             }
         }
-        Gap(h = 12.dp)
-        T(p.name, Type.title, color = G.ink.copy(alpha = dim), maxLines = 1)
+        Gap(h = 14.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (p.hasPin) { Icon(Icons.lock, 13.dp, G.ink.copy(alpha = dim)); Gap(w = 6.dp) }
+            T(p.name, Type.title, color = G.ink.copy(alpha = dim), maxLines = 1)
+        }
         if (p.isChild) T("Kids", Type.caption)
+    }
+}
+
+/** The mark and the name, as they stand on the first-run pages. */
+@Composable
+internal fun BrandMark(modifier: Modifier = Modifier, size: Dp = 30.dp) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.mark), null, Modifier.size(size))
+        Gap(w = size / 3)
+        T(Brand.MARK, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.ExtraBold)
+        if (Brand.TAG.isNotEmpty()) {
+            Gap(w = 6.dp)
+            T(Brand.TAG, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.Medium, color = G.accent)
+        }
     }
 }
 
@@ -478,7 +496,7 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
     }
     Box(Modifier.fillMaxSize().background(Color(0xF20B0A09)), contentAlignment = Alignment.Center) {
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(message ?: "Enter ${p.name}'s PIN", Type.headline, color = if (message != null) G.accent else G.ink)
+            T(message ?: "Enter ${p.name}'s PIN", Type.headline, color = if (message != null) G.alert else G.ink)
             Gap(h = 22.dp)
             Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} digits entered" }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 val slots = maxOf(knownLength ?: 4, minOf(pin.length, 12))

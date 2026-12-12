@@ -96,7 +96,7 @@ fun HomeRowsScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 T("Home rows", Type.page)
@@ -233,11 +233,11 @@ fun SubtitleStyleScreen() {
 
     fun set(next: SubtitleStyle) { style = next; scope.launch { runCatching { graph.catalog.saveSubtitleStyle(next) } } }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         val s = style
         if (s == null) {
             when (val l = loader.load) { is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }; else -> Centered { Spinner(28.dp) } }
-            return@Box
+            return@SkyBox
         }
         Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX)) {
             Column(Modifier.width(520.dp)) {

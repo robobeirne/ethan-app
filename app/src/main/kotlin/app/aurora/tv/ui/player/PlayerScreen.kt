@@ -1341,7 +1341,7 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                     if (dur > 0) marks.forEach { m ->
                         drawLine(Color(0xB3F0B43C), Offset(size.width * (m.start / dur).toFloat().coerceIn(0f, 1f), y), Offset(size.width * (m.end / dur).toFloat().coerceIn(0f, 1f), y), t)
                     }
-                    drawLine(G.accent, Offset(0f, y), Offset(size.width * playedFrac, y), t)
+                    drawLine(G.accentLine, Offset(0f, y), Offset(size.width * playedFrac, y), t)
                     if (scrubSec != null) drawLine(Color(0xB3FFFFFF), Offset(size.width * minOf(frac, playedFrac), y), Offset(size.width * maxOf(frac, playedFrac), y), t)
                     // Chapter starts as small gaps in the line.
                     if (dur > 0) chapters.drop(1).forEach { c ->
@@ -1555,7 +1555,7 @@ private fun SeriesEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
                                 Art(it.stillUrl ?: it.backdropUrl ?: it.seriesBackdropUrl, Modifier.fillMaxSize())
                                 val frac = if (it.totalSeconds > 0) (it.resumeSeconds / it.totalSeconds).toFloat().coerceIn(0f, 1f) else 0f
                                 if (frac > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66FFFFFF))) {
-                                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(G.accent))
+                                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(G.accentLine))
                                 }
                             }
                             Gap(h = 6.dp)
@@ -2023,7 +2023,7 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
                                     label = "Episode ${ep.episodeNumber ?: ""}, ${ep.title}" + if (ep.id == w.id) ", now playing" else "") {
                                     Art(ep.stillUrl ?: ep.backdropUrl, Modifier.fillMaxSize(), obscure = hide)
                                     if (ep.id == w.id) Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(G.accent, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                        T("Now playing", Type.caption, color = Color.White)
+                                        T("Now playing", Type.caption, color = G.onAccent)
                                     }
                                     ep.progress?.let { app.aurora.tv.ui.components.ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
                                 }
@@ -2057,7 +2057,7 @@ private fun ChaptersStrip(chapters: List<app.aurora.silo.Chapter>, pos: () -> Do
                         Focusable({ onPick(c) }, Modifier.size(200.dp, 112.dp), focusRequester = if (i == current) fr else null) {
                             Art(graph.catalog.imageUrl(c.thumbnailUrl) ?: w.stillUrl ?: w.backdropUrl, Modifier.fillMaxSize())
                             if (i == current) Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(G.accent, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                T("Now", Type.caption, color = Color.White)
+                                T("Now", Type.caption, color = G.onAccent)
                             }
                         }
                         Gap(h = 6.dp)

@@ -2,6 +2,20 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.35.0
+
+The app gets a face. See docs/release-notes/v0.35.0.md.
+
+- A sky of northern light behind every page, drawn by the app. Green and violet at rest. The colour of the artwork in focus on Home, Films, Series, Categories and the saga pages.
+- Green replaces red as the accent. New brand mark, new launcher banner.
+- Settings, Interface, Look: Aurora or Classic. Classic is the look of 0.34.0 and stays for good.
+- Home opens on the title you are part-way through, with Resume in focus, the time left and the end time. Settings, Home screen, Home opens on brings back the server's pick.
+- Tonight: a strip on Home under Continue Watching with what is on air on your first Channel, tonight's film and its end time, the advent door, your saga road, Blind ticket, Movie Night, Quiz night and the year in review. Settings, Home screen, Tonight on Home turns the strip off.
+- "Ends 23:10" on the billboard for a film or an episode not begun.
+- First-run screens and the profile picker stand under the sky. The picker greets you by the hour, and one curtain of its sky takes the colour of the profile in focus.
+- Categories: a list known to be empty leaves its strip.
+- Fixed: closing a card's menu or a panel could leave focus in the side rail. The hand-back of focus ran on a timer of its own, apart from the page. The page's root now hands focus back on the clock the page is drawn by.
+
 ## 0.34.0
 
 More ways in, and a logo on most tiles.

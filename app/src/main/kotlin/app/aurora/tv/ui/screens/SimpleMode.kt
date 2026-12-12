@@ -213,7 +213,7 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, onPin: (String) -> String?
     }
     Box(Modifier.fillMaxSize().background(Color(0xF20B0A09)), contentAlignment = Alignment.Center) {
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(message ?: title, Type.headline, color = if (message?.startsWith("Wrong") == true || message?.startsWith("Those") == true) G.accent else G.ink)
+            T(message ?: title, Type.headline, color = if (message?.startsWith("Wrong") == true || message?.startsWith("Those") == true) G.alert else G.ink)
             Gap(h = 22.dp)
             Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} of ${SimpleLock.DIGITS} digits entered" }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(SimpleLock.DIGITS) { i -> Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else Color(0x33F3EFE9))) }
@@ -257,7 +257,7 @@ fun SimpleSetupScreen() {
     var step by remember { mutableStateOf<String?>(null) }
     var chosen by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp).width(620.dp)) {
             T("Simple mode", Type.page)
             Gap(h = 6.dp)

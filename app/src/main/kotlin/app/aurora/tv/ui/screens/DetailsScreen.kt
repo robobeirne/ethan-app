@@ -274,7 +274,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 val rank = app.aurora.tv.ui.components.calloutOf(item)
                 if (rank != null) { T(rank.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold); Gap(h = 6.dp) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MetaLine(item)
+                    MetaLine(item, ends = true)
                     // Seen it: said once, beside the facts. Marking it unwatched lives under More.
                     if (watched) { Gap(w = 12.dp); Icon(Icons.check, 14.dp, app.aurora.tv.ui.components.MATCH_GREEN); Gap(w = 4.dp); T("Watched", Type.meta, color = G.ink) }
                 }
@@ -288,7 +288,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     Synopsis(next.overview ?: item.overview.orEmpty(), 3) { synopsis = true }
                 } else if (plotHidden) HiddenPlot { plotShown = true }
                 else Synopsis(item.overview ?: item.tagline.orEmpty(), 4) { synopsis = true }
-                remainingText(target)?.let { left ->
+                app.aurora.tv.ui.components.remainingEnds(target)?.let { left ->
                     Gap(h = 10.dp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ProgressLine(target.progress ?: 0f, Modifier.size(140.dp, 3.dp)); Gap(w = 10.dp); T(left, Type.caption, color = G.inkDim)
@@ -497,7 +497,7 @@ private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onM
             }
             e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
             if (e.played) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(G.accent, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.check, 11.dp, Color.White)
+                Icon(Icons.check, 11.dp, G.onAccent)
             }
         }
         Gap(h = 8.dp)
@@ -634,7 +634,7 @@ private fun EpisodeRow(e: Item, hideSpoilers: Boolean, modifier: Modifier, onCli
                 }
                 e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
                 if (e.played) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(G.accent, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.check, 10.dp, Color.White)
+                    Icon(Icons.check, 10.dp, G.onAccent)
                 }
             }
             Gap(w = 16.dp)

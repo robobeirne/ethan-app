@@ -179,7 +179,7 @@ fun CollectionScreen(id: String, name: String, server: Boolean = false) {
     }
     val loader = rememberLoader(id to graph.demo) { fetch(null) }
     val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -219,7 +219,7 @@ fun BoxSetScreen(id: String, libraryId: String?, name: String) {
     val nav = app.aurora.tv.ui.nav.LocalNav.current
     val loader = rememberLoader(Triple(id, libraryId, graph.demo)) { graph.catalog.boxSetById(id, libraryId) }
     val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }

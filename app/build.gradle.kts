@@ -43,8 +43,8 @@ android {
     defaultConfig {
         minSdk = 25 // Fire OS 6 (Android 7.1) and later: every Fire TV Stick and Cube still sold or supported
         targetSdk = 34 // Fire OS 14
-        versionCode = 42
-        versionName = "0.34.0"
+        versionCode = 43
+        versionName = "0.35.0"
         // Every Fire TV is ARM: 32-bit Fire OS, 64-bit only on newer sticks. Leaving out x86 saves about 8 MB.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }

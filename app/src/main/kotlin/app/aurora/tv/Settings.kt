@@ -55,6 +55,10 @@ class Settings(private val prefs: SharedPreferences) {
     var filmsSort by Pref("added_at")
     /** One row for Continue Watching and Next Up, most recent first. */
     var mergeRows by Pref(false)
+    /** What Home's billboard opens on: "resume" (the title in progress, when there is one) or "pick" (the server's pick). */
+    var homeOpens by Pref("resume")
+    /** Tonight's programme on Home: what is on air, a film for the evening, today's advent door and the Lounge's games. */
+    var tonightStrip by Pref(true)
     /** Title under each poster in grids, for libraries where art alone isn't enough to tell films apart. */
     var posterTitles by Pref(false)
     /** Play a title's theme song softly on its page, when Silo has one. */
@@ -69,6 +73,8 @@ class Settings(private val prefs: SharedPreferences) {
     var reduceMotion by Pref(false)
     /** The focus halo and the rail's marker take the colour of the artwork in focus. */
     var artColour by Pref(true)
+    /** "aurora": northern light on every ground and a green accent. "classic": the plain ground and red accent of every release before 0.35. */
+    var look by Pref("aurora")
     /** Networks, studios and kids' makers show their logo, and directors their face. Off: names in type. */
     var brandLogos by Pref(true)
     /** Snow in December, and other touches that follow the calendar. */

@@ -73,7 +73,7 @@ fun ReportsScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 T("Your reports", Type.page)

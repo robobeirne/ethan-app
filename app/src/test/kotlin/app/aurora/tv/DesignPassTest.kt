@@ -50,6 +50,8 @@ class DesignPassTest {
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
         graph.settings.nextFilmRow = false
+        // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
+        graph.settings.tonightStrip = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         graph.settings.kidsMode = "off"; graph.settings.kidsLevel = "kids"; graph.grownUp = false
         graph.kidsChanged(); PagedCache.clear()

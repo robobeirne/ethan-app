@@ -96,6 +96,9 @@ class HabitsScreenTest {
 
     @Test fun homeOffersTheNextFilmOfASagaYouStarted() {
         // A Quiet Harbour is watched. Tideline's next film on the server is Undercurrent.
+        // Tonight's programme sits between Continue Watching and this row, and has its own tests
+        // in AuroraLookTest. Off here, so the row is on the first screen.
+        graph.settings.tonightStrip = false
         show(Route.Main(), 6000)
         assertTrue("the row is on Home", has("Your next film"))
         keys(listOf(Key.DirectionDown, Key.DirectionDown))
@@ -111,6 +114,8 @@ class HabitsScreenTest {
 
     @Test fun theNextFilmRowCanBeTurnedOff() {
         graph.settings.nextFilmRow = false
+        // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
+        graph.settings.tonightStrip = false
         show(Route.Main(), 6000)
         assertFalse(has("Your next film"))
     }
@@ -119,6 +124,8 @@ class HabitsScreenTest {
 
     @Test fun anOwnRowSitsUnderContinueWatchingAndEndsInSeeAll() {
         graph.settings.nextFilmRow = false
+        // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
+        graph.settings.tonightStrip = false
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("", BrowseFilter(sort = "title"))))
         val total = read { graph.demoCatalog.query(BrowseFilter(sort = "title").let { CatalogQuery(type = "video", sort = "title", desc = false, limit = 100) }) }.items.size
         show(Route.Main(), 6000)
@@ -169,6 +176,8 @@ class HabitsScreenTest {
 
     @Test fun ownRowsShowAsTheCardsTheyAsk() {
         graph.settings.nextFilmRow = false
+        // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
+        graph.settings.tonightStrip = false
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("", BrowseFilter(type = "series", sort = "rating_imdb"), posters = true), OwnRow("Friday night", BrowseFilter(type = "movie", genre = "Drama", sort = "random"))))
         show(Route.Main(), 6000)
         assertTrue(has("Top rated series"))

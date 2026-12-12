@@ -214,7 +214,7 @@ private class Actions(val title: String, val options: List<Pair<String, String>>
  */
 @Composable
 fun SettingsPageScreen(id: String) {
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    app.aurora.tv.ui.theme.SkyBox {
         SettingsPageContent(id, start = G.contentX, width = 680.dp, full = true, first = remember { FocusRequester() })
     }
 }
@@ -401,7 +401,9 @@ internal fun SettingsPageContent(
                 add(local("scores", "Show critic and audience scores", "IMDb, Rotten Tomatoes and Metacritic on the billboard and title pages, when Silo has them.", onOff, b(s.showScores)) { s.showScores = it == "on" })
                 add(local("cardscore", "Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none. Children's profiles never show scores.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), s.scoreOnCards) { s.scoreOnCards = it })
-                add(local("colour", "Colour from artwork", "The glow round a poster in focus and the side menu's marker take the colour of that poster.", onOff, b(s.artColour)) {
+                add(local("look", "Look", "Aurora draws northern light across every page and marks progress in green. Classic is the plain dark ground and red accent of earlier versions. Classic stays for good: a new look never replaces the old one.",
+                    listOf("aurora" to "Aurora", "classic" to "Classic"), s.look) { s.look = it; app.aurora.tv.ui.theme.Look.classic = it == "classic" })
+                add(local("colour", "Colour from artwork", "The glow round a poster in focus, the side menu's marker and the northern light behind the page take the colour of that poster.", onOff, b(s.artColour)) {
                     s.artColour = it == "on"; app.aurora.tv.ui.theme.Aura.on = s.artColour
                 })
                 add(local("logos", "Logos and faces", "Networks, studios and kids' makers show their official logo, in white to match their tile, and each director shows a portrait. Logos load from TMDB, portraits from your server. Off keeps every name in type.", onOff, b(s.brandLogos)) { s.brandLogos = it == "on" })
@@ -442,6 +444,9 @@ internal fun SettingsPageContent(
             }
             "home-screen" -> {
                 add(SRow.Go("Home rows", "Hide rows you never use, add rows from your server's gallery, make rows of your own and put your favourites first.", "") { nav.go(Route.HomeRows) })
+                add(local("opens", "Home opens on", "What you are watching puts the title in progress on the billboard with Resume in focus, so one press carries on. A pick for you shows your server's featured title there, as before.",
+                    listOf("resume" to "What you are watching", "pick" to "A pick for you"), s.homeOpens) { s.homeOpens = it })
+                add(local("tonight", "Tonight on Home", "A strip under Continue Watching with what is on air, a film for this evening and when it would end, today's advent door, your saga and the Lounge's games.", onOff, b(s.tonightStrip)) { s.tonightStrip = it == "on" })
                 add(local("next-film", "Your next film", "A Home row with the next film of each saga you are part of the way through. Hold OK on a film to drop its saga from the row.", onOff, b(s.nextFilmRow)) { s.nextFilmRow = it == "on"; graph.forgetHome() })
                 add(local("merge", "One row for Continue Watching and Next Up", "Titles you're part way through, then the next episodes, in one row.", onOff, b(s.mergeRows)) {
                     s.mergeRows = it == "on"

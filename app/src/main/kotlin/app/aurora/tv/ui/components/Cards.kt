@@ -206,15 +206,15 @@ fun TopTenMark(modifier: Modifier) {
         modifier.padding(5.dp).size(26.dp, 32.dp).clip(RoundedCornerShape(2.dp)).background(G.accent),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        T("TOP", Type.caption.copy(lineHeight = 11.sp), color = Color.White, size = 9.sp, weight = FontWeight.Black)
-        T("10", Type.caption.copy(lineHeight = 16.sp), color = Color.White, size = 15.sp, weight = FontWeight.Black)
+        T("TOP", Type.caption.copy(lineHeight = 11.sp), color = G.onAccent, size = 9.sp, weight = FontWeight.Black)
+        T("10", Type.caption.copy(lineHeight = 16.sp), color = G.onAccent, size = 15.sp, weight = FontWeight.Black)
     }
 }
 
 @Composable
 fun CalloutStrip(c: Callout, modifier: Modifier) {
     Box(modifier.padding(5.dp).clip(RoundedCornerShape(3.dp)).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else Color.White, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
+        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else G.onAccent, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 

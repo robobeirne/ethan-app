@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -178,14 +179,20 @@ private fun serverRows(kind: String, facets: app.aurora.silo.Facets?): List<Pair
 @Composable
 private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.size}", head: FocusRequester? = null) {
     val nav = LocalNav.current
+    val graph = LocalGraph.current
+    // A tile found empty on an earlier look is left out: a list the server cannot fill is a dead end, not a choice.
+    // On the first look nothing is known yet, so an empty tile dims where it stands and no tile moves under the remote.
+    val shown = remember(tiles, graph.demo, graph.store.profile?.id) {
+        tiles.filter { t -> TileArt["${t.third.encode()}|${graph.demo}|${graph.store.profile?.id}"]?.let { it.item != null } ?: true }.ifEmpty { tiles }
+    }
     Column {
         Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T(title, Type.title)
             Gap(w = 10.dp)
-            T(count, Type.meta, Modifier.padding(bottom = 2.dp))
+            T(if (count == "${tiles.size}") "${shown.size}" else count, Type.meta, Modifier.padding(bottom = 2.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-            itemsIndexed(tiles, key = { _, it -> it.third.encode() }) { i, (name, tag, filter) -> LibraryTile(name, tag, filter, if (i == 0) head else null) { nav.go(Route.Browse(filter)) } }
+            itemsIndexed(shown, key = { _, it -> it.third.encode() }) { i, (name, tag, filter) -> LibraryTile(name, tag, filter, if (i == 0) head else null) { nav.go(Route.Browse(filter)) } }
         }
     }
 }
@@ -251,7 +258,7 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: Foc
     val empty = art.load is Load.Ready && top == null
     val url = top?.backdropUrl ?: top?.posterUrl
     // An empty tile says so instead of opening an empty grid.
-    Focusable({ if (empty) app.aurora.tv.ui.components.Toast.show("Nothing on your server matches $name yet.") else onClick() }, Modifier.size(272.dp, 153.dp), scale = 1.04f, focusRequester = fr, label = name) {
+    Focusable({ if (empty) app.aurora.tv.ui.components.Toast.show("Nothing on your server matches $name yet.") else onClick() }, Modifier.size(272.dp, 153.dp).alpha(if (empty) 0.45f else 1f), scale = 1.04f, focusRequester = fr, label = if (empty) "$name. None on your server yet" else name) {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
