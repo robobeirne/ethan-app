@@ -35,7 +35,8 @@ git archive HEAD -- \
 # One brand only.
 for d in "$OUT"/app/src/*/; do
   n="$(basename "$d")"
-  case "$n" in main|test|"$BRAND") ;; *) rm -rf "$d";; esac
+  # store is no brand: the manifest overlay of a store build (-Pstore=true).
+  case "$n" in main|test|store|"$BRAND") ;; *) rm -rf "$d";; esac
 done
 printf '%s\n' "$BRAND" > "$OUT/brands/default"
 
