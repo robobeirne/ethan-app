@@ -379,6 +379,8 @@ fun RowsPage(
      * tile to put focus back on after Back, if any, and tells the page which tile focus is on.
      */
     strip: (@Composable (restore: String?, onTile: (String) -> Unit) -> Unit)? = null,
+    /** Rows of tiles between the rows of titles, each after a number of rows. They restore focus as [strip] does. */
+    midStrips: List<MidStrip> = emptyList(),
     /** Takes focus in place of Play when the page opens with nothing to return to: the chip that brought the page up. */
     startFocus: FocusRequester? = null,
 ) {
@@ -491,12 +493,19 @@ fun RowsPage(
                             extraButton?.invoke()
                         }
                     }
+                    // A strip's tiles pin to the left edge as cards do: under the rows' own rule a long strip slides its first tile under the rail.
                     if (strip != null) item(key = "strip") {
-                        strip(focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)) { name ->
-                            restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
+                            strip(focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)) { name ->
+                                restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null
+                            }
                         }
                     }
-                    rows.forEach { s ->
+                    val stripCall: (String) -> Unit = { name -> restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null }
+                    val stripRestore = focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)
+                    rows.forEachIndexed { rowAt, s ->
+                        // A strip set after more rows than the page has closes the page.
+                        midStrips.filter { it.after.coerceAtMost(rows.size) == rowAt && rowAt > 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall) } } }
                         item(key = "row:${s.id}") {
                             val top = isTopTen(s)
                             Column(Modifier.padding(bottom = if (top) 10.dp else 16.dp)) {
@@ -554,6 +563,7 @@ fun RowsPage(
                             }
                         }
                     }
+                    midStrips.filter { it.after >= rows.size || it.after <= 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall) } } }
                 }
             }
             // Cards slide under a soft edge on the left instead of being cut off.
@@ -582,13 +592,17 @@ fun RowsPage(
         val row = rows[rowAt]
         val key = "${row.id}|${row.items[cardAt].id}"
         focusKey = key
-        list.scrollToItem(rowAt + 1)
+        // The billboard, the top strip, and the strips set before this row all sit above it.
+        list.scrollToItem(rowAt + 1 + (if (strip != null) 1 else 0) + midStrips.count { it.after in 1..rowAt && it.after < rows.size })
         androidx.compose.runtime.withFrameNanos { }
         rowStates[row.id]?.scrollToItem(cardAt)
         androidx.compose.runtime.withFrameNanos { }
         cardFocus[key]?.focusSoon() ?: playFocus.focusSoon()
     }
 }
+
+/** A row of tiles set between a page's rows of titles: after [after] of them. [key] is its own on the page. */
+class MidStrip(val after: Int, val key: String, val content: @Composable (restore: String?, onTile: (String) -> Unit) -> Unit)
 
 /** The focus key of a row's "See all" tile, in place of a title's id. */
 const val SEE_ALL_KEY = "see-all"
@@ -754,6 +768,9 @@ fun LibraryProgress(modifier: Modifier = Modifier) {
     }
 }
 
+/** One built page of Films or Series: its rows, and the genre and decade strips above them. */
+class LibraryPage(val rows: List<HomeSection>, val doors: LibraryDoors?)
+
 /** Films or Series: rows built from the library's own genres, moods, decades and scores, plus a Genres button. */
 @Composable
 private fun LibraryTab(kind: String) {
@@ -764,15 +781,22 @@ private fun LibraryTab(kind: String) {
     // Two views of one library: rows to browse like Home, or every title in a grid with a sort.
     var grid by rememberSaveable(kind) { mutableStateOf(false) }
     val window = graph.settings.newWindowDays
-    // Built rows are kept for five minutes: switching tabs, or Back from a title, shows them at once.
+    // A built page is kept for five minutes after it leaves the screen: switching tabs, or Back from a title, shows it at once.
+    // Rows and strips are kept as one, so the strips never leave a page whose rows stay.
     val apart = graph.settings.foreignApart
     val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}|$apart"
-    val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart)) {
-        RowsMemo.get(memoKey) ?: kotlinx.coroutines.coroutineScope {
+    val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart), initial = RowsMemo.get<LibraryPage>(memoKey) ?: RowsMemo.last(memoKey)) {
+        RowsMemo.get<LibraryPage>(memoKey) ?: kotlinx.coroutines.coroutineScope {
             val fresh = async { serverRows(graph.catalog, kind, apart) }
-            libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await(), apart)
+            // Genres and decades for the strips at the top, asked while the rows are built.
+            val doors = async { runCatching { libraryDoors(graph, type, apart) }.getOrNull() }
+            val rows = libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await(), apart)
+            LibraryPage(rows, doors.await())
         }.also { RowsMemo.put(memoKey, it) }
     }
+    // The five minutes count from when the page was last on screen: a title opened from a page
+    // that had been up for six still finds it on Back.
+    androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
     if (grid) { LibraryGrid(kind) { grid = false }; return }
     var genres by remember { mutableStateOf(false) }
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
@@ -780,9 +804,16 @@ private fun LibraryTab(kind: String) {
         when (val l = loader.load) {
             Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Centered {
+            is Load.Ready -> if (l.value.rows.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value, featuredOf(l.value), "lib:$kind", { RowsMemo.clear(); loader.retry() }, pageTitle = word, browse = {
+            } else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word, strip = l.value.doors?.takeIf { it.genres.isNotEmpty() || it.decades.isNotEmpty() }?.let { doors ->
+                { restore, onTile ->
+                    Column {
+                        if (doors.genres.isNotEmpty()) DoorStrip("Genres", doors.genres, word, restore, onTile) { nav.go(it.target) }
+                        if (doors.decades.isNotEmpty()) DoorStrip("Decades", doors.decades, word, restore, onTile) { nav.go(it.target) }
+                    }
+                }
+            }, browse = {
                 Chip("All $word", icon = Icons.grid) { grid = true }
                 Chip("Genres", icon = Icons.chevronDown) { genres = true }
                 // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.
@@ -802,11 +833,27 @@ private fun LibraryTab(kind: String) {
 
 /** Films and Series rows, kept briefly so a tab switch doesn't rebuild them. */
 object RowsMemo {
-    private val map = HashMap<String, Pair<Long, Any>>()
+    private class Kept(val at: Long, val v: Any)
+    private val map = HashMap<String, Kept>()
+    /** The time, in milliseconds. A test moves it on. */
+    @Volatile var clock: () -> Long = System::currentTimeMillis
+    /** The page kept under [key], while it is fresh: seen in the last five minutes and not marked out of date. */
     @Suppress("UNCHECKED_CAST")
-    fun <T> get(key: String): T? = map[key]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }?.second as T?
-    fun put(key: String, v: Any) { map[key] = System.currentTimeMillis() to v }
-    fun clear() = map.clear()
+    @Synchronized fun <T> get(key: String): T? = map[key]?.takeIf { it.at > 0 && clock() - it.at < 5 * 60_000L }?.v as T?
+    /**
+     * The page last kept under [key], however old. A page opens on this at once and reads a
+     * fresh one behind it, so Back from a title never finds an empty page with focus in the
+     * side rail, whatever went out of date while the title was open.
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Synchronized fun <T> last(key: String): T? = map[key]?.v as T?
+    @Synchronized fun put(key: String, v: Any) { map[key] = Kept(clock(), v) }
+    /** The page under [key] was on screen until now: its five minutes start again. */
+    @Synchronized fun seen(key: String) { map[key]?.let { if (it.at > 0) map[key] = Kept(clock(), it.v) } }
+    /** Every kept page is out of date: taste, a setting or a refresh changed what the server would say. */
+    @Synchronized fun expire() { for (k in map.keys.toList()) map[k] = Kept(0, map.getValue(k).v) }
+    /** Forgets every page outright: another profile, another server. */
+    @Synchronized fun clear() = map.clear()
 }
 
 /**

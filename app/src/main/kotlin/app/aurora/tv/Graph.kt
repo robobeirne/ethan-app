@@ -307,9 +307,10 @@ class Graph(context: Context) {
         featuresKey = null; loadFeatures()
         if (key == SettingKeys.HIDE_WATCHED || key == SettingKeys.NEXT_UP_MODE || key == SettingKeys.NEW_FIRST ||
             key == SettingKeys.METADATA_LANG || key == SettingKeys.HIDDEN_LIBRARIES) {
-            memHome = null; RowsMemo.clear(); homeTick++
+            memHome = null; RowsMemo.expire(); homeTick++
         }
-        if (key == SettingKeys.HIDDEN_LIBRARIES) { PagedCache.clear(); TileArt.clear() }
+        // A hidden library leaves at once: no kept page may show its titles again, not even for a moment.
+        if (key == SettingKeys.HIDDEN_LIBRARIES) { PagedCache.clear(); TileArt.clear(); RowsMemo.clear() }
     }
 
     // ---- Home cache: memory for going back, disk for an instant first screen ----
@@ -426,10 +427,10 @@ class Graph(context: Context) {
      * more times as the server finishes working the new taste into its rows.
      */
     fun tasteChanged() {
-        forgetHome(); forgetDiscovery(); RowsMemo.clear(); homeTick++
+        forgetHome(); forgetDiscovery(); RowsMemo.expire(); homeTick++
         tasteBumps?.cancel()
         tasteBumps = scope.launch {
-            for (wait in listOf(4_000L, 15_000L, 45_000L)) { kotlinx.coroutines.delay(wait); forgetHome(); RowsMemo.clear(); homeTick++ }
+            for (wait in listOf(4_000L, 15_000L, 45_000L)) { kotlinx.coroutines.delay(wait); forgetHome(); RowsMemo.expire(); homeTick++ }
         }
     }
 

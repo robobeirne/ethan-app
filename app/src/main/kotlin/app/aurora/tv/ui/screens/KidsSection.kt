@@ -62,6 +62,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Where the "See all" tile of a Kids section row goes: the filter the row is the first page of.
@@ -73,14 +74,18 @@ object KidsRows {
     fun put(id: String, filter: BrowseFilter) { filters[id] = filter }
 }
 
-/**
- * A way into the section that is not a maker: a genre or a decade. [key] is its own on the
- * page, [filter] the grid it opens, [art] the picture of its best title.
- */
-class KidsDoor(val key: String, val name: String, val filter: BrowseFilter, val tint: Long, val art: String? = null)
+/** A way into the section that is not a maker: a genre, a decade, an age band, a language or a saga. */
+typealias KidsDoor = Door
 
-/** One half of the Kids section, films or series: its makers, its genres, its decades and its rows. */
-class KidsPage(val makers: KidsMakers, val rows: List<HomeSection>, val genres: List<KidsDoor> = emptyList(), val decades: List<KidsDoor> = emptyList())
+/**
+ * One half of the Kids section, films or series: its makers and its rows, and the doors that
+ * hold titles. [genres] and [decades] sit at the top. [worlds], [ages] and [languages] sit
+ * between the rows.
+ */
+class KidsPage(
+    val makers: KidsMakers, val rows: List<HomeSection>, val genres: List<KidsDoor> = emptyList(), val decades: List<KidsDoor> = emptyList(),
+    val worlds: List<KidsDoor> = emptyList(), val ages: List<KidsDoor> = emptyList(), val languages: List<KidsDoor> = emptyList(),
+)
 
 /** Genres a children's shelf leads with, in tile order, each with its colour. A server's other genres follow by name. */
 private val GENRE_ORDER = listOf(
@@ -92,8 +97,6 @@ private val GENRE_ORDER = listOf(
 /** Filed on every title of the shelf, or not for a children's page: no tile. */
 private val GENRE_SKIP = setOf("family", "kids", "children", "horror", "crime", "war", "thriller", "news", "talk", "soap", "reality", "war & politics", "tv movie", "erotic", "adult")
 
-private val PALETTE = listOf(0xFF2A7FBF, 0xFF2E9E5B, 0xFFE0A526, 0xFF7B52C7, 0xFFC8452F, 0xFF4C8C8A, 0xFFD6478A, 0xFF8C5A3C)
-
 /**
  * The genre tiles one half of the section may show, before the server is asked which hold
  * titles: the server's own genre names, children's favourites first, none a kids page has no place for.
@@ -104,7 +107,7 @@ fun kidsGenreDoors(type: String, makers: KidsMakers): List<KidsDoor> {
     val names = makers.genres.filter { it.lowercase() !in GENRE_SKIP && it.lowercase() !in banned }.distinctBy { it.lowercase() }
     val rank = GENRE_ORDER.mapIndexed { i, (n, _) -> n.lowercase() to i }.toMap()
     return names.sortedWith(compareBy({ rank[it.lowercase()] ?: Int.MAX_VALUE }, { it.lowercase() })).take(MAX_GENRES).mapIndexed { i, g ->
-        val tint = GENRE_ORDER.firstOrNull { it.first.equals(g, true) }?.second ?: PALETTE[i % PALETTE.size]
+        val tint = GENRE_ORDER.firstOrNull { it.first.equals(g, true) }?.second ?: DOOR_PALETTE[i % DOOR_PALETTE.size]
         KidsDoor("genre:$g", g, BrowseFilter(type = type, genre = g, sort = "rating_imdb", title = "Kids $g $word", preset = makers.base.encode()), tint)
     }
 }
@@ -113,8 +116,63 @@ fun kidsGenreDoors(type: String, makers: KidsMakers): List<KidsDoor> {
 fun kidsDecadeDoors(type: String, makers: KidsMakers): List<KidsDoor> {
     val word = if (type == "movie") "Films" else "Series"
     return (2020 downTo 1950 step 10).mapIndexed { i, d ->
-        KidsDoor("decade:$d", "${d}s", BrowseFilter(type = type, decade = d, sort = "rating_imdb", title = "Kids $word of the ${d}s", preset = makers.base.encode()), PALETTE[i % PALETTE.size])
+        KidsDoor("decade:$d", "${d}s", BrowseFilter(type = type, decade = d, sort = "rating_imdb", title = "Kids $word of the ${d}s", preset = makers.base.encode()), DOOR_PALETTE[i % DOOR_PALETTE.size])
     }
+}
+
+/**
+ * The age tiles one half of the section may show: the server's own certificates in three
+ * bands, each band apart from the others. A band the server names no certificate of gets no tile.
+ */
+fun kidsAgeDoors(type: String, makers: KidsMakers): List<KidsDoor> {
+    val word = if (type == "movie") "Films" else "Series"
+    val aged = makers.ratings.mapNotNull { r -> Kids.ageOf(r)?.let { r to it } }
+    fun band(key: String, name: String, tint: Long, ages: IntRange): KidsDoor? {
+        val certificates = aged.filter { it.second in ages }.map { it.first }.takeIf { it.isNotEmpty() } ?: return null
+        return KidsDoor("age:$key", name, BrowseFilter(type = type, sort = "rating_imdb", title = "Kids $word: $name", preset = makers.base.copy(ratings = certificates).encode()), tint)
+    }
+    return listOfNotNull(
+        band("little", "Little Ones", 0xFFE0A526, 0..KidsLevel.Little.maxCert),
+        band("middle", "Ages 7 and Up", 0xFF2E9E5B, KidsLevel.Little.maxCert + 1..KidsLevel.Kids.maxCert),
+        band("older", "Ages 12 and Up", 0xFF2A7FBF, KidsLevel.Kids.maxCert + 1..KidsLevel.Older.maxCert),
+    )
+}
+
+/** Languages a family shelf most often holds beside English, in tile order. A server's other languages follow by name. */
+private val LANGUAGE_ORDER = listOf("ja", "fr", "es", "de", "it", "ga", "ko", "zh", "sv", "da", "no", "nl", "pt")
+
+/** The language tiles one half of the section may show: every language the server names but English. */
+fun kidsLanguageDoors(type: String, makers: KidsMakers): List<KidsDoor> {
+    val word = if (type == "movie") "Films" else "Series"
+    val codes = makers.languages.map { it.trim().lowercase() }.filter { it.isNotEmpty() && it != "en" }.distinct()
+    return codes.sortedWith(compareBy({ LANGUAGE_ORDER.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }, { languageName(it) })).take(MAX_LANGUAGES_ASKED).mapIndexed { i, code ->
+        val name = languageName(code)
+        KidsDoor("language:$code", name, BrowseFilter(type = type, language = code, sort = "rating_imdb", title = "Kids $word in $name", preset = makers.base.encode()), DOOR_PALETTE[(i + 3) % DOOR_PALETTE.size])
+    }
+}
+
+/**
+ * Sagas a child would know, as doors onto their roads: a saga with two titles on the Kids
+ * shelf, where the shelf holds at least half of what the server has of it. Read from the
+ * roads the app already keeps. A first launch waits a short while for them, then goes without.
+ */
+suspend fun kidsWorldDoors(graph: Graph, type: String): List<KidsDoor> {
+    val roads = graph.lounge.roadsNow() ?: withTimeoutOrNull(WORLDS_WAIT_MS) { runCatching { graph.lounge.roads() }.getOrNull() } ?: return emptyList()
+    return kidsWorldDoors(roads, type)
+}
+
+fun kidsWorldDoors(roads: List<app.aurora.silo.discover.SagaRoad>, type: String): List<KidsDoor> {
+    val films = type == "movie"
+    return roads.mapNotNull { r ->
+        // A film-maker's road is no world: the Directors page holds those.
+        if (r.saga.director) return@mapNotNull null
+        val owned = r.stops.mapNotNull { it.item }
+        val shelf = owned.filter { app.aurora.silo.discover.KidsShelf.holds(it) }
+        val mine = shelf.filter { it.isSeries != films }
+        if (shelf.size < 2 || shelf.size * 2 < owned.size || mine.isEmpty()) return@mapNotNull null
+        val face = mine.maxByOrNull { it.ratingImdb ?: 0.0 } ?: return@mapNotNull null
+        KidsDoor("world:${r.saga.id}", r.saga.name, null, r.saga.accent, face.backdropUrl ?: face.seriesBackdropUrl ?: face.posterUrl, Route.Saga(r.saga.id))
+    }.take(MAX_WORLDS)
 }
 
 /**
@@ -167,12 +225,10 @@ suspend fun kidsPage(graph: Graph, type: String, foreignApart: Boolean): KidsPag
     val makers = graph.kidsBook.makers(type)
     val catalog = graph.catalog
     val gate = Semaphore(5)
-    // Genres and decades: a tile for each that holds enough, wearing the picture of its best title.
+    // Genres, decades, ages and languages: a tile for each that holds enough, wearing the picture of its best title.
     // Asked beside the rows, through a gate of their own, so the page waits for the slower of the two and not for both.
-    val doorGate = Semaphore(8)
-    val doorsAsked = (kidsGenreDoors(type, makers) + kidsDecadeDoors(type, makers)).map { d ->
-        async { doorGate.withPermit { d to runCatching { catalog.query(d.filter.toQuery(foreignApart).copy(limit = DOOR, skipTotal = true)).items }.getOrNull().orEmpty() } }
-    }
+    val doorsAsked = async { openDoors(catalog, kidsGenreDoors(type, makers) + kidsDecadeDoors(type, makers) + kidsAgeDoors(type, makers) + kidsLanguageDoors(type, makers), foreignApart) }
+    val worldsAsked = async { runCatching { kidsWorldDoors(graph, type) }.getOrDefault(emptyList()) }
     val asked = kidsShelfRows(type, makers).map { r ->
         async {
             gate.withPermit {
@@ -182,15 +238,7 @@ suspend fun kidsPage(graph: Graph, type: String, foreignApart: Boolean): KidsPag
     }.awaitAll()
     // A server that answered nothing at all is an error to show, not an empty section.
     if (makers.tiles.isEmpty() && asked.isNotEmpty() && asked.all { it.second.isFailure }) throw asked.first().second.exceptionOrNull()!!
-    val doors = doorsAsked.awaitAll()
-    val worn = mutableSetOf<String>()
-    val open = doors.mapNotNull { (d, items) ->
-        if (items.size < MIN_ROW) return@mapNotNull null
-        // No two tiles wear one picture: the best film of the 2010s may be the best adventure too.
-        val face = items.firstOrNull { it.id !in worn && (it.backdropUrl ?: it.seriesBackdropUrl ?: it.posterUrl) != null } ?: items.first()
-        worn += face.id
-        KidsDoor(d.key, d.name, d.filter, d.tint, face.backdropUrl ?: face.seriesBackdropUrl ?: face.posterUrl ?: face.seriesPosterUrl)
-    }
+    val open = doorsAsked.await()
     val rows = asked.mapNotNull { (r, got) ->
         val items = got.getOrNull().orEmpty()
         if (items.size < MIN_ROW) return@mapNotNull null
@@ -213,8 +261,9 @@ suspend fun kidsPage(graph: Graph, type: String, foreignApart: Boolean): KidsPag
         addAll(lead); addAll(rest.take(1)); addAll(makerRows.take(2)); addAll(rest.drop(1).take(2)); addAll(makerRows.drop(2).take(2)); addAll(rest.drop(3).take(3)); addAll(makerRows.drop(4)); addAll(rest.drop(6))
     }
     // One tile is no strip: a shelf all of one decade has nothing to choose between.
-    fun strip(kind: String) = open.filter { it.key.startsWith(kind) }.takeIf { it.size >= 2 }.orEmpty()
-    KidsPage(makers, mixed, strip("genre:"), strip("decade:"))
+    fun strip(kind: String, least: Int = 2) = open.filter { it.key.startsWith(kind) }.takeIf { it.size >= least }.orEmpty()
+    // English is no tile, so one language is a choice already: Japanese, or everything else.
+    KidsPage(makers, mixed, strip("genre:"), strip("decade:"), worldsAsked.await(), strip("age:"), strip("language:", 1).take(MAX_LANGUAGES))
 }
 
 /** The name one half of the section is kept under while the app runs. */
@@ -230,7 +279,10 @@ private const val MIN_ROW = 3
 private const val MORE_AT = 10
 private const val MAKER_ROW = 4
 private const val MAKER_ROWS = 6
-private const val DOOR = 6
+private const val MAX_WORLDS = 14
+private const val MAX_LANGUAGES = 10
+private const val MAX_LANGUAGES_ASKED = 30
+private const val WORLDS_WAIT_MS = 2_500L
 private const val MAX_GENRES = 12
 
 /**
@@ -251,7 +303,8 @@ fun KidsTab() {
     val apart = graph.settings.foreignApart
     fun memo(t: String) = kidsMemo(graph, t, apart)
     val memoKey = memo(type)
-    val loader = rememberLoader(memoKey, initial = RowsMemo.get<KidsPage>(memoKey)) {
+    androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
+    val loader = rememberLoader(memoKey, initial = RowsMemo.get<KidsPage>(memoKey) ?: RowsMemo.last(memoKey)) {
         RowsMemo.get<KidsPage>(memoKey) ?: kidsPage(graph, type, apart).also { RowsMemo.put(memoKey, it) }
     }
     val ready = loader.load is Load.Ready
@@ -275,7 +328,7 @@ fun KidsTab() {
                 val page = l.value
                 val tiles = page.makers.tiles
                 val open: (KidsTile) -> Unit = { nav.go(Route.Browse(makerFilter(type, page.makers, it, word))) }
-                val enter: (KidsDoor) -> Unit = { nav.go(Route.Browse(it.filter)) }
+                val enter: (KidsDoor) -> Unit = { nav.go(it.target) }
                 val strips = tiles.isNotEmpty() || page.genres.isNotEmpty() || page.decades.isNotEmpty()
                 if (page.rows.isEmpty()) Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
                     Row(Modifier.padding(start = G.contentX), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -290,7 +343,7 @@ fun KidsTab() {
                     LaunchedEffect(films) { if (switched) { chip.focusSoon(); switched = false } }
                 } else key(films) {
                     RowsPage(
-                        page.rows, featuredOf(page.rows), "kids:$type", { RowsMemo.clear(); loader.retry() }, pageTitle = "Kids",
+                        page.rows, featuredOf(page.rows), "kids:$type", { RowsMemo.expire(); loader.retry() }, pageTitle = "Kids",
                         browse = {
                             chips()
                             ChipRule()
@@ -305,6 +358,12 @@ fun KidsTab() {
                                 if (page.decades.isNotEmpty()) DoorStrip("Decades", page.decades, word, restore, onTile, enter)
                             }
                         },
+                        // Three more ways in, each between rows: the top of the page stays three strips deep.
+                        midStrips = listOfNotNull(
+                            page.worlds.takeIf { it.isNotEmpty() }?.let { MidStrip(2, "worlds") { restore, onTile -> DoorStrip("Characters and Worlds", it, word, restore, onTile, enter) } },
+                            page.ages.takeIf { it.isNotEmpty() }?.let { MidStrip(4, "ages") { restore, onTile -> DoorStrip("Ages", it, word, restore, onTile, enter) } },
+                            page.languages.takeIf { it.isNotEmpty() }?.let { MidStrip(6, "languages") { restore, onTile -> DoorStrip("Languages", it, word, restore, onTile, enter) } },
+                        ),
                         startFocus = chip.takeIf { switched },
                     )
                     LaunchedEffect(Unit) { kotlinx.coroutines.delay(400); switched = false }
@@ -338,34 +397,4 @@ private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, restore: String?, 
         }
     }
     LaunchedEffect(restore) { if (restore != null && tiles.any { it.name == restore }) back.focusSoon() }
-}
-
-/**
- * Genres or decades as a row of tiles, each wearing the picture of its best title under its
- * own colour. [restore] and [onTile] work as they do for the makers, by the door's key.
- */
-@Composable
-private fun DoorStrip(title: String, doors: List<KidsDoor>, word: String, restore: String?, onTile: (String) -> Unit, onOpen: (KidsDoor) -> Unit) {
-    val back = remember { FocusRequester() }
-    val at = remember(doors) { doors.indexOfFirst { it.key == restore }.coerceAtLeast(0) }
-    val state = rememberLazyListState(at)
-    Column(Modifier.padding(bottom = 16.dp)) {
-        RowHeading(title, count = doors.size)
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
-            items(doors, key = { it.key }) { d ->
-                val colour = Color(d.tint)
-                Focusable({ onOpen(d) }, Modifier.size(150.dp, 76.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = if (d.key == restore) back else null,
-                    onFocus = { if (it) onTile(d.key) }, label = "${d.name}, $word", aura = d.art) {
-                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.Black), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-                    if (d.art != null) {
-                        Art(d.art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
-                        // The door's colour over its picture, deepest where the name sits.
-                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.72f)))))
-                    }
-                    MarqueeText(d.name, 20.sp, Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 7.dp), color = Color.White, maxLines = 2, shadow = true)
-                }
-            }
-        }
-    }
-    LaunchedEffect(restore) { if (restore != null && doors.any { it.key == restore }) back.focusSoon() }
 }

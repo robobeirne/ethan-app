@@ -39,6 +39,7 @@ Home
 
 Films and Series
 - Rows to browse, or every title in one grid with an A to Z rail.
+- Genres and Decades strips at the top: one press opens Comedy, Thriller or the 1990s as a grid.
 - Sort by date added, release, title, IMDb, Tomatometer or length.
 - Rows by network, studio, collection, director and saga.
 
@@ -46,12 +47,13 @@ Kids
 - One section for every animated, family and children's film and series on your server, in two halves: Films and Series.
 - A tile for each maker your server holds titles from: Disney, Pixar, DreamWorks, Illumination, Nickelodeon, Cartoon Network, Studio Ghibli, Aardman, CBeebies and more. A tile opens everything the maker made.
 - Genres and Decades strips under the makers: Animation, Adventure, Comedy, the 2010s, the 1990s and so on, each a grid of its own.
+- Further down the page: Characters and Worlds (sagas a child knows, each opening its road), Ages in three bands, and Languages.
 - Rows for new arrivals, cartoons, live action, the youngest viewers, adventures, comedies and classics.
 - Nothing rated above 12 or PG-13, no horror, no late-night cartoon channels.
 
 Categories
 - More than 100 lists built from your own library: genres, themes, countries, decades, awards, picture quality.
-- Networks, studios, directors and film sagas each have a page. Networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
+- Networks, studios, directors and film sagas each have a page. More than 230 networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
 
 Title page
 - Episodes with spoiler protection: stills blurred and descriptions hidden until watched.
