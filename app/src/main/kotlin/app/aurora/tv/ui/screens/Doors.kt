@@ -139,7 +139,7 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, restore: String?, 
                         // The door's colour over its picture, deepest where the name sits.
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.72f)))))
                     }
-                    MarqueeText(d.name, 20.sp, Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 7.dp), color = Color.White, maxLines = 2, shadow = true)
+                    MarqueeText(d.name, 24.sp, Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 7.dp), color = Color.White, maxLines = 2, shadow = true)
                 }
             }
         }

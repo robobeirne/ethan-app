@@ -74,7 +74,7 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
         if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(8.dp)) {
             Column {
-                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
+                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
                 if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
             }
         }

@@ -404,6 +404,9 @@ internal fun SettingsPageContent(
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), s.scoreOnCards) { s.scoreOnCards = it })
                 add(local("look", "Look", "Aurora draws northern light across every page and marks progress in green. Classic is the plain dark ground and red accent of earlier versions. Classic stays for good: a new look never replaces the old one.",
                     listOf("aurora" to "Aurora", "classic" to "Classic"), s.look) { s.look = it; app.aurora.tv.ui.theme.Look.classic = it == "classic" })
+                add(local("lift", "Pages open from the card", "A title's page grows out of the card you pressed, and folds back into it on Back. Off: pages fade. Reduce motion switches this off too. Speed on this Fire TV counts the frames of every page turn.", onOff, b(s.pageLift)) {
+                    s.pageLift = it == "on"; app.aurora.tv.ui.nav.Lift.on = s.pageLift
+                })
                 add(local("colour", "Colour from artwork", "The glow round a poster in focus, the side menu's marker and the northern light behind the page take the colour of that poster.", onOff, b(s.artColour)) {
                     s.artColour = it == "on"; app.aurora.tv.ui.theme.Aura.on = s.artColour
                 })
@@ -448,6 +451,7 @@ internal fun SettingsPageContent(
                 add(local("opens", "Home opens on", "What you are watching puts the title in progress on the billboard with Resume in focus, so one press carries on. A pick for you shows your server's featured title there, as before.",
                     listOf("resume" to "What you are watching", "pick" to "A pick for you"), s.homeOpens) { s.homeOpens = it })
                 add(local("tonight", "Tonight on Home", "A strip under Continue Watching with what is on air, a film for this evening and when it would end, today's advent door, your saga and the Lounge's games.", onOff, b(s.tonightStrip)) { s.tonightStrip = it == "on" })
+                add(local("shelf", "New arrivals as posters", "Home shows what is new on your server as a shelf of posters. Every other row keeps its wide cards. Off: wide cards all the way down.", onOff, b(s.posterShelf)) { s.posterShelf = it == "on" })
                 add(local("next-film", "Your next film", "A Home row with the next film of each saga you are part of the way through. Hold OK on a film to drop its saga from the row.", onOff, b(s.nextFilmRow)) { s.nextFilmRow = it == "on"; graph.forgetHome() })
                 add(local("merge", "One row for Continue Watching and Next Up", "Titles you're part way through, then the next episodes, in one row.", onOff, b(s.mergeRows)) {
                     s.mergeRows = it == "on"

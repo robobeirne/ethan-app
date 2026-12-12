@@ -152,18 +152,29 @@ object Today {
     }
 }
 
-/** Four sizes do nearly all the work; weight carries the rest. */
+/**
+ * The type scale. The reading face has six sizes: 14, 15, 18, 22, 28 and 40. The display face
+ * has six of its own: 24, 30, 36, 50, 84 and 150. Weight and colour carry the rest. Nothing a
+ * person reads is under 14, which is 28 pixels on a 1080p screen. A count inside a badge may
+ * be smaller: it is part of the badge's drawing. TypeScaleTest holds every screen to this.
+ */
 object Type {
+    /** Sizes text may take: the reading face, then the display face. */
+    val READING = listOf(14, 15, 18, 22, 28, 40)
+    val DISPLAY = listOf(24, 30, 36, 50, 84, 150)
+
     private val base = TextStyle(fontFamily = Inter, color = G.ink, letterSpacing = 0.sp)
     val display = base.copy(fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
     val headline = base.copy(fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+    /** Between a title and a headline: keypads, and Simple mode's larger words. */
+    val lead = base.copy(fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
     val title = base.copy(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
     val body = base.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal, color = G.inkDim)
     val meta = base.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = G.inkDim)
     val label = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
     val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = G.muted)
     /** The marquee face. It draws capitals only; set the size where it is used. */
-    val marquee = TextStyle(fontFamily = Marquee, color = G.ink, fontSize = 44.sp, lineHeight = 44.sp, letterSpacing = 1.sp)
+    val marquee = TextStyle(fontFamily = Marquee, color = G.ink, fontSize = 50.sp, lineHeight = 50.sp, letterSpacing = 1.sp)
     /** Page headings: the condensed display face. The font draws lower case as capitals. */
     val page = TextStyle(fontFamily = Marquee, color = G.ink, fontSize = 36.sp, lineHeight = 38.sp, letterSpacing = 0.8.sp)
 

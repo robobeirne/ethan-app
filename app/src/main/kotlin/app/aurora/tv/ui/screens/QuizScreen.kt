@@ -92,7 +92,7 @@ fun QuizScreen() {
                         LaunchedEffect(seed) { if (score > graph.settings.quizBest) graph.settings.quizBest = score; again.focusSoon() }
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                             MarqueeText("Final score", 30.sp, color = QuizTint)
-                            MarqueeText(score.toString(), 110.sp)
+                            MarqueeText(score.toString(), 84.sp)
                             T("$right of ${qs.size} right", Type.title)
                             Gap(h = 4.dp)
                             T(Quiz.verdict(right, qs.size), Type.body)
@@ -128,7 +128,7 @@ fun QuizScreen() {
                         Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    MarqueeText("Quiz Night", 44.sp)
+                                    MarqueeText("Quiz Night", 50.sp)
                                     T("QUESTION ${index + 1} OF ${qs.size}", Type.label, color = QuizTint)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
@@ -170,7 +170,7 @@ private fun Exhibit(q: Question, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(Color(0xFF1D3344), Color(0xFF16181D)))), contentAlignment = Alignment.Center) {
         when {
             q.image != null -> Art(q.image, Modifier.fillMaxSize())
-            q.detail != null -> T(q.detail!!, Type.title, Modifier.padding(22.dp), color = G.ink, maxLines = 9, align = TextAlign.Center, size = if (q.kind == QuizKind.Tagline) 22.sp else 16.sp)
+            q.detail != null -> T(q.detail!!, Type.title, Modifier.padding(22.dp), color = G.ink, maxLines = 9, align = TextAlign.Center, size = if (q.kind == QuizKind.Tagline) 22.sp else 15.sp)
             else -> Icon(if (q.kind == QuizKind.Longest) Icons.clock else Icons.calendar, 96.dp, Color.White.copy(alpha = 0.25f))
         }
     }
@@ -189,8 +189,8 @@ private fun Answer(letter: Char, text: String, picked: Int?, index: Int, right: 
         }
         val ink = if (f || (shown && (index == right))) Color.Black else G.ink
         Row(Modifier.fillMaxSize().background(bg).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            MarqueeText(letter.toString(), 22.sp, Modifier.width(26.dp), color = ink)
-            T(text, Type.title, color = ink, maxLines = 1, size = 16.sp)
+            MarqueeText(letter.toString(), 24.sp, Modifier.width(26.dp), color = ink)
+            T(text, Type.title, color = ink, maxLines = 1, size = 15.sp)
         }
     }
 }

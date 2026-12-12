@@ -145,6 +145,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     // One score on every card, when the profile asks for it. Children's profiles never see scores.
     val cardScore = if (graph.store.profile?.isChild == true || graph.kids) "off" else graph.settings.scoreOnCards
     CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav, app.aurora.tv.ui.components.LocalCardScore provides cardScore) {
+        // Where focus sits, kept for the page that opens from it. One listener for the whole app.
         Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { e ->
             lastInput = System.currentTimeMillis()
             if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) Pulse.key(e.nativeKeyEvent.eventTime)
@@ -192,6 +193,10 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     is Route.RowMaker -> app.aurora.tv.ui.screens.RowMakerScreen(route.index)
                     Route.SimpleSetup -> app.aurora.tv.ui.screens.SimpleSetupScreen()
                     Route.KidsSetup -> app.aurora.tv.ui.screens.KidsSetupScreen()
+                    is Route.Categories -> RailPage { app.aurora.tv.ui.theme.SkyBox(follow = true) { app.aurora.tv.ui.screens.CategoriesTab(route.kind) } }
+                    Route.Coming -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.ComingUpTab() } }
+                    Route.Lounge -> RailPage { app.aurora.tv.ui.screens.LoungeTab() }
+                    Route.Inbox -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.InboxTab() } }
                 }
             }
             if (saver) Screensaver()

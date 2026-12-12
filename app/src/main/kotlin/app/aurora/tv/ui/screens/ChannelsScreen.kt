@@ -85,6 +85,7 @@ fun ChannelsScreen() {
     val first = remember { FocusRequester() }
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
+        app.aurora.tv.ui.theme.Sky(follow = true)
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
@@ -101,7 +102,7 @@ fun ChannelsScreen() {
                     Row(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
                         Column(Modifier.width(410.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                                MarqueeText("Channels", 44.sp)
+                                MarqueeText("Channels", 50.sp)
                                 Spacer(Modifier.weight(1f))
                                 T(wallClock(now), Type.title, Modifier.padding(bottom = 8.dp))
                             }
@@ -131,8 +132,8 @@ private fun ChannelRow(ch: Channel, t: Tuned?, fr: FocusRequester?, onFocus: (Bo
         val ink = if (f) Color.Black else G.ink
         Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF5F5F2)))
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            MarqueeText(ch.number.toString(), 26.sp, Modifier.width(30.dp), color = if (f) Color.Black else Aura.accent)
-            MarqueeText(ch.name, 22.sp, Modifier.width(112.dp), color = ink)
+            MarqueeText(ch.number.toString(), 24.sp, Modifier.width(30.dp), color = if (f) Color.Black else Aura.accent)
+            MarqueeText(ch.name, 24.sp, Modifier.width(118.dp), color = ink)
             Column(Modifier.weight(1f)) {
                 T(t?.now?.item?.title.orEmpty(), Type.label, color = ink, maxLines = 1)
                 if (t != null) TintBar(t.fraction, if (f) Color.Black else Aura.accent, Modifier.fillMaxWidth().padding(top = 5.dp))

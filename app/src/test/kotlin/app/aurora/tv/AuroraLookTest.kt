@@ -117,7 +117,8 @@ class AuroraLookTest {
 
     @Test fun theGamesAlwaysStandOnTheBill() {
         val keys = tonightBill(TonightFacts(), LocalDate.of(2026, 6, 3), LocalTime.NOON).map { it.key }
-        assertEquals(listOf("ticket", "night", "quiz"), keys)
+        // The Lounge left the side rail in 0.37: its tile closes the programme.
+        assertEquals(listOf("ticket", "night", "quiz", "lounge"), keys)
     }
 
     @Test fun adventHangsInDecemberUntilTheDoorIsOpened() {

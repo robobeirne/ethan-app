@@ -69,6 +69,27 @@ fun eventLine(e: CalendarEvent): String {
     }
 }
 
+/**
+ * The next thing on the calendar: what ("Lowtide S4:E1") and when ("tomorrow"). Null when the
+ * next 30 days hold nothing. The profile's page and tonight's programme both say it.
+ */
+fun nextUp(days: List<CalendarDay>, today: LocalDate = LocalDate.now()): Pair<String, String>? {
+    val day = days.filter { it.items.isNotEmpty() }.minByOrNull { it.date } ?: return null
+    val e = day.items.first()
+    val ep = if (e.seasonNumber != null && e.episodeNumber != null) " S${e.seasonNumber}:E${e.episodeNumber}" else ""
+    val d = runCatching { LocalDate.parse(day.date) }.getOrNull()
+    val whenSaid = when (d) {
+        null -> day.date
+        today -> "today"
+        today.plusDays(1) -> "tomorrow"
+        else -> if (d.isBefore(today.plusDays(7))) d.format(DateTimeFormatter.ofPattern("EEEE", Locale.UK)) else d.format(DateTimeFormatter.ofPattern("d MMMM", Locale.UK))
+    }
+    return "${e.title}$ep" to whenSaid
+}
+
+/** [nextUp] as one line: "Lowtide S4:E1, tomorrow". */
+fun nextUpLine(days: List<CalendarDay>, today: LocalDate = LocalDate.now()): String? = nextUp(days, today)?.let { "${it.first}, ${it.second}" }
+
 /** A premiere or finale, said plainly; nothing for an ordinary episode. */
 fun eventFlag(e: CalendarEvent): String? = when {
     "series_premiere" in e.badges -> "New series"

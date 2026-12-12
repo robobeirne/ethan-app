@@ -80,6 +80,7 @@ fun WatchTonightScreen() {
 
     val pick = deck.getOrNull(at)
     Box(Modifier.fillMaxSize().background(G.ground)) {
+        app.aurora.tv.ui.theme.Sky(follow = true)
         Backdrop(pick?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl })
         when {
             state == null -> Centered { Spinner(36.dp) }

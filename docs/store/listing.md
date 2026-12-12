@@ -110,7 +110,7 @@ Build the store APK with the store flag:
     2. On the first page choose "Explore the demo library".
     3. Pick the profile Alex.
     4. Home opens with a title in progress. Press OK to resume. Playback in the demo uses a short sample clip.
-    5. Left opens the side menu: Search, Films, Series, Kids, Categories, My List, Coming Up, Lounge, Settings.
+    5. Left opens the side menu: Search, Home, Films, Series, Kids, My List, Settings. The profile's row at the top opens Notifications, Coming Up and the Lounge.
     No server or sign-in is needed for the demo.
 
 ## After approval

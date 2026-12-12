@@ -8,6 +8,21 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.runtime.LaunchedEffect
+import app.aurora.tv.ui.theme.Motion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
@@ -73,10 +88,31 @@ sealed interface Route {
     data class RowMaker(val index: Int) : Route { override val key = "row-maker:$index" }
     /** Turn Simple mode on or off and choose its PIN. */
     data object SimpleSetup : Route { override val key = "simple-setup" }
+    /** Every list in the library, opening on Films ("movies") or Series ("series"). Reached from those two pages. */
+    data class Categories(val kind: String = "movies") : Route { override val key = "categories:$kind" }
+    /** New episodes and releases over the next 30 days. Reached from the profile's page and from Tonight on Home. */
+    data object Coming : Route { override val key = "coming" }
+    /** The Lounge. Reached from the profile's page and from Tonight on Home. */
+    data object Lounge : Route { override val key = "lounge" }
+    /** Notifications. Reached from the profile's page. */
+    data object Inbox : Route { override val key = "inbox" }
 }
 
 enum class Tab(val label: String) {
     Search("Search"), Home("Home"), Films("Films"), Series("Series"), Kids("Kids"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Lounge("Lounge"), Inbox("Notifications"), Settings("Settings"),
+    /** The profile's own page: switch profile, notifications, Coming Up and the Lounge. */
+    You("You");
+
+    /**
+     * Where the side rail stands for this page. The rail holds six destinations between the profile
+     * and Settings. Categories is reached from Films and Series. Notifications, Coming Up and the
+     * Lounge are reached from the profile's page.
+     */
+    val rail: Tab get() = when (this) {
+        Browse -> Films
+        Coming, Lounge, Inbox -> You
+        else -> this
+    }
 }
 
 /**
@@ -149,6 +185,8 @@ class Navigator(start: Route) {
     fun go(route: Route) {
         // Re-entering a page already on the stack returns to it instead of stacking a copy.
         val at = stack.indexOfFirst { it.key == route.key }
+        // A new page opens from the card, tile or button in focus. A film starts at once, from nowhere.
+        if (at < 0 && route !is Route.Player && route !is Route.Trailer) Lift.opened(route.key)
         if (at >= 0) { while (stack.size > at + 1) stack.removeAt(stack.lastIndex); stack[at] = route } else stack += route
     }
 
@@ -156,7 +194,7 @@ class Navigator(start: Route) {
     fun replace(route: Route) { stack[stack.lastIndex] = route }
 
     /** Start over at [route], forgetting everything before. */
-    fun reset(route: Route) { stack.clear(); stack += route; resets++ }
+    fun reset(route: Route) { stack.clear(); stack += route; resets++; Lift.keep(emptySet()) }
 
     /** Counts resets. Each one forgets every page's saved state: a new profile starts clean, not on the last one's tab. */
     var resets by androidx.compose.runtime.mutableIntStateOf(0)
@@ -226,7 +264,104 @@ fun paneName(route: Route): String? = when (route) {
     is Route.RowGrid -> route.title
     is Route.RowMaker -> "Make a row"
     Route.SimpleSetup -> "Simple mode"
+    is Route.Categories -> "Categories"
+    Route.Coming -> "Coming Up"
+    Route.Lounge -> "The Lounge"
+    Route.Inbox -> "Notifications"
 }
+
+/**
+ * A page opens out of the thing that was pressed. The page before it pushes in towards that card
+ * as it fades, and the new page grows from the same point. Back runs the film the other way, so
+ * the page folds into the card that focus returns to. Both pages move as whole layers: nothing
+ * is drawn twice and no artwork is copied.
+ *
+ * Settings, Appearance, Navigation & Cards, Pages open from the card switches it off, and so does Reduce motion.
+ * Pages then fade, as they did before 0.37.
+ */
+object Lift {
+    /** The setting. */
+    @Volatile var on = true
+    /** The focused target, as the layout reports it. Read only when a page is asked for. */
+    @Volatile var focus: LayoutCoordinates? = null
+    private val origins = HashMap<String, TransformOrigin>()
+
+    const val OPEN_MS = 340
+    const val FADE_MS = 220
+
+    /** The middle of [x], [y] as a share of a screen [w] by [h], kept inside it. */
+    fun origin(x: Float, y: Float, w: Float, h: Float): TransformOrigin? =
+        if (w <= 0f || h <= 0f) null else TransformOrigin((x / w).coerceIn(0f, 1f), (y / h).coerceIn(0f, 1f))
+
+    /** The page under [key] is asked for now: it opens from where focus sits. */
+    @Synchronized fun opened(key: String) {
+        val o = runCatching {
+            focus?.takeIf { it.isAttached }?.let { c ->
+                val b = c.boundsInRoot(); val root = c.findRootCoordinates().size
+                origin(b.center.x, b.center.y, root.width.toFloat(), root.height.toFloat())
+            }
+        }.getOrNull()
+        if (o != null) origins[key] = o else origins.remove(key)
+    }
+
+    /** A test, or a caller that knows the place, says where the page under [key] opens from. */
+    @Synchronized fun put(key: String, o: TransformOrigin) { origins[key] = o }
+    @Synchronized fun of(key: String): TransformOrigin? = origins[key]
+    @Synchronized fun keys(): Set<String> = origins.keys.toSet()
+    /** Pages that left the stack are forgotten. */
+    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live) }
+
+    /** What a move from [from] to [to] is, with [live] the pages on the stack once it is made. */
+    sealed interface Turn {
+        data object Fade : Turn
+        data class Open(val at: TransformOrigin) : Turn
+        data class Fold(val at: TransformOrigin) : Turn
+    }
+
+    fun turn(from: String, to: String, live: Set<String>, moving: Boolean = on && !Motion.reduced): Turn {
+        if (!moving || from == to) return Turn.Fade
+        // Forward: the page left behind is still on the stack and the new one knows its card.
+        if (from in live) return of(to)?.let { Turn.Open(it) } ?: Turn.Fade
+        // Back: the page being left is gone from the stack and folds into the card it came from.
+        return of(from)?.let { Turn.Fold(it) } ?: Turn.Fade
+    }
+
+    fun spec(t: Turn): ContentTransform = when (t) {
+        Turn.Fade -> fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast))
+        is Turn.Open ->
+            (fadeIn(tween(FADE_MS, delayMillis = 50)) + scaleIn(tween(OPEN_MS, easing = FastOutSlowInEasing), initialScale = 0.90f, transformOrigin = t.at)) togetherWith
+                (fadeOut(tween(180)) + scaleOut(tween(OPEN_MS, easing = FastOutSlowInEasing), targetScale = 1.18f, transformOrigin = t.at))
+        is Turn.Fold ->
+            (fadeIn(tween(FADE_MS, delayMillis = 40)) + scaleIn(tween(OPEN_MS, easing = FastOutSlowInEasing), initialScale = 1.12f, transformOrigin = t.at)) togetherWith
+                (fadeOut(tween(170)) + scaleOut(tween(300, easing = FastOutSlowInEasing), targetScale = 0.90f, transformOrigin = t.at))
+    }
+}
+
+/** Tells [Lift] where the target in focus sits. One small node: it measures and draws nothing. */
+private class LiftSourceNode : Modifier.Node(), FocusEventModifierNode {
+    private var mine: LayoutCoordinates? = null
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.isFocused) {
+            mine = runCatching { requireLayoutCoordinates() }.getOrNull()
+            Lift.focus = mine
+        } else drop()
+    }
+    override fun onDetach() { drop() }
+    private fun drop() {
+        if (mine != null && Lift.focus === mine) Lift.focus = null
+        mine = null
+    }
+}
+
+private object LiftSourceElement : ModifierNodeElement<LiftSourceNode>() {
+    override fun create() = LiftSourceNode()
+    override fun update(node: LiftSourceNode) {}
+    override fun hashCode() = 37
+    override fun equals(other: Any?) = other === this
+}
+
+/** Put on a focus target: a page asked for while it holds focus opens from it. */
+fun Modifier.liftSource(): Modifier = this then LiftSourceElement
 
 @Composable
 fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
@@ -242,7 +377,7 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     AnimatedContent(
         targetState = nav.current,
         contentKey = { it.key },
-        transitionSpec = { fadeIn(tween(G.normal)) togetherWith fadeOut(tween(G.fast)) },
+        transitionSpec = { Lift.spec(Lift.turn(initialState.key, targetState.key, nav.stack.mapTo(HashSet()) { it.key })) },
         label = "nav",
     ) { route ->
         holder.SaveableStateProvider(route.key) {
@@ -250,6 +385,13 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
             if (name == null) content(route)
             else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.semantics { paneTitle = name }) { content(route) }
         }
+    }
+    // The speed page counts the frames of every move between pages on their own.
+    val first = remember { nav.current.key }
+    LaunchedEffect(nav.current.key) {
+        if (nav.current.key != first || nav.stack.size > 1) app.aurora.tv.Pulse.pageTurn(Lift.OPEN_MS + 60L)
+        // The move has its opening point by now: pages off the stack give theirs up.
+        Lift.keep(nav.stack.mapTo(HashSet()) { it.key })
     }
     // Drop saved state for pages that left the stack, so memory stays flat on long sessions.
     val live = nav.stack.map { it.key }.toSet()

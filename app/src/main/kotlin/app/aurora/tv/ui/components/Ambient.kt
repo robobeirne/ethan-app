@@ -103,6 +103,6 @@ fun Screensaver() {
                 }
             }
         }
-        T(DateFormat.getTimeInstance(DateFormat.SHORT).format(now), Type.headline, Modifier.align(Alignment.TopEnd).padding(top = G.safeTop, end = G.safeX), size = 44.sp, shadow = true)
+        T(DateFormat.getTimeInstance(DateFormat.SHORT).format(now), Type.headline, Modifier.align(Alignment.TopEnd).padding(top = G.safeTop, end = G.safeX), size = 40.sp, shadow = true)
     }
 }

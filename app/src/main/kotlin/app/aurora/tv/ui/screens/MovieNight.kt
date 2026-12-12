@@ -88,6 +88,8 @@ fun MovieNightScreen() {
     }
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
+        // The sky, with the trophy's amber in the far curtain.
+        app.aurora.tv.ui.theme.Sky(tint = Color(0xFFF2994A))
         when {
             state == null -> Centered { Spinner(36.dp) }
             state is Throwable -> Centered { ErrorPanel(state as Throwable, { tick++ }) }
@@ -115,7 +117,7 @@ fun MovieNightScreen() {
                 Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            MarqueeText("Movie Night", 44.sp)
+                            MarqueeText("Movie Night", 50.sp)
                             T(b.round.uppercase(), Type.label, color = Color(0xFFF2B36B))
                         }
                         // One pip for each match: played, this one, still to come.
@@ -133,7 +135,7 @@ fun MovieNightScreen() {
                         val shown = b.pairAt(m) ?: return@Crossfade
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             Contender(shown.first, if (m == b.match) left else null, scores) { lounge.night = b.pick(true) }
-                            MarqueeText("VS", 58.sp, Modifier.width(72.dp), color = Color(0xFFF2994A), align = androidx.compose.ui.text.style.TextAlign.Center)
+                            MarqueeText("VS", 50.sp, Modifier.width(72.dp), color = Color(0xFFF2994A), align = androidx.compose.ui.text.style.TextAlign.Center)
                             Contender(shown.second, null, scores) { lounge.night = b.pick(false) }
                         }
                     }
@@ -164,7 +166,7 @@ private fun Contender(item: Item, fr: FocusRequester?, scores: Boolean, onPick: 
                 if (item.genres.isNotEmpty()) T(item.genres.take(2).joinToString(" · "), Type.caption, maxLines = 1)
                 if (scores) RatingsStrip(item, max = 2, stacked = true)
                 Gap(h = 2.dp)
-                T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty().takeIf { !app.aurora.tv.ui.components.plotHidden(app.aurora.tv.LocalGraph.current.settings.hideFilmPlots, item) }.orEmpty(), Type.body, maxLines = 7, size = 13.sp)
+                T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty().takeIf { !app.aurora.tv.ui.components.plotHidden(app.aurora.tv.LocalGraph.current.settings.hideFilmPlots, item) }.orEmpty(), Type.body, maxLines = 7, size = 14.sp)
             }
         }
     }

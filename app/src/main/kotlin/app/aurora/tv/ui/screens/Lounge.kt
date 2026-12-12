@@ -173,7 +173,7 @@ fun LoungeTab() {
             tiles.chunked(4).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEachIndexed { i, t ->
-                        LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), if (r == 0 && i == 0) first else null, t.go)
+                        LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), if (r == 0 && i == 0) first else null, onClick = t.go)
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -185,8 +185,8 @@ fun LoungeTab() {
 }
 
 @Composable
-private fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Color, art: String?, modifier: Modifier, fr: FocusRequester?, onClick: () -> Unit) {
-    Focusable(onClick, modifier.height(124.dp), shape = RoundedCornerShape(10.dp), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
+internal fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Color, art: String?, modifier: Modifier, fr: FocusRequester?, tall: Boolean = false, onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
+    Focusable(onClick, modifier.height(if (tall) 168.dp else 124.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(10.dp), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.6f).compositeOver(G.surface), tint.copy(alpha = 0.12f).compositeOver(G.surface)))))
         if (art != null) {
             Art(art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
@@ -197,8 +197,8 @@ private fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Colo
         Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
             Icon(icon, 18.dp, Color.White)
             Gap(h = 4.dp)
-            MarqueeText(name, 25.sp, shadow = true)
-            T(line, Type.meta, color = G.ink, maxLines = 2, shadow = true, size = 13.sp)
+            MarqueeText(name, 24.sp, shadow = true)
+            T(line, Type.meta, color = G.ink, maxLines = 2, shadow = true, size = 14.sp)
         }
     }
 }

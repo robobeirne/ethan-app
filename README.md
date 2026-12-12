@@ -33,13 +33,21 @@ The guide: [docs/server-setup.md](docs/server-setup.md)
 A look of its own
 - A sky of northern light behind every page, drawn by the app. Green and violet at rest. On Home, Films, Series and Categories the light takes the colour of the artwork in focus.
 - A display typeface for page names. A green accent. No red.
+- One type scale: six sizes for reading, six for display. Nothing you read is under 28 pixels at 1080p.
+- A page opens out of the card you pressed and folds back into the card on Back. One switch turns the move into a fade.
+
+Getting around
+- Six places in the side menu: Search, Home, Films, Series, Kids, My List. Settings sits below.
+- Your profile's row at the top opens a page of your own: Switch profile, Notifications, Coming Up, the Lounge. The row shows your unread count.
+- Back returns focus to the card, chip or door you came from.
 - Settings, Interface, Look switches to Classic: a flat ground and a red accent. Classic stays in every later release.
 
 Home
 - Opens on the title you are part-way through, with Resume in focus, the time left and the time the title would end. One press continues.
 - A billboard for the focused title: logo, scores, age rating, length, end time, 4K, HDR, Dolby Vision, Atmos, synopsis.
-- Tonight: a strip of things to do this evening. The film on air on your first channel, one film pick with its end time, the advent door in December, your saga road, a blind ticket, a film-night bracket, a quiz about your own library.
+- Tonight: a strip of things to do this evening. The film on air on your first channel, one film pick with its end time, the advent door in December, your saga road, the next date on your calendar, a blind ticket, a film-night bracket, a quiz about your own library, and the door to the Lounge.
 - Continue Watching and Next Up in one row. Top 10 on your server. New episodes and new releases.
+- New on Your Server stands as a shelf of posters between the rows of wide cards.
 - Top Picks and Because You Watched rows from a recommendation engine that runs on the Fire TV. Nothing leaves your server.
 - Hide rows, reorder them, or build your own row from genre, score and year rules.
 - Hold OK on any card for a menu: play, start over, My List, mark as watched, not interested.
@@ -49,6 +57,7 @@ Films and Series
 - Genres and Decades strips at the top: one press opens Comedy, Thriller or the 1990s as a grid.
 - Sort by date added, release, title, IMDb, Tomatometer or length.
 - Rows by network, studio, collection, director and saga.
+- Chips for Categories, Networks, Studios and Directors at the top of the page.
 
 Kids
 - One section for every animated, family and children's film and series on your server, in two halves: Films and Series.
@@ -59,10 +68,12 @@ Kids
 - Nothing rated above 12 or PG-13, no horror, no late-night cartoon channels.
 
 Categories
+- Opens from the Categories chip on Films or Series.
 - More than 100 lists built from your own library: genres, themes, countries, decades, awards, picture quality.
 - Networks, studios, directors and film sagas each have a page. More than 230 networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
 
 Title page
+- The tagline first, then a synopsis with its first sentence set bright.
 - Episodes with spoiler protection: stills blurred and descriptions hidden until watched.
 - Up to three of the cast and the director as round portraits with names, above the buttons.
 - Cast and crew pages, collections in release order, trailers played inside the app.
@@ -73,6 +84,7 @@ Player
 - Preview thumbnails while scrubbing, chapters, Skip Intro and Skip Recap, next-episode countdown.
 - Audio and subtitle choice, subtitle style and timing, online subtitle search through your server.
 - Styled ASS and SSA subtitles. Frame rate matching for 24p films. Hold OK for 2x speed.
+- One Playback panel with its parts listed and what each stands at: speed, quality, picture, version, sleep timer, sound, stream.
 
 For the household
 - Profiles with PIN lock. Kids mode. Simple mode with large tiles.
@@ -80,7 +92,7 @@ For the household
 - Movie Night bracket, Watch Tonight, an Advent calendar in December, a year in review, badges.
 
 Proof
-- Settings, Speed on this Fire TV: Aurora times its own start, its answer to a key press, its frames, its memory and the start of playback, and sets each beside the bar Amazon publishes. Nothing leaves the device.
+- Settings, Speed on this Fire TV: Aurora times its own start, its answer to a key press, its frames, the frames of its page turns, its memory and the start of playback, and sets each beside the bar Amazon publishes. Nothing leaves the device.
 - Every page tells a screen reader its name as the page opens.
 
 Updates
@@ -126,6 +138,8 @@ Rendered by the test suite against the demo library at 1920x1080. `./gradlew :ap
 | ![](docs/screenshots/33-all-series.png) | ![](docs/screenshots/35-categories-films.png) |
 | ![](docs/screenshots/07-search.png) | ![](docs/screenshots/27-player-chapters.png) |
 | ![](docs/screenshots/220-speed-on-this-fire-tv.png) | ![](docs/screenshots/15-card-menu.png) |
+| ![](docs/screenshots/221-rail-six.png) | ![](docs/screenshots/222-you.png) |
+| ![](docs/screenshots/224-home-poster-shelf.png) | ![](docs/screenshots/177-playback-panel.png) |
 | ![](docs/screenshots/198-kids-big-names.png) | ![](docs/screenshots/199-kids-maker-grid.png) |
 
 ## Build it yourself

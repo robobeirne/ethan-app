@@ -79,7 +79,7 @@ fun BadgesScreen() {
                 val badges = l.value
                 val earned = badges.count { it.earned }
                 Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
-                    MarqueeText("Badges", 46.sp)
+                    MarqueeText("Badges", 50.sp)
                     T("$earned of ${badges.size} earned" + if (earned == badges.size) ". A full set." else "", Type.body)
                     Gap(h = 6.dp)
                     // The badge in focus, in words: what it asks and how far along it is.
@@ -127,8 +127,8 @@ private fun BadgeCell(b: Badge, tint: Color, fr: FocusRequester?, onFocus: (Bool
                 Icon(badgeIcon(b.icon), 24.dp, if (b.earned) Color(0xFF1A1A1C) else G.muted)
             }
             Gap(h = 7.dp)
-            T(b.name, Type.label, size = 13.sp, maxLines = 1, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
-            T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, size = 12.sp, maxLines = 1, color = if (b.earned) tint else G.muted)
+            T(b.name, Type.label, size = 14.sp, maxLines = 1, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
+            T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, size = 14.sp, maxLines = 1, color = if (b.earned) tint else G.muted)
         }
     }
 }

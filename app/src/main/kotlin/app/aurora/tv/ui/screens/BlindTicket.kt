@@ -70,6 +70,8 @@ fun BlindTicketScreen() {
     val play = remember { FocusRequester() }
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
+        // The sky, with the ticket stub's red in the far curtain.
+        app.aurora.tv.ui.theme.Sky(tint = StubRed)
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(StubRed.copy(alpha = 0.3f), Color.Transparent), center = Offset(960f, 1080f), radius = 1300f)))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
@@ -79,7 +81,7 @@ fun BlindTicketScreen() {
                 if (ticket == null) Centered { EmptyNote("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.") }
                 else {
                     Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
-                        MarqueeText("Blind Ticket", 44.sp)
+                        MarqueeText("Blind Ticket", 50.sp)
                         T("A film picked for you. No name, no poster, no trailer. Take your seat and find out.", Type.body)
                         Gap(h = 22.dp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,8 +117,8 @@ private fun Stub(ticket: BlindTicket, revealed: Boolean) {
         Column(Modifier.width(150.dp).fillMaxHeight().background(StubRed), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.ticket, 38.dp, Color.White)
             Gap(h = 8.dp)
-            MarqueeText("Admit", 32.sp, color = Color.White)
-            MarqueeText("One", 32.sp, color = Color.White)
+            MarqueeText("Admit", 30.sp, color = Color.White)
+            MarqueeText("One", 30.sp, color = Color.White)
             Gap(h = 8.dp)
             T("No. $number", Type.label, color = Color(0xFFF6D9D6))
         }
@@ -125,9 +127,9 @@ private fun Stub(ticket: BlindTicket, revealed: Boolean) {
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             T(if (revealed) "TONIGHT'S FILM IS" else "TONIGHT'S FILM", Type.label, color = StubRed)
-            MarqueeText(if (revealed) ticket.item.title else "? ? ?", 38.sp, color = PaperInk, maxLines = 2)
+            MarqueeText(if (revealed) ticket.item.title else "? ? ?", 36.sp, color = PaperInk, maxLines = 2)
             Gap(h = 2.dp)
-            ticket.clues.forEach { T(it, Type.title, color = PaperInk, maxLines = 2, size = 16.sp) }
+            ticket.clues.forEach { T(it, Type.title, color = PaperInk, maxLines = 2, size = 15.sp) }
         }
     }
 }

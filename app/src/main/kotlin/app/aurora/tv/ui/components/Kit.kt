@@ -317,7 +317,7 @@ private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusReque
         label = label ?: if (icon == Icons.space) "Space" else "Delete") { f ->
         Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
             val c = if (f) Color.Black else G.ink
-            if (label != null) T(label, Type.label, color = c, size = 16.sp, weight = FontWeight.SemiBold)
+            if (label != null) T(label, Type.label, color = c, size = 15.sp, weight = FontWeight.SemiBold)
             if (icon != null) Icon(icon, 18.dp, c)
         }
     }

@@ -65,6 +65,8 @@ class TonightFacts(
     val adventOpened: Set<Int> = emptySet(),
     val watchedThisYear: Int? = null,
     val quizBest: Int = 0,
+    /** The next thing on the calendar: what and when. */
+    val coming: Pair<String, String>? = null,
 )
 
 /** "Saturday 12 December": the day, as the programme's heading says it. */
@@ -93,6 +95,10 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
         val next = r.next?.item
         add(Bill("saga", "Your road", r.saga.name, "${r.watched} of ${r.owned} watched." + (next?.let { " Next: ${it.title}." } ?: ""), 0xFF2D9CDB, Icons.road, next?.backdropUrl, Route.Saga(r.saga.id)))
     }
+    // The calendar and the Lounge left the side rail: this strip is their door on Home.
+    facts.coming?.let { (what, whenSaid) ->
+        add(Bill("coming", "Coming up · ${whenSaid.replaceFirstChar { it.uppercase() }}", what, "See the next 30 days.", 0xFF2D9CDB, Icons.calendar, null, Route.Coming))
+    }
     add(Bill("ticket", "Blind ticket", "Admit one", "A film picked for you, its name kept back.", 0xFFB3261E, Icons.ticket, null, Route.BlindTicket))
     add(Bill("night", "Film night", "Movie Night", "Eight films. Seven matches. One winner.", 0xFFF2994A, Icons.trophy, null, Route.MovieNight))
     add(Bill("quiz", "Quiz night", "Ten questions", if (facts.quizBest > 0) "About your own films. Your best: ${facts.quizBest}." else "About your own films.", 0xFF8E6BE8, Icons.bolt, null, Route.Quiz))
@@ -102,6 +108,7 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
         val count = facts.watchedThisYear
         add(Bill("year", "Looking back", "Your $year", if (count != null && count > 0) "$count titles watched. See the year in review." else "The year in review.", 0xFF9B51E0, Icons.star, null, Route.YearReview))
     }
+    add(Bill("lounge", "More to do", "The Lounge", "Sagas, channels, badges and the rest.", 0xFF9B51E0, Icons.ticket, null, Route.Lounge))
 }
 
 /** Reads what the programme needs. Each part is asked apart, so one that fails costs only its own line. */
@@ -114,7 +121,10 @@ suspend fun tonightFacts(graph: Graph): TonightFacts = coroutineScope {
     val watched = async {
         runCatching { app.aurora.silo.lounge.plays(lounge.history(), java.time.ZoneId.systemDefault()).count { it.at.year == year } }.getOrNull()
     }
-    TonightFacts(onAir.await(), film.await(), roads.await(), Advent.opened(graph.settings.adventOpened, year), watched.await(), graph.settings.quizBest)
+    val coming = async {
+        runCatching { nextUp(graph.catalog.calendar(Today.date.toString(), Today.date.plusDays(30).toString(), "following", java.time.ZoneId.systemDefault().id), Today.date) }.getOrNull()
+    }
+    TonightFacts(onAir.await(), film.await(), roads.await(), Advent.opened(graph.settings.adventOpened, year), watched.await(), graph.settings.quizBest, coming.await())
 }
 
 /**

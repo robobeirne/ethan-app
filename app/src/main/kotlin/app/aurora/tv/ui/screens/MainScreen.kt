@@ -149,7 +149,7 @@ fun MainScreen(start: Tab) {
     var railOpen by remember { mutableStateOf(false) }
     val railFocus = remember { Tab.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
-    val focusRail: () -> Unit = { scope.launch { railFocus[tab]!!.focusSoon() } }
+    val focusRail: () -> Unit = { scope.launch { railFocus[tab.rail]!!.focusSoon() } }
     val contentFocus = remember { FocusRequester() }
     var contentFocused by remember { mutableStateOf(false) }
     LaunchedEffect(graph.store.profile?.id, graph.demo) { graph.loadFeatures() }
@@ -197,6 +197,7 @@ fun MainScreen(start: Tab) {
                     Tab.Lounge -> LoungeTab()
                     Tab.Inbox -> InboxTab()
                     Tab.Settings -> SettingsTab()
+                    Tab.You -> YouTab()
                 }
             }
             SideRail(tab, railFocus, onOpen = { railOpen = it }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t ->
@@ -249,7 +250,7 @@ fun RailPage(content: @Composable () -> Unit) {
             // The rail draws first; then the tab the main page is on takes focus, or Home.
             repeat(8) {
                 androidx.compose.runtime.withFrameNanos { }
-                if (runCatching { railFocus[tab]!!.requestFocus() }.getOrDefault(false) || runCatching { railFocus[Tab.Home]!!.requestFocus() }.getOrDefault(false)) return@launch
+                if (runCatching { railFocus[tab.rail]!!.requestFocus() }.getOrDefault(false) || runCatching { railFocus[Tab.Home]!!.requestFocus() }.getOrDefault(false)) return@launch
             }
             summoned = false
         }
@@ -288,32 +289,46 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
                 e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
                     e.key == androidx.compose.ui.input.key.Key.DirectionRight && onRight()
             }
-            .focusRestorer(focus[current]!!)
+            .focusRestorer(focus[current.rail]!!)
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         val p = graph.store.profile
-        Focusable({ nav.go(Route.Profiles) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false) { f ->
+        // The profile's row is a destination of its own: switch profile, notifications, Coming Up and the Lounge.
+        // Kids mode keeps the short road: the row goes straight to Who's watching.
+        val you = !graph.kids
+        val unread = if (you && graph.features.notifications) graph.unread else 0
+        val onYou = you && current.rail == Tab.You
+        val under = when { !you -> "Switch profile"; unread == 1 -> "1 unread"; unread > 1 -> "$unread unread"; else -> "You and the Lounge" }
+        Focusable({ if (you) onSelect(Tab.You) else nav.go(Route.Profiles) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
+            focusRequester = focus[Tab.You]!!, label = listOfNotNull(p?.name ?: "Profile", under).joinToString(". ")) { f ->
             Row(Modifier.fillMaxWidth().height(44.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(28.dp).background(G.accent, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-                    T(p?.name?.take(1)?.uppercase() ?: "?", Type.label, color = G.onAccent, weight = FontWeight.Bold)
+                Box {
+                    Box(Modifier.size(28.dp).background(G.accent, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+                        T(p?.name?.take(1)?.uppercase() ?: "?", Type.label, color = G.onAccent, weight = FontWeight.Bold)
+                    }
+                    // Unread notifications show on the face, where the bell used to stand.
+                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp).size(16.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                        T(if (unread > 9) "9+" else "$unread", Type.caption, color = Color.Black, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
                 Gap(w = 12.dp)
                 Column(Modifier.alpha(labels)) {
-                    T(p?.name ?: "Profile", Type.label, color = if (f) Color.Black else G.ink, maxLines = 1)
-                    T("Switch profile", Type.caption, color = if (f) Color(0xFF555555) else G.muted, maxLines = 1)
+                    T(p?.name ?: "Profile", Type.label, color = if (f) Color.Black else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
+                    T(under, Type.caption, color = if (f) Color(0xFF555555) else G.muted, maxLines = 1)
                 }
             }
+            val mark by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-you")
+            if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp).background(mark, RoundedCornerShape(2.dp)))
         }
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
-        if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 12.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
-        if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 12.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
+        if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
+        if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         Gap(h = if (graph.demo || graph.store.profile?.isChild == true || graph.kids) 6.dp else 18.dp)
-        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.Browse to Icons.grid, Tab.MyList to Icons.bookmark, Tab.Coming to Icons.calendar,
-            Tab.Lounge to (if (festive(graph)) Icons.gift else Icons.ticket))
+        // Six destinations. Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
+        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.MyList to Icons.bookmark)
         val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all
-        main.forEach { (t, icon) -> RailItem(t, icon, t == current, labels, focus[t]!!) { onSelect(t) } }
-        if (graph.features.notifications && !graph.kids) RailItem(Tab.Inbox, Icons.bell, current == Tab.Inbox, labels, focus[Tab.Inbox]!!, badge = graph.unread) { onSelect(Tab.Inbox) }
+        main.forEach { (t, icon) -> RailItem(t, icon, t == current.rail, labels, focus[t]!!) { onSelect(t) } }
         Spacer(Modifier.weight(1f))
         if (graph.kids) {
             // Settings wait behind a sum only a grown-up answers at a glance.
@@ -322,7 +337,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
             if (asking) androidx.compose.ui.window.Dialog(onDismissRequest = { asking = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
                 GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel = { asking = false }) { asking = false; nav.go(Route.KidsSetup) }
             }
-        } else RailItem(Tab.Settings, Icons.gear, current == Tab.Settings, labels, focus[Tab.Settings]!!) { onSelect(Tab.Settings) }
+        } else RailItem(Tab.Settings, Icons.gear, current.rail == Tab.Settings, labels, focus[Tab.Settings]!!) { onSelect(Tab.Settings) }
     }
 }
 
@@ -357,6 +372,15 @@ fun openItem(nav: Navigator, item: Item, playDirect: Boolean) {
     if (playDirect) nav.go(Route.Player(PlayRequest(item.playTarget))) else nav.go(Route.Details(item.detailTarget))
 }
 
+/**
+ * The one row of Home that stands as posters: what is new on the server, shown as on a shelf.
+ * A page of wide cards alone reads as one texture from top to bottom. A row of episodes stays
+ * wide: an episode's still is its picture, and it has no poster of its own.
+ */
+fun shelfRow(sections: List<HomeSection>): String? = sections.firstOrNull { s ->
+    s.sectionType in setOf("recently_added", "recently_released") && !s.isResumeRow && !isTopTen(s) && s.items.size >= 5 && s.items.none { it.isEpisode }
+}?.id
+
 fun isTopTen(s: HomeSection) = s.sectionType in setOf("trending_on_server", "most_watched", "top_10") || s.title.startsWith("Top 10", ignoreCase = true)
 
 /**
@@ -385,6 +409,8 @@ fun RowsPage(
     midStrips: List<MidStrip> = emptyList(),
     /** Takes focus in place of Play when the page opens with nothing to return to: the chip that brought the page up. */
     startFocus: FocusRequester? = null,
+    /** The row drawn as posters, by id: Home's shelf of new arrivals. */
+    shelf: String? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -525,7 +551,7 @@ fun RowsPage(
                                     }
                                 } else CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     val rowState = rememberLazyListState()
-                                    val posters = s.sectionType == app.aurora.tv.OwnRows.TYPE_POSTERS
+                                    val posters = s.sectionType == app.aurora.tv.OwnRows.TYPE_POSTERS || s.id == shelf
                                     DisposableEffect(s.id) { rowStates[s.id] = rowState; onDispose { if (rowStates[s.id] === rowState) rowStates.remove(s.id) } }
                                     LazyRow(
                                         state = rowState,
@@ -735,7 +761,7 @@ private fun HomeTab() {
                 val lead = sections.takeWhile { it.isResumeRow || it.isNextUpRow }.count { it.items.isNotEmpty() }.coerceAtLeast(1)
                 // Speed on this Fire TV: the first time Home shows its rows ends the cold start.
                 LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; app.aurora.tv.Pulse.homeReady() }
-                RowsPage(sections, featured, "home", loader::retry, extraButton = {
+                RowsPage(sections, featured, "home", loader::retry, shelf = remember(sections, graph.settings.posterShelf) { shelfRow(sections).takeIf { graph.settings.posterShelf } }, extraButton = {
                     PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
                     if (cold) PillButton("Tell us what you like", Icons.thumbUp, onClick = { nav.go(Route.TasteSeed) })
                 }, midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight") { restore, onTile ->
@@ -806,6 +832,11 @@ private fun LibraryTab(kind: String) {
     val type = if (kind == "movies") "movie" else "series"
     // Two views of one library: rows to browse like Home, or every title in a grid with a sort.
     var grid by rememberSaveable(kind) { mutableStateOf(false) }
+    // The chip that opened another page. Back puts focus on it again, not on Play.
+    var away by rememberSaveable(kind) { mutableStateOf<String?>(null) }
+    val chipBack = remember { FocusRequester() }
+    // The return is paid once: a later visit opens on Play again.
+    LaunchedEffect(Unit) { if (away != null) { delay(900); away = null } }
     val window = graph.settings.newWindowDays
     // A built page is kept for five minutes after it leaves the screen: switching tabs, or Back from a title, shows it at once.
     // Rows and strips are kept as one, so the strips never leave a page whose rows stay.
@@ -842,12 +873,14 @@ private fun LibraryTab(kind: String) {
             }, browse = {
                 Chip("All $word", icon = Icons.grid) { grid = true }
                 Chip("Genres", icon = Icons.chevronDown) { genres = true }
+                // Every list in the library: channels, stories, countries, critics, decades.
+                if (!graph.kids) Chip("Categories", focusRequester = chipBack.takeIf { away == "categories" }) { away = "categories"; nav.go(Route.Categories(kind)) }
                 // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.
-                if (kind == "series") Chip("Networks") { nav.go(Route.Networks) }
+                if (kind == "series") Chip("Networks", focusRequester = chipBack.takeIf { away == "networks" }) { away = "networks"; nav.go(Route.Networks) }
                 // A24, Warner, Pixar and the rest, and the film-makers behind them.
-                if (kind == "movies" && !graph.kids) Chip("Studios") { nav.go(Route.Studios) }
-                if (kind == "movies" && !graph.kids) Chip("Directors") { nav.go(Route.Directors) }
-            })
+                if (kind == "movies" && !graph.kids) Chip("Studios", focusRequester = chipBack.takeIf { away == "studios" }) { away = "studios"; nav.go(Route.Studios) }
+                if (kind == "movies" && !graph.kids) Chip("Directors", focusRequester = chipBack.takeIf { away == "directors" }) { away = "directors"; nav.go(Route.Directors) }
+            }, startFocus = chipBack.takeIf { away != null })
         }
         // Netflix-style: Genres opens a list right here; a pick opens that genre's grid.
         val names = (facets.load as? Load.Ready)?.value?.genres.orEmpty()

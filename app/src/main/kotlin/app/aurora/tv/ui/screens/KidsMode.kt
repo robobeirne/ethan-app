@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
 object KidsLook {
     val sky = Brush.verticalGradient(listOf(Color(0xFF2A1B7A), Color(0xFF1B2470), Color(0xFF0C2A55)))
     val sun = Color(0xFFFFD23F)
-    val head = TextStyle(fontFamily = Rounded, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 38.sp)
+    val head = TextStyle(fontFamily = Rounded, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 38.sp)
     val row = TextStyle(fontFamily = Rounded, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 26.sp)
     val name = TextStyle(fontFamily = Rounded, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp)
     /** One colour per row, in turn, for the dot beside its name. */
@@ -218,7 +218,7 @@ private fun KidsCard(item: Item, wide: Boolean, modifier: Modifier, onFocus: (Bo
         }
         Gap(h = 8.dp)
         T(name, KidsLook.name, color = if (focused) Color.White else Color(0xFFD6D2FF), maxLines = if (under == null) 2 else 1)
-        if (under != null) T(under, KidsLook.name, color = Color(0xFFB8B3F0), size = 13.sp, maxLines = 1)
+        if (under != null) T(under, KidsLook.name, color = Color(0xFFB8B3F0), size = 14.sp, maxLines = 1)
     }
 }
 
@@ -279,7 +279,7 @@ fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
                                 when (k) {
                                     "⌫" -> Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
                                     "✕" -> Icon(Icons.close, 18.dp, if (f) Color.Black else G.ink)
-                                    else -> T(k, Type.title, color = if (f) Color.Black else G.ink, size = 20.sp)
+                                    else -> T(k, Type.title, color = if (f) Color.Black else G.ink, size = 22.sp)
                                 }
                             }
                         }

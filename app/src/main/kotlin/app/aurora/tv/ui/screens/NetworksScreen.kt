@@ -132,7 +132,7 @@ fun NetworksPage(
     val target = last?.takeIf { n -> tiles.any { it.name == n } } ?: tiles.first().name
     val state = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
-        MarqueeText(title, 44.sp, Modifier.padding(start = G.contentX))
+        MarqueeText(title, 50.sp, Modifier.padding(start = G.contentX))
         T(blurb, Type.body, Modifier.padding(start = G.contentX, end = G.safeX))
         Gap(h = 8.dp)
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 6.dp, bottom = 60.dp)) {

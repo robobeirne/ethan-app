@@ -52,7 +52,7 @@ val LocalCardScore = compositionLocalOf { "off" }
 @Composable
 fun ScoreMark(text: String, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xE6101012)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-        T(text, Type.caption, color = Color.White, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
+        T(text, Type.caption, color = Color.White, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -214,7 +214,7 @@ fun TopTenMark(modifier: Modifier) {
 @Composable
 fun CalloutStrip(c: Callout, modifier: Modifier) {
     Box(modifier.padding(5.dp).clip(RoundedCornerShape(3.dp)).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else G.onAccent, size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
+        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else G.onAccent, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -289,17 +289,17 @@ private fun RatingMark(r: ExternalRating, label: String, big: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         when (r.source) {
             "metacritic" -> Box(Modifier.size(if (big) 24.dp else 20.dp).clip(RoundedCornerShape(3.dp)).background(c), contentAlignment = Alignment.Center) {
-                T(value, Type.caption, color = Color.Black, size = if (big) 14.sp else 13.sp, weight = FontWeight.Black)
+                T(value, Type.caption, color = Color.Black, size = 14.sp, weight = FontWeight.Black)
             }
             "imdb" -> Box(Modifier.clip(RoundedCornerShape(3.dp)).border(1.dp, c, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                T(value, Type.label, color = c, size = if (big) 15.sp else 13.sp, weight = FontWeight.ExtraBold)
+                T(value, Type.label, color = c, size = if (big) 15.sp else 14.sp, weight = FontWeight.ExtraBold)
             }
             else -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(c))
-                T(" $value", Type.label, color = G.ink, size = if (big) 15.sp else 13.sp, weight = FontWeight.Bold)
+                T(" $value", Type.label, color = G.ink, size = if (big) 15.sp else 14.sp, weight = FontWeight.Bold)
             }
         }
-        T(label, Type.caption, color = G.inkDim, size = if (big) 14.sp else 13.sp, maxLines = 1)
+        T(label, Type.caption, color = G.inkDim, size = 14.sp, maxLines = 1)
     }
 }
 

@@ -94,7 +94,7 @@ fun TimeMachineScreen() {
     app.aurora.tv.ui.theme.SkyBox(follow = true) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Amber.copy(alpha = 0.2f), Color.Transparent), center = Offset(960f, 0f), radius = 1100f)))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop, bottom = 40.dp)) {
-            MarqueeText("Time Machine", 44.sp, Modifier.padding(start = G.contentX))
+            MarqueeText("Time Machine", 50.sp, Modifier.padding(start = G.contentX))
             T("Pick a year and see your library as it stood then.", Type.body, Modifier.padding(start = G.contentX))
             Gap(h = 8.dp)
             if (year == 0) Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { Spinner(36.dp) }
@@ -124,7 +124,7 @@ fun TimeMachineScreen() {
                         listOf(-2, -1, 0, 1, 2).forEach { d ->
                             val y = year + d
                             val shown = y in TimeMachine.FIRST..last
-                            MarqueeText(if (shown) y.toString() else "", if (d == 0) 72.sp else if (d == -1 || d == 1) 38.sp else 26.sp,
+                            MarqueeText(if (shown) y.toString() else "", if (d == 0) 84.sp else if (d == -1 || d == 1) 36.sp else 24.sp,
                                 Modifier.width(if (d == 0) 190.dp else 120.dp), color = when { d == 0 -> if (f) Color.White else Amber; d == -1 || d == 1 -> G.inkDim; else -> G.muted.copy(alpha = 0.6f) }, align = TextAlign.Center)
                         }
                     }
