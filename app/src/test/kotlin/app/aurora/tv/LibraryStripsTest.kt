@@ -166,6 +166,25 @@ class LibraryStripsTest {
         assertTrue(System.currentTimeMillis() - start < 60_000L)
     }
 
+    /**
+     * A change of taste reads the library again 4, 19 and 64 seconds later, to catch the server's
+     * new rows. One of those falling while a title is open used to throw the page away: Back
+     * showed a page being built, with focus in the side rail. The page now opens on its last
+     * copy and the fresh one replaces it behind the poster in focus.
+     */
+    @Test fun aRefreshWhileATitleIsOpenStillLandsOnThePoster() {
+        show(Route.Main(Tab.Series))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabels()
+        keys(listOf(Key.DirectionCenter))
+        assertTrue("OK opens the title: ${texts()}", has("Episodes"))
+        RowsMemo.expire()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(600)
+        assertEquals("Back lands on the poster at once: ${texts().take(30)}", before, focusedLabels())
+        settle(6000)
+        assertEquals("and the fresh page leaves focus where it was", before, focusedLabels())
+    }
+
     @Test fun aPageKeepsFiveMinutesFromWhenItWasLastSeen() {
         var now = 1_000_000L
         RowsMemo.clock = { now }
@@ -179,6 +198,14 @@ class LibraryStripsTest {
         assertEquals("six minutes unseen", null, RowsMemo.get<String>("page"))
         RowsMemo.seen("nothing here")
         assertEquals(null, RowsMemo.get<String>("nothing here"))
+        assertEquals("the last copy outlives its five minutes", "rows", RowsMemo.last<String>("page"))
+        RowsMemo.put("page", "new rows"); RowsMemo.expire()
+        assertEquals("out of date is not fresh", null, RowsMemo.get<String>("page"))
+        assertEquals("new rows", RowsMemo.last<String>("page"))
+        RowsMemo.seen("page")
+        assertEquals("a look does not make an out-of-date page fresh", null, RowsMemo.get<String>("page"))
+        RowsMemo.clear()
+        assertEquals("another profile starts with nothing", null, RowsMemo.last<String>("page"))
     }
 
     @Test fun tilesAreAskedByTheServersOwnNames() {

@@ -304,7 +304,7 @@ fun KidsTab() {
     fun memo(t: String) = kidsMemo(graph, t, apart)
     val memoKey = memo(type)
     androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
-    val loader = rememberLoader(memoKey, initial = RowsMemo.get<KidsPage>(memoKey)) {
+    val loader = rememberLoader(memoKey, initial = RowsMemo.get<KidsPage>(memoKey) ?: RowsMemo.last(memoKey)) {
         RowsMemo.get<KidsPage>(memoKey) ?: kidsPage(graph, type, apart).also { RowsMemo.put(memoKey, it) }
     }
     val ready = loader.load is Load.Ready
@@ -343,7 +343,7 @@ fun KidsTab() {
                     LaunchedEffect(films) { if (switched) { chip.focusSoon(); switched = false } }
                 } else key(films) {
                     RowsPage(
-                        page.rows, featuredOf(page.rows), "kids:$type", { RowsMemo.clear(); loader.retry() }, pageTitle = "Kids",
+                        page.rows, featuredOf(page.rows), "kids:$type", { RowsMemo.expire(); loader.retry() }, pageTitle = "Kids",
                         browse = {
                             chips()
                             ChipRule()

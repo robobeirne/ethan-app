@@ -785,7 +785,7 @@ private fun LibraryTab(kind: String) {
     // Rows and strips are kept as one, so the strips never leave a page whose rows stay.
     val apart = graph.settings.foreignApart
     val memoKey = "$kind|${graph.demo}|$window|${graph.store.profile?.id}|$apart"
-    val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart), initial = RowsMemo.get<LibraryPage>(memoKey)) {
+    val loader = rememberLoader(Triple(kind, graph.demo, window) to (graph.store.profile?.id to apart), initial = RowsMemo.get<LibraryPage>(memoKey) ?: RowsMemo.last(memoKey)) {
         RowsMemo.get<LibraryPage>(memoKey) ?: kotlinx.coroutines.coroutineScope {
             val fresh = async { serverRows(graph.catalog, kind, apart) }
             // Genres and decades for the strips at the top, asked while the rows are built.
@@ -806,7 +806,7 @@ private fun LibraryTab(kind: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.rows.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.clear(); loader.retry() }, pageTitle = word, strip = l.value.doors?.takeIf { it.genres.isNotEmpty() || it.decades.isNotEmpty() }?.let { doors ->
+            } else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word, strip = l.value.doors?.takeIf { it.genres.isNotEmpty() || it.decades.isNotEmpty() }?.let { doors ->
                 { restore, onTile ->
                     Column {
                         if (doors.genres.isNotEmpty()) DoorStrip("Genres", doors.genres, word, restore, onTile) { nav.go(it.target) }
@@ -833,19 +833,27 @@ private fun LibraryTab(kind: String) {
 
 /** Films and Series rows, kept briefly so a tab switch doesn't rebuild them. */
 object RowsMemo {
-    private val map = HashMap<String, Pair<Long, Any>>()
+    private class Kept(val at: Long, val v: Any)
+    private val map = HashMap<String, Kept>()
     /** The time, in milliseconds. A test moves it on. */
     @Volatile var clock: () -> Long = System::currentTimeMillis
+    /** The page kept under [key], while it is fresh: seen in the last five minutes and not marked out of date. */
     @Suppress("UNCHECKED_CAST")
-    fun <T> get(key: String): T? = map[key]?.takeIf { clock() - it.first < 5 * 60_000L }?.second as T?
-    fun put(key: String, v: Any) { map[key] = clock() to v }
+    @Synchronized fun <T> get(key: String): T? = map[key]?.takeIf { it.at > 0 && clock() - it.at < 5 * 60_000L }?.v as T?
     /**
-     * The page under [key] was on screen until now: its five minutes start again. Without this a
-     * page built six minutes ago was thrown away the moment a title opened from it, and Back
-     * found an empty page with focus in the side rail.
+     * The page last kept under [key], however old. A page opens on this at once and reads a
+     * fresh one behind it, so Back from a title never finds an empty page with focus in the
+     * side rail, whatever went out of date while the title was open.
      */
-    fun seen(key: String) { map[key]?.let { map[key] = clock() to it.second } }
-    fun clear() = map.clear()
+    @Suppress("UNCHECKED_CAST")
+    @Synchronized fun <T> last(key: String): T? = map[key]?.v as T?
+    @Synchronized fun put(key: String, v: Any) { map[key] = Kept(clock(), v) }
+    /** The page under [key] was on screen until now: its five minutes start again. */
+    @Synchronized fun seen(key: String) { map[key]?.let { if (it.at > 0) map[key] = Kept(clock(), it.v) } }
+    /** Every kept page is out of date: taste, a setting or a refresh changed what the server would say. */
+    @Synchronized fun expire() { for (k in map.keys.toList()) map[k] = Kept(0, map.getValue(k).v) }
+    /** Forgets every page outright: another profile, another server. */
+    @Synchronized fun clear() = map.clear()
 }
 
 /**

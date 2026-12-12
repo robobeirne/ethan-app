@@ -121,7 +121,7 @@ fun KidsHome() {
     val nav = LocalNav.current
     val key = Triple(graph.store.profile?.id, graph.demo, graph.settings.kidsLevel)
     androidx.compose.runtime.DisposableEffect(key) { onDispose { RowsMemo.seen("kids:$key") } }
-    val loader = rememberLoader("kids-home" to key, initial = RowsMemo.get<List<KidsRow>>("kids:$key")) { kidsRows(graph).also { RowsMemo.put("kids:$key", it) } }
+    val loader = rememberLoader("kids-home" to key, initial = RowsMemo.get<List<KidsRow>>("kids:$key") ?: RowsMemo.last("kids:$key")) { kidsRows(graph).also { RowsMemo.put("kids:$key", it) } }
     LaunchedEffect(graph.homeTick) { if (graph.homeTick > 0) loader.retry() }
     // Settings opened by a grown-up close again once the child is back on Home.
     LaunchedEffect(Unit) { graph.grownUp = false }
