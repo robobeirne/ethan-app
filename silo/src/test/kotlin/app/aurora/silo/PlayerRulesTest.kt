@@ -156,9 +156,23 @@ class PlayerRulesTest {
         assertEquals("Your connection carries 9.2 Mbps. This stream needs 22.1 Mbps.", LiveStats.waitReason(400, 200, 9_200, 22_100))
         // A link faster than the stream, bytes flowing: no claim.
         assertNull(LiveStats.waitReason(400, 200, 40_000, 22_100))
-        // No reading yet: no claim.
-        assertNull(LiveStats.waitReason(0, null, null, 22_100))
+        // Not one byte yet: the server has not started the stream.
+        assertEquals(LiveStats.FIRST_BYTE, LiveStats.waitReason(0, null, null, 22_100))
         assertNull(LiveStats.waitReason(0, 200, 9_000, null))
         assertNull("a silence under the mark is no silence", LiveStats.waitReason(0, LiveStats.SILENT_MS - 1, null, null))
+    }
+
+    @Test fun aStreamStillBeingMadeSeeksThroughTheServer() {
+        val whole = app.aurora.silo.Timeline()
+        assertFalse("a whole file seeks on its own", whole.needsRestartFor(5_000.0))
+        val window = app.aurora.silo.Timeline(canSeekAnywhere = false, seekWindowStart = 300.0, seekWindowEnd = 2_000.0)
+        assertTrue(window.needsRestartFor(2_500.0)); assertTrue(window.needsRestartFor(100.0)); assertFalse(window.needsRestartFor(400.0))
+        // Silo's copy remux: a start, no end. A stream with no index reaches nothing on its own, so every jump is a new session.
+        val open = app.aurora.silo.Timeline(canSeekAnywhere = false, seekWindowStart = 0.0, seekWindowEnd = null)
+        assertTrue("a jump ahead in a stream with no index", open.needsRestartFor(1_624.0))
+        assertTrue("ten seconds back in a stream with no index", open.needsRestartFor(50.0))
+        // A growing playlist reaches what it holds, and no further.
+        assertFalse(open.needsRestartFor(70.0, held = 0.0..95.0))
+        assertTrue(open.needsRestartFor(1_624.0, held = 0.0..95.0))
     }
 }

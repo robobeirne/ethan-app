@@ -191,6 +191,7 @@ object LiveStats {
 
     /** A wait shorter than this says nothing: a seek, or a blip. */
     const val WAIT_NOTE_MS = 3_000L
+    const val FIRST_BYTE = "Waiting for your server to start the stream."
     /** No media byte for this long is the server, or the road to it, gone quiet. */
     const val SILENT_MS = 3_000L
 
@@ -202,6 +203,8 @@ object LiveStats {
      */
     fun waitReason(bufferedAheadMs: Long, msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?): String? = when {
         bufferedAheadMs > app.aurora.silo.StallWatch.AMPLE_MS -> "This device is catching up."
+        // Not one byte yet: the server is still opening the file or starting its conversion.
+        msSinceLastByte == null && flowingKbps == null && bufferedAheadMs <= 0 -> FIRST_BYTE
         msSinceLastByte != null && msSinceLastByte >= SILENT_MS -> "Nothing has arrived from your server for ${msSinceLastByte / 1000} s."
         flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Your connection carries ${mbps(flowingKbps)}. This stream needs ${mbps(needKbps)}."
         else -> null

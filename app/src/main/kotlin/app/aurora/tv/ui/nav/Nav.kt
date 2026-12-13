@@ -414,7 +414,8 @@ const val SETTLE_FRAMES = 24
 fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     val holder = rememberSaveableStateHolder()
     val keys = remember { mutableSetOf<String>() }
-    BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+    // A second Back while the page it returned to is still settling is the same press landing twice: it does nothing.
+    BackHandler(enabled = nav.stack.size > 1) { if (!nav.settling) nav.back() }
     val seen = remember { intArrayOf(nav.resets) }
     if (seen[0] != nav.resets) {
         seen[0] = nav.resets

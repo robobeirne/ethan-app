@@ -125,6 +125,12 @@ interface Engine {
     val seeks: Int get() = 0
     /** Why the film paused when nobody pressed Pause, in words for the screen. Null once it plays again. */
     val halted: String? get() = null
+    /** True while the viewer wants the film to run, playing or still waiting for data. False only for a pause. */
+    val wantsPlay: Boolean get() = playing
+    /** How long the film has stood still while it should run. It counts the picture, not the player's state, which can flip many times a second. */
+    val stuckMs: Long get() = 0
+    /** True when the buffer holds all the memory allows. With [stuckMs] it means the stream itself is starved. */
+    val full: Boolean get() = false
 
     /** How the picture sits on the TV. */
     fun setFit(fit: PictureFit) {}
@@ -154,6 +160,8 @@ class ExoEngine(
     private val embedded: List<SubtitleTrack> = emptyList(),
     /** Set when Dolby Vision must play through the HEVC decoder on this device. */
     avoidDolbyVision: Boolean = false,
+    /** The bitrate of the stream, which sizes the buffer in seconds. */
+    needKbps: Int? = null,
 ) : Engine {
     private val player: ExoPlayer
     private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
@@ -180,7 +188,35 @@ class ExoEngine(
     private var pendingSubtitle: SubtitleTrack? = null
     private var pendingAudio: Int? = null
     private val meter = LinkMeter()
-    override val waiting: Boolean get() = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
+    override var wantsPlay by mutableStateOf(true); private set
+    private var movedAt = android.os.SystemClock.elapsedRealtime()
+    private var movedPos = startMs
+    private var stuckSaid = 0L
+    private fun running() = player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
+    override val stuckMs: Long get() = if (running()) android.os.SystemClock.elapsedRealtime() - movedAt else 0
+    override val waiting: Boolean get() = running() && (player.playbackState == Player.STATE_BUFFERING || stuckMs >= Stuck.AFTER_MS)
+    private val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+    private val capBytes = BufferBudget.cap(Runtime.getRuntime().maxMemory())
+    override val full: Boolean get() = allocator.totalBytesAllocated >= capBytes * 9 / 10
+    /**
+     * Reads the player and settles what the screen shows. A starved stream flips between buffering and ready many
+     * times a second: while the picture stands still the film counts as waiting, whatever the state says that instant.
+     */
+    private fun mark() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val p = player.currentPosition
+        if (!running() || p != movedPos) { movedPos = p; movedAt = now; stuckSaid = 0L }
+        wantsPlay = player.playWhenReady
+        val held = running() && now - movedAt >= Stuck.AFTER_MS
+        playing = player.isPlaying && !held
+        buffering = player.playbackState == Player.STATE_BUFFERING || held
+        if (held && now - stuckSaid >= 5_000) {
+            stuckSaid = now
+            val v = player.videoDecoderCounters?.let { it.ensureUpdated(); "${it.queuedInputBufferCount}/${it.renderedOutputBufferCount}" }
+            val a = player.audioDecoderCounters?.let { it.ensureUpdated(); "${it.queuedInputBufferCount}/${it.renderedOutputBufferCount}" }
+            Trace.say("stuck ${now - movedAt} ms: state=${player.playbackState} ahead=${player.totalBufferedDuration} ms held=${allocator.totalBytesAllocated shr 20} MB of ${capBytes shr 20} MB silent=${meter.msSinceLastByte()} ms video in/out=$v sound in/out=$a")
+        }
+    }
     override val bufferedAheadMs: Long get() = player.totalBufferedDuration
     override val msSinceLastByte: Long? get() = meter.msSinceLastByte()
     override val throughputKbps: Int? get() = meter.kbps()
@@ -223,11 +259,17 @@ class ExoEngine(
             DefaultMediaSourceFactory(data, DefaultExtractorsFactory().withAssMkvSupport(parser, h)).setSubtitleParserFactory(parser)
         } ?: DefaultMediaSourceFactory(context).setDataSourceFactory(data)
         // The buffer fits the memory this device gives the app, so a high-bitrate film cannot fill it to the limit.
-        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setTargetBufferBytes(BufferBudget.bytes(Runtime.getRuntime().maxMemory()))
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
-        Trace.say("buffer ${BufferBudget.bytes(Runtime.getRuntime().maxMemory()) / 1_048_576} MB of heap ${Runtime.getRuntime().maxMemory() / 1_048_576} MB")
+        val budget = BufferBudget.bytes(Runtime.getRuntime().maxMemory())
+        val window = BufferBudget.windowMs(budget, needKbps)
+        // Time comes first. Media3's own rule stops reading once the bytes are in, even while one track has nothing
+        // left to play, and the film then stands still for good. Here the player reads until it holds the window of
+        // every track, and the cap keeps memory safe when a track never arrives.
+        val load = CappedLoad(
+            androidx.media3.exoplayer.DefaultLoadControl.Builder().setAllocator(allocator)
+                .setBufferDurationsMs(window, window, 1_000, 2_000)
+                .setTargetBufferBytes(budget).setPrioritizeTimeOverSizeThresholds(true).build()
+        ) { allocator.totalBytesAllocated < capBytes }
+        Trace.say("buffer ${window / 1000} s within ${budget shr 20} MB, cap ${capBytes shr 20} MB of heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
         player = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
             .setLoadControl(load)
@@ -252,8 +294,7 @@ class ExoEngine(
             .build()
         player.addListener(object : Player.Listener {
             override fun onEvents(p: Player, events: Player.Events) {
-                playing = p.isPlaying
-                buffering = p.playbackState == Player.STATE_BUFFERING
+                mark()
                 ended = p.playbackState == Player.STATE_ENDED
                 if (p.duration != C.TIME_UNSET) durationMs = p.duration
             }
@@ -332,6 +373,7 @@ class ExoEngine(
     override fun seekTo(ms: Long) { player.seekTo(ms.coerceAtLeast(0)); positionMs = ms }
     override fun changeSpeed(s: Float) { if (speedLocked && s != 1f) return; player.playbackParameters = PlaybackParameters(s); speed = s }
     override fun tick() {
+        mark()
         positionMs = player.currentPosition
         if (player.duration != C.TIME_UNSET) durationMs = player.duration
         player.videoFormat?.let { f ->
@@ -580,4 +622,21 @@ class LinkMeter(private val clock: () -> Long = android.os.SystemClock::elapsedR
 
     /** Bits per millisecond is kbps. Under a second of flow, or under 100 kbps, is no reading. */
     @Synchronized fun kbps(): Int? = if (flowMs < 1000) null else (bytes * 8 / flowMs).toInt().takeIf { it >= 100 }
+}
+
+/** Media3's load rule with one more on top: never read past the memory cap, whatever the clock says. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class CappedLoad(private val inner: androidx.media3.exoplayer.LoadControl, private val room: () -> Boolean) : androidx.media3.exoplayer.LoadControl {
+    override fun getAllocator(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.getAllocator(playerId)
+    override fun onPrepared(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onPrepared(playerId)
+    override fun onTracksSelected(parameters: androidx.media3.exoplayer.LoadControl.Parameters, trackGroups: androidx.media3.exoplayer.source.TrackGroupArray, trackSelections: Array<out androidx.media3.exoplayer.trackselection.ExoTrackSelection?>) =
+        inner.onTracksSelected(parameters, trackGroups, trackSelections)
+    override fun onStopped(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onStopped(playerId)
+    override fun onReleased(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onReleased(playerId)
+    override fun getBackBufferDurationUs(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.getBackBufferDurationUs(playerId)
+    override fun retainBackBufferFromKeyframe(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.retainBackBufferFromKeyframe(playerId)
+    override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean = room() && inner.shouldContinueLoading(parameters)
+    override fun shouldContinuePreloading(playerId: androidx.media3.exoplayer.analytics.PlayerId, timeline: androidx.media3.common.Timeline, mediaPeriodId: androidx.media3.exoplayer.source.MediaSource.MediaPeriodId, bufferedDurationUs: Long) =
+        inner.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
+    override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean = inner.shouldStartPlayback(parameters)
 }

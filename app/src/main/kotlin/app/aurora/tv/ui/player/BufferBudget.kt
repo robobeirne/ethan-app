@@ -18,4 +18,30 @@ object BufferBudget {
     const val LEAST = 32 * 1024 * 1024
 
     fun bytes(maxMemory: Long): Int = (maxMemory / 3).coerceIn(LEAST.toLong(), FULL.toLong()).toInt()
+
+    const val SHORTEST_MS = 12_000
+    const val LONGEST_MS = 50_000
+    const val UNKNOWN_MS = 30_000
+
+    /**
+     * How many seconds of film to hold ahead: what the budget buys at this stream's bitrate, less a fifth for
+     * sound and overhead, between twelve and fifty seconds. The player reads until it holds this much of every track.
+     */
+    fun windowMs(budgetBytes: Int, needKbps: Int?): Int {
+        if (needKbps == null || needKbps <= 0) return UNKNOWN_MS
+        return (budgetBytes.toLong() * 8 / needKbps * 4 / 5).coerceIn(SHORTEST_MS.toLong(), LONGEST_MS.toLong()).toInt()
+    }
+
+    /** The most the buffer may ever hold, whatever the clock says: just over half of the app's memory. */
+    fun cap(maxMemory: Long): Long = maxMemory * 55 / 100
+}
+
+/** When a film that should run counts as standing still, and what the player does about a stream that starves. */
+object Stuck {
+    /** No movement for this long, while the film should run, is a wait. */
+    const val AFTER_MS = 2_000L
+    /** A full buffer and no movement for this long: the stream is starved, and the player opens it again from here. */
+    const val REOPEN_MS = 8_000L
+    /** How often one title is opened again before the player stops trying. */
+    const val RESTARTS = 3
 }

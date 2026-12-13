@@ -167,7 +167,21 @@ data class Timeline(
     @SerialName("can_seek_anywhere") val canSeekAnywhere: Boolean = true,
     @SerialName("seek_window_start_seconds") val seekWindowStart: Double? = null,
     @SerialName("seek_window_end_seconds") val seekWindowEnd: Double? = null,
-)
+) {
+    /**
+     * True when a jump to [sourceSeconds] must go through Silo, as a new session opened there.
+     * [held] is the stretch of source time the player holds and reaches on its own, or null when it reaches none
+     * (a stream with no index, which a player can only read from its first byte).
+     * A window with no end is Silo saying the stream is still being made: nothing beyond what the player holds is promised.
+     */
+    fun needsRestartFor(sourceSeconds: Double, held: ClosedFloatingPointRange<Double>? = null): Boolean {
+        if (canSeekAnywhere) return false
+        val lo = seekWindowStart
+        val hi = seekWindowEnd
+        if (lo != null && hi != null) return sourceSeconds < lo || sourceSeconds > hi
+        return held == null || sourceSeconds !in held
+    }
+}
 
 @Serializable
 data class SourceDescriptor(
