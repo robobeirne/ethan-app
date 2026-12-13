@@ -185,7 +185,7 @@ fun MainScreen(start: Tab) {
     // Back never opens the side menu: Left does. Back on another page goes Home and stays on the page.
     // Back at the top of Home asks once, then leaves the app. Back on the open menu closes it.
     // A second Back in the moment after returning here is the first one pressed twice: it does nothing.
-    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     var leaving by remember { mutableStateOf(false) }
     LaunchedEffect(leaving) { if (leaving) { delay(LEAVE_ASK_MS); leaving = false } }
     BackHandler(enabled = !railOpen && FocusTrail.panels == 0) {

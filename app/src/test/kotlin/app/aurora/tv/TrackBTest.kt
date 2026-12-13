@@ -92,6 +92,9 @@ class TrackBTest {
         settle(after)
     }
 
+    /** Left, with nothing further left to reach, opens the side menu. Back no longer does. */
+    private fun openRail() = keys(listOf(Key.DirectionLeft, Key.DirectionLeft), 1500)
+
     private fun back(after: Long = 3000) {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         settle(after)
@@ -315,7 +318,8 @@ class TrackBTest {
 
     @Test fun theRailHoldsSixDestinations() {
         show(Route.Main())
-        back(1500)
+        openRail()
+        assertTrue("the side menu holds focus: ${focusedLabel()}", focusedLabel().startsWith("Home"))
         listOf("Search", "Home", "Films", "Series", "Kids", "My List", "Settings").forEach { assertTrue("$it is on the rail", exact(it) >= 1) }
         listOf("Categories", "Coming Up", "Lounge", "Notifications").forEach { assertEquals("$it left the rail", 0, exact(it)) }
         assertTrue("the profile's row says what waits behind it: ${focusedLabel()}", has("unread") || has("You and the Lounge"))
@@ -324,7 +328,7 @@ class TrackBTest {
 
     @Test fun theProfileRowOpensThePageAboutYou() {
         show(Route.Main())
-        back(1500)
+        openRail()
         // Home is the second item under the profile's row.
         keys(listOf(Key.DirectionUp, Key.DirectionUp, Key.DirectionCenter))
         assertTrue("You is on screen: ${panes()}", "You" in panes())
@@ -372,7 +376,7 @@ class TrackBTest {
         graph.settings.kidsMode = "on"
         try {
             show(Route.Main())
-            back(1500)
+            openRail()
             assertTrue("the row still says Switch profile", has("Switch profile"))
             assertEquals("no Categories chip in Kids mode", 0, exact("Categories"))
         } finally { graph.settings.kidsMode = "auto" }
