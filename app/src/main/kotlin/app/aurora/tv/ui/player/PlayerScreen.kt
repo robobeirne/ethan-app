@@ -539,6 +539,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
                     embedded = embedded, avoidDolbyVision = dvNote != null)
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
+                Trace.say("start: hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s paused=$resumePaused")
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
@@ -637,6 +638,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val at = if (engine != null && phase == Phase.Playing) srcPos() else req.startAt
         stoppedPlaying = (phase == Phase.Loading && !resumePaused) || engine?.let { it.playing || it.waiting } == true
         stoppedWhen = android.os.SystemClock.elapsedRealtime()
+        Trace.say("app stopped: phase=$phase playing=$stoppedPlaying")
         engine?.pause(); finishSession()
         stoppedAt = at ?: -1.0
         phase = Phase.Loading
@@ -646,6 +648,7 @@ fun PlayerScreen(initial: PlayRequest) {
         stoppedAt = null
         // Gone for a glance (a system dialog, the TV changing mode) while it played: it plays on. Gone for longer: it waits.
         resumePaused = !Away.playsOn(stoppedPlaying, android.os.SystemClock.elapsedRealtime() - stoppedWhen)
+        Trace.say("app back after ${android.os.SystemClock.elapsedRealtime() - stoppedWhen} ms: resumePaused=$resumePaused")
         req = req.copy(startAt = at.takeIf { it >= 0 })
         reopen++
     }
@@ -1602,10 +1605,17 @@ private fun WaitNote(e: Engine, needKbps: Int?) {
         var since: Long? = null
         while (true) {
             delay(500)
-            if (!e.waiting) { since = null; note = null; continue }
             val now = android.os.SystemClock.elapsedRealtime()
+            if (!e.waiting) {
+                since?.let { if (now - it >= LiveStats.WAIT_NOTE_MS) Trace.say("wait over after ${now - it} ms") }
+                since = null; note = null; continue
+            }
             val from = since ?: now.also { since = it }
+            val before = note
             note = if (now - from >= LiveStats.WAIT_NOTE_MS) LiveStats.waitReason(e.bufferedAheadMs, e.msSinceLastByte, e.throughputKbps, needKbps) else null
+            if (now - from >= LiveStats.WAIT_NOTE_MS && (note != before || (now - from) % 5_000 < 500)) {
+                Trace.say("waiting ${now - from} ms: ahead=${e.bufferedAheadMs} ms silent=${e.msSinceLastByte} ms flowing=${e.throughputKbps} kbps needs=$needKbps kbps")
+            }
         }
     }
     note?.let {

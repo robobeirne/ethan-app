@@ -17,6 +17,7 @@ A film that loads plays, and Back lands on the page. See docs/release-notes/v0.3
 - The film buffer fits the device's memory. The player held up to 144 MB of film in an app given about 192 MB in all. The app now asks for the large heap and holds at most a third of what it is given.
 - Live stats gain a line, Needs: the bitrate of the stream, next to Network, what the connection carried.
 - Play asks Silo for the title's watch page once. It asked twice when the title had no resume point.
+- The player writes its own lines to the device log under the tag AuroraPlayer: starts, pauses with their cause, sound outputs coming and going, waits with their numbers. States and numbers only, no address, title or token. Read them with `adb logcat -s AuroraPlayer`.
 
 ## 0.37.1
 

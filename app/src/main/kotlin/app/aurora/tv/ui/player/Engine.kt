@@ -188,15 +188,18 @@ class ExoEngine(
     override var halted by mutableStateOf<String?>(null); private set
     private val audio = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    private fun halt(why: String) { if (player.playWhenReady) { player.pause(); halted = why } }
+    private fun halt(why: String) { if (player.playWhenReady) { Trace.say("halt: $why"); player.pause(); halted = why } }
     private val tvCheck = Runnable {
         val present = runCatching { audio?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.map { it.type } }.getOrNull() ?: return@Runnable
+        Trace.say("outputs after ${Outputs.HDMI_GRACE_MS} ms: $present")
         if (Outputs.tvStillGone(present)) halt(Outputs.TV_GONE)
     }
     // The app decides what a lost output means. Left to Media3, the HDMI output dropping for a moment
     // while the TV changes mode paused the film for good.
     private val outputs = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) { Trace.say("outputs added: ${added.map { it.type }}") }
         override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) {
+            Trace.say("outputs removed: ${removed.map { it.type }}")
             when (Outputs.removed(removed.map { it.type })) {
                 Outputs.Act.PauseNow -> halt(Outputs.HEADPHONES_GONE)
                 Outputs.Act.CheckLater -> { main.removeCallbacks(tvCheck); main.postDelayed(tvCheck, Outputs.HDMI_GRACE_MS) }
@@ -224,6 +227,7 @@ class ExoEngine(
             .setTargetBufferBytes(BufferBudget.bytes(Runtime.getRuntime().maxMemory()))
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
+        Trace.say("buffer ${BufferBudget.bytes(Runtime.getRuntime().maxMemory()) / 1_048_576} MB of heap ${Runtime.getRuntime().maxMemory() / 1_048_576} MB")
         player = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
             .setLoadControl(load)
@@ -253,7 +257,11 @@ class ExoEngine(
                 ended = p.playbackState == Player.STATE_ENDED
                 if (p.duration != C.TIME_UNSET) durationMs = p.duration
             }
+            override fun onPlaybackStateChanged(state: Int) { Trace.say("state=$state") }
+            override fun onPlaybackSuppressionReasonChanged(reason: Int) { Trace.say("suppressed=$reason") }
+            override fun onRenderedFirstFrame() { Trace.say("first frame") }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                Trace.say("playWhenReady=$playWhenReady reason=$reason")
                 if (playWhenReady) halted = null
                 else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) halted = Outputs.SOUND_TAKEN
             }
@@ -266,6 +274,7 @@ class ExoEngine(
                 refreshStats()
             }
             override fun onPlayerError(e: PlaybackException) {
+                Trace.say("error ${e.errorCodeName}")
                 errorKind = when (e.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> null
                     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "stream_http_error"
