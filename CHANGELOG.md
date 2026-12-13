@@ -14,6 +14,7 @@ A film that loads plays, and Back lands on the page. See docs/release-notes/v0.3
 - Fixed: focus fell into the side menu when a page had lost it, most often on Back from a film. The side menu takes focus only when Left, with nothing further left to reach, asks for it.
 - Back pressed twice as a film is left does nothing the second time. For a moment after Back returns to a page, a second Back is ignored there.
 - A wait of three seconds or more during a film says where it comes from, under the spinner: "Nothing has arrived from your server for 7 s.", "Your connection carries 9.2 Mbps. This stream needs 22.1 Mbps." or "This device is catching up."
+- The film buffer fits the device's memory. The player held up to 144 MB of film in an app given about 192 MB in all. The app now asks for the large heap and holds at most a third of what it is given.
 - Live stats gain a line, Needs: the bitrate of the stream, next to Network, what the connection carried.
 - Play asks Silo for the title's watch page once. It asked twice when the title had no resume point.
 

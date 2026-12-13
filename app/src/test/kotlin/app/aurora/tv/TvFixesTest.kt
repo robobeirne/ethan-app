@@ -200,6 +200,19 @@ class TvFixesTest {
         assertTrue("the wait outlasts a mode change", app.aurora.tv.ui.player.Outputs.HDMI_GRACE_MS >= 4_000)
     }
 
+    /** The film buffer fits the memory the device gives the app: a third of it, inside Media3's own bounds. */
+    @Test fun theFilmBufferFitsTheMemoryTheDeviceGives() {
+        val mb = 1024L * 1024
+        val budget = app.aurora.tv.ui.player.BufferBudget
+        assertEquals("a stick that gives 192 MB holds 64 MB of film", (64 * mb).toInt(), budget.bytes(192 * mb))
+        assertEquals("with the large heap, Media3's own full buffer", budget.FULL, budget.bytes(512 * mb))
+        assertEquals("never under the least", budget.LEAST, budget.bytes(48 * mb))
+        assertTrue("a third leaves the app its pages", budget.bytes(256 * mb) <= 256 * mb / 3)
+        // The manifest asks for the large heap.
+        val info = rule.activity.applicationInfo
+        assertTrue("the app does not ask for the large heap", info.flags and android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP != 0)
+    }
+
     /** Away for a glance while it played: it plays on. Away longer, or paused when it left: it waits. */
     @Test fun aGlanceAwayDoesNotLeaveTheFilmPaused() {
         val away = app.aurora.tv.ui.player.Away
