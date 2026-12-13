@@ -127,8 +127,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** Moves focus to the side rail. Pages call it when Back has nothing left to do. */
+/** Moves focus to the side rail: Left with nothing further left to reach. */
 val LocalRail = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** How long "Press Back again to leave" stands. */
+const val LEAVE_ASK_MS = 3_000L
 
 private val ROWS_TOP = 284.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
@@ -150,7 +153,7 @@ fun MainScreen(start: Tab) {
     var railOpen by remember { mutableStateOf(false) }
     val railFocus = remember { Tab.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
-    // The rail takes focus only when asked: Left with nothing further left, or Back with nothing left to close.
+    // The rail takes focus only when asked: Left with nothing further left to reach.
     // Focus that is lost, as a page is still drawing after Back from a film, never falls into it.
     val railGate = remember { RailGate() }
     val focusRail: () -> Unit = { scope.launch { railGate.ask { railFocus[tab.rail]!!.focusSoon() } } }
@@ -179,10 +182,24 @@ fun MainScreen(start: Tab) {
         }
     }
 
-    // Back from a page opens the rail; Back on the rail returns Home, then leaves the app.
-    // A second Back in the moment after returning here is the first one pressed twice: it opens nothing.
-    BackHandler(enabled = !railOpen && FocusTrail.panels == 0) { if (!nav.settling) focusRail() }
-    BackHandler(enabled = railOpen && tab != Tab.Home && FocusTrail.panels == 0) { tab = Tab.Home; scope.launch { railFocus[Tab.Home]!!.focusSoon() } }
+    // Back never opens the side menu: Left does. Back on another page goes Home and stays on the page.
+    // Back at the top of Home asks once, then leaves the app. Back on the open menu closes it.
+    // A second Back in the moment after returning here is the first one pressed twice: it does nothing.
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    var leaving by remember { mutableStateOf(false) }
+    LaunchedEffect(leaving) { if (leaving) { delay(LEAVE_ASK_MS); leaving = false } }
+    BackHandler(enabled = !railOpen && FocusTrail.panels == 0) {
+        when {
+            nav.settling -> Unit
+            tab != Tab.Home -> {
+                tab = Tab.Home
+                scope.launch { repeat(12) { delay(120); if (runCatching { contentFocus.requestFocus() }.getOrDefault(false)) return@launch } }
+            }
+            leaving -> activity?.finish()
+            else -> { leaving = true; Toast.show("Press Back again to leave ${Brand.NAME}") }
+        }
+    }
+    BackHandler(enabled = railOpen && FocusTrail.panels == 0) { runCatching { contentFocus.requestFocus() } }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {
@@ -375,9 +392,8 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 /**
- * Whether the side rail may take focus. It may while something asked for it: Left with nothing
- * further left, or Back with nothing left to close. Any other time focus is turned away at its
- * edge. Without this the rail's first row, the top-left thing on the screen, was where a TV put
+ * Whether the side rail may take focus. It may while Left, with nothing further left to reach,
+ * asks for it. Any other time focus is turned away at its edge. Without this the rail's first row, the top-left thing on the screen, was where a TV put
  * focus whenever the page had lost it, and a page come back to opened with the menu over it.
  */
 class RailGate {

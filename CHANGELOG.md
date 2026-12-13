@@ -10,8 +10,11 @@ A film that loads plays, and Back lands on the page. See docs/release-notes/v0.3
 - A pause nobody pressed says why on screen, and the controls show with Play in focus.
 - Leaving the app for under four seconds while a film plays (a system dialog, the TV changing mode) no longer leaves the film paused on the way back.
 - A stream reopened while it was buffering plays on. It came back paused before.
-- Fixed: focus fell into the side menu when a page had lost it, most often on Back from a film. The side menu takes focus only when asked: Left with nothing further left, or Back with nothing left to close.
-- Back pressed twice as a film is left no longer opens the side menu. For a moment after Back returns to a page, a second Back does nothing there.
+- Back no longer opens the side menu. Left does. Back on Films, Series or any other main page goes Home. Back at the top of Home says "Press Back again to leave" and leaves on the second press. Back on the open side menu closes it.
+- Fixed: focus fell into the side menu when a page had lost it, most often on Back from a film. The side menu takes focus only when Left, with nothing further left to reach, asks for it.
+- Back pressed twice as a film is left does nothing the second time. For a moment after Back returns to a page, a second Back is ignored there.
+- A wait of three seconds or more during a film says where it comes from, under the spinner: "Nothing has arrived from your server for 7 s.", "Your connection carries 9.2 Mbps. This stream needs 22.1 Mbps." or "This device is catching up."
+- Live stats gain a line, Needs: the bitrate of the stream, next to Network, what the connection carried.
 - Play asks Silo for the title's watch page once. It asked twice when the title had no resume point.
 
 ## 0.37.1

@@ -229,9 +229,35 @@ class TvFixesTest {
         assertTrue("Left did not open the rail: ${focusedLabel()}", inRail())
         key(androidx.compose.ui.input.key.Key.DirectionRight)
         assertFalse(inRail())
-        // Back with nothing left to close opens it too.
+        // Back on the open rail closes it.
+        key(androidx.compose.ui.input.key.Key.DirectionLeft)
+        assertTrue(inRail())
         back()
-        assertTrue("Back did not open the rail: ${focusedLabel()}", inRail())
+        assertFalse("Back did not close the rail: ${focusedLabel()}", inRail())
+    }
+
+    /** Back never opens the side menu. On another page it goes Home. At the top of Home it asks once before leaving. */
+    @Test fun backGoesHomeThenAsksBeforeLeavingAndNeverOpensTheRail() {
+        rule.setContent { AuroraRoot(graph, Route.Main(app.aurora.tv.ui.nav.Tab.Films)) }
+        settle(5000)
+        assertEquals(listOf("Films"), panes())
+        back()
+        assertEquals("Back on Films goes Home", listOf("Home"), panes())
+        assertFalse("Back opened the side menu: ${focusedLabel()}", inRail())
+        assertTrue("Home has no focus after Back: ${focusedLabel()}", focusedNode() != null)
+        assertFalse(rule.activity.isFinishing)
+        // At the top of Home: one Back asks, and the app stays.
+        back(1000)
+        assertFalse(inRail())
+        assertEquals("Press Back again to leave ${Brand.NAME}", app.aurora.tv.ui.components.Toast.message)
+        assertFalse("one Back left the app", rule.activity.isFinishing)
+        // The ask lapses: a Back much later asks again and does not leave.
+        settle(app.aurora.tv.ui.screens.LEAVE_ASK_MS + 1500)
+        back(1000)
+        assertFalse("a late Back left the app", rule.activity.isFinishing)
+        // Twice within the ask leaves.
+        back(500)
+        assertTrue("Back twice did not leave the app", rule.activity.isFinishing)
     }
 
     /** Back out of a film lands on the card it was started from. A second Back pressed in the same moment opens nothing. */
@@ -269,10 +295,9 @@ class TvFixesTest {
         assertEquals("the film is left", listOf("Home"), panes())
         assertFalse("the second Back opened the side menu: ${focusedLabel()}", inRail())
         assertEquals(card, focusedLabel())
-        // Once the page has settled, Back means what it always did here: to the top of the page, then the side menu.
+        // Once the page has settled, Back goes to the top of the page. The side menu stays shut.
         back()
-        assertFalse("Back from a card down the page goes to the top first", inRail())
-        back()
-        assertTrue("Back at the top of a settled page opens the rail: ${focusedLabel()}", inRail())
+        assertFalse("Back from a card down the page opened the side menu", inRail())
+        assertFalse(rule.activity.isFinishing)
     }
 }

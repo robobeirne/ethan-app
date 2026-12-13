@@ -942,7 +942,11 @@ fun PlayerScreen(initial: PlayRequest) {
         }
 
         if (e != null && w != null && phase == Phase.Playing) {
-            if (e.buffering && !controls) Box(Modifier.align(Alignment.Center)) { Spinner(44.dp) }
+            if (e.buffering) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!controls) Spinner(44.dp)
+                // A wait of three seconds or more says where it comes from: the server, the connection or this device.
+                if (!graph.demo) WaitNote(e, started?.plan?.deliveredKbps)
+            }
 
             AnimatedVisibility(controls && panel == Panel.None, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
                 Controls(
@@ -1590,6 +1594,25 @@ private fun SeriesEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
     LaunchedEffect(deck) { val d = deck ?: return@LaunchedEffect; (if (d.isEmpty()) done else first).focusSoon() }
 }
 
+/** Under the spinner once a wait has lasted: one line on why the film waits. Gone the moment it plays. */
+@Composable
+private fun WaitNote(e: Engine, needKbps: Int?) {
+    var note by remember(e) { mutableStateOf<String?>(null) }
+    LaunchedEffect(e) {
+        var since: Long? = null
+        while (true) {
+            delay(500)
+            if (!e.waiting) { since = null; note = null; continue }
+            val now = android.os.SystemClock.elapsedRealtime()
+            val from = since ?: now.also { since = it }
+            note = if (now - from >= LiveStats.WAIT_NOTE_MS) LiveStats.waitReason(e.bufferedAheadMs, e.msSinceLastByte, e.throughputKbps, needKbps) else null
+        }
+    }
+    note?.let {
+        T(it, Type.label, Modifier.padding(top = 14.dp).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 14.dp, vertical = 8.dp), color = G.ink, maxLines = 1)
+    }
+}
+
 /** Stream figures in a corner, read again each second. It takes no focus and never covers the middle of the picture. */
 @Composable
 private fun LiveStatsCorner(e: Engine, started: StartedPlayback?, modifier: Modifier) {
@@ -1601,6 +1624,7 @@ private fun LiveStatsCorner(e: Engine, started: StartedPlayback?, modifier: Modi
             started?.plan?.deliveryLabel?.let { "Delivery" to it },
             st.video?.let { "Video" to it },
             st.audio?.let { "Audio" to it },
+            LiveStats.mbps(started?.plan?.deliveredKbps)?.let { "Needs" to it },
             LiveStats.mbps(e.throughputKbps)?.let { "Network" to it },
             "Buffer" to LiveStats.buffer(e.bufferedAheadMs),
             "Dropped" to "${st.droppedFrames} frames",

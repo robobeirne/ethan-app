@@ -145,4 +145,20 @@ class PlayerRulesTest {
         assertNull(LiveStats.mbps(null))
         assertEquals("24 s ahead", LiveStats.buffer(23_600))
     }
+
+    /** A wait says where it comes from: this device, the server, or the connection. */
+    @Test fun aWaitNamesItsSource() {
+        // Plenty held and still waiting: the device is behind, whatever the link does.
+        assertEquals("This device is catching up.", LiveStats.waitReason(bufferedAheadMs = 14_000, msSinceLastByte = 9_000, flowingKbps = 2_000, needKbps = 20_000))
+        // Nothing arriving: the server has gone quiet, as when it converts a file slower than it plays.
+        assertEquals("Nothing has arrived from your server for 7 s.", LiveStats.waitReason(400, 7_300, 30_000, 20_000))
+        // Bytes arriving slower than the stream uses them: the connection.
+        assertEquals("Your connection carries 9.2 Mbps. This stream needs 22.1 Mbps.", LiveStats.waitReason(400, 200, 9_200, 22_100))
+        // A link faster than the stream, bytes flowing: no claim.
+        assertNull(LiveStats.waitReason(400, 200, 40_000, 22_100))
+        // No reading yet: no claim.
+        assertNull(LiveStats.waitReason(0, null, null, 22_100))
+        assertNull(LiveStats.waitReason(0, 200, 9_000, null))
+        assertNull("a silence under the mark is no silence", LiveStats.waitReason(0, LiveStats.SILENT_MS - 1, null, null))
+    }
 }
