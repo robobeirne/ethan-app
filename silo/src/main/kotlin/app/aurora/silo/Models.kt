@@ -116,8 +116,18 @@ data class OverlaySummary(
     val edition: String? = null,
 )
 
+/**
+ * A span to skip: an intro, a recap, a preview, the credits. Silo writes it two ways. A title's
+ * page says "start" and "end". The watch page, read when Play is pressed, says "start_seconds"
+ * and "end_seconds". Read under the first names alone, the watch page of any title with a marker
+ * could not be read at all, and Play failed before a stream was asked for.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
-data class TimeRange(val start: Double, val end: Double)
+data class TimeRange(
+    @kotlinx.serialization.json.JsonNames("start_seconds") val start: Double,
+    @kotlinx.serialization.json.JsonNames("end_seconds") val end: Double,
+)
 
 @Serializable
 data class CastMember(

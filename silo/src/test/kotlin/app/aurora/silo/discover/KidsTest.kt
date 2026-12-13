@@ -87,6 +87,73 @@ class KidsTest {
         }
     }
 
+    /**
+     * A server that signs each cursor over its question, as Silo does. [refuseGroups] turns down any
+     * question with an "any of" group, as an older server does; [failFacets] fails that many asks for the certificates.
+     */
+    private class Signing(var refuseGroups: Boolean = false, var failFacets: Int = 0) : app.aurora.silo.Catalog by DemoCatalog(latencyMs = 0) {
+        val asks = mutableListOf<CatalogQuery>()
+        var facetAsks = 0
+        private fun sign(q: CatalogQuery) = q.copy(cursor = null).hashCode().toString()
+        override suspend fun facets(type: String?): app.aurora.silo.Facets {
+            facetAsks++
+            if (failFacets-- > 0) throw java.io.IOException("timeout")
+            return app.aurora.silo.Facets(contentRatings = listOf("U", "PG", "12", "15", "18"))
+        }
+        override suspend fun query(q: CatalogQuery): app.aurora.silo.ItemPage {
+            asks += q
+            if (refuseGroups && q.anyOf.isNotEmpty()) throw SiloException(422, "Invalid structured filters.", "https://silo.example/problems/validation_failed")
+            if (q.cursor != null && q.cursor!!.substringAfter('.') != sign(q)) throw SiloException(400, "The cursor is malformed, tampered with, or belongs to a different query.", "https://silo.example/problems/invalid_cursor")
+            val from = q.cursor?.substringBefore('.')?.toInt() ?: 0
+            val items = (from until from + q.limit).map { Item("k$it", type = "movie", title = "K$it", contentRating = if (it % 4 == 0) "15" else "U", genres = listOf("Animation")) }
+            return app.aurora.silo.ItemPage(items, app.aurora.silo.PageInfo(hasMore = true, nextCursor = "${from + q.limit}.${sign(q)}"))
+        }
+    }
+
+    /** Seen on a Fire TV: the second page of a Kids list came back as "Silo refused this request (400)". */
+    @Test fun theNextPageAsksWhatThePageBeforeItAsked() = runTest {
+        val server = Signing()
+        var level = KidsLevel.Kids
+        val kids = KidsCatalog(server) { level }
+        val q = CatalogQuery(type = "movie", limit = 40)
+        val first = kids.query(q)
+        assertEquals(30, first.items.size)
+        // The level changes between two pages. The list in hand goes on under the question it began with.
+        level = KidsLevel.Older
+        val second = kids.query(q.copy(cursor = first.page!!.nextCursor))
+        assertEquals("k41", second.items.first().id)
+        assertEquals(server.asks[0].rules, server.asks[1].rules)
+        assertEquals(server.asks[0].anyOf, server.asks[1].anyOf)
+        // A list begun now asks by the new level.
+        kids.query(q)
+        assertTrue(server.asks[2].anyOf != server.asks[0].anyOf)
+    }
+
+    @Test fun aRefusedNarrowingIsNotTriedAgainOnTheNextPage() = runTest {
+        val server = Signing(refuseGroups = true)
+        val kids = KidsCatalog(server) { KidsLevel.Kids }
+        val q = CatalogQuery(type = "movie", limit = 40)
+        val first = kids.query(q)
+        assertEquals("narrowed, refused, then plain", 2, server.asks.size)
+        assertTrue("the last check still holds", first.items.none { it.contentRating == "15" })
+        kids.query(q.copy(cursor = first.page!!.nextCursor))
+        assertEquals("the next page goes straight to the question that answered", 3, server.asks.size)
+        assertTrue(server.asks[2].anyOf.isEmpty())
+        // With a cursor in hand there is no other question to fall back to: the refusal is passed on as it is.
+        server.refuseGroups = false
+        try { kids.query(q.copy(cursor = "80.nonsense")); fail("a stale cursor was answered") } catch (e: SiloException) { assertTrue(e.isStaleCursor) }
+    }
+
+    @Test fun manyQuestionsAtOnceShareOneAskForTheCertificates() = runTest {
+        val server = Signing(failFacets = 1)
+        val kids = KidsCatalog(server) { KidsLevel.Kids }
+        val q = CatalogQuery(type = "movie", limit = 40)
+        // The ask fails once. It is not kept as "this server has no certificates", and it is not hammered either.
+        kids.query(q); kids.query(q)
+        assertEquals(1, server.facetAsks)
+        assertTrue(server.asks.all { it.anyOf.isEmpty() })
+    }
+
     @Test fun aBlockedTitleCannotBeOpenedByItsId() = runTest {
         val demo = DemoCatalog(latencyMs = 0)
         val wolf = demo.search("Wolfsbane").first()

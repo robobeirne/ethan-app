@@ -104,7 +104,8 @@ fun Focusable(
             graph.catalog.imageUrl(aura)?.let { artMood(ctx, it) }?.let(app.aurora.tv.ui.theme.Aura::take)
         }
     }
-    val halo by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.color, tween(Motion.ms(G.slow)), label = "halo")
+    // Only the card that glows follows the colour. Read by every card, a change of colour recomposed the whole screen on each move of focus.
+    val halo by androidx.compose.animation.animateColorAsState(if (glow) app.aurora.tv.ui.theme.Aura.color else G.focus, tween(Motion.ms(G.slow)), label = "halo")
     var longFired by remember { mutableStateOf(false) }
     // Reduced motion keeps the ring and drops the zoom.
     val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, tween(Motion.ms(G.normal)), label = "focus-scale")

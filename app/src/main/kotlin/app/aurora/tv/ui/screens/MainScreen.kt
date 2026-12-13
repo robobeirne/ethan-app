@@ -1051,6 +1051,9 @@ class Paged(first: ItemPage, private val scope: kotlinx.coroutines.CoroutineScop
                 items = items + p.items.filter { it.id !in seen }
                 cursor = p.page?.nextCursor
                 hasMore = p.page?.hasMore == true && cursor != null && p.items.isNotEmpty()
+            }.onFailure { e ->
+                // Silo stopped taking this cursor (what the viewer may see changed): asking again gets the same answer.
+                if (e is app.aurora.silo.SiloException && e.isStaleCursor) hasMore = false
             }
             busy = false
         }

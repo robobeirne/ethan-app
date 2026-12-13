@@ -86,6 +86,26 @@ class SiloException(
     val isOffline get() = status == 0
     val isInsecure get() = problemType == INSECURE
     val needsNewPassword get() = code == PASSWORD_CHANGE_REQUIRED
+    /**
+     * Silo no longer takes the cursor sent. It signs each cursor over the whole question, the page
+     * size and what the viewer may see, and refuses one that arrives under anything else.
+     */
+    val isStaleCursor get() = status == 400 && code == "invalid_cursor"
+    /** The server answered well, and the answer is not one this app can read. [message] names the answer and the place in it. */
+    val isUnreadable get() = problemType == UNREADABLE
+    /** The server began a good answer and the connection ended before all of it came. [message] names the answer. */
+    val isCutShort get() = problemType == CUT_SHORT
+
+    companion object {
+        const val UNREADABLE = "decode"
+        const val CUT_SHORT = "cut-short"
+
+        /** A path as a person can read it back from a photo of the screen: no ids, no query. */
+        fun plain(path: String): String = path.substringBefore('?').trim('/').split('/').joinToString("/") { if (it.any(Char::isDigit) || it.length > 24) "…" else it }
+
+        /** Where in the answer the reader stopped, as kotlinx names it ("$.playback_plan.stream"), without any of the answer's own text. */
+        fun where(e: Throwable): String? = Regex("""at path:? (\$[A-Za-z0-9_.\[\]]*)""").find(e.message.orEmpty())?.groupValues?.get(1)?.removePrefix("$")?.trim('.')?.takeIf { it.isNotEmpty() }
+    }
     val code: String? get() = problemType?.substringBefore('?')?.substringAfterLast('/')?.substringBefore('#')
 }
 
@@ -295,23 +315,21 @@ class SiloClient(
 
     /**
      * Silo serves at most 200 titles a page here. Larger asks are fetched page
-     * by page and joined, so a big library still fills its rows.
+     * by page and joined, so a big library still fills its rows. Every page asks for the same
+     * number: Silo signs a cursor over the page size and refuses it (400) under another.
+     * The answer is cut to the size asked for.
      */
     override suspend fun browse(query: BrowseQuery): ItemPage {
         if (query.limit <= BROWSE_PAGE) return browsePage(query)
-        return collect(query.limit) { cursor, n -> browsePage(query.copy(cursor = cursor, limit = n)) }
-    }
-
-    private suspend fun collect(want: Int, page: suspend (String?, Int) -> ItemPage): ItemPage {
         val out = mutableListOf<Item>()
         var cursor: String? = null
         var last: ItemPage
         do {
-            last = page(cursor, minOf(BROWSE_PAGE, want - out.size).coerceAtLeast(1))
+            last = browsePage(query.copy(cursor = cursor, limit = BROWSE_PAGE))
             out += last.items
             cursor = last.page?.nextCursor
-        } while (last.page?.hasMore == true && cursor != null && out.size < want && last.items.isNotEmpty())
-        return last.copy(items = out)
+        } while (last.page?.hasMore == true && cursor != null && out.size < query.limit && last.items.isNotEmpty())
+        return last.copy(items = out.take(query.limit))
     }
 
     private suspend fun browsePage(query: BrowseQuery): ItemPage {
@@ -365,14 +383,22 @@ class SiloClient(
         get<FacetMatches>("/catalog/filters/search?facet=${enc(facet)}&limit=${limit.coerceIn(1, 100)}" + (type?.let { "&type=${enc(it)}" } ?: "")).values
     }.getOrDefault(emptyList())
 
-    /** Filtered queries page at 100 titles: larger asks are joined from several pages. */
+    /**
+     * Filtered queries page at 100 titles: larger asks are joined from several pages.
+     *
+     * Silo signs each cursor over the question and its page size, and refuses it (400) under any
+     * other. So every page of a joined answer asks for 100, however many are still wanted, and
+     * the answer can hold up to one page more than [CatalogQuery.limit]: the cursor handed back
+     * continues after the last title in it. A caller that pages on keeps its own limit the same
+     * from page to page for the same reason.
+     */
     override suspend fun query(q: CatalogQuery): ItemPage {
         if (q.limit <= QUERY_PAGE) return queryPage(q)
         val out = mutableListOf<Item>()
         var cursor: String? = q.cursor
         var last: ItemPage
         do {
-            last = queryPage(q.copy(cursor = cursor, limit = minOf(QUERY_PAGE, q.limit - out.size)))
+            last = queryPage(q.copy(cursor = cursor, limit = QUERY_PAGE))
             out += last.items
             cursor = last.page?.nextCursor
         } while (last.page?.hasMore == true && cursor != null && out.size < q.limit && last.items.isNotEmpty())
@@ -1010,11 +1036,14 @@ class SiloClient(
         // Reading the body touches the socket and decoding can take a while for big
         // libraries: both stay off the UI thread whoever calls.
         val res = callRaw(method, path, body, server = server, auth = auth)
-        val text = res.use { it.body.string() }
+        val text = try { res.use { it.body.string() } } catch (e: IOException) {
+            throw SiloException(res.code, SiloException.plain(path), SiloException.CUT_SHORT)
+        }
         try {
             SiloJson.decodeFromString(de, text)
         } catch (e: Exception) {
-            throw SiloException(res.code, "The server sent a reply this app does not understand.", "decode")
+            // Named, so a photo of the screen says which answer and where in it. None of the answer's own text is kept.
+            throw SiloException(res.code, SiloException.plain(path) + (SiloException.where(e)?.let { ", at $it" } ?: ""), SiloException.UNREADABLE)
         }
     }
 

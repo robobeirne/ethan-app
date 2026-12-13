@@ -227,3 +227,50 @@ Seven criteria moved, eight points in all. The estimate given before the work wa
 4. Owner's decisions, unchanged from 8.4: a family GitHub release, an Appstore submission, a position on Vega OS. Criteria 18 and 19.
 
 Design craft at 8.4 leaves 22 points on the table. Eleven of those sit behind a television: criteria 1, 3, 5, 7, 8, 11 and 12 each name a hardware check as the open item. The rest are single points on criteria already at 9.
+
+## 10. First numbers from a television, and 0.37.1
+
+13 December 2026. 0.37.0 ran on a Fire TV stick against a real Silo server. Section 9 asked for this run. It changed three scores down and two up, and it found two faults no test here had.
+
+### 10.1 What the stick showed
+
+| Line on the speed page | Read | Bar | Verdict |
+|---|---|---|---|
+| Start to first picture | 0.7 s | under 1.5 s | Meets |
+| Start to Home | 2.9 s | under 8 s | Meets |
+| Key press to screen | 20 ms | under 100 ms | Meets |
+| Frames on time | 89.2% | over 99% | Misses |
+| Page turns | 65.4% | over 99% | Misses |
+| Memory | 83 MiB | under 400 MiB | Meets |
+| Play to picture | not read | none published | Play failed |
+
+Two faults:
+
+1. Play failed on a title, with "can't reach your Silo server. Check your network." The server had answered. Its watch page spells a skip marker's ends `start_seconds` and `end_seconds`. The app read `start` and `end`, as on a title's page, and could not read the watch page of any title with a marker. Confirmed in Silo's source (`WatchMarker`, internal/apiv2/watch.go) and in the app's model (`TimeRange`). The app's own test fed the wrong spelling. What is not confirmed: the title in the photo is not known to carry a marker. The fault is certain. Its being the fault in the photo is the most likely reading, and 0.37.1 names the answer and the place on screen if another cause remains.
+2. Kids mode, Series: "Silo refused this request (400). The cursor is malformed, tampered with, or belongs to a different query." Silo signs a cursor over the page size (`CursorScope`, internal/apiv2/cursor.go and catalog_items.go). Kids mode drops titles from each page, the library read then asked its last page for a smaller size, and Silo refused the cursor. Confirmed in both sources and reproduced in tests with a server that signs cursors the same way.
+
+### 10.2 Scores, restated
+
+| # | Criterion | Section 9 | 0.37.0 as measured | 0.37.1 | Why |
+|---|---|---|---|---|---|
+| 1 | Time to content | 9 | 9 | 9 | Timed now: 0.7 s and 2.9 s. The open item of section 9 is closed. |
+| 8 | Motion | 7 | 6 | 6 | A third of the frames of the page move came late. 0.37.1 blends one page at a time for a tenth of a second. Not measured again, so no point is claimed. |
+| 11 | Performance | 6 | 5 | 5 | Four bars met with room. Two frame bars missed by a wide margin. 0.37.1 cuts three costs found by reading the code: two blended pages per frame, six fills of the screen, every card composed again on a change of focus colour. Not measured again. |
+| 17 | Playback trust | 7 | 3 | 6 | On 0.37.0 a title with a marker did not start on a real server, and the message sent the viewer to check a network that worked. 0.37.1 reads both spellings, tests the watch page as Silo writes it, and words an unreadable answer as what it is. Held at 6 until a film is seen to start on the stick. |
+| 20 | Proof on hardware | 3 | 5 | 5 | Six lines read on a stick. Hardware found two faults in a day that 600 tests had not. Play to picture and VoiceView are still unread. |
+
+Design craft: 118 of 140 in section 9, 116 as measured and after 0.37.1. Average 8.3.
+
+Product and position: 36 of 60 in section 9, 34 as measured, 37 after 0.37.1. Average 5.7, then 6.2.
+
+Overall, 20 criteria at equal weight: 7.7 in section 9, 7.5 as measured, 7.65 after 0.37.1.
+
+The lesson for the rubric: section 9 scored playback trust at 7 without a film having started on real hardware. A cap applies from here on. Playback trust stays at 6 or under until Play to picture has a number from a stick.
+
+### 10.3 What stays open, in order
+
+1. Install 0.37.1 on the same stick. Press Play on an episode of a series with intro detection. Read what the screen says if playback fails: the message now names the answer the app could not read.
+2. Open Kids mode, Films and Series. Scroll a grid past 300 titles.
+3. Use the app for five minutes, open ten titles, then read Frames on time and Page turns. If Page turns stays under 90% the app switches to a short fade by itself after twelve moves and says so on that page.
+4. Read Play to picture after the first film starts.
+5. Items 2 to 4 of section 9.4, unchanged.

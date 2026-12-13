@@ -27,6 +27,11 @@ class SiloClientTest {
     private var progressAnswer = 200
     /** Set to serve /catalog/query in pages, by cursor "1", "2" and so on. */
     private var queryPages: List<String>? = null
+    /**
+     * Set to serve /catalog/query as Silo does, from this many titles: each cursor is signed over
+     * the question and its page size, and is refused (400) under any other. Every third title is rated R.
+     */
+    private var signedTitles: Int? = null
 
     private fun json(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
@@ -54,7 +59,7 @@ class SiloClientTest {
                     "/api/v2/home/sections" -> json("""{"sections":[{"id":"cw","title":"Continue watching","section_type":"continue_watching","featured":false,"customized":false,"is_custom":false,"item_limit":20,"total_count":1,
                         "items":[{"content_id":"e1","type":"episode","title":"Pilot","series_id":"s1","series_title":"Show","season_number":1,"episode_number":1,"position_seconds":600,"duration_seconds":2400,"genres":[],"keywords":[],"status":"available"}]}]}""")
                     "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1","buffering_quality_v1"],"deliveries":[],"revision":"r"}""")
-                    "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start":10,"end":70}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
+                    "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start_seconds":10,"end_seconds":70,"source":"scanner","confidence":0.92,"algorithm":"chromaprint:v4"},"credits":{"start_seconds":5000,"end_seconds":5400,"source":"manual"}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
                     "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[{"label":"1080p","display_name":"1080p","bitrate_kbps":20000,"preserves_source":false},{"label":"720p","bitrate_kbps":8000,"preserves_source":false}],"effective_recipe":{"bitrate_kbps":22120},"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
                     "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600},"effective_recipe":{"bitrate_kbps":12000}}}""")
                     "/api/v2/audio-prefs/s1", "/api/v2/subtitle-prefs/s1" -> json("{}")
@@ -77,7 +82,16 @@ class SiloClientTest {
                     "/api/v2/playback/S1/progress" -> if (progressAnswer == 200) json("""{"outcome":"accepted"}""") else json("""{"title":"Gone","status":$progressAnswer}""", progressAnswer)
                     "/api/v2/playback/S1" -> json("""{"outcome":"accepted"}""")
                     "/api/v2/watched/m1" -> MockResponse.Builder().code(204).build()
-                    "/api/v2/catalog/query" -> queryPages?.let { pages ->
+                    "/api/v2/catalog/query" -> signedTitles?.let { total ->
+                        val asked = kotlinx.serialization.json.Json.parseToJsonElement(body).jsonObject
+                        val signature = asked.filterKeys { it != "cursor" && it != "seek" }.toSortedMap().toString().hashCode().toString()
+                        val cursor = asked["cursor"]?.jsonPrimitive?.content
+                        if (cursor != null && cursor.substringAfter('.') != signature) return json("""{"type":"https://silo.example/problems/invalid_cursor","title":"Invalid cursor","status":400,"detail":"The cursor is malformed, tampered with, or belongs to a different query."}""", 400)
+                        val from = cursor?.substringBefore('.')?.toInt() ?: 0
+                        val to = minOf(total, from + asked.getValue("limit").jsonPrimitive.content.toInt())
+                        val items = (from until to).joinToString(",") { """{"content_id":"q$it","type":"movie","title":"Q$it","genres":["Animation"],"content_rating":"${if (it % 3 == 0) "R" else "U"}"}""" }
+                        json("""{"items":[$items],"page":{"has_more":${to < total},"next_cursor":"$to.$signature"}}""")
+                    } ?: queryPages?.let { pages ->
                         json(pages[Regex("\"cursor\":\"(\\d+)\"").find(request.body!!.utf8())?.groupValues?.get(1)?.toInt() ?: 0])
                     } ?: json("""{"items":[],"page":{"has_more":false}}""")
                     "/api/v2/profile/sections/settings" -> json("""{"items":[{"id":"s-continue","section_type":"continue_watching","title":"Keep watching","default_title":"Continue Watching","featured":false,"item_limit":20,"hidden":true,"is_custom":false,"customized":true,"position":0},{"id":"u-gems","section_type":"hidden_gems","title":"Hidden gems","default_title":"","featured":false,"item_limit":12,"hidden":false,"is_custom":true,"customized":false,"position":1,"config":{"library_ids":[3]}}]}""")
@@ -89,11 +103,15 @@ class SiloClientTest {
                     // 450 titles served 200 a page, the most Silo allows; a bigger limit is a 422 there.
                     "/api/v2/catalog" -> {
                         val limit = request.url.queryParameter("limit")!!.toInt()
-                        if (limit > 200) json("""{"title":"Unprocessable","status":422}""", 422) else {
-                            val from = request.url.queryParameter("cursor")?.toInt() ?: 0
+                        val cursor = request.url.queryParameter("cursor")
+                        if (limit > 200) json("""{"title":"Unprocessable","status":422}""", 422)
+                        // As on Silo, a cursor belongs to the page size it was made under.
+                        else if (cursor != null && cursor.substringAfter('.') != "$limit") json("""{"type":"https://silo.example/problems/invalid_cursor","title":"Invalid cursor","status":400}""", 400)
+                        else {
+                            val from = cursor?.substringBefore('.')?.toInt() ?: 0
                             val to = minOf(450, from + limit)
                             val items = (from until to).joinToString(",") { """{"content_id":"m$it","type":"movie","title":"T$it","genres":[],"keywords":[]}""" }
-                            json("""{"items":[$items],"page":{"has_more":${to < 450},"next_cursor":"$to"}}""")
+                            json("""{"items":[$items],"page":{"has_more":${to < 450},"next_cursor":"$to.$limit"}}""")
                         }
                     }
                     "/api/v2/collections/server" -> json("""{"libraries":[{"library_id":"1","library_name":"Films","total_count":1,"collections":[{"id":"c9","title":"Oscar Winners","poster_url":"","item_count":12,"poster_is_collage":false}]}]}""")
@@ -160,7 +178,9 @@ class SiloClientTest {
         val page = client.browse(BrowseQuery(libraryId = "1", sort = "-added_at", limit = 1000))
         assertEquals(450, page.items.size)
         assertEquals("m449", page.items.last().id)
-        assertTrue(seen.filter { it.url.encodedPath == "/api/v2/catalog" }.all { it.url.queryParameter("limit")!!.toInt() <= 200 })
+        assertTrue(seen.filter { it.url.encodedPath == "/api/v2/catalog" }.all { it.url.queryParameter("limit")!!.toInt() == 200 })
+        // A size that is no multiple of the page: every page still asks for 200, and the answer is cut to size.
+        assertEquals(250, client.browse(BrowseQuery(libraryId = "1", sort = "-added_at", limit = 250)).items.size)
         val c = client.serverCollections().libraries.single()
         assertEquals("1", c.libraryId)
         assertEquals("Oscar Winners", c.collections.single().title)
@@ -504,6 +524,80 @@ class SiloClientTest {
         // Any other question takes the first page as it is.
         assertEquals(listOf("r1", "r2", "r3"), client.query(CatalogQuery(type = "movie", limit = 24)).items.map { it.id })
         queryPages = null
+    }
+
+    /**
+     * Seen on a Fire TV in Kids mode: "Silo refused this request (400). The cursor is malformed,
+     * tampered with, or belongs to a different query." Silo signs a cursor over the page size, and
+     * the last page of a joined answer asked for "what is still wanted", a smaller number.
+     */
+    @Test
+    fun everyPageOfOneQuestionAsksForTheSameNumber() = runTest {
+        client.login(base, "robin", "pw")
+        signedTitles = 450
+        fun limits(from: Int) = seen.drop(from).filter { it.url.encodedPath == "/api/v2/catalog/query" }
+            .map { kotlinx.serialization.json.Json.parseToJsonElement(it.body!!.utf8()).jsonObject.getValue("limit").jsonPrimitive.content }
+
+        var mark = seen.size
+        val joined = client.query(CatalogQuery(type = "movie", limit = 250))
+        assertEquals("three whole pages, not two and a half", listOf("100", "100", "100"), limits(mark))
+        assertEquals(300, joined.items.size)
+        assertEquals(300, joined.items.map { it.id }.toSet().size)
+
+        // A Kids page loses titles after the server answers, so the count held is no multiple of the page size.
+        mark = seen.size
+        val kids = client.query(CatalogQuery(type = "movie", limit = 250, kidsShelf = true))
+        assertTrue("every page asked for 100: " + limits(mark), limits(mark).all { it == "100" })
+        assertTrue("enough came back", kids.items.size >= 250)
+        assertTrue("nothing rated R", kids.items.none { it.contentRating == "R" })
+
+        // The caller pages on from the cursor handed back with the question it asked before.
+        val next = client.query(CatalogQuery(type = "movie", limit = 250, cursor = joined.page!!.nextCursor))
+        assertEquals("q300", next.items.first().id)
+        assertEquals(150, next.items.size)
+
+        // A cursor from another question is refused, and the refusal says what it is.
+        try { client.query(CatalogQuery(type = "series", limit = 24, cursor = joined.page!!.nextCursor)); org.junit.Assert.fail("a cursor crossed to another question") }
+        catch (e: SiloException) { assertTrue(e.isStaleCursor) }
+        signedTitles = null
+    }
+
+    /**
+     * Seen on a Fire TV: "Can't play this title. ... can't reach your Silo server. Check your network."
+     * The server was reached. Its watch page names a marker's ends "start_seconds" and "end_seconds",
+     * the app read "start" and "end", and no title with an intro or credits marker could start.
+     */
+    @Test
+    fun skipMarkersReadInBothOfSilosSpellings() = runTest {
+        client.login(base, "robin", "pw")
+        val w = client.watch("m1")
+        val file = w.versions.single()
+        assertEquals(10.0, file.intro!!.start, 0.0); assertEquals(70.0, file.intro!!.end, 0.0)
+        assertEquals(5000.0, file.credits!!.start, 0.0); assertEquals(5400.0, file.credits!!.end, 0.0)
+        // The watch page carries the chosen file's markers on the title too, in the same spelling.
+        val top = SiloJson.decodeFromString(Item.serializer(), """{"content_id":"m1","type":"movie","title":"Film","credits":{"start_seconds":5000,"end_seconds":5400,"confidence":0.4},"versions":[]}""")
+        assertEquals(5400.0, top.credits!!.end, 0.0)
+        // A title's own page keeps the short names.
+        val page = SiloJson.decodeFromString(Item.serializer(), """{"content_id":"m1","type":"movie","title":"Film","intro":{"start":10,"end":70},"versions":[{"file_id":"55","recap":{"start":0,"end":28},"preview":{"start_seconds":600,"end_seconds":630}}]}""")
+        assertEquals(70.0, page.intro!!.end, 0.0)
+        assertEquals(28.0, page.versions[0].recap!!.end, 0.0)
+        assertEquals(600.0, page.versions[0].preview!!.start, 0.0)
+        // Written back out, as the library kept on disk is, it reads the same again.
+        assertEquals(page, SiloJson.decodeFromString(Item.serializer(), SiloJson.encodeToString(Item.serializer(), page)))
+        // And Play gets as far as a stream.
+        val started = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin")).start(PlayRequest("m1"))
+        assertEquals("S1", started.sessionId)
+    }
+
+    /** An answer the app cannot read names itself and the place, and never reads as a network fault. */
+    @Test
+    fun anUnreadableAnswerSaysWhichAndWhere() {
+        assertEquals("watch/…", SiloException.plain("/watch/8f3a2c?image_size=large"))
+        assertEquals("playback/start", SiloException.plain("/playback/start"))
+        val e = runCatching { SiloJson.decodeFromString(Item.serializer(), """{"content_id":"m1","versions":[{"file_id":"55","intro":{"from":1}}]}""") }.exceptionOrNull()!!
+        assertEquals("versions[0].intro", SiloException.where(e))
+        val x = SiloException(200, "watch/…, at versions[0].intro", SiloException.UNREADABLE)
+        assertTrue(x.isUnreadable); assertFalse(x.isOffline); assertFalse(x.isCutShort)
     }
 
     @Test

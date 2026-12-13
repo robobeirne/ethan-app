@@ -208,6 +208,10 @@ fun friendly(t: Throwable): String = when {
     t is SiloException && t.status == 429 -> "Your Silo server is busy. Try again in a moment."
     // Any other refusal: show Silo's own reason and code, so the cause is never hidden behind "can't reach".
     t is SiloException && t.status in 400..499 -> "Silo refused this request (${t.status}). ${t.message}".trim()
+    // The server answered. What failed is reading the answer: say so, and say which answer, never "can't reach".
+    t is SiloException && t.isUnreadable -> "Your Silo server answered, but ${Brand.NAME} could not read the answer (${t.message}). Update ${Brand.NAME} and your Silo server, then try again."
+    t is SiloException && t.isCutShort -> "The connection dropped while your Silo server was answering (${t.message}). Try again."
+    t is SiloException -> "Silo answered ${t.status}. ${t.message}".trim()
     t is java.net.SocketTimeoutException -> "Your Silo server took too long to answer."
     t is java.io.IOException -> "${Brand.NAME} can't reach your Silo server. Check your network."
     else -> t.message?.takeIf { it.length < 160 } ?: "Something went wrong."
