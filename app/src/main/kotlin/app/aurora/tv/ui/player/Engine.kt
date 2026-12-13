@@ -123,6 +123,8 @@ interface Engine {
     val throughputKbps: Int? get() = null
     /** Goes up on every seek, the remote's and Alexa's included. */
     val seeks: Int get() = 0
+    /** Why the film paused when nobody pressed Pause, in words for the screen. Null once it plays again. */
+    val halted: String? get() = null
 
     /** How the picture sits on the TV. */
     fun setFit(fit: PictureFit) {}
@@ -183,6 +185,28 @@ class ExoEngine(
     override val msSinceLastByte: Long? get() = meter.msSinceLastByte()
     override val throughputKbps: Int? get() = meter.kbps()
     @Volatile override var seeks = 0; private set
+    override var halted by mutableStateOf<String?>(null); private set
+    private val audio = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun halt(why: String) { if (player.playWhenReady) { Trace.say("halt: $why"); player.pause(); halted = why } }
+    private val tvCheck = Runnable {
+        val present = runCatching { audio?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.map { it.type } }.getOrNull() ?: return@Runnable
+        Trace.say("outputs after ${Outputs.HDMI_GRACE_MS} ms: $present")
+        if (Outputs.tvStillGone(present)) halt(Outputs.TV_GONE)
+    }
+    // The app decides what a lost output means. Left to Media3, the HDMI output dropping for a moment
+    // while the TV changes mode paused the film for good.
+    private val outputs = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) { Trace.say("outputs added: ${added.map { it.type }}") }
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) {
+            Trace.say("outputs removed: ${removed.map { it.type }}")
+            when (Outputs.removed(removed.map { it.type })) {
+                Outputs.Act.PauseNow -> halt(Outputs.HEADPHONES_GONE)
+                Outputs.Act.CheckLater -> { main.removeCallbacks(tvCheck); main.postDelayed(tvCheck, Outputs.HDMI_GRACE_MS) }
+                Outputs.Act.Nothing -> Unit
+            }
+        }
+    }
 
     private var lift = false
     override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift) } }
@@ -198,10 +222,17 @@ class ExoEngine(
             val parser = AssSubtitleParserFactory(h)
             DefaultMediaSourceFactory(data, DefaultExtractorsFactory().withAssMkvSupport(parser, h)).setSubtitleParserFactory(parser)
         } ?: DefaultMediaSourceFactory(context).setDataSourceFactory(data)
+        // The buffer fits the memory this device gives the app, so a high-bitrate film cannot fill it to the limit.
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setTargetBufferBytes(BufferBudget.bytes(Runtime.getRuntime().maxMemory()))
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        Trace.say("buffer ${BufferBudget.bytes(Runtime.getRuntime().maxMemory()) / 1_048_576} MB of heap ${Runtime.getRuntime().maxMemory() / 1_048_576} MB")
         player = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
+            .setLoadControl(load)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-            .setHandleAudioBecomingNoisy(true)
+            .setHandleAudioBecomingNoisy(false)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .build()
         ass?.init(player)
@@ -226,6 +257,14 @@ class ExoEngine(
                 ended = p.playbackState == Player.STATE_ENDED
                 if (p.duration != C.TIME_UNSET) durationMs = p.duration
             }
+            override fun onPlaybackStateChanged(state: Int) { Trace.say("state=$state") }
+            override fun onPlaybackSuppressionReasonChanged(reason: Int) { Trace.say("suppressed=$reason") }
+            override fun onRenderedFirstFrame() { Trace.say("first frame") }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                Trace.say("playWhenReady=$playWhenReady reason=$reason")
+                if (playWhenReady) halted = null
+                else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) halted = Outputs.SOUND_TAKEN
+            }
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) seeks++
             }
@@ -235,6 +274,7 @@ class ExoEngine(
                 refreshStats()
             }
             override fun onPlayerError(e: PlaybackException) {
+                Trace.say("error ${e.errorCodeName}")
                 errorKind = when (e.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> null
                     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "stream_http_error"
@@ -274,6 +314,7 @@ class ExoEngine(
         player.setMediaItem(item, startMs)
         player.prepare()
         player.playWhenReady = true
+        runCatching { audio?.registerAudioDeviceCallback(outputs, main) }
         showSubtitle(initialSubtitle)
     }
 
@@ -299,6 +340,8 @@ class ExoEngine(
         }
     }
     override fun release() {
+        main.removeCallbacks(tvCheck)
+        runCatching { audio?.unregisterAudioDeviceCallback(outputs) }
         runCatching { night?.release() }
         session?.release()
         player.release()

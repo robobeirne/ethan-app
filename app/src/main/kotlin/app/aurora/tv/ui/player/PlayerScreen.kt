@@ -266,7 +266,8 @@ fun PlayerScreen(initial: PlayRequest) {
             // Silo dropped the session (30 quiet minutes, or a server restart): open a new one where the viewer is.
             val out = s.report(p, paused)
             if (out == ReportOutcome.Expired && session === s) {
-                val wasPlaying = engine?.playing == true
+                // Waiting for data is not paused: a stream reopened while it buffers plays on.
+                val wasPlaying = engine?.let { it.playing || it.waiting } == true
                 req = req.copy(startAt = at)
                 if (!wasPlaying) resumePaused = true
             }
@@ -495,7 +496,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
                 // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
                 val st = try {
-                    withContext(NonCancellable) { if (resumeAt != null) s.start(ask.copy(startAt = resumeAt), pre) else s.start(ask) }
+                    withContext(NonCancellable) { s.start(if (resumeAt != null) ask.copy(startAt = resumeAt) else ask, pre) }
                 } finally {
                     if (!currentCoroutineContext().isActive && s.isStarted) graph.scope.launch { s.stop(s.started.playerStartSeconds, true) }
                 }
@@ -538,6 +539,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
                     embedded = embedded, avoidDolbyVision = dvNote != null)
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
+                Trace.say("start: hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s paused=$resumePaused")
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
@@ -603,6 +605,8 @@ fun PlayerScreen(initial: PlayRequest) {
         }
     }
     LaunchedEffect(engine?.playing) { if (engine != null) report(engine?.playing != true) }
+    // A pause nobody pressed says why, and the controls show, so Play is one press away.
+    LaunchedEffect(engine?.halted) { engine?.halted?.let { Toast.show(it); controls = true; lastInput = System.currentTimeMillis() } }
     // Tell Silo when the first picture shows, so the server owner sees how long starts take.
     LaunchedEffect(engine) {
         val e = engine ?: return@LaunchedEffect
@@ -625,10 +629,16 @@ fun PlayerScreen(initial: PlayRequest) {
     // Leaving the app (Home, or the Fire OS screensaver after a long pause) ends the stream and frees the decoder,
     // but keeps this page. Coming back reopens the stream paused at the same second, as Netflix does.
     var stoppedAt by rememberSaveable { mutableStateOf<Double?>(null) }
+    // When the app left, and whether the film was playing or still loading then.
+    var stoppedWhen by remember { mutableLongStateOf(0L) }
+    var stoppedPlaying by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         // The film is over and its session closed: nothing to stop, and nothing to reopen on the way back.
         if (phase == Phase.FilmEnd || phase == Phase.SeriesEnd) return@LifecycleEventEffect
         val at = if (engine != null && phase == Phase.Playing) srcPos() else req.startAt
+        stoppedPlaying = (phase == Phase.Loading && !resumePaused) || engine?.let { it.playing || it.waiting } == true
+        stoppedWhen = android.os.SystemClock.elapsedRealtime()
+        Trace.say("app stopped: phase=$phase playing=$stoppedPlaying")
         engine?.pause(); finishSession()
         stoppedAt = at ?: -1.0
         phase = Phase.Loading
@@ -636,7 +646,9 @@ fun PlayerScreen(initial: PlayRequest) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         val at = stoppedAt ?: return@LifecycleEventEffect
         stoppedAt = null
-        resumePaused = true
+        // Gone for a glance (a system dialog, the TV changing mode) while it played: it plays on. Gone for longer: it waits.
+        resumePaused = !Away.playsOn(stoppedPlaying, android.os.SystemClock.elapsedRealtime() - stoppedWhen)
+        Trace.say("app back after ${android.os.SystemClock.elapsedRealtime() - stoppedWhen} ms: resumePaused=$resumePaused")
         req = req.copy(startAt = at.takeIf { it >= 0 })
         reopen++
     }
@@ -933,7 +945,11 @@ fun PlayerScreen(initial: PlayRequest) {
         }
 
         if (e != null && w != null && phase == Phase.Playing) {
-            if (e.buffering && !controls) Box(Modifier.align(Alignment.Center)) { Spinner(44.dp) }
+            if (e.buffering) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!controls) Spinner(44.dp)
+                // A wait of three seconds or more says where it comes from: the server, the connection or this device.
+                if (!graph.demo) WaitNote(e, started?.plan?.deliveredKbps)
+            }
 
             AnimatedVisibility(controls && panel == Panel.None, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
                 Controls(
@@ -1581,6 +1597,32 @@ private fun SeriesEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
     LaunchedEffect(deck) { val d = deck ?: return@LaunchedEffect; (if (d.isEmpty()) done else first).focusSoon() }
 }
 
+/** Under the spinner once a wait has lasted: one line on why the film waits. Gone the moment it plays. */
+@Composable
+private fun WaitNote(e: Engine, needKbps: Int?) {
+    var note by remember(e) { mutableStateOf<String?>(null) }
+    LaunchedEffect(e) {
+        var since: Long? = null
+        while (true) {
+            delay(500)
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!e.waiting) {
+                since?.let { if (now - it >= LiveStats.WAIT_NOTE_MS) Trace.say("wait over after ${now - it} ms") }
+                since = null; note = null; continue
+            }
+            val from = since ?: now.also { since = it }
+            val before = note
+            note = if (now - from >= LiveStats.WAIT_NOTE_MS) LiveStats.waitReason(e.bufferedAheadMs, e.msSinceLastByte, e.throughputKbps, needKbps) else null
+            if (now - from >= LiveStats.WAIT_NOTE_MS && (note != before || (now - from) % 5_000 < 500)) {
+                Trace.say("waiting ${now - from} ms: ahead=${e.bufferedAheadMs} ms silent=${e.msSinceLastByte} ms flowing=${e.throughputKbps} kbps needs=$needKbps kbps")
+            }
+        }
+    }
+    note?.let {
+        T(it, Type.label, Modifier.padding(top = 14.dp).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 14.dp, vertical = 8.dp), color = G.ink, maxLines = 1)
+    }
+}
+
 /** Stream figures in a corner, read again each second. It takes no focus and never covers the middle of the picture. */
 @Composable
 private fun LiveStatsCorner(e: Engine, started: StartedPlayback?, modifier: Modifier) {
@@ -1592,6 +1634,7 @@ private fun LiveStatsCorner(e: Engine, started: StartedPlayback?, modifier: Modi
             started?.plan?.deliveryLabel?.let { "Delivery" to it },
             st.video?.let { "Video" to it },
             st.audio?.let { "Audio" to it },
+            LiveStats.mbps(started?.plan?.deliveredKbps)?.let { "Needs" to it },
             LiveStats.mbps(e.throughputKbps)?.let { "Network" to it },
             "Buffer" to LiveStats.buffer(e.bufferedAheadMs),
             "Dropped" to "${st.droppedFrames} frames",

@@ -2,6 +2,23 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.37.2
+
+A film that loads plays, and Back lands on the page. See docs/release-notes/v0.37.2.md.
+
+- Fixed: a film or episode loaded and sat paused until Play was pressed. A TV that changes mode as a film starts (frame rate or HDR) drops its HDMI sound output for a moment, and the player took that for headphones pulled out and paused for good. The app now decides itself: headphones going pauses at once, the TV going waits five seconds and pauses only when the TV is still gone.
+- A pause nobody pressed says why on screen, and the controls show with Play in focus.
+- Leaving the app for under four seconds while a film plays (a system dialog, the TV changing mode) no longer leaves the film paused on the way back.
+- A stream reopened while it was buffering plays on. It came back paused before.
+- Back no longer opens the side menu. Left does. Back on Films, Series or any other main page goes Home. Back at the top of Home says "Press Back again to leave" and leaves on the second press. Back on the open side menu closes it.
+- Fixed: focus fell into the side menu when a page had lost it, most often on Back from a film. The side menu takes focus only when Left, with nothing further left to reach, asks for it.
+- Back pressed twice as a film is left does nothing the second time. For a moment after Back returns to a page, a second Back is ignored there.
+- A wait of three seconds or more during a film says where it comes from, under the spinner: "Nothing has arrived from your server for 7 s.", "Your connection carries 9.2 Mbps. This stream needs 22.1 Mbps." or "This device is catching up."
+- The film buffer fits the device's memory. The player held up to 144 MB of film in an app given about 192 MB in all. The app now asks for the large heap and holds at most a third of what it is given.
+- Live stats gain a line, Needs: the bitrate of the stream, next to Network, what the connection carried.
+- Play asks Silo for the title's watch page once. It asked twice when the title had no resume point.
+- The player writes its own lines to the device log under the tag AuroraPlayer: starts, pauses with their cause, sound outputs coming and going, waits with their numbers. States and numbers only, no address, title or token. Read them with `adb logcat -s AuroraPlayer`.
+
 ## 0.37.1
 
 Three faults found on a Fire TV. See docs/release-notes/v0.37.1.md.

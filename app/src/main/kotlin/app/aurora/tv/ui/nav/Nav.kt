@@ -193,6 +193,7 @@ class Navigator(start: Route) {
         // A new page opens from the card, tile or button in focus. A film starts at once, from nowhere.
         if (at < 0 && route !is Route.Player && route !is Route.Trailer) Lift.opened(route.key)
         if (at >= 0) { while (stack.size > at + 1) stack.removeAt(stack.lastIndex); stack[at] = route } else stack += route
+        settling = false
     }
 
     /** Swap the current page, for flows such as sign-in that should not come back on Back. */
@@ -222,8 +223,16 @@ class Navigator(start: Route) {
     fun back(): Boolean {
         if (stack.size <= 1) return false
         stack.removeAt(stack.lastIndex)
+        settling = true
         return true
     }
+
+    /**
+     * True for a moment after Back has returned to a page. A second Back in that moment is the same
+     * wish pressed twice, such as leaving a film whose controls had already hidden. The page it lands
+     * on does not take it as "open the side menu".
+     */
+    var settling by androidx.compose.runtime.mutableStateOf(false)
 }
 
 val LocalNav = staticCompositionLocalOf<Navigator> { error("Navigator not provided") }
@@ -398,6 +407,9 @@ private object LiftSourceElement : ModifierNodeElement<LiftSourceNode>() {
 /** Put on a focus target: a page asked for while it holds focus opens from it. */
 fun Modifier.liftSource(): Modifier = this then LiftSourceElement
 
+/** Frames a page come back to takes to settle: about 0.4 s on a TV that keeps its beat, longer on one that does not. */
+const val SETTLE_FRAMES = 24
+
 @Composable
 fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     val holder = rememberSaveableStateHolder()
@@ -435,6 +447,8 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
         shown[0] = true
         // The move has its opening point by now: pages off the stack give theirs up.
         Lift.keep(nav.stack.mapTo(HashSet()) { it.key })
+        // A page come back to settles over a few frames. Until then a second Back does not open the side menu.
+        if (nav.settling) { repeat(SETTLE_FRAMES) { androidx.compose.runtime.withFrameNanos { } }; nav.settling = false }
     }
     // Drop saved state for pages that left the stack, so memory stays flat on long sessions.
     val live = nav.stack.map { it.key }.toSet()

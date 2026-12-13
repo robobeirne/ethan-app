@@ -188,4 +188,22 @@ object OnDeck {
 object LiveStats {
     fun mbps(kbps: Int?): String? = kbps?.takeIf { it > 0 }?.let { if (it >= 1000) String.format(Locale.UK, "%.1f Mbps", it / 1000.0) else "$it kbps" }
     fun buffer(ms: Long): String = "${(ms / 1000.0).roundToInt()} s ahead"
+
+    /** A wait shorter than this says nothing: a seek, or a blip. */
+    const val WAIT_NOTE_MS = 3_000L
+    /** No media byte for this long is the server, or the road to it, gone quiet. */
+    const val SILENT_MS = 3_000L
+
+    /**
+     * Why the film waits, in a line that tells the three places a wait can come from apart.
+     * Plenty buffered and still waiting: the device is behind. Nothing arriving: the server is
+     * not sending, as when it converts a file slower than it plays. Bytes arriving slower than
+     * the stream uses them: the connection. Null when the figures say none of these.
+     */
+    fun waitReason(bufferedAheadMs: Long, msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?): String? = when {
+        bufferedAheadMs > app.aurora.silo.StallWatch.AMPLE_MS -> "This device is catching up."
+        msSinceLastByte != null && msSinceLastByte >= SILENT_MS -> "Nothing has arrived from your server for ${msSinceLastByte / 1000} s."
+        flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Your connection carries ${mbps(flowingKbps)}. This stream needs ${mbps(needKbps)}."
+        else -> null
+    }
 }

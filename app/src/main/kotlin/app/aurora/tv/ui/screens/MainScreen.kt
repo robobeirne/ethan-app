@@ -67,6 +67,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.key.key
@@ -126,8 +127,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** Moves focus to the side rail. Pages call it when Back has nothing left to do. */
+/** Moves focus to the side rail: Left with nothing further left to reach. */
 val LocalRail = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** How long "Press Back again to leave" stands. */
+const val LEAVE_ASK_MS = 3_000L
 
 private val ROWS_TOP = 284.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
@@ -149,7 +153,10 @@ fun MainScreen(start: Tab) {
     var railOpen by remember { mutableStateOf(false) }
     val railFocus = remember { Tab.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
-    val focusRail: () -> Unit = { scope.launch { railFocus[tab.rail]!!.focusSoon() } }
+    // The rail takes focus only when asked: Left with nothing further left to reach.
+    // Focus that is lost, as a page is still drawing after Back from a film, never falls into it.
+    val railGate = remember { RailGate() }
+    val focusRail: () -> Unit = { scope.launch { railGate.ask { railFocus[tab.rail]!!.focusSoon() } } }
     val contentFocus = remember { FocusRequester() }
     var contentFocused by remember { mutableStateOf(false) }
     LaunchedEffect(graph.store.profile?.id, graph.demo) { graph.loadFeatures() }
@@ -175,9 +182,24 @@ fun MainScreen(start: Tab) {
         }
     }
 
-    // Back from a page opens the rail; Back on the rail returns Home, then leaves the app.
-    BackHandler(enabled = !railOpen && FocusTrail.panels == 0) { focusRail() }
-    BackHandler(enabled = railOpen && tab != Tab.Home && FocusTrail.panels == 0) { tab = Tab.Home; scope.launch { railFocus[Tab.Home]!!.focusSoon() } }
+    // Back never opens the side menu: Left does. Back on another page goes Home and stays on the page.
+    // Back at the top of Home asks once, then leaves the app. Back on the open menu closes it.
+    // A second Back in the moment after returning here is the first one pressed twice: it does nothing.
+    val activity = androidx.activity.compose.LocalActivity.current
+    var leaving by remember { mutableStateOf(false) }
+    LaunchedEffect(leaving) { if (leaving) { delay(LEAVE_ASK_MS); leaving = false } }
+    BackHandler(enabled = !railOpen && FocusTrail.panels == 0) {
+        when {
+            nav.settling -> Unit
+            tab != Tab.Home -> {
+                tab = Tab.Home
+                scope.launch { repeat(12) { delay(120); if (runCatching { contentFocus.requestFocus() }.getOrDefault(false)) return@launch } }
+            }
+            leaving -> activity?.finish()
+            else -> { leaving = true; Toast.show("Press Back again to leave ${Brand.NAME}") }
+        }
+    }
+    BackHandler(enabled = railOpen && FocusTrail.panels == 0) { runCatching { contentFocus.requestFocus() } }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {
@@ -200,7 +222,7 @@ fun MainScreen(start: Tab) {
                     Tab.You -> YouTab()
                 }
             }
-            SideRail(tab, railFocus, onOpen = { railOpen = it }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t ->
+            SideRail(tab, railFocus, railGate, onOpen = { railOpen = it }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t ->
                 tab = t
                 // OK on a menu item opens that page and moves into it, as on Netflix. The page may still be
                 // drawing its first frame, so try for a moment.
@@ -244,15 +266,19 @@ fun RailPage(content: @Composable () -> Unit) {
     var summoned by remember { mutableStateOf(false) }
     var railOpen by remember { mutableStateOf(false) }
     val tab = nav.tab
+    val railGate = remember { RailGate() }
     val openRail: () -> Unit = {
         summoned = true
         scope.launch {
             // The rail draws first; then the tab the main page is on takes focus, or Home.
-            repeat(8) {
-                androidx.compose.runtime.withFrameNanos { }
-                if (runCatching { railFocus[tab.rail]!!.requestFocus() }.getOrDefault(false) || runCatching { railFocus[Tab.Home]!!.requestFocus() }.getOrDefault(false)) return@launch
+            val landed = railGate.ask {
+                repeat(8) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (runCatching { railFocus[tab.rail]!!.requestFocus() }.getOrDefault(false) || runCatching { railFocus[Tab.Home]!!.requestFocus() }.getOrDefault(false)) return@ask true
+                }
+                false
             }
-            summoned = false
+            if (!landed) summoned = false
         }
     }
     fun toPage() { runCatching { contentFocus.requestFocus() } }
@@ -260,7 +286,7 @@ fun RailPage(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalRail provides openRail) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(openRail)) { content() }
-            if (summoned) SideRail(tab, railFocus, onOpen = { open ->
+            if (summoned) SideRail(tab, railFocus, railGate, onOpen = { open ->
                 if (open) railOpen = true else if (railOpen) { railOpen = false; summoned = false }
             }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t -> nav.home(t) }
         }
@@ -268,7 +294,7 @@ fun RailPage(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boolean) -> Unit, onRight: () -> Boolean, onSelect: (Tab) -> Unit) {
+private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGate, onOpen: (Boolean) -> Unit, onRight: () -> Boolean, onSelect: (Tab) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var open by remember { mutableStateOf(false) }
@@ -289,6 +315,9 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, onOpen: (Boo
                 e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
                     e.key == androidx.compose.ui.input.key.Key.DirectionRight && onRight()
             }
+            // Two groups: the outer one turns focus away unless the rail was asked for, the inner one puts it on the tab the page is on.
+            .focusProperties { onEnter = { if (!gate.open) cancelFocusChange() } }
+            .focusGroup()
             .focusRestorer(focus[current.rail]!!)
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -359,6 +388,22 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
         // The marker wears the colour of the artwork in focus, when the profile lets it.
         val mark by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-mark")
         if (selected && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 18.dp).background(mark, RoundedCornerShape(2.dp)))
+    }
+}
+
+/**
+ * Whether the side rail may take focus. It may while Left, with nothing further left to reach,
+ * asks for it. Any other time focus is turned away at its edge. Without this the rail's first row, the top-left thing on the screen, was where a TV put
+ * focus whenever the page had lost it, and a page come back to opened with the menu over it.
+ */
+class RailGate {
+    var open = false
+        private set
+
+    /** Opens the gate while [focus] tries to land in the rail, and shuts it again whether it did or not. Focus already inside stays. */
+    suspend fun <T> ask(focus: suspend () -> T): T {
+        open = true
+        try { return focus() } finally { open = false }
     }
 }
 
