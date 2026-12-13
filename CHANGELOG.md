@@ -2,6 +2,18 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.37.2
+
+A film that loads plays, and Back lands on the page. See docs/release-notes/v0.37.2.md.
+
+- Fixed: a film or episode loaded and sat paused until Play was pressed. A TV that changes mode as a film starts (frame rate or HDR) drops its HDMI sound output for a moment, and the player took that for headphones pulled out and paused for good. The app now decides itself: headphones going pauses at once, the TV going waits five seconds and pauses only when the TV is still gone.
+- A pause nobody pressed says why on screen, and the controls show with Play in focus.
+- Leaving the app for under four seconds while a film plays (a system dialog, the TV changing mode) no longer leaves the film paused on the way back.
+- A stream reopened while it was buffering plays on. It came back paused before.
+- Fixed: focus fell into the side menu when a page had lost it, most often on Back from a film. The side menu takes focus only when asked: Left with nothing further left, or Back with nothing left to close.
+- Back pressed twice as a film is left no longer opens the side menu. For a moment after Back returns to a page, a second Back does nothing there.
+- Play asks Silo for the title's watch page once. It asked twice when the title had no resume point.
+
 ## 0.37.1
 
 Three faults found on a Fire TV. See docs/release-notes/v0.37.1.md.
