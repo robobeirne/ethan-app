@@ -105,15 +105,7 @@ class PlaybackSession(
         bufferingFeature = BUFFERING_FEATURE in cap.features
         quality = normalizeQuality(profile.qualityPreference)
         keptEstimate = null
-        val start = when {
-            req.startAt != null -> req.startAt
-            // A channel never resumes: it joins where the schedule says, and Silo wants a start for a stream it keeps no progress for.
-            req.channelId != null -> 0.0
-            w.played -> 0.0
-            // Incognito keeps its progress here, and Silo then wants the start named (it answers 422 without one): where the title was left, or its beginning.
-            req.leavesNoTrace -> w.resumeSeconds.takeIf { it > 0 } ?: 0.0
-            else -> null // Silo applies its own resume rule
-        }
+        val start = startFor(req, w.played, w.resumeSeconds)
         attemptId = UUID.randomUUID().toString()
         this.features = features
         requestedAt = System.currentTimeMillis()
@@ -319,3 +311,18 @@ const val BUFFERING_FEATURE = "buffering_quality_v1"
 
 /** 70% of [deliveredKbps], in exact integer arithmetic as the contract asks: 22120 gives 15484. */
 fun stepDown(deliveredKbps: Int): Int = (deliveredKbps.toLong() * 7 / 10).toInt()
+
+/**
+ * Where a start asks Silo to begin. Null leaves the resume point to Silo, which knows
+ * whether the saved place is still open. "Played" alone settles nothing: Silo marks a
+ * title played once it has ever been finished, so one being watched again is both
+ * played and part of the way through, and it resumes.
+ */
+internal fun startFor(req: PlayRequest, played: Boolean, resumeSeconds: Double): Double? = when {
+    req.startAt != null -> req.startAt
+    // A channel never resumes: it joins where the schedule says, and Silo wants a start for a stream it keeps no progress for.
+    req.channelId != null -> 0.0
+    // Incognito keeps its progress here, and Silo then wants the start named (it answers 422 without one): where the title was left, or its beginning.
+    req.leavesNoTrace -> if (played) 0.0 else resumeSeconds.takeIf { it > 0 } ?: 0.0
+    else -> null
+}

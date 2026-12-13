@@ -2,6 +2,13 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.37.4
+
+Two more faults from the Fire TV Cube run, traced in the code. See docs/release-notes/v0.37.4.md.
+
+- Fixed: Resume started at 0:00 on a title seen before. Silo marks a title played once it has ever been finished, so an episode being watched again is both played and part of the way through. The app read "played" as "start over" and named 0 as the start. The resume point is now Silo's to apply, as it is for every other title.
+- Fixed: Home showed the old episode after a film or episode was left. Home was read again as the player closed, before Silo held the last position. Home is now read again once the stop report has gone through.
+
 ## 0.37.3
 
 Fixes from the first test run on a Fire TV Cube. See docs/release-notes/v0.37.3.md.

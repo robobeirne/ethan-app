@@ -230,6 +230,12 @@ class Graph(context: Context) {
         homeBump = scope.launch { kotlinx.coroutines.delay(1_500); memHome = null; homeTick++ }
     }
 
+    /**
+     * A stream has just closed and Silo has its last position: Continue Watching and the hero have moved.
+     * Silo says so over the live socket too, but a missed event must not leave Home on the old episode.
+     */
+    fun playbackEnded() = bumpHome()
+
     /** The app came on screen or left it. The socket runs only while it is on screen. */
     fun onScreen(on: Boolean) { foreground = on; if (on) live.start() else live.stop() }
 
