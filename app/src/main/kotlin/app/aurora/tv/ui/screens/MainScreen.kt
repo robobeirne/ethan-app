@@ -199,7 +199,11 @@ fun MainScreen(start: Tab) {
             else -> { leaving = true; Toast.show("Press Back again to leave ${Brand.NAME}") }
         }
     }
-    BackHandler(enabled = railOpen && FocusTrail.panels == 0) { runCatching { contentFocus.requestFocus() } }
+    // Back on the open menu closes it the way Right does: onto the card the viewer came from.
+    val railExit = androidx.compose.ui.platform.LocalFocusManager.current
+    BackHandler(enabled = railOpen && FocusTrail.panels == 0) {
+        if (!railExit.moveFocus(androidx.compose.ui.focus.FocusDirection.Right)) runCatching { contentFocus.requestFocus() }
+    }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {

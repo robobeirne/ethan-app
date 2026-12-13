@@ -265,13 +265,8 @@ class PlaybackSession(
     fun playerSeconds(sourceSeconds: Double) = sourceSeconds - started.plan.timeline.offsetSeconds
 
     /** True when a seek target lies outside what this stream holds, so a new session must start there. */
-    fun needsRestartFor(sourceSeconds: Double): Boolean {
-        val t = started.plan.timeline
-        if (t.canSeekAnywhere) return false
-        val lo = t.seekWindowStart ?: return false
-        val hi = t.seekWindowEnd ?: return false
-        return sourceSeconds < lo || sourceSeconds > hi
-    }
+    fun needsRestartFor(sourceSeconds: Double, held: ClosedFloatingPointRange<Double>? = null): Boolean =
+        started.plan.timeline.needsRestartFor(sourceSeconds, held)
 
     suspend fun report(playerSeconds: Double, paused: Boolean): ReportOutcome = lock.withLock {
         if (stopped || !isStarted) return@withLock ReportOutcome.Skipped

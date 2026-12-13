@@ -2,6 +2,21 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.37.3
+
+Fixes from the first test run on a Fire TV Cube. See docs/release-notes/v0.37.3.md.
+
+- Fixed: a high-bitrate film froze about a minute in and never recovered. Media3 stops reading once its byte budget is in, even while one track has nothing left to play. The player now reads until it holds a window of every track, counted in seconds of this stream (12 to 50 s), under a memory cap of just over half the app's heap.
+- A film standing still counts as a wait whatever the player's state says. A starved stream flipped between buffering and ready 14 times a second, so no spinner and no wait line showed, and the buffering watch never fired.
+- A stream starved with a full buffer is opened again from the same point, up to three times a title.
+- Fixed: a jump in a stream Silo is still making (video copied, sound converted) went back to the start of the film. Such a stream has no index. Every jump now opens a new session at the target, as Silo's plan asks.
+- A wait no longer looks like a pause. The button shows Pause while the film waits to run, the spinner shows with the controls up, and the "Paused" card shows only for a pause somebody pressed. This is the "loads, then needs Play" report: the film was waiting on the server, drawn as paused.
+- A wait before the first byte says so: "Waiting for your server to start the stream."
+- Silo hears "playing", not "paused", while a film waits for data.
+- Back pressed twice in a row as a film is left lands on the title's page. The second press went on to Home.
+- Back on the open side menu returns to the card the viewer came from, as Right does.
+- The device log gains lines: a stuck picture with buffer, memory and decoder counts, a starved restart, a jump sent through the server, and the start line names offset and seek mode.
+
 ## 0.37.2
 
 A film that loads plays, and Back lands on the page. See docs/release-notes/v0.37.2.md.

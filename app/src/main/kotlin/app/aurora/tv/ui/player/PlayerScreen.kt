@@ -168,6 +168,10 @@ fun PlayerScreen(initial: PlayRequest) {
     var req by remember { mutableStateOf(initial) }
     /** Bumped to reopen the same request, which an equal copy of req would not. */
     var reopen by remember { mutableIntStateOf(0) }
+    /** Whether the stream on screen is a playlist, which reaches what it holds, or one long response, which reaches nothing on its own. */
+    var hlsNow by remember { mutableStateOf(false) }
+    /** How often this title was opened again because its stream starved. */
+    var restarts by remember(req.contentId) { mutableIntStateOf(0) }
     /** Set when a session restarts while paused, so the new stream waits too. */
     var resumePaused by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf<Phase>(Phase.Loading) }
@@ -291,7 +295,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val pos = srcPos()
         if (graph.demo && !req.leavesNoTrace) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
         val playerSec = e.positionMs / 1000.0
-        val paused = !e.playing
+        val paused = !e.playing && !e.waiting
         if (s != null) graph.scope.launch { s.stop(playerSec, paused) }
         e.release()
         engine = null; session = null
@@ -326,9 +330,9 @@ fun PlayerScreen(initial: PlayRequest) {
         val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
         val embedded = inv.filter { it.delivery == "embedded" }
         subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
-        val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
+        val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8"); hlsNow = hls
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-            embedded = embedded, avoidDolbyVision = dvNote != null).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
+            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
         stalls.newPlan(hls)
         phase = Phase.Playing
@@ -430,15 +434,20 @@ fun PlayerScreen(initial: PlayRequest) {
     }
 
     fun seekSource(target: Double) {
+        // No jump while a stream is still opening: there is no position yet to jump from.
+        if (engine == null || phase != Phase.Playing) return
         val t = target.coerceIn(0.0, (srcDuration() - 1).coerceAtLeast(0.0))
         val s = session
-        if (s != null && s.needsRestartFor(t)) {
-            // The transcode does not hold this point yet: open a new session there.
+        // A playlist reaches what it holds. One long response with no index reaches nothing: the player could only start it over.
+        val held = if (hlsNow) offset()..(srcPos() + (engine?.bufferedAheadMs ?: 0L) / 1000.0) else null
+        if (s != null && s.needsRestartFor(t, held)) {
+            // The stream does not hold this point: open a new session there.
+            Trace.say("seek to ${t.toInt()} s goes through the server")
             req = req.copy(startAt = t)
             return
         }
         engine?.seekTo(((t - offset()) * 1000).toLong())
-        report(engine?.playing != true)
+        engine?.let { report(!it.playing && !it.waiting) }
     }
 
     /**
@@ -528,7 +537,7 @@ fun PlayerScreen(initial: PlayRequest) {
                         Toast.show("Subtitles on: the sound is in ${app.aurora.tv.ui.screens.languageName(SubtitleRules.code(playing?.language) ?: "")}")
                     }
                 }
-                val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
+                val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8"); hlsNow = hls
                 // Switch the TV's mode first, from what Silo knows of the file, so it resyncs before the picture starts.
                 val fps = st.plan.source?.frameRate?.toFloat()
                 if (fps != null && settings.matchFrameRate != "off" && activity != null) {
@@ -537,9 +546,9 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-                    embedded = embedded, avoidDolbyVision = dvNote != null)
+                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps)
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
-                Trace.say("start: hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s paused=$resumePaused")
+                Trace.say("start: hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
@@ -592,6 +601,13 @@ fun PlayerScreen(initial: PlayRequest) {
             // Buffering watch: seeks own the wait after them; a trigger lowers or asks.
             if (e.seeks != seeks) { seeks = e.seeks; stalls.exempt() }
             if (!graph.demo && phase == Phase.Playing && stalls.update(e.playing, e.waiting, e.bufferedAheadMs, e.msSinceLastByte)) onBuffering()
+            // The buffer is full and nothing moves: the stream is starved of sound or picture, and waiting will not mend it. Open it again from here.
+            if (!graph.demo && phase == Phase.Playing && e.full && e.stuckMs >= Stuck.REOPEN_MS && restarts < Stuck.RESTARTS) {
+                restarts++
+                Trace.say("starved: buffer full, stuck ${e.stuckMs} ms. Opening again at ${srcPos().toInt()} s, try $restarts")
+                Toast.show("The stream stalled. Starting it again from here.")
+                req = req.copy(startAt = srcPos())
+            }
             // The offers count down while playing and freeze while paused.
             if (e.playing) {
                 val step = now - lastTick
@@ -600,11 +616,12 @@ fun PlayerScreen(initial: PlayRequest) {
             }
             lastTick = now
             // Every ten seconds while playing; every five minutes while paused, so Silo keeps the session past its 30-minute timeout.
-            if (now - lastReport >= if (e.playing) 10_000 else 300_000) { lastReport = now; report(!e.playing) }
+            val going = e.playing || e.waiting
+            if (now - lastReport >= if (going) 10_000 else 300_000) { lastReport = now; report(!going) }
             e.error?.let { if (phase == Phase.Playing && !tryRecover(e)) phase = Phase.Failed(it) }
         }
     }
-    LaunchedEffect(engine?.playing) { if (engine != null) report(engine?.playing != true) }
+    LaunchedEffect(engine?.playing) { engine?.let { report(!it.playing && !it.waiting) } }
     // A pause nobody pressed says why, and the controls show, so Play is one press away.
     LaunchedEffect(engine?.halted) { engine?.halted?.let { Toast.show(it); controls = true; lastInput = System.currentTimeMillis() } }
     // Tell Silo when the first picture shows, so the server owner sees how long starts take.
@@ -813,7 +830,7 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     fun togglePause() {
         val en = engine ?: return
-        if (en.playing) en.pause() else en.play()
+        if (en.playing || en.waiting) en.pause() else en.play()
         touch()
     }
     /** Previous: back to the start, and from the first seconds to the episode before. */
@@ -946,7 +963,8 @@ fun PlayerScreen(initial: PlayRequest) {
 
         if (e != null && w != null && phase == Phase.Playing) {
             if (e.buffering) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!controls) Spinner(44.dp)
+                // A wait shows as a wait, controls up or not. Only a pause somebody pressed hides the spinner behind the controls.
+                if (!controls || e.wantsPlay) Spinner(44.dp)
                 // A wait of three seconds or more says where it comes from: the server, the connection or this device.
                 if (!graph.demo) WaitNote(e, started?.plan?.deliveredKbps)
             }
@@ -1030,7 +1048,7 @@ fun PlayerScreen(initial: PlayRequest) {
             val ch = channel
             if (ch != null && channelNote && !controls && panel == Panel.None) ChannelBanner(ch, w, graph.lounge.tune(ch)?.next?.takeIf { it.item.id != w.id })
 
-            if (pausedInfo && !controls && panel == Panel.None && !e.playing && breakLeft == null) PausedInfo(w)
+            if (pausedInfo && !controls && panel == Panel.None && !e.playing && !e.wantsPlay && breakLeft == null) PausedInfo(w)
 
             // Buffering offers wait behind skip buttons and Next Up, and under any open panel.
             if (sk == null && su == null && !postPlay && !breakAsk && breakLeft == null && panel == Panel.None && (undoLeft != null || askLeft != null)) {
@@ -1260,7 +1278,7 @@ private fun Controls(
             Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause, marks = marks)
             Gap(h = 14.dp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(null, if (e.playing) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing) "Pause" else "Play")
+                PillButton(null, if (e.playing || (e.wantsPlay && e.buffering)) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing || (e.wantsPlay && e.buffering)) "Pause" else "Play")
                 // The profile's own intervals from Silo, as its rewind and fast-forward keys use.
                 JumpButton(back, forward = false) { onJump(-back.toDouble()) }
                 JumpButton(forward, forward = true) { onJump(forward.toDouble()) }
