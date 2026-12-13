@@ -2,6 +2,22 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.37.1
+
+Three faults found on a Fire TV. See docs/release-notes/v0.37.1.md.
+
+- Fixed: Play failed on every title with an intro, recap, preview or credits marker. Silo's watch page names a marker's ends `start_seconds` and `end_seconds`. The app read `start` and `end`, could not read the page, and stopped before asking for a stream. Both spellings are read now.
+- Fixed: the failure said "can't reach your Silo server. Check your network." The server had answered. An answer the app cannot read now says so, names the answer and the place in it, and never blames the network.
+- Fixed: in Kids mode, Films, Series and long lists failed with "Silo refused this request (400). The cursor is malformed, tampered with, or belongs to a different query." Silo signs each cursor over the page size. Kids mode drops titles from a page, and the last page then asked for a smaller size. Every page of one list asks for the same size now.
+- Fixed: the next page of a Kids list asks the same question as the page before it, when the age band changes or the server's certificate list arrives late.
+- Fixed: Incognito play of a title you had not started was refused by Silo (422). The start position is sent now.
+- Fixed: a speed reading under 100 kbps or over 1 Gbps made Silo refuse the start (422). The reading is kept inside Silo's range.
+- Page turns cost less. One page blends at a time, for a tenth of a second. Before, the page leaving and the page arriving both faded for the whole move, and each was drawn into a buffer of its own on every frame.
+- The screen is filled four times before a page's content is drawn. Before: six.
+- A change of focus colour redraws the card in focus and the sky. Before, every card on screen was composed again.
+- Fixed: Page turns on the speed page left out every move back to the first page. Each one counts now.
+- A device that keeps under 90% of its page-turn frames on time over twelve moves gets a short fade until the app closes. Speed on this Fire TV says when this happened.
+
 ## 0.37.0
 
 Fewer places, one motion. See docs/release-notes/v0.37.0.md.

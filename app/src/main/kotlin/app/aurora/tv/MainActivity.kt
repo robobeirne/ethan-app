@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         Pulse.watch(window)
         // The window opens on the mark (res/drawable/splash). Once the app has drawn, the mark goes:
         // the pages paint the whole screen, and a picture under them would be drawn for nothing.
-        android.view.Choreographer.getInstance().let { c -> c.postFrameCallback { c.postFrameCallback { Pulse.firstFrame(); window.setBackgroundDrawableResource(R.color.ground) } } }
+        android.view.Choreographer.getInstance().let { c -> c.postFrameCallback { c.postFrameCallback { Pulse.firstFrame(); window.setBackgroundDrawable(null) } } }
     }
 
     override fun onStart() { super.onStart(); (application as AuroraApp).graph.onScreen(true) }
@@ -146,7 +146,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     val cardScore = if (graph.store.profile?.isChild == true || graph.kids) "off" else graph.settings.scoreOnCards
     CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav, app.aurora.tv.ui.components.LocalCardScore provides cardScore) {
         // Where focus sits, kept for the page that opens from it. One listener for the whole app.
-        Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { e ->
+        // No ground here, and none on the window once the first page shows: each page fills the screen with its own, so the screen is filled once.
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             lastInput = System.currentTimeMillis()
             if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) Pulse.key(e.nativeKeyEvent.eventTime)
             when {

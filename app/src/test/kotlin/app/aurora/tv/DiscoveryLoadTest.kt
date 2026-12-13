@@ -15,13 +15,17 @@ import org.junit.Test
 
 class DiscoveryLoadTest {
     /** A server with [films] films and [shows] series; [repeatForever] sends the first page again and again. */
-    private class Fake(val films: Int, val shows: Int = 0, val repeatForever: Boolean = false, val watched: List<Item> = emptyList()) : Catalog by DemoCatalog() {
+    private class Fake(val films: Int, val shows: Int = 0, val repeatForever: Boolean = false, val watched: List<Item> = emptyList(), val dropEvery: Int = 0, var staleAfter: Int = -1) : Catalog by DemoCatalog() {
         val asks = mutableListOf<CatalogQuery>()
         override suspend fun libraries() = listOf(Library("1", "Films", "movie"), Library("2", "Shows", "tv"), Library("3", "Music", "music"))
         override suspend fun query(q: CatalogQuery): ItemPage {
             synchronized(asks) { asks += q }
             val total = if (q.type == "series") shows else films
-            val start = if (repeatForever) 0 else q.cursor?.toInt() ?: 0
+            // As on Silo, a cursor belongs to the page size it was made under: under another it is refused.
+            if (q.cursor != null && (q.cursor!!.substringAfter('/') != "${q.limit}" || staleAfter == 0))
+                throw app.aurora.silo.SiloException(400, "The cursor is malformed, tampered with, or belongs to a different query.", "https://silo.example/problems/invalid_cursor")
+            if (staleAfter > 0) staleAfter--
+            val start = if (repeatForever) 0 else q.cursor?.substringBefore('/')?.toInt() ?: 0
             val end = minOf(total, start + q.limit)
             val genre = q.rules.firstOrNull { it.field == "genre" }?.value?.toString()?.trim('"')
             val items = (start until end).map {
@@ -31,7 +35,9 @@ class DiscoveryLoadTest {
                     else -> Item(id = "m$it", type = "movie", title = "Film $it")
                 }
             }
-            return ItemPage(items, PageInfo(hasMore = repeatForever || end < total, nextCursor = end.toString()))
+            // Kids mode drops titles from a page after the server answers: [dropEvery] stands in for it.
+            val shown = if (dropEvery > 0) items.filterIndexed { i, _ -> (start + i) % dropEvery != 0 } else items
+            return ItemPage(shown, PageInfo(hasMore = repeatForever || end < total, nextCursor = "$end/${q.limit}"))
         }
         override suspend fun history(limit: Int) = watched
         override suspend fun myRatings() = emptyMap<String, Int>()
@@ -69,6 +75,28 @@ class DiscoveryLoadTest {
         // Two pages per kind, newest first, no exact count: the server's size never matters.
         assertEquals(4, cat.asks.size)
         assertTrue(cat.asks.all { it.skipTotal && it.limit == 200 && it.sort == "added_at" && it.desc })
+    }
+
+    /**
+     * Seen on a Fire TV in Kids mode, on the Series tab: "Silo refused this request (400). The cursor
+     * is malformed, tampered with, or belongs to a different query." Kids mode drops titles from each
+     * page, the last page then asked for fewer, and Silo refuses a cursor under another page size.
+     */
+    @Test fun aLibraryThatLosesTitlesFromEachPageStillLoads() = runBlocking {
+        val cat = Fake(films = 59_000, shows = 5_000, dropEvery = 3)
+        val snap = Discovery.fetch(cat)
+        assertTrue("every page asked for 200: " + cat.asks.map { it.limit }.distinct(), cat.asks.all { it.limit == 200 })
+        assertTrue(snap.library.count { it.type == "movie" } >= Discovery.PER_KIND)
+        assertTrue(snap.library.count { it.isSeries } >= Discovery.PER_KIND)
+        assertTrue(snap.capped)
+    }
+
+    @Test fun aCursorTheServerStopsTakingKeepsWhatWasRead() = runBlocking {
+        // Two pages answer, then the server takes no cursor: what the viewer may see changed part-way.
+        val cat = Fake(films = 59_000, dropEvery = 3, staleAfter = 2)
+        val snap = Discovery.fetch(cat)
+        assertTrue("the pages read are kept", snap.library.count { it.type == "movie" } >= 200)
+        assertTrue("more remain", snap.capped)
     }
 
     @Test fun aSmallServerIsComplete() = runBlocking {

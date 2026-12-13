@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
@@ -135,7 +136,8 @@ object Aurora {
 @Composable
 fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null) {
     if (Look.classic) { Canvas(modifier) { drawRect(G.ground) }; return }
-    val lit = Aura.color.takeIf { follow && Aura.on && Aura.lit }
+    // A sky that does not follow never reads the colour, so a change of colour leaves it alone.
+    val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val lead by animateColorAsState(lit ?: G.aurora, tween(Motion.ms(900)), label = "sky-lead")
     val back by animateColorAsState(tint ?: lit?.let(Aurora::cousin) ?: G.auroraFar, tween(Motion.ms(900)), label = "sky-back")
     val t = if (!drift || Motion.reduced) remember { mutableFloatStateOf(0f) }
@@ -144,10 +146,11 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
         val r = kotlin.random.Random(7)
         List(54) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, 0.5f + r.nextFloat() * 1.1f, 0.18f + r.nextFloat() * 0.42f) }
     }
-    Canvas(modifier) {
-        drawRect(G.ground)
-        // A deep blue lift at the top keeps the black from reading as a switched-off screen.
-        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to Color.Transparent), size = size)
+    // A layer of its own: while the sky changes colour, the page over it is not drawn again.
+    Canvas(modifier.graphicsLayer()) {
+        // The ground, with a deep blue lift at the top that keeps the black from reading as a switched-off
+        // screen. One fill of the screen: the ground and the lift were two.
+        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to G.ground, 1f to G.ground), size = size)
         if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
         val p = t.value
         curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p, stretch = 1.12f)

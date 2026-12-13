@@ -149,7 +149,8 @@ object Pulse {
         },
         fluidVerdict(r.turnPercent).let { v ->
             Line("Page turns", "Frames on time while one page opens from another" + (if (r.turns > 0) ", over ${r.turns} page turns" else "") +
-                ". The same bar: over 99%. If this misses, switch Pages open from the card off in Settings, Appearance, Navigation & Cards. Pages then fade.",
+                ". The same bar: over 99%. " + (if (app.aurora.tv.ui.nav.Lift.strained) "This device missed it by a wide margin, so pages change with a short fade until the app closes."
+                    else "If this misses, switch Pages open from the card off in Settings, Appearance, Navigation & Cards. Pages then fade."),
                 if (r.turnPercent == null) "Open a few titles first" else said("%.1f%%".format(java.util.Locale.ENGLISH, r.turnPercent), v), v)
         },
         verdict(r.memoryMb, MEMORY_BAR).let { v ->

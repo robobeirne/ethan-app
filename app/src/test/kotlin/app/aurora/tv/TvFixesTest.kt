@@ -1,0 +1,166 @@
+package app.aurora.tv
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import androidx.test.core.app.ApplicationProvider
+import app.aurora.silo.Item
+import app.aurora.silo.ItemPage
+import app.aurora.silo.PageInfo
+import app.aurora.silo.Profile
+import app.aurora.silo.SiloException
+import app.aurora.tv.ui.components.friendly
+import app.aurora.tv.ui.nav.Lift
+import app.aurora.tv.ui.nav.Route
+import app.aurora.tv.ui.screens.Paged
+import app.aurora.tv.ui.screens.PagedCache
+import app.aurora.tv.ui.screens.RowsMemo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 0.37.1: three things a Fire TV showed that no test here had. Play failed with words about the
+ * network when the server had answered. A Kids list failed on a cursor. And a third of the
+ * frames of a move between pages came late.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+class TvFixesTest {
+    @get:Rule val rule = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private lateinit var graph: Graph
+
+    @OptIn(coil3.annotation.DelicateCoilApi::class)
+    @Before fun setUp() {
+        coil3.SingletonImageLoader.reset()
+        app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
+        graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
+        graph.enterDemo(true)
+        graph.settings.nextFilmRow = false
+        graph.settings.tonightStrip = false
+        graph.store.profile = Profile("p1", "Alex", isPrimary = true)
+        PagedCache.clear(); RowsMemo.clear(); Pulse.reset()
+        Lift.keep(emptySet()); Lift.on = true; Lift.strained = false; graph.settings.pageLift = true
+    }
+
+    @After fun tearDown() { RowsMemo.clear(); Pulse.reset(); Lift.strained = false; Lift.keep(emptySet()) }
+
+    private fun settle(ms: Long = 4000) {
+        repeat((ms / 100).toInt()) { i ->
+            Thread.sleep(100); rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            if (i % 5 == 4) rule.onRoot().captureToImage()
+        }
+    }
+
+    private fun panes(): List<String> = rule.onAllNodes(SemanticsMatcher("pane") { it.config.getOrNull(SemanticsProperties.PaneTitle) != null })
+        .fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.PaneTitle) }
+
+    // ---- An answer is never called a network fault ----
+
+    @Test fun anAnswerTheAppCannotReadIsNotCalledANetworkFault() {
+        val unread = friendly(SiloException(200, "watch/…, at versions[0].intro", SiloException.UNREADABLE))
+        assertTrue(unread, "could not read the answer" in unread && "watch/…, at versions[0].intro" in unread)
+        assertFalse(unread, "can't reach" in unread || "network" in unread)
+        val cut = friendly(SiloException(200, "playback/start", SiloException.CUT_SHORT))
+        assertTrue(cut, "dropped while your Silo server was answering" in cut && "playback/start" in cut)
+        // Any other answer from Silo is shown with its number, whatever the number.
+        val odd = friendly(SiloException(304, "Not modified."))
+        assertTrue(odd, "304" in odd && "can't reach" !in odd)
+        // The old words stay for what they are true of: no answer at all.
+        assertTrue("can't reach" in friendly(SiloException(0, "x")))
+        assertTrue("can't reach" in friendly(java.io.IOException("reset")))
+        assertTrue("Silo refused this request (400)" in friendly(SiloException(400, "The cursor is malformed.", "https://silo.example/problems/invalid_cursor")))
+    }
+
+    // ---- A list stops asking with a cursor the server no longer takes ----
+
+    @Test fun aGridStopsAskingWithACursorTheServerNoLongerTakes() {
+        val first = ItemPage(listOf(Item(id = "a", type = "movie")), PageInfo(hasMore = true, nextCursor = "c1"))
+        var asks = 0
+        val stale = Paged(first, CoroutineScope(Dispatchers.Unconfined)) { asks++; throw SiloException(400, "The cursor is malformed.", "https://silo.example/problems/invalid_cursor") }
+        assertEquals("the second page is asked for at once", 1, asks)
+        stale.more(); stale.more()
+        assertEquals("and never again with that cursor", 1, asks)
+        assertEquals(listOf("a"), stale.items.map { it.id })
+
+        // A dropped connection is another matter: the next look near the end asks again.
+        var tries = 0
+        val dropped = Paged(first, CoroutineScope(Dispatchers.Unconfined)) { if (tries++ == 0) throw java.io.IOException("reset") else ItemPage(listOf(Item(id = "b", type = "movie")), PageInfo(hasMore = false)) }
+        dropped.more()
+        assertEquals(2, tries)
+        assertEquals(listOf("a", "b"), dropped.items.map { it.id })
+    }
+
+    // ---- One page blends at a time ----
+
+    @Test fun thePageArrivingDrawsAboveOnTheWayInAndBeneathOnTheWayBack() {
+        val card = TransformOrigin(0.3f, 0.8f)
+        // Forward from depth 1 to depth 2: the new page is above the one it opens from.
+        assertEquals(2f, Lift.spec(Lift.Turn.Open(card), depth = 2).targetContentZIndex, 0f)
+        // Back from depth 2 to depth 1: the page uncovered is beneath the one that folds away, which kept its 2.
+        assertEquals(1f, Lift.spec(Lift.Turn.Fold(card), depth = 1).targetContentZIndex, 0f)
+        assertEquals(1f, Lift.spec(Lift.Turn.Fade, depth = 1).targetContentZIndex, 0f)
+        assertTrue("the blend is a small part of the move", Lift.SEAM_MS * 3 <= Lift.OPEN_MS && Lift.SEAM_MS * 3 <= Lift.FOLD_MS)
+    }
+
+    @Test fun aDeviceThatCannotKeepTheMoveOnTheBeatGetsAShortFade() {
+        val card = TransformOrigin(0.5f, 0.5f)
+        Lift.put("details:m1", card)
+        val live = setOf("main", "details:m1")
+        Lift.judge(turns = Lift.STRAIN_TURNS - 1, percent = 60.0)
+        assertFalse("too few moves to judge by", Lift.strained)
+        Lift.judge(turns = 40, percent = 93.0)
+        assertFalse("short of the bar is not strained", Lift.strained)
+        Lift.judge(turns = 40, percent = null)
+        assertFalse(Lift.strained)
+        assertEquals(Lift.Turn.Open(card), Lift.turn("main", "details:m1", live))
+        // What the Fire TV showed: 65.4% over a session's moves.
+        Lift.judge(turns = Lift.STRAIN_TURNS, percent = 65.4)
+        assertTrue(Lift.strained)
+        assertEquals("pages fade from here on", Lift.Turn.Fade, Lift.turn("main", "details:m1", live))
+        Lift.judge(turns = 60, percent = 99.5)
+        assertTrue("and it stays so for this run", Lift.strained)
+        val line = Pulse.lines(Pulse.Report(700, 2900, 20, 60, 100, 89.2, 4000, null, 83, turnPercent = 65.4, turns = 14, turnFrames = 300)).first { it.title == "Page turns" }
+        assertTrue(line.help, "pages change with a short fade" in line.help)
+    }
+
+    @Test fun aPageOpensOverTheLastAndTheLastIsGoneOnceItIsCovered() {
+        val id = runBlocking { graph.catalog.search("Fernhill").first().id }
+        var link by mutableStateOf<Route?>(null)
+        rule.setContent { AuroraRoot(graph, Route.Main(), link = link, onLinkUsed = { link = null }) }
+        settle(5000)
+        val home = panes()
+        assertEquals("one page to begin with", listOf("Home"), home)
+        Lift.put("details:$id", TransformOrigin(0.3f, 0.7f))
+        rule.runOnUiThread { link = Route.Details(id) }
+        settle(4000)
+        // Home beneath is gone once the move ends: its name is no longer on the screen.
+        assertEquals("the title's page shows, alone", listOf("Title page"), panes())
+        assertEquals("the move was counted", 1L, Pulse.report().turns)
+        // Back: the title's page folds away over Home, which is there whole beneath it.
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle(4000)
+        assertEquals("the title's page is gone", home, panes())
+        assertEquals("the way back is a move too", 2L, Pulse.report().turns)
+    }
+}

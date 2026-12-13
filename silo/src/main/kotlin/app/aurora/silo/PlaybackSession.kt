@@ -110,6 +110,8 @@ class PlaybackSession(
             // A channel never resumes: it joins where the schedule says, and Silo wants a start for a stream it keeps no progress for.
             req.channelId != null -> 0.0
             w.played -> 0.0
+            // Incognito keeps its progress here, and Silo then wants the start named (it answers 422 without one): where the title was left, or its beginning.
+            req.leavesNoTrace -> w.resumeSeconds.takeIf { it > 0 } ?: 0.0
             else -> null // Silo applies its own resume rule
         }
         attemptId = UUID.randomUUID().toString()
@@ -131,7 +133,8 @@ class PlaybackSession(
                 audioTrackIndex = req.audioTrackIndex?.takeIf { it >= 0 },
                 capabilities = device.capabilities,
                 context = device.context,
-                bandwidthKbps = bandwidthKbps().takeIf { quality == "auto" },
+                // Silo takes a reading between 100 kbps and 1 Gbps and refuses the whole start (422) outside it.
+                bandwidthKbps = bandwidthKbps()?.coerceIn(100, 1_000_000).takeIf { quality == "auto" },
             )
         )
         val plan = decision.plan

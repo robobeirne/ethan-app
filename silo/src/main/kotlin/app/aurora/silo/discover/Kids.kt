@@ -14,6 +14,7 @@ import app.aurora.silo.RequestMedia
 import app.aurora.silo.SiloException
 import app.aurora.silo.WatchTonight
 import app.aurora.silo.WatchTonightCards
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.concurrent.ConcurrentHashMap
 
@@ -126,7 +127,23 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     private val series = ConcurrentHashMap<String, Boolean>()
     @Volatile private var ratings: List<String>? = null
 
-    private suspend fun serverRatings(): List<String> = ratings ?: runCatching { inner.facets(null).contentRatings }.getOrDefault(emptyList()).also { ratings = it }
+    @Volatile private var ratingsFailedAt = 0L
+    private val ratingsGate = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * The certificates the server names, asked once. A page of rows asks many questions at the same
+     * moment: they wait for one answer and all narrow by it. An answer that failed is not kept, or
+     * one page of a list would ask by certificates and the next without.
+     */
+    private suspend fun serverRatings(): List<String> = ratings ?: ratingsGate.withLock {
+        ratings ?: if (System.currentTimeMillis() - ratingsFailedAt < RATINGS_RETRY_MS) emptyList() else
+            runCatching { inner.facets(null).contentRatings }.onSuccess { ratings = it }.onFailure { ratingsFailedAt = System.currentTimeMillis() }.getOrDefault(emptyList())
+    }
+
+    /** What each cursor's question was narrowed by, newest last. */
+    private val minted = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Pair<List<QueryRule>, List<List<QueryRule>>>>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<List<QueryRule>, List<List<QueryRule>>>>) = size > MINTED
+    })
 
     private suspend fun ok(item: Item): Boolean {
         val lv = level()
@@ -150,12 +167,27 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun item(id: String): Item = inner.item(id).also { if (!ok(it)) throw SiloException(403, "This title is not in Kids mode.") }
     override suspend fun moreLikeThis(id: String): List<Item> = inner.moreLikeThis(id).safe()
 
+    /**
+     * Silo signs a cursor over the whole question and refuses it (400) under any other. So the
+     * next page of a list asks exactly what the page before it asked, whatever the level or the
+     * server's certificates say by then. The last check below holds either way.
+     */
     override suspend fun query(q: CatalogQuery): ItemPage {
         val lv = level()
-        val group = Kids.ratingGroup(lv, serverRatings())
-        val narrowed = q.copy(rules = q.rules + Kids.rules(lv), anyOf = q.anyOf + listOfNotNull(group))
-        // A server that turns the narrowed question down still answers the plain one; the filter below holds either way.
-        val page = runCatching { inner.query(narrowed) }.getOrElse { inner.query(q) }
+        val earlier = q.cursor?.let { minted[it] }
+        val narrowed = if (earlier != null) q.copy(rules = earlier.first, anyOf = earlier.second) else {
+            val group = Kids.ratingGroup(lv, serverRatings())
+            q.copy(rules = q.rules + Kids.rules(lv), anyOf = q.anyOf + listOfNotNull(group))
+        }
+        var answered = narrowed
+        val page = try { inner.query(narrowed) } catch (e: SiloException) {
+            // A server that turns the narrowed question down still answers the plain one. Only a first
+            // page can change its question: a cursor belongs to the question that made it.
+            if (q.cursor != null || e.status !in 400..499 || e.isAuth) throw e
+            answered = q
+            inner.query(q)
+        }
+        page.page?.nextCursor?.let { minted[it] = answered.rules to answered.anyOf }
         val kept = page.items.safe()
         // The server counted before the last check here; the count is right unless that check dropped a title.
         return page.copy(items = kept, total = page.total?.let { it - (page.items.size - kept.size) }?.coerceAtLeast(kept.size))
@@ -185,4 +217,11 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun requestStatus(): app.aurora.silo.FeatureState = app.aurora.silo.FeatureState()
     override suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
     override suspend fun requestDiscover(): List<DiscoverRow> = emptyList()
+
+    private companion object {
+        /** A failed ask for the server's certificates is not repeated for this long. */
+        const val RATINGS_RETRY_MS = 30_000L
+        /** Cursors whose question is remembered: more than the lists one screen pages at once. */
+        const val MINTED = 64
+    }
 }

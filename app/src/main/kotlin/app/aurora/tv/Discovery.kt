@@ -124,7 +124,13 @@ class Discovery(
             val own = HashSet<String>()
             var cursor: String? = null
             while (own.size < max) {
-                val page = catalog.query(q.copy(cursor = cursor, limit = minOf(PAGE, max - own.size)))
+                // Every page asks for the same number. Silo signs a cursor over the page size, and Kids
+                // mode drops titles from a page, so "what is still wanted" is no size to ask by.
+                val page = try { catalog.query(q.copy(cursor = cursor, limit = PAGE)) } catch (e: app.aurora.silo.SiloException) {
+                    // The server stopped taking the cursor part-way (what the viewer may see changed): keep what was read.
+                    if (cursor != null && e.isStaleCursor) return true
+                    throw e
+                }
                 val fresh = page.items.count { own.add(it.id) }
                 take(page.items)
                 cursor = page.page?.nextCursor
