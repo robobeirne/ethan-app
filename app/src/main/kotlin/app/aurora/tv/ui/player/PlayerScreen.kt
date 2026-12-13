@@ -288,7 +288,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val s = session
         if (e == null) {
             // Between plans during failure recovery there is no engine, but the session is still open.
-            if (s != null && s.isStarted) graph.scope.launch { s.stop(s.started.playerStartSeconds, true) }
+            if (s != null && s.isStarted) graph.scope.launch { try { s.stop(s.started.playerStartSeconds, true) } finally { graph.playbackEnded() } }
             session = null
             return
         }
@@ -296,7 +296,9 @@ fun PlayerScreen(initial: PlayRequest) {
         if (graph.demo && !req.leavesNoTrace) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing && !e.waiting
-        if (s != null) graph.scope.launch { s.stop(playerSec, paused) }
+        // Home is read again once Silo holds the last position, so the row and the hero show this title where it was left.
+        if (s != null) graph.scope.launch { try { s.stop(playerSec, paused) } finally { graph.playbackEnded() } }
+        else if (graph.demo) graph.playbackEnded()
         e.release()
         engine = null; session = null
     }

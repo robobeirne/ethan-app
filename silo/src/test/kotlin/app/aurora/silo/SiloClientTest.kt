@@ -613,6 +613,19 @@ class SiloClientTest {
     }
 
     @Test
+    fun aTitleSeenBeforeStillResumes() {
+        // Silo marks a title played once it has ever been finished. Watched again and left
+        // part of the way through, it is both played and in progress: the resume is Silo's to apply.
+        assertEquals(null, startFor(PlayRequest("e1"), played = true, resumeSeconds = 240.0))
+        assertEquals(null, startFor(PlayRequest("e1"), played = false, resumeSeconds = 240.0))
+        // A place the viewer named wins, and Start over is a named 0.
+        assertEquals(0.0, startFor(PlayRequest("e1", startAt = 0.0), played = true, resumeSeconds = 240.0))
+        // Incognito names its own start: the saved place, or the beginning of a finished title.
+        assertEquals(240.0, startFor(PlayRequest("e1", incognito = true), played = false, resumeSeconds = 240.0))
+        assertEquals(0.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 240.0))
+    }
+
+    @Test
     fun playbackStartsReportsAndStopsInSequence() = runTest {
         client.login(base, "robin", "pw")
         val profile = Profile("7", "Robin", qualityPreference = "original")
