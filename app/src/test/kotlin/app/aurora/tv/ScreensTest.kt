@@ -462,12 +462,15 @@ class ScreensTest {
         assertTrue("a count outlived Mark all as read", rule.onAllNodesWithText("2 unread").fetchSemanticsNodes().isEmpty())
     }
 
-    /** A film with two cuts: More names the edition and the panel lists both. */
+    /**
+     * A film with two cuts: More names the cut which plays and the panel lists both. With nothing watched yet the
+     * theatrical cut goes before an extended one, as on Silo's own apps, though the extended file has the better picture.
+     */
     @Test fun versionPicker() {
         show(Route.Details("m7"))
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
-        rule.onNodeWithText("Version: Extended Edition").performClick(); settle(1200)
-        rule.onNodeWithText("Theatrical Cut", substring = true).assertExists()
+        rule.onNodeWithText("Version: Theatrical Cut").performClick(); settle(1200)
+        rule.onNodeWithText("Extended Edition", substring = true).assertExists()
         snap("60-version-picker")
     }
 

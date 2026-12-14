@@ -10,7 +10,7 @@ Films play as they are more often
 - A film whose first sound track is TrueHD or DTS-HD, with a Dolby track beside it, now plays as the file it is. The app tells Silo it selects the sound track itself, and selects the track Silo names. Before, Silo remade the whole film as a stream, for every start and every jump.
 - The app chooses the file the way Silo's own apps do: the cut last watched, else the standard one, and of this cut the best picture under your quality limit. Before, the file last watched played for good, also the smaller one.
 - Of two files the same size, the one whose main sound this device plays goes first. A commentary does not count as a film's sound.
-- The Version list names the sound: "4K HDR · Dolby Digital+ 5.1 · 2h 1m".
+- The Version list names the sound on a second line: "4K HDR", and under it "Dolby Digital+ 5.1 · 2h 1m".
 - The stream panel says when the server turned surround into stereo.
 
 The stream limit

@@ -477,8 +477,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         AllowancesPanel(item.takeIf { allow }) { allow = false }
         RequestPanel(askFor, onClose = { askFor = null })
         OptionPanel(if (moreOpen) "More" else null, moreOptions, null, onMore, ticks = false) { moreOpen = false }
-        OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) },
-            autoVersion?.fileId, { pickedFile = it }) { versionsOpen = false }
+        // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
+        OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
+            autoVersion?.fileId, { pickedFile = it }, notes = versions.mapNotNull { v -> versionNote(v)?.let { v.fileId to it } }.toMap()) { versionsOpen = false }
     }
 }
 
@@ -959,7 +960,7 @@ private fun CastPanel(item: Item) {
  * "Extended Edition · 4K HDR · 2h 41m" for a file. [short] keeps the cut's name, or the
  * resolution when there is no cut, for the button.
  */
-fun versionLabel(v: app.aurora.silo.Version, short: Boolean = false): String {
+fun versionLabel(v: app.aurora.silo.Version, short: Boolean = false, sound: Boolean = true, length: Boolean = true): String {
     val res = v.resolution?.let { r ->
         when {
             r.contains("2160") || r.contains("4k", true) -> "4K"
@@ -973,7 +974,13 @@ fun versionLabel(v: app.aurora.silo.Version, short: Boolean = false): String {
     val len = v.durationSeconds?.takeIf { it > 0 }?.let { s -> val m = (s / 60).toInt(); if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
     // Edition, picture and length fit the panel's line; file size did not, and tells a family less.
     // Sound is named too: two files of one size often differ only there, and one of them plays as it is.
-    return listOfNotNull(v.editionRaw, pic, soundLabel(v), len).joinToString(" · ").ifEmpty { "Version" }
+    return listOfNotNull(v.editionRaw, pic, soundLabel(v).takeIf { sound }, len.takeIf { length }).joinToString(" · ").ifEmpty { "Version" }
+}
+
+/** The second line of a file in the Version list: its sound and its length. Null when the server lists neither. */
+fun versionNote(v: app.aurora.silo.Version): String? {
+    val len = v.durationSeconds?.takeIf { it > 0 }?.let { s -> val m = (s / 60).toInt(); if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
+    return listOfNotNull(soundLabel(v), len).joinToString(" · ").ifEmpty { null }
 }
 
 fun openYouTube(context: android.content.Context, key: String) {
