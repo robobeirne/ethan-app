@@ -158,6 +158,8 @@ data class StreamStats(
     val audio: String? = null,
     val audioDecoder: String? = null,
     val droppedFrames: Int = 0,
+    /** Channels of the sound which reaches the device. Null until the stream says. */
+    val audioChannels: Int? = null,
 )
 
 class ExoEngine(
@@ -178,6 +180,10 @@ class ExoEngine(
     private val seekable: Boolean = true,
     /** Where this stream starts in the film. A subtitle file is timed against the film, not against the stream. */
     private val offsetMs: Long = 0,
+    /** The sound track the plan names, counted in the file. Set only when the stream is the file itself. */
+    initialAudio: Int? = null,
+    /** How many sound tracks the file has. */
+    private val audioCount: Int = 0,
 ) : Engine {
     private val player: ExoPlayer
     private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
@@ -209,7 +215,7 @@ class ExoEngine(
     private var view: PlayerView? = null
     /** A subtitle asked for before the stream listed its tracks. */
     private var pendingSubtitle: SubtitleTrack? = null
-    private var pendingAudio: Int? = null
+    private var pendingAudio: Int? = initialAudio
     private val meter = LinkMeter()
     override var wantsPlay by mutableStateOf(true); private set
     private var movedAt = android.os.SystemClock.elapsedRealtime()
@@ -348,7 +354,13 @@ class ExoEngine(
             }
             override fun onTracksChanged(tracks: Tracks) {
                 pendingSubtitle?.let { if (selectText(it)) pendingSubtitle = null }
-                pendingAudio?.let { if (selectAudio(it)) pendingAudio = null }
+                pendingAudio?.let { want ->
+                    val listed = tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO }
+                    if (listed == 0) return@let
+                    pendingAudio = null
+                    if (app.aurora.silo.lounge.SoundPick.fits(listed, audioCount) && selectAudio(want)) Trace.say("sound: track ${want + 1} of $listed, the one the plan names")
+                    else Trace.say("sound: track ${want + 1} not selected, the stream lists $listed of $audioCount")
+                }
                 refreshStats()
             }
             override fun onPlayerError(e: PlaybackException) {
@@ -402,6 +414,7 @@ class ExoEngine(
         stats = stats.copy(
             video = v?.let { f -> listOfNotNull(f.codecs ?: f.sampleMimeType, if (f.height > 0) "${f.width}x${f.height}" else null, if (f.frameRate > 0) "%.3f fps".format(f.frameRate) else null).joinToString(" · ") },
             audio = a?.let { f -> listOfNotNull(f.codecs ?: f.sampleMimeType, if (f.channelCount > 0) "${f.channelCount} ch" else null, if (f.sampleRate > 0) "${f.sampleRate / 1000} kHz" else null).joinToString(" · ") },
+            audioChannels = a?.channelCount?.takeIf { it > 0 },
         )
     }
 

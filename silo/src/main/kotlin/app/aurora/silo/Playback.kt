@@ -129,7 +129,18 @@ data class PlaybackContext(
 data class DeviceProfile(
     val capabilities: ClientCapabilities,
     val context: PlaybackContext,
-)
+) {
+    /** True for sound this device decodes or hands on to the receiver untouched. */
+    fun playsSound(codec: String): Boolean =
+        codec in capabilities.codecsAudio || capabilities.audioPassthrough?.passthroughCodecs.orEmpty().contains(codec) ||
+            context.deliveries.values.any { codec in it.audioDecodeCodecs || codec in it.audioPassthroughCodecs }
+}
+
+/** The file to play: the one picked by hand, else [app.aurora.silo.lounge.VersionPick]'s choice for this device. */
+fun Item.versionToPlay(picked: String?, device: DeviceProfile, quality: String?): Version? =
+    versions.firstOrNull { it.fileId == picked } ?: app.aurora.silo.lounge.VersionPick.auto(
+        versions, userData?.lastFileId, userData?.lastEditionKey, quality, device.capabilities.maxResolution, resumeSeconds > 0.0, device::playsSound,
+    )
 
 @Serializable
 data class StartRequest(

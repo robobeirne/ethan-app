@@ -1,6 +1,8 @@
 package app.aurora.silo
 
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
@@ -11,7 +13,7 @@ data class PlayRequest(
     val startAt: Double? = null,
     val audioTrackIndex: Int? = null,
     val subtitleTrackIndex: Int? = null,
-    /** A version picked by hand. Null plays the one last watched, else Silo's first. */
+    /** A version picked by hand. Null plays the cut last watched in the best file this device plays as it is. */
     val fileId: String? = null,
     /** Set while a Silo shuffle plays: the next item comes from the shuffle, not the series order. */
     val shuffleId: String? = null,
@@ -55,7 +57,48 @@ object StartRefusal {
         "capacity_unavailable", "route_capability_unavailable" -> "Your server has no room to make this stream right now. Try again in a moment."
         else -> message?.takeIf { it.isNotBlank() } ?: "Silo found no way to play this file on this device."
     }
+
+    const val LIMIT = "stream_limit_reached"
+
+    /**
+     * What the viewer reads when the account's limit of videos at once refused the start: what is playing, and where.
+     * Silo's own line says only that the limit is reached, and a household with two televisions on one account
+     * then has to guess which one to stop. [playing] is empty for a profile Silo does not show the list to.
+     */
+    fun atLimit(message: String?, playing: List<ActiveStream>): String {
+        val base = message?.takeIf { it.isNotBlank() } ?: "Your account is already playing as many videos at once as it is allowed to."
+        if (playing.isEmpty()) return "$base A video stopped a moment ago still counts for up to a minute and a half. Try again shortly."
+        val lines = playing.take(4).joinToString(" · ") { it.line() }
+        return "$base Playing now: $lines. Stop one of them, then try again."
+    }
 }
+
+/** One video playing on the account right now, as Silo lists it for the main profile. */
+@Serializable
+data class ActiveStream(
+    @SerialName("media_title") val title: String = "",
+    @SerialName("series_title") val series: String = "",
+    @SerialName("season_number") val season: Int? = null,
+    @SerialName("episode_number") val episode: Int? = null,
+    @SerialName("is_paused") val paused: Boolean = false,
+    @SerialName("client_label") val client: String = "",
+    @SerialName("profile_name") val profile: String = "",
+) {
+    /** "Lowtide S1:E4, paused, on Aurora 0.42 (Alex)". */
+    fun line(): String {
+        val what = when {
+            series.isNotBlank() && season != null && episode != null -> "$series S$season:E$episode"
+            series.isNotBlank() -> series
+            title.isNotBlank() -> title
+            else -> "A video"
+        }
+        val where = listOfNotNull(client.takeIf { it.isNotBlank() }?.let { "on $it" }, profile.takeIf { it.isNotBlank() }?.let { "($it)" }).joinToString(" ")
+        return listOfNotNull(what, "paused".takeIf { paused }, where.takeIf { it.isNotBlank() }).joinToString(", ")
+    }
+}
+
+@Serializable
+internal data class ActiveStreams(val items: List<ActiveStream> = emptyList())
 
 /** How a progress report went. Silo drops a session after 30 quiet minutes and answers 404 or 410. */
 /**
@@ -105,7 +148,7 @@ class PlaybackSession(
 
     suspend fun start(req: PlayRequest, watch: Item? = null): StartedPlayback {
         val w = watch ?: catalog.watch(req.contentId)
-        val version = w.versions.firstOrNull { it.fileId == req.fileId } ?: w.versions.firstOrNull { it.fileId == w.userData?.lastFileId } ?: w.versions.firstOrNull()
+        val version = w.versionToPlay(req.fileId, device, profile.qualityPreference)
             ?: throw PlaybackUnavailable("This title has no playable file on your server.")
         val cap = api.capabilities()
         if (cap.state == "not_configured") throw PlaybackUnavailable("Playback is not set up on your Silo server yet.")

@@ -471,14 +471,32 @@ class Graph(context: Context) {
     }
 
     private fun deviceName(): String {
-        val m = Build.MODEL.orEmpty()
-        // Fire TV model codes: AFT* — give people a name they recognise in Silo's device list.
-        return when {
-            m.startsWith("AFTA") || m.startsWith("AFTR") || m.startsWith("AFTGAZL") -> "Fire TV Cube"
-            m.startsWith("AFT") -> "Fire TV"
-            else -> Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + m
-        }
+        // The name the owner gave this television in its own settings, where the system lets an app read it.
+        val given = runCatching { android.provider.Settings.Global.getString(app.contentResolver, "device_name") }.getOrNull()
+        return deviceLabel(Build.MODEL.orEmpty(), Build.MANUFACTURER.orEmpty(), given, Brand.NAME)
     }
+}
+
+/**
+ * The name Silo lists this television under, in "Your devices" and "Signed-in sessions".
+ *
+ * Silo shows this name and nothing about the app. Two televisions of one kind then read alike, and nobody can
+ * tell which sign-in is which or which app made it. So the name is the owner's own name for the television when
+ * there is one, else its kind, and the app in brackets. A header takes plain ASCII only: anything else is folded
+ * or dropped, since one odd letter in a name would otherwise fail every call.
+ */
+internal fun deviceLabel(model: String, manufacturer: String, given: String?, appName: String): String {
+    fun plain(x: String) = java.text.Normalizer.normalize(x, java.text.Normalizer.Form.NFD)
+        .replace('\u2019', '\'').filter { it.code in 0x20..0x7E }.trim().replace(Regex("\\s+"), " ")
+    // Fire TV model codes: AFT*. Give people a name they recognise.
+    val kind = when {
+        model.startsWith("AFTA") || model.startsWith("AFTR") || model.startsWith("AFTGAZL") -> "Fire TV Cube"
+        model.startsWith("AFT") -> "Fire TV"
+        else -> plain(manufacturer.replaceFirstChar { it.uppercase() } + " " + model)
+    }
+    val name = given?.let(::plain)?.takeIf { it.length in 2..60 } ?: kind.ifBlank { "Television" }
+    val by = plain(appName)
+    return (if (by.isEmpty() || name.contains(by, ignoreCase = true)) name else "$name ($by)").take(120)
 }
 
 val LocalGraph = staticCompositionLocalOf<Graph> { error("Graph not provided") }

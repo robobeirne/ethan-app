@@ -304,6 +304,9 @@ interface Extras {
      */
     suspend fun facetValues(facet: String, type: String? = null, limit: Int = 100): List<FacetValue> = emptyList()
 
+    /** What plays on the account right now. Silo shows it to the main profile only: empty for any other, and when the call fails. */
+    suspend fun activeStreams(): List<ActiveStream> = emptyList()
+
     /** The profile's thumbs ratings, item id to 1 to 10. */
     suspend fun myRatings(): Map<String, Int> = emptyMap()
 

@@ -122,7 +122,8 @@ object DeviceCapabilities {
                 device = DeviceContext("firetv", Build.VERSION.RELEASE, Build.MANUFACTURER, Build.MODEL),
                 output = OutputContext(hdr, passthrough, if (passthrough.passthroughCodecs.isNotEmpty()) "hdmi_bitstream" else "pcm"),
                 deliveries = mapOf(
-                    "original_http" to delivery(FILE_CONTAINERS),
+                    // The file itself carries every sound track. The player selects the one the plan names (SoundPick).
+                    "original_http" to delivery(FILE_CONTAINERS).copy(validatedClaims = listOf(app.aurora.silo.lounge.SoundPick.CLAIM)),
                     "progressive" to delivery(listOf("mp4", "mkv")),
                     "hls" to delivery(listOf("hls")),
                 ),

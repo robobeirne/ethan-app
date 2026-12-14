@@ -264,3 +264,55 @@ object LiveStats {
         }
     }
 }
+
+/**
+ * Which sound track of a file to play when Silo sends the file itself.
+ *
+ * A file often carries its main sound twice: lossless (TrueHD, DTS-HD) for a receiver, and plain Dolby for
+ * everything else. Silo picks the one this device plays and names it in its plan. It sends the file untouched
+ * only to a client which says it selects that track itself ([CLAIM]). Any other client gets the film remade,
+ * which costs a stream slot on every jump and loses the place index. The app says it selects, and does.
+ */
+object SoundPick {
+    /** What a client declares on its original-file delivery to be trusted with the choice. */
+    const val CLAIM = "client_selected_audio_track_v1"
+    const val ORIGINAL = "original_http"
+
+    /** The track to select at the start, counted among the file's sound tracks. Null when the stream is not the file. */
+    fun at(planIndex: Int?, delivery: String?, fileTracks: Int): Int? =
+        planIndex?.takeIf { delivery == ORIGINAL && fileTracks > 1 && it in 0 until fileTracks }
+
+    /** The plan counts tracks in the file. That number only fits a stream which lists every one of them. */
+    fun fits(listed: Int, fileTracks: Int): Boolean = listed > 0 && listed == fileTracks
+
+    /**
+     * Said in the stream panel when the server turned surround into stereo. A viewer with a receiver hears the
+     * difference and has no way to know why. [fileChannels] is what the chosen track holds in the file,
+     * [playedChannels] what reaches the device. Null when nothing was lost or nothing is known.
+     */
+    fun stereoNote(fileChannels: Int?, playedChannels: Int?, delivery: String?): String? {
+        if (delivery == ORIGINAL || fileChannels == null || playedChannels == null) return null
+        if (fileChannels <= 2 || playedChannels !in 1..2) return null
+        val was = when (fileChannels) { 6 -> "5.1"; 8 -> "7.1"; else -> "$fileChannels-channel" }
+        return "The server turned this file's $was sound into stereo: neither this device nor the receiver plays the original. A version with Dolby sound keeps its surround."
+    }
+}
+
+/**
+ * A long pause gives its stream back.
+ *
+ * A paused film still counts as a stream on the server for as long as its connection is open, and an account
+ * has few streams: two, on some plans. A television left on pause in one room kept the next room from starting
+ * a film. After [AFTER_MS] with the film paused and no key pressed, the player closes the stream, tells the
+ * server where the viewer is, and keeps the page. Play opens the film again at the same second.
+ */
+object Park {
+    const val AFTER_MS = 5 * 60_000L
+
+    /**
+     * [quietMs] is how long the film has been paused with no key pressed. A channel is never parked: it follows its
+     * schedule. Neither is an intermission, which ends by itself, nor a film with a panel open over it.
+     */
+    fun due(quietMs: Long, demo: Boolean = false, channel: Boolean = false, onBreak: Boolean = false, panelOpen: Boolean = false, atEnd: Boolean = false): Boolean =
+        quietMs >= AFTER_MS && !demo && !channel && !onBreak && !panelOpen && !atEnd
+}

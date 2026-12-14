@@ -500,6 +500,9 @@ class SiloClient(
         post<LetterIndex>("/catalog/letters", body.toString()).letters
     }.getOrDefault(emptyList())
 
+    override suspend fun activeStreams(): List<ActiveStream> =
+        runCatching { get<ActiveStreams>("/profiles/household/sessions").items }.getOrDefault(emptyList())
+
     override suspend fun myRatings(): Map<String, Int> {
         val out = HashMap<String, Int>()
         var cursor: String? = null

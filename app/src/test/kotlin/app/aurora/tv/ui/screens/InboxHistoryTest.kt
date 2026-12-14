@@ -37,6 +37,10 @@ class InboxHistoryTest {
         assertEquals("Extended Edition · 4K HDR · 2h 1m", versionLabel(v))
         assertEquals("Extended Edition", versionLabel(v, short = true))
         assertEquals("1080p", versionLabel(Version("f2", "1080p"), short = true))
+        // Two files of one size differ in sound, so the sound is named.
+        val loud = Version("f3", "1080p", durationSeconds = 5400.0, audioTracks = listOf(app.aurora.silo.AudioTrack("ac3", title = "Commentary"), app.aurora.silo.AudioTrack("truehd", channels = 8, default = true)))
+        assertEquals("1080p · TrueHD 7.1 · 1h 30m", versionLabel(loud))
+        assertEquals("1080p · Dolby Digital+ 5.1", versionLabel(Version("f4", "1080p", audioTracks = listOf(app.aurora.silo.AudioTrack("eac3", channels = 6)))))
     }
 
     @Test fun ageAdviceAlwaysNamesItsSource() {
