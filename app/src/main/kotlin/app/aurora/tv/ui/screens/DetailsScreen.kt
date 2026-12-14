@@ -303,10 +303,14 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         else -> "Play"
     }.trim()
 
+    // The page this is. After Back the page stays drawn for a moment while the one below takes focus again:
+    // the guard must not take it back then.
+    val mine = remember { nav.current }
     LaunchedEffect(item.id) {
         val until = android.os.SystemClock.elapsedRealtime() + OPEN_ON_PLAY_MS
         while (android.os.SystemClock.elapsedRealtime() < until && !keyed) {
             kotlinx.coroutines.delay(120)
+            if (nav.current != mine) break
             if (!playHas && !keyed && section == null && !rateOpen && !moreOpen && !versionsOpen && !synopsis && menu == null && cameFrom == null) playFocus.focusSoon()
         }
     }
