@@ -68,3 +68,18 @@ object Stuck {
     /** A jump lands this far before the end at most: a read at the last bytes of a file fails on some servers. */
     const val END_GUARD_S = 10.0
 }
+
+/**
+ * Jump presses while a stream made by the server opens again. Each such jump is a new stream, a few seconds
+ * of loading in which presses went nowhere: on the device twenty presses of ten seconds moved a film five
+ * minutes, not ten. A press during the opening now moves where the jump lands, and the stream opens once, there.
+ */
+object SeekQueue {
+    /** No press for this long and the stream opens at the place the presses added up to. */
+    const val SETTLE_MS = 600L
+    /** Where the jump lands after one more press of [step] seconds, kept inside a film of [duration] seconds. */
+    fun add(heading: Double, step: Double, duration: Double): Double {
+        val to = (heading + step).coerceAtLeast(0.0)
+        return if (duration > 0) to.coerceAtMost((duration - Stuck.END_GUARD_S).coerceAtLeast(0.0)) else to
+    }
+}

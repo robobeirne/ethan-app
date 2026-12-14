@@ -1,0 +1,91 @@
+package app.aurora.silo
+
+import java.util.Locale
+
+/**
+ * Picture subtitles as a file: the Blu-ray subtitle stream (PGS) which Silo cuts out of a film and serves as `.sup`.
+ *
+ * The file is a run of segments. Each starts with "PG", the time it shows at on a 90 kHz clock, a decode time,
+ * a type and a length. The segments from one composition to its end mark make one change of the picture on
+ * screen: a subtitle going up, or the screen being cleared.
+ *
+ * A whole track of a 4K film is 15 to 80 MB, and the server reads the whole film to cut it out. The server's own
+ * notes say that read competes with the film being played. So the player asks for a stretch around the place the
+ * film is at (`windowed=1`), which the server reads through the file's index, and asks again as the film moves on.
+ */
+object Sup {
+    /** One change of the subtitle picture: when it happens, and its segments without their file headers, as a Matroska file stores them. */
+    class Shot(val startUs: Long, val data: ByteArray)
+
+    private const val HEADER = 13
+    private const val TYPE_END = 0x80
+    private const val TYPE_COMPOSITION = 0x16
+
+    /** The stretch asked for in one request. */
+    const val WINDOW_S = 900
+    /** A stretch starts this far before the film's place, so a subtitle already up is caught. */
+    const val LEAD_S = 30
+    /** This close to the end of the stretch held, the next one is asked for. */
+    const val RENEW_S = 60
+
+    /** True for a track which arrives as a picture subtitle file. */
+    fun isPicture(codec: String?, url: String): Boolean {
+        val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "").lowercase()
+        if (ext.isNotEmpty()) return ext == "sup"
+        return codec.orEmpty().lowercase().trim() in setOf("pgs", "hdmv_pgs_subtitle", "pgssub")
+    }
+
+    /** Where a stretch for a film at [positionS] seconds starts. */
+    fun windowStart(positionS: Double): Double = (positionS - LEAD_S).coerceAtLeast(0.0)
+
+    /** The address of the stretch of [url] which starts at [fromS] seconds. */
+    fun windowUrl(url: String, fromS: Double): String {
+        val base = url.substringBefore('#')
+        val join = if ('?' in base) "&" else "?"
+        return base + join + "windowed=1&position=" + String.format(Locale.ROOT, "%.3f", fromS) + "&duration=$WINDOW_S"
+    }
+
+    /** True when a film at [us] needs a new stretch: outside the one held, or close to its end. */
+    fun needsWindow(us: Long, fromUs: Long, toUs: Long): Boolean = us < fromUs || us >= toUs - RENEW_S * 1_000_000L
+
+    /** The changes of picture in [bytes], in time order. A segment cut off at the end of the bytes is left out. */
+    fun split(bytes: ByteArray): List<Shot> {
+        val out = ArrayList<Shot>()
+        val set = java.io.ByteArrayOutputStream()
+        var pts = -1L
+        var at = 0
+        while (at + HEADER <= bytes.size) {
+            // Not at a segment: step on until the next mark, so one damaged stretch does not lose the rest.
+            if (bytes[at] != 'P'.code.toByte() || bytes[at + 1] != 'G'.code.toByte()) { at++; continue }
+            val time = u32(bytes, at + 2)
+            val type = bytes[at + 10].toInt() and 0xFF
+            val size = ((bytes[at + 11].toInt() and 0xFF) shl 8) or (bytes[at + 12].toInt() and 0xFF)
+            val end = at + HEADER + size
+            if (end > bytes.size) break
+            if (pts < 0 || type == TYPE_COMPOSITION) pts = time
+            set.write(bytes, at + 10, 3 + size)
+            if (type == TYPE_END) {
+                out += Shot(pts * 100 / 9, set.toByteArray())
+                set.reset(); pts = -1L
+            }
+            at = end
+        }
+        out.sortBy { it.startUs }
+        return out
+    }
+
+    /** The index of the change of picture in force at [us], or -1 before the first. */
+    fun at(shots: List<Shot>, us: Long): Int {
+        var lo = 0
+        var hi = shots.size - 1
+        var found = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (shots[mid].startUs <= us) { found = mid; lo = mid + 1 } else hi = mid - 1
+        }
+        return found
+    }
+
+    private fun u32(b: ByteArray, at: Int): Long =
+        ((b[at].toLong() and 0xFF) shl 24) or ((b[at + 1].toLong() and 0xFF) shl 16) or ((b[at + 2].toLong() and 0xFF) shl 8) or (b[at + 3].toLong() and 0xFF)
+}

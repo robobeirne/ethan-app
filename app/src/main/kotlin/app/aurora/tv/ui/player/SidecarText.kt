@@ -8,7 +8,9 @@ import androidx.media3.extractor.text.CuesWithTiming
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.ui.SubtitleView
+import androidx.media3.extractor.text.pgs.PgsParser
 import app.aurora.silo.SubtitleForm
+import app.aurora.silo.Sup
 import app.aurora.silo.SubtitleTrack
 import okhttp3.Call
 import okhttp3.Callback
@@ -29,6 +31,12 @@ import java.io.IOException
  *
  * Here the file is fetched on its own connection and its lines are shown against the film's clock. The film
  * never waits: until the file is in, it plays without subtitles and one line says so.
+ *
+ * Picture subtitles (PGS, served as `.sup`) are drawn here too. Read as text they never drew, and their file, cut
+ * from a 4K film, was the slowest of all to arrive: choosing one stopped the film. The app asks for a stretch
+ * around the film's place, decodes the picture in force, and asks for the next stretch as the film moves on.
+ *
+ * [positionMs] is the film's own time, the time the lines of a file are written against.
  */
 class SidecarText(private val http: OkHttpClient, private val main: Handler, private val positionMs: () -> Long) {
     /** The lines of one file, or why there are none. */
@@ -42,6 +50,17 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         const val SLOW_AFTER_MS = 4_000L
         /** No subtitle file is this large. A wrong address that serves a film is dropped here. */
         const val MAX_BYTES = 16L * 1024 * 1024
+        /** One stretch of picture subtitles stays far under this. */
+        const val MAX_PICTURE_BYTES = 48L * 1024 * 1024
+        /** A stretch which failed is asked for again after this long. */
+        const val RETRY_MS = 10_000L
+
+        /** The picture one change of a picture subtitle puts on screen. Empty when it clears the screen, or cannot be read. */
+        fun picture(parser: PgsParser, shot: Sup.Shot): List<Cue> {
+            var out: List<Cue> = emptyList()
+            runCatching { parser.parse(shot.data, 0, shot.data.size, SubtitleParser.OutputOptions.allCues()) { c -> out = c.cues } }
+            return out
+        }
         private const val BEAT_MS = 50L
 
         /**
@@ -86,6 +105,16 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     private var cues: List<CuesWithTiming> = emptyList()
     private var shown: List<Cue> = emptyList()
     private var released = false
+    // Picture subtitles: the stretch held, the picture in force, and the fetch under way.
+    private var pictureUrl: String? = null
+    private var shots: List<Sup.Shot> = emptyList()
+    private var heldFromUs = 0L
+    private var heldToUs = 0L
+    private var shotAt = -2
+    private var fetching = false
+    private var failedAt = 0L
+    private var firstStretch = true
+    private val pgs = PgsParser()
 
     val active: Boolean get() = wanted != null
     /** The lines on screen now. */
@@ -94,11 +123,17 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     private val beat = object : Runnable {
         override fun run() {
             if (released || wanted == null) return
-            draw(at(cues, positionMs() * 1000))
+            val us = positionMs() * 1000
+            val pictures = pictureUrl
+            if (pictures != null) {
+                if (!fetching && Sup.needsWindow(us, heldFromUs, heldToUs) && android.os.SystemClock.elapsedRealtime() - failedAt >= RETRY_MS) fetchStretch(pictures, us)
+                val i = Sup.at(shots, us)
+                if (i != shotAt) { shotAt = i; draw(if (i < 0) emptyList() else picture(pgs, shots[i])) }
+            } else draw(at(cues, us))
             main.postDelayed(this, BEAT_MS)
         }
     }
-    private val slow = Runnable { if (wanted != null && cues.isEmpty()) { Trace.say("subtitle: not in after $SLOW_AFTER_MS ms"); onNote(SLOW) } }
+    private val slow = Runnable { if (wanted != null && cues.isEmpty() && (pictureUrl == null || firstStretch)) { Trace.say("subtitle: not in after $SLOW_AFTER_MS ms"); onNote(SLOW) } }
 
     private fun draw(next: List<Cue>) {
         if (next == shown) return
@@ -111,6 +146,13 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         if (wanted == url) return
         hide()
         wanted = url
+        if (Sup.isPicture(track.codec, url)) {
+            Trace.say("subtitle ${track.trackId}: pictures, drawn by the app a stretch at a time")
+            pictureUrl = url; firstStretch = true
+            main.postDelayed(slow, SLOW_AFTER_MS)
+            beat.run()
+            return
+        }
         val announced = SubtitleForm.of(track.codec, url)
         files[url]?.let { use(it); return }
         val began = android.os.SystemClock.elapsedRealtime()
@@ -139,6 +181,41 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         })
     }
 
+    /** Asks for the stretch of picture subtitles around [us]. What is held stays on screen until the new stretch is in. */
+    private fun fetchStretch(url: String, us: Long) {
+        fetching = true
+        val fromS = Sup.windowStart(us / 1_000_000.0)
+        val began = android.os.SystemClock.elapsedRealtime()
+        val c = http.newCall(Request.Builder().url(Sup.windowUrl(url, fromS)).build())
+        call = c
+        fun done(code: Int, found: List<Sup.Shot>?, bytes: Int) = main.post {
+            if (released || wanted != url) return@post
+            fetching = false
+            Trace.say("subtitle pictures from ${fromS.toInt()} s: http $code, $bytes bytes in ${android.os.SystemClock.elapsedRealtime() - began} ms, ${found?.size ?: 0} pictures")
+            if (found == null) {
+                failedAt = android.os.SystemClock.elapsedRealtime()
+                if (firstStretch) { main.removeCallbacks(slow); onNote(NOT_LOADED) }
+                return@post
+            }
+            main.removeCallbacks(slow)
+            if (firstStretch) { firstStretch = false; onNote(null) }
+            shots = found
+            heldFromUs = (fromS * 1_000_000).toLong(); heldToUs = heldFromUs + Sup.WINDOW_S * 1_000_000L
+            shotAt = -2
+        }
+        c.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { if (!call.isCanceled()) done(0, null, 0) }
+            override fun onResponse(call: Call, response: Response) {
+                val bytes = response.use { r ->
+                    if (!r.isSuccessful) null
+                    else runCatching { r.body?.source()?.let { s -> if (s.request(MAX_PICTURE_BYTES + 1)) null else s.readByteArray() } }.getOrNull()
+                }
+                if (call.isCanceled()) return
+                done(response.code, bytes?.let { Sup.split(it) }, bytes?.size ?: 0)
+            }
+        })
+    }
+
     private fun use(lines: Lines) {
         main.removeCallbacks(slow)
         cues = lines.cues
@@ -154,6 +231,7 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         if (wanted != null) onNote(null)
         wanted = null
         cues = emptyList()
+        pictureUrl = null; shots = emptyList(); heldFromUs = 0L; heldToUs = 0L; shotAt = -2; fetching = false; failedAt = 0L
         draw(emptyList())
     }
 

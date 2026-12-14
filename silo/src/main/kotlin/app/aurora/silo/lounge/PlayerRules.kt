@@ -196,6 +196,21 @@ object OnDeck {
             .take(MAX)
 }
 
+/**
+ * Subtitles the server has to paint into the picture: DVD and broadcast picture subtitles, which no player can be
+ * handed as a file. The server then makes the whole film anew as it plays. On a 4K film most servers cannot do so
+ * at the speed of the film, and it stops. The viewer is told before the wait starts, and what to do about it.
+ */
+object BurnIn {
+    const val NOTE = "Your server paints these subtitles into the picture. On a 4K film that is slow. If the film stops, pick a lower quality."
+    /** The line to show when a subtitle delivered as [delivery] is chosen on a film of this size. Null when no warning is due. */
+    fun note(delivery: String?, width: Int?, height: Int?): String? {
+        val painted = delivery != null && delivery != "sidecar" && delivery != "embedded"
+        val fourK = (width ?: 0) >= 3000 || (height ?: 0) >= 2000
+        return NOTE.takeIf { painted && fourK }
+    }
+}
+
 /** A live line for the stats corner. */
 object LiveStats {
     fun mbps(kbps: Int?): String? = kbps?.takeIf { it > 0 }?.let { if (it >= 1000) String.format(Locale.UK, "%.1f Mbps", it / 1000.0) else "$it kbps" }

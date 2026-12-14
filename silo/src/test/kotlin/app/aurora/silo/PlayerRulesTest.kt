@@ -172,6 +172,16 @@ class PlayerRulesTest {
         assertNull("a silence under the mark is no silence", LiveStats.waitReason(0, LiveStats.SILENT_MS - 1, null, null))
     }
 
+    /** Subtitles the server must paint into a 4K film get a warning before the wait starts. */
+    @Test fun paintedSubtitlesOnA4kFilmAreWarnedOf() {
+        assertEquals(app.aurora.silo.lounge.BurnIn.NOTE, app.aurora.silo.lounge.BurnIn.note("burn_in_only", 3840, 2160))
+        assertEquals(app.aurora.silo.lounge.BurnIn.NOTE, app.aurora.silo.lounge.BurnIn.note("burn_in_only", 3840, 1600))
+        assertNull("a file the app draws costs the server nothing", app.aurora.silo.lounge.BurnIn.note("sidecar", 3840, 2160))
+        assertNull(app.aurora.silo.lounge.BurnIn.note("embedded", 3840, 2160))
+        assertNull("an HD film is made anew fast enough", app.aurora.silo.lounge.BurnIn.note("burn_in_only", 1920, 1080))
+        assertNull("subtitles off", app.aurora.silo.lounge.BurnIn.note(null, 3840, 2160))
+    }
+
     /** Once the player stops trying, the text says which side is slow, when the figures tell. */
     @Test fun aStoppedFilmSaysWhichSideIsSlow() {
         // The device report: 4.0 Mbps arriving, 38.2 needed, on a 702 Mbps Wi-Fi link. The room is not the slow side.

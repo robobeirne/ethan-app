@@ -11,6 +11,7 @@ import app.aurora.silo.lounge.LiveStats
 import app.aurora.tv.ui.player.StalledCurtain
 import app.aurora.tv.ui.player.Stuck
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -48,6 +49,22 @@ class CubeReport39Test {
         assertFalse("a slow start is given a minute", Stuck.spent(59_000, 0, begun = false))
         assertTrue(Stuck.spent(60_000, 0, begun = false))
         assertFalse("a film which began and waits has its three tries first", Stuck.spent(60_000, 0, begun = true))
+    }
+
+    /**
+     * Twenty presses of ten seconds on a stream the server makes moved a film five minutes, not ten: each jump
+     * opened a new stream, and presses during the opening went nowhere. They now move where the jump lands.
+     */
+    @Test fun pressesDuringAJumpAddUp() {
+        var heading = 152.0
+        repeat(19) { heading = app.aurora.tv.ui.player.SeekQueue.add(heading, 10.0, 5_400.0) }
+        assertEquals(342.0, heading, 0.0)
+        repeat(3) { heading = app.aurora.tv.ui.player.SeekQueue.add(heading, -10.0, 5_400.0) }
+        assertEquals(312.0, heading, 0.0)
+        assertEquals("never before the start", 0.0, app.aurora.tv.ui.player.SeekQueue.add(4.0, -10.0, 5_400.0), 0.0)
+        assertEquals("never into the last seconds", 5_400.0 - Stuck.END_GUARD_S, app.aurora.tv.ui.player.SeekQueue.add(5_385.0, 30.0, 5_400.0), 0.0)
+        assertEquals("a length not yet known holds nothing back", 40.0, app.aurora.tv.ui.player.SeekQueue.add(10.0, 30.0, 0.0), 0.0)
+        assertTrue("the stream opens soon after the last press", app.aurora.tv.ui.player.SeekQueue.SETTLE_MS <= 1_000L)
     }
 
     /** The choice names the fault, says which side is slow, and holds focus on a fresh start. */

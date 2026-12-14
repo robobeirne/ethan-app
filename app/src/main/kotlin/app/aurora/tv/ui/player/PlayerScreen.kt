@@ -258,6 +258,14 @@ fun PlayerScreen(initial: PlayRequest) {
 
     val playFocus = remember { FocusRequester() }
     val scrubFocus = remember { FocusRequester() }
+    val backFocus = remember { FocusRequester() }
+    val forwardFocus = remember { FocusRequester() }
+    /** Where a jump through the server is heading while the stream opens again. More presses move it. */
+    var seekingTo by remember(req.contentId) { mutableStateOf<Double?>(null) }
+    /** The size of the jump button last pressed: OK pressed again while the stream opens repeats it. */
+    var lastJump by remember { mutableStateOf<Double?>(null) }
+    /** The control a jump through the server was pressed on. Focus returns to it when the film is back. */
+    var refocus by remember { mutableStateOf<FocusRequester?>(null) }
     val skipFocus = remember { FocusRequester() }
     val skipUndoFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
@@ -342,7 +350,7 @@ fun PlayerScreen(initial: PlayRequest) {
         subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8"); hlsNow = hls
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
+            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong()).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
         stalls.newPlan(hls)
         phase = Phase.Playing
@@ -452,9 +460,10 @@ fun PlayerScreen(initial: PlayRequest) {
         cm?.getNetworkCapabilities(cm.activeNetwork)?.linkDownstreamBandwidthKbps?.takeIf { it > 0 }
     }.getOrNull()
 
-    fun seekSource(target: Double) {
+    /** Jumps to [target]. True when the jump went through the server, which opens a new stream there. */
+    fun seekSource(target: Double, jump: Double? = null): Boolean {
         // No jump while a stream is still opening: there is no position yet to jump from.
-        if (engine == null || phase != Phase.Playing) return
+        if (engine == null || phase != Phase.Playing) return false
         val t = target.coerceIn(0.0, (srcDuration() - Stuck.END_GUARD_S).coerceAtLeast(0.0))
         val s = session
         // A playlist reaches what it holds. One long response with no index reaches nothing: the player could only start it over.
@@ -462,11 +471,21 @@ fun PlayerScreen(initial: PlayRequest) {
         if (s != null && s.needsRestartFor(t, held)) {
             // The stream does not hold this point: open a new session there.
             Trace.say("seek to ${t.toInt()} s goes through the server")
+            seekingTo = t; lastJump = jump
             req = req.copy(startAt = t)
-            return
+            return true
         }
         engine?.seekTo(((t - offset()) * 1000).toLong())
         engine?.let { report(!it.playing && !it.waiting) }
+        return false
+    }
+    // Presses while the stream opens again add up, and the stream opens once more where they end.
+    LaunchedEffect(seekingTo) {
+        val t = seekingTo ?: return@LaunchedEffect
+        if (t == req.startAt) return@LaunchedEffect
+        delay(SeekQueue.SETTLE_MS)
+        Trace.say("presses during the opening moved the jump to ${t.toInt()} s")
+        req = req.copy(startAt = t)
     }
 
     /**
@@ -565,13 +584,14 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere)
+                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong())
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
                 Trace.say("start: hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
             phase = Phase.Playing
+            if (seekingTo == req.startAt) seekingTo = null
             controls = true; touch()
             channelNote = req.channelId != null
             val w = watch!!
@@ -915,6 +935,22 @@ fun PlayerScreen(initial: PlayRequest) {
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { ev ->
                 val code = ev.key.nativeKeyCode
+                // A jump through the server is opening: more presses move where it lands. OK repeats the jump button pressed.
+                val heading = seekingTo
+                if (phase == Phase.Loading && heading != null) {
+                    val step = when (code) {
+                        AKey.KEYCODE_MEDIA_FAST_FORWARD -> graph.features.skipForwardSeconds.toDouble()
+                        AKey.KEYCODE_MEDIA_REWIND -> -graph.features.skipBackSeconds.toDouble()
+                        AKey.KEYCODE_DPAD_RIGHT -> 10.0
+                        AKey.KEYCODE_DPAD_LEFT -> -10.0
+                        AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER -> lastJump
+                        else -> null
+                    }
+                    if (step != null) {
+                        if (ev.type == KeyEventType.KeyDown) seekingTo = SeekQueue.add(heading, step, srcDuration())
+                        return@onPreviewKeyEvent true
+                    }
+                }
                 // One Back closes a panel, wherever focus sits inside it. The subtitle search steps back through its own pages.
                 if (code == AKey.KEYCODE_BACK && phase == Phase.Playing && panel != Panel.None && panel != Panel.FindSubs && breakLeft == null) {
                     if (ev.type == KeyEventType.KeyUp) { panel = Panel.None; showControls() }
@@ -1000,7 +1036,7 @@ fun PlayerScreen(initial: PlayRequest) {
 
         when (val ph = phase) {
             Phase.Loading -> LoadingCurtain(w, house = House.name(settings.cinemaName, profile?.name), channel = channel,
-                joining = req.startAt?.takeIf { channelId != null && it >= 60 })
+                joining = req.startAt?.takeIf { channelId != null && it >= 60 }, jumpTo = seekingTo)
             Phase.FilmEnd -> if (w != null) FilmEnd(w, onPlay = { film -> req = PlayRequest(film.playTarget) }, onDone = { nav.back() })
             Phase.SeriesEnd -> if (w != null) SeriesEnd(w, onPlay = { it -> req = PlayRequest(it.playTarget) }, onDone = { nav.back() })
             is Phase.Failed -> FailedCurtain(w, ph.message, onRetry = { val at = if (engine != null) srcPos() else req.startAt; if (at != null) openAgain(at) else reopen++ }, onBack = { nav.back() })
@@ -1038,11 +1074,11 @@ fun PlayerScreen(initial: PlayRequest) {
                     badges = streamBadges(started, graph.demo),
                     sleep = when { sleepChoice == -1 -> "Stops when this ends"; else -> sleepLeft?.let { "Sleep in ${SleepTimer.label(it)}" } },
                     channel = channel, onSurf = ::surf,
-                    playFocus = playFocus, scrubFocus = scrubFocus,
+                    playFocus = playFocus, scrubFocus = scrubFocus, backFocus = backFocus, forwardFocus = forwardFocus,
                     onPlayPause = ::togglePause,
-                    onJump = { d -> val from = srcPos(); seekSource(from + d); peekSubtitles(from, from + d); touch() },
+                    onJump = { d -> val from = srcPos(); if (seekSource(from + d, jump = d)) refocus = if (d > 0) forwardFocus else backFocus; peekSubtitles(from, from + d); touch() },
                     onScrub = { s -> scrubSec = s?.coerceIn(0.0, dur); touch() },
-                    onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); seekSource(to); peekSubtitles(from, to) }; scrubSec = null },
+                    onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); if (seekSource(to)) refocus = scrubFocus; peekSubtitles(from, to) }; scrubSec = null },
                     onPanel = { panel = it; touch() },
                     onNext = { playNext(false) },
                     onBack = { nav.back() },
@@ -1160,7 +1196,11 @@ fun PlayerScreen(initial: PlayRequest) {
                         subtitle = t; carrySub = t; carrySubSet = true; peekUntil = null
                         settings.keepSubsOff(w.seriesId ?: w.id, t == null)
                         w.seriesId?.takeIf { !graph.demo }?.let { sid -> graph.scope.launch { runCatching { graph.catalog.saveSubtitlePref(sid, t) } } }
-                        if (!e.showSubtitle(t)) req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
+                        if (!e.showSubtitle(t)) {
+                            // The server makes the film anew with these subtitles in the picture: say so before the wait, on a film where that is slow.
+                            app.aurora.silo.lounge.BurnIn.note(t?.delivery, started?.plan?.source?.width, started?.plan?.source?.height)?.let { Toast.show(it) }
+                            req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
+                        }
                     },
                 )
                 Panel.Speed -> PlaybackPanel(
@@ -1238,7 +1278,8 @@ fun PlayerScreen(initial: PlayRequest) {
             }
         }
     }
-    LaunchedEffect(phase) { if (phase == Phase.Playing) { delay(16); playFocus.focusSoon() } }
+    // Back from a jump through the server, focus sits where the jump was pressed, so the next press jumps again.
+    LaunchedEffect(phase) { if (phase == Phase.Playing) { delay(16); val to = refocus; refocus = null; if (to == null || !to.focusSoon()) playFocus.focusSoon() } }
     LaunchedEffect(postPlay) { if (postPlay) { controls = false; nextFocus.focusSoon() } }
 }
 
@@ -1296,7 +1337,7 @@ private fun Controls(
     chapters: List<app.aurora.silo.Chapter>,
     marks: List<MarkerSegment> = emptyList(), badges: List<String> = emptyList(), sleep: String? = null,
     channel: Channel? = null, onSurf: (Boolean) -> Unit = {},
-    playFocus: FocusRequester, scrubFocus: FocusRequester,
+    playFocus: FocusRequester, scrubFocus: FocusRequester, backFocus: FocusRequester? = null, forwardFocus: FocusRequester? = null,
     onPlayPause: () -> Unit, onJump: (Double) -> Unit, onScrub: (Double?) -> Unit, onCommitScrub: () -> Unit,
     onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit,
 ) {
@@ -1340,8 +1381,8 @@ private fun Controls(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(null, if (e.playing || (e.wantsPlay && e.buffering)) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing || (e.wantsPlay && e.buffering)) "Pause" else "Play")
                 // The profile's own intervals from Silo, as its rewind and fast-forward keys use.
-                JumpButton(back, forward = false) { onJump(-back.toDouble()) }
-                JumpButton(forward, forward = true) { onJump(forward.toDouble()) }
+                JumpButton(back, forward = false, focus = backFocus) { onJump(-back.toDouble()) }
+                JumpButton(forward, forward = true, focus = forwardFocus) { onJump(forward.toDouble()) }
                 Spacer(Modifier.weight(1f))
                 if (w.isEpisode) BarButton("Episodes", Icons.episodes) { onPanel(Panel.Episodes) }
                 if (chapters.size > 1) BarButton("Chapters", Icons.grid) { onPanel(Panel.Chapters) }
@@ -1363,8 +1404,8 @@ private fun Controls(
  */
 /** Back or forward by [seconds], drawn as the turning arrow with its number inside: one look for 10, 30 or any interval. */
 @Composable
-private fun JumpButton(seconds: Int, forward: Boolean, onClick: () -> Unit) {
-    Focusable(onClick, Modifier, RoundedCornerShape(8.dp), scale = 1.06f, ring = false, label = "${if (forward) "Forward" else "Back"} $seconds seconds") { f ->
+private fun JumpButton(seconds: Int, forward: Boolean, focus: FocusRequester? = null, onClick: () -> Unit) {
+    Focusable(onClick, Modifier, RoundedCornerShape(8.dp), scale = 1.06f, ring = false, focusRequester = focus, label = "${if (forward) "Forward" else "Back"} $seconds seconds") { f ->
         val fg = if (f) Color.Black else G.ink
         Box(Modifier.background(if (f) G.focus else Color(0x4DF3EFE9)).height(40.dp).width(46.dp), contentAlignment = Alignment.Center) {
             Icon(if (forward) Icons.forward else Icons.restart, 26.dp, fg)
@@ -1503,7 +1544,7 @@ private fun TrickThumb(trick: Trickplay?, positionMs: Long, w: Item, modifier: M
  * certificate, as a cinema would show; a channel says which one this is.
  */
 @Composable
-private fun LoadingCurtain(w: Item?, house: String? = null, channel: Channel? = null, joining: Double? = null) {
+private fun LoadingCurtain(w: Item?, house: String? = null, channel: Channel? = null, joining: Double? = null, jumpTo: Double? = null) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (w != null) {
             Art(w.seriesBackdropUrl.takeIf { w.isEpisode } ?: w.backdropUrl, Modifier.fillMaxSize(), placeholder = Color.Black)
@@ -1520,7 +1561,9 @@ private fun LoadingCurtain(w: Item?, house: String? = null, channel: Channel? = 
                 }
             }
             if (w != null) T(if (w.isEpisode) "${w.episodeLabel ?: ""} ${w.title}".trim() else w.title, if (film) Type.headline else Type.title, align = androidx.compose.ui.text.style.TextAlign.Center)
-            if (w != null && film) {
+            // A jump in the making says where it lands, and follows each further press.
+            if (jumpTo != null) { Gap(h = 4.dp); T("Jumping to ${clock(jumpTo)}", Type.meta, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
+            else if (w != null && film) {
                 val line = if (joining != null) "Joining ${(joining / 60).toInt()} minutes in" else House.certificate(w)
                 if (line.isNotEmpty()) { Gap(h = 4.dp); T(line, Type.meta) }
             }

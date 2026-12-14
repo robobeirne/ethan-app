@@ -145,6 +145,61 @@ class SidecarTextTest {
         assertEquals(1, server.requestCount)
     }
 
+    // ---- picture subtitles
+
+    private fun segment(pts90k: Long, type: Int, vararg payload: Int): ByteArray {
+        val h = ByteArray(13)
+        h[0] = 'P'.code.toByte(); h[1] = 'G'.code.toByte()
+        for (i in 0..3) h[2 + i] = (pts90k shr (24 - 8 * i)).toByte()
+        h[10] = type.toByte(); h[11] = (payload.size shr 8).toByte(); h[12] = payload.size.toByte()
+        return h + ByteArray(payload.size) { payload[it].toByte() }
+    }
+
+    /** A two-pixel picture at [seconds], placed at the middle of a 1920 by 1080 frame, low down. */
+    private fun pictureAt(seconds: Long): ByteArray {
+        val t = seconds * 90_000
+        return segment(t, 0x16, 0x07, 0x80, 0x04, 0x38, 0x10, 0, 1, 0x80, 0, 0, 1, 0, 0, 0, 0, 0x03, 0xC0, 0x03, 0x84) +
+            segment(t, 0x14, 0, 0, 1, 235, 128, 128, 255) +
+            segment(t, 0x15, 0, 0, 0, 0xC0, 0, 0, 6, 0, 2, 0, 1, 1, 1) +
+            segment(t, 0x80)
+    }
+    /** The screen cleared at [seconds]: a composition which holds no picture. */
+    private fun clearAt(seconds: Long): ByteArray = segment(seconds * 90_000, 0x16, 0x07, 0x80, 0x04, 0x38, 0x10, 0, 2, 0, 0, 0, 0) + segment(seconds * 90_000, 0x80)
+
+    /**
+     * Picture subtitles on a 4K film stopped the film: their file, the slowest to arrive, was loaded as part of it,
+     * and then read as text. The app now asks for a stretch around the film's place and draws the picture itself.
+     */
+    @Test fun pictureSubtitlesAreDrawnAStretchAtATime() {
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(pictureAt(10) + clearAt(12))).build())
+        val pgs = SubtitleTrack("t4", 4, codec = "hdmv_pgs_subtitle", language = "en")
+        position = 11_000
+        text.show(pgs, server.url("/stream/s1/subtitles/4.sup?file_id=42").toString())
+        until("the picture") { text.showing.size == 1 }
+        val cue = text.showing.single()
+        assertEquals(2, cue.bitmap!!.width)
+        assertEquals("placed where the film's own track places it", 0.5f, cue.position, 0.001f)
+        val first = server.takeRequest().url.toString()
+        assertTrue("a stretch, not the whole track: $first", first.endsWith("4.sup?file_id=42&windowed=1&position=0.000&duration=900"))
+        assertNull(note)
+        // The screen is cleared when the file says so.
+        position = 12_500
+        until("the clearing") { text.showing.isEmpty() }
+        // A jump far ahead: the next stretch is asked for, from half a minute before the new place.
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(pictureAt(2_000))).build())
+        position = 2_001_000
+        until("the picture after the jump") { text.showing.size == 1 }
+        assertTrue(server.takeRequest().url.toString().contains("position=1971.000"))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun pictureSubtitlesWhichDoNotLoadSaySoAndTheFilmPlaysOn() {
+        server.enqueue(MockResponse.Builder().code(500).build())
+        text.show(SubtitleTrack("t4", 4, codec = "pgs", language = "en"), server.url("/stream/s1/subtitles/4.sup?file_id=42").toString())
+        until("the fault") { note == SidecarText.NOT_LOADED }
+        assertTrue(text.showing.isEmpty())
+    }
+
     @Test fun turningSubtitlesOffDropsAFetchUnderWay() {
         server.enqueue(MockResponse.Builder().body(served).headersDelay(800, TimeUnit.MILLISECONDS).build())
         text.show(track, server.url("/stream/s1/subtitles/3.vtt?file_id=42").toString())

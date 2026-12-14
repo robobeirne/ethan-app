@@ -175,6 +175,8 @@ class ExoEngine(
     needKbps: Int? = null,
     /** False for one long response with no index, which can only be read from its first byte. */
     private val seekable: Boolean = true,
+    /** Where this stream starts in the film. A subtitle file is timed against the film, not against the stream. */
+    private val offsetMs: Long = 0,
 ) : Engine {
     private val player: ExoPlayer
     private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
@@ -256,7 +258,7 @@ class ExoEngine(
     override var halted by mutableStateOf<String?>(null); private set
     private val audio = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    private val text = SidecarText(http, main) { player.currentPosition }.also { it.onNote = { n -> subtitleNote = n } }
+    private val text = SidecarText(http, main) { player.currentPosition + offsetMs }.also { it.onNote = { n -> subtitleNote = n } }
     private fun halt(why: String) { if (player.playWhenReady) { Trace.say("halt: $why"); player.pause(); halted = why } }
     private val tvCheck = Runnable {
         val present = runCatching { audio?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.map { it.type } }.getOrNull() ?: return@Runnable
