@@ -768,6 +768,25 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         )
     }
 
+    /** The demo's own best of each year: what the library holds of that year, best reviewed first, and one title it lacks. */
+    override fun bestOfYears(): List<app.aurora.silo.discover.Saga> = with(app.aurora.silo.discover.Sagas) {
+        val yb = app.aurora.silo.discover.YearBest
+        (yb.LAST downTo yb.FIRST).flatMap { y ->
+            fun list(id: String, name: String, own: List<Item>, shows: Boolean, lacks: String) = own.takeIf { it.size >= 2 }?.let {
+                saga(id, name, yb.accent(y)) {
+                    chapter(yb.TOP_TEN)
+                    it.take(1).forEach { i -> if (shows) show(i.title, y) else film(i.title, y) }
+                    if (shows) show(lacks, y) else film(lacks, y)
+                    it.drop(1).forEach { i -> if (shows) show(i.title, y) else film(i.title, y) }
+                }.copy(best = true)
+            }
+            listOfNotNull(
+                list(yb.filmsId(y), "Best Films of $y", movies.filter { it.year == y }.sortedByDescending { it.ratingRtCritic ?: 0 }.take(9), false, "The Film Not Here ($y)"),
+                list(yb.seriesId(y), "Best Series of $y", series.filter { it.year == y }.sortedByDescending { it.ratingImdb ?: 0.0 }.take(9), true, "The Series Not Here ($y)"),
+            )
+        }
+    }
+
     override suspend fun myRatings() = wait { ratings.toMap() }
 
     override suspend fun history(limit: Int) = wait {

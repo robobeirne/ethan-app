@@ -41,7 +41,11 @@ data class Saga(
     val actor: Boolean = false,
     /** True for the winners of one prize, a year to a stop. No road to follow in order, so nothing offers its next film. */
     val award: Boolean = false,
+    /** True for the best of one year, the critics' favourite first. A list to pick from, as a prize is. */
+    val best: Boolean = false,
 ) {
+    /** A list to pick from: any stop is a fine next one, so the road names what is not yet seen. */
+    val pick: Boolean get() = award || best
     /** One person's work, behind the camera or in front of it. */
     val person: Boolean get() = director || actor
     val hasStoryOrder: Boolean get() = story.isNotEmpty()

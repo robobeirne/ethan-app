@@ -133,7 +133,7 @@ class ActorsAwardsScreensTest {
 
     @Test fun categoriesLeadsWithPrizesAndTheBestOfAllTime() {
         show(Route.Categories("movies")); settle(3000)
-        keys(List(5) { Key.DirectionDown }, after = 2500)
+        keys(List(6) { Key.DirectionDown }, after = 2500)
         snap("224-categories-best")
         assertTrue("prizes have a row: ${texts()}", has("Awards") && has("Best Picture Winners"))
         assertTrue("and so do the best-of lists", has("The best of all time") && has("Best Films of All Time"))
@@ -145,11 +145,37 @@ class ActorsAwardsScreensTest {
 
     @Test fun seriesGetTheEmmysAndTheirOwnBestLists() {
         show(Route.Categories("series")); settle(3000)
-        keys(List(5) { Key.DirectionDown }, after = 2500)
+        keys(List(6) { Key.DirectionDown }, after = 2500)
         assertTrue("the Emmys stand where Best Picture does: ${texts()}", has("Emmy Winners: Best Drama") && has("Emmy Winners: Best Comedy"))
         assertFalse("a film prize is not offered for series", has("Best Picture Winners"))
         assertTrue("and series have their best-of row", has("Best Series of All Time"))
         click("Emmy Winners: Best Drama"); settle(2000)
         assertTrue("the tile opens the road: ${texts()}", has("AWARD ·") && has("Won in the 2020s"))
+    }
+
+    @Test fun eachYearHasItsBestAsARoad() {
+        val lists = graph.catalog.bestOfYears().filter { l -> l.titles.none { it.series } }
+        val newest = lists.first()
+        show(Route.Categories("movies")); settle(3000)
+        keys(List(5) { Key.DirectionDown }, after = 2500)
+        snap("227-categories-years")
+        assertTrue("the years have a row of their own: ${texts()}", has("The best of each year") && has(newest.name))
+        assertTrue("a tile says what the list is", has("the critics' order"))
+        click(newest.name); settle(2500)
+        snap("228-best-of-a-year")
+        assertTrue("a year opens as a road: ${texts()}", has(newest.name) && has("THE CRITICS' CHOICE ·"))
+        assertTrue("ten to a chapter, the favourite first", has("The top ten"))
+        assertTrue("what the server lacks stands on the road", has("The Film Not Here") && has("1 missing"))
+    }
+
+    @Test fun seriesHaveTheirYearsToo() {
+        val newest = graph.catalog.bestOfYears().first { l -> l.titles.all { it.series } }
+        show(Route.Categories("series")); settle(3000)
+        keys(List(5) { Key.DirectionDown }, after = 2500)
+        assertTrue("Categories offers the years under Series: ${texts()}", has("The best of each year") && has(newest.name))
+        assertFalse("a film list is not offered for series", has("Best Films of"))
+        click(newest.name); settle(2500)
+        snap("229-best-series-of-a-year")
+        assertTrue("the road names its year: ${texts()}", has(newest.name) && has("THE CRITICS' CHOICE ·") && has("SERIES"))
     }
 }

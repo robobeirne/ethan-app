@@ -285,8 +285,11 @@ interface Extras {
     fun actors(): List<app.aurora.silo.discover.Saga> = app.aurora.silo.discover.Actors.all
     /** The prizes this catalog knows, each as a road of its winners. */
     fun awards(): List<app.aurora.silo.discover.Saga> = app.aurora.silo.discover.Awards.all
-    /** The road with this id, whichever table holds it: a saga, a director, an actor or a prize. */
+    /** The best films and series of each year, newest year first, each as a road in the critics' order. */
+    fun bestOfYears(): List<app.aurora.silo.discover.Saga> = app.aurora.silo.discover.YearBest.all
+    /** The road with this id, whichever table holds it: a saga, a director, an actor, a prize or a year's best. */
     fun roadOf(id: String): app.aurora.silo.discover.Saga? = when {
+        app.aurora.silo.discover.YearBest.isYearBest(id) -> bestOfYears()
         app.aurora.silo.discover.Directors.isDirector(id) -> directors()
         app.aurora.silo.discover.Actors.isActor(id) -> actors()
         app.aurora.silo.discover.Awards.isAward(id) -> awards()

@@ -100,9 +100,9 @@ fun roadLine(r: SagaRoad): String = listOfNotNull(
 
 /** What a road asks for next, in a few words. */
 fun roadNext(r: SagaRoad): String {
-    val n = r.next ?: return if (r.saga.person || r.saga.award) "You have seen every one here" else "Road complete"
+    val n = r.next ?: return if (r.saga.person || r.saga.pick) "You have seen every one here" else "Road complete"
     // A prize is no story: any winner is a fine next film, so the road names the oldest one not seen.
-    return (if (r.saga.award) "Not seen yet: " else if (r.started) "Next: " else "Starts with ") + n.title.title
+    return (if (r.saga.pick) "Not seen yet: " else if (r.started) "Next: " else "Starts with ") + n.title.title
 }
 
 /** "9 days to Avengers: Doomsday", while a finale is a year or less away, and for six weeks after it opens. */
@@ -256,6 +256,7 @@ fun SagaScreen(id: String) {
                 val road = remember(l.value, byStory) { if (saga.person) l.value else Sagas.road(saga, l.value.stops.mapNotNull { it.item }, byStory) }
                 if (road.owned == 0) Centered {
                     if (saga.person) EmptyNote("No ${saga.name} films on your server", "None of the ${saga.titles.size} films in the list are here yet.")
+                    else if (saga.best) EmptyNote("None of the ${saga.name.lowercase()} on your server", "The critics' ${saga.titles.size} favourites of the year. None are here yet.")
                     else if (saga.award) EmptyNote("No ${saga.name.lowercase()} on your server", "None of the ${saga.titles.size} winners are here yet.")
                     else EmptyNote("${saga.name} is not on your server", "None of its ${saga.titles.size} titles are here yet.")
                 }
@@ -276,6 +277,7 @@ fun SagaScreen(id: String) {
                                     saga.actor -> "ACTOR · ${road.stops.size} FILMS"
                                     saga.director -> "DIRECTOR · ${road.stops.size} FILMS"
                                     saga.award -> "AWARD · ${saga.titles.size} WINNERS"
+                                    saga.best -> "THE CRITICS' CHOICE · ${saga.titles.size} ${if (saga.titles.all { it.series }) "SERIES" else "FILMS"}"
                                     else -> "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else ""
                                 }, Type.caption, color = lit)
                                 MarqueeText(saga.name, 50.sp, shadow = true)
