@@ -1,6 +1,8 @@
 package app.aurora.tv.ui.player
 
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.PaddingValues
@@ -989,6 +991,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 // A wait of three seconds or more says where it comes from: the server, the connection or this device.
                 if (!graph.demo) WaitNote(e, started?.plan?.deliveredKbps)
             }
+            SubtitleFaultNote(e, Modifier.align(Alignment.TopCenter))
 
             AnimatedVisibility(controls && panel == Panel.None, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
                 Controls(
@@ -1635,6 +1638,21 @@ private fun SeriesEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
         }
     }
     LaunchedEffect(deck) { val d = deck ?: return@LaunchedEffect; (if (d.isEmpty()) done else first).focusSoon() }
+}
+
+/**
+ * One line at the top when the chosen subtitle cannot be drawn: an empty file, or one in another form than announced.
+ * It stays for twelve seconds. Without it the panel shows a tick and the screen shows nothing.
+ */
+@Composable
+private fun SubtitleFaultNote(e: Engine, modifier: Modifier) {
+    val fault = e.subtitleFault
+    var shown by remember(e) { mutableStateOf<String?>(null) }
+    LaunchedEffect(fault) { shown = fault; if (fault != null) { delay(12_000); shown = null } }
+    shown?.let {
+        T(it, Type.label, modifier.padding(top = 40.dp).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 16.dp, vertical = 10.dp)
+            .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = G.ink, maxLines = 2)
+    }
 }
 
 /** Under the spinner once a wait has lasted: one line on why the film waits. Gone the moment it plays. */

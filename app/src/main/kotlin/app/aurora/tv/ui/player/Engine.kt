@@ -52,6 +52,7 @@ import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import io.github.peerless2012.ass.media.type.AssRenderType
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
 import java.util.UUID
+import app.aurora.silo.SubtitleForm
 import app.aurora.silo.SubtitleStyle
 import app.aurora.silo.SubtitleTrack
 import app.aurora.silo.lounge.PictureFit
@@ -96,6 +97,9 @@ interface Engine {
 
     /** Pulls position from the engine into observable state. Called on a short timer. */
     fun tick()
+
+    /** Why the chosen subtitle draws nothing, in plain words, or null. Set once its file has been looked at. */
+    val subtitleFault: String? get() = null
 
     /** Text subtitles drawn in the profile's style from Silo. */
     fun applySubtitleStyle(style: SubtitleStyle) {}
@@ -157,10 +161,10 @@ data class StreamStats(
 
 class ExoEngine(
     context: Context,
-    http: OkHttpClient,
+    private val http: OkHttpClient,
     url: String,
     hls: Boolean,
-    sidecars: List<Pair<SubtitleTrack, String>>,
+    private val sidecars: List<Pair<SubtitleTrack, String>>,
     startMs: Long,
     initialSubtitle: SubtitleTrack?,
     /** Subtitle tracks the stream itself carries, in file order. */
@@ -177,6 +181,8 @@ class ExoEngine(
     private val session: MediaSession?
     private var night: DynamicsProcessing? = null
     private val sidecarIds = sidecars.map { it.first.trackId }.toSet()
+    override var subtitleFault by mutableStateOf<String?>(null); private set
+    private var faultCheck: okhttp3.Call? = null
 
     override var positionMs by mutableLongStateOf(startMs); private set
     override var durationMs by mutableLongStateOf(0L); private set
@@ -306,7 +312,7 @@ class ExoEngine(
                 .setId(t.trackId)
                 .setLanguage(t.language)
                 .setLabel(t.label)
-                .setMimeType(subtitleMime(t.codec, u))
+                .setMimeType(subtitleMime(SubtitleForm.of(t.codec, u)))
                 .setSelectionFlags(if (t.forced) C.SELECTION_FLAG_FORCED else 0)
                 .build()
         }
@@ -403,6 +409,7 @@ class ExoEngine(
         }
     }
     override fun release() {
+        faultCheck?.cancel()
         main.removeCallbacks(tvCheck)
         runCatching { audio?.unregisterAudioDeviceCallback(outputs) }
         runCatching { night?.release() }
@@ -428,6 +435,7 @@ class ExoEngine(
 
     override fun showSubtitle(track: SubtitleTrack?): Boolean {
         val b = player.trackSelectionParameters.buildUpon()
+        checkSidecar(track?.takeIf { it.delivery == "sidecar" })
         if (track == null) {
             pendingSubtitle = null
             player.trackSelectionParameters = b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
@@ -513,15 +521,41 @@ class ExoEngine(
         )
     }
 
-    private fun subtitleMime(codec: String?, url: String): String {
-        val c = (codec ?: url.substringAfterLast('.', "").substringBefore('?')).lowercase()
-        return when {
-            c.contains("srt") || c.contains("subrip") -> MimeTypes.APPLICATION_SUBRIP
-            c.contains("ass") || c.contains("ssa") -> MimeTypes.TEXT_SSA
-            c.contains("ttml") || c.contains("dfxp") -> MimeTypes.APPLICATION_TTML
-            else -> MimeTypes.TEXT_VTT
-        }
+    /**
+     * Looks at the head of the chosen subtitle file. A file that is empty, holds no timing line or is not in the
+     * form the player was told is said on screen: a tick beside a subtitle that draws nothing helps nobody.
+     */
+    private fun checkSidecar(track: SubtitleTrack?) {
+        faultCheck?.cancel(); faultCheck = null; subtitleFault = null
+        val (t, u) = sidecars.firstOrNull { it.first.trackId == track?.trackId } ?: return
+        val form = SubtitleForm.of(t.codec, u)
+        val call = http.newCall(okhttp3.Request.Builder().url(u).header("Range", "bytes=0-16383").build())
+        faultCheck = call
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                if (call.isCanceled()) return
+                Trace.say("subtitle ${t.trackId}: head not read (${e.javaClass.simpleName})")
+            }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                val head = response.use { r -> if (r.isSuccessful) runCatching { r.body?.source()?.let { src -> src.request(16_384); src.buffer.clone().readUtf8() } }.getOrNull() else null }
+                if (call.isCanceled()) return
+                val fault = if (response.code == 404 || response.code == 410) SubtitleForm.fault(form, null) else if (head == null) null else SubtitleForm.fault(form, head)
+                Trace.say("subtitle ${t.trackId}: sent as ${form.word}, file is ${head?.let { SubtitleForm.sniff(it)?.word } ?: "unread"}, http ${response.code}${fault?.let { ". $it" } ?: ""}")
+                subtitleFault = fault
+            }
+        })
     }
+}
+
+/**
+ * The reader for a subtitle file follows the form its bytes arrive in. Silo lists an SRT track as "subrip" and
+ * serves it as WebVTT: read by its codec, every line was dropped and the screen stayed empty.
+ */
+internal fun subtitleMime(form: SubtitleForm): String = when (form) {
+    SubtitleForm.SubRip -> MimeTypes.APPLICATION_SUBRIP
+    SubtitleForm.Ssa -> MimeTypes.TEXT_SSA
+    SubtitleForm.Ttml -> MimeTypes.APPLICATION_TTML
+    SubtitleForm.WebVtt -> MimeTypes.TEXT_VTT
 }
 
 /** A clock over the title's artwork. Lets the demo show every player feature. */
