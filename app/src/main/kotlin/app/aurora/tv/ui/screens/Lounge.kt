@@ -130,6 +130,10 @@ fun LoungeTab() {
         else -> directors.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}: ${it.watched} of ${it.owned} watched" }
             ?: if (directors.size == 1) "1 director to follow" else "${directors.size} directors to follow"
     }
+    val actors = graph.lounge.actorsNow()
+    val actorLine = actors?.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}: ${it.watched} of ${it.owned} watched" }
+        ?: actors?.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "1 actor to follow" else "${it.size} actors to follow" }
+        ?: "The films of the faces you know, in order"
     val year = today.year
     val yearCount = history?.let { h -> plays(h, ZoneId.systemDefault()).count { it.at.year == year } }
     val yearLine = when (yearCount) { null -> "$year so far"; 0 -> "Nothing watched in $year yet"; 1 -> "1 title so far in $year"; else -> "$yearCount titles so far in $year" }
@@ -155,6 +159,7 @@ fun LoungeTab() {
     val tiles = buildList {
         add(Tile("Sagas", sagaLine, Icons.road, Color(0xFF2D9CDB), roads?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Sagas) })
         add(Tile("Directors", directorLine, Icons.reel, Color(0xFFC8A951), directors?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Directors) })
+        add(Tile("Actors", actorLine, Icons.star, Color(0xFFEF6C00), actors?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Actors) })
         add(Tile("Channels", channelLine, Icons.tv, Color(0xFFEB5757), onAir?.now?.item?.backdropUrl) { nav.go(Route.Channels) })
         add(Tile("Movie Night", "Eight films. Seven matches. One winner.", Icons.trophy, Color(0xFFF2994A), null) { nav.go(Route.MovieNight) })
         add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.bolt, Color(0xFF2D9CDB), null) { nav.go(Route.Quiz) })

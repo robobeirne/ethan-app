@@ -32,6 +32,7 @@ class Lounge(private val graph: Graph) {
     private val lock = Mutex()
     private var roads: Kept<List<SagaRoad>>? = null
     private var directors: Kept<List<SagaRoad>>? = null
+    private var actors: Kept<List<SagaRoad>>? = null
     private var history: Kept<List<Item>>? = null
     private var doors: Kept<List<AdventDoor>>? = null
 
@@ -73,6 +74,17 @@ class Lounge(private val graph: Graph) {
     }
 
     fun directorsNow(): List<SagaRoad>? = directors.fresh()
+
+    /** Every actor the server holds two of the table's films of, as roads: in progress first. */
+    suspend fun actorRoads(): List<SagaRoad> {
+        actors.fresh()?.let { return it }
+        return lock.withLock {
+            actors.fresh() ?: app.aurora.silo.discover.Actors.roads(graph.catalog).also { actors = Kept(key, System.currentTimeMillis(), it) }
+        }
+    }
+
+    /** The actors' roads already read. The Lounge's tile shows them and never asks: eighty questions for one line is too many. */
+    fun actorsNow(): List<SagaRoad>? = actors.fresh()
 
     /** The roads already read, for a tile that should not wait. */
     fun roadsNow(): List<SagaRoad>? = roads.fresh()
@@ -165,7 +177,7 @@ class Lounge(private val graph: Graph) {
         nights = graph.settings.movieNights,
     )
 
-    fun forget() { channels = null; roads = null; directors = null; history = null; doors = null; night = null; nightCounted = false; nightSeed = Today.date.toEpochDay() }
+    fun forget() { channels = null; roads = null; directors = null; actors = null; history = null; doors = null; night = null; nightCounted = false; nightSeed = Today.date.toEpochDay() }
 
     companion object {
         private const val KEEP_MS = 10 * 60_000L

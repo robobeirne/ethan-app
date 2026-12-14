@@ -90,18 +90,27 @@ fun CategoriesTab(start: String = MOVIES) {
     val everyStudio = rememberLoader("studios" to (graph.store.profile?.id to graph.demo)) { graph.studios.tiles() }.load.let { (it as? Load.Ready)?.value.orEmpty() }
     val nets = if (kind == SERIES) everyNet else everyStudio
     val netRow = if (nets.isNotEmpty()) 1 else 0
+    // Prizes: Best Picture for films, the Emmys for series. Each tile opens the road of its winners.
+    val awards = remember(kind, graph.demo) { if (graph.kids) emptyList() else graph.catalog.awards().filter { a -> a.titles.any { it.series == (kind == SERIES) } } }
+    val awardRow = if (awards.isNotEmpty()) 1 else 0
+    // The best of each year, newest first: what the critics' lists agreed on, as a road for each year.
+    val years = remember(kind, graph.demo) { if (graph.kids) emptyList() else graph.catalog.bestOfYears().filter { a -> a.titles.any { it.series == (kind == SERIES) } } }
+    val yearRow = if (years.isNotEmpty()) 1 else 0
+    val above = 1 + netRow + awardRow + yearRow
     val groups = d?.lists(kind)?.groupBy { it.group }?.toList().orEmpty().filter { netRow == 0 || it.first != app.aurora.silo.discover.ListGroup.Services }
     val fx = (facets.load as? Load.Ready)?.value
     // Netflix-style categories, each a Silo query over the whole server. Shown once Silo's genre names are in.
     val word = if (kind == MOVIES) "Films" else "Series"
     val micro = if (facets.load is Load.Loading) emptyList() else app.aurora.silo.discover.MicroGenres.available(kind, fx?.genres.orEmpty()).map { s ->
-        s.title to s.items.map { m -> Tile(m.title, word, BrowseFilter(type = type, title = m.title, preset = m.id)) }
+        s.title to s.items.map { m -> Tile(m.title, word, BrowseFilter(type = type, title = m.title, preset = m.id, sort = m.sort ?: "added_at")) }
     }
     val serverRows = micro + serverRows(kind, fx)
     // Rows above the lists: Libraries, the server rows, and the note on a sampled library.
-    val lead = 1 + netRow + serverRows.size + 1
+    val lead = above + serverRows.size + 1
     val jumps = (if (netRow == 1) listOf(1 to if (kind == SERIES) NETWORK_ROW else STUDIO_ROW) else emptyList()) +
-        serverRows.mapIndexed { i, (t, _) -> (1 + netRow + i) to t } + groups.mapIndexed { i, (g, _) -> (lead + i) to g.label(kind) }
+        (if (awardRow == 1) listOf((1 + netRow) to AWARD_ROW) else emptyList()) +
+        (if (yearRow == 1) listOf((1 + netRow + awardRow) to YEAR_ROW) else emptyList()) +
+        serverRows.mapIndexed { i, (t, _) -> (above + i) to t } + groups.mapIndexed { i, (g, _) -> (lead + i) to g.label(kind) }
     val heads = remember(kind) { mutableMapOf<Int, FocusRequester>() }
     // The tile last opened keeps its place: Back from a studio's grid lands on that studio.
     val lastTile = rememberSaveable(kind) { mutableStateOf<String?>(null) }
@@ -109,7 +118,9 @@ fun CategoriesTab(start: String = MOVIES) {
     val rowAt = androidx.compose.runtime.rememberUpdatedState(buildMap {
         put("libraries", 0)
         if (netRow == 1) put("networks", 1)
-        serverRows.forEachIndexed { i, (t, _) -> put("server-$t", 1 + netRow + i) }
+        if (awardRow == 1) put("awards", 1 + netRow)
+        if (yearRow == 1) put("years", 1 + netRow + awardRow)
+        serverRows.forEachIndexed { i, (t, _) -> put("server-$t", above + i) }
         groups.forEachIndexed { i, (g, _) -> put("group-${g.name}", lead + i) }
     })
     // Once, as the page comes back: a switch between Films and Series leaves focus on its chip.
@@ -131,7 +142,9 @@ fun CategoriesTab(start: String = MOVIES) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
             if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Browse(it.filter())) } }
-            itemsIndexed(serverRows, key = { _, it -> "server-$kind-${it.first}" }) { i, (title, tiles) -> TileRow(title, tiles, head = heads.head(1 + netRow + i), rowKey = "server-$title") }
+            if (awardRow == 1) item(key = "awards-$kind") { AwardsRow(AWARD_ROW, awards, heads.head(1 + netRow)) }
+            if (yearRow == 1) item(key = "years-$kind") { AwardsRow(YEAR_ROW, years, heads.head(1 + netRow + awardRow)) }
+            itemsIndexed(serverRows, key = { _, it -> "server-$kind-${it.first}" }) { i, (title, tiles) -> TileRow(title, tiles, head = heads.head(above + i), rowKey = "server-$title") }
             item(key = "state-$kind") {
                 when (val l = loader.load) {
                     Load.Loading -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -166,6 +179,61 @@ fun CategoriesTab(start: String = MOVIES) {
         scope.launch { listState.scrollToItem(v.toInt()); heads[v.toInt()]?.focusSoon() }
     }) { jump = false }
     }
+    }
+}
+
+const val AWARD_ROW = "Awards"
+const val YEAR_ROW = "The best of each year"
+
+/**
+ * Roads to pick from, in a row. Prizes: Best Picture for films, the Emmys for series. Years: the
+ * best of each, newest first. A tile opens the road.
+ */
+@Composable
+private fun AwardsRow(title: String, roads: List<app.aurora.silo.discover.Saga>, head: FocusRequester?) {
+    val nav = LocalNav.current
+    Column {
+        Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+            T(title, Type.title)
+            Gap(w = 10.dp)
+            T("${roads.size}", Type.meta, Modifier.padding(bottom = 2.dp))
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+            itemsIndexed(roads, key = { _, it -> it.id }) { i, r ->
+                app.aurora.tv.ui.components.TileSpot("$title|${r.id}") { AwardTile(r, if (i == 0) head else null) { nav.go(Route.Saga(r.id)) } }
+            }
+        }
+    }
+}
+
+/** One prize or one year as a wide tile, under the artwork of a title of it the server holds. */
+@Composable
+private fun AwardTile(road: app.aurora.silo.discover.Saga, fr: FocusRequester? = null, onClick: () -> Unit) {
+    val graph = LocalGraph.current
+    val key = "award|${road.id}|${graph.demo}|${graph.store.profile?.id}"
+    val art = rememberLoader("award-art" to key, initial = remember(key) { TileArt[key] }) {
+        TileArt[key] ?: run {
+            kotlinx.coroutines.delay(150)
+            TileArt.gate.withPermit {
+                // The newest winners sit in a prize's last question: the newest of those the server holds leads the tile.
+                // A year's best has one question: the best scored of what the server holds leads.
+                val asked = app.aurora.silo.discover.Sagas.queries(road).asReversed().map { if (road.best) it.copy(sort = "rating_imdb") else it }
+                TileArt.Found(asked.firstNotNullOfOrNull { q -> runCatching { graph.catalog.query(q.copy(desc = true, limit = 1)).items.firstOrNull() }.getOrNull() })
+            }
+        }.also { TileArt[key] = it }
+    }
+    val top = (art.load as? Load.Ready)?.value?.item
+    val url = top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl
+    val gold = Color(road.accent)
+    val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics' order" else "${road.titles.size} winners, oldest first"
+    Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, focusRequester = fr, label = "${road.name}, $line") {
+        Box(Modifier.fillMaxSize().background(G.surface))
+        if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to gold.copy(alpha = 0.18f), 1f to Color(0xE6000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            T(road.name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            T(line, Type.caption, color = Color(0xCCFFFFFF))
+        }
     }
 }
 

@@ -37,7 +37,17 @@ data class Saga(
     val director: Boolean = false,
     /** Other names a director is credited under on a server: each of a pair, or another spelling. */
     val credits: List<String> = emptyList(),
+    /** True for one actor's films. The road is a director's road, asked of the cast and not the crew. */
+    val actor: Boolean = false,
+    /** True for the winners of one prize, a year to a stop. No road to follow in order, so nothing offers its next film. */
+    val award: Boolean = false,
+    /** True for the best of one year, the critics' favourite first. A list to pick from, as a prize is. */
+    val best: Boolean = false,
 ) {
+    /** A list to pick from: any stop is a fine next one, so the road names what is not yet seen. */
+    val pick: Boolean get() = award || best
+    /** One person's work, behind the camera or in front of it. */
+    val person: Boolean get() = director || actor
     val hasStoryOrder: Boolean get() = story.isNotEmpty()
 
     /** The titles in release order, or with [byStory] in the order the story happens. */
@@ -112,10 +122,14 @@ object Sagas {
             return terms.map { QueryRule("title", "contains", JsonPrimitive(it)) } + exact.map { QueryRule("title", "is", JsonPrimitive(it)) } +
                 runs.map { QueryRule("title", "contains", JsonPrimitive(it)) }
         }
-        return listOf(false, true).mapNotNull { series ->
-            rules(series).takeIf { it.isNotEmpty() }?.let { CatalogQuery(type = if (series) "series" else "movie", anyOf = listOf(it), sort = "release_date", desc = false, limit = 200, skipTotal = true) }
+        // A long road (a century of prize winners) is asked in parts, so no one question carries a hundred rules.
+        return listOf(false, true).flatMap { series ->
+            rules(series).chunked(MAX_RULES).map { CatalogQuery(type = if (series) "series" else "movie", anyOf = listOf(it), sort = "release_date", desc = false, limit = 200, skipTotal = true) }
         }
     }
+
+    /** The most rules one question carries. */
+    const val MAX_RULES = 60
 
     /**
      * The longest run of letters, digits and spaces in a name that holds other marks, when it is

@@ -931,6 +931,9 @@ private fun LibraryTab(kind: String) {
                 // A24, Warner, Pixar and the rest, and the film-makers behind them.
                 if (kind == "movies" && !graph.kids) Chip("Studios", focusRequester = chipBack.takeIf { away == "studios" }) { away = "studios"; nav.go(Route.Studios) }
                 if (kind == "movies" && !graph.kids) Chip("Directors", focusRequester = chipBack.takeIf { away == "directors" }) { away = "directors"; nav.go(Route.Directors) }
+                if (kind == "movies" && !graph.kids) Chip("Actors", focusRequester = chipBack.takeIf { away == "actors" }) { away = "actors"; nav.go(Route.Actors) }
+                // Every Best Picture winner as one road: on the server, watched, missing.
+                if (kind == "movies" && !graph.kids) Chip("Best Picture", focusRequester = chipBack.takeIf { away == "bestpicture" }) { away = "bestpicture"; nav.go(Route.Saga(app.aurora.silo.discover.Awards.BEST_PICTURE)) }
             }, startFocus = chipBack.takeIf { away != null })
         }
         // Netflix-style: Genres opens a list right here; a pick opens that genre's grid.

@@ -159,7 +159,8 @@ class KidsSectionTest {
         keys(listOf(Key.DirectionDown))
         assertFalse("Down goes on to the first row: ${focusedLabel()}", focusedLabel().contains("Harbour Pictures"))
         keys(listOf(Key.DirectionUp, Key.DirectionUp, Key.DirectionUp))
-        assertTrue("Up from Play reaches the chips: ${focusedLabel()}", focusedLabel().contains("Films") || focusedLabel().contains("Series"))
+        // 0.39 put Animated and Live action in the same row of chips.
+        assertTrue("Up from Play reaches the chips: ${focusedLabel()}", listOf("Films", "Series", "Animated", "Live action").any { focusedLabel().contains(it) })
     }
 
     @Test fun genresHaveAStripOfTheirOwn() {
@@ -376,6 +377,47 @@ class KidsSectionTest {
         show(Route.Main(Tab.Kids))
         snap("201-kids-section-in-kids-mode")
         assertTrue("the section shows in Kids mode: ${texts()}", has("Studios and Channels") && has("All Kids Films"))
+    }
+
+    @Test fun animationAndLiveActionAreTwoCutsOfThePage() {
+        for (type in listOf("movie", "series")) {
+            val whole = runBlocking { app.aurora.tv.ui.screens.kidsPage(graph, type, true) }.rows.flatMap { it.items }.map { it.id }.toSet()
+            val drawn = runBlocking { app.aurora.tv.ui.screens.kidsPage(graph, type, true, app.aurora.tv.ui.screens.KidsCut.Animated) }
+            val live = runBlocking { app.aurora.tv.ui.screens.kidsPage(graph, type, true, app.aurora.tv.ui.screens.KidsCut.Live) }
+            val drawnItems = drawn.rows.flatMap { it.items }
+            val liveItems = live.rows.flatMap { it.items }
+            assertTrue("$type: the animated page has rows: ${drawn.rows.map { it.title }}", drawnItems.isNotEmpty())
+            assertTrue("$type: every title on it is drawn", drawnItems.all { KidsShelf.isDrawn(it) && KidsShelf.holds(it) })
+            // The demo holds too few live-action children's series for a row; its films have one.
+            if (type == "movie") assertTrue("$type: the live-action page has rows: ${live.rows.map { it.title }}", liveItems.isNotEmpty())
+            assertTrue("$type: no title on it is drawn", liveItems.none { KidsShelf.isDrawn(it) } && liveItems.all { KidsShelf.holds(it) })
+            assertTrue("$type: a cut shows nothing the whole page could not", (drawnItems + liveItems).all { KidsShelf.holds(it) } && whole.isNotEmpty())
+            assertTrue("$type: a cut page is that row already", (drawn.rows + live.rows).none { it.title.startsWith("Live-Action") || it.title == "Animated Favourites" || it.title == "Cartoon Favourites" })
+            assertTrue("$type: a maker with nothing of the kind loses its tile", drawn.makers.tiles.all { t -> drawn.makers.samples[t.name].orEmpty().all { KidsShelf.isDrawn(it) } })
+            assertTrue("$type: no Animation tile on a cut page", (drawn.genres + live.genres).none { it.name.equals("Animation", true) })
+        }
+        assertTrue("each cut is kept under its own name", setOf(app.aurora.tv.ui.screens.kidsMemo(graph, "movie"), app.aurora.tv.ui.screens.kidsMemo(graph, "movie", cut = app.aurora.tv.ui.screens.KidsCut.Animated), app.aurora.tv.ui.screens.kidsMemo(graph, "movie", cut = app.aurora.tv.ui.screens.KidsCut.Live)).size == 3)
+    }
+
+    @Test fun theChipsSplitFilmsAndSeriesByAnimation() {
+        show(Route.Main(Tab.Kids))
+        assertTrue("both chips stand beside Films and Series: ${texts()}", has("Animated") && has("Live action"))
+        keys(listOf(Key.DirectionUp))
+        assertTrue("Up from Play lands on the half in view: ${focusedLabel()}", focusedLabel().contains("Films"))
+        press("Animated"); settle(4000)
+        snap("211-kids-films-animated")
+        assertTrue("the grid chip says what it holds: ${texts()}", has("All Animated Kids Films"))
+        assertTrue("the chip pressed keeps focus: ${focusedLabels()}", focusedLabels().any { it.contains("Animated") })
+        press("Live action"); settle(4000)
+        snap("212-kids-films-live-action")
+        assertTrue("one cut at a time: ${texts()}", has("All Live-Action Kids Films") && !has("All Animated Kids Films"))
+        press("Series"); settle(4000)
+        snap("213-kids-series-live-action")
+        // The demo holds no live-action children's series: the page says so and says how to get back.
+        assertTrue("the cut holds across the two halves: ${texts()}", has("No live-action kids series yet") && has("Press Live action again"))
+        assertTrue("the chips stay in reach on an empty page", has("Animated") && has("Live action"))
+        press("Live action"); settle(4000)
+        assertTrue("a second press shows both kinds again: ${texts()}", has("All Kids Series"))
     }
 
     @Test fun theRailStillFitsTheScreen() {

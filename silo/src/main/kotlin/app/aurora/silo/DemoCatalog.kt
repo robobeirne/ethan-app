@@ -671,6 +671,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             "studio" -> item.studios.any { it.equals(want, true) }
             "content_rating" -> item.contentRating.equals(want, true)
             "director" -> item.crew.any { it.job.equals("Director", true) && it.name.equals(want, true) }
+            "actor" -> item.cast.any { it.name.equals(want, true) }
             else -> return true
         }
         return if (r.op == "is_not" || r.op == "not_contains") !hit else hit
@@ -733,6 +734,57 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
             director("kearney", "Aoife Kearney", 0xFF81C784) { film("A Quiet Harbour", 2019); film("The Long Field", 2020) },
             director("fontaine", "Léa Fontaine", 0xFFF48FB1) { film("La Grève", 2020); film("Paper Moons", 2022); film("Glass Orchard", 2024) },
         )
+    }
+
+    /** The demo's own actors. Mara Ellison's table leaves Northbound out, so the server's cast list adds it. */
+    override fun actors(): List<app.aurora.silo.discover.Saga> = with(app.aurora.silo.discover.Actors) {
+        listOf(
+            actor("ellison", "Mara Ellison", 0xFFEF6C00) { film("First Signal", 2015); film("Ninefold", 2018); film("The Night Ferry", 2022); film("The Lantern Keeper", 2023) },
+            actor("vey", "Tomas Vey", 0xFF42A5F5) {
+                film("Meridian", 2016); film("Ninefold", 2018); film("Small Hours", 2021); film("Ember Road", 2023); film("Salt & Static", items["m6"]?.year ?: 2024)
+                film("Undercurrent", 2025)
+            },
+            actor("okafor", "June Okafor", 0xFF26A69A) { film("A Quiet Harbour", 2019); film("Paper Moons", 2022); film("The Night Ferry", 2022); film("Glass Orchard", 2024) },
+        )
+    }
+
+    /** The demo's own prizes: the real roads' ids, the demo library's titles, and one winner it lacks in each. */
+    override fun awards(): List<app.aurora.silo.discover.Saga> = with(app.aurora.silo.discover.Sagas) {
+        listOf(
+            saga(app.aurora.silo.discover.Awards.BEST_PICTURE, "Best Picture Winners", 0xFFD4AF37) {
+                chapter("The 2010s")
+                film("Meridian", 2016); film("The Glass Sea", 2017); film("Ninefold", 2018); film("A Quiet Harbour", 2019)
+                chapter("The 2020s")
+                film("La Grève", 2020); film("Northbound", 2021); film("Hanul", 2022); film("The Lantern Keeper", 2023); film("The Understudy", 2025)
+            }.copy(award = true),
+            saga(app.aurora.silo.discover.Awards.EMMY_DRAMA, "Emmy Winners: Best Drama", 0xFFC9A227) {
+                chapter("Won in the 2020s")
+                show("The Ninth Precinct", 2020); show("Lowtide", 2022); show("The Quiet Coast", 2023); show("Signal Fires", 2024)
+            }.copy(award = true),
+            saga(app.aurora.silo.discover.Awards.EMMY_COMEDY, "Emmy Winners: Best Comedy", 0xFFE0B84C) {
+                chapter("Won in the 2020s")
+                show("Hollow Pines", 2021); show("Second Helpings", 2023); show("Kitchen Brigade", 2025)
+            }.copy(award = true),
+        )
+    }
+
+    /** The demo's own best of each year: what the library holds of that year, best reviewed first, and one title it lacks. */
+    override fun bestOfYears(): List<app.aurora.silo.discover.Saga> = with(app.aurora.silo.discover.Sagas) {
+        val yb = app.aurora.silo.discover.YearBest
+        (yb.LAST downTo yb.FIRST).flatMap { y ->
+            fun list(id: String, name: String, own: List<Item>, shows: Boolean, lacks: String) = own.takeIf { it.size >= 2 }?.let {
+                saga(id, name, yb.accent(y)) {
+                    chapter(yb.TOP_TEN)
+                    it.take(1).forEach { i -> if (shows) show(i.title, y) else film(i.title, y) }
+                    if (shows) show(lacks, y) else film(lacks, y)
+                    it.drop(1).forEach { i -> if (shows) show(i.title, y) else film(i.title, y) }
+                }.copy(best = true)
+            }
+            listOfNotNull(
+                list(yb.filmsId(y), "Best Films of $y", movies.filter { it.year == y }.sortedByDescending { it.ratingRtCritic ?: 0 }.take(9), false, "The Film Not Here ($y)"),
+                list(yb.seriesId(y), "Best Series of $y", series.filter { it.year == y }.sortedByDescending { it.ratingImdb ?: 0.0 }.take(9), true, "The Series Not Here ($y)"),
+            )
+        }
     }
 
     override suspend fun myRatings() = wait { ratings.toMap() }

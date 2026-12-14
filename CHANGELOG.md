@@ -2,6 +2,39 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.39.0
+
+Actors, prizes, the best of all time, the best of each year, and Kids split by animation. See docs/release-notes/v0.39.0.md.
+
+Actors
+- 81 actors each have a road of their films, oldest first, built like a director's road. De Niro, Pacino, Bale, Streep, Blanchett and the rest a viewer would name.
+- A road starts from a written table of an actor's known films, checked against TMDB. Your server's cast credits add every other film of theirs it holds.
+- An actor shows once your server holds two of their films. The page is in the Lounge and behind an Actors chip on Films.
+- An actor's page offers "their films in order".
+
+Prizes
+- Best Picture Winners: all 98, from Wings to One Battle After Another, a decade to a chapter. The road shows which you hold, which you have seen and which are missing.
+- Emmy Winners: Best Drama and Best Comedy, each winning series once, from 1970.
+- Categories has an Awards row. Films has a Best Picture chip.
+
+The best of all time
+- 21 lists for films and 14 for series lead the Categories page: the best of all time, then comedies, action, drama, thrillers, crime, sci-fi, horror and on.
+- A list ranks what your server holds by the scores Silo keeps. Films need a Tomatometer of 85 and an IMDb score of 7.2 and are ordered by the critics. Series need an IMDb score of 8.0. The all-time lists ask for more.
+- No published ranking is copied. A list from elsewhere still comes in through the MDBList import.
+
+The best of each year
+- Best Films and Best Series for each year from 2026 back to 2020: 14 lists of 25, each a road on the Categories page under "The best of each year".
+- Each list is a tally made for this app. A title's place is the number of critics' year-end lists and score tables it stood on, read on 14 December 2026. Between 11 and 44 pages for each list.
+- Every title and year was confirmed against TMDB. docs/best-of-the-year.md names every page read and what could not be read.
+- A road shows what you hold, what you have seen and what is missing. 2026 was tallied while its lists were still coming out.
+
+Kids
+- Two chips on the Kids page, Animated and Live action, for films and for series. One press cuts the whole page: rows, makers, genre tiles and the full grid. A second press shows both again.
+- A maker with nothing of the chosen kind loses its tile.
+
+Under the hood
+- A long road is asked of the server in parts of 60 titles.
+
 ## 0.38.0
 
 The full product assessment on a Fire TV Cube (0.37.4) ranked 19 findings. This version answers 14 of them, three in part. See docs/release-notes/v0.38.0.md.

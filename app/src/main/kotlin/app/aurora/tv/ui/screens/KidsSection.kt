@@ -74,6 +74,26 @@ object KidsRows {
     fun put(id: String, filter: BrowseFilter) { filters[id] = filter }
 }
 
+/** One half of the section whole, or only what is drawn, or only what is not. */
+enum class KidsCut(val chip: String, val word: String) { All("", ""), Animated("Animated", "Animated "), Live("Live action", "Live-Action ") }
+
+/** True when the makers' question already keeps to animation or leaves it out. */
+private val KidsMakers.isCut: Boolean get() = base.animated || base.liveAction
+
+/**
+ * The makers of one half, cut to animation or to live action: each is asked again for its
+ * best titles of that kind, and one with none loses its tile.
+ */
+suspend fun cutMakers(catalog: app.aurora.silo.Catalog, type: String, all: KidsMakers, cut: KidsCut): KidsMakers = coroutineScope {
+    if (cut == KidsCut.All) return@coroutineScope all
+    val base = all.base.copy(animated = cut == KidsCut.Animated, liveAction = cut == KidsCut.Live)
+    val gate = Semaphore(5)
+    val asked = all.tiles.map { t ->
+        async { gate.withPermit { t to runCatching { catalog.query(app.aurora.tv.KidsBook.sample(type, base.of(t))).items }.getOrDefault(emptyList()) } }
+    }.awaitAll().filter { it.second.isNotEmpty() }
+    KidsMakers(base, all.genres, all.ratings, asked.map { it.first }, asked.associate { it.first.name to it.second }, all.languages)
+}
+
 /** A way into the section that is not a maker: a genre, a decade, an age band, a language or a saga. */
 typealias KidsDoor = Door
 
@@ -104,7 +124,8 @@ private val GENRE_SKIP = setOf("family", "kids", "children", "horror", "crime", 
 fun kidsGenreDoors(type: String, makers: KidsMakers): List<KidsDoor> {
     val word = if (type == "movie") "Films" else "Series"
     val banned = makers.base.banned.map { it.lowercase() }.toSet()
-    val names = makers.genres.filter { it.lowercase() !in GENRE_SKIP && it.lowercase() !in banned }.distinctBy { it.lowercase() }
+    // A page cut to animation, or to live action, has no use for an Animation tile.
+    val names = makers.genres.filter { it.lowercase() !in GENRE_SKIP && it.lowercase() !in banned && !(makers.isCut && app.aurora.silo.discover.KidsShelf.isDrawn(it)) }.distinctBy { it.lowercase() }
     val rank = GENRE_ORDER.mapIndexed { i, (n, _) -> n.lowercase() to i }.toMap()
     return names.sortedWith(compareBy({ rank[it.lowercase()] ?: Int.MAX_VALUE }, { it.lowercase() })).take(MAX_GENRES).mapIndexed { i, g ->
         val tint = GENRE_ORDER.firstOrNull { it.first.equals(g, true) }?.second ?: DOOR_PALETTE[i % DOOR_PALETTE.size]
@@ -205,8 +226,11 @@ fun kidsShelfRows(type: String, makers: KidsMakers): List<KidsShelfRow> {
             add(row("episodes", "New Episodes on Your Server", "latest_episode_added", kind = "recently_added"))
             add(row("added", "New Series on Your Server", "added_at", kind = "recently_added"))
         }
-        spelled(g, "Animation")?.let { add(row("animated", if (films) "Animated Favourites" else "Cartoon Favourites", "rating_imdb", it)) }
-        add(row("live", "Live-Action Family $word", "rating_imdb", preset = base.copy(liveAction = true)))
+        // The page whole shows both kinds as a row each. A page cut to one kind is that row already.
+        if (!makers.isCut) {
+            spelled(g, "Animation")?.let { add(row("animated", if (films) "Animated Favourites" else "Cartoon Favourites", "rating_imdb", it)) }
+            add(row("live", "Live-Action Family $word", "rating_imdb", preset = base.copy(liveAction = true)))
+        }
         if (little.isNotEmpty()) add(row("little", "For Little Ones", "rating_imdb", preset = base.copy(ratings = little)))
         spelled(g, "Adventure", "Action & Adventure")?.let { add(row("adventure", "Adventures", "rating_imdb", it)) }
         spelled(g, "Comedy")?.let { add(row("funny", "Funny $word", "rating_imdb", it)) }
@@ -221,9 +245,9 @@ fun kidsShelfRows(type: String, makers: KidsMakers): List<KidsShelfRow> {
  * server, so a library too big to hold in memory still fills every row. The biggest makers
  * get a row each from the titles their tile was found with. Rows under [MIN_ROW] titles are left out.
  */
-suspend fun kidsPage(graph: Graph, type: String, foreignApart: Boolean): KidsPage = coroutineScope {
-    val makers = graph.kidsBook.makers(type)
+suspend fun kidsPage(graph: Graph, type: String, foreignApart: Boolean, cut: KidsCut = KidsCut.All): KidsPage = coroutineScope {
     val catalog = graph.catalog
+    val makers = cutMakers(catalog, type, graph.kidsBook.makers(type), cut)
     val gate = Semaphore(5)
     // Genres, decades, ages and languages: a tile for each that holds enough, wearing the picture of its best title.
     // Asked beside the rows, through a gate of their own, so the page waits for the slower of the two and not for both.
@@ -250,7 +274,7 @@ suspend fun kidsPage(graph: Graph, type: String, foreignApart: Boolean): KidsPag
     val makerRows = makers.tiles.mapNotNull { t ->
         val items = makers.samples[t.name].orEmpty()
         if (items.size < MAKER_ROW) return@mapNotNull null
-        val id = "kids-$type-by-${t.name.lowercase().filter(Char::isLetterOrDigit)}"
+        val id = "kids-$type-by-${t.name.lowercase().filter(Char::isLetterOrDigit)}" + if (cut == KidsCut.All) "" else "-${cut.name.lowercase()}"
         KidsRows.put(id, makerFilter(type, makers, t, word))
         HomeSection(id, t.name, items = items, hasMore = items.size >= MORE_AT)
     }.take(MAKER_ROWS)
@@ -267,12 +291,12 @@ suspend fun kidsPage(graph: Graph, type: String, foreignApart: Boolean): KidsPag
 }
 
 /** The name one half of the section is kept under while the app runs. */
-fun kidsMemo(graph: Graph, type: String, foreignApart: Boolean = graph.settings.foreignApart) =
-    "kids|$type|${graph.demo}|${graph.store.profile?.id}|$foreignApart|${graph.kids}|${graph.settings.kidsLevel}"
+fun kidsMemo(graph: Graph, type: String, foreignApart: Boolean = graph.settings.foreignApart, cut: KidsCut = KidsCut.All) =
+    "kids|$type|${graph.demo}|${graph.store.profile?.id}|$foreignApart|${graph.kids}|${graph.settings.kidsLevel}" + if (cut == KidsCut.All) "" else "|${cut.name}"
 
 /** The grid behind one maker's tile: everything it made that the section holds, best first. */
 fun makerFilter(type: String, makers: KidsMakers, tile: KidsTile, word: String) =
-    BrowseFilter(type = type, sort = "rating_imdb", title = "${tile.name} $word", preset = makers.base.of(tile).encode())
+    BrowseFilter(type = type, sort = "rating_imdb", title = "${tile.name} ${if (makers.base.animated) "Animated " else if (makers.base.liveAction) "Live-Action " else ""}$word", preset = makers.base.of(tile).encode())
 
 private const val ROW = 24
 private const val MIN_ROW = 3
@@ -295,17 +319,20 @@ fun KidsTab() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var films by rememberSaveable { mutableStateOf(true) }
+    // Everything, or animation alone, or live action alone: the choice holds across Films and Series.
+    var cut by rememberSaveable { mutableStateOf(KidsCut.All) }
     // The chip that brought the other half up keeps focus once it shows.
     var switched by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf("kind") }
     val chip = remember { FocusRequester() }
     val type = if (films) "movie" else "series"
     val word = if (films) "Films" else "Series"
     val apart = graph.settings.foreignApart
-    fun memo(t: String) = kidsMemo(graph, t, apart)
+    fun memo(t: String) = kidsMemo(graph, t, apart, cut)
     val memoKey = memo(type)
     androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
     val loader = rememberLoader(memoKey, initial = RowsMemo.get<KidsPage>(memoKey) ?: RowsMemo.last(memoKey)) {
-        RowsMemo.get<KidsPage>(memoKey) ?: kidsPage(graph, type, apart).also { RowsMemo.put(memoKey, it) }
+        RowsMemo.get<KidsPage>(memoKey) ?: kidsPage(graph, type, apart, cut).also { RowsMemo.put(memoKey, it) }
     }
     val ready = loader.load is Load.Ready
     // The other half is built while this one is read, so the chip switches at once.
@@ -313,12 +340,17 @@ fun KidsTab() {
     val otherKey = memo(otherType)
     LaunchedEffect(otherKey, ready) {
         if (ready && RowsMemo.get<KidsPage>(otherKey) == null) {
-            runCatching { withContext(loaderDispatcher) { kidsPage(graph, otherType, apart) } }.onSuccess { RowsMemo.put(otherKey, it) }
+            runCatching { withContext(loaderDispatcher) { kidsPage(graph, otherType, apart, cut) } }.onSuccess { RowsMemo.put(otherKey, it) }
         }
     }
     val chips: @Composable () -> Unit = {
-        Chip("Films", selected = films, focusRequester = if (films) chip else null) { if (!films) { switched = true; films = true } }
-        Chip("Series", selected = !films, focusRequester = if (!films) chip else null) { if (films) { switched = true; films = false } }
+        Chip("Films", selected = films, focusRequester = chip.takeIf { films && pressed == "kind" }) { if (!films) { pressed = "kind"; switched = true; films = true } }
+        Chip("Series", selected = !films, focusRequester = chip.takeIf { !films && pressed == "kind" }) { if (films) { pressed = "kind"; switched = true; films = false } }
+        ChipRule()
+        // Cartoons apart from films and series with people in them. A second press shows both again.
+        for (c in listOf(KidsCut.Animated, KidsCut.Live)) Chip(c.chip, selected = cut == c, focusRequester = chip.takeIf { pressed == c.name }) {
+            pressed = c.name; switched = true; cut = if (cut == c) KidsCut.All else c
+        }
     }
     Box(Modifier.fillMaxSize()) {
         when (val l = loader.load) {
@@ -336,19 +368,20 @@ fun KidsTab() {
                     }
                     Gap(h = 48.dp)
                     if (tiles.isEmpty()) EmptyNote(
-                        if (films) "No kids films yet" else "No kids series yet",
-                        "Animated, family and children's ${if (films) "films" else "series"} on your server show here.",
+                        "No ${cut.word.lowercase()}kids ${if (films) "films" else "series"} yet",
+                        if (cut == KidsCut.All) "Animated, family and children's ${if (films) "films" else "series"} on your server show here."
+                        else "Press ${cut.chip} again to see every kids ${if (films) "film" else "series"}.",
                         Modifier.padding(start = G.contentX - G.safeX),
                     ) else MakerStrip(tiles, films, null, {}, open)
-                    LaunchedEffect(films) { if (switched) { chip.focusSoon(); switched = false } }
-                } else key(films) {
+                    LaunchedEffect(films, cut) { if (switched) { chip.focusSoon(); switched = false } }
+                } else key(films, cut) {
                     RowsPage(
-                        page.rows, featuredOf(page.rows), "kids:$type", { RowsMemo.expire(); loader.retry() }, pageTitle = "Kids",
+                        page.rows, featuredOf(page.rows), "kids:$type" + if (cut == KidsCut.All) "" else ":${cut.name}", { RowsMemo.expire(); loader.retry() }, pageTitle = "Kids",
                         browse = {
                             chips()
                             ChipRule()
-                            Chip("All Kids $word", icon = Icons.grid) {
-                                nav.go(Route.Browse(BrowseFilter(type = type, title = "All Kids $word", preset = page.makers.base.encode())))
+                            Chip("All ${cut.word}Kids $word", icon = Icons.grid) {
+                                nav.go(Route.Browse(BrowseFilter(type = type, title = "All ${cut.word}Kids $word", preset = page.makers.base.encode())))
                             }
                         },
                         strip = if (!strips) null else { restore, onTile ->

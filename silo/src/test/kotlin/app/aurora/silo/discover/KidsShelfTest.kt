@@ -87,6 +87,21 @@ class KidsShelfTest {
         assertNull(KidsShelf.parse(null))
     }
 
+    @Test fun animationAloneAndLiveActionAloneAreTwoQuestions() {
+        val base = KidsPreset(listOf("Animation", "Anime", "Family", "Kids"), listOf("Adult Swim"))
+        fun names(p: KidsPreset) = p.anyOf()[0].map { it.value.toString().trim('"') }
+        val drawn = base.copy(animated = true)
+        assertEquals("only what is drawn", listOf("Animation", "Anime"), names(drawn))
+        assertTrue("animation is not left out of its own page", drawn.rules("movie").none { it.op == "is_not" && it.value.toString().contains("Anim") })
+        val live = base.copy(liveAction = true)
+        assertEquals(listOf("Family", "Kids"), names(live))
+        assertEquals(listOf("Animation", "Anime"), live.rules("movie").filter { it.op == "is_not" && it.value.toString().trim('"') != "Horror" }.map { it.value.toString().trim('"') })
+        assertEquals("a server that files no animation is still asked for it by name", listOf("Animation"), names(KidsPreset(listOf("Family"), animated = true)))
+        assertEquals(drawn, KidsShelf.parse(drawn.encode()))
+        assertEquals(drawn.copy(studios = listOf("Pixar")), KidsShelf.parse(drawn.copy(studios = listOf("Pixar")).encode()))
+        assertTrue(KidsShelf.isDrawn("Animation") && KidsShelf.isDrawn("anime") && !KidsShelf.isDrawn("Family"))
+    }
+
     @Test fun aPresetAsksForOneGenreAndOneOfTheMakersNames() {
         val base = KidsPreset(listOf("Animation", "Family", "Kids"), listOf("Adult Swim"))
         assertEquals(listOf("genre is_not Horror", "network is_not Adult Swim"), base.rules("series").map { "${it.field} ${it.op} ${it.value.toString().trim('"')}" })

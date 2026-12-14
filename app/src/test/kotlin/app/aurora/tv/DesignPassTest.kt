@@ -108,7 +108,8 @@ class DesignPassTest {
         keys(listOf(Key.DirectionUp), after = 600)
         keys(List(8) { Key.DirectionRight }, after = 600)
         val end = focusedLabel()
-        assertEquals("Directors", end)
+        // 0.39 added Actors and Best Picture after Directors: the line now ends on Best Picture.
+        assertEquals("Best Picture", end)
         keys(listOf(Key.DirectionRight), after = 600)
         assertEquals(end, focusedLabel())
     }

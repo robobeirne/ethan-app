@@ -95,13 +95,14 @@ private val Saga.tint: Color get() = Color(accent)
 fun roadLine(r: SagaRoad): String = listOfNotNull(
     if (r.complete) "All ${r.owned} watched" else "${r.watched} of ${r.owned} watched",
     // A director's table is their whole career: what the server lacks is "not here", short enough for a tile.
-    r.missing.takeIf { it > 0 }?.let { if (r.saga.director) "$it not here" else "$it missing" },
+    r.missing.takeIf { it > 0 }?.let { if (r.saga.person) "$it not here" else "$it missing" },
 ).joinToString(" · ")
 
 /** What a road asks for next, in a few words. */
 fun roadNext(r: SagaRoad): String {
-    val n = r.next ?: return if (r.saga.director) "You have seen every one here" else "Road complete"
-    return (if (r.started) "Next: " else "Starts with ") + n.title.title
+    val n = r.next ?: return if (r.saga.person || r.saga.pick) "You have seen every one here" else "Road complete"
+    // A prize is no story: any winner is a fine next film, so the road names the oldest one not seen.
+    return (if (r.saga.pick) "Not seen yet: " else if (r.started) "Next: " else "Starts with ") + n.title.title
 }
 
 /** "9 days to Avengers: Doomsday", while a finale is a year or less away, and for six weeks after it opens. */
@@ -122,21 +123,22 @@ fun finaleLine(saga: Saga, today: LocalDate): String? {
  * started, then the finished ones. Each card says how far along the profile is and what comes next.
  */
 @Composable
-fun SagasScreen(directors: Boolean = false) {
+fun SagasScreen(directors: Boolean = false, actors: Boolean = false) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    val loader = rememberLoader((if (directors) "directors" else "sagas") to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) {
-        if (directors) graph.lounge.directorRoads() else graph.lounge.roads()
+    val loader = rememberLoader((if (actors) "actors" else if (directors) "directors" else "sagas") to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) {
+        if (actors) graph.lounge.actorRoads() else if (directors) graph.lounge.directorRoads() else graph.lounge.roads()
     }
     val first = remember { FocusRequester() }
     app.aurora.tv.ui.theme.SkyBox(follow = true) {
         when (val l = loader.load) {
             Load.Loading -> Centered {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { Spinner(36.dp); Gap(h = 14.dp); T(if (directors) "Finding your directors" else "Finding the roads on your server", Type.body) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Spinner(36.dp); Gap(h = 14.dp); T(if (actors) "Finding your actors" else if (directors) "Finding your directors" else "Finding the roads on your server", Type.body) }
             }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.isEmpty()) Centered {
-                if (directors) EmptyNote("No directors to follow yet", "A director shows here once your server holds two of their films: Scorsese, Tarantino, Nolan, Spielberg and fifty more.")
+                if (actors) EmptyNote("No actors to follow yet", "An actor shows here once your server holds two of their best-known films: De Niro, Streep, Pacino, Blanchett and seventy more.")
+                else if (directors) EmptyNote("No directors to follow yet", "A director shows here once your server holds two of their films: Scorsese, Tarantino, Nolan, Spielberg and fifty more.")
                 else EmptyNote("No sagas on your server yet", "A saga shows here once your server holds two of its titles: Marvel, Star Wars, Bond, Harry Potter and thirty more.")
             } else {
                 val roads = l.value
@@ -147,10 +149,11 @@ fun SagasScreen(directors: Boolean = false) {
                 ) {
                     item(span = { GridItemSpan(2) }) {
                         Column(Modifier.padding(bottom = 6.dp)) {
-                            MarqueeText(if (directors) "Directors" else "Sagas", 50.sp)
+                            MarqueeText(if (actors) "Actors" else if (directors) "Directors" else "Sagas", 50.sp)
                             val going = roads.count { it.started && !it.complete }
                             val done = roads.count { it.complete }
-                            T(listOfNotNull(if (directors) (if (roads.size == 1) "1 director with films on your server" else "${roads.size} directors with films on your server")
+                            T(listOfNotNull(if (actors) (if (roads.size == 1) "1 actor with films on your server" else "${roads.size} actors with films on your server")
+                                else if (directors) (if (roads.size == 1) "1 director with films on your server" else "${roads.size} directors with films on your server")
                                 else if (roads.size == 1) "1 road on your server" else "${roads.size} roads on your server",
                                 going.takeIf { it > 0 }?.let { "$it in progress" }, done.takeIf { it > 0 }?.let { "$it finished" }).joinToString(" · "), Type.body)
                         }
@@ -208,7 +211,7 @@ private fun SagaCard(r: SagaRoad, fr: FocusRequester?, onClick: () -> Unit) {
 @Composable
 private fun directorFace(saga: Saga): String? {
     val graph = LocalGraph.current
-    if (!saga.director || !graph.settings.brandLogos) return null
+    if (!saga.person || !graph.settings.brandLogos) return null
     var face by remember(saga.id, graph.demo) { mutableStateOf(graph.faces.known(saga.name)) }
     LaunchedEffect(saga.id, graph.demo) { if (face == null) face = graph.faces.of(saga.name, saga.credits) }
     return face
@@ -234,11 +237,11 @@ private fun Portrait(url: String, tint: Color, modifier: Modifier) {
 fun SagaScreen(id: String) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    val saga = remember(id, graph.demo) { (if (Directors.isDirector(id)) graph.catalog.directors() else graph.catalog.sagas()).firstOrNull { it.id == id } }
-    if (saga == null) { Box(Modifier.fillMaxSize().background(G.ground)) { Centered { EmptyNote("Nothing here", "This is not a saga or a director ${Brand.NAME} knows.") } }; return }
+    val saga = remember(id, graph.demo) { graph.catalog.roadOf(id) }
+    if (saga == null) { Box(Modifier.fillMaxSize().background(G.ground)) { Centered { EmptyNote("Nothing here", "This is not a saga, a director, an actor or a prize ${Brand.NAME} knows.") } }; return }
     val tint = saga.tint
     val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
-    val loader = rememberLoader(Triple("saga", id, Triple(graph.store.profile?.id, graph.demo, graph.homeTick))) { if (saga.director) Directors.road(graph.catalog, saga) else Sagas.road(graph.catalog, saga) }
+    val loader = rememberLoader(Triple("saga", id, Triple(graph.store.profile?.id, graph.demo, graph.homeTick))) { if (saga.person) Directors.road(graph.catalog, saga) else Sagas.road(graph.catalog, saga) }
     val byStory = saga.hasStoryOrder && id in graph.settings.sagaStory.split(",")
     val playFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
@@ -250,9 +253,11 @@ fun SagaScreen(id: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> {
                 // A director's road already holds the films the server credits beyond the table.
-                val road = remember(l.value, byStory) { if (saga.director) l.value else Sagas.road(saga, l.value.stops.mapNotNull { it.item }, byStory) }
+                val road = remember(l.value, byStory) { if (saga.person) l.value else Sagas.road(saga, l.value.stops.mapNotNull { it.item }, byStory) }
                 if (road.owned == 0) Centered {
-                    if (saga.director) EmptyNote("No ${saga.name} films on your server", "None of the ${saga.titles.size} films in the list are here yet.")
+                    if (saga.person) EmptyNote("No ${saga.name} films on your server", "None of the ${saga.titles.size} films in the list are here yet.")
+                    else if (saga.best) EmptyNote("None of the ${saga.name.lowercase()} on your server", "The critics' ${saga.titles.size} favourites of the year. None are here yet.")
+                    else if (saga.award) EmptyNote("No ${saga.name.lowercase()} on your server", "None of the ${saga.titles.size} winners are here yet.")
                     else EmptyNote("${saga.name} is not on your server", "None of its ${saga.titles.size} titles are here yet.")
                 }
                 else {
@@ -268,7 +273,13 @@ fun SagaScreen(id: String) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (face != null) { Portrait(face, tint, Modifier.size(66.dp, 99.dp)); Gap(w = 16.dp) }
                             Column {
-                                T(if (saga.director) "DIRECTOR · ${road.stops.size} FILMS" else "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else "", Type.caption, color = lit)
+                                T(when {
+                                    saga.actor -> "ACTOR · ${road.stops.size} FILMS"
+                                    saga.director -> "DIRECTOR · ${road.stops.size} FILMS"
+                                    saga.award -> "AWARD · ${saga.titles.size} WINNERS"
+                                    saga.best -> "THE CRITICS' CHOICE · ${saga.titles.size} ${if (saga.titles.all { it.series }) "SERIES" else "FILMS"}"
+                                    else -> "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else ""
+                                }, Type.caption, color = lit)
                                 MarqueeText(saga.name, 50.sp, shadow = true)
                                 T(roadLine(road), Type.meta, shadow = true)
                                 Gap(h = 8.dp)

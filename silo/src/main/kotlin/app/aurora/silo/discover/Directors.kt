@@ -36,10 +36,13 @@ object Directors {
     }
 
     /** One director: [id] always starts "dir-", so a road's link says which table it is from. */
-    fun director(id: String, name: String, accent: Long, f: Builder.() -> Unit): Saga {
-        val b = Sagas.SagaBuilder("dir-$id", name, accent)
+    fun director(id: String, name: String, accent: Long, f: Builder.() -> Unit): Saga = person("dir-$id", name, accent, actor = false, f)
+
+    /** One person's road: a director's films, or with [actor] the films one actor is in. */
+    internal fun person(id: String, name: String, accent: Long, actor: Boolean, f: Builder.() -> Unit): Saga {
+        val b = Sagas.SagaBuilder(id, name, accent)
         val d = Builder(b).apply(f)
-        return Saga(b.id, b.name, b.accent, b.titles.toList(), finale = b.finale, director = true, credits = d.credits)
+        return Saga(b.id, b.name, b.accent, b.titles.toList(), finale = b.finale, director = !actor, credits = d.credits, actor = actor)
     }
 
     fun isDirector(id: String) = id.startsWith("dir-")
@@ -53,9 +56,9 @@ object Directors {
         return from.firstOrNull { d -> names(d).any { Sagas.norm(it) == want } }
     }
 
-    /** The question that finds every film the server credits to [d] as director. */
+    /** The question that finds every film the server credits to [d]: as director, or for an actor's road as cast. */
     fun credited(d: Saga): CatalogQuery = CatalogQuery(
-        type = "movie", anyOf = listOf(names(d).map { QueryRule("director", "is", JsonPrimitive(it)) }),
+        type = "movie", anyOf = listOf(names(d).map { QueryRule(if (d.actor) "actor" else "director", "is", JsonPrimitive(it)) }),
         sort = "release_date", desc = false, limit = 200, skipTotal = true,
     )
 

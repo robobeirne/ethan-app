@@ -57,10 +57,12 @@ Films and Series
 - Genres and Decades strips at the top: one press opens Comedy, Thriller or the 1990s as a grid.
 - Sort by date added, release, title, IMDb, Tomatometer or length.
 - Rows by network, studio, collection, director and saga.
-- Chips for Categories, Networks, Studios and Directors at the top of the page.
+- Best-of lists ranked by score, the critics' best of each year from 2020, and roads of Best Picture and Emmy winners.
+- Chips for Categories, Networks, Studios, Directors, Actors and Best Picture at the top of the page.
 
 Kids
 - One section for every animated, family and children's film and series on your server, in two halves: Films and Series.
+- Animated and Live action chips cut either half to one kind.
 - A tile for each maker your server holds titles from: Disney, Pixar, DreamWorks, Illumination, Nickelodeon, Cartoon Network, Studio Ghibli, Aardman, CBeebies and more. A tile opens everything the maker made.
 - Genres and Decades strips under the makers: Animation, Adventure, Comedy, the 2010s, the 1990s and so on, each a grid of its own.
 - Further down the page: Characters and Worlds (sagas a child knows, each opening its road), Ages in three bands, and Languages.

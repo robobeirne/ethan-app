@@ -26,17 +26,17 @@ data class KidsTile(
  * What a Kids section question adds to a Silo query. [genres] are the server's spellings of
  * Animation, Family and Kids: a title needs one. [banned] are late-night cartoon channels,
  * left out by name. [studios] and [networks] name one maker; [ratings], where given, name the
- * only certificates wanted; [liveAction] leaves animation out.
+ * only certificates wanted; [liveAction] leaves animation out; [animated] keeps animation only.
  */
 data class KidsPreset(
     val genres: List<String> = KidsShelf.GENRES, val banned: List<String> = emptyList(),
     val studios: List<String> = emptyList(), val networks: List<String> = emptyList(),
-    val ratings: List<String> = emptyList(), val liveAction: Boolean = false,
+    val ratings: List<String> = emptyList(), val liveAction: Boolean = false, val animated: Boolean = false,
 ) {
     /** True when the question names one maker: its grid holds every language. */
     val branded: Boolean get() = studios.isNotEmpty() || networks.isNotEmpty()
 
-    fun encode(): String = KidsShelf.PREFIX + listOf(genres, banned, studios, networks, ratings, listOf(if (liveAction) "1" else ""))
+    fun encode(): String = KidsShelf.PREFIX + listOf(genres, banned, studios, networks, ratings, listOf(if (liveAction) "1" else ""), listOf(if (animated) "1" else ""))
         .joinToString(KidsShelf.GROUP) { it.joinToString(KidsShelf.SPLIT) }
 
     /** Rules every title must meet: no horror, none of the late-night channels, no animation where asked. */
@@ -48,7 +48,12 @@ data class KidsPreset(
 
     /** Groups where one rule must hold: one of the genres, one of the maker's names, one of the certificates. */
     fun anyOf(): List<List<QueryRule>> = listOfNotNull(
-        genres.filter { !liveAction || KidsShelf.fold(it) !in KidsShelf.DRAWN }.map { QueryRule("genre", "is", JsonPrimitive(it)) },
+        when {
+            // Animation only: the server's spellings of it, or the usual name where it files none.
+            animated -> genres.filter { KidsShelf.isDrawn(it) }.ifEmpty { listOf("Animation") }
+            liveAction -> genres.filter { !KidsShelf.isDrawn(it) }
+            else -> genres
+        }.map { QueryRule("genre", "is", JsonPrimitive(it)) },
         (studios.map { QueryRule("studio", "is", JsonPrimitive(it)) } + networks.map { QueryRule("network", "is", JsonPrimitive(it)) }).takeIf { it.isNotEmpty() },
         ratings.map { QueryRule("content_rating", "is", JsonPrimitive(it)) }.takeIf { it.isNotEmpty() },
     )
@@ -78,6 +83,12 @@ object KidsShelf {
     private const val LATE_NIGHT = "Adult Swim"
 
     internal fun fold(name: String) = Networks.fold(name)
+
+    /** True for a genre name that means drawn: Animation, Anime, Cartoons. */
+    fun isDrawn(genre: String): Boolean = fold(genre) in DRAWN
+
+    /** True for a title filed under a drawn genre. */
+    fun isDrawn(item: Item): Boolean = item.genres.any(::isDrawn)
 
     /** The server's spellings of the genres that make a title a Kids section title. */
     fun genres(server: Collection<String>): List<String> = server.filter { fold(it) in wanted }.distinct().ifEmpty { GENRES }
@@ -211,6 +222,6 @@ object KidsShelf {
         val body = preset?.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX) ?: return null
         val parts = body.split(GROUP).map { p -> p.split(SPLIT).filter { it.isNotEmpty() } }
         fun part(i: Int) = parts.getOrNull(i).orEmpty()
-        return KidsPreset(part(0).ifEmpty { GENRES }, part(1), part(2), part(3), part(4), part(5).firstOrNull() == "1")
+        return KidsPreset(part(0).ifEmpty { GENRES }, part(1), part(2), part(3), part(4), part(5).firstOrNull() == "1", part(6).firstOrNull() == "1")
     }
 }
