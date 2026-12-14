@@ -104,6 +104,16 @@ class PlayerRulesTest {
         assertEquals("", TrackNames.audioDetail(AudioTrack(), several = true))
     }
 
+    /** Fire TV Cube, 0.37.4: audio rows read "ATSC A/52A (AC-3)". A name that only repeats the format is dropped. */
+    @Test fun anAudioNameThatOnlyRepeatsTheFormatIsDropped() {
+        assertNull(TrackNames.plainTitle("ATSC A/52A (AC-3)"))
+        assertNull(TrackNames.plainTitle("ATSC A/52B (AC-3, E-AC-3)"))
+        assertNull(TrackNames.plainTitle("DTS-HD MA 5.1"))
+        assertNull(TrackNames.plainTitle("  "))
+        assertEquals("Director's commentary", TrackNames.plainTitle("Director's commentary"))
+        assertEquals("English 5.1 Surround", TrackNames.plainTitle("English 5.1 Surround"))
+    }
+
     @Test fun subtitleRowsNameTheFormatAndTheSource() {
         assertEquals("SRT · Default", TrackNames.subtitleDetail(SubtitleTrack("a", 1, "subrip", "en", default = true), several = true))
         assertEquals("PGS (picture)", TrackNames.subtitleDetail(SubtitleTrack("b", 2, "hdmv_pgs_subtitle", "en", delivery = "embedded"), several = true))

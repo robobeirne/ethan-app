@@ -33,6 +33,13 @@ class SiloClientTest {
      */
     private var signedTitles: Int? = null
 
+    private val strictQuery = mapOf(
+        "/api/v2/calendar" to setOf("start", "end", "filter", "timezone", "library_id"),
+        "/api/v2/catalog/box-sets" to setOf("q", "library_id", "limit"),
+        "/api/v2/catalog/people" to setOf("q", "limit", "media_scope"),
+        "/api/v2/requests/search" to setOf("q", "media_type", "page"),
+    )
+
     private fun json(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
 
@@ -46,6 +53,11 @@ class SiloClientTest {
                 if (path != "/api/v2/auth/login" && path != "/api/v2/auth/refresh" && !path.startsWith("/api/v2/auth/device") &&
                     request.headers["Authorization"] != "Bearer $accessValid"
                 ) return json("""{"type":"https://silo/problems/unauthorized","title":"Unauthorized","status":401}""", 401)
+                // Silo refuses a query parameter an endpoint does not name (422). These two take no artwork sizes.
+                strictQuery[path]?.let { known ->
+                    val extra = request.url.queryParameterNames - known
+                    if (extra.isNotEmpty()) return json("""{"title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"unexpected property","location":"query.${extra.first()}"}]}""", 422)
+                }
                 return when (path) {
                     "/api/v2/auth/login" ->
                         if ("\"temp\"" in body) json("""{"access_token":"AT1","refresh_token":"RT1","expires_in":900,"user":{"id":"2","username":"gran","role":"user","password_change_required":true}}""")
@@ -232,6 +244,29 @@ class SiloClientTest {
         assertEquals("PUT", seen.last().method)
         assertEquals("profile", seen.last().url.queryParameter("scope"))
         assertEquals("""{"value":true}""", seen.last().body!!.utf8())
+    }
+
+    /**
+     * Fire TV Cube, 0.37.4: Coming Up answered "Silo refused this request (422)" on every chip.
+     * Silo refuses a query parameter an endpoint does not name, and the calendar names no artwork
+     * sizes. The server here refuses the same way, so the test below fails if one is sent again.
+     */
+    @Test
+    fun theCalendarIsAskedOnlyWhatItTakes() = runTest {
+        client.login(base, "robin", "pw")
+        client.calendar("2026-12-09", "2026-12-31", "watchlist", "Europe/Dublin")
+        assertEquals(setOf("start", "end", "filter", "timezone"), seen.last().url.queryParameterNames)
+        client.searchBoxSets("potter")
+        assertEquals(setOf("q", "limit"), seen.last().url.queryParameterNames)
+    }
+
+    /** Fire TV Cube, 0.37.4: "shr" listed people and no title, and "shre" put Shrek fourth. */
+    @Test
+    fun titlesThatStartWithWhatWasTypedComeFirst() {
+        fun t(id: String, title: String) = Item(id, type = "movie", title = title)
+        val served = listOf(t("1", "Fresh"), t("2", "The Shrink Next Door"), t("3", "Shrek"), t("4", "Honey, I Shrunk the Kids"), t("3", "Shrek"))
+        assertEquals(listOf("2", "3", "4", "1"), rankSearch("shr", served).map { it.id })
+        assertEquals("nothing typed keeps Silo's order", listOf("1", "2", "3", "4"), rankSearch(" ", served).map { it.id })
     }
 
     @Test
@@ -614,15 +649,20 @@ class SiloClientTest {
 
     @Test
     fun aTitleSeenBeforeStillResumes() {
-        // Silo marks a title played once it has ever been finished. Watched again and left
-        // part of the way through, it is both played and in progress: the resume is Silo's to apply.
-        assertEquals(null, startFor(PlayRequest("e1"), played = true, resumeSeconds = 240.0))
+        // Silo keeps "completed" on a progress row for good and its own resume skips such rows, so a title
+        // being watched again would start over. The app names the saved place. On the Cube, 0.37.4 left
+        // this to Silo and two ticked episodes started at 0:00.
+        assertEquals(240.0, startFor(PlayRequest("e1"), played = true, resumeSeconds = 240.0))
+        // A finished title holds position 0: it starts over, by Silo's rule.
+        assertEquals(null, startFor(PlayRequest("e1"), played = true, resumeSeconds = 0.0))
+        // A first watch is Silo's to resume.
         assertEquals(null, startFor(PlayRequest("e1"), played = false, resumeSeconds = 240.0))
         // A place the viewer named wins, and Start over is a named 0.
         assertEquals(0.0, startFor(PlayRequest("e1", startAt = 0.0), played = true, resumeSeconds = 240.0))
-        // Incognito names its own start: the saved place, or the beginning of a finished title.
+        // Incognito names its own start: the saved place, or the beginning.
         assertEquals(240.0, startFor(PlayRequest("e1", incognito = true), played = false, resumeSeconds = 240.0))
-        assertEquals(0.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 240.0))
+        assertEquals(240.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 240.0))
+        assertEquals(0.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 0.0))
     }
 
     @Test

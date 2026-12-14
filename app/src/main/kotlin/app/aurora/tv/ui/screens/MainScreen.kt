@@ -199,11 +199,10 @@ fun MainScreen(start: Tab) {
             else -> { leaving = true; Toast.show("Press Back again to leave ${Brand.NAME}") }
         }
     }
-    // Back on the open menu closes it the way Right does: onto the card the viewer came from.
-    val railExit = androidx.compose.ui.platform.LocalFocusManager.current
-    BackHandler(enabled = railOpen && FocusTrail.panels == 0) {
-        if (!railExit.moveFocus(androidx.compose.ui.focus.FocusDirection.Right)) runCatching { contentFocus.requestFocus() }
-    }
+    // Back on the open menu closes it exactly as Right does: the page takes focus again and
+    // its focus memory puts it on the card the viewer came from. A move to the right by
+    // geometry (0.37.3) landed on the hero's button instead.
+    BackHandler(enabled = railOpen && FocusTrail.panels == 0) { runCatching { contentFocus.requestFocus() } }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {
@@ -467,6 +466,7 @@ fun RowsPage(
     val density = LocalDensity.current
     val list = rememberLazyListState()
     var focusKey by rememberSaveable(pageKey) { mutableStateOf<String?>(null) }
+    val ownRoute = remember { nav.current.key }
     var focused by remember { mutableStateOf<Item?>(null) }
     var hero by remember { mutableStateOf(featured) }
     var restorePending by remember { mutableStateOf(true) }
@@ -555,7 +555,9 @@ fun RowsPage(
                             val f = featured
                             if (f != null) {
                                 PillButton(if (f.progress != null) "Resume" else "Play", Icons.play, onClick = { nav.go(Route.Player(PlayRequest(f.playTarget))) },
-                                    focusRequester = playFocus, onFocus = { if (it) { focused = null; focusKey = null } })
+                                    // Focus that falls here as a card's menu closes on the way to a title page is no choice
+                                    // of the viewer: the card keeps its place, so Back returns to it.
+                                    focusRequester = playFocus, onFocus = { if (it) { focused = null; if (menu == null && FocusTrail.panels == 0 && nav.current.key == ownRoute) focusKey = null } })
                                 PillButton("More info", Icons.info, onClick = { nav.go(Route.Details(f.detailTarget)) }, onFocus = { if (it) focused = null })
                                 val inList = f.userState?.inWatchlist == true
                                 PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, onFocus = { if (it) focused = null }, label = if (inList) "Remove from My List" else "Add to My List", onClick = {

@@ -103,6 +103,20 @@ fun CategoriesTab(start: String = MOVIES) {
     val jumps = (if (netRow == 1) listOf(1 to if (kind == SERIES) NETWORK_ROW else STUDIO_ROW) else emptyList()) +
         serverRows.mapIndexed { i, (t, _) -> (1 + netRow + i) to t } + groups.mapIndexed { i, (g, _) -> (lead + i) to g.label(kind) }
     val heads = remember(kind) { mutableMapOf<Int, FocusRequester>() }
+    // The tile last opened keeps its place: Back from a studio's grid lands on that studio.
+    val lastTile = rememberSaveable(kind) { mutableStateOf<String?>(null) }
+    val tileFocus = remember(kind) { app.aurora.tv.ui.components.TileFocus(lastTile) }
+    val rowAt = androidx.compose.runtime.rememberUpdatedState(buildMap {
+        put("libraries", 0)
+        if (netRow == 1) put("networks", 1)
+        serverRows.forEachIndexed { i, (t, _) -> put("server-$t", 1 + netRow + i) }
+        groups.forEachIndexed { i, (g, _) -> put("group-${g.name}", lead + i) }
+    })
+    // Once, as the page comes back: a switch between Films and Series leaves focus on its chip.
+    LaunchedEffect(Unit) {
+        tileFocus.restore { row -> rowAt.value[row]?.let { at -> if (at < listState.layoutInfo.totalItemsCount && listState.layoutInfo.visibleItemsInfo.none { it.index == at }) listState.scrollToItem(at) } }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(app.aurora.tv.ui.components.LocalTileFocus provides tileFocus) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
         T("Categories", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
@@ -117,7 +131,7 @@ fun CategoriesTab(start: String = MOVIES) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
             if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Browse(it.filter())) } }
-            itemsIndexed(serverRows, key = { _, it -> "server-$kind-${it.first}" }) { i, (title, tiles) -> TileRow(title, tiles, head = heads.head(1 + netRow + i)) }
+            itemsIndexed(serverRows, key = { _, it -> "server-$kind-${it.first}" }) { i, (title, tiles) -> TileRow(title, tiles, head = heads.head(1 + netRow + i), rowKey = "server-$title") }
             item(key = "state-$kind") {
                 when (val l = loader.load) {
                     Load.Loading -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -141,7 +155,7 @@ fun CategoriesTab(start: String = MOVIES) {
                         T("${lists.size}", Type.meta, Modifier.padding(bottom = 2.dp))
                     }
                     LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                        itemsIndexed(lists, key = { _, it -> it.id }) { li, list -> ListTile(list, whole = app.aurora.silo.discover.ListQueries.of(list.id, d?.library.orEmpty()) != null, fr = if (li == 0) head else null) { nav.go(Route.Lists(kind, list.id)) } }
+                        itemsIndexed(lists, key = { _, it -> it.id }) { li, list -> app.aurora.tv.ui.components.TileSpot("group-${group.name}|${list.id}") { ListTile(list, whole = app.aurora.silo.discover.ListQueries.of(list.id, d?.library.orEmpty()) != null, fr = if (li == 0) head else null) { nav.go(Route.Lists(kind, list.id)) } } }
                     }
                 }
             }
@@ -151,6 +165,7 @@ fun CategoriesTab(start: String = MOVIES) {
         // Jump moves focus too: the next press acts in the row you jumped to.
         scope.launch { listState.scrollToItem(v.toInt()); heads[v.toInt()]?.focusSoon() }
     }) { jump = false }
+    }
     }
 }
 
@@ -177,7 +192,7 @@ private fun serverRows(kind: String, facets: app.aurora.silo.Facets?): List<Pair
 
 /** A row of [Tile]s under a heading. */
 @Composable
-private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.size}", head: FocusRequester? = null) {
+private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.size}", head: FocusRequester? = null, rowKey: String = "libraries") {
     val nav = LocalNav.current
     val graph = LocalGraph.current
     // A tile found empty on an earlier look is left out: a list the server cannot fill is a dead end, not a choice.
@@ -192,7 +207,7 @@ private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.s
             T(if (count == "${tiles.size}") "${shown.size}" else count, Type.meta, Modifier.padding(bottom = 2.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-            itemsIndexed(shown, key = { _, it -> it.third.encode() }) { i, (name, tag, filter) -> LibraryTile(name, tag, filter, if (i == 0) head else null) { nav.go(Route.Browse(filter)) } }
+            itemsIndexed(shown, key = { _, it -> it.third.encode() }) { i, (name, tag, filter) -> app.aurora.tv.ui.components.TileSpot("$rowKey|${filter.encode()}") { LibraryTile(name, tag, filter, if (i == 0) head else null) { nav.go(Route.Browse(filter)) } } }
         }
     }
 }

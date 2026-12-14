@@ -99,7 +99,28 @@ class SagasTest {
         assertTrue(films.none { it.op == "is" && (it.value as JsonPrimitive).content.contains("Star Wars") })
         // A saga of films asks nothing about series.
         assertEquals(listOf("movie"), Sagas.queries(Sagas.byId("bond")!!).map { it.type })
-        assertEquals(25, Sagas.queries(Sagas.byId("bond")!!).single().anyOf.single().size)
+        val bond = Sagas.queries(Sagas.byId("bond")!!).single().anyOf.single()
+        assertEquals(25, bond.count { it.op == "is" })
+    }
+
+    /**
+     * Fire TV Cube, 0.37.4: a director's road showed "Not on your server" for a film the server
+     * held. Its name there ends "Time… in Hollywood", with one ellipsis character, and the road
+     * asked for three dots by exact name. A run of plain words from the name now finds it.
+     */
+    @Test fun aNameSpelledWithOtherMarksIsStillFound() {
+        assertEquals("Once Upon a Time", Sagas.plainRun("Once Upon a Time... in Hollywood"))
+        assertEquals("s That Knocking at My Door", Sagas.plainRun("Who's That Knocking at My Door"))
+        assertNull("a plain name needs no second question", Sagas.plainRun("Pulp Fiction"))
+        assertNull("a short run would ask too wide a question", Sagas.plainRun("New York, New York"))
+        val tarantino = Directors.all.first { it.id == "dir-tarantino" }
+        val rules = Sagas.queries(tarantino).single().anyOf.single()
+        assertTrue(rules.any { it.op == "contains" && it.value == JsonPrimitive("Once Upon a Time") })
+        // What comes back is still matched by name and year, so a namesake does not stand in.
+        val served = listOf(film("a", "Once Upon a Time… in Hollywood", 2019), film("b", "Once Upon a Time in America", 1984))
+        val road = Sagas.road(tarantino, served)
+        assertEquals("a", road.stops.first { it.title.year == 2019 }.item?.id)
+        assertEquals(1, road.stops.count { it.item != null })
     }
 
     @Test fun countsDaysToAFinale() {

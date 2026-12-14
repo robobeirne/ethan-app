@@ -114,7 +114,9 @@ fun LoungeTab() {
     val directors = rememberLoader("lounge-directors" to key) { graph.lounge.directorRoads() }.load.value
     val history = rememberLoader("lounge-history" to key) { graph.lounge.history() }.load.value
     val badges = rememberLoader("lounge-badges" to key) { Badges.all(graph.lounge.badgeFacts(), ZoneId.systemDefault()) }.load.value
-    val first = remember { FocusRequester() }
+    // The door last opened keeps its place: Back from Channels lands on Channels, not on the first tile.
+    val lastDoor = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val doors = remember { HashMap<String, FocusRequester>() }
 
     val sagaLine = when {
         roads == null -> "Finding the roads on your server"
@@ -173,7 +175,8 @@ fun LoungeTab() {
             tiles.chunked(4).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEachIndexed { i, t ->
-                        LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), if (r == 0 && i == 0) first else null, onClick = t.go)
+                        val door = remember(t.name) { doors.getOrPut(t.name) { FocusRequester() } }
+                        LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), door, onFocus = { lastDoor.value = t.name }, onClick = t.go)
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -181,7 +184,7 @@ fun LoungeTab() {
             }
         }
     }
-    LaunchedEffect(Unit) { first.focusSoon() }
+    LaunchedEffect(Unit) { if (lastDoor.value?.let { doors[it] }?.focusSoon() != true) doors["Sagas"]?.focusSoon() }
 }
 
 @Composable

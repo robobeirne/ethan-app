@@ -113,11 +113,15 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     // A fresh start owes no panel its focus back.
     val nav = remember { app.aurora.tv.ui.components.FocusTrail.returning = null; app.aurora.tv.ui.components.FocusTrail.lastWord = null; app.aurora.tv.ui.components.FocusTrail.openers.clear(); Navigator(start) }
     app.aurora.tv.ui.components.FocusHandBack()
+    // A link is someone asking for something: it wakes the app's own screensaver as a key press does.
+    var linkSeen by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Links open only once someone is signed in and a profile is chosen.
     LaunchedEffect(link) {
         // Simple mode has one page: a voice search or a link opens nothing there.
-        if (link != null && start is Route.Main && !graph.settings.simpleMode) nav.go(link)
-        if (link != null) onLinkUsed()
+        // A link to a main page while one is already open switches its tab: opening "the same page"
+        // again changed nothing, so a search link was lost whenever the app sat on Home.
+        if (link != null && start is Route.Main && !graph.settings.simpleMode) { if (link is Route.Main) nav.home(link.tab) else nav.go(link) }
+        if (link != null) { linkSeen++; onLinkUsed() }
     }
     // The server ended the session (refresh token revoked or expired): back to sign-in, once.
     LaunchedEffect(graph.signedOut) {
@@ -131,7 +135,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     var saver by remember { mutableStateOf(false) }
     var swallowUp by remember { mutableStateOf(false) }
     // A film that ends by itself lands on Details with no key pressed for two hours: count any page change as activity.
-    LaunchedEffect(nav.current) { lastInput = System.currentTimeMillis() }
+    LaunchedEffect(nav.current, linkSeen) { lastInput = System.currentTimeMillis(); if (linkSeen > 0) saver = false }
     LaunchedEffect(Unit) {
         while (true) {
             delay(10_000)

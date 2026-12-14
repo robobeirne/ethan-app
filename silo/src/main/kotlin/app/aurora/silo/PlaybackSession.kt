@@ -313,16 +313,19 @@ const val BUFFERING_FEATURE = "buffering_quality_v1"
 fun stepDown(deliveredKbps: Int): Int = (deliveredKbps.toLong() * 7 / 10).toInt()
 
 /**
- * Where a start asks Silo to begin. Null leaves the resume point to Silo, which knows
- * whether the saved place is still open. "Played" alone settles nothing: Silo marks a
- * title played once it has ever been finished, so one being watched again is both
- * played and part of the way through, and it resumes.
+ * Where a start asks Silo to begin. Null leaves the resume point to Silo.
+ *
+ * A title being watched again needs its start named. Silo keeps "completed" on a progress row for good
+ * once the title has been finished, and its own resume rule skips completed rows, so it would start a
+ * rewatch from the beginning. A completed row holds position 0 until the title is started again, so a
+ * place above 0 on a played title is always a live one.
  */
 internal fun startFor(req: PlayRequest, played: Boolean, resumeSeconds: Double): Double? = when {
     req.startAt != null -> req.startAt
     // A channel never resumes: it joins where the schedule says, and Silo wants a start for a stream it keeps no progress for.
     req.channelId != null -> 0.0
     // Incognito keeps its progress here, and Silo then wants the start named (it answers 422 without one): where the title was left, or its beginning.
-    req.leavesNoTrace -> if (played) 0.0 else resumeSeconds.takeIf { it > 0 } ?: 0.0
+    req.leavesNoTrace -> resumeSeconds.takeIf { it > 0 } ?: 0.0
+    played && resumeSeconds > 0 -> resumeSeconds
     else -> null
 }

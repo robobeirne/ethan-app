@@ -79,11 +79,26 @@ fun SettingsTab() {
             Gap(h = 2.dp)
             T(graph.store.profile?.name?.let { "For $it" } ?: "For this profile", Type.meta)
             Gap(h = 12.dp)
+            // The list wraps: Up on the first name lands on the last, where the update check lives, and Down
+            // on the last returns to the first. On a Fire TV Cube the check was 27 presses from Home.
+            val order = remember { SettingsSection.entries.flatMap { sec -> SettingsPages.all.filter { it.section == sec }.map { it.id } } }
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            fun wrapTo(id: String, top: Boolean) = scope.launch {
+                selected = id
+                listState.scrollToItem(if (top) 0 else (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                repeat(10) { if (runCatching { names.getValue(id).requestFocus() }.getOrDefault(false)) return@launch; delay(40) }
+            }
             LazyColumn(
                 Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
-                    // Right goes to the page's first setting, wherever on the list you are.
-                    if (e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown) { enter(); true } else false
+                    when {
+                        // Right goes to the page's first setting, wherever on the list you are.
+                        e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown -> { enter(); true }
+                        e.key == Key.DirectionUp && selected == order.first() && order.size > 1 -> { if (e.type == KeyEventType.KeyDown) wrapTo(order.last(), top = false); true }
+                        e.key == Key.DirectionDown && selected == order.last() && order.size > 1 -> { if (e.type == KeyEventType.KeyDown) wrapTo(order.first(), top = true); true }
+                        else -> false
+                    }
                 },
+                state = listState,
                 contentPadding = PaddingValues(bottom = 80.dp),
             ) {
                 SettingsSection.entries.forEach { sec ->
