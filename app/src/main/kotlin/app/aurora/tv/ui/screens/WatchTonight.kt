@@ -107,11 +107,12 @@ fun WatchTonightScreen() {
                         if (more && deck.size - at < 3) scope.launch { fill() }
                     })
                     PillButton("More info", Icons.info, onClick = { nav.go(Route.Details(pick.detailTarget)) })
-                    val inList = pick.userState?.inWatchlist == true
+                    val inList = app.aurora.tv.ui.components.Listed.of(pick.detailTarget, pick.userState?.inWatchlist)
                     PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
                         scope.launch {
                             runCatching { graph.catalog.setWatchlist(pick.detailTarget, !inList) }
                                 .onSuccess {
+                                    app.aurora.tv.ui.components.Listed.now[pick.detailTarget] = !inList
                                     Toast.show(if (inList) "Removed from My List" else "Added to My List")
                                     deck[at] = pick.copy(userState = (pick.userState ?: app.aurora.silo.UserState()).copy(inWatchlist = !inList))
                                 }

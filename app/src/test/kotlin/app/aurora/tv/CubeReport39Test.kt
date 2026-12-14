@@ -1,6 +1,13 @@
 package app.aurora.tv
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import app.aurora.tv.ui.nav.Route
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,6 +42,96 @@ class CubeReport39Test {
             if (i % 5 == 4) rule.onRoot().captureToImage()
         }
     }
+    private val graph: Graph get() = (androidx.test.core.app.ApplicationProvider.getApplicationContext<AuroraApp>()).graph
+
+    @OptIn(coil3.annotation.DelicateCoilApi::class)
+    @org.junit.Before fun setUp() {
+        coil3.SingletonImageLoader.reset()
+        app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
+        graph.enterDemo(true)
+        graph.store.profile = app.aurora.silo.Profile("p1", "Alex", isPrimary = true)
+    }
+    @org.junit.After fun tearDown() { graph.profileChanged() }
+
+    private fun focusedNode() = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().singleOrNull()
+    private fun focusedLabel(): String = focusedNode()?.let { n ->
+        n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: n.boundsInRoot.toString()
+    } ?: "nothing"
+    private fun panes(): List<String> = rule.onAllNodes(SemanticsMatcher("pane") { it.config.getOrNull(SemanticsProperties.PaneTitle) != null }).fetchSemanticsNodes().map { it.config[SemanticsProperties.PaneTitle] }
+    private fun key(k: Key, after: Long = 1500) { rule.onRoot().performKeyInput { pressKey(k) }; settle(after) }
+    private fun back(after: Long = 2500) { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(after) }
+
+    /**
+     * A title page opened from a Continue Watching card's menu came back to the hero, 0 of 11 on the card.
+     * Back on the open side menu did the same.
+     */
+    @Test fun backFromATitlePageOpenedFromACardsMenuLandsOnTheCard() {
+        rule.setContent { AuroraRoot(graph, Route.Main()) }
+        settle(5000)
+        key(Key.DirectionDown); key(Key.DirectionRight)
+        val card = focusedLabel()
+        key(Key.Menu)
+        val info = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("info", substring = true, ignoreCase = true)).fetchSemanticsNodes()
+        assertTrue("the menu offers the title page: ${focusedLabel()}", info.isNotEmpty())
+        var n = 0
+        while (!focusedLabel().contains("info", ignoreCase = true) && n++ < 8) key(Key.DirectionDown, 400)
+        key(Key.Enter, 4000)
+        assertEquals(listOf("Title page"), panes())
+        back(4000)
+        assertEquals(listOf("Home"), panes())
+        assertEquals("Back from the title page lands on the card it was opened from", card, focusedLabel())
+    }
+
+    @Test fun backOnTheSideMenuLandsOnTheCardLeft() {
+        rule.setContent { AuroraRoot(graph, Route.Main()) }
+        settle(5000)
+        key(Key.DirectionDown)
+        val card = focusedLabel()
+        key(Key.DirectionLeft)
+        assertTrue("Left of the first card opens the side menu: ${focusedLabel()}", (focusedNode()?.boundsInRoot?.left ?: 999f) < 100f)
+        back()
+        assertEquals("Back on the side menu lands on the card left", card, focusedLabel())
+    }
+
+    /**
+     * The player's time bar carried no text for a screen reader: 28 of 29 items did. It now says
+     * where the film is, how long it runs, and which keys move it.
+     */
+    @Test fun theTimeBarSaysWhereTheFilmIs() {
+        assertEquals("Time bar. 12 minutes 5 seconds of 1 hour 40 minutes. Left and Right move through it.", app.aurora.tv.ui.player.timeBarLabel(725.0, 6000.0))
+        assertEquals("1 minute 1 second", app.aurora.tv.ui.player.spokenTime(61.0))
+        assertEquals("0 seconds", app.aurora.tv.ui.player.spokenTime(0.0))
+        assertEquals("2 hours 0 minutes", app.aurora.tv.ui.player.spokenTime(7215.0))
+        assertEquals("a live stream has no length", "Time bar. 30 seconds played.", app.aurora.tv.ui.player.timeBarLabel(30.0, 0.0))
+    }
+
+    /**
+     * The side menu row of the open page did not say it was the open one, and the hero's list
+     * button kept its plus after an add.
+     */
+    @Test fun theOpenPageIsNamedAndTheHerosListButtonAnswers() {
+        rule.setContent { AuroraRoot(graph, Route.Main()) }
+        settle(5000)
+        assertTrue("the open page's row says selected", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Home, selected")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("no other row does", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(", selected", substring = true)).fetchSemanticsNodes().size == 1)
+        key(Key.DirectionRight); key(Key.DirectionRight)
+        assertEquals("Add to My List", focusedLabel())
+        key(Key.DirectionCenter, after = 3000)
+        assertEquals("Remove from My List", focusedLabel())
+        key(Key.DirectionCenter, after = 3000)
+        assertEquals("Add to My List", focusedLabel())
+    }
+
+    /** A change made on one page is known on the next, whatever that page loaded earlier. */
+    @Test fun aListChangeIsKnownOnEveryPage() {
+        val listed = app.aurora.tv.ui.components.Listed
+        assertFalse(listed.of("m1", null)); assertTrue(listed.of("m1", true))
+        listed.now["m1"] = false
+        assertFalse("the change wins over what the page loaded", listed.of("m1", true))
+        graph.profileChanged()
+        assertTrue("another profile starts clean", listed.of("m1", true))
+    }
+
     private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
 
     /**

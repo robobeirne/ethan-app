@@ -1,6 +1,7 @@
 package app.aurora.tv.ui.player
 
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.derivedStateOf
@@ -1322,6 +1323,18 @@ suspend fun isLastEpisode(catalog: Catalog, w: Item): Boolean? {
     } catch (c: CancellationException) { throw c } catch (e: Exception) { null }
 }
 
+/** A length of time in words a screen reader says well: "1 hour 2 minutes 5 seconds". */
+internal fun spokenTime(seconds: Double): String {
+    val s = seconds.coerceAtLeast(0.0).toLong()
+    val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
+    fun n(v: Long, word: String) = "$v $word" + if (v == 1L) "" else "s"
+    return listOfNotNull(n(h, "hour").takeIf { h > 0 }, n(m, "minute").takeIf { m > 0 || h > 0 }, n(sec, "second").takeIf { h == 0L }).joinToString(" ")
+}
+
+/** What a screen reader says on the time bar: where the film is, how long it runs, and which keys move it. */
+internal fun timeBarLabel(pos: Double, dur: Double): String =
+    if (dur > 0) "Time bar. ${spokenTime(pos)} of ${spokenTime(dur)}. Left and Right move through it." else "Time bar. ${spokenTime(pos)} played."
+
 fun clock(seconds: Double): String {
     val s = seconds.coerceAtLeast(0.0).toLong()
     val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
@@ -1474,7 +1487,8 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                             else -> false
                         }
                     }
-                    .focusable(),
+                    .focusable()
+                    .semantics { contentDescription = timeBarLabel(shown, dur) },
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Canvas(Modifier.fillMaxWidth().height(14.dp)) {

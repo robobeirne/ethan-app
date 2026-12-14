@@ -133,9 +133,9 @@ fun cardActions(
     // No resume point, no watched mark, nothing in the history: for a peek at someone else's series, or a present to check.
     add(MenuAction("Play without saving to history", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
     add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
-    val inList = item.userState?.inWatchlist == true
+    val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
     add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) {
-        send(if (inList) "Removed from My List" else "Added to My List") { catalog.setWatchlist(item.detailTarget, !inList) }
+        send(if (inList) "Removed from My List" else "Added to My List") { catalog.setWatchlist(item.detailTarget, !inList); Listed.now[item.detailTarget] = !inList }
     })
     if (row != null && (row.isResumeRow || row.isNextUpRow)) {
         // A merged row holds both kinds: a card with no progress came from Next Up.
