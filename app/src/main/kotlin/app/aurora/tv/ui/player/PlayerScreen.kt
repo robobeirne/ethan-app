@@ -1641,12 +1641,12 @@ private fun SeriesEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
 }
 
 /**
- * One line at the top when the chosen subtitle cannot be drawn: an empty file, or one in another form than announced.
+ * One line at the top about the chosen subtitle file: still being prepared by the server, empty, or not loaded.
  * It stays for twelve seconds. Without it the panel shows a tick and the screen shows nothing.
  */
 @Composable
 private fun SubtitleFaultNote(e: Engine, modifier: Modifier) {
-    val fault = e.subtitleFault
+    val fault = e.subtitleNote
     var shown by remember(e) { mutableStateOf<String?>(null) }
     LaunchedEffect(fault) { shown = fault; if (fault != null) { delay(12_000); shown = null } }
     shown?.let {

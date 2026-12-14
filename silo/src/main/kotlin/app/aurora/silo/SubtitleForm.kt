@@ -42,11 +42,11 @@ enum class SubtitleForm(val word: String) {
         }
 
         /**
-         * What the first bytes of a file are, or null when they are none of the four. Used to check a file against
-         * the form it was announced in, so a mismatch is said on screen and never again passes as "subtitles on".
+         * What the first bytes of a file are, or null when they are none of the four. A file is read in the form its
+         * own bytes show: the address and the codec are hints, and one wrong hint must not empty the screen again.
          */
         fun sniff(head: String): SubtitleForm? {
-            val text = head.trimStart('﻿', ' ', '\t', '\r', '\n')
+            val text = head.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
             if (text.isEmpty()) return null
             if (text.startsWith("WEBVTT")) return WebVtt
             if (text.startsWith("[Script Info]", ignoreCase = true) || text.contains("\n[V4+ Styles]") || text.contains("\n[V4 Styles]")) return Ssa
@@ -56,22 +56,6 @@ enum class SubtitleForm(val word: String) {
             if (lines.size == 2 && lines[0].toIntOrNull() != null && srtTime.matches(lines[1])) return SubRip
             if (lines.isNotEmpty() && srtTime.matches(lines[0])) return SubRip
             return null
-        }
-
-        /** True when the head of a file holds at least one timing line: a file with none draws nothing. */
-        fun hasCue(head: String): Boolean = head.contains("-->") || head.contains("Dialogue:") || head.contains("<p ")
-
-        /**
-         * What to tell the viewer about a subtitle file, or null when all is well. [announced] is the form the
-         * player was told to read it in.
-         */
-        fun fault(announced: SubtitleForm, head: String?): String? = when {
-            head == null -> "These subtitles did not load. Choose them again, or pick another."
-            head.isBlank() || !hasCue(head) -> "This subtitle file holds no lines. Pick another."
-            else -> sniff(head).let { real ->
-                if (real != null && real != announced) "These subtitles arrived as ${real.word}, not ${announced.word}, and cannot be drawn. Pick another."
-                else null
-            }
         }
     }
 }
