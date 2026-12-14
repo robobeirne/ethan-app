@@ -137,6 +137,18 @@ object TrackNames {
         when (l.lowercase()) { "stereo" -> "Stereo"; "mono" -> "Mono"; else -> l.substringBefore('(') }
     } ?: when (val ch = a.channels) { null -> null; 1 -> "Mono"; 2 -> "Stereo"; else -> if (ch >= 6) "${ch - 1}.1" else "$ch ch" }
 
+    private val CODEC_WORDS = Regex("(?i)\\b(atsc|a/52[ab]?|e-?ac-?3|ac-?3|dts(-?hd)?|ma|hra|truehd|atmos|he-?aac|aac|lc|dolby|digital|plus|surround|stereo|mono|l?pcm|flac|opus|mp[23]|vorbis|audio|track|ch|kbps|k?hz|bit)\\b")
+
+    /**
+     * A track's own name when it says something a viewer can use ("Director's commentary"), else
+     * null. A name that only repeats the format, as "ATSC A/52A (AC-3)" does, is left to the
+     * language and the detail line, which already says Dolby Digital in plain words.
+     */
+    fun plainTitle(title: String?): String? {
+        val t = title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return t.takeIf { CODEC_WORDS.replace(it, " ").any { c -> c.isLetter() } }
+    }
+
     /** The second line of an audio row: "Dolby Digital+ · 5.1 · Default". */
     fun audioDetail(a: AudioTrack, several: Boolean): String =
         listOfNotNull(audioCodec(a.codec), channels(a), "Default".takeIf { a.default && several }).joinToString(" · ")

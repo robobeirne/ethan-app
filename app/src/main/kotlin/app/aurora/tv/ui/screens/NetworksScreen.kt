@@ -233,9 +233,9 @@ fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: 
             T("${tiles.size}", Type.meta, Modifier.padding(bottom = 2.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> NetworkCard(t, Modifier.size(190.dp, 106.dp), if (i == 0) head else null, nameSize = 24) { onOpen(t) } }
+            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(190.dp, 106.dp), if (i == 0) head else null, nameSize = 24) { onOpen(t) } } }
             item(key = "all-networks") {
-                Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
+                app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
                     Box(Modifier.fillMaxSize().background(G.surface))
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
@@ -243,7 +243,7 @@ fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: 
                         MarqueeText(if (studios) "All studios" else "All networks", 24.sp, maxLines = 1)
                         T("${tiles.size} on shelves", Type.caption, maxLines = 1)
                     }
-                }
+                } }
             }
         }
     }

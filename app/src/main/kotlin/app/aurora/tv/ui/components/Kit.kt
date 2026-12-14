@@ -35,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -206,6 +208,8 @@ fun friendly(t: Throwable): String = when {
     t is SiloException && t.status == 404 -> "This title is no longer on your server."
     t is SiloException && t.status >= 500 -> "Your Silo server had a problem. Try again in a moment."
     t is SiloException && t.status == 429 -> "Your Silo server is busy. Try again in a moment."
+    // 422: the server does not take the question as this version asks it. Only an update mends that, so say so.
+    t is SiloException && t.status == 422 -> "Your Silo server does not take this question the way ${Brand.NAME} asked it (422). Trying again will not help. Check for a newer ${Brand.NAME} in Settings."
     // Any other refusal: show Silo's own reason and code, so the cause is never hidden behind "can't reach".
     t is SiloException && t.status in 400..499 -> "Silo refused this request (${t.status}). ${t.message}".trim()
     // The server answered. What failed is reading the answer: say so, and say which answer, never "can't reach".
@@ -365,3 +369,42 @@ fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, ground: Color = G.gr
         drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 1f to ground, startY = size.height - b, endY = size.height),
             topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - b), size = androidx.compose.ui.geometry.Size(size.width, b))
     }
+
+
+/**
+ * Which tile of a page of rows had focus, kept with the page, so Back from the grid a tile opened
+ * lands on that tile again. A tile's key is its row's key, a bar, then its own name in the row.
+ */
+class TileFocus(private val saved: androidx.compose.runtime.MutableState<String?>) {
+    private val spots = HashMap<String, FocusRequester>()
+    /** True while [restore] is still looking: focus that lands elsewhere in that moment is not the viewer's choice. */
+    private var restoring = false
+    val key: String? get() = saved.value
+    fun spot(key: String): FocusRequester = spots.getOrPut(key) { FocusRequester() }
+    fun focused(key: String) { if (!restoring) saved.value = key }
+
+    /** Puts focus back on the tile left, once its row has drawn. [reach] scrolls the page to a row by its key. */
+    suspend fun restore(reach: suspend (rowKey: String) -> Unit): Boolean {
+        val k = saved.value ?: return false
+        restoring = true
+        try {
+            repeat(40) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (runCatching<Any?> { spots[k]?.requestFocus() }.getOrNull() == true) return true
+                reach(k.substringBefore('|'))
+                kotlinx.coroutines.delay(50)
+            }
+            return false
+        } finally { restoring = false }
+    }
+}
+
+val LocalTileFocus = androidx.compose.runtime.compositionLocalOf<TileFocus?> { null }
+
+/** Marks [content] as one tile of the page's [TileFocus]. Outside such a page it changes nothing. */
+@androidx.compose.runtime.Composable
+fun TileSpot(key: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+    val memory = LocalTileFocus.current
+    if (memory == null) content()
+    else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.focusRequester(memory.spot(key)).onFocusChanged { if (it.hasFocus) memory.focused(key) }) { content() }
+}

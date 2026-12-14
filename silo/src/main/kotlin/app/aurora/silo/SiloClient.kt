@@ -1,6 +1,7 @@
 package app.aurora.silo
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -170,11 +171,32 @@ data class BrowseQuery(
     val type: String? = null,
     val genre: String? = null,
     val text: String? = null,
+    /** Titles whose sort name starts this way. Silo ignores it beside [text], so ask for it alone. */
+    val namePrefix: String? = null,
     val cursor: String? = null,
     val limit: Int = 60,
     /** Asks Silo for an estimated total instead of an exact count, which is far cheaper on big libraries. */
     val skipTotal: Boolean = false,
 )
+
+/**
+ * Search results in the order a viewer reads them: titles that start with what was typed, then
+ * titles holding a word that starts with it, then the rest. Silo's own order holds within each.
+ */
+internal fun rankSearch(typed: String, items: List<Item>): List<Item> {
+    val q = typed.trim().lowercase()
+    if (q.isEmpty()) return items.distinctBy { it.id }
+    fun rank(i: Item): Int {
+        val t = i.title.lowercase()
+        val bare = t.removePrefix("the ").removePrefix("a ").removePrefix("an ")
+        return when {
+            t.startsWith(q) || bare.startsWith(q) -> 0
+            t.split(' ', '-', ':').any { it.startsWith(q) } -> 1
+            else -> 2
+        }
+    }
+    return items.distinctBy { it.id }.sortedBy(::rank)
+}
 
 /**
  * A catalog query the filter browser builds. [rules] combine with AND;
@@ -336,7 +358,7 @@ class SiloClient(
         val p = linkedMapOf(
             "source" to query.source, "library_id" to query.libraryId, "section_id" to query.sectionId,
             "collection_id" to query.collectionId, "sort" to query.sort, "type" to query.type,
-            "genre" to query.genre, "q" to query.text, "cursor" to query.cursor, "limit" to query.limit.toString(),
+            "genre" to query.genre, "q" to query.text, "name_prefix" to query.namePrefix, "cursor" to query.cursor, "limit" to query.limit.toString(),
             "scope" to if (query.source == "section") "home" else null,
             "skip_total" to if (query.skipTotal) "true" else null,
         ).filterValues { !it.isNullOrBlank() }
@@ -344,8 +366,19 @@ class SiloClient(
         return get("/catalog?$qs&$imageParams")
     }
 
-    override suspend fun search(text: String): List<Item> =
-        browse(BrowseQuery(text = text, sort = null, limit = 48)).items
+    /**
+     * Silo's text search, with the titles that start with what was typed asked for beside it.
+     * Three letters of a name ("shr") can find people and no title in the text search alone.
+     */
+    override suspend fun search(text: String): List<Item> = kotlinx.coroutines.coroutineScope {
+        val q = text.trim()
+        val starts = async {
+            if (q.length !in 2..24) emptyList()
+            else runCatching { browse(BrowseQuery(namePrefix = q, sort = "title", limit = 12, skipTotal = true)).items }.getOrDefault(emptyList())
+        }
+        val found = browse(BrowseQuery(text = text, sort = null, limit = 48)).items
+        rankSearch(q, starts.await() + found)
+    }
 
     override suspend fun item(id: String): Item = get("/catalog/items/${enc(id)}?$imageParams")
 
@@ -626,14 +659,16 @@ class SiloClient(
 
     // ---------- 0.13: calendar, box sets, people, "Also in", series alerts ----------
 
+    // Silo answers 422 to a query parameter an endpoint does not name. The calendar and the
+    // box set search take no artwork sizes, so none are sent.
     override suspend fun calendar(start: String, end: String, filter: String, zone: String): List<CalendarDay> =
-        get<CalendarPage>("/calendar?start=$start&end=$end&filter=${enc(filter)}&timezone=${enc(zone)}&$imageParams").events
+        get<CalendarPage>("/calendar?start=$start&end=$end&filter=${enc(filter)}&timezone=${enc(zone)}").events
 
     override suspend fun searchCapabilities(): SearchCapabilities =
         runCatching { get<SearchCapabilities>("/catalog/search/capabilities") }.getOrDefault(SearchCapabilities())
 
     override suspend fun searchBoxSets(q: String, limit: Int): List<BoxSet> =
-        get<BoxSetPage>("/catalog/box-sets?q=${enc(q)}&limit=$limit&$imageParams").items
+        get<BoxSetPage>("/catalog/box-sets?q=${enc(q)}&limit=$limit").items
 
     override suspend fun boxSetById(id: String, libraryId: String?): BoxSet? =
         runCatching { get<BoxSet>("/catalog/box-sets/${enc(id)}?" + (libraryId?.let { "library_id=${enc(it)}&" } ?: "") + imageParams) }

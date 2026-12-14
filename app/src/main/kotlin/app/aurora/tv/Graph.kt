@@ -227,8 +227,15 @@ class Graph(context: Context) {
     /** Several changes in a row, as when an episode ends and the next starts, make one reload. */
     private fun bumpHome() {
         homeBump?.cancel()
-        homeBump = scope.launch { kotlinx.coroutines.delay(1_500); memHome = null; homeTick++ }
+        homeBump = scope.launch { kotlinx.coroutines.delay(1_500); memHome = null; homeBehind = false; homeTick++ }
     }
+
+    /** True from the moment the player closes until Home is dropped for a fresh read: its cards are a step behind. */
+    @Volatile var homeBehind = false
+        private set
+
+    /** The player is closing and its last position is on the way to Silo. Always followed by [playbackEnded]. */
+    fun playbackLeaving() { homeBehind = true }
 
     /**
      * A stream has just closed and Silo has its last position: Continue Watching and the hero have moved.

@@ -172,6 +172,8 @@ fun PlayerScreen(initial: PlayRequest) {
     var hlsNow by remember { mutableStateOf(false) }
     /** How often this title was opened again because its stream starved. */
     var restarts by remember(req.contentId) { mutableIntStateOf(0) }
+    /** Times a stalled stream was opened again since it last ran clean. */
+    var reopens by remember(req.contentId) { mutableIntStateOf(0) }
     /** Set when a session restarts while paused, so the new stream waits too. */
     var resumePaused by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf<Phase>(Phase.Loading) }
@@ -288,7 +290,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val s = session
         if (e == null) {
             // Between plans during failure recovery there is no engine, but the session is still open.
-            if (s != null && s.isStarted) graph.scope.launch { try { s.stop(s.started.playerStartSeconds, true) } finally { graph.playbackEnded() } }
+            if (s != null && s.isStarted) { graph.playbackLeaving(); graph.scope.launch { try { s.stop(s.started.playerStartSeconds, true) } finally { graph.playbackEnded() } } }
             session = null
             return
         }
@@ -297,7 +299,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing && !e.waiting
         // Home is read again once Silo holds the last position, so the row and the hero show this title where it was left.
-        if (s != null) graph.scope.launch { try { s.stop(playerSec, paused) } finally { graph.playbackEnded() } }
+        if (s != null) { graph.playbackLeaving(); graph.scope.launch { try { s.stop(playerSec, paused) } finally { graph.playbackEnded() } } }
         else if (graph.demo) graph.playbackEnded()
         e.release()
         engine = null; session = null
@@ -334,7 +336,7 @@ fun PlayerScreen(initial: PlayRequest) {
         subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8"); hlsNow = hls
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
+            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
         stalls.newPlan(hls)
         phase = Phase.Playing
@@ -438,7 +440,7 @@ fun PlayerScreen(initial: PlayRequest) {
     fun seekSource(target: Double) {
         // No jump while a stream is still opening: there is no position yet to jump from.
         if (engine == null || phase != Phase.Playing) return
-        val t = target.coerceIn(0.0, (srcDuration() - 1).coerceAtLeast(0.0))
+        val t = target.coerceIn(0.0, (srcDuration() - Stuck.END_GUARD_S).coerceAtLeast(0.0))
         val s = session
         // A playlist reaches what it holds. One long response with no index reaches nothing: the player could only start it over.
         val held = if (hlsNow) offset()..(srcPos() + (engine?.bufferedAheadMs ?: 0L) / 1000.0) else null
@@ -502,7 +504,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
-                val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && !it.played && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
+                val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
                 val carriedAudio = wantAudio?.let { a -> pre?.versions?.firstOrNull()?.audioTracks?.let { list -> matchAudio(list, a) } }
                 val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
                 // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
@@ -548,7 +550,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps)
+                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere)
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
                 Trace.say("start: hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
                 if (resumePaused) { engine?.pause(); resumePaused = false }
@@ -595,6 +597,7 @@ fun PlayerScreen(initial: PlayRequest) {
         var lastReport = System.currentTimeMillis()
         var lastTick = lastReport
         var seeks = e.seeks
+        var calmFrom = 0L
         while (isActive) {
             // Four updates a second while the timeline shows; one when the screen is clean, to spare the stick.
             delay(if (controls || scrubSec != null || undoLeft != null || askLeft != null) 250 else 1000)
@@ -609,6 +612,15 @@ fun PlayerScreen(initial: PlayRequest) {
                 Trace.say("starved: buffer full, stuck ${e.stuckMs} ms. Opening again at ${srcPos().toInt()} s, try $restarts")
                 Toast.show("The stream stalled. Starting it again from here.")
                 req = req.copy(startAt = srcPos())
+            }
+            // A film that had begun and stands still: open the stream again from this second. A stream with an index
+            // is read again on a fresh connection; one without goes back through the server.
+            if (e.playing && e.stuckMs < Stuck.AFTER_MS) { if (calmFrom == 0L) calmFrom = now else if (now - calmFrom >= Stuck.CALM_MS) reopens = 0 } else calmFrom = 0L
+            if (!graph.demo && phase == Phase.Playing && e.begun && !e.full && Stuck.reopen(e.stuckMs, reopens)) {
+                reopens++
+                Trace.say("stalled ${e.stuckMs} ms: ahead=${e.bufferedAheadMs} ms silent=${e.msSinceLastByte} ms. Opening again at ${srcPos().toInt()} s, try $reopens")
+                Toast.show("The stream stalled. Opening it again from here.")
+                if (!e.reconnect()) req = req.copy(startAt = srcPos())
             }
             // The offers count down while playing and freeze while paused.
             if (e.playing) {
@@ -871,12 +883,17 @@ fun PlayerScreen(initial: PlayRequest) {
         }
     }
     // Controls that hide themselves hand focus back to the screen, so the next press scrubs or pauses.
-    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null) { if (!controls && skip == null && skipUndo == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
+    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null) { if (!controls && skip == null && skipUndo == null && !breakAsk && breakLeft == null && undoLeft == null && askLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { ev ->
                 val code = ev.key.nativeKeyCode
+                // One Back closes a panel, wherever focus sits inside it. The subtitle search steps back through its own pages.
+                if (code == AKey.KEYCODE_BACK && phase == Phase.Playing && panel != Panel.None && panel != Panel.FindSubs && breakLeft == null) {
+                    if (ev.type == KeyEventType.KeyUp) { panel = Panel.None; showControls() }
+                    return@onPreviewKeyEvent true
+                }
                 // OK let go on a clean screen: a short press pauses, and a hold hands the film back at the speed it had.
                 if (ev.type == KeyEventType.KeyUp && okDown && (code == AKey.KEYCODE_DPAD_CENTER || code == AKey.KEYCODE_ENTER || code == AKey.KEYCODE_NUMPAD_ENTER)) {
                     val before = heldFrom
@@ -921,7 +938,9 @@ fun PlayerScreen(initial: PlayRequest) {
                     }
                     // A panel owns the arrows and OK while it is open, however it was opened: the Info and
                     // subtitles keys open one over a clean screen, with the controls still hidden.
-                    else -> if (!controls && phase == Phase.Playing && !postPlay && panel == Panel.None) {
+                    // A buffering offer on a clean screen owns the arrows and OK: they reach its two buttons.
+                    else -> if (!controls && (undoLeft != null || askLeft != null)) false
+                    else if (!controls && phase == Phase.Playing && !postPlay && panel == Panel.None) {
                         when (code) {
                             AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_DPAD_RIGHT -> {
                                 // Netflix-style: left or right from a clean screen starts scrubbing.
@@ -1063,7 +1082,8 @@ fun PlayerScreen(initial: PlayRequest) {
                         PillButton("Keep quality", onClick = { askLeft = null; answered = watch?.id; touch() })
                     }
                 }
-                LaunchedEffect(undoLeft != null, askLeft != null) { if (!controls) undoFocus.focusSoon() }
+                // The offer takes focus when it appears, controls up or not: a film that keeps waiting has its controls up.
+                LaunchedEffect(undoLeft != null, askLeft != null) { undoFocus.focusSoon() }
             }
 
             if (postPlay) PostPlay(next!!, seconds = settings.nextCountdown.takeIf { profile?.autoPlayNext != false && graph.features.autoPlayNext } ?: 0, focus = nextFocus, playing = e.playing,
@@ -1787,7 +1807,7 @@ private fun AudioSubtitlePanel(
                         val a = audio[i]
                         val described = listOfNotNull(a.title).any { t -> AUDIO_DESCRIPTION.containsMatchIn(t) }
                         val original = started?.watch?.originalLanguage?.let { o -> a.language?.let { l -> sameLang(o, l) } } == true
-                        val label = listOfNotNull(langName(a.language).takeIf { described } ?: a.title ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described }).joinToString(" · ")
+                        val label = listOfNotNull(langName(a.language).takeIf { described } ?: TrackNames.plainTitle(a.title) ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described }).joinToString(" · ")
                         TrackRow(label.ifBlank { "Track ${i + 1}" }, TrackNames.audioDetail(a, audio.size > 1), i == activeAudio, if (i == activeAudio) fr else null) { if (i != activeAudio) onAudio(i) }
                     }
                 }

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import app.aurora.silo.BoxSet
 import app.aurora.silo.RequestMedia
 import app.aurora.silo.CastMember
+import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.Season
@@ -128,6 +129,15 @@ object DetailsMemo {
     @Synchronized fun clear() = map.clear()
 }
 
+/**
+ * The episode Home's Continue Watching or Next Up row offers for this series, if any. Silo picks a
+ * series' episode two ways: the title page takes any part-watched episode, Home moves past it once
+ * a later one is finished. The viewer met Home's card first, so the title page follows it.
+ */
+internal fun homeEpisode(seriesId: String, home: List<HomeSection>?): Item? =
+    home.orEmpty().asSequence().filter { it.isResumeRow || it.isNextUpRow }.flatMap { it.items.asSequence() }
+        .firstOrNull { it.isEpisode && it.seriesId == seriesId }
+
 @Composable
 fun DetailsScreen(id: String) {
     val graph = LocalGraph.current
@@ -135,10 +145,19 @@ fun DetailsScreen(id: String) {
     val loader = rememberLoader(id to graph.demo, initial = remember(memoKey) { DetailsMemo[memoKey] }) {
         val item = graph.catalog.item(id)
         // A series plays its next-up episode: fetch it for the button label and resume point.
-        val next = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { graph.catalog.item(it) }.getOrNull() }
+        val served = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { graph.catalog.item(it) }.getOrNull() }
+        // Home and this page name the same episode. Right after playback Home's cards are a step
+        // behind, so they are left out until Home has been read again (the tick below).
+        val rows = if (!item.isSeries || graph.homeBehind) null
+            else graph.memoryHome() ?: runCatching { graph.catalog.home().also { graph.saveHome(it) } }.getOrNull()
+        val home = homeEpisode(item.id, rows)
+        val next = if (home != null && home.id != served?.id) runCatching { graph.catalog.item(home.id) }.getOrNull() ?: served else served
         val box = if (item.isSeries) null else runCatching { graph.catalog.boxSet(item.id) }.getOrNull()
         Triple(item, next, box).also { DetailsMemo[memoKey] = it }
     }
+    // Playback ended, here or on another screen: read the page again once Silo holds the new place.
+    val tickAtOpen = remember { graph.homeTick }
+    LaunchedEffect(graph.homeTick) { if (graph.homeTick != tickAtOpen) loader.retry() }
     when (val l = loader.load) {
         Load.Loading -> Centered { Spinner() }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -198,7 +217,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     val shelfState = androidx.compose.foundation.lazy.rememberLazyListState()
     val shelfAll = remember { FocusRequester() }
     val page = rememberScrollState()
-    BackHandler(enabled = section != null || rateOpen || page.value > 0) {
+    // Back climbs to the buttons only from the rows under them. With focus on the buttons a page
+    // that has settled a few pixels down (a series page does) leaves on the first press.
+    var below by remember { mutableStateOf(false) }
+    BackHandler(enabled = section != null || rateOpen || below) {
         when {
             rateOpen -> rateOpen = false
             section != null -> section = null
@@ -378,8 +400,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     }
                 }
             }
-            if (item.isSeries) InlineEpisodes(item, next) { menu = it }
-            else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
+            Column(Modifier.onFocusChanged { below = it.hasFocus }) {
+                if (item.isSeries) InlineEpisodes(item, next) { menu = it }
+                else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
+            }
           }
             LaunchedEffect(rateOpen) {
                 if (!rateOpen) {

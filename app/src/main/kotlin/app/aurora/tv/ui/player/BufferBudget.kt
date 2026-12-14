@@ -44,4 +44,16 @@ object Stuck {
     const val REOPEN_MS = 8_000L
     /** How often one title is opened again before the player stops trying. */
     const val RESTARTS = 3
+    /**
+     * A film that had begun and then stood still is opened again from the same second. A stream stalled on one
+     * connection often runs on a fresh one: on the device a jump forward got three frozen titles going again.
+     * The wait grows before each further try, so a slow server gets room and is not asked over and over.
+     */
+    val WAITS_MS = longArrayOf(15_000L, 25_000L, 45_000L)
+    /** This long of clean play after a stall and the count starts over. */
+    const val CALM_MS = 60_000L
+    /** True when a film stuck for [stuckMs], with [tries] behind it, is due to be opened again. */
+    fun reopen(stuckMs: Long, tries: Int): Boolean = tries in WAITS_MS.indices && stuckMs >= WAITS_MS[tries]
+    /** A jump lands this far before the end at most: a read at the last bytes of a file fails on some servers. */
+    const val END_GUARD_S = 10.0
 }

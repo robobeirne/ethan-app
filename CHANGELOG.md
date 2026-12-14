@@ -2,6 +2,37 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.38.0
+
+The full product assessment on a Fire TV Cube (0.37.4) ranked 19 findings. This version answers 14 of them, three in part. See docs/release-notes/v0.38.0.md.
+
+Playback
+- A stream that had begun and then stood still is opened again at the same second, after 15 s, then 25 s, then 45 s without movement. A stream with an index is read again on a fresh connection. One without goes back through the server. The 0.37.3 rule waited for a full buffer, which a stalled stream never has, and never fired on the device.
+- Fixed: turning subtitles on stopped a stream Silo was still making. The player read it again from its first byte. Once such a stream runs, the subtitle is asked of the server, which opens a new stream with it.
+- Fixed: Resume started at 0:00 on a title seen before, again. 0.37.4 left the start to Silo. Silo keeps "completed" on a progress row for good and its own resume skips such rows. The app now names the saved place for a played title that has one.
+- The "Playback keeps buffering" offer takes focus when it shows. OK pressed its button before only with the controls hidden. With them up, OK paused the film.
+- One Back closes the Audio and Subtitles panel. The first press left it drawn with no focus.
+- A jump lands 10 s before the end at most. A jump to the last second ended in a source error.
+
+Finding and following
+- Fixed: Coming Up answered "Silo refused this request (422)" on every chip. The app sent artwork sizes the calendar does not take. The box set search made the same mistake.
+- The series page names the episode Home's card names. Silo picks a series' episode two ways, and three series of ten disagreed.
+- Search asks for titles that start with what was typed beside the text search, and lists those first. "shr" found people and no title.
+- A director's or a saga's road no longer marks a film "Not on your server" when the server spells its name with other marks ("Time… in Hollywood").
+- Search says why no request is offered when the server has requests off or the profile may not request.
+- A search link opens Search while the app sits on Home, and wakes the app's screensaver.
+
+Back and focus
+- Back on the open side menu returns to the card left, as Right does. The 0.37.3 fix moved focus by geometry and landed on the hero.
+- A series page leaves on the first Back. The page had settled a few pixels down and the first press only scrolled it back.
+- Back from a title page opened through a Continue Watching card's menu returns to that card.
+- The Lounge returns to the door left. Categories returns to the tile left.
+
+Small
+- The Settings list wraps: Up on the first name lands on the last. The update check was 27 presses from Home.
+- An audio track named only for its format ("ATSC A/52A (AC-3)") shows its language. The line under it already says Dolby Digital.
+- A 422 says an update is the fix and trying again is not.
+
 ## 0.37.4
 
 Two more faults from the Fire TV Cube run, traced in the code. See docs/release-notes/v0.37.4.md.

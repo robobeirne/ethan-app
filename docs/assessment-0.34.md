@@ -274,3 +274,182 @@ The lesson for the rubric: section 9 scored playback trust at 7 without a film h
 3. Use the app for five minutes, open ten titles, then read Frames on time and Page turns. If Page turns stays under 90% the app switches to a short fade by itself after twelve moves and says so on that page.
 4. Read Play to picture after the first film starts.
 5. Items 2 to 4 of section 9.4, unchanged.
+
+## 11. A full product assessment on two Fire TV Cubes, and 0.38.0
+
+13 and 14 December 2026. A second assistant, wired to two Fire TV Cubes, ran 0.37.4 for three and a half hours against the household's own Silo server. It worked from a written brief: 15 tasks counted in remote presses, 12 titles played for five minutes each, a 30 minute untouched run, five cold starts, two frame walks, and a check of every claim made for 0.37.1 to 0.37.4. It changed no code. This section folds its report into this one, states what 0.38.0 does about each finding, and holds every score at what the device showed.
+
+The raw logs and screenshots of that run name the server and the household's titles. They stay off this repository. Titles are left out below.
+
+### 11.1 Device and conditions
+
+| Item | Value |
+|---|---|
+| Devices | Two Fire TV Cubes, model AFTR, Fire OS 7.7.1.3 (Android 9), 1989 MB memory |
+| Network | Wi-Fi, 5 GHz, link 702 Mbps |
+| Display | 3840x2160 at 59.94 Hz, HDR10 and HLG |
+| App | 0.37.4, build 49, release signing |
+| Limit | The television was off for most of the run. Frame figures are "no TV" figures. Nobody saw the screen, so drawn subtitles, sound format at the receiver and VoiceView are untested. |
+
+### 11.2 Bars used, with sources
+
+| Area | Bar | Source |
+|---|---|---|
+| Launch to first frame | under 1.5 s | Amazon Vega KPI guide, https://developer.amazon.com/docs/vega/2.0/measure-app-kpis.html |
+| Launch to fully drawn | under 8.0 s | same |
+| Key press to response | under 100 ms | same |
+| Frames on time | over 99% | same |
+| Time to first video frame | under 2.5 s | same |
+| Memory in foreground | under 400 MiB | same |
+| Loading shown, Back behaviour | Loading over 15 s must be shown. Back closes dialogs. | Fire TV test criteria, https://developer.amazon.com/docs/app-testing/test-criteria.html |
+| Text size, safe zone | Body text 14sp or more. Content inside the inner 90%. | Fire TV design guide, https://developer.amazon.com/docs/fire-tv/design-and-user-experience-guidelines.html |
+| Back with a side menu | Back returns to the previous place | Android TV navigation guide, https://developer.android.com/design/ui/tv/guides/foundations/navigation-on-tv |
+| Slow and frozen frames | Slow is over 16 ms. Frozen is over 700 ms. | Android vitals, https://developer.android.com/google/play/vitals/render.md.txt |
+| Video start | under 2 s acceptable, over 4 s people leave | Mux, https://www.mux.com/articles/video-analytics-for-developers-guide |
+| Re-buffer share | under 1% target, over 3% serious | Mux, https://www.mux.com/articles/live-streaming-analytics-the-metrics-that-actually-matter |
+| Buffer defaults | 50 s, 1 s to start, 2 s after a re-buffer | Media3 `DefaultLoadControl` source |
+| Janky frame share | No official bar found. The brief's cap of 10% is used. | none |
+
+### 11.3 What the Cubes measured
+
+| Measure | Read | Bar | Verdict |
+|---|---|---|---|
+| Launch to first screen, median of five | 847 ms | under 1.5 s | Meets |
+| Launch to Home usable | 2.6 s by the app's page, 7.3 s as an upper bound over adb | under 8 s | Meets |
+| Key press to screen | 22 to 25 ms | under 100 ms | Meets |
+| Frames on time, two walks of 8,300 to 8,700 frames | 84.6% and 85.9% | over 99% | Misses. Was 77.7% on 0.37.2. |
+| Janky frames | 15.7% and 14.3% | 10% cap | Misses. Was 22.8%. |
+| Frozen frames | 0 | 0 | Meets |
+| Memory | 124 to 262 MB | under 400 MiB | Meets |
+| Play to picture, 12 titles | median 5.1 s, range 1.9 to 42.1 s | under 2.5 s | 3 of 12 meet. 4 took over 12 s. |
+| Re-buffer share, 30 minute run | 0.5% | under 1% | Meets, on a stream that arrived steadily |
+| Crashes in 3.5 hours | 0 | 0 | Meets |
+
+Playback, 12 titles:
+
+| Check | Result |
+|---|---|
+| Started | 12 of 12 |
+| Resumed at the saved place | 8 of 10. Both misses carry a watched tick. |
+| Five minutes untouched | 7 of 12 clean. Four froze or stuttered for minutes. One froze after a rewind. |
+| Recovered alone from a stall | 0. A long jump forward got three going again. |
+| Jumps landed where asked | Yes, on every title read. Rapid presses are lost while a server-made stream reopens. |
+| Subtitles turned on | 2 of 3 ended in a freeze. |
+| Passed all checks | 4 of 12 |
+
+Every freeze looked the same in the log: the player buffering, under one second held ahead, 0 to 1 MB of a 281 MB budget in use. In two cases the server sent nothing for up to 43 s. The slow titles were slow to start as well. Two causes overlap: some files leave the server or its storage slowly, and the app never asked again.
+
+Tasks, 15 in all: 8 passed, 6 failed, 1 was not run.
+
+| Task | Presses | Result | The big apps, estimated |
+|---|---|---|---|
+| Resume the show in progress | 1 | Pass | 2 to 4 |
+| A film for tonight, well rated | 18 | Pass | 8 to 15 |
+| Everything from one studio, network, director | 9 to 10 | Pass | Not offered as browsing |
+| A kids film for a six-year-old | 17 | Pass | 6 to 10 |
+| Find a title by name | 27 to 29 | Fail on presses. Three letters listed people and no title. | 10 to 20 typed |
+| Subtitles on, size, audio track | about 40 | Fail. Six presses into the player, size in Settings, and the freeze. | 3 to 5 |
+| Jump to the middle of a film | about 90 single presses | Fail on presses. A held key could not be sent. | hold to scrub |
+| Coming Up | 7 | Fail. 422 on every chip. | 3 to 5 |
+| Reach a request screen | none found | Fail | Not offered |
+| Check for an update | 27 | Fail on presses, 2 over | Not offered |
+
+Against Netflix and Prime Video the app wins on resume (one press) and on browsing by studio, network and director, which neither offers. It is level on browsing. It loses on search by name, on reaching subtitles, and on playback that keeps going.
+
+### 11.4 Scores
+
+A score moved only on what the Cubes showed. Nothing was added for 0.38.0: its fixes have not run on a device.
+
+| # | Criterion | Section 10 | 0.37.4 on the Cubes | Why | What 0.38.0 does. No point claimed. |
+|---|---|---|---|---|---|
+| 1 | Time to content | 9 | 9 | 847 ms to first screen. One press to resume. | Nothing. |
+| 2 | Navigation | 8 | 7 | Series pages took two Backs. Back on the side menu jumped to the hero. The update check sat 27 presses away. | All three answered. |
+| 3 | Focus | 8 | 7 | Lost in the player panel after Back. Never reached the buffering offer. Forgotten in the Lounge and Categories. | All four answered. |
+| 4 | Density and cards | 9 | 9 | Six posters a row, a grid of 28,299 films with filter and sort. | Nothing. |
+| 5 | Hero and preview | 9 | 8 | The hero followed the title left, 3 of 4. Its "min left" line lagged the card once. | Nothing direct. |
+| 6 | Typography | 9 | 9 | Body type about 29 px. Settings captions about 24 px. | Nothing. |
+| 7 | Colour and ambience | 9 | 8 | Unfocused hero buttons over bright art read 3.3:1. | Nothing. |
+| 8 | Motion | 6 | 6 | The app's own Page turns line read 14% to 67% on time. | Nothing. |
+| 9 | Title page | 9 | 8 | For 3 series of 10 the page named another episode than Home's card. | The page follows Home's card. |
+| 10 | Player chrome | 9 | 6 | Audio and subtitles six presses in. The buffering offer could not be pressed. The panel lost focus after Back. | The offer and the panel are answered. Reach is not. |
+| 11 | Performance | 5 | 6 | Frames on time 85%, was 77.7%. Capped at 6. No TV attached. | Nothing. |
+| 12 | Accessibility | 7 | 7 | 223 of 224 focus stops labelled. No VoiceView walk. Capped. | Nothing. |
+| 13 | Identity and voice | 9 | 9 | Any capture is recognisable. Two strings were not plain: the 422 text and audio track names. | Both strings rewritten. |
+| 14 | Respect and control | 10 | 10 | No ads, no sound without a press, updates asked for. | Nothing. |
+| 15 | Feature depth | 9 | 7 | Coming Up failed every time. No request screen was reached. | Coming Up fixed. Search says why no request is offered. |
+| 16 | Differentiation | 9 | 9 | Studios, networks, directors and the Lounge, all inside 10 presses. | Nothing. |
+| 17 | Playback trust | 6 | 4 | 4 of 12 titles passed. No stall recovered alone. Two ticked episodes restarted at 0:00. Gain: the 29 Mbps film of 0.37.2 ran clean. | Reopen on a stall, the subtitle switch and resume are answered. |
+| 18 | Platform reach | 3 | 3 | Not tested. | Nothing. |
+| 19 | Distribution | 5 | 5 | The in-app update check works. | Nothing. |
+| 20 | Proof on hardware | 5 | 7 | Two Cubes, 3.5 hours, 12 titles, frame and memory figures. | Nothing. A retest brief goes out with the APK. |
+
+| Average | Section 10 | 0.37.4 on the Cubes |
+|---|---|---|
+| Design craft, criteria 1 to 14 | 8.3 | 7.8 |
+| Product and position, criteria 15 to 20 | 6.2 | 5.8 |
+| Overall | 7.65 | 7.2 |
+
+Usefulness, a second scale the brief added:
+
+| | Score | Evidence |
+|---|---|---|
+| Task success | 5 | 8 of 15 tasks inside the limit |
+| Effort | 6 | Resume beats the big apps. Search, subtitles and a mid-film jump cost far more. |
+| Playback reliability | 4 | 12 of 12 start. 7 of 12 run five minutes clean. |
+| Recovery | 3 | No stall reopened. The one offer of help could not be focused. Back always got out in one press. |
+| Household fit | 6 | Kids works. Requests unreachable. No gate on leaving Kids. |
+
+The design score fell half a point on a device that had never seen the player, the menu or the Lounge. Six of the seven drops are faults of behaviour, not of look: Back, focus and one mismatch between two pages. The look held: density, type, identity and respect kept 9 and 10.
+
+### 11.5 Claims that did not hold
+
+The run checked sixteen lines from 0.37.1 to 0.37.4. Nine fixes held outright and one held three times of four. Three did not hold. One fault reported on 0.37.2 was still there. Two figures were measured again: frames on time rose and stay under the bar, and Back from a Continue Watching card was mixed.
+
+| Claim | What the Cube showed | Why the fix failed | 0.38.0 |
+|---|---|---|---|
+| 0.37.3: a starved stream is opened again | No reopen in 20 minutes of stalls | The rule asked for a full buffer first. Every stall on the device had an empty one. The rule was written for the one freeze seen before, a full buffer with one track starved. | Reopen on time without movement, whatever the buffer holds. Three tries, 15, 25 and 45 s. |
+| 0.37.3: Back on the side menu returns to the card | Back jumped to the hero, 2 of 2. Right returned to the card. | Back moved focus one step right by geometry. From the menu the nearest thing to the right is the hero's button. Right hands focus to the page, which remembers its card. | Back does what Right does. |
+| 0.37.4: a ticked title resumes at its place | Two ticked episodes started at 0:00 | The app stopped naming a start and left it to Silo. Silo's source: a progress row keeps `completed` for good, and its resume returns nothing for a completed row. Reading that source before the fix would have shown it. | The app names the saved place when a played title has one above zero. |
+| 0.37.4: Home shows the title left within 4 s | 3 of 4 | One film appeared in Continue Watching later. Not explained. | Open. |
+| 0.37.2 report: Home and the title page name different episodes | Still there, 3 series of 10 | 0.37.4 made Home read again after playback. The two pages still take their episode from two Silo rules. | The page follows Home's card. |
+
+Two of the three failed fixes were written from one symptom and never run. The third rested on a guess about the server that its source contradicts. The lesson is the one section 10 drew for scores, applied to fixes: a fix is a claim until a device confirms it, and release notes now say so in a closing section.
+
+### 11.6 Findings, in the report's order of harm
+
+| # | Finding | Layer | 0.38.0 |
+|---|---|---|---|
+| F1 | Direct-play titles freeze for minutes and never recover | Player. Server or storage for the slow files. | Answered in the app: reopen at the same second. The slow files stay slow. |
+| F2 | Subtitles on stops the stream, 2 of 3 | Player | Answered for server-made streams: the server opens a new stream with the subtitle. The direct-play case looks like F1 and gets the reopen. |
+| F3 | The buffering offer cannot be pressed | Player UI | Answered. |
+| F4 | Ticked episodes restart at 0:00 | App and Silo's resume rule | Answered. |
+| F5 | Coming Up fails with 422 | App request | Answered. The app sent artwork sizes the calendar does not take. Every request was checked against Silo's contract. The box set search had the same fault. |
+| F6 | Slow, uneven starts: 1.9 to 42.1 s | Server or storage | Open. The app waits and says so. |
+| F7 | Back in the Audio and Subtitles panel leaves it drawn with no focus | Player UI | Answered. |
+| F8 | No request screen reached. One "Not on your server" label wrong. | App data | In part. The label fault came from punctuation in a name and is fixed. Search offers a request when the server takes them, and now says why when it does not. Whether this server has requests on is the owner's to check. |
+| F9 | Back does not return to the item left, five cases | Navigation | Answered: series page, Continue Watching card, side menu, Lounge, Categories. |
+| F10 | A search link is ignored while the app is open | App | Answered. |
+| F11 | Home and the series page name different episodes, 3 of 10 | App over two Silo rules | Answered: the page follows Home's card. |
+| F12 | Three letters of a name find people and no title | Search | Answered: titles that start with the text are asked for and listed first. |
+| F13 | Rapid seek presses are lost while a server-made stream reopens. Back 30 s moved 44 s. | Player | Open. |
+| F14 | Frames on time 85% | Rendering | Open. |
+| F15 | A 1080p version chosen for a 4K title with the TV off, unsaid. A film's audio choice not kept. | Player | Open. |
+| F16 | A jump past the end ends in a source error | Player | Answered: a jump stops 10 s short of the end. |
+| F17 | Update check 27 presses away. Settings does not wrap. Subtitle size not in the player. | Settings, player | In part: the list wraps. |
+| F18 | Hero button contrast, caption size, cut cast names, codec names for audio tracks, the 422 text | Polish | In part: the two strings. |
+| F19 | "Sign out" one press under the only avatar. No grown-up step on leaving Kids. | Profile page | Open. |
+
+Fourteen of nineteen are answered, three of those in part. Five stay open.
+
+### 11.7 What stays open, in order
+
+1. Install 0.38.0 on a Cube and run the retest brief. It names one check per fix. Until then no score moves.
+2. Read the server's own log for the slow files. Starts of 13 to 42 s and silences of 43 s point at storage. No app change mends that. Criterion 17 cannot pass 6 while a third of the files start that slowly.
+3. Player reach: Audio and Subtitles one press from the time bar, subtitle size in that panel, seek presses that add up, jumps by a tenth of the film. Criterion 10 and the effort score.
+4. Frames: the walk reads 85% on time against a bar of 99%. Then the same walk with a television on and on a slower stick. Criteria 8 and 11.
+5. A VoiceView walk. Needs the owner's yes and someone listening. Criterion 12.
+6. A grown-up step on leaving Kids, and "Sign out" moved away from the avatar. Household fit.
+7. Owner's decisions, unchanged: a family GitHub release, an Appstore submission, a position on Vega OS. Criteria 18 and 19.
+
+Where the score goes if 0.38.0 holds on the device: playback trust to 6, its cap. Player chrome to 7. Navigation, focus and title page back to 8, 8 and 9. Feature depth to 8. That is nine points over 20 criteria, an overall of about 7.65, the figure this report held before a Cube ever ran the app. The gain from there sits in items 2 to 5.
+

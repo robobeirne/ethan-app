@@ -131,6 +131,13 @@ interface Engine {
     val stuckMs: Long get() = 0
     /** True when the buffer holds all the memory allows. With [stuckMs] it means the stream itself is starved. */
     val full: Boolean get() = false
+    /** True once this stream has shown a picture. A wait before that is the server getting ready, not a stall. */
+    val begun: Boolean get() = false
+    /**
+     * Opens the stream again at the current position on a fresh connection, keeping the session.
+     * False when the stream cannot be read from the middle: the caller then asks the server for a new one.
+     */
+    fun reconnect(): Boolean = false
 
     /** How the picture sits on the TV. */
     fun setFit(fit: PictureFit) {}
@@ -162,6 +169,8 @@ class ExoEngine(
     avoidDolbyVision: Boolean = false,
     /** The bitrate of the stream, which sizes the buffer in seconds. */
     needKbps: Int? = null,
+    /** False for one long response with no index, which can only be read from its first byte. */
+    private val seekable: Boolean = true,
 ) : Engine {
     private val player: ExoPlayer
     private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
@@ -198,6 +207,18 @@ class ExoEngine(
     private val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
     private val capBytes = BufferBudget.cap(Runtime.getRuntime().maxMemory())
     override val full: Boolean get() = allocator.totalBytesAllocated >= capBytes * 9 / 10
+    override var begun = false; private set
+    override fun reconnect(): Boolean {
+        if (!seekable) return false
+        val at = player.currentPosition
+        Trace.say("reconnect at ${at / 1000} s")
+        // Stop drops the stalled connection and keeps the place. Prepare reads again from there.
+        player.stop()
+        player.seekTo(at)
+        player.prepare()
+        movedAt = android.os.SystemClock.elapsedRealtime(); movedPos = at
+        return true
+    }
     /**
      * Reads the player and settles what the screen shows. A starved stream flips between buffering and ready many
      * times a second: while the picture stands still the film counts as waiting, whatever the state says that instant.
@@ -300,7 +321,7 @@ class ExoEngine(
             }
             override fun onPlaybackStateChanged(state: Int) { Trace.say("state=$state") }
             override fun onPlaybackSuppressionReasonChanged(reason: Int) { Trace.say("suppressed=$reason") }
-            override fun onRenderedFirstFrame() { Trace.say("first frame") }
+            override fun onRenderedFirstFrame() { begun = true; Trace.say("first frame") }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 Trace.say("playWhenReady=$playWhenReady reason=$reason")
                 if (playWhenReady) halted = null
@@ -413,6 +434,10 @@ class ExoEngine(
             return true
         }
         if (track.delivery != "sidecar" && embedded.none { it.trackId == track.trackId }) return false
+        // Turning on a track the stream carries makes the player read again from the playhead. One long response
+        // with no index can only be read from its first byte, so the film would stand still while minutes of it
+        // are fetched again. Once such a stream runs, the server opens a new one with the subtitle in it.
+        if (track.delivery != "sidecar" && !seekable && begun) return false
         player.trackSelectionParameters = b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
         if (selectText(track)) { pendingSubtitle = null; return true }
         // Tracks are not listed until the stream loads; pick it once they are.

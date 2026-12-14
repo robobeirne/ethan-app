@@ -105,11 +105,26 @@ object Sagas {
             if (names.isEmpty()) return emptyList()
             val terms = saga.terms.filter { t -> names.any { it.contains(t, ignoreCase = true) } }
             val exact = names.filter { n -> terms.none { n.contains(it, ignoreCase = true) } }
-            return terms.map { QueryRule("title", "contains", JsonPrimitive(it)) } + exact.map { QueryRule("title", "is", JsonPrimitive(it)) }
+            // A server may spell a name with other marks: an ellipsis character for three dots, a curly
+            // apostrophe. A long run of plain words from the name finds it whatever the marks; [match]
+            // then keeps only the real one.
+            val runs = exact.mapNotNull(::plainRun).distinct()
+            return terms.map { QueryRule("title", "contains", JsonPrimitive(it)) } + exact.map { QueryRule("title", "is", JsonPrimitive(it)) } +
+                runs.map { QueryRule("title", "contains", JsonPrimitive(it)) }
         }
         return listOf(false, true).mapNotNull { series ->
             rules(series).takeIf { it.isNotEmpty() }?.let { CatalogQuery(type = if (series) "series" else "movie", anyOf = listOf(it), sort = "release_date", desc = false, limit = 200, skipTotal = true) }
         }
+    }
+
+    /**
+     * The longest run of letters, digits and spaces in a name that holds other marks, when it is
+     * long enough to be a narrow question: three words and twelve characters. Null for a plain name.
+     */
+    internal fun plainRun(name: String): String? {
+        if (name.all { it.isLetterOrDigit() || it == ' ' }) return null
+        val run = name.split(Regex("[^\\p{L}\\p{N} ]+")).map { it.trim() }.maxByOrNull { it.length } ?: return null
+        return run.takeIf { it.length >= 12 && it.count { c -> c == ' ' } >= 2 }
     }
 
     /** One saga as the profile stands on it, asked of the server now. */

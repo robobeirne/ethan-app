@@ -82,6 +82,8 @@ fun SearchTab() {
     var error by remember { mutableStateOf<String?>(null) }
     val firstKey = remember { FocusRequester() }
     var requestsOn by remember { mutableStateOf(false) }
+    // Why a missing title has no request button here, in a line. Null while requests work or the answer is not in.
+    var requestsWhy by remember { mutableStateOf<String?>(null) }
     var requestable by remember { mutableStateOf<List<app.aurora.silo.RequestMedia>>(emptyList()) }
     var boxSets by remember { mutableStateOf<List<app.aurora.silo.BoxSet>>(emptyList()) }
     var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
@@ -108,7 +110,9 @@ fun SearchTab() {
         if (lastId != null && results?.any { it.id == lastId } == true) back.focusSoon() else firstKey.focusSoon()
         suggestions = runCatching { featuredRow(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home()) }.getOrDefault(emptyList())
         genres = runCatching { graph.catalog.facets(null).genres }.getOrDefault(emptyList())
-        requestsOn = runCatching { graph.catalog.requestStatus().usable }.getOrDefault(false)
+        val status = runCatching { graph.catalog.requestStatus() }.getOrNull()
+        requestsOn = status?.usable == true
+        requestsWhy = requestsOffLine(status)
     }
     // Titles the server could fetch, from Silo's request service. Asked after the library search, a little later.
     LaunchedEffect(query, requestsOn, requestTick) {
@@ -161,6 +165,7 @@ fun SearchTab() {
                             T("“${query.trim()}” isn't on your server", Type.title)
                             Gap(h = 6.dp)
                             T(if (requestsOn) "Titles your server can fetch are below. Press one to request it." else "Try another spelling, an actor, or a mood such as slow burn.", Type.body)
+                            if (!requestsOn) requestsWhy?.let { Gap(h = 8.dp); T(it, Type.meta) }
                         }
                     }
                     val recent = graph.settings.recentSearches.lines().filter { it.isNotBlank() }
@@ -276,3 +281,14 @@ fun PersonChip(p: CastMember, onClick: () -> Unit) {
 
 private fun featuredRow(sections: List<app.aurora.silo.HomeSection>): List<Item> =
     (sections.firstOrNull { it.featured } ?: sections.firstOrNull { !it.isResumeRow && it.items.isNotEmpty() })?.items.orEmpty().take(9)
+
+/**
+ * Why Search offers no request for a missing title, said so a viewer knows where the switch is.
+ * Null while requests work, and while the server has not answered.
+ */
+internal fun requestsOffLine(status: app.aurora.silo.FeatureState?): String? = when {
+    status == null || status.usable -> null
+    status.state == "available" && !status.allowed -> "This profile may not request titles. Whoever runs your server can change that in Silo."
+    status.state == "unsupported" -> "This server has no request service, so a missing title cannot be asked for here."
+    else -> "Requests are switched off on this server, so a missing title cannot be asked for here. Whoever runs it can turn them on in Silo."
+}
