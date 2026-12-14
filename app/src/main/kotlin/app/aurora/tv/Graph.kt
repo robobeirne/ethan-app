@@ -4,6 +4,7 @@ import app.aurora.silo.discover.Kids
 import app.aurora.silo.discover.KidsCatalog
 import app.aurora.silo.SettingKeys
 
+import app.aurora.tv.ui.player.OneStream
 import app.aurora.tv.ui.components.Listed
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.screens.notificationText
@@ -134,6 +135,8 @@ class Graph(context: Context) {
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** One stream from this app at a time: an opening waits for the streams being closed. */
+    val streams = OneStream(scope)
 
     // The sky's two curtains are drawn once, ahead of the first page and off the main thread.
     init { scope.launch(Dispatchers.Default) { Aurora.warm() } }

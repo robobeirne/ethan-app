@@ -103,6 +103,8 @@ import app.aurora.silo.lounge.SubtitleRules
 import app.aurora.silo.lounge.Stinger
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.PlaybackSession
+import app.aurora.silo.PlaybackUnavailable
+import app.aurora.silo.StartRefusal
 import app.aurora.silo.StartedPlayback
 import app.aurora.silo.SubtitleTrack
 import app.aurora.silo.TimeRange
@@ -305,7 +307,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val s = session
         if (e == null) {
             // Between plans during failure recovery there is no engine, but the session is still open.
-            if (s != null && s.isStarted) { graph.playbackLeaving(); graph.scope.launch { try { s.stop(s.started.playerStartSeconds, true) } finally { graph.playbackEnded() } } }
+            if (s != null && s.isStarted) { graph.playbackLeaving(); graph.streams.close { try { s.stop(s.started.playerStartSeconds, true) } finally { graph.playbackEnded() } } }
             session = null
             return
         }
@@ -314,7 +316,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing && !e.waiting
         // Home is read again once Silo holds the last position, so the row and the hero show this title where it was left.
-        if (s != null) { graph.playbackLeaving(); graph.scope.launch { try { s.stop(playerSec, paused) } finally { graph.playbackEnded() } } }
+        if (s != null) { graph.playbackLeaving(); graph.streams.close { try { s.stop(playerSec, paused) } finally { graph.playbackEnded() } } }
         else if (graph.demo) graph.playbackEnded()
         e.release()
         engine = null; session = null
@@ -535,20 +537,41 @@ fun PlayerScreen(initial: PlayRequest) {
                 val feat = graph.features
                 // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
                 val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
-                val s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                var s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
                 val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
                 val carriedAudio = wantAudio?.let { a -> pre?.versions?.firstOrNull()?.audioTracks?.let { list -> matchAudio(list, a) } }
                 val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
+                val first = if (resumeAt != null) ask.copy(startAt = resumeAt) else ask
+                // One stream from this app at a time: this opening waits for the one before it and for the stream being closed.
                 // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
-                val st = try {
-                    withContext(NonCancellable) { s.start(if (resumeAt != null) ask.copy(startAt = resumeAt) else ask, pre) }
-                } finally {
-                    if (!currentCoroutineContext().isActive && s.isStarted) graph.scope.launch { s.stop(s.started.playerStartSeconds, true) }
+                suspend fun open(with: PlaybackSession) = graph.streams.open {
+                    try {
+                        withContext(NonCancellable) { with.start(first, pre) }
+                    } finally {
+                        if (!currentCoroutineContext().isActive && with.isStarted) graph.streams.close { with.stop(with.started.playerStartSeconds, true) }
+                    }
+                }
+                val st = try { open(s) } catch (e: PlaybackUnavailable) {
+                    // Silo says the same ask could pass in a moment: a stream just closed still in its count, or a busy
+                    // moment at the start. One quiet second try, then the viewer is told.
+                    if (!e.retryable) throw e
+                    Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
+                    delay(StartRefusal.WAIT_MS)
+                    s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                    open(s)
                 }
                 ensureActive()
+                // More presses came while this stream opened and the jump has moved on: this stream is not the
+                // one wanted. It is closed here and the next opening, at the place the presses reached, waits for that.
+                val heading = seekingTo
+                if (heading != null && req.startAt != null && heading != req.startAt) {
+                    Trace.say("the jump moved on to ${heading.toInt()} s while ${req.startAt?.toInt()} s opened: closing this one")
+                    graph.streams.close { s.stop(st.playerStartSeconds, true) }
+                    return@LaunchedEffect
+                }
                 session = s; started = st; watch = st.watch; audioPick = null
                 val inv = st.plan.subtitle?.inventory.orEmpty()
                 val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }

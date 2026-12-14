@@ -1,5 +1,9 @@
 package app.aurora.tv.ui.player
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+
 /**
  * How many bytes of film the player may hold ahead.
  *
@@ -76,10 +80,42 @@ object Stuck {
  */
 object SeekQueue {
     /** No press for this long and the stream opens at the place the presses added up to. */
-    const val SETTLE_MS = 600L
+    const val SETTLE_MS = 1_200L
     /** Where the jump lands after one more press of [step] seconds, kept inside a film of [duration] seconds. */
     fun add(heading: Double, step: Double, duration: Double): Double {
         val to = (heading + step).coerceAtLeast(0.0)
         return if (duration > 0) to.coerceAtMost((duration - Stuck.END_GUARD_S).coerceAtLeast(0.0)) else to
     }
+}
+
+/**
+ * One stream from this app at a time. Silo counts every open stream against the account, and a paused or
+ * half-opened one counts too. A jump through the server closes one stream and opens another: with the close
+ * sent in the background and the next opening sent at once, quick jumps stacked streams up until Silo refused
+ * the next ("already playing as many videos at once as it's allowed to").
+ *
+ * An opening now waits for the opening before it to end and for every stream being closed to be closed.
+ */
+class OneStream(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private val gate = kotlinx.coroutines.sync.Mutex()
+    private val closing = java.util.concurrent.CopyOnWriteArrayList<kotlinx.coroutines.Job>()
+
+    /** Closes a stream in the background. The next opening waits for it. */
+    fun close(block: suspend () -> Unit) {
+        val j = scope.launch { block() }
+        closing += j
+        j.invokeOnCompletion { closing -= j }
+    }
+
+    /**
+     * Runs [open] once the opening before it has ended and the streams being closed are closed. A close which
+     * hangs holds the next opening [MAX_WAIT_MS] at most. A caller cancelled while it waits opens nothing.
+     */
+    suspend fun <T> open(open: suspend () -> T): T = gate.withLock {
+        kotlinx.coroutines.withTimeoutOrNull(MAX_WAIT_MS) { closing.toList().forEach { it.join() } }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        open()
+    }
+
+    companion object { const val MAX_WAIT_MS = 4_000L }
 }

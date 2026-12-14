@@ -36,7 +36,26 @@ data class StartedPlayback(
     val playerStartSeconds: Double,
 )
 
-class PlaybackUnavailable(message: String) : Exception(message)
+/**
+ * Silo will not play this. [reason] is Silo's own word for why, and [retryable] its word on whether
+ * the same ask could pass a moment later.
+ */
+class PlaybackUnavailable(message: String, val reason: String? = null, val retryable: Boolean = false) : Exception(message)
+
+/** What to do with a start Silo refused. */
+object StartRefusal {
+    /** How long to wait before the one silent second try. A stream this app just closed needs a moment to leave the server's count. */
+    const val WAIT_MS = 1_500L
+    /**
+     * What the viewer reads. Silo writes its account limits for a viewer and those stand as written.
+     * A failed start is worded here: Silo's own line names the remux step, which tells a viewer nothing.
+     */
+    fun say(reason: String?, message: String?): String = when (reason) {
+        "transcode_start_failed" -> "Your server could not get this stream ready. It is often busy for a moment only. Try again."
+        "capacity_unavailable", "route_capability_unavailable" -> "Your server has no room to make this stream right now. Try again in a moment."
+        else -> message?.takeIf { it.isNotBlank() } ?: "Silo found no way to play this file on this device."
+    }
+}
 
 /** How a progress report went. Silo drops a session after 30 quiet minutes and answers 404 or 410. */
 /**
@@ -130,7 +149,7 @@ class PlaybackSession(
             )
         )
         val plan = decision.plan
-            ?: throw PlaybackUnavailable(decision.terminal?.message?.ifBlank { null } ?: "Silo found no way to play this file on this device.")
+            ?: throw PlaybackUnavailable(StartRefusal.say(decision.terminal?.reason, decision.terminal?.message), decision.terminal?.reason?.ifBlank { null }, decision.terminal?.retryable == true)
         val sid = plan.sessionId ?: decision.sessionId ?: throw PlaybackUnavailable("Silo did not open a playback session.")
         sequence = 0; stopped = false
         planAttemptId = UUID.randomUUID().toString(); attemptedKeys.clear(); attemptCount = 1; firstFrameSent = false

@@ -161,7 +161,7 @@ class CubeReport39Test {
         assertEquals("never before the start", 0.0, app.aurora.tv.ui.player.SeekQueue.add(4.0, -10.0, 5_400.0), 0.0)
         assertEquals("never into the last seconds", 5_400.0 - Stuck.END_GUARD_S, app.aurora.tv.ui.player.SeekQueue.add(5_385.0, 30.0, 5_400.0), 0.0)
         assertEquals("a length not yet known holds nothing back", 40.0, app.aurora.tv.ui.player.SeekQueue.add(10.0, 30.0, 0.0), 0.0)
-        assertTrue("the stream opens soon after the last press", app.aurora.tv.ui.player.SeekQueue.SETTLE_MS <= 1_000L)
+        assertTrue("the stream opens soon after the last press", app.aurora.tv.ui.player.SeekQueue.SETTLE_MS <= 1_500L)
     }
 
     /** The choice names the fault, says which side is slow, and holds focus on a fresh start. */
