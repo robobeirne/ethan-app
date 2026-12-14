@@ -32,6 +32,8 @@ class SiloClientTest {
      * the question and its page size, and is refused (400) under any other. Every third title is rated R.
      */
     private var signedTitles: Int? = null
+    /** When set, Silo refuses every start with this terminal. */
+    private var startRefusal: String? = null
 
     private val strictQuery = mapOf(
         "/api/v2/calendar" to setOf("start", "end", "filter", "timezone", "library_id"),
@@ -72,7 +74,7 @@ class SiloClientTest {
                         "items":[{"content_id":"e1","type":"episode","title":"Pilot","series_id":"s1","series_title":"Show","season_number":1,"episode_number":1,"position_seconds":600,"duration_seconds":2400,"genres":[],"keywords":[],"status":"available"}]}]}""")
                     "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1","buffering_quality_v1"],"deliveries":[],"revision":"r"}""")
                     "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start_seconds":10,"end_seconds":70,"source":"scanner","confidence":0.92,"algorithm":"chromaprint:v4"},"credits":{"start_seconds":5000,"end_seconds":5400,"source":"manual"}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
-                    "/api/v2/playback/start" -> json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[{"label":"1080p","display_name":"1080p","bitrate_kbps":20000,"preserves_source":false},{"label":"720p","bitrate_kbps":8000,"preserves_source":false}],"effective_recipe":{"bitrate_kbps":22120},"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
+                    "/api/v2/playback/start" -> startRefusal?.let { json("""{"protocol_version":3,"outcome":"terminal","server_features":[],"terminal":$it}""") } ?: json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[{"label":"1080p","display_name":"1080p","bitrate_kbps":20000,"preserves_source":false},{"label":"720p","bitrate_kbps":8000,"preserves_source":false}],"effective_recipe":{"bitrate_kbps":22120},"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
                     "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600},"effective_recipe":{"bitrate_kbps":12000}}}""")
                     "/api/v2/audio-prefs/s1", "/api/v2/subtitle-prefs/s1" -> json("{}")
                     "/api/v2/notifications/preferences" -> if (request.method == "PUT") json("""{"profile_id":"p","enabled":true,"notify_next_up":false}""")
@@ -663,6 +665,38 @@ class SiloClientTest {
         assertEquals(240.0, startFor(PlayRequest("e1", incognito = true), played = false, resumeSeconds = 240.0))
         assertEquals(240.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 240.0))
         assertEquals(0.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 0.0))
+    }
+
+    /**
+     * On the Cube, quick jumps ended in "Your account is already playing as many videos at once as it's
+     * allowed to", and two first starts in "Failed to resolve remux seek position." Silo marks both as
+     * worth a second try. The app now keeps that mark and Silo's reason, and words the second for a viewer.
+     */
+    @Test
+    fun aRefusedStartKeepsSilosReasonAndWhetherASecondTryCouldPass() = runTest {
+        client.login(base, "robin", "pw")
+        val profile = Profile("7", "Robin")
+        val limit = "Your account is already playing as many videos at once as it's allowed to. Stop anything else playing or paused on your account, then try again."
+        startRefusal = """{"reason":"stream_limit_reached","message":"$limit","retryable":true}"""
+        val a = runCatching { PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m1", startAt = 900.0)) }.exceptionOrNull() as PlaybackUnavailable
+        assertEquals("stream_limit_reached", a.reason); assertTrue(a.retryable)
+        assertEquals("Silo's own words on an account limit stand", limit, a.message)
+
+        startRefusal = """{"reason":"transcode_start_failed","message":"Failed to resolve remux seek position.","retryable":true}"""
+        val b = runCatching { PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m1", startAt = 900.0)) }.exceptionOrNull() as PlaybackUnavailable
+        assertTrue(b.retryable)
+        assertFalse("no server step is named to a viewer", b.message!!.contains("remux"))
+        assertTrue(b.message!!.contains("Try again"))
+
+        startRefusal = """{"reason":"policy_denied","message":"Playback is denied by server policy."}"""
+        val c = runCatching { PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m1")) }.exceptionOrNull() as PlaybackUnavailable
+        assertFalse("a refusal by policy is not tried again", c.retryable)
+        assertEquals("Playback is denied by server policy.", c.message)
+        startRefusal = null
+        assertEquals("with no reason and no words the app still says something", "Silo found no way to play this file on this device.", StartRefusal.say(null, " "))
+        // Each try is a new attempt to Silo, which refuses an attempt id it has seen.
+        val ids = seen.filter { it.url.encodedPath == "/api/v2/playback/start" }.map { kotlinx.serialization.json.Json.parseToJsonElement(it.body!!.utf8()).jsonObject.getValue("playback_attempt_id").jsonPrimitive.content }
+        assertEquals(ids.size, ids.toSet().size)
     }
 
     @Test

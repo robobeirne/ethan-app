@@ -87,6 +87,7 @@ Player
 - Audio and subtitle choice, subtitle style and timing, online subtitle search through your server.
 - Styled ASS and SSA subtitles. Frame rate matching for 24p films. Hold OK for 2x speed.
 - Text and Blu-ray picture subtitles are fetched and drawn by Aurora, outside the film stream. A slow subtitle file costs the subtitles, not the film.
+- One stream per television at a time. A jump through the server closes the old stream before it opens the next, so quick jumps stay inside your account's stream limit.
 - A stream which stalls is opened again at the same second, up to three times. After that the film stops with a choice: Try again, Lower quality, Back.
 - One Playback panel with its parts listed and what each stands at: speed, quality, picture, version, sleep timer, sound, stream.
 

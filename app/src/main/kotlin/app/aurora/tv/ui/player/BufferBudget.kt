@@ -1,5 +1,9 @@
 package app.aurora.tv.ui.player
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+
 /**
  * How many bytes of film the player may hold ahead.
  *
@@ -54,6 +58,21 @@ object Stuck {
     const val CALM_MS = 60_000L
     /** True when a film stuck for [stuckMs], with [tries] behind it, is due to be opened again. */
     fun reopen(stuckMs: Long, tries: Int): Boolean = tries in WAITS_MS.indices && stuckMs >= WAITS_MS[tries]
+    /** Bytes within this long mean the stream is delivering again. */
+    const val FLOWING_MS = 3_000L
+    /** A stream which delivers again gets this much longer to show a picture before it is opened anew. */
+    const val FLOWING_GRACE_MS = 15_000L
+    /**
+     * The same, knowing when the last byte came and whether the viewer is in the middle of choosing a place.
+     * On the device the third try came 1.4 s after the server had started to send again, and threw away a
+     * connection which was working. And a try made while the viewer picks a place on the time bar opens the
+     * stream where the film will not be a moment later.
+     */
+    fun reopen(stuckMs: Long, tries: Int, msSinceLastByte: Long?, choosingAPlace: Boolean): Boolean {
+        if (choosingAPlace || !reopen(stuckMs, tries)) return false
+        val flowing = msSinceLastByte != null && msSinceLastByte < FLOWING_MS
+        return !flowing || stuckMs >= WAITS_MS[tries] + FLOWING_GRACE_MS
+    }
     /** After the last try, a film standing this long is handed to the viewer: a choice on screen, with focus. */
     const val ASK_MS = 20_000L
     /** A stream which never showed a frame gets this long before the viewer is asked. */
@@ -76,10 +95,42 @@ object Stuck {
  */
 object SeekQueue {
     /** No press for this long and the stream opens at the place the presses added up to. */
-    const val SETTLE_MS = 600L
+    const val SETTLE_MS = 1_200L
     /** Where the jump lands after one more press of [step] seconds, kept inside a film of [duration] seconds. */
     fun add(heading: Double, step: Double, duration: Double): Double {
         val to = (heading + step).coerceAtLeast(0.0)
         return if (duration > 0) to.coerceAtMost((duration - Stuck.END_GUARD_S).coerceAtLeast(0.0)) else to
     }
+}
+
+/**
+ * One stream from this app at a time. Silo counts every open stream against the account, and a paused or
+ * half-opened one counts too. A jump through the server closes one stream and opens another: with the close
+ * sent in the background and the next opening sent at once, quick jumps stacked streams up until Silo refused
+ * the next ("already playing as many videos at once as it's allowed to").
+ *
+ * An opening now waits for the opening before it to end and for every stream being closed to be closed.
+ */
+class OneStream(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private val gate = kotlinx.coroutines.sync.Mutex()
+    private val closing = java.util.concurrent.CopyOnWriteArrayList<kotlinx.coroutines.Job>()
+
+    /** Closes a stream in the background. The next opening waits for it. */
+    fun close(block: suspend () -> Unit) {
+        val j = scope.launch { block() }
+        closing += j
+        j.invokeOnCompletion { closing -= j }
+    }
+
+    /**
+     * Runs [open] once the opening before it has ended and the streams being closed are closed. A close which
+     * hangs holds the next opening [MAX_WAIT_MS] at most. A caller cancelled while it waits opens nothing.
+     */
+    suspend fun <T> open(open: suspend () -> T): T = gate.withLock {
+        kotlinx.coroutines.withTimeoutOrNull(MAX_WAIT_MS) { closing.toList().forEach { it.join() } }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        open()
+    }
+
+    companion object { const val MAX_WAIT_MS = 4_000L }
 }

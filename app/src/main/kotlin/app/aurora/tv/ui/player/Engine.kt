@@ -92,7 +92,8 @@ interface Engine {
     fun seekTo(ms: Long)
     fun changeSpeed(s: Float)
     /** Shows a subtitle the stream carries. False when the stream lacks it and the server must add it. */
-    fun showSubtitle(track: SubtitleTrack?): Boolean
+    /** [peek]: shown for a jump back with subtitles off. It starts no heavy work on the server and says nothing when late. */
+    fun showSubtitle(track: SubtitleTrack?, peek: Boolean = false): Boolean
     fun release()
 
     /** Pulls position from the engine into observable state. Called on a short timer. */
@@ -282,7 +283,7 @@ class ExoEngine(
     private var lift = false
     private var ownSubtitles: androidx.media3.ui.SubtitleView? = null
     override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } }
-    override fun liftSubtitles(lift: Boolean) { if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
+    override fun liftSubtitles(lift: Boolean) { text.lift = lift; if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
 
     init {
         val data = OkHttpDataSource.Factory(http).setTransferListener(meter)
@@ -442,14 +443,17 @@ class ExoEngine(
         }.onSuccess { night = it }.isSuccess
     }
 
-    override fun showSubtitle(track: SubtitleTrack?): Boolean {
+    override fun showSubtitle(track: SubtitleTrack?, peek: Boolean): Boolean {
         val b = player.trackSelectionParameters.buildUpon()
         val file = drawn.firstOrNull { it.first.trackId == track?.trackId }
+        // Picture subtitles are cut out of the film by the server, minutes of work on a 4K film. Nobody chose this
+        // showing, so it is not worth that: on the device a rewind with subtitles off started it, and the next start failed.
+        if (peek && file != null && app.aurora.silo.Sup.isPicture(file.first.codec, file.second)) return false
         if (file != null) {
             // A subtitle file: the app fetches and draws it. The player's own text tracks go quiet.
             pendingSubtitle = null
             player.trackSelectionParameters = b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
-            text.show(file.first, file.second)
+            text.show(file.first, file.second, peek)
             return true
         }
         text.hide()
@@ -591,7 +595,7 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override fun changeSpeed(s: Float) { if (!lockSpeed || s == 1f) speed = s }
     private var demoSub by mutableStateOf<SubtitleTrack?>(null)
     private var demoStyle by mutableStateOf(SubtitleStyle())
-    override fun showSubtitle(track: SubtitleTrack?): Boolean { demoSub = track; return true }
+    override fun showSubtitle(track: SubtitleTrack?, peek: Boolean): Boolean { demoSub = track; return true }
     override fun showAudio(index: Int, count: Int) = true
     override var nightMode by mutableStateOf(false); private set
     override fun setNightMode(on: Boolean): Boolean { nightMode = on; return true }

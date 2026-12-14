@@ -103,6 +103,8 @@ import app.aurora.silo.lounge.SubtitleRules
 import app.aurora.silo.lounge.Stinger
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.PlaybackSession
+import app.aurora.silo.PlaybackUnavailable
+import app.aurora.silo.StartRefusal
 import app.aurora.silo.StartedPlayback
 import app.aurora.silo.SubtitleTrack
 import app.aurora.silo.TimeRange
@@ -305,7 +307,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val s = session
         if (e == null) {
             // Between plans during failure recovery there is no engine, but the session is still open.
-            if (s != null && s.isStarted) { graph.playbackLeaving(); graph.scope.launch { try { s.stop(s.started.playerStartSeconds, true) } finally { graph.playbackEnded() } } }
+            if (s != null && s.isStarted) { graph.playbackLeaving(); graph.streams.close { try { s.stop(s.started.playerStartSeconds, true) } finally { graph.playbackEnded() } } }
             session = null
             return
         }
@@ -314,7 +316,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing && !e.waiting
         // Home is read again once Silo holds the last position, so the row and the hero show this title where it was left.
-        if (s != null) { graph.playbackLeaving(); graph.scope.launch { try { s.stop(playerSec, paused) } finally { graph.playbackEnded() } } }
+        if (s != null) { graph.playbackLeaving(); graph.streams.close { try { s.stop(playerSec, paused) } finally { graph.playbackEnded() } } }
         else if (graph.demo) graph.playbackEnded()
         e.release()
         engine = null; session = null
@@ -458,7 +460,7 @@ fun PlayerScreen(initial: PlayRequest) {
     /** The rate of this device's own link, Wi-Fi or cable, as the system reports it. Null when it says nothing. */
     fun linkKbps(): Int? = runCatching {
         val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
-        cm?.getNetworkCapabilities(cm.activeNetwork)?.linkDownstreamBandwidthKbps?.takeIf { it > 0 }
+        LiveStats.measuredLink(cm?.getNetworkCapabilities(cm.activeNetwork)?.linkDownstreamBandwidthKbps)
     }.getOrNull()
 
     /** Jumps to [target]. True when the jump went through the server, which opens a new stream there. */
@@ -476,6 +478,8 @@ fun PlayerScreen(initial: PlayRequest) {
             req = req.copy(startAt = t)
             return true
         }
+        // Said in the log, so a stall can be read as before the jump or after it.
+        Trace.say("seek to ${t.toInt()} s inside the stream, from ${srcPos().toInt()} s")
         engine?.seekTo(((t - offset()) * 1000).toLong())
         engine?.let { report(!it.playing && !it.waiting) }
         return false
@@ -504,7 +508,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val track = SubtitleRules.peek(cur, mine, started?.plan?.subtitle?.inventory.orEmpty())
             ?: (if (graph.demo && cur == null) SubtitleTrack("demo-en", 99, "srt", "en", null) else null) ?: return
         // A track the stream lacks would need a new session, a restart worse than a missed line: no peek then.
-        if (en.showSubtitle(track)) peekUntil = maxOf(peekUntil ?: 0.0, from + 1)
+        if (en.showSubtitle(track, peek = true)) { Trace.say("subtitle ${track.trackId}: shown for the jump back, until ${(from + 1).toInt()} s"); peekUntil = maxOf(peekUntil ?: 0.0, from + 1) }
     }
 
     fun touch() { lastInput = System.currentTimeMillis(); autoplays = 0; pausedInfo = false }
@@ -535,20 +539,41 @@ fun PlayerScreen(initial: PlayRequest) {
                 val feat = graph.features
                 // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
                 val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
-                val s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                var s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
                 val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
                 val carriedAudio = wantAudio?.let { a -> pre?.versions?.firstOrNull()?.audioTracks?.let { list -> matchAudio(list, a) } }
                 val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
+                val first = if (resumeAt != null) ask.copy(startAt = resumeAt) else ask
+                // One stream from this app at a time: this opening waits for the one before it and for the stream being closed.
                 // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
-                val st = try {
-                    withContext(NonCancellable) { s.start(if (resumeAt != null) ask.copy(startAt = resumeAt) else ask, pre) }
-                } finally {
-                    if (!currentCoroutineContext().isActive && s.isStarted) graph.scope.launch { s.stop(s.started.playerStartSeconds, true) }
+                suspend fun open(with: PlaybackSession) = graph.streams.open {
+                    try {
+                        withContext(NonCancellable) { with.start(first, pre) }
+                    } finally {
+                        if (!currentCoroutineContext().isActive && with.isStarted) graph.streams.close { with.stop(with.started.playerStartSeconds, true) }
+                    }
+                }
+                val st = try { open(s) } catch (e: PlaybackUnavailable) {
+                    // Silo says the same ask could pass in a moment: a stream just closed still in its count, or a busy
+                    // moment at the start. One quiet second try, then the viewer is told.
+                    if (!e.retryable) throw e
+                    Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
+                    delay(StartRefusal.WAIT_MS)
+                    s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                    open(s)
                 }
                 ensureActive()
+                // More presses came while this stream opened and the jump has moved on: this stream is not the
+                // one wanted. It is closed here and the next opening, at the place the presses reached, waits for that.
+                val heading = seekingTo
+                if (heading != null && req.startAt != null && heading != req.startAt) {
+                    Trace.say("the jump moved on to ${heading.toInt()} s while ${req.startAt?.toInt()} s opened: closing this one")
+                    graph.streams.close { s.stop(st.playerStartSeconds, true) }
+                    return@LaunchedEffect
+                }
                 session = s; started = st; watch = st.watch; audioPick = null
                 val inv = st.plan.subtitle?.inventory.orEmpty()
                 val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
@@ -652,7 +677,7 @@ fun PlayerScreen(initial: PlayRequest) {
             // A film that had begun and stands still: open the stream again from this second. A stream with an index
             // is read again on a fresh connection; one without goes back through the server.
             if (e.playing && e.stuckMs < Stuck.AFTER_MS) { if (calmFrom == 0L) calmFrom = now else if (now - calmFrom >= Stuck.CALM_MS) reopens = 0 } else calmFrom = 0L
-            if (!graph.demo && phase == Phase.Playing && e.begun && !e.full && Stuck.reopen(e.stuckMs, reopens)) {
+            if (!graph.demo && phase == Phase.Playing && e.begun && !e.full && Stuck.reopen(e.stuckMs, reopens, e.msSinceLastByte, scrubSec != null)) {
                 reopens++
                 Trace.say("stalled ${e.stuckMs} ms: ahead=${e.bufferedAheadMs} ms silent=${e.msSinceLastByte} ms. Opening again at ${srcPos().toInt()} s, try $reopens")
                 Toast.show("The stream stalled. Opening it again from here.")
@@ -662,7 +687,7 @@ fun PlayerScreen(initial: PlayRequest) {
             val starvedOut = e.full && restarts >= Stuck.RESTARTS && e.stuckMs >= Stuck.REOPEN_MS + Stuck.ASK_MS
             if (!graph.demo && phase == Phase.Playing && panel == Panel.None && (starvedOut || Stuck.spent(e.stuckMs, reopens, e.begun))) {
                 val cause = LiveStats.stallCause(e.msSinceLastByte, e.throughputKbps, started?.plan?.deliveredKbps, linkKbps())
-                Trace.say("gave up after ${e.stuckMs} ms: tries=$reopens restarts=$restarts begun=${e.begun} link=${linkKbps()} kbps. $cause")
+                Trace.say("gave up after ${e.stuckMs} ms: tries=$reopens restarts=$restarts begun=${e.begun} link=${linkKbps()?.let { "$it kbps" } ?: "not measured"}. $cause")
                 val lead = if (e.begun) "The picture stopped, and ${if (reopens + restarts > 0) "opening the stream again did not get it going" else "it has not moved since"}." else "The stream has not started."
                 controls = false; undoLeft = null; askLeft = null
                 phase = Phase.Stalled("$lead $cause")
@@ -1063,7 +1088,8 @@ fun PlayerScreen(initial: PlayRequest) {
                 // A wait of three seconds or more says where it comes from: the server, the connection or this device.
                 if (!graph.demo) WaitNote(e, started?.plan?.deliveredKbps)
             }
-            SubtitleFaultNote(e, Modifier.align(Alignment.TopCenter))
+            // Below the header while the controls show: the title, the clock and the Incognito line stand there.
+            SubtitleFaultNote(e, Modifier.align(Alignment.TopCenter).padding(top = if (controls) 72.dp else 0.dp))
 
             AnimatedVisibility(controls && panel == Panel.None, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
                 Controls(
@@ -1822,7 +1848,7 @@ private fun FailedCurtain(w: Item?, message: String, onRetry: () -> Unit, onBack
     val fr = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Color(0xF0000000)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(520.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            T("Can't play ${w?.title ?: "this title"}", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center)
+            T("Can't play ${w?.let { titleInFull(it) } ?: "this title"}", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center)
             T(message, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton("Try again", onClick = onRetry, focusRequester = fr)
@@ -1834,6 +1860,18 @@ private fun FailedCurtain(w: Item?, message: String, onRetry: () -> Unit, onBack
 }
 
 /**
+ * A title as a viewer would name it. An episode's own name alone says little ("Episode 7 has stopped"):
+ * it goes after its series and number.
+ */
+internal fun titleInFull(w: Item): String {
+    val series = w.seriesTitle?.takeIf { it.isNotBlank() && w.isEpisode } ?: return w.title
+    return listOfNotNull(series, w.episodeLabel, w.title.takeIf { it.isNotBlank() && it != series }).joinToString(" · ")
+}
+
+/** "episode" or "film", for a line about [next]. Some lists name an episode without its type: its series or number tells. */
+internal fun kindWord(next: Item): String = if (next.isEpisode || next.seriesId != null || next.episodeNumber != null) "episode" else "film"
+
+/**
  * The film stands and the player has no try left. It says so, says which side is slow when the figures tell,
  * and puts focus on a fresh start. The picture stays behind it: the stream is still open.
  */
@@ -1842,7 +1880,7 @@ internal fun StalledCurtain(w: Item?, message: String, canLower: Boolean, onRetr
     val fr = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Color(0xD9000000)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(620.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            T("${w?.title ?: "This title"} has stopped", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+            T("${w?.let { titleInFull(it) } ?: "This title"} has stopped", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
             T(message, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton("Try again", onClick = onRetry, focusRequester = fr)
@@ -1902,7 +1940,7 @@ private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, playing: B
                     Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.play, 16.dp, Color.Black)
                         Gap(w = 6.dp)
-                        val what = if (next.isEpisode) "episode" else "film"
+                        val what = kindWord(next)
                         T(if (autoPlay) "Next $what in $left" else "Play next $what", Type.label, color = Color.Black)
                     }
                 }

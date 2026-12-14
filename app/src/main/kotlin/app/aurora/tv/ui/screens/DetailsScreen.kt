@@ -176,6 +176,9 @@ fun DetailsScreen(id: String) {
     }
 }
 
+/** For this long after a title page opens, focus is put back on Play if something else took it and no key was pressed. */
+internal const val OPEN_ON_PLAY_MS = 1_500L
+
 @Composable
 private fun Details(item: Item, next: Item?, box: BoxSet?) {
     val graph = LocalGraph.current
@@ -193,6 +196,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var moreOpen by remember { mutableStateOf(false) }
     val moreFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
+    // The page opens on Play and stays there until a key is pressed. A card's menu which closes as this page
+    // opens hands focus back to its card on the page behind, still on screen for the moment of the change. When
+    // that page leaves, focus fell to the first thing here that takes it: on the device, the synopsis.
+    var playHas by remember { mutableStateOf(false) }
+    var keyed by remember { mutableStateOf(false) }
     // Back from a section or the rating row lands on the tab or button that opened it, not on Play.
     var cameFrom by rememberSaveable { mutableStateOf<String?>(null) }
     val tabFocus = remember { Section.entries.associateWith { FocusRequester() } }
@@ -295,7 +303,18 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         else -> "Play"
     }.trim()
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    // The page this is. After Back the page stays drawn for a moment while the one below takes focus again:
+    // the guard must not take it back then.
+    val mine = remember { nav.current }
+    LaunchedEffect(item.id) {
+        val until = android.os.SystemClock.elapsedRealtime() + OPEN_ON_PLAY_MS
+        while (android.os.SystemClock.elapsedRealtime() < until && !keyed) {
+            kotlinx.coroutines.delay(120)
+            if (nav.current != mine) break
+            if (!playHas && !keyed && section == null && !rateOpen && !moreOpen && !versionsOpen && !synopsis && menu == null && cameFrom == null) playFocus.focusSoon()
+        }
+    }
+    Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { keyed = true; false }) {
         Backdrop(item.backdropUrl, widthFraction = 0.86f, heightFraction = 1f)
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
           val screenH = maxHeight
@@ -345,7 +364,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 Gap(h = 22.dp)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
                 if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, focusRequester = playFocus)
+                    PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, modifier = Modifier.onFocusChanged { playHas = it.hasFocus }, focusRequester = playFocus)
                     if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0, fileId = pickedFile))) }, label = "Play from the start")
                     // The row holds what most visits use: play, trailer, My List, a thumb. The rest sits one press away under More.
                     val kid = graph.kids
