@@ -12,6 +12,13 @@ import java.util.Locale
  * A whole track of a 4K film is 15 to 80 MB, and the server reads the whole film to cut it out. The server's own
  * notes say that read competes with the film being played. So the player asks for a stretch around the place the
  * film is at (`windowed=1`), which the server reads through the file's index, and asks again as the film moves on.
+ *
+ * When the index does not serve (Silo gives it ten seconds), Silo reads the film itself from the start of the
+ * stretch to its end, every byte of picture and sound included. A quarter of an hour of a 4K film is several
+ * gigabytes: on the device one such stretch took 118 s and came back empty, and the next two outlasted the
+ * player's patience. So a stretch is four minutes, a request ends after [TIMEOUT_MS], and a stretch which does
+ * not come is asked for again at growing waits, a set number of times ([WAITS_MS]). Silo also starts cutting
+ * the whole track out in the background at the first miss, and serves stretches fast once that is done.
  */
 object Sup {
     /** One change of the subtitle picture: when it happens, and its segments without their file headers, as a Matroska file stores them. */
@@ -22,11 +29,46 @@ object Sup {
     private const val TYPE_COMPOSITION = 0x16
 
     /** The stretch asked for in one request. */
-    const val WINDOW_S = 900
+    const val WINDOW_S = 240
     /** A stretch starts this far before the film's place, so a subtitle already up is caught. */
     const val LEAD_S = 30
     /** This close to the end of the stretch held, the next one is asked for. */
     const val RENEW_S = 60
+
+    /** One request for a stretch ends after this long. Leaving ends the server's read of the film for it. */
+    const val TIMEOUT_MS = 40_000L
+    /** The waits before a stretch which did not come is asked for again. After the last, the viewer is told and the asking stops. */
+    val WAITS_MS = longArrayOf(20_000L, 40_000L, 80_000L, 120_000L, 120_000L, 120_000L)
+    /** An empty answer which took this long came from a read of the film itself, not from the index. */
+    const val SLOW_EMPTY_MS = 10_000L
+
+    /** What one answer to a request for a stretch means. */
+    enum class Answer {
+        /** Pictures to draw. */
+        Pictures,
+        /** The stretch holds no subtitle: a quiet part of the film. */
+        Quiet,
+        /** Nothing usable came: ask again later. */
+        NotYet,
+    }
+
+    /**
+     * Reads one answer: [pictures] found (null when the answer could not be read or did not come), after [tookMs].
+     * An empty answer in good time is a quiet stretch. An empty answer after a long read is taken as one only
+     * the second time ([emptyBefore]): on the device such an answer came for a stretch full of talk.
+     */
+    fun answer(pictures: Int?, tookMs: Long, emptyBefore: Boolean): Answer = when {
+        pictures == null -> Answer.NotYet
+        pictures > 0 -> Answer.Pictures
+        tookMs < SLOW_EMPTY_MS || emptyBefore -> Answer.Quiet
+        else -> Answer.NotYet
+    }
+
+    /** True for an answer which asking again will not change: the server says the file is not there, or not for this viewer. */
+    fun final(code: Int): Boolean = code in 400..499 && code != 408 && code != 429
+
+    /** How long to wait before asking again after [failures] in a row. Null when the asking stops. */
+    fun waitAfter(failures: Int): Long? = WAITS_MS.getOrNull(failures - 1)
 
     /** True for a track which arrives as a picture subtitle file. */
     fun isPicture(codec: String?, url: String): Boolean {

@@ -242,6 +242,12 @@ object LiveStats {
     /** A link this many times faster than the stream is not the slow side. */
     const val LINK_HEADROOM = 2
 
+    /** What Android answers for a link it has not measured: 1024 times 1024 kbps. On the device the choice screen printed it as "1048 Mbps". */
+    const val LINK_NOT_MEASURED = 1_048_576
+
+    /** The link's rate when the system measured one. Null for no answer and for the stand-in figure. */
+    fun measuredLink(kbps: Int?): Int? = kbps?.takeIf { it > 0 && it != LINK_NOT_MEASURED }
+
     /**
      * What to say once the player has stopped trying: the figures, and which side is slow when they tell.
      * [linkKbps] is the rate of this device's own link (Wi-Fi or cable). With that link far above what

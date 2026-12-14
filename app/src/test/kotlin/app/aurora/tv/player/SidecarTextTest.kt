@@ -180,7 +180,7 @@ class SidecarTextTest {
         assertEquals(2, cue.bitmap!!.width)
         assertEquals("placed where the film's own track places it", 0.5f, cue.position, 0.001f)
         val first = server.takeRequest().url.toString()
-        assertTrue("a stretch, not the whole track: $first", first.endsWith("4.sup?file_id=42&windowed=1&position=0.000&duration=900"))
+        assertTrue("a stretch, not the whole track: $first", first.endsWith("4.sup?file_id=42&windowed=1&position=0.000&duration=240"))
         assertNull(note)
         // The screen is cleared when the file says so.
         position = 12_500
@@ -194,10 +194,79 @@ class SidecarTextTest {
     }
 
     @Test fun pictureSubtitlesWhichDoNotLoadSaySoAndTheFilmPlaysOn() {
-        server.enqueue(MockResponse.Builder().code(500).build())
+        server.enqueue(MockResponse.Builder().code(404).build())
         text.show(SubtitleTrack("t4", 4, codec = "pgs", language = "en"), server.url("/stream/s1/subtitles/4.sup?file_id=42").toString())
         until("the fault") { note == SidecarText.NOT_LOADED }
         assertTrue(text.showing.isEmpty())
+        // Not found stays not found: the server is not asked again.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(app.aurora.silo.Sup.WAITS_MS.sum() + 5_000))
+        assertEquals(1, server.requestCount)
+    }
+
+    /**
+     * On the device a 4K film's first stretch came back empty after 118 s, the next two did not come, the screen
+     * said nothing more, and the app asked every ten seconds without end. A stretch which does not come is now
+     * asked for again at growing waits, the screen says so, and the pictures show when it does come.
+     */
+    @Test fun aStretchTheServerIsSlowOverIsAskedForAgainAndThenDrawn() {
+        server.enqueue(MockResponse.Builder().code(503).build())
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(pictureAt(10) + clearAt(12))).build())
+        position = 11_000
+        text.show(SubtitleTrack("t4", 4, codec = "pgs", language = "en"), server.url("/stream/s1/subtitles/4.sup?file_id=42").toString())
+        until("the line about asking again") { note == SidecarText.ASKING }
+        assertEquals("not at once: the server is busy", 1, server.requestCount)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(app.aurora.silo.Sup.WAITS_MS[0] - 2_000))
+        assertEquals(1, server.requestCount)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(3_000))
+        until("the picture") { text.showing.size == 1 }
+        assertNull("the line goes when the pictures are in", note)
+        assertEquals(2, server.requestCount)
+    }
+
+    /** A stretch with no subtitle in it, answered in good time, is a quiet part of the film, and the screen says the subtitles are on. */
+    @Test fun aQuietStretchSaysSo() {
+        server.enqueue(MockResponse.Builder().body("").build())
+        position = 11_000
+        text.show(SubtitleTrack("t4", 4, codec = "pgs", language = "en"), server.url("/stream/s1/subtitles/4.sup?file_id=42").toString())
+        until("the line") { note == SidecarText.QUIET }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60_000))
+        assertEquals("the stretch is held: nothing is asked for again", 1, server.requestCount)
+    }
+
+    /**
+     * With the control bar up, subtitle text was drawn underneath the buttons. A picture subtitle carries its own
+     * place, low in the frame, and the room the view keeps below plain lines does not move it.
+     */
+    @Test fun aSubtitleIsDrawnClearOfTheControlBar() {
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(pictureAt(10))).build())
+        position = 11_000
+        text.show(SubtitleTrack("t4", 4, codec = "pgs", language = "en"), server.url("/stream/s1/subtitles/4.sup?file_id=42").toString())
+        until("the picture") { text.showing.size == 1 }
+        val low = text.showing.single()
+        assertTrue("the film places it low: ${low.line}", low.line + low.bitmapHeight > SidecarText.CLEAR_BELOW)
+        val up = SidecarText.lifted(low)
+        assertTrue("its lower edge clears the bar: ${up.line}", up.line + up.bitmapHeight <= SidecarText.CLEAR_BELOW + 0.001f)
+        assertEquals("and it keeps its place across", low.position, up.position, 0f)
+        // A plain line has no place of its own: the view keeps room below it, and the line is left alone.
+        val plain = androidx.media3.common.text.Cue.Builder().setText("Hello").build()
+        assertTrue(SidecarText.lifted(plain) === plain)
+        // A line placed by number from the bottom moves up by whole lines.
+        val last = androidx.media3.common.text.Cue.Builder().setText("Hello").setLine(-1f, androidx.media3.common.text.Cue.LINE_TYPE_NUMBER).build()
+        assertTrue(SidecarText.lifted(last).line < -5f)
+        // A line placed at the top stays there.
+        val top = androidx.media3.common.text.Cue.Builder().setText("Sign").setLine(0.05f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION).build()
+        assertTrue(SidecarText.lifted(top) === top)
+    }
+
+    /**
+     * A jump back with subtitles off shows the missed line for a moment. Nobody chose that: on the device its
+     * late file put "still preparing" on screen, read as a subtitle fetched before any was chosen.
+     */
+    @Test fun aPeekAfterAJumpBackSaysNothingWhenItsFileIsLate() {
+        server.enqueue(MockResponse.Builder().body(served).headersDelay(1, TimeUnit.SECONDS).build())
+        text.show(track, server.url("/stream/s1/subtitles/3.vtt?file_id=42").toString(), peek = true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SidecarText.SLOW_AFTER_MS + 100))
+        assertNull(note)
     }
 
     @Test fun turningSubtitlesOffDropsAFetchUnderWay() {

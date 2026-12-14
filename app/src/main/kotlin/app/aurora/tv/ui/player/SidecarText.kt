@@ -47,15 +47,16 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     companion object {
         const val NOT_LOADED = "These subtitles did not load. Choose them again, or pick another."
         const val NO_LINES = "This subtitle file holds no lines. Pick another."
-        const val SLOW = "Your server is still preparing these subtitles. The film plays on."
+        /** No word for what plays: the same line stands on a film and on an episode. */
+        const val SLOW = "Your server is still preparing these subtitles. They show once they arrive."
+        const val ASKING = "Your server has not sent these subtitles yet. The app asks again for a few minutes."
+        const val QUIET = "No subtitle in this part. The next one shows when it comes."
         /** A file not in after this long gets a line on screen. */
         const val SLOW_AFTER_MS = 4_000L
         /** No subtitle file is this large. A wrong address that serves a film is dropped here. */
         const val MAX_BYTES = 16L * 1024 * 1024
         /** One stretch of picture subtitles stays far under this. */
         const val MAX_PICTURE_BYTES = 48L * 1024 * 1024
-        /** A stretch which failed is asked for again after this long. */
-        const val RETRY_MS = 10_000L
 
         /** The picture one change of a picture subtitle puts on screen. Empty when it clears the screen, or cannot be read. */
         fun picture(parser: PgsParser, shot: Sup.Shot): List<Cue> {
@@ -64,6 +65,28 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
             return out
         }
         private const val BEAT_MS = 50L
+
+        /** While the control bar shows, no line reaches below this share of the picture's height. The bar takes the last quarter. */
+        const val CLEAR_BELOW = 0.70f
+        private const val TEXT_HEIGHT = 0.12f
+        private const val LIFT_LINES = 6f
+
+        /**
+         * [cue] moved up clear of the control bar. A line with no place of its own is left as it is: the view keeps
+         * room below such lines. A picture subtitle, and a line the file places low, carry their place with them,
+         * and that room does not move them. On the device subtitle text was drawn underneath the buttons.
+         */
+        fun lifted(cue: Cue): Cue {
+            if (cue.line == Cue.DIMEN_UNSET) return cue
+            if (cue.lineType == Cue.LINE_TYPE_NUMBER) {
+                // Counted in lines, and from the bottom when negative: the last line is -1.
+                return if (cue.line < 0) cue.buildUpon().setLine(cue.line - LIFT_LINES, Cue.LINE_TYPE_NUMBER).build() else cue
+            }
+            val height = if (cue.bitmap != null && cue.bitmapHeight != Cue.DIMEN_UNSET) cue.bitmapHeight else TEXT_HEIGHT
+            val top = when (cue.lineAnchor) { Cue.ANCHOR_TYPE_END -> cue.line - height; Cue.ANCHOR_TYPE_MIDDLE -> cue.line - height / 2; else -> cue.line }
+            val over = top + height - CLEAR_BELOW
+            return if (over <= 0f) cue else cue.buildUpon().setLine((cue.line - over).coerceAtLeast(0f), Cue.LINE_TYPE_FRACTION).build()
+        }
 
         /**
          * Reads a file in the form its own first bytes show, and in the announced form when they show none. The
@@ -97,7 +120,11 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
 
     /** Where the lines are drawn. Set when the picture's view exists. */
     var view: SubtitleView? = null
-        set(v) { field = v; v?.setCues(shown) }
+        set(v) { field = v; v?.setCues(placed(shown)) }
+    /** True while the control bar shows: every line is drawn clear of it. */
+    var lift = false
+        set(v) { if (field != v) { field = v; view?.setCues(placed(shown)) } }
+    private fun placed(cues: List<Cue>): List<Cue> = if (lift) cues.map(::lifted) else cues
     /** Told what to say about the chosen file: slow, empty, not loaded. Null clears the line. */
     var onNote: (String?) -> Unit = {}
 
@@ -116,6 +143,14 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     private var fetching = false
     private var failedAt = 0L
     private var firstStretch = true
+    /** Requests for the stretch wanted which brought nothing, in a row. */
+    private var failures = 0
+    private var slowEmpty = false
+    /** Every try is spent: no more asking until the subtitle is chosen again. */
+    private var gaveUp = false
+    /** A peek after a jump back says nothing when its file is late: the viewer chose no subtitle. */
+    private var quiet = false
+    private fun note(n: String?) { if (!quiet || n == null) onNote(n) }
     private val pgs = PgsParser()
 
     val active: Boolean get() = wanted != null
@@ -128,26 +163,30 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
             val us = positionMs() * 1000
             val pictures = pictureUrl
             if (pictures != null) {
-                if (!fetching && Sup.needsWindow(us, heldFromUs, heldToUs) && android.os.SystemClock.elapsedRealtime() - failedAt >= RETRY_MS) fetchStretch(pictures, us)
+                val wait = if (failures == 0) 0L else Sup.waitAfter(failures) ?: Long.MAX_VALUE
+                if (!fetching && !gaveUp && Sup.needsWindow(us, heldFromUs, heldToUs) && android.os.SystemClock.elapsedRealtime() - failedAt >= wait) fetchStretch(pictures, us)
                 val i = Sup.at(shots, us)
                 if (i != shotAt) { shotAt = i; draw(if (i < 0) emptyList() else picture(pgs, shots[i])) }
             } else draw(at(cues, us))
             main.postDelayed(this, BEAT_MS)
         }
     }
-    private val slow = Runnable { if (wanted != null && cues.isEmpty() && (pictureUrl == null || firstStretch)) { Trace.say("subtitle: not in after $SLOW_AFTER_MS ms"); onNote(SLOW) } }
+    private val slow = Runnable { if (wanted != null && cues.isEmpty() && (pictureUrl == null || firstStretch)) { Trace.say("subtitle: not in after $SLOW_AFTER_MS ms"); note(SLOW) } }
 
     private fun draw(next: List<Cue>) {
         if (next == shown) return
         shown = next
-        view?.setCues(next)
+        view?.setCues(placed(next))
     }
 
-    /** Shows [track] from [url]. Returns at once: the file is fetched in the background if it is not held yet. */
-    fun show(track: SubtitleTrack, url: String) {
-        if (wanted == url) return
+    /**
+     * Shows [track] from [url]. Returns at once: the file is fetched in the background if it is not held yet.
+     * [peek] is the showing nobody chose, after a jump back with subtitles off: it puts no line about a late file on screen.
+     */
+    fun show(track: SubtitleTrack, url: String, peek: Boolean = false) {
+        if (wanted == url) { if (!peek) quiet = false; return }
         hide()
-        wanted = url
+        wanted = url; quiet = peek
         if (Sup.isPicture(track.codec, url)) {
             Trace.say("subtitle ${track.trackId}: pictures, drawn by the app a stretch at a time")
             pictureUrl = url; firstStretch = true
@@ -164,7 +203,7 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         c.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (call.isCanceled()) return
-                main.post { if (wanted == url && !released) { Trace.say("subtitle ${track.trackId}: not loaded (${e.javaClass.simpleName})"); main.removeCallbacks(slow); onNote(NOT_LOADED) } }
+                main.post { if (wanted == url && !released) { Trace.say("subtitle ${track.trackId}: not loaded (${e.javaClass.simpleName})"); main.removeCallbacks(slow); note(NOT_LOADED) } }
             }
             override fun onResponse(call: Call, response: Response) {
                 val bytes = response.use { r ->
@@ -191,28 +230,41 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         val c = http.newCall(Request.Builder().url(Sup.windowUrl(url, fromS)).build())
         call = c
         fun done(code: Int, found: List<Sup.Shot>?, bytes: Int) = main.post {
-            if (released || wanted != url) return@post
+            // An answer to a request since dropped, by Off or by a newer choice, counts for nothing.
+            if (released || wanted != url || call !== c) return@post
             fetching = false
-            Trace.say("subtitle pictures from ${fromS.toInt()} s: http $code, $bytes bytes in ${android.os.SystemClock.elapsedRealtime() - began} ms, ${found?.size ?: 0} pictures")
-            if (found == null) {
+            val took = android.os.SystemClock.elapsedRealtime() - began
+            val answer = Sup.answer(found?.size, took, slowEmpty)
+            Trace.say("subtitle pictures from ${fromS.toInt()} s: http $code, $bytes bytes in $took ms, ${found?.size ?: 0} pictures${if (answer == Sup.Answer.NotYet) ", try ${failures + 1}" else ""}")
+            if (answer == Sup.Answer.NotYet) {
                 failedAt = android.os.SystemClock.elapsedRealtime()
-                if (firstStretch) { main.removeCallbacks(slow); onNote(NOT_LOADED) }
+                failures++
+                if (found != null) slowEmpty = true
+                main.removeCallbacks(slow)
+                if (Sup.final(code) || Sup.waitAfter(failures) == null) {
+                    // No try is left, or none would help. Say so, and stop asking: each request is a read of the film on the server.
+                    gaveUp = true
+                    Trace.say("subtitle pictures: gave up after $failures ${if (failures == 1) "try" else "tries"}")
+                    note(NOT_LOADED)
+                } else if (firstStretch) note(ASKING)
                 return@post
             }
             main.removeCallbacks(slow)
-            if (firstStretch) { firstStretch = false; onNote(null) }
-            shots = found
+            failures = 0; slowEmpty = false
+            if (firstStretch) { firstStretch = false; note(if (answer == Sup.Answer.Quiet) QUIET else null) }
+            shots = found.orEmpty()
             heldFromUs = (fromS * 1_000_000).toLong(); heldToUs = heldFromUs + Sup.WINDOW_S * 1_000_000L
             shotAt = -2
         }
+        c.timeout().timeout(Sup.TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         c.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { if (!call.isCanceled()) done(0, null, 0) }
+            // A request which ran out of time is cancelled by its own clock, and still counts as one which brought nothing.
+            override fun onFailure(call: Call, e: IOException) { done(0, null, 0) }
             override fun onResponse(call: Call, response: Response) {
                 val bytes = response.use { r ->
                     if (!r.isSuccessful) null
                     else runCatching { r.body?.source()?.let { s -> if (s.request(MAX_PICTURE_BYTES + 1)) null else s.readByteArray() } }.getOrNull()
                 }
-                if (call.isCanceled()) return
                 done(response.code, bytes?.let { Sup.split(it) }, bytes?.size ?: 0)
             }
         })
@@ -221,7 +273,7 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     private fun use(lines: Lines) {
         main.removeCallbacks(slow)
         cues = lines.cues
-        onNote(lines.fault)
+        note(lines.fault)
         main.removeCallbacks(beat)
         if (cues.isNotEmpty()) beat.run()
     }
@@ -234,6 +286,7 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         wanted = null
         cues = emptyList()
         pictureUrl = null; shots = emptyList(); heldFromUs = 0L; heldToUs = 0L; shotAt = -2; fetching = false; failedAt = 0L
+        failures = 0; slowEmpty = false; gaveUp = false; quiet = false
         draw(emptyList())
     }
 

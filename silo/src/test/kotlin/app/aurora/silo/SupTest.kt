@@ -54,9 +54,9 @@ class SupTest {
     @Test fun aStretchIsAskedForAroundTheFilmsPlace() {
         assertEquals(0.0, Sup.windowStart(12.0), 0.0)
         assertEquals(570.0, Sup.windowStart(600.0), 0.0)
-        assertEquals("https://silo.example/stream/s1/subtitles/4.sup?file_id=9&windowed=1&position=570.000&duration=900",
+        assertEquals("https://silo.example/stream/s1/subtitles/4.sup?file_id=9&windowed=1&position=570.000&duration=240",
             Sup.windowUrl("https://silo.example/stream/s1/subtitles/4.sup?file_id=9", 570.0))
-        assertEquals("https://silo.example/a/4.sup?windowed=1&position=0.000&duration=900", Sup.windowUrl("https://silo.example/a/4.sup", 0.0))
+        assertEquals("https://silo.example/a/4.sup?windowed=1&position=0.000&duration=240", Sup.windowUrl("https://silo.example/a/4.sup", 0.0))
     }
 
     @Test fun theNextStretchIsAskedForBeforeThisOneEnds() {
@@ -67,6 +67,25 @@ class SupTest {
         assertFalse(Sup.needsWindow(to - 61_000_000, from, to))
         assertTrue("a minute before the end", Sup.needsWindow(to - 60_000_000, from, to))
         assertTrue("nothing held yet", Sup.needsWindow(0, 0, 0))
+    }
+
+    /**
+     * On the device a stretch of a 4K film came back empty after 118 s, and the next two did not come in 45 s.
+     * The app asked again every ten seconds without end, each time a new read of the film on the server.
+     */
+    @Test fun aStretchWhichDoesNotComeIsAskedForAgainAtGrowingWaitsAndThenNoMore() {
+        assertEquals(Sup.Answer.Pictures, Sup.answer(87, 256, emptyBefore = false))
+        assertEquals("an empty answer in good time is a quiet part of the film", Sup.Answer.Quiet, Sup.answer(0, 300, emptyBefore = false))
+        assertEquals("an empty answer after a long read is not believed the first time", Sup.Answer.NotYet, Sup.answer(0, 118_153, emptyBefore = false))
+        assertEquals("the second time it is", Sup.Answer.Quiet, Sup.answer(0, 30_000, emptyBefore = true))
+        assertEquals(Sup.Answer.NotYet, Sup.answer(null, 40_000, emptyBefore = false))
+        assertTrue("not found stays not found", Sup.final(404))
+        assertFalse("a busy server is asked again", Sup.final(503)); assertFalse(Sup.final(429)); assertFalse("no answer at all", Sup.final(0))
+        assertEquals(20_000L, Sup.waitAfter(1))
+        assertTrue("each wait is at least as long as the one before", Sup.WAITS_MS.toList().zipWithNext().all { (a, b) -> b >= a })
+        assertEquals("after the last wait the asking stops", null, Sup.waitAfter(Sup.WAITS_MS.size + 1))
+        assertTrue("a stretch is short enough for the server to read from the film itself", Sup.WINDOW_S <= 300)
+        assertTrue("the next stretch is asked for before a slow answer would be late", Sup.RENEW_S * 1000L > Sup.TIMEOUT_MS)
     }
 
     @Test fun aPictureFileIsKnownByItsAddress() {

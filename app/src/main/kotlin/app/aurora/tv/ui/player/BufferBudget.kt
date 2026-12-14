@@ -58,6 +58,21 @@ object Stuck {
     const val CALM_MS = 60_000L
     /** True when a film stuck for [stuckMs], with [tries] behind it, is due to be opened again. */
     fun reopen(stuckMs: Long, tries: Int): Boolean = tries in WAITS_MS.indices && stuckMs >= WAITS_MS[tries]
+    /** Bytes within this long mean the stream is delivering again. */
+    const val FLOWING_MS = 3_000L
+    /** A stream which delivers again gets this much longer to show a picture before it is opened anew. */
+    const val FLOWING_GRACE_MS = 15_000L
+    /**
+     * The same, knowing when the last byte came and whether the viewer is in the middle of choosing a place.
+     * On the device the third try came 1.4 s after the server had started to send again, and threw away a
+     * connection which was working. And a try made while the viewer picks a place on the time bar opens the
+     * stream where the film will not be a moment later.
+     */
+    fun reopen(stuckMs: Long, tries: Int, msSinceLastByte: Long?, choosingAPlace: Boolean): Boolean {
+        if (choosingAPlace || !reopen(stuckMs, tries)) return false
+        val flowing = msSinceLastByte != null && msSinceLastByte < FLOWING_MS
+        return !flowing || stuckMs >= WAITS_MS[tries] + FLOWING_GRACE_MS
+    }
     /** After the last try, a film standing this long is handed to the viewer: a choice on screen, with focus. */
     const val ASK_MS = 20_000L
     /** A stream which never showed a frame gets this long before the viewer is asked. */
