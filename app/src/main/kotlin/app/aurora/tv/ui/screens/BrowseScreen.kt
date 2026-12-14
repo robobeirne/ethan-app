@@ -312,7 +312,9 @@ fun PersonScreen(id: String, name: String) {
     app.aurora.tv.ui.theme.SkyBox(follow = true) {
         val p = (person.load as? Load.Ready)?.value
         val nav = app.aurora.tv.ui.nav.LocalNav.current
-        val curated = remember(p?.name, name, graph.demo) { app.aurora.silo.discover.Directors.byName(p?.name ?: name, graph.catalog.directors()) }
+        val curated = remember(p?.name, name, graph.demo) {
+            app.aurora.silo.discover.Directors.byName(p?.name ?: name, graph.catalog.directors()) ?: app.aurora.silo.discover.Actors.byName(p?.name ?: name, graph.catalog.actors())
+        }
         val gridTop = if (curated != null) 198.dp else 150.dp
         Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
             Art(p?.photoUrl, Modifier.size(96.dp).clip(CircleShape))
@@ -325,7 +327,7 @@ fun PersonScreen(id: String, name: String) {
                 // A film-maker the app keeps a list for: their films in order, with the ones the server lacks.
                 curated?.let { d ->
                     Gap(h = 8.dp)
-                    app.aurora.tv.ui.components.PillButton("${d.name}: every film in order", Icons.reel, onClick = { nav.go(app.aurora.tv.ui.nav.Route.Saga(d.id)) })
+                    app.aurora.tv.ui.components.PillButton(if (d.actor) "${d.name}: their films in order" else "${d.name}: every film in order", Icons.reel, onClick = { nav.go(app.aurora.tv.ui.nav.Route.Saga(d.id)) })
                 }
             }
         }

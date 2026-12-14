@@ -57,7 +57,8 @@ Films and Series
 - Genres and Decades strips at the top: one press opens Comedy, Thriller or the 1990s as a grid.
 - Sort by date added, release, title, IMDb, Tomatometer or length.
 - Rows by network, studio, collection, director and saga.
-- Chips for Categories, Networks, Studios and Directors at the top of the page.
+- Best-of lists ranked by score, and roads of Best Picture and Emmy winners.
+- Chips for Categories, Networks, Studios, Directors, Actors and Best Picture at the top of the page.
 
 Kids
 - One section for every animated, family and children's film and series on your server, in two halves: Films and Series.

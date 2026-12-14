@@ -182,6 +182,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     is Route.SettingsPage -> app.aurora.tv.ui.screens.SettingsPageScreen(route.id)
                     Route.Sagas -> RailPage { app.aurora.tv.ui.screens.SagasScreen() }
                     Route.Directors -> RailPage { app.aurora.tv.ui.screens.SagasScreen(directors = true) }
+                    Route.Actors -> RailPage { app.aurora.tv.ui.screens.SagasScreen(actors = true) }
                     Route.Studios -> RailPage { app.aurora.tv.ui.screens.StudiosScreen() }
                     is Route.Saga -> RailPage { app.aurora.tv.ui.screens.SagaScreen(route.id) }
                     Route.Advent -> RailPage { app.aurora.tv.ui.screens.AdventScreen() }

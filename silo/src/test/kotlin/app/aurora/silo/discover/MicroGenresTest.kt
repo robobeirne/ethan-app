@@ -11,6 +11,7 @@ class MicroGenresTest {
         "genre" to setOf("is", "is_not", "contains"),
         "year" to setOf("is", "is_not", "gt", "gte", "lt", "lte", "between"),
         "rating_imdb" to setOf("gt", "gte", "lt", "lte", "between"),
+        "rating_rt_critic" to setOf("gt", "gte", "lt", "lte", "between"),
         "studio" to setOf("is", "is_not"),
         "country" to setOf("is", "is_not"),
         "original_language" to setOf("is", "is_not"),

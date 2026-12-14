@@ -281,6 +281,17 @@ interface Extras {
     fun sagas(): List<app.aurora.silo.discover.Saga> = app.aurora.silo.discover.Sagas.all
     /** The directors this catalog knows, each as a road of their films. */
     fun directors(): List<app.aurora.silo.discover.Saga> = app.aurora.silo.discover.Directors.all
+    /** The actors this catalog knows, each as a road of the films they are known for. */
+    fun actors(): List<app.aurora.silo.discover.Saga> = app.aurora.silo.discover.Actors.all
+    /** The prizes this catalog knows, each as a road of its winners. */
+    fun awards(): List<app.aurora.silo.discover.Saga> = app.aurora.silo.discover.Awards.all
+    /** The road with this id, whichever table holds it: a saga, a director, an actor or a prize. */
+    fun roadOf(id: String): app.aurora.silo.discover.Saga? = when {
+        app.aurora.silo.discover.Directors.isDirector(id) -> directors()
+        app.aurora.silo.discover.Actors.isActor(id) -> actors()
+        app.aurora.silo.discover.Awards.isAward(id) -> awards()
+        else -> sagas()
+    }.firstOrNull { it.id == id }
 
     /** A to Z jump positions for a title-sorted query; empty when the server has no letter index. */
     suspend fun letters(q: CatalogQuery): List<Letter> = emptyList()

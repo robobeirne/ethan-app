@@ -18,6 +18,8 @@ data class MicroGenre(
     val all: List<QueryRule>,
     val any: List<List<QueryRule>> = emptyList(),
     val genres: List<String> = emptyList(),
+    /** The sort its grid opens on, as Silo's field, best first. Null leaves the grid's own. */
+    val sort: String? = null,
 )
 
 data class MicroSection(val title: String, val items: List<MicroGenre>)
@@ -36,17 +38,36 @@ object MicroGenres {
     private fun rating(r: String) = QueryRule("content_rating", "is", JsonPrimitive(r))
     private val acclaimed = QueryRule("rating_imdb", "gte", JsonPrimitive(7.5))
 
-    private class Builder(val kind: String, val prefix: String) {
+    private class Builder(val kind: String, val prefix: String, val sort: String? = null, val always: List<QueryRule> = emptyList()) {
         val out = mutableListOf<MicroGenre>()
         /** A category from genre names plus any further rules. */
         fun g(title: String, vararg genres: String, extra: List<QueryRule> = emptyList(), any: List<List<QueryRule>> = emptyList()) {
             val id = prefix + "-" + title.lowercase().filter(Char::isLetterOrDigit)
-            out += MicroGenre(id, title, kind, genres.map { QueryRule("genre", "is", JsonPrimitive(it)) } + extra, any, genres.toList())
+            out += MicroGenre(id, title, kind, genres.map { QueryRule("genre", "is", JsonPrimitive(it)) } + always + extra, any, genres.toList(), sort)
         }
     }
 
-    private fun section(title: String, kind: String, block: Builder.() -> Unit) =
-        MicroSection(title, Builder(kind, (if (kind == MOVIES) "m-" else "s-") + title.lowercase().filter(Char::isLetterOrDigit)).apply(block).out)
+    private fun section(title: String, kind: String, sort: String? = null, always: List<QueryRule> = emptyList(), block: Builder.() -> Unit) =
+        MicroSection(title, Builder(kind, (if (kind == MOVIES) "m-" else "s-") + title.lowercase().filter(Char::isLetterOrDigit), sort, always).apply(block).out)
+
+    private fun critics(min: Int) = QueryRule("rating_rt_critic", "gte", JsonPrimitive(min))
+    private fun imdb(min: Double) = QueryRule("rating_imdb", "gte", JsonPrimitive(min))
+    private fun since(y: Int) = QueryRule("year", "gte", JsonPrimitive(y))
+
+    /** The name of the row that holds the best-of lists, the same for films and series. */
+    const val BEST = "The best of all time"
+    /**
+     * The floors of a best-of list, from the scores Silo holds for every title. Films: critics and viewers
+     * must both rate it, so a film ten critics liked and nobody watched stays out. The grid opens with the
+     * critics' favourite first. Series: IMDb alone, since few series carry a Tomatometer. No one else's
+     * ranking is copied: the order is your server's own scores.
+     */
+    const val FILM_CRITICS = 85
+    const val FILM_IMDB = 7.2
+    const val TOP_FILM_CRITICS = 90
+    const val TOP_FILM_IMDB = 7.6
+    const val SERIES_IMDB = 8.0
+    const val TOP_SERIES_IMDB = 8.5
 
     private val asian = listOf("ja", "ko", "zh", "cn", "th", "hi", "ta", "te", "id", "vi").map(::lang)
     private val nordic = listOf("sv", "da", "no", "nb", "fi", "is").map(::lang)
@@ -60,6 +81,45 @@ object MicroGenres {
     private val grownUp = listOf("R", "NC-17", "TV-MA", "18", "15", "16").map(::rating)
 
     val sections: List<MicroSection> = listOf(
+        section(BEST, MOVIES, sort = "rating_rt_critic", always = listOf(critics(FILM_CRITICS), imdb(FILM_IMDB))) {
+            g("Best Films of All Time", extra = listOf(critics(TOP_FILM_CRITICS), imdb(TOP_FILM_IMDB)))
+            g("Best Comedies", "Comedy")
+            g("Best Action Films", "Action")
+            g("Best Dramas", "Drama")
+            g("Best Thrillers", "Thriller")
+            g("Best Crime Films", "Crime")
+            g("Best Sci-Fi Films", "Science Fiction")
+            g("Best Horror Films", "Horror")
+            g("Best Romances", "Romance")
+            g("Best Animated Films", "Animation")
+            g("Best Family Films", "Family")
+            g("Best Adventures", "Adventure")
+            g("Best Fantasy Films", "Fantasy")
+            g("Best Mysteries", "Mystery")
+            g("Best War Films", "War")
+            g("Best Westerns", "Western")
+            g("Best Musicals and Music Films", "Music")
+            g("Best Documentaries", "Documentary")
+            g("Best Foreign-Language Films", extra = listOf(foreign))
+            g("Best Classics", extra = listOf(before(1970)))
+            g("Best of This Century", extra = listOf(since(2000)))
+        },
+        section(BEST, SERIES, sort = "rating_imdb", always = listOf(imdb(SERIES_IMDB))) {
+            g("Best Series of All Time", extra = listOf(imdb(TOP_SERIES_IMDB)))
+            g("Best Comedies", "Comedy")
+            g("Best Dramas", "Drama")
+            g("Best Crime Series", "Crime")
+            g("Best Sci-Fi and Fantasy", "Sci-Fi & Fantasy")
+            g("Best Action and Adventure", "Action & Adventure")
+            g("Best Mysteries", "Mystery")
+            g("Best Animated Series", "Animation")
+            g("Best Documentaries", "Documentary")
+            g("Best Family Series", "Family")
+            g("Best Reality", "Reality")
+            g("Best Foreign-Language Series", extra = listOf(foreign))
+            g("Best Classic TV", extra = listOf(before(2000)))
+            g("Best of This Century", extra = listOf(since(2000)))
+        },
         section("Action and adventure", MOVIES) {
             g("Action comedies", "Action", "Comedy")
             g("Action thrillers", "Action", "Thriller")
