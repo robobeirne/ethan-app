@@ -150,6 +150,8 @@ private sealed interface Phase {
     data object Loading : Phase
     data object Playing : Phase
     data class Failed(val message: String) : Phase
+    /** The film stands still and the player has no try left. The stream stays open behind the choice: if it moves, the choice goes. */
+    data class Stalled(val message: String) : Phase
     data object StillWatching : Phase
     /** The film is over: rate it, and see what could follow. */
     data object FilmEnd : Phase
@@ -176,6 +178,8 @@ fun PlayerScreen(initial: PlayRequest) {
     var restarts by remember(req.contentId) { mutableIntStateOf(0) }
     /** Times a stalled stream was opened again since it last ran clean. */
     var reopens by remember(req.contentId) { mutableIntStateOf(0) }
+    /** Set once the server refused a lower quality for this title, so the stalled choice stops offering one. */
+    var noLower by remember(req.contentId) { mutableStateOf(false) }
     /** Set when a session restarts while paused, so the new stream waits too. */
     var resumePaused by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf<Phase>(Phase.Loading) }
@@ -439,6 +443,15 @@ fun PlayerScreen(initial: PlayRequest) {
         d?.mode?.let { m -> "${m.physicalWidth}x${m.physicalHeight} @ ${"%.3f".format(m.refreshRate)} Hz" }
     }
 
+    /** Opens the stream again at [at] through the server. A request equal to the last one still opens. */
+    fun openAgain(at: Double) { val r = req.copy(startAt = at); if (r == req) reopen++ else req = r }
+
+    /** The rate of this device's own link, Wi-Fi or cable, as the system reports it. Null when it says nothing. */
+    fun linkKbps(): Int? = runCatching {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        cm?.getNetworkCapabilities(cm.activeNetwork)?.linkDownstreamBandwidthKbps?.takeIf { it > 0 }
+    }.getOrNull()
+
     fun seekSource(target: Double) {
         // No jump while a stream is still opening: there is no position yet to jump from.
         if (engine == null || phase != Phase.Playing) return
@@ -613,7 +626,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 restarts++
                 Trace.say("starved: buffer full, stuck ${e.stuckMs} ms. Opening again at ${srcPos().toInt()} s, try $restarts")
                 Toast.show("The stream stalled. Starting it again from here.")
-                req = req.copy(startAt = srcPos())
+                openAgain(srcPos())
             }
             // A film that had begun and stands still: open the stream again from this second. A stream with an index
             // is read again on a fresh connection; one without goes back through the server.
@@ -622,8 +635,19 @@ fun PlayerScreen(initial: PlayRequest) {
                 reopens++
                 Trace.say("stalled ${e.stuckMs} ms: ahead=${e.bufferedAheadMs} ms silent=${e.msSinceLastByte} ms. Opening again at ${srcPos().toInt()} s, try $reopens")
                 Toast.show("The stream stalled. Opening it again from here.")
-                if (!e.reconnect()) req = req.copy(startAt = srcPos())
+                if (!e.reconnect()) openAgain(srcPos())
             }
+            // Every try is spent, or the stream never began: say so, and hand the choice to the viewer with focus on it.
+            val starvedOut = e.full && restarts >= Stuck.RESTARTS && e.stuckMs >= Stuck.REOPEN_MS + Stuck.ASK_MS
+            if (!graph.demo && phase == Phase.Playing && panel == Panel.None && (starvedOut || Stuck.spent(e.stuckMs, reopens, e.begun))) {
+                val cause = LiveStats.stallCause(e.msSinceLastByte, e.throughputKbps, started?.plan?.deliveredKbps, linkKbps())
+                Trace.say("gave up after ${e.stuckMs} ms: tries=$reopens restarts=$restarts begun=${e.begun} link=${linkKbps()} kbps. $cause")
+                val lead = if (e.begun) "The picture stopped, and ${if (reopens + restarts > 0) "opening the stream again did not get it going" else "it has not moved since"}." else "The stream has not started."
+                controls = false; undoLeft = null; askLeft = null
+                phase = Phase.Stalled("$lead $cause")
+            }
+            // The film moved by itself while the choice was up: back to the film.
+            if (phase is Phase.Stalled && e.playing && e.stuckMs < Stuck.AFTER_MS) { Trace.say("the film moved again by itself"); phase = Phase.Playing }
             // The offers count down while playing and freeze while paused.
             if (e.playing) {
                 val step = now - lastTick
@@ -634,7 +658,7 @@ fun PlayerScreen(initial: PlayRequest) {
             // Every ten seconds while playing; every five minutes while paused, so Silo keeps the session past its 30-minute timeout.
             val going = e.playing || e.waiting
             if (now - lastReport >= if (going) 10_000 else 300_000) { lastReport = now; report(!going) }
-            e.error?.let { if (phase == Phase.Playing && !tryRecover(e)) phase = Phase.Failed(it) }
+            e.error?.let { if ((phase == Phase.Playing || phase is Phase.Stalled) && !tryRecover(e)) phase = Phase.Failed(it) }
         }
     }
     LaunchedEffect(engine?.playing) { engine?.let { report(!it.playing && !it.waiting) } }
@@ -668,7 +692,7 @@ fun PlayerScreen(initial: PlayRequest) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         // The film is over and its session closed: nothing to stop, and nothing to reopen on the way back.
         if (phase == Phase.FilmEnd || phase == Phase.SeriesEnd) return@LifecycleEventEffect
-        val at = if (engine != null && phase == Phase.Playing) srcPos() else req.startAt
+        val at = if (engine != null && (phase == Phase.Playing || phase is Phase.Stalled)) srcPos() else req.startAt
         stoppedPlaying = (phase == Phase.Loading && !resumePaused) || engine?.let { it.playing || it.waiting } == true
         stoppedWhen = android.os.SystemClock.elapsedRealtime()
         Trace.say("app stopped: phase=$phase playing=$stoppedPlaying")
@@ -979,7 +1003,18 @@ fun PlayerScreen(initial: PlayRequest) {
                 joining = req.startAt?.takeIf { channelId != null && it >= 60 })
             Phase.FilmEnd -> if (w != null) FilmEnd(w, onPlay = { film -> req = PlayRequest(film.playTarget) }, onDone = { nav.back() })
             Phase.SeriesEnd -> if (w != null) SeriesEnd(w, onPlay = { it -> req = PlayRequest(it.playTarget) }, onDone = { nav.back() })
-            is Phase.Failed -> FailedCurtain(w, ph.message, onRetry = { req = req.copy(startAt = if (engine != null) srcPos() else req.startAt) }, onBack = { nav.back() })
+            is Phase.Failed -> FailedCurtain(w, ph.message, onRetry = { val at = if (engine != null) srcPos() else req.startAt; if (at != null) openAgain(at) else reopen++ }, onBack = { nav.back() })
+            is Phase.Stalled -> StalledCurtain(w, ph.message,
+                canLower = !noLower && session?.canLower == true,
+                onRetry = { reopens = 0; restarts = 0; Trace.say("the viewer asked for a fresh start"); openAgain(srcPos()) },
+                onLower = {
+                    reopens = 0; restarts = 0; phase = Phase.Playing
+                    val observed = engine?.throughputKbps
+                    changeQuality({ s, p -> s.lower(p, observed) }) { r ->
+                        if (r is QualityChange.Lowered) Toast.show("Quality lowered") else { noLower = true; Toast.show("Can't lower quality for this video") }
+                    }
+                },
+                onBack = { nav.back() })
             Phase.StillWatching -> StillWatching(w, onContinue = { touch(); phase = Phase.Playing; req = PlayRequest(next!!.id, incognito = incognito) }, onBack = { nav.back() })
             Phase.Playing -> Unit
         }
@@ -1739,6 +1774,27 @@ private fun FailedCurtain(w: Item?, message: String, onRetry: () -> Unit, onBack
         }
     }
     LaunchedEffect(message) { fr.focusSoon() }
+}
+
+/**
+ * The film stands and the player has no try left. It says so, says which side is slow when the figures tell,
+ * and puts focus on a fresh start. The picture stays behind it: the stream is still open.
+ */
+@Composable
+internal fun StalledCurtain(w: Item?, message: String, canLower: Boolean, onRetry: () -> Unit, onLower: () -> Unit, onBack: () -> Unit) {
+    val fr = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(Color(0xD9000000)), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(620.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            T("${w?.title ?: "This title"} has stopped", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+            T(message, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Try again", onClick = onRetry, focusRequester = fr)
+                if (canLower) PillButton("Lower quality", onClick = onLower)
+                PillButton("Back", onClick = onBack)
+            }
+        }
+    }
+    LaunchedEffect(Unit) { fr.focusSoon() }
 }
 
 @Composable

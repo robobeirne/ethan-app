@@ -211,14 +211,35 @@ object LiveStats {
      * Why the film waits, in a line that tells the three places a wait can come from apart.
      * Plenty buffered and still waiting: the device is behind. Nothing arriving: the server is
      * not sending, as when it converts a file slower than it plays. Bytes arriving slower than
-     * the stream uses them: the connection. Null when the figures say none of these.
+     * the stream uses them: the server or the line to it. The line reports what arrives and what
+     * the stream needs, and blames nobody: on the device a 702 Mbps Wi-Fi link read "Your connection
+     * carries 4.0 Mbps", which named the wrong side. Null when the figures say none of these.
      */
     fun waitReason(bufferedAheadMs: Long, msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?): String? = when {
         bufferedAheadMs > app.aurora.silo.StallWatch.AMPLE_MS -> "This device is catching up."
         // Not one byte yet: the server is still opening the file or starting its conversion.
         msSinceLastByte == null && flowingKbps == null && bufferedAheadMs <= 0 -> FIRST_BYTE
         msSinceLastByte != null && msSinceLastByte >= SILENT_MS -> "Nothing has arrived from your server for ${msSinceLastByte / 1000} s."
-        flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Your connection carries ${mbps(flowingKbps)}. This stream needs ${mbps(needKbps)}."
+        flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Only ${mbps(flowingKbps)} arrives from your server. This stream needs ${mbps(needKbps)}."
         else -> null
+    }
+
+    /** A link this many times faster than the stream is not the slow side. */
+    const val LINK_HEADROOM = 2
+
+    /**
+     * What to say once the player has stopped trying: the figures, and which side is slow when they tell.
+     * [linkKbps] is the rate of this device's own link (Wi-Fi or cable). With that link far above what
+     * the stream needs, a slow arrival comes from the server or the line to it, and the text says so.
+     */
+    fun stallCause(msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?, linkKbps: Int?): String {
+        val fastLink = linkKbps != null && needKbps != null && linkKbps >= needKbps.toLong() * LINK_HEADROOM
+        val link = if (fastLink) " This device's own link runs at ${linkKbps!! / 1000} Mbps, so the slow side is your server or the line to it." else ""
+        return when {
+            msSinceLastByte == null -> "Your server has sent nothing yet.$link"
+            msSinceLastByte >= SILENT_MS -> "Your server has sent nothing for ${msSinceLastByte / 1000} s.$link"
+            flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Only ${mbps(flowingKbps)} arrives from your server. This stream needs ${mbps(needKbps)}.$link"
+            else -> "Data arrives fast enough, and the picture still stands. A fresh start often gets it going."
+        }
     }
 }

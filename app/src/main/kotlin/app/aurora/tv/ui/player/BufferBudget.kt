@@ -54,6 +54,17 @@ object Stuck {
     const val CALM_MS = 60_000L
     /** True when a film stuck for [stuckMs], with [tries] behind it, is due to be opened again. */
     fun reopen(stuckMs: Long, tries: Int): Boolean = tries in WAITS_MS.indices && stuckMs >= WAITS_MS[tries]
+    /** After the last try, a film standing this long is handed to the viewer: a choice on screen, with focus. */
+    const val ASK_MS = 20_000L
+    /** A stream which never showed a frame gets this long before the viewer is asked. */
+    const val NEVER_BEGAN_MS = 60_000L
+    /**
+     * True when the player has nothing left to try and the viewer decides: every reopen spent and the film
+     * still standing, or a stream which never began. On the device a film stood five minutes with a spinner
+     * after the third try, and nothing on screen said the player had stopped trying.
+     */
+    fun spent(stuckMs: Long, tries: Int, begun: Boolean): Boolean =
+        (tries >= WAITS_MS.size && stuckMs >= ASK_MS) || (!begun && stuckMs >= NEVER_BEGAN_MS)
     /** A jump lands this far before the end at most: a read at the last bytes of a file fails on some servers. */
     const val END_GUARD_S = 10.0
 }
