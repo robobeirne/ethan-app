@@ -146,10 +146,9 @@ fun DetailsScreen(id: String) {
         val item = graph.catalog.item(id)
         // A series plays its next-up episode: fetch it for the button label and resume point.
         val served = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { graph.catalog.item(it) }.getOrNull() }
-        // Home and this page name the same episode. Right after playback Home's cards are a step
-        // behind, so they are left out until Home has been read again (the tick below).
-        val rows = if (!item.isSeries || graph.homeBehind) null
-            else graph.memoryHome() ?: runCatching { graph.catalog.home().also { graph.saveHome(it) } }.getOrNull()
+        // Home and this page name the same episode. Only the rows already in memory are used here, so the
+        // page never waits on Home. Right after playback Home's cards are a step behind and are left out.
+        val rows = if (!item.isSeries || graph.homeBehind) null else graph.memoryHome()
         val home = homeEpisode(item.id, rows)
         val next = if (home != null && home.id != served?.id) runCatching { graph.catalog.item(home.id) }.getOrNull() ?: served else served
         val box = if (item.isSeries) null else runCatching { graph.catalog.boxSet(item.id) }.getOrNull()
@@ -158,6 +157,15 @@ fun DetailsScreen(id: String) {
     // Playback ended, here or on another screen: read the page again once Silo holds the new place.
     val tickAtOpen = remember { graph.homeTick }
     LaunchedEffect(graph.homeTick) { if (graph.homeTick != tickAtOpen) loader.retry() }
+    // Home's rows are not in memory: never read this session, or put aside after playback. Read them
+    // behind the page, and look again only if Home's card names another episode of this series.
+    val seriesId = (loader.load as? Load.Ready)?.value?.first?.takeIf { it.isSeries }?.id
+    LaunchedEffect(seriesId, graph.homeTick) {
+        if (seriesId == null || graph.homeBehind || graph.memoryHome() != null) return@LaunchedEffect
+        val rows = runCatching { graph.catalog.home().also { graph.saveHome(it) } }.getOrNull() ?: return@LaunchedEffect
+        val card = homeEpisode(seriesId, rows) ?: return@LaunchedEffect
+        if (card.id != (loader.load as? Load.Ready)?.value?.second?.id) loader.retry()
+    }
     when (val l = loader.load) {
         Load.Loading -> Centered { Spinner() }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }

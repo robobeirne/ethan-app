@@ -175,7 +175,8 @@ fun LoungeTab() {
             tiles.chunked(4).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEachIndexed { i, t ->
-                        LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), doors.getOrPut(t.name) { FocusRequester() }, onFocus = { lastDoor.value = t.name }, onClick = t.go)
+                        val door = remember(t.name) { doors.getOrPut(t.name) { FocusRequester() } }
+                        LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), door, onFocus = { lastDoor.value = t.name }, onClick = t.go)
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
