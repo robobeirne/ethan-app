@@ -183,7 +183,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
     var rating by remember(item.id) { mutableStateOf(item.userRating) }
-    var inList by remember(item.id) { mutableStateOf(item.userState?.inWatchlist == true) }
+    var inList by remember(item.id) { mutableStateOf(app.aurora.tv.ui.components.Listed.of(item.id, item.userState?.inWatchlist)) }
     var watched by remember(item.id) { mutableStateOf(item.played) }
     var rateOpen by remember { mutableStateOf(false) }
     // A film with more than one file: an edition, or 4K beside 1080p. The pick holds for this visit.
@@ -372,7 +372,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
                         val on = !inList; inList = on
                         Toast.show(if (on) "Added to My List" else "Removed from My List")
-                        scope.launch { runCatching { graph.catalog.setWatchlist(item.id, on) }.onFailure { inList = !on; Toast.show("Couldn't update My List") } }
+                        scope.launch { runCatching { graph.catalog.setWatchlist(item.id, on) }.onSuccess { app.aurora.tv.ui.components.Listed.now[item.id] = on }.onFailure { inList = !on; Toast.show("Couldn't update My List") } }
                     })
                     val t = thumbOf(rating)
                     PillButton(null, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null, onClick = { cameFrom = "rate"; rateOpen = true }, label = "Rate", focusRequester = rateFocus)
@@ -513,7 +513,7 @@ private fun InlineEpisodes(series: Item, next: Item?, onMenu: (Item) -> Unit) {
         }
         when (val l = episodes.load) {
             Load.Loading -> Box(Modifier.height(196.dp).padding(start = pad)) { Spinner(24.dp) }
-            is Load.Failed -> ErrorPanel(l.error, episodes::retry, Modifier.padding(start = pad))
+            is Load.Failed -> ErrorPanel(l.error, episodes::retry, Modifier.padding(start = pad), grab = false)
             is Load.Ready -> {
                 val list = l.value
                 val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) (list.indexOfLast { e -> e.played } + 1).coerceAtMost(list.lastIndex) else it }.coerceAtLeast(0)
@@ -706,7 +706,7 @@ private fun MorePanel(item: Item) {
     val first = remember { FocusRequester() }
     when (val s = l.load) {
         Load.Loading -> Box(Modifier.padding(start = G.safeX)) { Spinner(28.dp) }
-        is Load.Failed -> ErrorPanel(s.error, l::retry, Modifier.padding(start = G.safeX))
+        is Load.Failed -> ErrorPanel(s.error, l::retry, Modifier.padding(start = G.safeX), grab = false)
         is Load.Ready -> if (s.value.isEmpty()) T("No similar titles on your server yet.", Type.body, Modifier.padding(start = G.safeX))
         else {
             CardGrid(null, s.value, topPad = 4.dp, firstFocus = first)
@@ -732,7 +732,7 @@ private fun AlsoInPanel(item: Item) {
         Column {
             when (val s = l.load) {
                 Load.Loading -> Spinner(28.dp, modifier = Modifier.padding(start = G.safeX))
-                is Load.Failed -> Box(Modifier.padding(start = G.safeX)) { ErrorPanel(s.error, l::retry) }
+                is Load.Failed -> Box(Modifier.padding(start = G.safeX)) { ErrorPanel(s.error, l::retry, grab = false) }
                 is Load.Ready -> {
                     val v = s.value
                     T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(start = G.safeX))

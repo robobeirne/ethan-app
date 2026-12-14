@@ -86,6 +86,8 @@ Player
 - Preview thumbnails while scrubbing, chapters, Skip Intro and Skip Recap, next-episode countdown.
 - Audio and subtitle choice, subtitle style and timing, online subtitle search through your server.
 - Styled ASS and SSA subtitles. Frame rate matching for 24p films. Hold OK for 2x speed.
+- Text and Blu-ray picture subtitles are fetched and drawn by Aurora, outside the film stream. A slow subtitle file costs the subtitles, not the film.
+- A stream which stalls is opened again at the same second, up to three times. After that the film stops with a choice: Try again, Lower quality, Back.
 - One Playback panel with its parts listed and what each stands at: speed, quality, picture, version, sleep timer, sound, stream.
 
 For the household
@@ -95,7 +97,7 @@ For the household
 
 Proof
 - Settings, Speed on this Fire TV: Aurora times its own start, its answer to a key press, its frames, the frames of its page turns, its memory and the start of playback, and sets each beside the bar Amazon publishes. Nothing leaves the device.
-- Every page tells a screen reader its name as the page opens.
+- Every page tells a screen reader its name as the page opens. The player's time bar says the position, the length and the keys which move it.
 
 Updates
 - Settings > Check for updates installs the newest release from this repository. Aurora checks the download's checksum, package, version and signing key before the Fire TV installer opens.

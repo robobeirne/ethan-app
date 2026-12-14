@@ -162,14 +162,40 @@ class PlayerRulesTest {
         assertEquals("This device is catching up.", LiveStats.waitReason(bufferedAheadMs = 14_000, msSinceLastByte = 9_000, flowingKbps = 2_000, needKbps = 20_000))
         // Nothing arriving: the server has gone quiet, as when it converts a file slower than it plays.
         assertEquals("Nothing has arrived from your server for 7 s.", LiveStats.waitReason(400, 7_300, 30_000, 20_000))
-        // Bytes arriving slower than the stream uses them: the connection.
-        assertEquals("Your connection carries 9.2 Mbps. This stream needs 22.1 Mbps.", LiveStats.waitReason(400, 200, 9_200, 22_100))
+        // Bytes arriving slower than the stream uses them: the figures, and no blame on the wrong side.
+        assertEquals("Only 9.2 Mbps arrives from your server. This stream needs 22.1 Mbps.", LiveStats.waitReason(400, 200, 9_200, 22_100))
         // A link faster than the stream, bytes flowing: no claim.
         assertNull(LiveStats.waitReason(400, 200, 40_000, 22_100))
         // Not one byte yet: the server has not started the stream.
         assertEquals(LiveStats.FIRST_BYTE, LiveStats.waitReason(0, null, null, 22_100))
         assertNull(LiveStats.waitReason(0, 200, 9_000, null))
         assertNull("a silence under the mark is no silence", LiveStats.waitReason(0, LiveStats.SILENT_MS - 1, null, null))
+    }
+
+    /** Subtitles the server must paint into a 4K film get a warning before the wait starts. */
+    @Test fun paintedSubtitlesOnA4kFilmAreWarnedOf() {
+        assertEquals(app.aurora.silo.lounge.BurnIn.NOTE, app.aurora.silo.lounge.BurnIn.note("burn_in_only", 3840, 2160))
+        assertEquals(app.aurora.silo.lounge.BurnIn.NOTE, app.aurora.silo.lounge.BurnIn.note("burn_in_only", 3840, 1600))
+        assertNull("a file the app draws costs the server nothing", app.aurora.silo.lounge.BurnIn.note("sidecar", 3840, 2160))
+        assertNull(app.aurora.silo.lounge.BurnIn.note("embedded", 3840, 2160))
+        assertNull("an HD film is made anew fast enough", app.aurora.silo.lounge.BurnIn.note("burn_in_only", 1920, 1080))
+        assertNull("subtitles off", app.aurora.silo.lounge.BurnIn.note(null, 3840, 2160))
+    }
+
+    /** Once the player stops trying, the text says which side is slow, when the figures tell. */
+    @Test fun aStoppedFilmSaysWhichSideIsSlow() {
+        // The device report: 4.0 Mbps arriving, 38.2 needed, on a 702 Mbps Wi-Fi link. The room is not the slow side.
+        val fast = LiveStats.stallCause(msSinceLastByte = 200, flowingKbps = 4_000, needKbps = 38_200, linkKbps = 702_000)
+        assertEquals("Only 4.0 Mbps arrives from your server. This stream needs 38.2 Mbps. This device's own link runs at 702 Mbps, so the slow side is your server or the line to it.", fast)
+        // A link near the stream's rate could be the cause: the figures only.
+        assertEquals("Only 4.0 Mbps arrives from your server. This stream needs 38.2 Mbps.", LiveStats.stallCause(200, 4_000, 38_200, 54_000))
+        assertEquals("Only 4.0 Mbps arrives from your server. This stream needs 38.2 Mbps.", LiveStats.stallCause(200, 4_000, 38_200, null))
+        // Silence, and a stream which never sent a byte.
+        assertEquals("Your server has sent nothing for 12 s.", LiveStats.stallCause(12_400, 30_000, 20_000, null))
+        assertEquals("Your server has sent nothing yet.", LiveStats.stallCause(null, null, 20_000, null))
+        // Data arriving fast enough and a still picture: the freeze of the report, which a fresh start mended.
+        assertTrue(LiveStats.stallCause(200, 40_000, 22_100, 702_000).startsWith("Data arrives fast enough"))
+        assertFalse("no blame without the stream's rate", LiveStats.stallCause(200, 4_000, null, 702_000).contains("slow side"))
     }
 
     @Test fun aStreamStillBeingMadeSeeksThroughTheServer() {

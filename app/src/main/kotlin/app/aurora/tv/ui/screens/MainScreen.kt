@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.semantics
 import app.aurora.tv.Brand
 import app.aurora.silo.Letter
 import app.aurora.tv.ui.components.FocusTrail
+import app.aurora.tv.ui.components.Listed
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import app.aurora.silo.CatalogQuery
@@ -159,6 +160,10 @@ fun MainScreen(start: Tab) {
     val focusRail: () -> Unit = { scope.launch { railGate.ask { railFocus[tab.rail]!!.focusSoon() } } }
     val contentFocus = remember { FocusRequester() }
     var contentFocused by remember { mutableStateOf(false) }
+    // The card the side menu was opened from. The page's own focus memory lost it on the device, and Back or Right
+    // on the menu landed on the hero: the menu now sends focus back to the card itself.
+    var leftFrom by remember { mutableStateOf<FocusRequester?>(null) }
+    fun toPage(): Boolean = leftFrom?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true || runCatching { contentFocus.requestFocus() }.getOrDefault(false)
     LaunchedEffect(graph.store.profile?.id, graph.demo) { graph.loadFeatures() }
     // A quick speed reading a few seconds after Home appears, so the first film on Auto can start in 4K.
     LaunchedEffect(graph.store.profile?.id, graph.demo) { if (!graph.demo) { delay(4_000); graph.testSpeed(false) } }
@@ -202,7 +207,9 @@ fun MainScreen(start: Tab) {
     // Back on the open menu closes it exactly as Right does: the page takes focus again and
     // its focus memory puts it on the card the viewer came from. A move to the right by
     // geometry (0.37.3) landed on the hero's button instead.
-    BackHandler(enabled = railOpen && FocusTrail.panels == 0) { runCatching { contentFocus.requestFocus() } }
+    // Set up as the menu opens, so it stands in front of the page's own Back. Home's Back (to the top of the page,
+    // focus on the hero) was set up later than a handler placed here for good, came first, and took the press.
+    if (railOpen && FocusTrail.panels == 0) BackHandler { toPage() }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {
@@ -225,8 +232,8 @@ fun MainScreen(start: Tab) {
                     Tab.You -> YouTab()
                 }
             }
-            SideRail(tab, railFocus, railGate, onOpen = { railOpen = it }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t ->
-                tab = t
+            SideRail(tab, railFocus, railGate, onOpen = { if (it && !railOpen) leftFrom = FocusTrail.lastOutside(railFocus.values); railOpen = it }, onRight = { toPage() }) { t ->
+                tab = t; leftFrom = null
                 // OK on a menu item opens that page and moves into it, as on Netflix. The page may still be
                 // drawing its first frame, so try for a moment.
                 scope.launch {
@@ -284,14 +291,16 @@ fun RailPage(content: @Composable () -> Unit) {
             if (!landed) summoned = false
         }
     }
-    fun toPage() { runCatching { contentFocus.requestFocus() } }
-    BackHandler(enabled = railOpen && FocusTrail.panels == 0) { toPage() }
+    var leftFrom by remember { mutableStateOf<FocusRequester?>(null) }
+    fun toPage(): Boolean = leftFrom?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true || runCatching { contentFocus.requestFocus() }.getOrDefault(false)
+    // Set up as the menu opens, so it stands in front of the page's own Back.
+    if (railOpen && FocusTrail.panels == 0) BackHandler { toPage() }
     CompositionLocalProvider(LocalRail provides openRail) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(openRail)) { content() }
             if (summoned) SideRail(tab, railFocus, railGate, onOpen = { open ->
-                if (open) railOpen = true else if (railOpen) { railOpen = false; summoned = false }
-            }, onRight = { runCatching { contentFocus.requestFocus() }.getOrDefault(false) }) { t -> nav.home(t) }
+                if (open) { if (!railOpen) leftFrom = FocusTrail.lastOutside(railFocus.values); railOpen = true } else if (railOpen) { railOpen = false; summoned = false }
+            }, onRight = { toPage() }) { t -> nav.home(t) }
         }
     }
 }
@@ -375,7 +384,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
 
 @Composable
 private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
-    val spoken = if (badge > 0) "$name, $badge unread" else name
+    val spoken = (if (badge > 0) "$name, $badge unread" else name) + if (selected) ", selected" else ""
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
         Row(Modifier.fillMaxWidth().height(35.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> Color.Black; selected -> G.ink; else -> G.muted }
@@ -414,6 +423,9 @@ class RailGate {
 val KIDS_TABS = setOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.Kids, Tab.MyList)
 
 // ---------------------------------------------------------------- Rows page
+
+/** How long Home keeps asking the card left to take focus back, once the page above it is closing. */
+const val RESTORE_MS = 2_500L
 
 /** OK on a card: resume rows play, others follow the profile's choice (details by default). */
 fun openItem(nav: Navigator, item: Item, playDirect: Boolean) {
@@ -557,13 +569,15 @@ fun RowsPage(
                                 PillButton(if (f.progress != null) "Resume" else "Play", Icons.play, onClick = { nav.go(Route.Player(PlayRequest(f.playTarget))) },
                                     // Focus that falls here as a card's menu closes on the way to a title page is no choice
                                     // of the viewer: the card keeps its place, so Back returns to it.
-                                    focusRequester = playFocus, onFocus = { if (it) { focused = null; if (menu == null && FocusTrail.panels == 0 && nav.current.key == ownRoute) focusKey = null } })
+                                    focusRequester = playFocus, onFocus = { if (it) { focused = null; if (!restorePending && menu == null && FocusTrail.panels == 0 && nav.current.key == ownRoute) focusKey = null } })
                                 PillButton("More info", Icons.info, onClick = { nav.go(Route.Details(f.detailTarget)) }, onFocus = { if (it) focused = null })
-                                val inList = f.userState?.inWatchlist == true
+                                // The answer to the press is kept here: the page's own data says what was true when it loaded,
+                                // and a reload does not always carry the change back.
+                                val inList = Listed.of(f.detailTarget, f.userState?.inWatchlist)
                                 PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, onFocus = { if (it) focused = null }, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
                                     scope.launch {
                                         runCatching { graph.catalog.setWatchlist(f.detailTarget, !inList) }
-                                            .onSuccess { Toast.show(if (inList) "Removed from My List" else "Added to My List") }
+                                            .onSuccess { Listed.now[f.detailTarget] = !inList; Toast.show(if (inList) "Removed from My List" else "Added to My List") }
                                             .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
                                         refresh()
                                     }
@@ -627,7 +641,8 @@ fun RowsPage(
                                                 onFocus = onFocus, onMenu = onMenu,
                                                 onPlay = { nav.go(Route.Player(PlayRequest(item.playTarget))) },
                                             )
-                                            if (restorePending && key == focusKey) LaunchedEffect(Unit) { restorePending = false; fr.focusSoon() }
+                                            // Pending until the card holds focus: a page still folding away above may hold it for some frames more.
+                                            if (restorePending && key == focusKey) LaunchedEffect(Unit) { if (fr.focusSoon()) restorePending = false }
                                         }
                                         if (all != null) item(key = SEE_ALL_KEY) {
                                             val key = "${s.id}|$SEE_ALL_KEY"
@@ -661,6 +676,15 @@ fun RowsPage(
     LaunchedEffect(Unit) {
         val k = focusKey ?: return@LaunchedEffect
         repeat(6) { androidx.compose.runtime.withFrameNanos { } }
+        if (!restorePending) return@LaunchedEffect
+        // The card is there and has not taken focus: the title page closing above still holds it. On the device the
+        // one try made then failed, focus fell to the hero and the place was forgotten. Ask until the card has it.
+        val until = android.os.SystemClock.uptimeMillis() + RESTORE_MS
+        while (restorePending && android.os.SystemClock.uptimeMillis() < until) {
+            val fr = cardFocus[k] ?: break
+            if (fr.focusSoon()) { restorePending = false; return@LaunchedEffect }
+            delay(80)
+        }
         if (!restorePending) return@LaunchedEffect
         restorePending = false
         // A tile of the strip that has gone: Play takes focus.

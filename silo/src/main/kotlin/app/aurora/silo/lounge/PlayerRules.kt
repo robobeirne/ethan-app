@@ -196,6 +196,21 @@ object OnDeck {
             .take(MAX)
 }
 
+/**
+ * Subtitles the server has to paint into the picture: DVD and broadcast picture subtitles, which no player can be
+ * handed as a file. The server then makes the whole film anew as it plays. On a 4K film most servers cannot do so
+ * at the speed of the film, and it stops. The viewer is told before the wait starts, and what to do about it.
+ */
+object BurnIn {
+    const val NOTE = "Your server paints these subtitles into the picture. On a 4K film that is slow. If the film stops, pick a lower quality."
+    /** The line to show when a subtitle delivered as [delivery] is chosen on a film of this size. Null when no warning is due. */
+    fun note(delivery: String?, width: Int?, height: Int?): String? {
+        val painted = delivery != null && delivery != "sidecar" && delivery != "embedded"
+        val fourK = (width ?: 0) >= 3000 || (height ?: 0) >= 2000
+        return NOTE.takeIf { painted && fourK }
+    }
+}
+
 /** A live line for the stats corner. */
 object LiveStats {
     fun mbps(kbps: Int?): String? = kbps?.takeIf { it > 0 }?.let { if (it >= 1000) String.format(Locale.UK, "%.1f Mbps", it / 1000.0) else "$it kbps" }
@@ -211,14 +226,35 @@ object LiveStats {
      * Why the film waits, in a line that tells the three places a wait can come from apart.
      * Plenty buffered and still waiting: the device is behind. Nothing arriving: the server is
      * not sending, as when it converts a file slower than it plays. Bytes arriving slower than
-     * the stream uses them: the connection. Null when the figures say none of these.
+     * the stream uses them: the server or the line to it. The line reports what arrives and what
+     * the stream needs, and blames nobody: on the device a 702 Mbps Wi-Fi link read "Your connection
+     * carries 4.0 Mbps", which named the wrong side. Null when the figures say none of these.
      */
     fun waitReason(bufferedAheadMs: Long, msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?): String? = when {
         bufferedAheadMs > app.aurora.silo.StallWatch.AMPLE_MS -> "This device is catching up."
         // Not one byte yet: the server is still opening the file or starting its conversion.
         msSinceLastByte == null && flowingKbps == null && bufferedAheadMs <= 0 -> FIRST_BYTE
         msSinceLastByte != null && msSinceLastByte >= SILENT_MS -> "Nothing has arrived from your server for ${msSinceLastByte / 1000} s."
-        flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Your connection carries ${mbps(flowingKbps)}. This stream needs ${mbps(needKbps)}."
+        flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Only ${mbps(flowingKbps)} arrives from your server. This stream needs ${mbps(needKbps)}."
         else -> null
+    }
+
+    /** A link this many times faster than the stream is not the slow side. */
+    const val LINK_HEADROOM = 2
+
+    /**
+     * What to say once the player has stopped trying: the figures, and which side is slow when they tell.
+     * [linkKbps] is the rate of this device's own link (Wi-Fi or cable). With that link far above what
+     * the stream needs, a slow arrival comes from the server or the line to it, and the text says so.
+     */
+    fun stallCause(msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?, linkKbps: Int?): String {
+        val fastLink = linkKbps != null && needKbps != null && linkKbps >= needKbps.toLong() * LINK_HEADROOM
+        val link = if (fastLink) " This device's own link runs at ${linkKbps!! / 1000} Mbps, so the slow side is your server or the line to it." else ""
+        return when {
+            msSinceLastByte == null -> "Your server has sent nothing yet.$link"
+            msSinceLastByte >= SILENT_MS -> "Your server has sent nothing for ${msSinceLastByte / 1000} s.$link"
+            flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Only ${mbps(flowingKbps)} arrives from your server. This stream needs ${mbps(needKbps)}.$link"
+            else -> "Data arrives fast enough, and the picture still stands. A fresh start often gets it going."
+        }
     }
 }

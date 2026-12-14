@@ -103,9 +103,23 @@ fun <T> rememberLoader(key: Any?, initial: T? = null, block: suspend () -> T): L
     return loader
 }
 
+/**
+ * My List changes made in this sitting, by title. A page loaded before the change still
+ * says the old answer, and a reload does not always bring the new one: a button which
+ * shows the list state asks here first.
+ */
+object Listed {
+    val now = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    fun of(id: String, loaded: Boolean?): Boolean = now[id] ?: (loaded == true)
+}
+
 /** The last thing the remote focused, so a closing panel can hand focus back to what opened it. */
 object FocusTrail {
     var last: FocusRequester? = null
+    /** What held focus before [last]. */
+    var before: FocusRequester? = null
+    /** The newest thing focused which is none of [not]: the card a side menu was opened from, while focus sits in the menu. */
+    fun lastOutside(not: Collection<FocusRequester>): FocusRequester? = listOf(last, before).firstOrNull { it != null && it !in not }
     /** Panels open now. Page-level Back handlers stand aside while one is, so Back closes the panel first. */
     var panels by androidx.compose.runtime.mutableIntStateOf(0)
     /** The card whose action panel is open, so a question an action asks can hand focus back to it. */
@@ -221,15 +235,19 @@ fun friendly(t: Throwable): String = when {
     else -> t.message?.takeIf { it.length < 160 } ?: "Something went wrong."
 }
 
+/**
+ * [grab] false is for a part of a page which has its own first button: an error in
+ * one section must not pull focus away from Play.
+ */
 @Composable
-fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier, retryFocus: FocusRequester? = null) {
+fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier, retryFocus: FocusRequester? = null, grab: Boolean = true) {
     val fr = retryFocus ?: remember { FocusRequester() }
     Column(modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         T("Can't load this", Type.headline, align = TextAlign.Center)
         T(friendly(error), Type.body, align = TextAlign.Center)
         PillButton("Try again", onClick = onRetry, focusRequester = fr)
     }
-    LaunchedEffect(Unit) { fr.focusSoon() }
+    if (grab) LaunchedEffect(Unit) { fr.focusSoon() }
 }
 
 @Composable

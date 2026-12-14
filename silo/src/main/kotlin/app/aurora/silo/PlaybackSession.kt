@@ -206,6 +206,8 @@ class PlaybackSession(
         change(playerSeconds, label, null, null, null, null) { QualityChange.Changed(started) }.also { if (it == QualityChange.Failed) quality = before }
     }
 
+    /** True when Auto could be asked for a lower quality now: the stalled choice offers it only then. */
+    val canLower: Boolean get() = canChangeQuality && quality == "auto"
     private val canChangeQuality get() = isStarted && !stopped && started.plan.planId != null && started.plan.attemptKey != null
 
     private suspend fun change(

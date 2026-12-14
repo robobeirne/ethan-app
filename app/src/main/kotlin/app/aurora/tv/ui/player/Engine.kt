@@ -52,6 +52,7 @@ import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import io.github.peerless2012.ass.media.type.AssRenderType
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
 import java.util.UUID
+import app.aurora.silo.SubtitleForm
 import app.aurora.silo.SubtitleStyle
 import app.aurora.silo.SubtitleTrack
 import app.aurora.silo.lounge.PictureFit
@@ -96,6 +97,9 @@ interface Engine {
 
     /** Pulls position from the engine into observable state. Called on a short timer. */
     fun tick()
+
+    /** What to say about the chosen subtitle file, or null: still on its way, empty, not loaded. */
+    val subtitleNote: String? get() = null
 
     /** Text subtitles drawn in the profile's style from Silo. */
     fun applySubtitleStyle(style: SubtitleStyle) {}
@@ -157,10 +161,10 @@ data class StreamStats(
 
 class ExoEngine(
     context: Context,
-    http: OkHttpClient,
+    private val http: OkHttpClient,
     url: String,
     hls: Boolean,
-    sidecars: List<Pair<SubtitleTrack, String>>,
+    private val sidecars: List<Pair<SubtitleTrack, String>>,
     startMs: Long,
     initialSubtitle: SubtitleTrack?,
     /** Subtitle tracks the stream itself carries, in file order. */
@@ -171,12 +175,21 @@ class ExoEngine(
     needKbps: Int? = null,
     /** False for one long response with no index, which can only be read from its first byte. */
     private val seekable: Boolean = true,
+    /** Where this stream starts in the film. A subtitle file is timed against the film, not against the stream. */
+    private val offsetMs: Long = 0,
 ) : Engine {
     private val player: ExoPlayer
     private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
     private val session: MediaSession?
     private var night: DynamicsProcessing? = null
-    private val sidecarIds = sidecars.map { it.first.trackId }.toSet()
+    /**
+     * Styled ASS files go through the player, which draws them with libass. Every other subtitle file is fetched
+     * and drawn by the app ([SidecarText]), so that no film waits for a subtitle.
+     */
+    private val piped = if (ass != null) sidecars.filter { (t, u) -> SubtitleForm.of(t.codec, u) == SubtitleForm.Ssa } else emptyList()
+    private val drawn = sidecars - piped.toSet()
+    private val sidecarIds = piped.map { it.first.trackId }.toSet()
+    override var subtitleNote by mutableStateOf<String?>(null); private set
 
     override var positionMs by mutableLongStateOf(startMs); private set
     override var durationMs by mutableLongStateOf(0L); private set
@@ -245,6 +258,7 @@ class ExoEngine(
     override var halted by mutableStateOf<String?>(null); private set
     private val audio = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val text = SidecarText(http, main) { player.currentPosition + offsetMs }.also { it.onNote = { n -> subtitleNote = n } }
     private fun halt(why: String) { if (player.playWhenReady) { Trace.say("halt: $why"); player.pause(); halted = why } }
     private val tvCheck = Runnable {
         val present = runCatching { audio?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.map { it.type } }.getOrNull() ?: return@Runnable
@@ -266,8 +280,9 @@ class ExoEngine(
     }
 
     private var lift = false
-    override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift) } }
-    override fun liftSubtitles(lift: Boolean) { if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift) } } }
+    private var ownSubtitles: androidx.media3.ui.SubtitleView? = null
+    override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } }
+    override fun liftSubtitles(lift: Boolean) { if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
 
     init {
         val data = OkHttpDataSource.Factory(http).setTransferListener(meter)
@@ -301,12 +316,12 @@ class ExoEngine(
         ass?.init(player)
         // Alexa and the remote's media keys reach the player through the session.
         session = runCatching { MediaSession.Builder(context, player).setId(Brand.KEY + "-" + UUID.randomUUID()).build() }.getOrNull()
-        val subs = sidecars.map { (t, u) ->
+        val subs = piped.map { (t, u) ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
                 .setId(t.trackId)
                 .setLanguage(t.language)
                 .setLabel(t.label)
-                .setMimeType(subtitleMime(t.codec, u))
+                .setMimeType(subtitleMime(SubtitleForm.of(t.codec, u)))
                 .setSelectionFlags(if (t.forced) C.SELECTION_FLAG_FORCED else 0)
                 .build()
         }
@@ -403,6 +418,7 @@ class ExoEngine(
         }
     }
     override fun release() {
+        text.release()
         main.removeCallbacks(tvCheck)
         runCatching { audio?.unregisterAudioDeviceCallback(outputs) }
         runCatching { night?.release() }
@@ -428,6 +444,15 @@ class ExoEngine(
 
     override fun showSubtitle(track: SubtitleTrack?): Boolean {
         val b = player.trackSelectionParameters.buildUpon()
+        val file = drawn.firstOrNull { it.first.trackId == track?.trackId }
+        if (file != null) {
+            // A subtitle file: the app fetches and draws it. The player's own text tracks go quiet.
+            pendingSubtitle = null
+            player.trackSelectionParameters = b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
+            text.show(file.first, file.second)
+            return true
+        }
+        text.hide()
         if (track == null) {
             pendingSubtitle = null
             player.trackSelectionParameters = b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
@@ -502,26 +527,32 @@ class ExoEngine(
                     resizeMode = resizeOf(fit)
                     keepScreenOn = true
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    styleSubtitles(this, style, lift)
                     ass?.let { h -> subtitleView?.addView(AssSubtitleView(ctx, h)) }
+                    // The app's own subtitle lines sit in the same frame as the player's, so both follow the picture.
+                    val own = androidx.media3.ui.SubtitleView(ctx)
+                    (subtitleView?.parent as? ViewGroup)?.let { frame -> frame.addView(own, frame.indexOfChild(subtitleView) + 1, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+                    ownSubtitles = own
+                    styleSubtitles(this, style, lift, own)
+                    text.view = own
                     view = this
                     player = this@ExoEngine.player
                 }
             },
-            onRelease = { it.player = null; view = null },
+            onRelease = { it.player = null; view = null; text.view = null; ownSubtitles = null },
             modifier = modifier,
         )
     }
+}
 
-    private fun subtitleMime(codec: String?, url: String): String {
-        val c = (codec ?: url.substringAfterLast('.', "").substringBefore('?')).lowercase()
-        return when {
-            c.contains("srt") || c.contains("subrip") -> MimeTypes.APPLICATION_SUBRIP
-            c.contains("ass") || c.contains("ssa") -> MimeTypes.TEXT_SSA
-            c.contains("ttml") || c.contains("dfxp") -> MimeTypes.APPLICATION_TTML
-            else -> MimeTypes.TEXT_VTT
-        }
-    }
+/**
+ * The reader for a subtitle file follows the form its bytes arrive in. Silo lists an SRT track as "subrip" and
+ * serves it as WebVTT: read by its codec, every line was dropped and the screen stayed empty.
+ */
+internal fun subtitleMime(form: SubtitleForm): String = when (form) {
+    SubtitleForm.SubRip -> MimeTypes.APPLICATION_SUBRIP
+    SubtitleForm.Ssa -> MimeTypes.TEXT_SSA
+    SubtitleForm.Ttml -> MimeTypes.APPLICATION_TTML
+    SubtitleForm.WebVtt -> MimeTypes.TEXT_VTT
 }
 
 /** A clock over the title's artwork. Lets the demo show every player feature. */
@@ -589,8 +620,13 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
 }
 
 /** Silo's shared subtitle style mapped onto Media3's caption view. */
-fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Boolean = false) {
-    val sv = view.subtitleView ?: return
+fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Boolean = false, own: androidx.media3.ui.SubtitleView? = null) {
+    view.subtitleView?.let { styleSubtitleView(it, s, lift) }
+    own?.let { styleSubtitleView(it, s, lift) }
+}
+
+/** One look for every subtitle line, the player's and the app's own. */
+fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lift: Boolean) {
     fun argb(hex: String, opacity: Int): Int {
         val c = runCatching { android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex") }.getOrDefault(android.graphics.Color.WHITE)
         return (c and 0x00FFFFFF) or ((opacity.coerceIn(0, 100) * 255 / 100) shl 24)

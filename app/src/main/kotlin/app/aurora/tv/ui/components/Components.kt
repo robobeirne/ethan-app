@@ -116,7 +116,7 @@ fun Focusable(
             .focusRequester(own)
             .liftSource()
             .onFocusChanged {
-                if (it.isFocused) FocusTrail.last = own else if (focused) longFired = false
+                if (it.isFocused) { if (FocusTrail.last !== own) { FocusTrail.before = FocusTrail.last; FocusTrail.last = own } } else if (focused) longFired = false
                 focused = it.isFocused; onFocus(it.isFocused)
             }
             .then(if (onLongClick == null && onPlay == null) Modifier else Modifier.onPreviewKeyEvent { e ->

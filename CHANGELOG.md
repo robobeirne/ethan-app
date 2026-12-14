@@ -2,6 +2,37 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.40.0
+
+The re-test of 0.39.0 on two Fire TV Cubes, with a television on: 8 of 19 findings fixed, 8 improved, 11 of 12 titles clean for five minutes, score 7.6. This version works down the list it left. See docs/release-notes/v0.40.0.md.
+
+Subtitles
+- Text subtitles are drawn. Silo serves an SRT track as WebVTT, and the app chose its reader by the codec name and dropped every line.
+- Subtitle files are fetched and drawn by the app, outside the film stream. A subtitle file loaded as part of the film held the film's loader at its first megabyte. This is the read cause of the five minute freeze, the freeze after a rewind and the stop with picture subtitles on a 4K film. Read from Media3's code and the device's log, not reproduced on a device.
+- Blu-ray picture subtitles are drawn by the app from Silo's file, 15 minutes at a time. The film stays in direct play.
+- A subtitle file which is empty or does not load is said on screen. The film plays on.
+- Picture subtitles the server has to paint onto a 4K film carry a warning.
+
+Playback
+- A film which stays stuck after three reopen tries ends in a choice: Try again, Lower quality, Back.
+- The wait line says what arrives from the server. "Your connection carries 4.0 Mbps" stood on a 702 Mbps link.
+- Quick jump presses on a stream the server makes add up while the stream opens. Twenty presses moved 142 to 443 s of 600.
+
+Back and focus
+- Back on the side menu returns to the card you left, not the hero.
+- Back from a title page opened from a card's menu keeps asking for the card for 2.5 s. Not reproduced on the bench: needs a device re-test.
+- An error in a title page's Episodes section no longer takes focus from Resume.
+
+My List
+- The hero's "+" turns to a tick after an add. A change is known to every page at once.
+
+For a screen reader
+- The player's time bar says the position, the length and the keys which move it.
+- The open page's row in the side menu says "selected".
+
+Open
+- Frames on page turns (71.3% on time). Subtitle size from the player.
+
 ## 0.39.0
 
 Actors, prizes, the best of all time, the best of each year, and Kids split by animation. See docs/release-notes/v0.39.0.md.

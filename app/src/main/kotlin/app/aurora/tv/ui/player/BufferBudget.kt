@@ -54,6 +54,32 @@ object Stuck {
     const val CALM_MS = 60_000L
     /** True when a film stuck for [stuckMs], with [tries] behind it, is due to be opened again. */
     fun reopen(stuckMs: Long, tries: Int): Boolean = tries in WAITS_MS.indices && stuckMs >= WAITS_MS[tries]
+    /** After the last try, a film standing this long is handed to the viewer: a choice on screen, with focus. */
+    const val ASK_MS = 20_000L
+    /** A stream which never showed a frame gets this long before the viewer is asked. */
+    const val NEVER_BEGAN_MS = 60_000L
+    /**
+     * True when the player has nothing left to try and the viewer decides: every reopen spent and the film
+     * still standing, or a stream which never began. On the device a film stood five minutes with a spinner
+     * after the third try, and nothing on screen said the player had stopped trying.
+     */
+    fun spent(stuckMs: Long, tries: Int, begun: Boolean): Boolean =
+        (tries >= WAITS_MS.size && stuckMs >= ASK_MS) || (!begun && stuckMs >= NEVER_BEGAN_MS)
     /** A jump lands this far before the end at most: a read at the last bytes of a file fails on some servers. */
     const val END_GUARD_S = 10.0
+}
+
+/**
+ * Jump presses while a stream made by the server opens again. Each such jump is a new stream, a few seconds
+ * of loading in which presses went nowhere: on the device twenty presses of ten seconds moved a film five
+ * minutes, not ten. A press during the opening now moves where the jump lands, and the stream opens once, there.
+ */
+object SeekQueue {
+    /** No press for this long and the stream opens at the place the presses added up to. */
+    const val SETTLE_MS = 600L
+    /** Where the jump lands after one more press of [step] seconds, kept inside a film of [duration] seconds. */
+    fun add(heading: Double, step: Double, duration: Double): Double {
+        val to = (heading + step).coerceAtLeast(0.0)
+        return if (duration > 0) to.coerceAtMost((duration - Stuck.END_GUARD_S).coerceAtLeast(0.0)) else to
+    }
 }

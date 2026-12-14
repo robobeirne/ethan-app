@@ -453,3 +453,96 @@ Fourteen of nineteen are answered, three of those in part. Five stay open.
 
 Where the score goes if 0.38.0 holds on the device: playback trust to 6, its cap. Player chrome to 7. Navigation, focus and title page back to 8, 8 and 9. Feature depth to 8. That is nine points over 20 criteria, an overall of about 7.65, the figure this report held before a Cube ever ran the app. The gain from there sits in items 2 to 5.
 
+
+## 12. The re-test of 0.39.0 with a television on, and 0.40.0
+
+14 December 2026. The same second assistant ran 0.39.0 on the same two Cubes, this time with a television on for every counted test and the owner in front of it for two of them. It re-tested the 19 findings of section 11, played a fresh sample of 12 titles for five minutes each, walked the frames twice, and added three tests section 11 could not run: My List, a screen reader walk, and subtitles as seen on the screen. It changed no code.
+
+Titles and the server stay out of this section, as in section 11.
+
+### 12.1 What the re-test showed
+
+| | 0.37.4 | 0.39.0 |
+|---|---|---|
+| Findings of 19 | | 8 fixed, 8 improved or fixed in part, 3 not re-tested, none worse |
+| Titles clean for five minutes | 7 of 12 | 11 of 12. The twelfth stopped when the Cube lost its network for two minutes. The app said so and "Try again" resumed at the right place. |
+| Play to picture, median | 1.9 to 42.1 s | 4.7 s in the sample, about 3 s in the morning runs. None under Amazon's 2.5 s. |
+| Resume at the saved place | 2 ticked episodes restarted | Every start carried a stored place |
+| Frames within 16 ms | 84.6% and 85.9%, no TV | 88.9% and 89.7%, TV on. The bar is 90%. |
+| Janky frames | 15.65% and 14.28% | 11.27% and 10.52%. The bar is under 10%. |
+| Cold start, median of five | 847 ms | 819 ms |
+| Tasks inside the press limit | 8 of 15 | 12 of 15 |
+| Crashes | 0 | 0 in 1 h 50 min |
+
+The three fixes of section 11.5 which had failed on the device were run again. The reopen fired (15, 25 and 45 s, as written). Ticked episodes resumed, 2 of 2. Back on the side menu still jumped to the hero.
+
+### 12.2 Scores
+
+Moved on what the Cubes showed. Nothing is added for 0.40.0.
+
+| # | Criterion | 0.37.4 | 0.39.0 | Evidence |
+|---|---|---|---|---|
+| 2 | Navigation | 7 | 8 | Series pages take one Back. Settings wraps. The update check is 11 presses from Home. |
+| 3 | Focus | 7 | 8 | The Lounge, Categories and the grid remember the item left. |
+| 9 | Title page | 8 | 9 | 10 of 10 cards agree with the page. |
+| 10 | Player chrome | 6 | 8 | Audio and Subtitles three presses from the time bar. Buttons named in focus. |
+| 11 | Performance | 6 | 6 | One point under the bar on both walks. Capped. |
+| 15 | Feature depth | 7 | 8 | Coming Up works. The app says requests are off at the server. |
+| 17 | Playback trust | 4 | 7 | 11 of 12 clean. Held at 7 by three faults below. |
+
+The other thirteen stand as in section 11.4.
+
+| Average | Section 10 | 0.37.4 | 0.39.0 |
+|---|---|---|---|
+| Design craft, criteria 1 to 14 | 8.3 | 7.8 | 8.1 |
+| Product and position, criteria 15 to 20 | 6.2 | 5.8 | 6.5 |
+| Overall | 7.65 | 7.2 | 7.6 |
+
+Section 11.7 forecast "about 7.65" if 0.38.0 held on the device. The device gave 7.6.
+
+### 12.3 What the television showed which the logs had not
+
+Section 11 ran with no one looking. Three of its results read differently with a screen in view.
+
+- **Text subtitles were never drawn.** The owner saw none. The log held one "skipping" line for every line of the subtitle file. Section 11 had scored a subtitle test as "2 minutes clean": the film did not stall, and the text was not there. A log shows what the player did, not what the viewer saw.
+- **The hero's "+" gave no sign of an add.** The title was added. The button kept its plus.
+- **A screen reader speaks in the app.** The owner heard it on six Home items. 28 of 29 items walked carry a text. The player's time bar carried none. The exact words were not noted, so criterion 12 stays at 7.
+
+### 12.4 One cause behind three playback faults
+
+Three faults held playback trust at 7: a direct-play film frozen for five minutes through three reopen tries, a freeze after a rewind with data still arriving, and a 4K film which stopped when picture subtitles were turned on.
+
+The log lines of the frozen films agree: the player held 1 MB of a 281 MB film, 166 ms ahead of the picture, state "buffering", with bytes arriving at the device. A slow server does not produce those figures. A slow server shows an empty pipe.
+
+Media3's code gives the reading. A subtitle file handed to the player as a part of the film is loaded with the film. While one part has not arrived, the loader holds the others once they pass their first megabyte. A subtitle file the server is slow to cut out of a large film stops the film. A rewind asks for the subtitle file again. A picture subtitle file was fetched whole and read as text, and never drew.
+
+This is read from code and from the device's figures. It has not been reproduced. 0.40.0 is built on it, and a device will say whether it holds.
+
+### 12.5 What 0.40.0 does
+
+| # | The re-test's list | 0.40.0 | Verified by |
+|---|---|---|---|
+| 0 | Text subtitles not drawn | The reader follows the file, not the codec name. A file which does not read is said on screen. | Tests on Media3's own readers with a file in Silo's form. Not on a device. |
+| 1 | Nothing visible after the third reopen | A choice after 20 s: Try again, Lower quality, Back. The wait line names what arrives from the server. With a fast local link, the screen says the slow side is the server. | Tests and a screenshot. |
+| 2 | Picture subtitles stop a 4K film | Blu-ray picture subtitles are fetched from Silo 15 minutes at a time and drawn by the app. The film stays in direct play. Other picture subtitles carry a warning. | Tests on built files. Not against a server. |
+| 3 | Freeze after a rewind | Subtitle files no longer load as part of the film (12.4). | Reading only. |
+| 4 | Back from a card's title page, Back on the side menu | Side menu: cause found (the page's Back handler outranked the menu's) and fixed. Title page: not reproduced on the bench. The return to the card now persists for 2.5 s. | Side menu: a test which failed before. Title page: needs the device. |
+| 5 | Page turns 71% on time | Nothing. | |
+| 6 | Quick presses lost on server-made streams | Presses during an opening add up. One request, 0.6 s after the last press. | Test of the rule. |
+| 7 | Time bar unlabelled, buttons not marked | The time bar says position, length and keys. The open page's menu row says "selected". Buttons already carry the role. Compose reports it on a child node, which is what the dump showed. | Tests. Not by ear. |
+| 8 | The hero's "+" does not change | A list change is known to every page at once. | Test. |
+| 9 | Requests, the server's log | The owner's. | |
+
+Also answered: an error in a title page's Episodes section no longer takes focus from Resume (seen once).
+
+### 12.6 What stays open, in order
+
+1. Install 0.40.0 and re-test on a Cube with the television on. Subtitles first: text, then Blu-ray picture subtitles on a 4K film, then a rewind with subtitles on. Section 12.4 stands or falls on those three.
+2. Frames. Page turns read 71.3% on the app's own speed page and the fixed walk sits one point under the bar. Criteria 8 and 11 are the two lowest scores in design craft. This is the next version's work.
+3. Play to picture: a median of 4.7 s against a bar of 2.5 s. The four server-made streams took 4.7 to 7.6 s. Part is the server. The app's share has not been measured apart.
+4. A screen reader walk by ear with the words noted: 20 items, the title page and the player. Criterion 12.
+5. Subtitle size inside the player. A grown-up step on leaving Kids. "Sign out" away from the avatar.
+6. A 4K film went out at 4:2:0, 8 bit on a television which reports HDR10. Whether that film carries HDR was not checked.
+7. The owner's decisions, unchanged: requests on the server, the server's log for the slow minutes, a family GitHub release, an Appstore submission, a position on Vega OS. Criteria 18 and 19 hold the product average at 6.5 whatever the app does.
+
+Where the score goes if 0.40.0 holds: playback trust to 8, focus to 9, player chrome stays at 8 until subtitle size moves. An overall of about 7.7. The larger gains are items 2 and 7.

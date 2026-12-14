@@ -4,6 +4,7 @@ import app.aurora.silo.discover.Kids
 import app.aurora.silo.discover.KidsCatalog
 import app.aurora.silo.SettingKeys
 
+import app.aurora.tv.ui.components.Listed
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.screens.notificationText
 import app.aurora.tv.ui.screens.PagedCache
@@ -129,7 +130,7 @@ class Graph(context: Context) {
     val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; Look.classic = settings.look == "classic"; Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; Look.classic = settings.look == "classic"; Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
