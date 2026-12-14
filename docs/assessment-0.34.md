@@ -546,3 +546,88 @@ Also answered: an error in a title page's Episodes section no longer takes focus
 7. The owner's decisions, unchanged: requests on the server, the server's log for the slow minutes, a family GitHub release, an Appstore submission, a position on Vega OS. Criteria 18 and 19 hold the product average at 6.5 whatever the app does.
 
 Where the score goes if 0.40.0 holds: playback trust to 8, focus to 9, player chrome stays at 8 until subtitle size moves. An overall of about 7.7. The larger gains are items 2 and 7.
+
+## 13. The retest of 0.40.0, and 0.41.0
+
+14 December 2026, 17:21 to 19:52. The same second assistant ran 0.40.0 on the same two Cubes with a television on. Nobody sat in front of either: "seen" means its screenshots, which show the app's own drawing and not the film's picture. It ran eight tests written for 0.40.0, a sample of 12 titles, two frame walks and the speed page.
+
+Titles and the server stay out of this section, as before. The retest's own caution applies to every playback figure: for the last 105 minutes the server was working on picture-subtitle requests, and for the last 70 both Cubes streamed at once.
+
+### 13.1 What the retest showed
+
+| Test | Result | |
+|---|---|---|
+| Text subtitles drawn | Pass | Five titles of five. "Sent as WebVTT, read as WebVTT". No dropped line on either Cube. One file took 189 s to arrive from the server. |
+| Picture subtitles on a 4K film | Fail | The film played on and no new stream opened. No picture: the server answered once after 118 s with nothing, and twice not within 45 s. |
+| Freeze after a jump and a rewind | Fail on one film, pass on another | About 100 s with a subtitle on, about 20 s with none. |
+| Ten minutes untouched | Pass, twice | |
+| Quick presses on a film the server makes | Fail | An error on four films of five. New in 0.40.0. |
+| Back and focus | Pass | The card 11 times of 11. The side menu 5 of 5. |
+| My List | Pass | |
+| Screen reader text | Pass on the two parts run | |
+
+| | 0.39.0 | 0.40.0 |
+|---|---|---|
+| Sample clean while untouched, once started | 11 of 12 | 10 of 12 |
+| Sample clean with the jumps counted | | 5 of 12 |
+| Play to picture, median | 4.7 s | 6.4 s |
+| Frames on time, two walks | 88.9% and 89.7% | 74.3% and 86.1% |
+| Page turns on time, the app's own page | 71.3% | 30.0% |
+| Cold start, median of five | 819 ms | 807 ms |
+| Crashes | 0 | 0 |
+
+### 13.2 Scores
+
+| # | Criterion | 0.39.0 | 0.40.0 | Evidence |
+|---|---|---|---|---|
+| 3 | Focus | 8 | 9 | Back returns to the card left, from a title page and from the side menu. |
+| 10 | Player chrome | 8 | 8 | Subtitles drawn and the time bar labelled. Text under the controls, a line across the header, "film" on an episode. |
+| 11 | Performance | 6 | 6 | Both walks lower, on one run each. Left where it was. |
+| 12 | Accessibility | 7 | 7 | No walk by ear yet. |
+| 17 | Playback trust | 7 | 6 | Quick jumps end in an error. One film froze. Picture subtitles did not appear. Two first starts failed. |
+
+One point up and one down: design craft 8.2, product and position 6.3, overall 7.6, as before. Section 12.6 forecast "about 7.7 if 0.40.0 holds". It held in part.
+
+### 13.3 Which claims of section 12 held
+
+- **Text subtitles: held.** The reader follows the file, and the lines are on screen.
+- **Picture subtitles without a new stream: held.** The film stayed in direct play. The pictures did not come, for a reason on the other side of the request (13.4).
+- **One cause behind three faults: held in part.** Section 12.4 said a subtitle file loaded with the film stopped the film at its first megabyte. That path is gone, and no log line of 0.40.0 shows the 1 MB figure. A film still froze, with nothing in hand at all and the server silent. So 12.4 named one cause of freezes and not the only one. It was written with more confidence than a reading without a device supports.
+- **Presses during an opening add up: held by hand, failed by script.** Twenty presses by hand moved a film 600 s with one new stream. Presses a second apart broke it (13.4).
+- **Back to the card: held.** 11 of 11, where section 12.5 could only say "needs the device".
+
+### 13.4 What the logs and Silo's code say
+
+**The stream limit.** Silo counts every open stream of an account, paused and half open ones too, and refuses a start beyond the limit. 0.40.0 opened a stream 0.6 s after the last press. The retest's script pressed once a second. Each press asked for a new stream while the one before was still opening, and closed streams in the background with nobody waiting for the close. The fault is 0.40.0's own.
+
+**Picture subtitles.** Asked for a stretch, Silo reads the subtitle packets through the file's index and gives that ten seconds. When the index does not serve, it reads the film itself from the start of the stretch to its end. The app asked for 15 minutes, which on a 4K film is several gigabytes, and asked again every 10 s when no answer came. That is the server load the retest warned about, and the app caused it. Why the one answer which came was empty is not known without the server's log.
+
+**The peek.** With subtitles off, a jump back shows the missed line for a moment. The retest read this twice as a fault: "a subtitle fetched before I chose one", and "Off did not apply". On a picture track the peek started the server's read of the film.
+
+**The freeze.** The film stopped at 17:42:03 with no byte from the server for 34 s. The first reopen came 15 s later. The jump landed 15 s after that. The stall came before the jump, and the first reopen was at the place the film stood. The server sent nothing for about two minutes on two connections. A subtitle had been chosen on that run, and Silo's own notes say that cutting subtitles out of a film competes with playing it. This is a reading of four log lines.
+
+### 13.5 What 0.41.0 does
+
+| # | The retest's list | 0.41.0 | Verified by |
+|---|---|---|---|
+| 1 | Quick presses end in the stream limit | One stream from the app at a time: an opening waits for the one before it and for every close. Presses a second apart are one jump. One quiet second try on a refusal Silo marks as passing. | Tests of the gate and of the refusal against a mock server. |
+| 2 | Picture subtitles: nothing, and no message | Stretches of 4 minutes. A request ends after 40 s. Six spaced tries, then "did not load" and no more asking. A quiet stretch says so. | Tests on built files. Not against a server. |
+| 3 | Freeze after a jump, first reopen at the old place | The place was right (13.4). A stream which delivers again is not reopened. No reopen while a place is picked. Jumps are logged. | Test of the rule. The freeze itself is not answered. |
+| 4 | "Failed to resolve remux seek position." | The quiet second try covers it. Worded for a viewer. | Test. |
+| 5 | A text file which took 189 s | The server's. | |
+| 6 | Text under the control bar, the line across the header | Picture subtitles and placed lines move up with the rest. The line sits below the header. | Test of the placing. No screenshot. |
+| 7 | "film" on episodes | The subtitle line names neither. The card says "episode". | Test. |
+| 8 | The choice screen's heading and "1048 Mbps" | Series, number and name. The stand-in figure is not quoted. | Tests. |
+
+Also answered: a title page which opened on the synopsis (once in eleven) takes focus back for 1.5 s unless a key is pressed. The peek no longer touches picture subtitles.
+
+### 13.6 What stays open, in order
+
+1. Install 0.41.0 and retest. Quick presses first, by script at one a second, on three films the server makes. Then picture subtitles on the 4K film, with ten minutes of patience and the server's log beside it.
+2. The freeze on direct play. It needs the server's log for the silent two minutes. If the log shows the subtitle work, the fix is the server's, or the app must stop asking for subtitles from the film file while the film plays.
+3. Frames. One run each read lower, after forced restarts and with two streams running. Two walks on a quiet Cube will say whether 0.40.0 cost frames. Page turns were the weak line before that.
+4. Play to picture: a median of 6.4 s in a loaded sample, 2.7 and 3.3 s on a quiet start.
+5. A screen reader walk by ear. Subtitle size inside the player.
+6. The owner's decisions, unchanged: the account's stream limit, requests on the server, a family GitHub release, an Appstore submission, a position on Vega OS.
+
+Where the score goes if 0.41.0 holds: playback trust back to 7, and to 8 only once picture subtitles show on the 4K film and the freeze has a named cause.

@@ -2,6 +2,38 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.41.0
+
+The retest of 0.40.0 on two Fire TV Cubes. Text subtitles, Back, focus, My List and the time bar passed. Playback trust fell from 7 to 6: quick jumps on a film the server makes ended in an error on four films of five. This version fixes that fault, which 0.40.0 brought in, and works down the rest of the list. See docs/release-notes/v0.41.0.md.
+
+Jumps
+- One stream from the app at a time. A jump through the server waits for the stream before it to be closed. Before, quick jumps stacked streams up until Silo refused the next: "already playing as many videos at once as it's allowed to".
+- A steady run of presses a second apart is one jump. The wait after the last press is 1.2 s, the time bar's own.
+- A start Silo refuses and marks as worth a second try gets one, after 1.5 s, before anything is shown.
+- "Failed to resolve remux seek position." is worded for a viewer.
+
+Picture subtitles
+- A stretch is 4 minutes, not 15. Where Silo's index does not serve, it reads the film itself for the whole stretch: 118 s and an empty answer on a 4K film.
+- A request ends after 40 s. A stretch which does not come is asked for again after 20, 40, 80 and three times 120 s. Then the screen says the subtitles did not load. Before, the app asked every 10 s without end.
+- An empty answer in good time is a quiet part of the film, and the screen says so.
+- A jump back with subtitles off no longer starts picture subtitle work, and its peek puts no line on screen when late.
+
+Stalls
+- A stalled stream which delivers again is not opened anew. No reopen while a place is being picked on the time bar.
+- Each jump inside a stream is written to the log.
+
+On screen
+- Picture subtitles, and lines a file places low, are drawn clear of the control bar.
+- The subtitle line sits below the header and no longer says "film" on an episode.
+- The failure screens name an episode with its series. The card after an episode says "episode".
+- A link nobody measured is no longer quoted as "1048 Mbps".
+- A title page puts focus back on its first button if something takes it as the page opens.
+
+Not changed here
+- The retest's "freeze after a forward jump": the log shows the stall began 30 s before the jump landed, with the server silent for about two minutes. The first reopen was at the right place.
+- Frames on walks and page turns read lower on one run each. No change in 0.40.0 that draws pages was found. Needs a second measurement on a quiet device.
+- Slow subtitle files (189 s for a text file) are the server's.
+
 ## 0.40.0
 
 The re-test of 0.39.0 on two Fire TV Cubes, with a television on: 8 of 19 findings fixed, 8 improved, 11 of 12 titles clean for five minutes, score 7.6. This version works down the list it left. See docs/release-notes/v0.40.0.md.
