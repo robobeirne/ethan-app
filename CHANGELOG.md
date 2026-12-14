@@ -2,6 +2,22 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.42.0
+
+A walk through the server's own web app, and a reading of the server's code beside it, named the cause behind most playback faults of the last two retests: films the television could have played as they are were remade by the server. See docs/release-notes/v0.42.0.md.
+
+Films play as they are more often
+- A film whose first sound track is TrueHD or DTS-HD, with a Dolby track beside it, now plays as the file it is. The app tells Silo it selects the sound track itself, and selects the track Silo names. Before, Silo remade the whole film as a stream, for every start and every jump.
+- The app chooses the file the way Silo's own apps do: the cut last watched, else the standard one, and of this cut the best picture under your quality limit. Before, the file last watched played for good, also the smaller one.
+- Of two files the same size, the one whose main sound this device plays goes first. A commentary does not count as a film's sound.
+- The Version list names the sound on a second line: "4K HDR", and under it "Dolby Digital+ 5.1 · 2h 1m".
+- The stream panel says when the server turned surround into stereo.
+
+The stream limit
+- A film paused for five minutes with no key pressed gives its stream back. The page stays, with "Play on from 1:02:03". Before, a paused television held a stream of the account for as long as it stayed on.
+- A refusal at the limit says what is playing and where, when the account is allowed to see it.
+- This television signs in under the name you gave it, with the app's name beside it. Two televisions of one model no longer look alike on the server's Sessions page.
+
 ## 0.41.0
 
 The retest of 0.40.0 on two Fire TV Cubes. Text subtitles, Back, focus, My List and the time bar passed. Playback trust fell from 7 to 6: quick jumps on a film the server makes ended in an error on four films of five. This version fixes that fault, which 0.40.0 brought in, and works down the rest of the list. See docs/release-notes/v0.41.0.md.

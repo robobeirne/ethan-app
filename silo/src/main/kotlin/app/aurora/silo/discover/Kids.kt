@@ -159,6 +159,8 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     private suspend fun List<Item>.safe(): List<Item> = filter { ok(it) }
     private suspend fun ItemPage.safe(): ItemPage = copy(items = items.safe())
 
+    /** What the grown-ups are watching is not for this screen. */
+    override suspend fun activeStreams(): List<app.aurora.silo.ActiveStream> = emptyList()
     override suspend fun home(): List<HomeSection> = inner.home().map { it.copy(items = it.items.safe()) }.filter { it.items.isNotEmpty() }
 
     override suspend fun browse(query: BrowseQuery): ItemPage = inner.browse(query).safe()

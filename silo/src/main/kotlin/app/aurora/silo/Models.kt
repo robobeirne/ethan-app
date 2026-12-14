@@ -103,6 +103,8 @@ data class UserData(
     @SerialName("duration_seconds") val durationSeconds: Double? = null,
     val played: Boolean = false,
     @SerialName("last_file_id") val lastFileId: String? = null,
+    /** The cut last watched: "" for the unnamed one, null when nothing is remembered. */
+    @SerialName("last_edition_key") val lastEditionKey: String? = null,
     @SerialName("unplayed_count") val unplayedCount: Int? = null,
 )
 
@@ -274,6 +276,10 @@ data class Version(
     /** Names the cut: "extended", "directors" and so on. [editionRaw] is the name to show. */
     @SerialName("edition_key") val editionKey: String? = null,
     @SerialName("edition_raw") val editionRaw: String? = null,
+    /** A film kept as several files in a row: 1 for the first, 2 for the next. 0 or 1 for a film in one file. */
+    @SerialName("presentation_part_index") val part: Int = 0,
+    @SerialName("presentation_kind") val presentationKind: String? = null,
+    @SerialName("presentation_group_key") val presentationGroup: String? = null,
     val bitrate: Long? = null,
     @SerialName("file_size") val fileSize: Long? = null,
     /** Every intro, recap, credits and preview range in source order. A kind can repeat. */

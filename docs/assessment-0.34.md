@@ -631,3 +631,46 @@ Also answered: a title page which opened on the synopsis (once in eleven) takes 
 6. The owner's decisions, unchanged: the account's stream limit, requests on the server, a family GitHub release, an Appstore submission, a position on Vega OS.
 
 Where the score goes if 0.41.0 holds: playback trust back to 7, and to 8 only once picture subtitles show on the 4K film and the freeze has a named cause.
+
+## 14. The server seen from its own web app, and 0.42.0
+
+Date: 14 December 2026. A browser assistant walked the server's web app with the account's main profile and reported what the server holds and how its own player behaves. The server's code was read beside the report. No device run stands behind this section.
+
+### 14.1 What the walk showed
+
+- The account is on a hosted plan with **2 streams at once per user**. Eight sessions were signed in, six of them from two Cubes, all under one model name.
+- Both "4K" films of the 0.40.0 retest had run on a **1080p file**. Each film has a 4K file beside it. One of the 4K files has Dolby sound and text subtitles: the file a Cube plays as it is. The 1080p files carry lossless sound first and only picture subtitles.
+- The profile asks for Auto quality, no bitrate limit, no subtitle language.
+- The web player took 12.6 s to a first picture on a 9 Mbps episode, played direct. It reports progress every 10 s.
+
+### 14.2 What the code says
+
+| Question | The server's rule | What the app did |
+|---|---|---|
+| When is a file with lossless sound first sent as it is? | Only to a client which declares that it selects the sound track itself. Else a made stream with a Dolby track in front. | Did not declare it. Every such film was a made stream. |
+| What counts against the stream limit? | A stream with an open request. A stream in its first 90 s. A playing one heard from in 45 s. A paused one heard from in 2 min. | Held its connection open while paused. Opened streams in quick succession (fixed in 0.41.0). |
+| Which file is the default? | The cut last watched, else standard, else theatrical. Of the cut: resolution, then HDR, then size. | The file last watched, else the first of the list across cuts. |
+
+The first row explains the chain behind the last two retests: made stream, so no index, so a new stream per jump, so the limit, so the slow picture subtitles which go through the server.
+
+### 14.3 What 0.42.0 does
+
+| # | Finding | 0.42.0 | Verified by |
+|---|---|---|---|
+| 1 | Films with lossless sound first are remade | Declares the sound track claim and selects the track the plan names. | 3 tests of the rule. |
+| 2 | The smaller file plays for good | The cut last watched in its best file. Sound decides between files of one size. | 9 tests. |
+| 3 | The viewer has no way to tell two files apart | The Version list names the sound. The stream panel says when surround became stereo. | 2 tests. |
+| 4 | A paused television holds a stream | Five quiet minutes on pause give it back. The page keeps the place. | 4 tests, 1 screenshot. |
+| 5 | A refusal at the limit names nothing | It lists what plays and where, for the main profile. | 2 tests. |
+| 6 | Two televisions look alike on the server | The device's own name, with the app's name. | 2 tests. |
+
+### 14.4 What stays open
+
+1. A retest of 0.41.0 and 0.42.0 on a Cube. First line of the log on each film: direct play or not.
+2. The freeze and the stutter. Both films now start on another file, so both need a fresh look before the server's log is asked for.
+3. The account. Two Cubes and a phone on one user meet a limit of 2. A second user for the second Cube ends this. The decision is the owner's.
+4. The server's player settings per device (HDR, Dolby Vision fallback, sound delay) are read by its own apps and not by this one.
+5. Frames, play to picture, a screen reader walk: unchanged from 13.6.
+
+Score: unchanged until a device run. If the first rows hold on a Cube, playback trust goes to 7 on the strength of direct play alone.
+

@@ -73,6 +73,7 @@ import app.aurora.silo.CastMember
 import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
+import app.aurora.silo.versionToPlay
 import app.aurora.silo.Season
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Art
@@ -192,6 +193,13 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     // A film with more than one file: an edition, or 4K beside 1080p. The pick holds for this visit.
     val versions = if (item.isSeries) emptyList() else item.versions
     var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    // The file Play starts: the hand pick, else the same choice the player makes.
+    // Worked out off the main thread: the first look at what this device decodes takes a moment, and a page must not wait on it.
+    val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size) {
+        value = if (versions.size < 2) versions.firstOrNull() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            item.versionToPlay(pickedFile, graph.device, graph.features.preferredQuality.takeIf { it != "auto" } ?: graph.store.profile?.qualityPreference)
+        }
+    }
     var versionsOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val moreFocus = remember { FocusRequester() }
@@ -251,7 +259,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     val moreOptions = if (graph.kids) emptyList() else buildList {
         add("incognito" to "Play without saving to history")
         if (versions.size > 1) {
-            val current = versions.firstOrNull { it.fileId == pickedFile } ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId } ?: versions.first()
+            val current = autoVersion ?: versions.first()
             add("version" to "Version: ${versionLabel(current, short = true)}")
         }
         if (item.isSeries && "series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
@@ -469,8 +477,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         AllowancesPanel(item.takeIf { allow }) { allow = false }
         RequestPanel(askFor, onClose = { askFor = null })
         OptionPanel(if (moreOpen) "More" else null, moreOptions, null, onMore, ticks = false) { moreOpen = false }
-        OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) },
-            pickedFile ?: versions.firstOrNull { it.fileId == item.userData?.lastFileId }?.fileId ?: versions.firstOrNull()?.fileId, { pickedFile = it }) { versionsOpen = false }
+        // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
+        OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
+            autoVersion?.fileId, { pickedFile = it }, notes = versions.mapNotNull { v -> versionNote(v)?.let { v.fileId to it } }.toMap()) { versionsOpen = false }
     }
 }
 
@@ -951,7 +960,7 @@ private fun CastPanel(item: Item) {
  * "Extended Edition · 4K HDR · 2h 41m" for a file. [short] keeps the cut's name, or the
  * resolution when there is no cut, for the button.
  */
-fun versionLabel(v: app.aurora.silo.Version, short: Boolean = false): String {
+fun versionLabel(v: app.aurora.silo.Version, short: Boolean = false, sound: Boolean = true, length: Boolean = true): String {
     val res = v.resolution?.let { r ->
         when {
             r.contains("2160") || r.contains("4k", true) -> "4K"
@@ -964,7 +973,14 @@ fun versionLabel(v: app.aurora.silo.Version, short: Boolean = false): String {
     if (short) return v.editionRaw ?: pic ?: "Version"
     val len = v.durationSeconds?.takeIf { it > 0 }?.let { s -> val m = (s / 60).toInt(); if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
     // Edition, picture and length fit the panel's line; file size did not, and tells a family less.
-    return listOfNotNull(v.editionRaw, pic, len).joinToString(" · ").ifEmpty { "Version" }
+    // Sound is named too: two files of one size often differ only there, and one of them plays as it is.
+    return listOfNotNull(v.editionRaw, pic, soundLabel(v).takeIf { sound }, len.takeIf { length }).joinToString(" · ").ifEmpty { "Version" }
+}
+
+/** The second line of a file in the Version list: its sound and its length. Null when the server lists neither. */
+fun versionNote(v: app.aurora.silo.Version): String? {
+    val len = v.durationSeconds?.takeIf { it > 0 }?.let { s -> val m = (s / 60).toInt(); if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
+    return listOfNotNull(soundLabel(v), len).joinToString(" · ").ifEmpty { null }
 }
 
 fun openYouTube(context: android.content.Context, key: String) {
@@ -1092,4 +1108,23 @@ private fun SynopsisPanel(item: Item?, episode: Item?, onClose: () -> Unit) {
         }
         LaunchedEffect(it.id) { close.focusSoon() }
     }
+}
+
+/** The main sound of a file in a few letters: "TrueHD 7.1", "Dolby Digital+ 5.1". Null when the server lists none. */
+fun soundLabel(v: app.aurora.silo.Version): String? {
+    val main = v.audioTracks.filterNot(app.aurora.silo.lounge.VersionPick::aside)
+    val t = main.firstOrNull { it.default } ?: main.firstOrNull()
+    val raw = t?.codec ?: v.codecAudio ?: return null
+    val name = when (app.aurora.silo.lounge.VersionPick.codec(raw)) {
+        "truehd" -> "TrueHD"
+        "dts" -> if (raw.lowercase().let { "hd" in it || "ma" in it }) "DTS-HD" else "DTS"
+        "eac3" -> "Dolby Digital+"
+        "ac3" -> "Dolby Digital"
+        "aac" -> "AAC"
+        "flac" -> "FLAC"
+        "pcm" -> "PCM"
+        else -> raw.uppercase()
+    }
+    val ch = when (t?.channels) { null, 0 -> null; 1 -> "mono"; 2 -> "stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> "${t.channels} ch" }
+    return listOfNotNull(name, ch).joinToString(" ")
 }

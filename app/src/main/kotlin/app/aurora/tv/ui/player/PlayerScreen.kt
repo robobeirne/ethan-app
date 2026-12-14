@@ -156,6 +156,8 @@ private sealed interface Phase {
     /** The film stands still and the player has no try left. The stream stays open behind the choice: if it moves, the choice goes. */
     data class Stalled(val message: String) : Phase
     data object StillWatching : Phase
+    /** Paused so long that the stream went back to the server. Play opens it again at [at], in source seconds. */
+    data class Parked(val at: Double) : Phase
     /** The film is over: rate it, and see what could follow. */
     data object FilmEnd : Phase
     /** The last episode on the server is over: say so, and show what else is on the go. */
@@ -353,7 +355,7 @@ fun PlayerScreen(initial: PlayRequest) {
         subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8"); hlsNow = hls
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong()).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
+            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundAtStart(st), audioCount = soundTracks(st)).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
         stalls.newPlan(hls)
         phase = Phase.Playing
@@ -512,6 +514,21 @@ fun PlayerScreen(initial: PlayRequest) {
     }
 
     fun touch() { lastInput = System.currentTimeMillis(); autoplays = 0; pausedInfo = false }
+
+    /** A long pause: the stream goes back to the server, the page and the place stay. See [app.aurora.silo.lounge.Park]. */
+    fun park() {
+        val at = srcPos()
+        Trace.say("paused ${app.aurora.silo.lounge.Park.AFTER_MS / 60_000} min with no key: stream handed back at ${at.toInt()} s")
+        controls = false; scrubSec = null; undoLeft = null; askLeft = null
+        finishSession()
+        phase = Phase.Parked(at)
+    }
+    fun carryOn(at: Double) {
+        Trace.say("carry on after a long pause at ${at.toInt()} s")
+        resumePaused = false; touch()
+        phase = Phase.Loading
+        openAgain(at)
+    }
     val activity = context as? android.app.Activity
 
     // ---------------------------------------------------------------- start or restart
@@ -594,7 +611,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 // Off picked by hand, for this title or earlier in the series, stays off.
                 if (subtitle == null && settings.subsForForeignAudio && req.subtitleTrackIndex != -1 && !carrySubSet && !settings.subsKeptOff(st.watch.seriesId ?: st.watch.id)) {
                     val tracks = st.version.audioTracks
-                    val playing = tracks.getOrNull(ask.audioTrackIndex ?: st.version.effectiveAudioTrackIndex ?: -1) ?: tracks.firstOrNull { it.default } ?: tracks.firstOrNull()
+                    val playing = tracks.getOrNull(ask.audioTrackIndex ?: st.plan.selectedTracks?.audio?.index ?: st.version.effectiveAudioTrackIndex ?: -1) ?: tracks.firstOrNull { it.default } ?: tracks.firstOrNull()
                     val mine = p.subtitleLanguage.takeIf { it.isNotBlank() } ?: "en"
                     SubtitleRules.forForeignAudio(playing?.language, mine, inv)?.let { t ->
                         subtitle = t
@@ -610,9 +627,9 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong())
+                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundAtStart(st), audioCount = soundTracks(st))
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
-                Trace.say("start: hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
+                Trace.say("start: delivery=${st.plan.delivery} file=${st.plan.effectiveFileId ?: st.version.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.watch.versions.firstOrNull { it.fileId == st.plan.effectiveFileId } ?: st.version)}) hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
@@ -633,7 +650,8 @@ fun PlayerScreen(initial: PlayRequest) {
             }.getOrNull()
             trick = started?.version?.takeIf { it.trickplayAvailable }?.let { v -> runCatching { graph.catalog.trickplay(w.id, v.fileId) }.getOrNull() }
         } catch (c: CancellationException) { throw c } catch (e: Exception) {
-            phase = Phase.Failed(friendly(e))
+            // The account's limit of videos at once: say what is playing, so the household knows which one to stop.
+            phase = Phase.Failed(if (e is PlaybackUnavailable && e.reason == StartRefusal.LIMIT) StartRefusal.atLimit(e.message, graph.catalog.activeStreams()) else friendly(e))
         }
     }
 
@@ -659,6 +677,7 @@ fun PlayerScreen(initial: PlayRequest) {
         var lastTick = lastReport
         var seeks = e.seeks
         var calmFrom = 0L
+        var pausedFrom = 0L
         while (isActive) {
             // Four updates a second while the timeline shows; one when the screen is clean, to spare the stick.
             delay(if (controls || scrubSec != null || undoLeft != null || askLeft != null) 250 else 1000)
@@ -701,6 +720,14 @@ fun PlayerScreen(initial: PlayRequest) {
                 askLeft = askLeft?.let { left -> (left - step).takeIf { it > 0 } ?: null.also { stalls.suppress(120_000) } }
             }
             lastTick = now
+            // Paused, and nobody has touched the remote for minutes: the stream goes back, so another screen has it.
+            if (e.playing || e.waiting) pausedFrom = 0L else if (pausedFrom == 0L) pausedFrom = now
+            val length = srcDuration()
+            if (phase == Phase.Playing && pausedFrom != 0L && app.aurora.silo.lounge.Park.due(
+                    now - maxOf(pausedFrom, lastInput), demo = graph.demo, channel = channelId != null, onBreak = breakLeft != null || breakAsk,
+                    panelOpen = panel != Panel.None, atEnd = length > 0 && srcPos() >= length - 5,
+                )
+            ) { park(); break }
             // Every ten seconds while playing; every five minutes while paused, so Silo keeps the session past its 30-minute timeout.
             val going = e.playing || e.waiting
             if (now - lastReport >= if (going) 10_000 else 300_000) { lastReport = now; report(!going) }
@@ -738,6 +765,8 @@ fun PlayerScreen(initial: PlayRequest) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         // The film is over and its session closed: nothing to stop, and nothing to reopen on the way back.
         if (phase == Phase.FilmEnd || phase == Phase.SeriesEnd) return@LifecycleEventEffect
+        // Parked: the stream is closed already and the place is kept on this page.
+        if (phase is Phase.Parked) return@LifecycleEventEffect
         val at = if (engine != null && (phase == Phase.Playing || phase is Phase.Stalled)) srcPos() else req.startAt
         stoppedPlaying = (phase == Phase.Loading && !resumePaused) || engine?.let { it.playing || it.waiting } == true
         stoppedWhen = android.os.SystemClock.elapsedRealtime()
@@ -1016,7 +1045,10 @@ fun PlayerScreen(initial: PlayRequest) {
                     AKey.KEYCODE_MEDIA_PREVIOUS -> { if (clear) { if (channelId != null) surf(false) else previousPressed() }; true }
                     AKey.KEYCODE_MEDIA_STOP -> { nav.back(); true }
                     AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PLAY, AKey.KEYCODE_MEDIA_PAUSE -> {
-                        if (phase == Phase.Playing) { togglePause(); if (!controls) showControls() }; true
+                        val parked = phase as? Phase.Parked
+                        if (parked != null && code != AKey.KEYCODE_MEDIA_PAUSE) carryOn(parked.at)
+                        else if (phase == Phase.Playing) { togglePause(); if (!controls) showControls() }
+                        true
                     }
                     // No seeking while the stream loads or a panel is open: a hidden seek would land later.
                     AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND -> if (phase != Phase.Playing || engine == null || panel != Panel.None || srcDuration() <= 0) true else {
@@ -1078,6 +1110,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 },
                 onBack = { nav.back() })
             Phase.StillWatching -> StillWatching(w, onContinue = { touch(); phase = Phase.Playing; req = PlayRequest(next!!.id, incognito = incognito) }, onBack = { nav.back() })
+            is Phase.Parked -> ParkedCurtain(w, ph.at, onPlay = { carryOn(ph.at) }, onBack = { nav.back() })
             Phase.Playing -> Unit
         }
 
@@ -1859,6 +1892,42 @@ private fun FailedCurtain(w: Item?, message: String, onRetry: () -> Unit, onBack
     LaunchedEffect(message) { fr.focusSoon() }
 }
 
+/** Shown after a long pause, once the stream is back with the server. One press plays on from the same second. */
+@Composable
+internal fun ParkedCurtain(w: Item?, at: Double, onPlay: () -> Unit, onBack: () -> Unit) {
+    val fr = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(Color(0xF0000000)), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(520.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            T(w?.let { titleInFull(it) } ?: "Paused", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+            T(parkedLine(at), Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Play on from ${clock(at)}", Icons.play, onClick = onPlay, focusRequester = fr)
+                PillButton("Back", onClick = onBack)
+            }
+        }
+    }
+    LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+/** Why the film is not on screen after a long pause, in one plain line. */
+internal fun parkedLine(at: Double): String =
+    "Paused at ${clock(at)} for more than ${app.aurora.silo.lounge.Park.AFTER_MS / 60_000} minutes. Your place is kept, and the stream is free for another screen in the meantime."
+
+/** The sound tracks of the file which plays: Silo sometimes serves another version than the one asked for. */
+internal fun soundTracks(st: StartedPlayback): Int =
+    (st.watch.versions.firstOrNull { it.fileId == st.plan.effectiveFileId } ?: st.version).audioTracks.size
+
+/** Surround turned into stereo by the server, in one line for the stream panel. See [app.aurora.silo.lounge.SoundPick.stereoNote]. */
+internal fun stereoNote(st: StartedPlayback, playedChannels: Int?): String? {
+    val file = st.watch.versions.firstOrNull { it.fileId == st.plan.effectiveFileId } ?: st.version
+    val at = st.plan.selectedTracks?.audio?.index ?: file.effectiveAudioTrackIndex ?: file.audioTracks.indexOfFirst { it.default }
+    return app.aurora.silo.lounge.SoundPick.stereoNote(file.audioTracks.getOrNull(at)?.channels, playedChannels, st.plan.delivery)
+}
+
+/** The sound track to select as the film starts. See [app.aurora.silo.lounge.SoundPick]. */
+internal fun soundAtStart(st: StartedPlayback): Int? =
+    app.aurora.silo.lounge.SoundPick.at(st.plan.selectedTracks?.audio?.index, st.plan.delivery, soundTracks(st))
+
 /**
  * A title as a viewer would name it. An episode's own name alone says little ("Episode 7 has stopped"):
  * it goes after its series and number.
@@ -1958,7 +2027,7 @@ private fun AudioSubtitlePanel(
 ) {
     val fr = remember { FocusRequester() }
     val audio = started?.version?.audioTracks ?: demoAudio
-    val activeAudio = audioPick ?: started?.version?.effectiveAudioTrackIndex ?: audio.indexOfFirst { it.default }.coerceAtLeast(0)
+    val activeAudio = audioPick ?: started?.plan?.selectedTracks?.audio?.index ?: started?.version?.effectiveAudioTrackIndex ?: audio.indexOfFirst { it.default }.coerceAtLeast(0)
     val subs = started?.plan?.subtitle?.inventory.orEmpty().ifEmpty {
         if (demoSubs) listOf(SubtitleTrack("demo-en", 1, "srt", "en", "English"), SubtitleTrack("demo-fr", 2, "srt", "fr", "French"), SubtitleTrack("demo-sdh", 3, "srt", "en", "English SDH", hearingImpaired = true)) else emptyList()
     }
@@ -2238,6 +2307,7 @@ private fun PlaybackPanel(
                             plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
                             st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
                             st.audio?.let { "Audio" to it + (st.audioDecoder?.let { d -> "  ($d)" } ?: "") },
+                            started?.let { stereoNote(it, st.audioChannels) }?.let { "Sound" to it },
                             dvNote?.let { "HDR" to it },
                             modeNote?.let { "Display" to it },
                             "Dropped frames" to st.droppedFrames.toString(),
@@ -2245,7 +2315,7 @@ private fun PlaybackPanel(
                         facts.forEach { (k, v) ->
                             Row(Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp)) {
                                 T(k, Type.meta, Modifier.width(140.dp), color = G.inkDim)
-                                T(v, Type.meta, color = G.ink, maxLines = 2)
+                                T(v, Type.meta, color = G.ink, maxLines = 3)
                             }
                         }
                         Gap(h = 8.dp)

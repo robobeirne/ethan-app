@@ -172,6 +172,8 @@ fun OptionPanel(
     title: String?, options: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit, ticks: Boolean = true,
     /** Several can be on at once: each pick toggles one, ticks follow this set and the panel stays open. */
     checked: Set<String>? = null,
+    /** A second, smaller line under an option's name, by value. A row with one stands taller. */
+    notes: Map<String, String> = emptyMap(),
     onClose: () -> Unit,
 ) {
     AnimatedVisibility(title != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
@@ -196,8 +198,12 @@ fun OptionPanel(
                         val ticked = if (checked != null) value in checked else isSel && ticks
                         Focusable({ onPick(value); if (checked == null) onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
                             focusRequester = if (isSel) sel else null, label = if (checked != null) "$label, ${if (ticked) "in" else "not in"}" else null) { f ->
-                            Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                T(label, Type.label, color = if (f) Color.Black else if (isSel || ticked) G.ink else G.inkDim, modifier = Modifier.weight(1f), maxLines = 1)
+                            val note = notes[value]
+                            Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    T(label, Type.label, color = if (f) Color.Black else if (isSel || ticked) G.ink else G.inkDim, maxLines = 1)
+                                    if (note != null) T(note, Type.meta, color = if (f) Color(0xCC000000) else G.inkDim, maxLines = 1)
+                                }
                                 if (ticked) Icon(Icons.check, 16.dp, if (f) Color.Black else G.accent)
                             }
                         }
