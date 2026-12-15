@@ -169,7 +169,18 @@ class Graph(context: Context) {
     val playback: PlaybackApi get() = silo
 
     /** Measured once; codec support does not change while the app runs. */
-    val device: DeviceProfile by lazy { DeviceCapabilities.measure(app, BuildConfig.VERSION_NAME) }
+    /**
+     * What this Fire TV and what hangs off it can play, read again when the last reading is over a few seconds old.
+     * Read once per run of the app, a television woken after the app, or a receiver switched on later, stayed
+     * unknown, and every film of that run was planned for a stereo screen with no HDR.
+     */
+    val device: DeviceProfile
+        get() {
+            val now = android.os.SystemClock.elapsedRealtime()
+            deviceRead?.let { (at, d) -> if (now - at < DEVICE_FRESH_MS) return d }
+            return DeviceCapabilities.measure(app, BuildConfig.VERSION_NAME).also { deviceRead = now to it }
+        }
+    @Volatile private var deviceRead: Pair<Long, DeviceProfile>? = null
 
     fun enterDemo(on: Boolean) {
         PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()
@@ -500,3 +511,5 @@ internal fun deviceLabel(model: String, manufacturer: String, given: String?, ap
 }
 
 val LocalGraph = staticCompositionLocalOf<Graph> { error("Graph not provided") }
+
+private const val DEVICE_FRESH_MS = 5_000L

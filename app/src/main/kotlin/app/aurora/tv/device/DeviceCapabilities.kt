@@ -22,6 +22,7 @@ import app.aurora.silo.OutputContext
 import app.aurora.silo.PlaybackContext
 import app.aurora.silo.SubtitleCapabilities
 import app.aurora.silo.VideoDecode
+import app.aurora.silo.lounge.DirectPlay
 import app.aurora.tv.ui.player.AssSupport
 
 /**
@@ -58,9 +59,12 @@ object DeviceCapabilities {
     // Media3 extracts these itself; the hardware only sees the elementary streams.
     private val FILE_CONTAINERS = listOf("mp4", "m4v", "mov", "mkv", "webm", "ts", "avi", "ogg")
 
+    @Volatile private var decoderList: List<MediaCodecInfo>? = null
+
     fun measure(context: Context, appVersion: String): DeviceProfile {
-        val decoders = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filterNot { it.isEncoder } }
-            .getOrDefault(emptyList())
+        // The decoders never change while the app runs. The television and the receiver do, so they are read anew.
+        val decoders = decoderList ?: runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filterNot { it.isEncoder } }
+            .getOrDefault(emptyList()).also { if (it.isNotEmpty()) decoderList = it }
 
         val videoDecode = VIDEO.mapNotNull { (mime, name) -> describeVideo(decoders, mime, name) }
         val videoCodecs = videoDecode.map { it.codec }.distinct()
@@ -86,16 +90,17 @@ object DeviceCapabilities {
             else -> "720p"
         }
 
+        val hevc10 = videoDecode.any { it.codec == "hevc" && 10 in it.bitDepths }
         val subtitles = SubtitleCapabilities(
             embeddedText = true, sidecarText = true, assStyling = AssSupport.available,
             embeddedBitmap = true, sidecarBitmap = false, fontAttachments = false,
         )
-        fun delivery(containers: List<String>) = DeliveryCapability(
+        fun delivery(name: String, containers: List<String>) = DeliveryCapability(
             containers = containers,
             videoCodecs = videoCodecs,
             audioDecodeCodecs = audioDecode,
             audioPassthroughCodecs = passthrough.passthroughCodecs,
-            maxChannels = passthrough.maxChannels,
+            maxChannels = DirectPlay.channelCeiling(name, passthrough.maxChannels),
             hdrDetails = hdr,
             subtitles = subtitles,
         )
@@ -122,10 +127,10 @@ object DeviceCapabilities {
                 device = DeviceContext("firetv", Build.VERSION.RELEASE, Build.MANUFACTURER, Build.MODEL),
                 output = OutputContext(hdr, passthrough, if (passthrough.passthroughCodecs.isNotEmpty()) "hdmi_bitstream" else "pcm"),
                 deliveries = mapOf(
-                    // The file itself carries every sound track. The player selects the one the plan names (SoundPick).
-                    "original_http" to delivery(FILE_CONTAINERS).copy(validatedClaims = listOf(app.aurora.silo.lounge.SoundPick.CLAIM)),
-                    "progressive" to delivery(listOf("mp4", "mkv")),
-                    "hls" to delivery(listOf("hls")),
+                    // The file itself: every sound track, no channel ceiling, Dolby Vision 8 by its base layer (DirectPlay).
+                    "original_http" to delivery("original_http", FILE_CONTAINERS).copy(validatedClaims = DirectPlay.claims(hevc10)),
+                    "progressive" to delivery("progressive", listOf("mp4", "mkv")),
+                    "hls" to delivery("hls", listOf("hls")),
                 ),
             ),
         )

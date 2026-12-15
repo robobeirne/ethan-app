@@ -138,6 +138,8 @@ interface Engine {
     val full: Boolean get() = false
     /** True once this stream has shown a picture. A wait before that is the server getting ready, not a stall. */
     val begun: Boolean get() = false
+    /** How long the player's own thread has given no sign of life. Zero while it answers. See [app.aurora.silo.lounge.PlayerThread]. */
+    val threadSilentMs: Long get() = 0
     /**
      * Opens the stream again at the current position on a fresh connection, keeping the session.
      * False when the stream cannot be read from the middle: the caller then asks the server for a new one.
@@ -228,6 +230,22 @@ class ExoEngine(
     private val capBytes = BufferBudget.cap(Runtime.getRuntime().maxMemory())
     override val full: Boolean get() = allocator.totalBytesAllocated >= capBytes * 9 / 10
     override var begun = false; private set
+    // A sign of life from the player's own thread, asked for on every tick. See PlayerThread.
+    private var pulse: android.os.Handler? = null
+    @Volatile private var askedAt = 0L
+    private var placeSaid = false
+    private val alive = Runnable { askedAt = 0L }
+    override val threadSilentMs: Long get() = askedAt.let { if (it == 0L) 0 else android.os.SystemClock.elapsedRealtime() - it }
+    private fun feelPulse() {
+        val h = pulse ?: return
+        val silent = threadSilentMs
+        if (askedAt == 0L) { askedAt = android.os.SystemClock.elapsedRealtime(); placeSaid = false; h.post(alive) }
+        else if (silent >= app.aurora.silo.lounge.PlayerThread.SLOW_MS && !placeSaid) {
+            placeSaid = true
+            Trace.say("player thread silent $silent ms: state=${player.playbackState} ahead=${player.totalBufferedDuration} ms held=${allocator.totalBytesAllocated shr 20} MB")
+            PlayerHealth.places(h.looper.thread).forEach { Trace.say(it) }
+        }
+    }
     override fun reconnect(): Boolean {
         if (!seekable) return false
         val at = player.currentPosition
@@ -321,6 +339,7 @@ class ExoEngine(
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .build()
         ass?.init(player)
+        pulse = android.os.Handler(player.playbackLooper)
         // Alexa and the remote's media keys reach the player through the session.
         session = runCatching { MediaSession.Builder(context, player).setId(Brand.KEY + "-" + UUID.randomUUID()).build() }.getOrNull()
         val subs = piped.map { (t, u) ->
@@ -397,6 +416,9 @@ class ExoEngine(
                 speedLocked = !androidx.media3.common.util.Util.isEncodingLinearPcm(config.encoding)
                 if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
             }
+            // The decoders learn their formats after the tracks are listed. Read then, the Audio row was empty.
+            override fun onAudioInputFormatChanged(t: AnalyticsListener.EventTime, format: androidx.media3.common.Format, reuse: androidx.media3.exoplayer.DecoderReuseEvaluation?) { refreshStats() }
+            override fun onVideoInputFormatChanged(t: AnalyticsListener.EventTime, format: androidx.media3.common.Format, reuse: androidx.media3.exoplayer.DecoderReuseEvaluation?) { refreshStats() }
             override fun onDroppedVideoFrames(t: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 stats = stats.copy(droppedFrames = stats.droppedFrames + droppedFrames)
             }
@@ -423,6 +445,7 @@ class ExoEngine(
     override fun seekTo(ms: Long) { player.seekTo(ms.coerceAtLeast(0)); positionMs = ms }
     override fun changeSpeed(s: Float) { if (speedLocked && s != 1f) return; player.playbackParameters = PlaybackParameters(s); speed = s }
     override fun tick() {
+        feelPulse()
         mark()
         positionMs = player.currentPosition
         if (player.duration != C.TIME_UNSET) durationMs = player.duration
@@ -437,7 +460,12 @@ class ExoEngine(
         runCatching { audio?.unregisterAudioDeviceCallback(outputs) }
         runCatching { night?.release() }
         session?.release()
+        val thread = player.playbackLooper.thread
+        pulse?.removeCallbacks(alive); pulse = null
         player.release()
+        // The styled-subtitle engine holds native memory of its own: fonts, tracks, a renderer. It was never given back.
+        runCatching { ass?.release() }
+        PlayerHealth.closed(thread, main)
     }
 
     override fun setNightMode(on: Boolean): Boolean {
@@ -717,4 +745,46 @@ private class CappedLoad(private val inner: androidx.media3.exoplayer.LoadContro
     override fun shouldContinuePreloading(playerId: androidx.media3.exoplayer.analytics.PlayerId, timeline: androidx.media3.common.Timeline, mediaPeriodId: androidx.media3.exoplayer.source.MediaSource.MediaPeriodId, bufferedDurationUs: Long) =
         inner.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
     override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean = inner.shouldStartPlayback(parameters)
+}
+
+
+/**
+ * Players which did not finish closing. A player's thread ends when the player is released. One still alive
+ * seconds later is stuck inside the device's decoder or sound output, and holds it. See [app.aurora.silo.lounge.PlayerThread].
+ */
+object PlayerHealth {
+    private const val CHECK_AFTER_MS = 5_000L
+    /** How many players of this run of the app never finished closing. */
+    @Volatile var leftBusy = 0; private set
+
+    fun closed(thread: Thread, main: android.os.Handler) {
+        main.postDelayed({
+            if (thread.isAlive) {
+                leftBusy++
+                Trace.say("a closed player is still busy after $CHECK_AFTER_MS ms ($leftBusy this run)")
+                places(thread).forEach { Trace.say(it) }
+            }
+        }, CHECK_AFTER_MS)
+    }
+
+    /** Where the player's threads stand in the code: the given one in full, the other media threads in brief. */
+    fun places(thread: Thread): List<String> = runCatching {
+        fun frames(t: Thread) = t.stackTrace.map { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        val own = app.aurora.silo.lounge.PlayerThread.place("${thread.name} (${thread.state})", frames(thread))
+        val others = Thread.getAllStackTraces().keys
+            .filter { it !== thread && (it.name.startsWith("ExoPlayer") || it.name.startsWith("MediaCodec") || it.name.contains("AudioTrack")) }
+            .take(8).map { app.aurora.silo.lounge.PlayerThread.place("${it.name} (${it.state})", frames(it), most = 6) }
+        listOf(own) + others
+    }.getOrDefault(emptyList())
+
+    /** Starts the app again from nothing, on [uri] when given. The only cure for a decoder a dead player still holds. */
+    fun restart(context: android.content.Context, uri: android.net.Uri? = null) {
+        val app = context.applicationContext
+        val launch = app.packageManager.getLeanbackLaunchIntentForPackage(app.packageName) ?: app.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
+        val i = android.content.Intent.makeRestartActivityTask(launch.component)
+        if (uri != null) { i.action = android.content.Intent.ACTION_VIEW; i.data = uri }
+        Trace.say("restarting the app" + (uri?.let { " at $it" } ?: ""))
+        app.startActivity(i)
+        Runtime.getRuntime().exit(0)
+    }
 }
