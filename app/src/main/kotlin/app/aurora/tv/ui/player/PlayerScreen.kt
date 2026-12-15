@@ -218,6 +218,9 @@ fun PlayerScreen(initial: PlayRequest) {
     var modeNote by remember { mutableStateOf<String?>(null) }
     /** The audio track picked here when the stream switched without a new session. */
     var audioPick by remember { mutableStateOf<Int?>(null) }
+    /** The app's own sound decoder failed in this visit to the player: every stream after that is asked for without it. */
+    var ownSoundBroken by remember { mutableStateOf(false) }
+    fun deviceNow(): app.aurora.silo.DeviceProfile = graph.device.let { if (ownSoundBroken) it.withoutOwnSound() else it }
     // Tracks the viewer picked by hand. They carry to the next episode when it has a match,
     // so French audio or English SDH subtitles don't reset every 40 minutes.
     var carryAudio by remember { mutableStateOf<app.aurora.silo.AudioTrack?>(null) }
@@ -355,7 +358,7 @@ fun PlayerScreen(initial: PlayRequest) {
     fun soundFor(st: StartedPlayback): Int? {
         val named = soundAtStart(st) ?: return null
         audioPick?.takeIf { it in st.playing.audioTracks.indices }?.let { return it }
-        val at = soundAtStart(st, session?.device ?: graph.device, byHand = req.audioTrackIndex != null) ?: return named
+        val at = soundAtStart(st, session?.device ?: deviceNow(), byHand = req.audioTrackIndex != null) ?: return named
         if (at != named) { audioPick = at; Trace.say(app.aurora.silo.lounge.OwnSound.twinLine(st.playing.audioTracks, named, at)) }
         return at
     }
@@ -392,7 +395,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val playerSec = e.positionMs / 1000.0
         val msg = e.error
         val ownFailed = e.ownSoundFailed
-        if (ownFailed) Trace.say("sound: the app's own decoder failed, the next plan goes without it")
+        if (ownFailed) { ownSoundBroken = true; Trace.say("sound: the app's own decoder failed, the next plan goes without it") }
         phase = Phase.Loading
         e.release(); engine = null
         scope.launch {
@@ -582,7 +585,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 val feat = graph.features
                 // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
                 val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
-                var s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                var s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
@@ -605,7 +608,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     if (!e.retryable) throw e
                     Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
                     delay(StartRefusal.WAIT_MS)
-                    s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                    s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                     open(s)
                 }
                 ensureActive()

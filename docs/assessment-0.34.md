@@ -739,7 +739,7 @@ Date: 15 December 2026. Built before the retest of 0.43.0 came back, on one find
 | 1 | No decoder for Dolby TrueHD and DTS-HD on a Fire TV | FFmpeg, sound only, as a library. Last in line after the device's decoders and the receiver's bitstream. | The library's references resolve against the player library in use. Not heard on a device. |
 | 2 | Silo converts what the app does not declare | The decoder's kinds are declared on the file and on a copy of it, each kind only when the decoder itself reports it. | 3 tests, 1 against a server double. |
 | 3 | PCM is stereo on a television, and Silo names the lossless track once it is declared | A Dolby twin in the same language plays where it reaches the output with more channels. A receiver which takes surround PCM keeps the lossless track. | 5 tests, 20 cases. |
-| 4 | A decoder which fails | Reported to Silo. The device is declared without the decoder for the rest of the film. | 2 tests. |
+| 4 | A decoder which fails | Reported to Silo. The device is declared without the decoder until the viewer leaves the player. | 2 tests. |
 | 5 | No way back | A setting, on by default. | 2 tests, 1 screenshot. |
 
 ### 16.2 What stays open

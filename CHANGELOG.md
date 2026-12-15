@@ -11,7 +11,7 @@ Lossless sound
 - The app tells Silo so, on a file sent as it is and on a copy of it. A film with lossless sound only now arrives as the file: it starts faster, jumps at once and holds one stream slot.
 - A film with a Dolby Digital track beside the lossless one plays as it did. On a television or a sound bar the Dolby track plays. A receiver which takes 5.1 or 7.1 PCM hears the lossless track.
 - A new setting, "Decode lossless sound", in Settings, Playback. On by default. Off hands such sound back to the server.
-- When the app's decoder fails on a film, the app asks Silo for another route and leaves the decoder out of what it declares for the rest of that film.
+- When the app's decoder fails on a film, the app asks Silo for another route and leaves the decoder out of what it declares until you leave the player.
 - The stream panel's Audio row says "decoded by the app" when it is. The diagnostics page lists what the decoder adds and how many PCM channels the output takes.
 - A sound track picked in the panel on a file sent as it is now stays picked when the stream is opened again.
 
