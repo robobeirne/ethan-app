@@ -348,6 +348,7 @@ fun PlayerScreen(initial: PlayRequest) {
     /** The viewer kept or restored the quality: no more lowering or asking for this title. */
     var answered by remember { mutableStateOf<String?>(null) }
     var cantLowerShown by remember { mutableStateOf<String?>(null) }
+    var fixedSaid by remember { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
     val undoFocus = remember { FocusRequester() }
 
@@ -466,7 +467,17 @@ fun PlayerScreen(initial: PlayRequest) {
         val s = session ?: return
         val mode = graph.features.bufferingMode
         when {
-            mode == "never" || answered == watch?.id || s.quality != "auto" -> stalls.suppress(StallWatch.STALL_WINDOW_MS)
+            mode == "never" || answered == watch?.id -> stalls.suppress(StallWatch.STALL_WINDOW_MS)
+            s.quality != "auto" -> {
+                // A fixed quality is the viewer's word and stays. Said once per title: why it stops, and the way out.
+                val id = watch?.id
+                if (fixedSaid != id) {
+                    fixedSaid = id
+                    val line = app.aurora.silo.lounge.StallWords.fixedQuality(started?.plan?.deliveredKbps, engine?.throughputKbps)
+                    Trace.say("buffering: $line"); Toast.show(line)
+                }
+                stalls.suppress(StallWatch.STALL_WINDOW_MS)
+            }
             undoLeft != null || askLeft != null || changing -> Unit
             mode == "ask" -> askLeft = 15_000
             else -> lowerQuality(undo = true)
@@ -664,7 +675,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     if (subtitle == null && t != null && st.playerStartSeconds + st.plan.timeline.offsetSeconds < until && engine?.showSubtitle(t, peek = true) == true) {
                         Trace.say("subtitle ${t.trackId}: shown for the jump back, until ${until.toInt()} s")
                         peekUntil = until
-                    }
+                    } else Trace.say("subtitle ${want.trackId}: not shown for the jump back" + if (t == null) ", the new stream does not list it" else if (subtitle != null) ", subtitles are on" else "")
                 }
                 Trace.say("start: delivery=${st.plan.delivery} file=${st.playing.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.playing)}) ${if (st.swapped) "in place of ${st.version.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.version)}) " else ""}hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
                 if (st.swapped) {

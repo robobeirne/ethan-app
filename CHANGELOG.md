@@ -2,6 +2,19 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.44.1
+
+The retest of 0.44.0 on a Fire TV Cube. The files with lossless sound arrived as files, as 0.44.0 set out to do. The sound track which played was the wrong one. See docs/release-notes/v0.44.1.md.
+
+The right sound track
+- The track picked is the track played. With the app's decoder beside the Fire TV's own, the player lists a file's sound tracks decoder by decoder: the Dolby tracks first, the lossless ones last. The app counted in that list as if it were the file's order. "Track 2" was a commentary, and a pick of TrueHD in the panel played Dolby Digital. The app now puts the list back in the file's order before it counts.
+- The log says what plays: `sound: decoder …` and `sound: playing audio/true-hd 8 ch, track 1 of 4 in the file`.
+
+Smaller things from the same report
+- A version picked by hand on a title page is kept while the app runs. Before, the pick was gone on the next visit to the page.
+- When playback keeps stopping and Preferred quality is fixed, the app says once why and what to change. Before, it said nothing and lowered nothing.
+- A subtitle kept for a jump back which the new stream does not show is logged as not shown.
+
 ## 0.44.0
 
 Lossless sound is decoded by the app. A Fire TV has no decoder for Dolby TrueHD or DTS-HD, so a film with only such sound was remade by the server for every television without a receiver. See docs/release-notes/v0.44.0.md.

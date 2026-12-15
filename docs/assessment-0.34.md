@@ -749,3 +749,41 @@ Date: 15 December 2026. Built before the retest of 0.43.0 came back, on one find
 3. The items of 15.4, unchanged.
 
 Score: format coverage and direct play would move from 7 to 8 with row 1 heard on a Cube. Until then it stays.
+
+## 17. 0.44.1: the retest of 0.44.0
+
+Date: 15 December 2026. A Fire TV Cube ran 0.44.0 for two hours on the evening of its release, with nobody at the set. Screenshots on that device show the app's drawing only, so neither picture nor sound was judged.
+
+### 17.1 What held
+
+| Test | Result |
+|---|---|
+| Films arrive as the files they are | Pass on four starts. A film with DTS-HD as its only main sound is `original_http`. |
+| The Audio & Subtitles panel takes the focus | Pass |
+| Direct play after 60 server-made starts | Pass, no fault line |
+| The pause which gives a stream back | Pass |
+| Default version | Pass, a hand pick wins |
+
+### 17.2 What failed, and why
+
+| # | Finding | Cause | 0.44.1 | Verified by |
+|---|---|---|---|---|
+| 1 | On the DTS film the Fire TV's Dolby Digital decoder ran, in stereo | The app picked a place in the player's list of sound tracks as if it were the file's order. With two sound renderers the player lists tracks renderer by renderer. The commentary was selected. | The list is put back in the file's order. | 2 tests on the rule. Not run on a device. |
+| 2 | TrueHD picked by hand changed nothing | The same count: the pick selected the Dolby Digital track. | The same fix. | The same tests. |
+| 3 | A hand-picked version is forgotten on leaving the page | The pick was page state. | Kept while the app runs. | Read in code. |
+| 4 | 27 stops in 4.5 minutes, no offer to lower | Preferred quality was fixed, and a fixed quality is not lowered. Nothing said so. | Said once per title. | 1 test on the wording. |
+| 5 | "kept for the jump back" with no line after | No line for the case where the new stream does not show the subtitle. | A line. | Read in code. |
+
+The lesson of finding 1: 0.44.0's tests covered the rule which chooses a track and never the player which carries the choice out. The new log line `sound: playing …` reads the result from the player, so the next report settles the question without a listener.
+
+### 17.3 Open
+
+- No one has listened. The app's decoder has not yet sent sound to an output on a device.
+- 9 to 23 seconds to the first picture on files of 29 to 38 Mbps. No cause proven.
+- One direct-play start which stopped receiving data and did not recover. Seen once.
+- The server swaps 4K files whose HDR format the television lacks. Server side.
+
+### 17.4 Scores
+
+The report's own scores, provisional: player chrome 8, performance 7, playback trust 7, with trust at 5 if the commentary played. The cause found says it did. Trust stays at 6 until a retest of 0.44.1 shows the right track in the log.
+

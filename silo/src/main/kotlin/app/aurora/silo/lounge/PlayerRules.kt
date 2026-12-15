@@ -284,6 +284,17 @@ object SoundPick {
     fun at(planIndex: Int?, delivery: String?, fileTracks: Int): Int? =
         planIndex?.takeIf { delivery == ORIGINAL && fileTracks > 1 && it in 0 until fileTracks }
 
+    /**
+     * [listed] put back in the file's order. [place] gives each track's position in the file, below zero when
+     * unknown. A player with two sound renderers lists the tracks renderer by renderer, so the second place in
+     * its list is not the file's second track. With any place unknown the list is returned as it came.
+     */
+    fun <T> inFileOrder(listed: List<T>, place: (T) -> Int): List<T> {
+        val at = listed.map(place)
+        if (at.any { it < 0 } || at.toSet().size != at.size) return listed
+        return listed.indices.sortedBy { at[it] }.map { listed[it] }
+    }
+
     /** The plan counts tracks in the file. That number only fits a stream which lists every one of them. */
     fun fits(listed: Int, fileTracks: Int): Boolean = listed > 0 && listed == fileTracks
 
@@ -526,4 +537,21 @@ object PlayerThread {
     /** A thread's place in the code, short enough for a log line. */
     fun place(name: String, frames: List<String>, most: Int = 14): String =
         "$name: " + if (frames.isEmpty()) "no frames" else frames.take(most).joinToString(" < ")
+}
+
+/** Words for a stream which keeps stopping to load. */
+object StallWords {
+    /**
+     * Said once when playback keeps stopping and the viewer fixed the quality, so the app lowers nothing.
+     * [needKbps] is what the stream needs, [linkKbps] what arrived lately. Either may be unknown.
+     */
+    fun fixedQuality(needKbps: Int?, linkKbps: Int?): String {
+        fun mbps(k: Int) = "${(k + 500) / 1000} Mbps"
+        val why = when {
+            needKbps != null && linkKbps != null && linkKbps < needKbps -> "This file needs ${mbps(needKbps)} and about ${mbps(linkKbps)} arrives. "
+            needKbps != null -> "This file needs ${mbps(needKbps)}. "
+            else -> ""
+        }
+        return why + "Quality is fixed, so nothing is lowered. Set Preferred quality to Auto to let the app lower it."
+    }
 }

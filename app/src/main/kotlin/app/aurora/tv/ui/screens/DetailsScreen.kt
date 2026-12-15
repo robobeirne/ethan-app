@@ -192,7 +192,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var rateOpen by remember { mutableStateOf(false) }
     // A film with more than one file: an edition, or 4K beside 1080p. The pick holds for this visit.
     val versions = if (item.isSeries) emptyList() else item.versions
-    var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(PickedVersions[item.id]) }
     // The file Play starts: the hand pick, else the same choice the player makes.
     // Worked out off the main thread: the first look at what this device decodes takes a moment, and a page must not wait on it.
     val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size, graph.settings.versionDefault) {
@@ -479,7 +479,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         OptionPanel(if (moreOpen) "More" else null, moreOptions, null, onMore, ticks = false) { moreOpen = false }
         // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
-            autoVersion?.fileId, { pickedFile = it }, notes = versionNotes(versions)) { versionsOpen = false }
+            autoVersion?.fileId, { pickedFile = it; PickedVersions[item.id] = it }, notes = versionNotes(versions)) { versionsOpen = false }
     }
 }
 
@@ -1147,4 +1147,16 @@ fun soundLabel(v: app.aurora.silo.Version): String? {
     }
     val ch = when (t?.channels) { null, 0 -> null; 1 -> "mono"; 2 -> "stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> "${t.channels} ch" }
     return listOfNotNull(name, ch).joinToString(" ")
+}
+
+/**
+ * The version picked by hand on each title page, kept while the app runs. The page's own state ends when the
+ * viewer leaves the page, and a pick made for a reason (this file stutters, that one has the sound wanted)
+ * should hold on the next visit. A fresh start of the app goes back to the Default version setting.
+ */
+internal object PickedVersions {
+    private val picked = java.util.concurrent.ConcurrentHashMap<String, String>()
+    operator fun get(title: String): String? = picked[title]
+    operator fun set(title: String, file: String?) { if (file == null) picked.remove(title) else picked[title] = file }
+    fun clear() = picked.clear()
 }
