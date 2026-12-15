@@ -737,9 +737,10 @@ fun PlayerScreen(initial: PlayRequest) {
             if (!graph.demo && phase == Phase.Playing && panel == Panel.None && (playerStuck || starvedOut || Stuck.spent(e.stuckMs, reopens, e.begun))) {
                 val cause = LiveStats.stallCause(e.msSinceLastByte, e.throughputKbps, started?.plan?.deliveredKbps, linkKbps(), playerStuck)
                 Trace.say("gave up after ${e.stuckMs} ms: tries=$reopens restarts=$restarts begun=${e.begun} ahead=${e.bufferedAheadMs} ms thread silent=${e.threadSilentMs} ms closed players still busy=${PlayerHealth.leftBusy} link=${linkKbps()?.let { "$it kbps" } ?: "not measured"}. $cause")
-                val lead = if (e.begun) "The picture stopped, and ${if (reopens + restarts > 0) "opening the stream again did not get it going" else "it has not moved since"}." else "The stream has not started."
+                val lead = if (e.begun) "The picture stopped, and ${if (reopens + restarts > 0) "opening the stream again did not get it going" else "it has not moved since"}." else if (playerStuck) "" else "The stream has not started."
                 controls = false; undoLeft = null; askLeft = null
-                phase = Phase.Stalled("$lead $cause", playerStuck)
+                // A stuck player's line says the stream arrived: "has not started" before it would say the opposite.
+                phase = Phase.Stalled(listOf(lead, cause).filter { it.isNotBlank() }.joinToString(" "), playerStuck)
             }
             // The film moved by itself while the choice was up: back to the film.
             if (phase is Phase.Stalled && e.playing && e.stuckMs < Stuck.AFTER_MS) { Trace.say("the film moved again by itself"); phase = Phase.Playing }

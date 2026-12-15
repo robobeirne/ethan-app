@@ -128,7 +128,7 @@ class CubeReport42Test {
         rule.setContent {
             val mode = androidx.compose.ui.platform.LocalInputModeManager.current
             androidx.compose.runtime.DisposableEffect(Unit) { mode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard); onDispose { } }
-            StalledCurtain(film, "The stream has not started. ${PlayerThread.STUCK}", canLower = false,
+            StalledCurtain(film, PlayerThread.STUCK, canLower = false,
                 onRetry = { asked = "retry" }, onLower = { asked = "lower" }, onBack = { asked = "back" }, onRestart = { asked = "restart" })
         }
         settle()
