@@ -73,6 +73,11 @@ class Settings(private val prefs: SharedPreferences) {
     var matchFrameRate by Pref("off")
     /** Which file of a title plays on this Fire TV when none is picked by hand: one of VersionPick.choices. */
     var versionDefault by Pref("best")
+    /**
+     * Lossless sound (Dolby TrueHD, DTS-HD) decoded by the app itself, so such a file plays as the file.
+     * Off hands these back to the server, which converts them. See [app.aurora.silo.lounge.OwnSound].
+     */
+    var ownSound by Pref(true)
     /** No focus zoom, drifting artwork or autoplaying previews. */
     var reduceMotion by Pref(false)
     /** The focus halo and the rail's marker take the colour of the artwork in focus. */

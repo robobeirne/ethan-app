@@ -177,10 +177,12 @@ class Graph(context: Context) {
     val device: DeviceProfile
         get() {
             val now = android.os.SystemClock.elapsedRealtime()
-            deviceRead?.let { (at, d) -> if (now - at < DEVICE_FRESH_MS) return d }
-            return DeviceCapabilities.measure(app, BuildConfig.VERSION_NAME).also { deviceRead = now to it }
+            val own = settings.ownSound
+            deviceRead?.let { (at, d) -> if (now - at < DEVICE_FRESH_MS && own == deviceReadOwn) return d }
+            return DeviceCapabilities.measure(app, BuildConfig.VERSION_NAME, own).also { deviceRead = now to it; deviceReadOwn = own }
         }
     @Volatile private var deviceRead: Pair<Long, DeviceProfile>? = null
+    @Volatile private var deviceReadOwn = false
 
     fun enterDemo(on: Boolean) {
         PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()

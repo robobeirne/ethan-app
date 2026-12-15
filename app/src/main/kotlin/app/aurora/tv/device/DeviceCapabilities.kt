@@ -23,7 +23,9 @@ import app.aurora.silo.PlaybackContext
 import app.aurora.silo.SubtitleCapabilities
 import app.aurora.silo.VideoDecode
 import app.aurora.silo.lounge.DirectPlay
+import app.aurora.silo.lounge.OwnSound
 import app.aurora.tv.ui.player.AssSupport
+import app.aurora.tv.ui.player.OwnDecoder
 
 /**
  * Reads what this Fire TV decodes and what the attached TV and receiver accept,
@@ -61,7 +63,11 @@ object DeviceCapabilities {
 
     @Volatile private var decoderList: List<MediaCodecInfo>? = null
 
-    fun measure(context: Context, appVersion: String): DeviceProfile {
+    /**
+     * [ownSound] is the "Decode lossless sound" setting. With it on, the kinds of sound the app's own decoder
+     * plays join what the device decodes, on the deliveries which carry the file's tracks whole.
+     */
+    fun measure(context: Context, appVersion: String, ownSound: Boolean = false): DeviceProfile {
         // The decoders never change while the app runs. The television and the receiver do, so they are read anew.
         val decoders = decoderList ?: runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filterNot { it.isEncoder } }
             .getOrDefault(emptyList()).also { if (it.isNotEmpty()) decoderList = it }
@@ -70,10 +76,12 @@ object DeviceCapabilities {
         val videoCodecs = videoDecode.map { it.codec }.distinct()
         val hardwareVideo = videoDecode.filter { it.hardware }.map { it.codec }.distinct()
         // Only formats a decoder on this device really decodes. Fire TV has no TrueHD or DTS
-        // decoder: those reach the TV as a bitstream (passthrough) or not at all, and Silo
-        // must transcode them when the sink can't take them. AAC and MP3 always decode.
+        // decoder: those reach a receiver as a bitstream (passthrough), or the app's own decoder
+        // plays them (below). AAC and MP3 always decode.
         val audioDecode = (decoders.flatMap { it.supportedTypes.toList() }.mapNotNull { AUDIO[it.lowercase()] } + listOf("aac", "mp3"))
             .distinct()
+        // What the app's own decoder adds: TrueHD and DTS-HD above all. Empty when the setting is off or the library is absent.
+        val own = OwnDecoder.adds(ownSound, audioDecode)
 
         val display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)
         val hdr = hdrDetails(display, decoders)
@@ -98,7 +106,7 @@ object DeviceCapabilities {
         fun delivery(name: String, containers: List<String>) = DeliveryCapability(
             containers = containers,
             videoCodecs = videoCodecs,
-            audioDecodeCodecs = audioDecode,
+            audioDecodeCodecs = OwnSound.decodes(audioDecode, own, name),
             audioPassthroughCodecs = passthrough.passthroughCodecs,
             maxChannels = DirectPlay.channelCeiling(name, passthrough.maxChannels),
             hdrDetails = hdr,
@@ -113,7 +121,7 @@ object DeviceCapabilities {
                 audioEvidence = "exact",
                 codecsVideo = videoCodecs,
                 codecsVideoHardware = hardwareVideo,
-                codecsAudio = audioDecode,
+                codecsAudio = OwnSound.decodes(audioDecode, own, null),
                 containers = FILE_CONTAINERS,
                 maxResolution = maxResolution,
                 hdr = hdr.hdr10 || hdr.hlg || hdr.dolbyVisionProfiles.isNotEmpty(),
@@ -133,6 +141,8 @@ object DeviceCapabilities {
                     "hls" to delivery("hls", listOf("hls")),
                 ),
             ),
+            ownSound = own,
+            pcmChannels = pcmChannels(context),
         )
     }
 
@@ -235,6 +245,15 @@ object DeviceCapabilities {
             }
         }.distinct().sorted()
 
+    /** How many channels of plain PCM the HDMI output says it takes. Two when it says nothing. */
+    private fun pcmChannels(context: Context): Int = runCatching {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter(::hdmi).maxOfOrNull { d -> d.channelCounts.maxOrNull() ?: 2 } ?: 2
+    }.getOrDefault(2).coerceIn(2, 8)
+
+    private fun hdmi(d: AudioDeviceInfo): Boolean = d.type == AudioDeviceInfo.TYPE_HDMI || d.type == AudioDeviceInfo.TYPE_HDMI_ARC ||
+        (Build.VERSION.SDK_INT >= 31 && d.type == AudioDeviceInfo.TYPE_HDMI_EARC)
+
     /** Layout names as ffprobe (and so Silo) writes them, grouped by channel count. */
     private val LAYOUTS = mapOf(
         1 to listOf("mono"), 2 to listOf("stereo", "2.0"), 3 to listOf("2.1", "3.0"), 4 to listOf("4.0", "quad", "3.1"),
@@ -259,9 +278,7 @@ object DeviceCapabilities {
         val codecs = mutableSetOf<String>()
         var channels = 2
         for (d in am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-            if (d.type != AudioDeviceInfo.TYPE_HDMI && d.type != AudioDeviceInfo.TYPE_HDMI_ARC &&
-                !(Build.VERSION.SDK_INT >= 31 && d.type == AudioDeviceInfo.TYPE_HDMI_EARC)
-            ) continue
+            if (!hdmi(d)) continue
             d.channelCounts.maxOrNull()?.let { channels = maxOf(channels, it) }
             for (e in d.encodings) codecs += when (e) {
                 AudioFormat.ENCODING_AC3 -> "ac3"

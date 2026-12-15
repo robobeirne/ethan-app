@@ -33,7 +33,6 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -80,6 +79,8 @@ interface Engine {
      * stream_http_error. Null for a dropped connection, which a fresh attempt at the same spot fixes.
      */
     val errorKind: String? get() = null
+    /** True when the error came from the app's own sound decoder. Silo then plans the next route without it. */
+    val ownSoundFailed: Boolean get() = false
     val speed: Float
     /**
      * True while the sound leaves as a surround bitstream for the receiver to decode. Sound in
@@ -186,6 +187,8 @@ class ExoEngine(
     initialAudio: Int? = null,
     /** How many sound tracks the file has. */
     private val audioCount: Int = 0,
+    /** True to let the app's own decoder play sound this device has no decoder for. See [OwnDecoder]. */
+    ownSound: Boolean = false,
 ) : Engine {
     private val player: ExoPlayer
     private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
@@ -207,6 +210,7 @@ class ExoEngine(
     override var ended by mutableStateOf(false); private set
     override var error by mutableStateOf<String?>(null); private set
     override var errorKind: String? = null; private set
+    override var ownSoundFailed: Boolean = false; private set
     override var speed by mutableFloatStateOf(1f); private set
     override var speedLocked by mutableStateOf(false); private set
     override var videoFrameRate by mutableStateOf<Float?>(null); private set
@@ -311,7 +315,7 @@ class ExoEngine(
 
     init {
         val data = OkHttpDataSource.Factory(http).setTransferListener(meter)
-        val base = DefaultRenderersFactory(context)
+        val base = OwnDecoder.renderers(context, ownSound)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(FireTvCodecs.selector(avoidDolbyVision))
         val renderers = ass?.let { AssRenderersFactory(it, base) } ?: base
@@ -377,13 +381,15 @@ class ExoEngine(
                     val listed = tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO }
                     if (listed == 0) return@let
                     pendingAudio = null
-                    if (app.aurora.silo.lounge.SoundPick.fits(listed, audioCount) && selectAudio(want)) Trace.say("sound: track ${want + 1} of $listed, the one the plan names")
+                    if (app.aurora.silo.lounge.SoundPick.fits(listed, audioCount) && selectAudio(want)) Trace.say("sound: track ${want + 1} of $listed selected")
                     else Trace.say("sound: track ${want + 1} not selected, the stream lists $listed of $audioCount")
                 }
                 refreshStats()
             }
             override fun onPlayerError(e: PlaybackException) {
-                Trace.say("error ${e.errorCodeName}")
+                val renderer = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.takeIf { it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }?.rendererName
+                ownSoundFailed = app.aurora.silo.lounge.OwnSound.failed(renderer)
+                Trace.say("error ${e.errorCodeName}" + (renderer?.let { " in $it" } ?: ""))
                 errorKind = when (e.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> null
                     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "stream_http_error"

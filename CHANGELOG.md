@@ -2,6 +2,19 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.44.0
+
+Lossless sound is decoded by the app. A Fire TV has no decoder for Dolby TrueHD or DTS-HD, so a film with only such sound was remade by the server for every television without a receiver. See docs/release-notes/v0.44.0.md.
+
+Lossless sound
+- The app carries a sound decoder of its own: FFmpeg, sound only, in the build the Jellyfin project publishes. It plays Dolby TrueHD, DTS and DTS-HD, and ALAC. The device's own decoders and a receiver's bitstream come first, as before.
+- The app tells Silo so, on a file sent as it is and on a copy of it. A film with lossless sound only now arrives as the file: it starts faster, jumps at once and holds one stream slot.
+- A film with a Dolby Digital track beside the lossless one plays as it did. On a television or a sound bar the Dolby track plays. A receiver which takes 5.1 or 7.1 PCM hears the lossless track.
+- A new setting, "Decode lossless sound", in Settings, Playback. On by default. Off hands such sound back to the server.
+- When the app's decoder fails on a film, the app asks Silo for another route and leaves the decoder out of what it declares until you leave the player.
+- The stream panel's Audio row says "decoded by the app" when it is. The diagnostics page lists what the decoder adds and how many PCM channels the output takes.
+- A sound track picked in the panel on a file sent as it is now stays picked when the stream is opened again.
+
 ## 0.43.0
 
 The retest of 0.42.0 on a Fire TV Cube. Its main claim, films play as the files they are, failed on the films it was written for. The causes were read in the server's code and in the player. Two were wrong declarations by the app, one a fault 0.42.0 brought in. See docs/release-notes/v0.43.0.md.

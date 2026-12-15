@@ -34,6 +34,8 @@ All fonts are under the SIL Open Font License 1.1. The licence text is in `app/s
 | FreeType, bundled by ass-media | FreeType License |
 | HarfBuzz, bundled by ass-media | MIT License |
 | FriBidi, bundled by ass-media | GNU LGPL 2.1 or later |
+| media3-ffmpeg-decoder (org.jellyfin.media3), the Media3 FFmpeg extension as built by the Jellyfin project. Sound decoders only. https://github.com/jellyfin/jellyfin-androidx-media | GNU GPL 3.0 |
+| FFmpeg, bundled by media3-ffmpeg-decoder. https://ffmpeg.org | GNU GPL 3.0 in this build (LGPL 2.1 or later for most of its parts) |
 | desugar_jdk_libs | GNU GPL 2 with the Classpath Exception |
 
 ## Libraries used only to build and test

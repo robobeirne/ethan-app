@@ -727,3 +727,25 @@ The first two rows are the lesson of this round. 0.42.0 answered the server's we
 5. The account, the server's log, a screen reader walk: unchanged from 14.4.
 
 Score: playback trust stays at 6. Two retests in a row found the main claim of a version false on the device. The version's tests were right about the code and wrong about the server. A 7 needs the first row seen on a Cube.
+
+## 16. 0.44.0: lossless sound decoded by the app
+
+Date: 15 December 2026. Built before the retest of 0.43.0 came back, on one finding of 15.4: a file with lossless sound only is converted by the server. Silo's own Android TV app was read for comparison. It carries a sound decoder. This app carried none.
+
+### 16.1 What 0.44.0 does
+
+| # | Finding | 0.44.0 | Verified by |
+|---|---|---|---|
+| 1 | No decoder for Dolby TrueHD and DTS-HD on a Fire TV | FFmpeg, sound only, as a library. Last in line after the device's decoders and the receiver's bitstream. | The library's references resolve against the player library in use. Not heard on a device. |
+| 2 | Silo converts what the app does not declare | The decoder's kinds are declared on the file and on a copy of it, each kind only when the decoder itself reports it. | 3 tests, 1 against a server double. |
+| 3 | PCM is stereo on a television, and Silo names the lossless track once it is declared | A Dolby twin in the same language plays where it reaches the output with more channels. A receiver which takes surround PCM keeps the lossless track. | 5 tests, 20 cases. |
+| 4 | A decoder which fails | Reported to Silo. The device is declared without the decoder until the viewer leaves the player. | 2 tests. |
+| 5 | No way back | A setting, on by default. | 2 tests, 1 screenshot. |
+
+### 16.2 What stays open
+
+1. Sound heard on a Fire TV. Everything in 16.1 rests on a library which was linked and never run here.
+2. The PCM channel figure a Fire TV reports for a television with a sound bar. Rule 3 depends on it. With a wrong figure the worst case is the Dolby track where the lossless one would have reached the output in full, which is what 0.43.0 played.
+3. The items of 15.4, unchanged.
+
+Score: format coverage and direct play would move from 7 to 8 with row 1 heard on a Cube. Until then it stays.
