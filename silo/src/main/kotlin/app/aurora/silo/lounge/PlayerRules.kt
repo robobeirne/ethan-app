@@ -386,6 +386,26 @@ object OwnSound {
         return if (mine > 2 && mine >= theirs) null else best.index
     }
 
+    /** Silo's reason on a plan which turns lossless surround into Dolby Digital+ in a stream it makes. */
+    const val SURROUND_CONVERSION = "surround_bitstream_conversion"
+
+    /**
+     * A track of the file to ask for when Silo answered with [SURROUND_CONVERSION] for [named]. Null keeps the plan.
+     *
+     * Silo does this for a receiver or sound bar which takes Dolby Digital and not the lossless kind: it trusts
+     * the bitstream over PCM, which many televisions mix down to stereo. The price is a stream the server makes:
+     * a slow start, a new stream for every jump. A file with a Dolby surround track in the same language gives
+     * the same 5.1 to the same receiver as the file it is. That track is the one returned: a main track, same
+     * language, more than two channels, passed to the receiver as it is ([passes]). The widest wins, then the first.
+     */
+    fun passedTwin(tracks: List<app.aurora.silo.AudioTrack>, named: Int, passes: (String) -> Boolean): Int? {
+        val t = tracks.getOrNull(named) ?: return null
+        return tracks.withIndex().filter { (i, x) ->
+            i != named && !VersionPick.aside(x) && tongue(x.language) == tongue(t.language) && (x.channels ?: 2) > 2 &&
+                x.codec?.let { passes(VersionPick.codec(it)) } == true
+        }.maxWithOrNull(compareBy<IndexedValue<app.aurora.silo.AudioTrack>> { (_, x) -> x.channels ?: 2 }.thenBy { (i, _) -> -i })?.index
+    }
+
     private fun tongue(l: String?): String = l?.trim()?.lowercase()?.take(2).orEmpty()
 
     /** One line for the trace when a twin plays. */
@@ -462,6 +482,14 @@ object PickedFile {
  */
 object DirectPlay {
     const val DV8_CLAIM = "client_dv8_base_layer_fallback_v1"
+
+    /**
+     * The name of HEVC's 10-bit profile, as Silo stores it from the file ("Main 10"). Silo compares a decoder's
+     * profile names with the file's letter for letter, case aside. Up to 0.44.1 the app wrote "main10": no 10-bit
+     * HEVC file matched, so no 4K HDR file ever played as a file. Silo swapped in a lower version, or refused a
+     * pick with "HDR format does not play", which named the wrong cause.
+     */
+    const val HEVC_MAIN10 = "main 10"
 
     /** Claims on the original-file delivery. [hevc10] is true when the device has a 10-bit HEVC decoder. */
     fun claims(hevc10: Boolean): List<String> = listOfNotNull(SoundPick.CLAIM, DV8_CLAIM.takeIf { hevc10 })
@@ -541,6 +569,16 @@ object PlayerThread {
 
 /** Words for a stream which keeps stopping to load. */
 object StallWords {
+    /** A request which took this long to answer is worth a line whenever it comes. */
+    const val SLOW_MS = 2_000L
+    /** The first requests of a stream are all logged: they are the wait before the first picture. */
+    const val FIRST = 12
+
+    fun worthALine(nth: Int, answerMs: Long): Boolean = nth <= FIRST || answerMs >= SLOW_MS
+
+    /** One log line for request number [nth] of a stream, which asked for the file from byte [position] on. */
+    fun open(nth: Int, position: Long, answerMs: Long): String = "request $nth at ${position shr 20} MB: answered in $answerMs ms"
+
     /**
      * Said once when playback keeps stopping and the viewer fixed the quality, so the app lowers nothing.
      * [needKbps] is what the stream needs, [linkKbps] what arrived lately. Either may be unknown.

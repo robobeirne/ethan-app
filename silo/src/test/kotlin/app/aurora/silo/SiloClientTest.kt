@@ -36,6 +36,9 @@ class SiloClientTest {
     private var startRefusal: String? = null
     /** When set, Silo refuses a start which asks for one file and no other, with this terminal, and plays file 72 otherwise. */
     private var keepFileRefusal: String? = null
+    /** Silo answers a start with lossless surround converted in a stream it makes, until a Dolby track is asked for. */
+    private var surroundFirst = false
+    private fun surroundPlan(delivery: String, reason: String, track: Int) = """{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S$track","playback_plan":{"session_id":"S$track","plan_id":"plan-s$track","plan_attempt_key":"v3:key-s$track","delivery":"$delivery","decision_reason":"$reason","effective_media_file_id":"72","stream":{"url":"/playback/x/S$track","protocol":"${if (delivery == "original_http") "http" else "hls"}","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":0,"can_seek_anywhere":true},"selected_tracks":{"audio":{"id":"file:72:audio:$track","index":$track}},"transformations":[]}}"""
 
     private val strictQuery = mapOf(
         "/api/v2/calendar" to setOf("start", "end", "filter", "timezone", "library_id"),
@@ -80,7 +83,8 @@ class SiloClientTest {
                         {"file_id":"71","resolution":"2160p","hdr":true,"audio_tracks":[{"codec":"eac3","language":"eng","channels":6}]},
                         {"file_id":"72","resolution":"1080p","audio_tracks":[{"codec":"truehd","language":"eng","channels":8,"default":true},{"codec":"ac3","language":"eng","channels":6}]}],
                         "user_data":{"position_seconds":0,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
-                    "/api/v2/playback/start" -> if (keepFileRefusal != null && "\"allow_alternate_versions\":false" in body) json("""{"protocol_version":3,"outcome":"terminal","server_features":[],"terminal":$keepFileRefusal}""")
+                    "/api/v2/playback/start" -> if (surroundFirst) json(if ("\"audio_track_index\":1" in body) surroundPlan("original_http", "direct_play", 1) else surroundPlan("server_remux_hls", "surround_bitstream_conversion", 0), 201)
+                        else if (keepFileRefusal != null && "\"allow_alternate_versions\":false" in body) json("""{"protocol_version":3,"outcome":"terminal","server_features":[],"terminal":$keepFileRefusal}""")
                         else if (keepFileRefusal != null) json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"original_http","stream":{"url":"/playback/original/S1?st=x","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":0,"can_seek_anywhere":true},"effective_recipe":{"bitrate_kbps":38000,"audio_codec":"ac3","audio_channels":6},"selected_tracks":{"audio":{"id":"file:72:audio:1","index":1}},"requested_media_file_id":"71","effective_media_file_id":"72","transformations":[]}}""", 201)
                         else startRefusal?.let { json("""{"protocol_version":3,"outcome":"terminal","server_features":[],"terminal":$it}""") } ?: json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[{"label":"1080p","display_name":"1080p","bitrate_kbps":20000,"preserves_source":false},{"label":"720p","bitrate_kbps":8000,"preserves_source":false}],"effective_recipe":{"bitrate_kbps":22120},"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
                     "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600},"effective_recipe":{"bitrate_kbps":12000}}}""")
@@ -851,6 +855,41 @@ class SiloClientTest {
         assertTrue(body, "truehd" !in body && "\"dts\"" !in body)
         assertTrue(body, "\"codecs_audio\":[\"aac\",\"ac3\",\"eac3\"]" in body)
         assertTrue("for the rest of this film", session.device.ownSound.isEmpty())
+    }
+
+    // The side-by-side run against Silo's own app: a set which passes Dolby Digital got a server-made stream for a
+    // film whose file holds a Dolby Digital 5.1 track beside the TrueHD one.
+    @Test
+    fun aDolbyTrackInTheFileIsAskedForInPlaceOfAConvertedStream() = runTest {
+        client.login(base, "robin", "pw")
+        surroundFirst = true
+        val p = TestDevice.profile
+        val pass = listOf("ac3", "eac3")
+        val device = p.copy(
+            capabilities = p.capabilities.copy(audioPassthrough = AudioPassthrough(passthroughCodecs = pass, spatializerEnabled = false, maxChannels = 6, entries = emptyList())),
+            context = p.context.copy(deliveries = p.context.deliveries.mapValues { (_, d) -> d.copy(audioPassthroughCodecs = pass) }),
+            ownSound = listOf("truehd"), pcmChannels = 8,
+        )
+        val said = mutableListOf<String>()
+        val session = PlaybackSession(client, client, device, Profile("7", "Robin")).also { it.say = said::add }
+        val st = session.start(PlayRequest("m2", fileId = "72"))
+        assertEquals("original_http", st.plan.delivery)
+        assertEquals(1, st.plan.selectedTracks?.audio?.index)
+        val starts = seen.filter { it.url.encodedPath == "/api/v2/playback/start" }.map { it.body!!.utf8() }
+        assertEquals(2, starts.size)
+        assertTrue(starts[1], "\"audio_track_index\":1" in starts[1] && "\"file_id\":\"72\"" in starts[1] && "\"allow_alternate_versions\":false" in starts[1])
+        assertTrue("the stream opened first is closed", seen.any { it.method == "DELETE" && it.url.encodedPath.endsWith("/playback/S0") })
+        assertTrue(said.toString(), said.any { it.startsWith("sound: asked again for track 2") })
+        assertTrue(said.toString(), said.any { it.startsWith("start steps:") && it.endsWith("2 asks") })
+    }
+
+    @Test
+    fun aTrackPickedByHandIsNotAskedForTwice() = runTest {
+        client.login(base, "robin", "pw")
+        surroundFirst = true
+        val session = PlaybackSession(client, client, TestDevice.profile, Profile("7", "Robin"))
+        session.start(PlayRequest("m2", fileId = "72", audioTrackIndex = 0))
+        assertEquals(1, seen.count { it.url.encodedPath == "/api/v2/playback/start" })
     }
 
     @Test

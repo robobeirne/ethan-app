@@ -2,6 +2,23 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.45.0
+
+A side-by-side run against Silo's own Android TV app, same Fire TV Cube, same account, same films. Their app played a 4K Dolby Vision file which ours was refused. The cause was one word in what the app tells the server. See docs/release-notes/v0.45.0.md.
+
+4K HDR files play as files
+- The app names HEVC's 10-bit profile the way Silo stores it, "main 10". It wrote "main10", and Silo compares the names letter for letter. No 10-bit HEVC file matched, so no 4K HDR file ever arrived as a file: Silo swapped in a lower version, or refused a pick with a reason which named the HDR format.
+
+Sound
+- On a receiver or sound bar which takes Dolby Digital, Silo converts lossless surround in a stream it makes. Where the file holds a Dolby surround track in the same language, the app now asks for that track and the file arrives as a file.
+
+Sound, smaller
+- The stream panel's Audio row no longer says "decoded by the app" for a Dolby Digital track played after a lossless one.
+
+Starts
+- The log names each request for the stream and how long the server took to answer. A retest of 0.44.1 showed sound ready after 7 seconds and the first picture after 29, with no data arriving in between.
+- The log times each step of a start: the wait for the stream before, the title's details, the server check, the plan. The run measured 10 to 20 seconds before the first log line of a start, against 2 in Silo's app, and nothing said where the time went.
+
 ## 0.44.1
 
 The retest of 0.44.0 on a Fire TV Cube. The files with lossless sound arrived as files, as 0.44.0 set out to do. The sound track which played was the wrong one. See docs/release-notes/v0.44.1.md.

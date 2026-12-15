@@ -599,14 +599,20 @@ fun PlayerScreen(initial: PlayRequest) {
                 var s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
+                val preAt = System.currentTimeMillis()
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
+                if (pre != null) Trace.say("opening: title details in ${System.currentTimeMillis() - preAt} ms")
                 val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
                 val carriedAudio = wantAudio?.let { a -> pre?.versions?.firstOrNull()?.audioTracks?.let { list -> matchAudio(list, a) } }
                 val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
                 val first = if (resumeAt != null) ask.copy(startAt = resumeAt) else ask
                 // One stream from this app at a time: this opening waits for the one before it and for the stream being closed.
                 // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
+                val asked = System.currentTimeMillis()
                 suspend fun open(with: PlaybackSession) = graph.streams.open {
+                    with.say = Trace::say
+                    // Time spent before this line went to the title's details and to the stream before this one closing.
+                    Trace.say("opening: ${System.currentTimeMillis() - asked} ms waiting for the stream before")
                     try {
                         withContext(NonCancellable) { with.start(first, pre) }
                     } finally {
