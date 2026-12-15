@@ -151,4 +151,11 @@ class OwnSoundTest {
         assertEquals("main 10", DirectPlay.HEVC_MAIN10)
         assertTrue("Main 10".trim().equals(DirectPlay.HEVC_MAIN10, ignoreCase = true))
     }
+
+    @Test fun theFirstRequestsOfAStreamAndTheSlowOnesAreLogged() {
+        assertTrue(StallWords.worthALine(1, 40)); assertTrue(StallWords.worthALine(12, 40))
+        assertFalse("segment 300 of a stream, answered at once", StallWords.worthALine(300, 40))
+        assertTrue(StallWords.worthALine(300, 2_000))
+        assertEquals("request 3 at 20480 MB: answered in 5120 ms", StallWords.open(3, 20480L shl 20, 5120))
+    }
 }

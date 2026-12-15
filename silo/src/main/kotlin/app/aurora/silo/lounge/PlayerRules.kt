@@ -569,6 +569,16 @@ object PlayerThread {
 
 /** Words for a stream which keeps stopping to load. */
 object StallWords {
+    /** A request which took this long to answer is worth a line whenever it comes. */
+    const val SLOW_MS = 2_000L
+    /** The first requests of a stream are all logged: they are the wait before the first picture. */
+    const val FIRST = 12
+
+    fun worthALine(nth: Int, answerMs: Long): Boolean = nth <= FIRST || answerMs >= SLOW_MS
+
+    /** One log line for request number [nth] of a stream, which asked for the file from byte [position] on. */
+    fun open(nth: Int, position: Long, answerMs: Long): String = "request $nth at ${position shr 20} MB: answered in $answerMs ms"
+
     /**
      * Said once when playback keeps stopping and the viewer fixed the quality, so the app lowers nothing.
      * [needKbps] is what the stream needs, [linkKbps] what arrived lately. Either may be unknown.

@@ -12,7 +12,11 @@ A side-by-side run against Silo's own Android TV app, same Fire TV Cube, same ac
 Sound
 - On a receiver or sound bar which takes Dolby Digital, Silo converts lossless surround in a stream it makes. Where the file holds a Dolby surround track in the same language, the app now asks for that track and the file arrives as a file.
 
+Sound, smaller
+- The stream panel's Audio row no longer says "decoded by the app" for a Dolby Digital track played after a lossless one.
+
 Starts
+- The log names each request for the stream and how long the server took to answer. A retest of 0.44.1 showed sound ready after 7 seconds and the first picture after 29, with no data arriving in between.
 - The log times each step of a start: the wait for the stream before, the title's details, the server check, the plan. The run measured 10 to 20 seconds before the first log line of a start, against 2 in Silo's app, and nothing said where the time went.
 
 ## 0.44.1

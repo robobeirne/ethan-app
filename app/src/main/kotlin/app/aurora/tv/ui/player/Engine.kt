@@ -222,6 +222,7 @@ class ExoEngine(
     /** A subtitle asked for before the stream listed its tracks. */
     private var pendingSubtitle: SubtitleTrack? = null
     private var pendingAudio: Int? = initialAudio
+    private var decoderAt = 0L
     private val meter = LinkMeter()
     override var wantsPlay by mutableStateOf(true); private set
     private var movedAt = android.os.SystemClock.elapsedRealtime()
@@ -314,7 +315,7 @@ class ExoEngine(
     override fun liftSubtitles(lift: Boolean) { text.lift = lift; if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
 
     init {
-        val data = OkHttpDataSource.Factory(http).setTransferListener(meter)
+        val data = OkHttpDataSource.Factory(http).setTransferListener(OpenTrace(meter))
         val base = OwnDecoder.renderers(context, ownSound)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(FireTvCodecs.selector(avoidDolbyVision))
@@ -416,6 +417,7 @@ class ExoEngine(
             }
             override fun onAudioDecoderInitialized(t: AnalyticsListener.EventTime, name: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 stats = stats.copy(audioDecoder = name)
+                decoderAt = android.os.SystemClock.elapsedRealtime()
                 Trace.say("sound: decoder $name")
             }
             override fun onAudioTrackInitialized(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) {
@@ -425,6 +427,11 @@ class ExoEngine(
             }
             // The decoders learn their formats after the tracks are listed. Read then, the Audio row was empty.
             override fun onAudioInputFormatChanged(t: AnalyticsListener.EventTime, format: androidx.media3.common.Format, reuse: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                // A bitstream handed to the receiver opens no decoder. The name of the decoder before it must not stay
+                // on the Audio row: after TrueHD, Dolby Digital read "(decoded by the app)".
+                // The app's decoder opens just before this call, the device's just after it: a name set in the last
+                // moment belongs to this track, an older one to the track before.
+                if (reuse == null && stats.audioDecoder != null && android.os.SystemClock.elapsedRealtime() - decoderAt > 500) stats = stats.copy(audioDecoder = null)
                 refreshStats()
                 // What plays, as the player has it: the check on what the lines above asked for.
                 val groups = audioGroups()
@@ -729,6 +736,39 @@ fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lif
  * body byte to its last. Waits for the first byte and gaps between requests never count,
  * so a transcode the server produces slowly doesn't read as a slow link.
  */
+/**
+ * Says in the log how long each request for the stream took to answer. A film which shows its first picture after
+ * twenty seconds spent them somewhere: on the server before its first byte, or on the way. The first requests of
+ * a stream are all logged, later ones only when slow, so a stream cut into segments does not fill the log.
+ */
+class OpenTrace(private val next: androidx.media3.datasource.TransferListener, private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) : androidx.media3.datasource.TransferListener {
+    private val asked = java.util.concurrent.ConcurrentHashMap<androidx.media3.datasource.DataSource, Long>()
+    private val answered = java.util.concurrent.ConcurrentHashMap<androidx.media3.datasource.DataSource, Long>()
+    private val count = java.util.concurrent.atomic.AtomicInteger()
+    override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {
+        if (isNetwork) asked[source] = clock()
+        next.onTransferInitializing(source, spec, isNetwork)
+    }
+    override fun onTransferStart(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {
+        val t = asked.remove(source)
+        if (isNetwork && t != null) {
+            val ms = clock() - t
+            val n = count.incrementAndGet()
+            if (app.aurora.silo.lounge.StallWords.worthALine(n, ms)) { answered[source] = clock(); Trace.say(app.aurora.silo.lounge.StallWords.open(n, spec.position, ms)) }
+        }
+        next.onTransferStart(source, spec, isNetwork)
+    }
+    override fun onBytesTransferred(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, n: Int) {
+        val t = answered.remove(source)
+        if (t != null && clock() - t >= app.aurora.silo.lounge.StallWords.SLOW_MS) Trace.say("request at ${spec.position shr 20} MB: first bytes ${clock() - t} ms after the answer")
+        next.onBytesTransferred(source, spec, isNetwork, n)
+    }
+    override fun onTransferEnd(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {
+        asked.remove(source); answered.remove(source)
+        next.onTransferEnd(source, spec, isNetwork)
+    }
+}
+
 class LinkMeter(private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) : androidx.media3.datasource.TransferListener {
     private var bytes = 0L
     private var flowMs = 0L
