@@ -195,9 +195,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     // The file Play starts: the hand pick, else the same choice the player makes.
     // Worked out off the main thread: the first look at what this device decodes takes a moment, and a page must not wait on it.
-    val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size) {
+    val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size, graph.settings.versionDefault) {
         value = if (versions.size < 2) versions.firstOrNull() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            item.versionToPlay(pickedFile, graph.device, graph.features.preferredQuality.takeIf { it != "auto" } ?: graph.store.profile?.qualityPreference)
+            item.versionToPlay(pickedFile, graph.device, graph.features.preferredQuality.takeIf { it != "auto" } ?: graph.store.profile?.qualityPreference, graph.settings.versionDefault)
         }
     }
     var versionsOpen by remember { mutableStateOf(false) }
@@ -992,7 +992,7 @@ fun versionNote(v: app.aurora.silo.Version): String? {
  * player's page. No file runs above 200 Mbps and no film below 200 kbps, so the size of the figure
  * tells which one stands here.
  */
-internal fun versionKbps(raw: Long): Long = if (raw > 200_000) raw / 1_000 else raw
+internal fun versionKbps(raw: Long): Long = app.aurora.silo.lounge.VersionPick.kbps(raw)
 
 fun versionNotes(versions: List<app.aurora.silo.Version>): Map<String, String> {
     val twins = versions.groupBy { versionLabel(it, sound = false, length = false) to versionNote(it) }.filterValues { it.size > 1 }.values.flatten().map { it.fileId }.toSet()

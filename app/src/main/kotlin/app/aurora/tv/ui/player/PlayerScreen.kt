@@ -568,7 +568,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 val feat = graph.features
                 // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
                 val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
-                var s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                var s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
@@ -591,7 +591,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     if (!e.retryable) throw e
                     Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
                     delay(StartRefusal.WAIT_MS)
-                    s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                    s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                     open(s)
                 }
                 ensureActive()
@@ -656,6 +656,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     // Said once per title: a jump opens the stream again and the answer is the same.
                     if (swapSaid != st.watch.id) { swapSaid = st.watch.id; Toast.show(if (st.pickRefused != null) "Your server would not play the picked file here. More, then Stream, says why." else "Your server chose another file than the one ticked. More, then Stream, says which.") }
                 }
+                if (ask.fileId == null && settings.versionDefault != app.aurora.silo.lounge.VersionPick.BEST) Trace.say("version: this Fire TV's default is \"${app.aurora.silo.lounge.VersionPick.label(settings.versionDefault)}\"")
                 st.plan.selectedTracks?.audio?.index?.let { i -> st.playing.audioTracks.getOrNull(i)?.let { a -> Trace.say("sound: the plan names track ${i + 1} of ${st.playing.audioTracks.size} (${a.codec} ${a.channels} ch)") } }
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }

@@ -15,6 +15,7 @@ The version you pick
 - A file picked by hand is asked for as that file and no other. When Silo refuses, the app asks again with the choice left open, plays what Silo gives, and says why the pick did not play.
 - When another file plays than the one asked for, the stream panel has a "Version" row which says so, and the log's `start:` line names both.
 - Two files which read alike in the Version list are told apart by size.
+- A new setting, "Default version", per Fire TV: Best this television plays (the default), 1080p at most, or Smallest file. A bedroom set on weak Wi-Fi and a living room set on cable no longer share one choice.
 
 The player
 - The Audio & Subtitles panel lists the tracks of the file which plays, and a row always takes the focus. In 0.42.0 the panel of a swapped file took none and no key did anything.

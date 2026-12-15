@@ -716,6 +716,7 @@ The first two rows are the lesson of this round. 0.42.0 answered the server's we
 | 5 | Panel without focus | Tracks of the file which plays. Some row always takes the focus. | 4 tests, 1 screenshot. |
 | 6 | Files stop starting | A sign of life from the player's thread, its place in the log when none comes, wording which names the player, a restart button, one leak closed. | 4 tests, 1 screenshot. The restart was not run on a device. |
 | 7 | Twin rows | Size, else bitrate, on rows which read alike. | 1 test. |
+| 8 | One choice of file for every television of a profile | "Default version" per Fire TV: best (default), 1080p at most, smallest file. No prompt before a film. | 4 tests, 1 screenshot. |
 
 ### 15.4 What stays open
 

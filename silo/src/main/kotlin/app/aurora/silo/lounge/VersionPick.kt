@@ -28,6 +28,7 @@ object VersionPick {
         quality: String? = null,
         deviceMax: String? = null,
         resuming: Boolean = false,
+        prefer: String = BEST,
         plays: (String) -> Boolean = { true },
     ): Version? {
         if (versions.isEmpty()) return null
@@ -35,15 +36,47 @@ object VersionPick {
         if (resuming && last != null && last.part > 1) return last
         val cut = cutOf(versions, lastFileId, lastEdition)
         val ofCut = versions.filter { cutId(it) == cut && it.part <= 1 }.ifEmpty { versions.filter { cutId(it) == cut } }.ifEmpty { versions }
-        val cap = listOfNotNull(height(quality), height(deviceMax)).minOrNull()
+        // The Fire TV's own default narrows the choice of file and never asks the server to convert one.
+        val own = if (prefer == HD) 1080 else null
+        val cap = listOfNotNull(height(quality), height(deviceMax), own).minOrNull()
         fun lines(v: Version) = height(v.resolution) ?: 0
         val under = if (cap == null) ofCut else ofCut.filter { lines(it) <= cap }
         // Nothing under the limit: the smallest there is. The server makes it fit.
         val allowed = under.ifEmpty { ofCut.minOf(::lines).let { least -> ofCut.filter { lines(it) == least } } }
+        if (prefer == SMALLEST) lightest(allowed, plays)?.let { return it }
         val best = allowed.maxOf(::lines)
         val same = allowed.filter { lines(it) == best }
         return same.firstOrNull { soundPlays(it, plays) } ?: same.first()
     }
+
+    /** The file with the least data. Files alike within a twentieth count as one size, and the one whose sound plays wins. */
+    private fun lightest(files: List<Version>, plays: (String) -> Boolean): Version? {
+        val weights = files.map { it to weight(it) }
+        // One file without a size or a rate: no fair comparison, so the usual rule decides.
+        if (weights.any { it.second == null }) return null
+        val least = weights.minOf { it.second!! }
+        val light = weights.filter { it.second!! <= least * 1.05 }.map { it.first }
+        return light.firstOrNull { soundPlays(it, plays) } ?: light.first()
+    }
+
+    /** Kilobits a second, the same scale for every file of a title: from the rate, else from the size and the length. */
+    private fun weight(v: Version): Double? =
+        v.bitrate?.takeIf { it > 0 }?.let { kbps(it).toDouble() }
+            ?: v.fileSize?.takeIf { it > 0 }?.let { b -> v.durationSeconds?.takeIf { it > 0 }?.let { b * 8 / 1000.0 / it } }
+
+    /**
+     * Silo gives a file's bitrate in kilobits a second on a title's page and in bits a second on the
+     * player's page. No file runs above 200 Mbps and no film below 200 kbps, so the size of the figure
+     * tells which one stands here.
+     */
+    fun kbps(raw: Long): Long = if (raw > 200_000) raw / 1_000 else raw
+
+    /** The choices of "Default version", as the setting keeps them. */
+    const val BEST = "best"
+    const val HD = "1080p"
+    const val SMALLEST = "smallest"
+    val choices = listOf(BEST to "Best this television plays", HD to "1080p at most", SMALLEST to "Smallest file")
+    fun label(prefer: String): String = choices.firstOrNull { it.first == prefer }?.second ?: choices.first().second
 
     /** The cut to play: the one last watched, else the standard one, else the theatrical one, else the first listed. */
     fun cutOf(versions: List<Version>, lastFileId: String? = null, lastEdition: String? = null): String {

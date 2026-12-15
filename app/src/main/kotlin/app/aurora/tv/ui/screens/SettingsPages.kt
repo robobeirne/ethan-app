@@ -343,6 +343,8 @@ internal fun SettingsPageContent(
                     app.aurora.silo.lounge.StillWatching.bedtimes.map { it.toString() to app.aurora.silo.lounge.StillWatching.bedtimeLabel(it) }, s.stillWatchingBedtime.toString()) { s.stillWatchingBedtime = it.toInt() })
                 add(local("rewind", "Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), s.resumeRewind.toString()) { s.resumeRewind = it.toInt() })
+                add(local("version", "Default version", "Which file plays on this Fire TV when a title has several and you ticked none. Best takes the sharpest picture this television shows. 1080p at most takes the best file up to 1080p, and a title with 4K files only still plays in 4K. Smallest takes the least data, for a slow link. More, then Version, on a title's page picks one by hand.",
+                    app.aurora.silo.lounge.VersionPick.choices, s.versionDefault) { s.versionDefault = it })
                 add(local("rate", "Match frame rate", "Switches the TV to the film's own frame rate, so pans stay smooth. The screen blanks for a second when it switches.",
                     listOf("off" to "Off", "rate" to "Frame rate", "rate_res" to "Frame rate and resolution"), s.matchFrameRate) { s.matchFrameRate = it })
                 add(SRow.Head("Connection"))

@@ -125,6 +125,8 @@ class PlaybackSession(
     private val api: PlaybackApi,
     private val device: DeviceProfile,
     private val profile: Profile,
+    /** This Fire TV's "Default version": which file plays when none is picked by hand. See [app.aurora.silo.lounge.VersionPick]. */
+    private val versionDefault: String = app.aurora.silo.lounge.VersionPick.BEST,
     /** A recent speed-test reading in kbps, or null. */
     private val bandwidthKbps: () -> Int? = { null },
 ) {
@@ -156,7 +158,7 @@ class PlaybackSession(
 
     suspend fun start(req: PlayRequest, watch: Item? = null): StartedPlayback {
         val w = watch ?: catalog.watch(req.contentId)
-        val version = w.versionToPlay(req.fileId, device, profile.qualityPreference)
+        val version = w.versionToPlay(req.fileId, device, profile.qualityPreference, versionDefault)
             ?: throw PlaybackUnavailable("This title has no playable file on your server.")
         val cap = api.capabilities()
         if (cap.state == "not_configured") throw PlaybackUnavailable("Playback is not set up on your Silo server yet.")

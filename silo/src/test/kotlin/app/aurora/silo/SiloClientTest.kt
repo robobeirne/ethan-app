@@ -681,6 +681,23 @@ class SiloClientTest {
      * and says so only in a field of its plan. A file picked by hand is now asked for as that file and no other.
      * When Silo refuses, the app asks again with the choice left open, and keeps the refusal's words.
      */
+    /** "Default version" on this Fire TV decides the file asked for when none was picked, and a pick by hand wins over it. */
+    @Test
+    fun theFireTvsDefaultVersionDecidesTheFileAskedFor() = runTest {
+        client.login(base, "robin", "pw")
+        val profile = Profile("7", "Robin")
+        fun asked() = seen.last { it.url.encodedPath == "/api/v2/playback/start" }.let { kotlinx.serialization.json.Json.parseToJsonElement(it.body!!.utf8()).jsonObject }
+        PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m2"))
+        assertEquals("best: the 4K file", "71", asked().getValue("file_id").jsonPrimitive.content)
+        PlaybackSession(client, client, TestDevice.profile, profile, app.aurora.silo.lounge.VersionPick.HD).start(PlayRequest("m2"))
+        assertEquals("72", asked().getValue("file_id").jsonPrimitive.content)
+        assertFalse("a default is no pick by hand: Silo stays free to choose", "allow_alternate_versions" in asked())
+        assertFalse("and no quality limit goes to the server for it", asked()["quality_preference"]?.jsonPrimitive?.content == "1080p")
+        PlaybackSession(client, client, TestDevice.profile, profile, app.aurora.silo.lounge.VersionPick.HD).start(PlayRequest("m2", fileId = "71"))
+        assertEquals("a pick by hand wins", "71", asked().getValue("file_id").jsonPrimitive.content)
+        assertEquals("false", asked().getValue("allow_alternate_versions").jsonPrimitive.content)
+    }
+
     @Test
     fun aFilePickedByHandIsAskedForAsThatFileAndTheRefusalIsKept() = runTest {
         client.login(base, "robin", "pw")

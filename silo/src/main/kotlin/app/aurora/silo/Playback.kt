@@ -137,9 +137,9 @@ data class DeviceProfile(
 }
 
 /** The file to play: the one picked by hand, else [app.aurora.silo.lounge.VersionPick]'s choice for this device. */
-fun Item.versionToPlay(picked: String?, device: DeviceProfile, quality: String?): Version? =
+fun Item.versionToPlay(picked: String?, device: DeviceProfile, quality: String?, prefer: String = app.aurora.silo.lounge.VersionPick.BEST): Version? =
     versions.firstOrNull { it.fileId == picked } ?: app.aurora.silo.lounge.VersionPick.auto(
-        versions, userData?.lastFileId, userData?.lastEditionKey, quality, device.capabilities.maxResolution, resumeSeconds > 0.0, device::playsSound,
+        versions, userData?.lastFileId, userData?.lastEditionKey, quality, device.capabilities.maxResolution, resumeSeconds > 0.0, prefer, device::playsSound,
     )
 
 @Serializable
