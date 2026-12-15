@@ -111,4 +111,26 @@ class OwnSoundTest {
         assertEquals("Not loaded on this device", OwnSound.line(false, emptyList(), null))
         assertEquals("Off in Settings, or nothing to add", OwnSound.line(true, emptyList(), "7.1"))
     }
+
+    // The Cube report on 0.44.0: with the app's decoder beside the device's, the player listed a file's tracks
+    // as Dolby Digital, commentary, commentary, TrueHD. "Track 2" then played a commentary.
+    @Test fun thePlayersListIsPutBackInTheFilesOrder() {
+        val listed = listOf("ac3" to 1, "commentary a" to 2, "commentary b" to 3, "truehd" to 0)
+        assertEquals(listOf("truehd", "ac3", "commentary a", "commentary b"), SoundPick.inFileOrder(listed) { it.second }.map { it.first })
+        // Two tracks, the lossless one first in the file and last in the player's list.
+        assertEquals(listOf("dts", "commentary"), SoundPick.inFileOrder(listOf("commentary" to 1, "dts" to 0)) { it.second }.map { it.first })
+    }
+
+    @Test fun aListWithAnUnknownPlaceIsLeftAsItCame() {
+        val listed = listOf("a" to 1, "b" to -1, "c" to 0)
+        assertEquals(listed, SoundPick.inFileOrder(listed) { it.second })
+        val twice = listOf("a" to 1, "b" to 1)
+        assertEquals(twice, SoundPick.inFileOrder(twice) { it.second })
+    }
+
+    @Test fun aFixedQualityIsExplainedNotLowered() {
+        assertEquals("This file needs 38 Mbps and about 25 Mbps arrives. Quality is fixed, so nothing is lowered. Set Preferred quality to Auto to let the app lower it.", StallWords.fixedQuality(38_153, 25_000))
+        assertEquals("This file needs 38 Mbps. Quality is fixed, so nothing is lowered. Set Preferred quality to Auto to let the app lower it.", StallWords.fixedQuality(38_153, 45_000))
+        assertEquals("Quality is fixed, so nothing is lowered. Set Preferred quality to Auto to let the app lower it.", StallWords.fixedQuality(null, null))
+    }
 }

@@ -416,6 +416,7 @@ class ExoEngine(
             }
             override fun onAudioDecoderInitialized(t: AnalyticsListener.EventTime, name: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 stats = stats.copy(audioDecoder = name)
+                Trace.say("sound: decoder $name")
             }
             override fun onAudioTrackInitialized(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) {
                 // Anything but PCM is a bitstream: Dolby or DTS on its way to the receiver, as it is in the file.
@@ -423,7 +424,13 @@ class ExoEngine(
                 if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
             }
             // The decoders learn their formats after the tracks are listed. Read then, the Audio row was empty.
-            override fun onAudioInputFormatChanged(t: AnalyticsListener.EventTime, format: androidx.media3.common.Format, reuse: androidx.media3.exoplayer.DecoderReuseEvaluation?) { refreshStats() }
+            override fun onAudioInputFormatChanged(t: AnalyticsListener.EventTime, format: androidx.media3.common.Format, reuse: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                refreshStats()
+                // What plays, as the player has it: the check on what the lines above asked for.
+                val groups = audioGroups()
+                val at = groups.indexOfFirst { it.isSelected }
+                Trace.say("sound: playing ${format.sampleMimeType} ${format.channelCount} ch" + if (at >= 0) ", track ${at + 1} of ${groups.size} in the file" else "")
+            }
             override fun onVideoInputFormatChanged(t: AnalyticsListener.EventTime, format: androidx.media3.common.Format, reuse: androidx.media3.exoplayer.DecoderReuseEvaluation?) { refreshStats() }
             override fun onDroppedVideoFrames(t: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 stats = stats.copy(droppedFrames = stats.droppedFrames + droppedFrames)
@@ -540,14 +547,25 @@ class ExoEngine(
     }
 
     override fun showAudio(index: Int, count: Int): Boolean {
-        val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val groups = audioGroups()
         // Only a stream that carries every audio track of the file can switch here; a transcode carries one.
         if (groups.size != count || index !in groups.indices) return false
         return selectAudio(index)
     }
 
+    /**
+     * The sound tracks in the file's own order. The player lists them renderer by renderer: with the app's own
+     * decoder beside the device's, the tracks only the app decodes come after the others, whatever the file says.
+     * The plan, the panel and the twin rule all count in the file.
+     */
+    private fun audioGroups(): List<Tracks.Group> {
+        val listed = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        @Suppress("DEPRECATION") val file = player.currentTrackGroups
+        return app.aurora.silo.lounge.SoundPick.inFileOrder(listed) { file.indexOf(it.mediaTrackGroup) }
+    }
+
     private fun selectAudio(index: Int): Boolean {
-        val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(index) ?: return false
+        val g = audioGroups().getOrNull(index) ?: return false
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
         return true
