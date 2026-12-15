@@ -137,9 +137,9 @@ data class DeviceProfile(
 }
 
 /** The file to play: the one picked by hand, else [app.aurora.silo.lounge.VersionPick]'s choice for this device. */
-fun Item.versionToPlay(picked: String?, device: DeviceProfile, quality: String?): Version? =
+fun Item.versionToPlay(picked: String?, device: DeviceProfile, quality: String?, prefer: String = app.aurora.silo.lounge.VersionPick.BEST): Version? =
     versions.firstOrNull { it.fileId == picked } ?: app.aurora.silo.lounge.VersionPick.auto(
-        versions, userData?.lastFileId, userData?.lastEditionKey, quality, device.capabilities.maxResolution, resumeSeconds > 0.0, device::playsSound,
+        versions, userData?.lastFileId, userData?.lastEditionKey, quality, device.capabilities.maxResolution, resumeSeconds > 0.0, prefer, device::playsSound,
     )
 
 @Serializable
@@ -160,6 +160,8 @@ data class StartRequest(
     @SerialName("client_playback_context") val context: PlaybackContext,
     /** The latest speed test, so Auto sends a 4K file as it is when the link can carry it. Starts only, never replans. */
     @SerialName("bandwidth_estimate_kbps") val bandwidthKbps: Int? = null,
+    /** False asks Silo for this file or a refusal, never another version in its place. Left out, Silo is free to swap. */
+    @SerialName("allow_alternate_versions") val allowAlternateVersions: Boolean? = null,
 )
 
 @Serializable
@@ -250,6 +252,9 @@ data class EffectiveRecipe(
     @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
     val height: Int? = null,
     @SerialName("video_codec") val videoCodec: String? = null,
+    /** The sound as it reaches the device: after any conversion by the server. */
+    @SerialName("audio_codec") val audioCodec: String? = null,
+    @SerialName("audio_channels") val audioChannels: Int? = null,
 )
 
 @Serializable

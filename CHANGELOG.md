@@ -2,6 +2,29 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.43.0
+
+The retest of 0.42.0 on a Fire TV Cube. Its main claim, films play as the files they are, failed on the films it was written for. The causes were read in the server's code and in the player. Two were wrong declarations by the app, one a fault 0.42.0 brought in. See docs/release-notes/v0.43.0.md.
+
+Films play as they are
+- A file with 5.1 sound is sent as it is. The app told Silo "2 channels at most" whenever no receiver showed, and Silo converted every 5.1 film to stereo. The player mixes 5.1 down itself, so a file has no ceiling.
+- A Dolby Vision file of profile 8 plays on a television without Dolby Vision, as HDR10 through the HEVC decoder. Before, the app declared no way to play it, and Silo swapped in a lower version without a word.
+- The television and the receiver are read again at each start. Before, they were read once a run of the app: a television woken later stayed unknown.
+
+The version you pick
+- A file picked by hand is asked for as that file and no other. When Silo refuses, the app asks again with the choice left open, plays what Silo gives, and says why the pick did not play.
+- When another file plays than the one asked for, the stream panel has a "Version" row which says so, and the log's `start:` line names both.
+- Two files which read alike in the Version list are told apart by size.
+- A new setting, "Default version", per Fire TV: Best this television plays (the default), 1080p at most, or Smallest file. A bedroom set on weak Wi-Fi and a living room set on cable no longer share one choice.
+
+The player
+- The Audio & Subtitles panel lists the tracks of the file which plays, and a row always takes the focus. In 0.42.0 the panel of a swapped file took none and no key did anything.
+- A player which stops answering is named as such, with "Restart the app" as the first button. Before, the screen blamed the server.
+- The player's own thread is asked for a sign of life. When none comes, its place in the code goes into the log.
+- The styled-subtitle engine gives its memory back when a film closes.
+- The stream panel's Audio row and its stereo line fill in once the decoder knows the sound.
+- A jump back through the server with subtitles off shows the line just missed, as on a file.
+
 ## 0.42.0
 
 A walk through the server's own web app, and a reading of the server's code beside it, named the cause behind most playback faults of the last two retests: films the television could have played as they are were remade by the server. See docs/release-notes/v0.42.0.md.

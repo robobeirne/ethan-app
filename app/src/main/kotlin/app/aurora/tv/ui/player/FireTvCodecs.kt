@@ -17,15 +17,8 @@ object FireTvCodecs {
     val HYBRID_DEFECT_MODELS = setOf("AFTKRT", "AFTKA", "AFTKM", "AFTMM", "AFTMA08C15")
 
     /** Why this file should skip the Dolby Vision decoder, or null to use it. */
-    fun avoidDolbyVision(source: SourceDescriptor?, model: String = Build.MODEL): String? {
-        val profile = source?.dolbyVisionProfile ?: return null
-        return when {
-            // No Fire TV lists profile 7; its base layer is plain HEVC HDR10.
-            profile == 7 -> "Dolby Vision profile 7 plays as HDR10 on Fire TV"
-            source.hdr10Plus && model.uppercase() in HYBRID_DEFECT_MODELS -> "Dolby Vision with HDR10+ plays as HDR10 on this Fire TV"
-            else -> null
-        }
-    }
+    fun avoidDolbyVision(source: SourceDescriptor?, tvShowsDolbyVision: Boolean = true, model: String = Build.MODEL): String? =
+        app.aurora.silo.lounge.DirectPlay.baseLayerNote(source?.dolbyVisionProfile, source?.hdr10Plus == true, tvShowsDolbyVision, model.uppercase() in HYBRID_DEFECT_MODELS)
 
     /** Hands Dolby Vision streams to the HEVC decoders when [avoidDolbyVision] is set. */
     fun selector(avoidDolbyVision: Boolean): MediaCodecSelector = MediaCodecSelector { mime, secure, tunneling ->

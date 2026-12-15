@@ -34,6 +34,8 @@ class SiloClientTest {
     private var signedTitles: Int? = null
     /** When set, Silo refuses every start with this terminal. */
     private var startRefusal: String? = null
+    /** When set, Silo refuses a start which asks for one file and no other, with this terminal, and plays file 72 otherwise. */
+    private var keepFileRefusal: String? = null
 
     private val strictQuery = mapOf(
         "/api/v2/calendar" to setOf("start", "end", "filter", "timezone", "library_id"),
@@ -74,7 +76,13 @@ class SiloClientTest {
                         "items":[{"content_id":"e1","type":"episode","title":"Pilot","series_id":"s1","series_title":"Show","season_number":1,"episode_number":1,"position_seconds":600,"duration_seconds":2400,"genres":[],"keywords":[],"status":"available"}]}]}""")
                     "/api/v2/playback/capabilities" -> json("""{"state":"available","allowed":true,"installation_id":"inst","protocol_versions":[3],"features":["playback_plan_v3","playback_plan_summary_v1","buffering_quality_v1"],"deliveries":[],"revision":"r"}""")
                     "/api/v2/watch/m1" -> json("""{"content_id":"m1","type":"movie","title":"Film","subtitles":[],"versions":[{"file_id":"55","audio_tracks":[{"codec":"eac3","language":"eng","channels":6}],"intro":{"start_seconds":10,"end_seconds":70,"source":"scanner","confidence":0.92,"algorithm":"chromaprint:v4"},"credits":{"start_seconds":5000,"end_seconds":5400,"source":"manual"}}],"user_data":{"position_seconds":120,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
-                    "/api/v2/playback/start" -> startRefusal?.let { json("""{"protocol_version":3,"outcome":"terminal","server_features":[],"terminal":$it}""") } ?: json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[{"label":"1080p","display_name":"1080p","bitrate_kbps":20000,"preserves_source":false},{"label":"720p","bitrate_kbps":8000,"preserves_source":false}],"effective_recipe":{"bitrate_kbps":22120},"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
+                    "/api/v2/watch/m2" -> json("""{"content_id":"m2","type":"movie","title":"Two Files","subtitles":[],"versions":[
+                        {"file_id":"71","resolution":"2160p","hdr":true,"audio_tracks":[{"codec":"eac3","language":"eng","channels":6}]},
+                        {"file_id":"72","resolution":"1080p","audio_tracks":[{"codec":"truehd","language":"eng","channels":8,"default":true},{"codec":"ac3","language":"eng","channels":6}]}],
+                        "user_data":{"position_seconds":0,"played":false,"in_progress_count":0,"unplayed_count":0,"watched_count":0}}""")
+                    "/api/v2/playback/start" -> if (keepFileRefusal != null && "\"allow_alternate_versions\":false" in body) json("""{"protocol_version":3,"outcome":"terminal","server_features":[],"terminal":$keepFileRefusal}""")
+                        else if (keepFileRefusal != null) json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"original_http","stream":{"url":"/playback/original/S1?st=x","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":0,"can_seek_anywhere":true},"effective_recipe":{"bitrate_kbps":38000,"audio_codec":"ac3","audio_channels":6},"selected_tracks":{"audio":{"id":"file:72:audio:1","index":1}},"requested_media_file_id":"71","effective_media_file_id":"72","transformations":[]}}""", 201)
+                        else startRefusal?.let { json("""{"protocol_version":3,"outcome":"terminal","server_features":[],"terminal":$it}""") } ?: json("""{"protocol_version":3,"outcome":"playable","server_features":[],"session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0001","plan_attempt_key":"v3:key-one","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=x","protocol":"hls","headers":{},"header_refresh":"none"},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":300,"can_seek_anywhere":false,"seek_window_start_seconds":300,"seek_window_end_seconds":2000},"available_qualities":[{"label":"1080p","display_name":"1080p","bitrate_kbps":20000,"preserves_source":false},{"label":"720p","bitrate_kbps":8000,"preserves_source":false}],"effective_recipe":{"bitrate_kbps":22120},"selected_tracks":{"audio":{"id":"file:55:audio:0","index":0}},"transformations":[]}}""", 201)
                     "/api/v2/playback/S1/replan" -> json("""{"outcome":"playable","session_id":"S1","playback_plan":{"session_id":"S1","plan_id":"plan-0002","plan_attempt_key":"v3:key-two","delivery":"server_transcode_hls","stream":{"url":"/playback/transcode/S1/master.m3u8?st=y","protocol":"hls","headers":{}},"timeline":{"player_start_seconds":0,"timeline_offset_seconds":600},"effective_recipe":{"bitrate_kbps":12000}}}""")
                     "/api/v2/audio-prefs/s1", "/api/v2/subtitle-prefs/s1" -> json("{}")
                     "/api/v2/notifications/preferences" -> if (request.method == "PUT") json("""{"profile_id":"p","enabled":true,"notify_next_up":false}""")
@@ -665,6 +673,69 @@ class SiloClientTest {
         assertEquals(240.0, startFor(PlayRequest("e1", incognito = true), played = false, resumeSeconds = 240.0))
         assertEquals(240.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 240.0))
         assertEquals(0.0, startFor(PlayRequest("e1", incognito = true), played = true, resumeSeconds = 0.0))
+    }
+
+    /**
+     * 15 December 2026, Fire TV Cube, 0.42.0: a film with a 4K file and a 1080p file played the 1080p one whichever
+     * row of the Version list was ticked. Silo swaps in another version when it will not play the one asked for,
+     * and says so only in a field of its plan. A file picked by hand is now asked for as that file and no other.
+     * When Silo refuses, the app asks again with the choice left open, and keeps the refusal's words.
+     */
+    /** "Default version" on this Fire TV decides the file asked for when none was picked, and a pick by hand wins over it. */
+    @Test
+    fun theFireTvsDefaultVersionDecidesTheFileAskedFor() = runTest {
+        client.login(base, "robin", "pw")
+        val profile = Profile("7", "Robin")
+        fun asked() = seen.last { it.url.encodedPath == "/api/v2/playback/start" }.let { kotlinx.serialization.json.Json.parseToJsonElement(it.body!!.utf8()).jsonObject }
+        PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m2"))
+        assertEquals("best: the 4K file", "71", asked().getValue("file_id").jsonPrimitive.content)
+        PlaybackSession(client, client, TestDevice.profile, profile, app.aurora.silo.lounge.VersionPick.HD).start(PlayRequest("m2"))
+        assertEquals("72", asked().getValue("file_id").jsonPrimitive.content)
+        assertFalse("a default is no pick by hand: Silo stays free to choose", "allow_alternate_versions" in asked())
+        assertFalse("and no quality limit goes to the server for it", asked()["quality_preference"]?.jsonPrimitive?.content == "1080p")
+        PlaybackSession(client, client, TestDevice.profile, profile, app.aurora.silo.lounge.VersionPick.HD).start(PlayRequest("m2", fileId = "71"))
+        assertEquals("a pick by hand wins", "71", asked().getValue("file_id").jsonPrimitive.content)
+        assertEquals("false", asked().getValue("allow_alternate_versions").jsonPrimitive.content)
+    }
+
+    @Test
+    fun aFilePickedByHandIsAskedForAsThatFileAndTheRefusalIsKept() = runTest {
+        client.login(base, "robin", "pw")
+        val profile = Profile("7", "Robin")
+        fun starts() = seen.filter { it.url.encodedPath == "/api/v2/playback/start" }.map { kotlinx.serialization.json.Json.parseToJsonElement(it.body!!.utf8()).jsonObject }
+        keepFileRefusal = """{"reason":"transcoding_disabled","message":"Transcoding is disabled for this source.","retryable":false}"""
+
+        val st = PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m2", fileId = "71"))
+        val asked = starts()
+        assertEquals("one ask for the file alone, one with the choice left open", 2, asked.size)
+        assertEquals("false", asked[0].getValue("allow_alternate_versions").jsonPrimitive.content)
+        assertFalse("the second ask leaves the field out", "allow_alternate_versions" in asked[1])
+        assertEquals("71", asked[0].getValue("file_id").jsonPrimitive.content); assertEquals("71", asked[1].getValue("file_id").jsonPrimitive.content)
+        assertTrue("each ask is a new attempt", asked[0].getValue("playback_attempt_id") != asked[1].getValue("playback_attempt_id"))
+        assertEquals("the version asked for", "71", st.version.fileId)
+        assertEquals("the file which plays", "72", st.playing.fileId)
+        assertTrue(st.swapped)
+        assertTrue("the reason is kept in words a viewer reads", st.pickRefused!!.contains("converting is turned off"))
+        assertEquals("the sound as it reaches the device", 6, st.plan.effectiveRecipe?.audioChannels)
+
+        // Nothing picked: one ask, and Silo is free to choose. The swap still shows in what plays.
+        seen.clear()
+        val auto = PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m2"))
+        assertEquals(1, starts().size)
+        assertFalse("allow_alternate_versions" in starts()[0])
+        assertTrue(auto.swapped); assertEquals(null, auto.pickRefused)
+
+        // A title with one file has nothing to swap: the field stays out even when the file is named.
+        keepFileRefusal = null; seen.clear()
+        val one = PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m1", fileId = "55"))
+        assertEquals(1, starts().size); assertFalse("allow_alternate_versions" in starts()[0])
+        assertFalse(one.swapped)
+
+        // The account's limit refuses every file alike: no second ask, and the refusal stands.
+        keepFileRefusal = """{"reason":"stream_limit_reached","message":"Limit.","retryable":true}"""; seen.clear()
+        val refused = runCatching { PlaybackSession(client, client, TestDevice.profile, profile).start(PlayRequest("m2", fileId = "71")) }.exceptionOrNull() as PlaybackUnavailable
+        assertEquals(1, starts().size); assertEquals("stream_limit_reached", refused.reason)
+        keepFileRefusal = null
     }
 
     /**

@@ -38,6 +38,58 @@ class VersionPickTest {
         assertTrue("a file which lists no sound is not held back", VersionPick.soundPlays(Version("c", "1080p"), cube))
     }
 
+    /**
+     * "Default version", a setting kept per Fire TV: a bedroom set on weak Wi-Fi and a living room set on cable
+     * share one profile and need different files. Best is the rule above and stays the default.
+     */
+    @Test fun theFireTvsOwnDefaultNarrowsTheChoiceOfFile() {
+        // As on the server which prompted this: the 4K file is the lighter one, the 1080p file carries lossless sound.
+        val uhd = file("uhd", "2160p", "eac3", hdr = true).copy(bitrate = 24_897)
+        val hd = file("hd", "1080p", "truehd", "ac3").copy(bitrate = 38_153)
+        val small = file("small", "720p", "aac").copy(bitrate = 4_000)
+        val list = listOf(uhd, hd, small)
+        assertEquals("uhd", VersionPick.auto(list, plays = cube)?.fileId)
+        assertEquals("uhd", VersionPick.auto(list, prefer = VersionPick.BEST, plays = cube)?.fileId)
+        assertEquals("hd", VersionPick.auto(list, prefer = VersionPick.HD, plays = cube)?.fileId)
+        assertEquals("small", VersionPick.auto(list, prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        // 1080p is not always the smaller file. Smallest goes by the data, not by the picture.
+        assertEquals("uhd", VersionPick.auto(listOf(uhd, hd), prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        // A title with 4K files only still plays in 4K: the setting chooses a file and never asks for a conversion.
+        assertEquals("uhd", VersionPick.auto(listOf(uhd), prefer = VersionPick.HD, plays = cube)?.fileId)
+        // No 1080p file: the best one below it.
+        assertEquals("small", VersionPick.auto(listOf(uhd, small), prefer = VersionPick.HD, plays = cube)?.fileId)
+        // The profile's own limit still holds beside it.
+        assertEquals("small", VersionPick.auto(list, quality = "720p", prefer = VersionPick.HD, plays = cube)?.fileId)
+        assertEquals("hd", VersionPick.auto(listOf(uhd, hd), quality = "1080p", prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        // The cut last watched is kept: the setting chooses among its files only.
+        val long = file("long", "1080p", "ac3", edition = "Extended").copy(bitrate = 2_000)
+        assertEquals("small", VersionPick.auto(list + long, prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        assertEquals("long", VersionPick.auto(list + long, lastEdition = "Extended", prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        // A word the setting does not know is Best.
+        assertEquals("uhd", VersionPick.auto(list, prefer = "something else", plays = cube)?.fileId)
+    }
+
+    @Test fun theSmallestFileIsFoundFromWhateverTheServerGives() {
+        // Bits a second on one page, kilobits on another: the same file either way.
+        assertEquals(24_897L, VersionPick.kbps(24_897_000)); assertEquals(24_897L, VersionPick.kbps(24_897))
+        val a = file("a", "1080p", "ac3").copy(bitrate = 9_000_000)
+        val b = file("b", "1080p", "ac3").copy(bitrate = 4_000)
+        assertEquals("b", VersionPick.auto(listOf(a, b), prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        // No rate: the size over the length.
+        val c = file("c", "2160p", "eac3").copy(fileSize = 14_000_000_000, durationSeconds = 5_580.0)
+        val d = file("d", "1080p", "ac3").copy(fileSize = 26_000_000_000, durationSeconds = 5_580.0)
+        assertEquals("c", VersionPick.auto(listOf(d, c), prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        // Two files of one size: the one whose sound plays, as in the usual rule.
+        val e = file("e", "1080p", "truehd").copy(bitrate = 10_000)
+        val f = file("f", "1080p", "ac3").copy(bitrate = 10_200)
+        assertEquals("f", VersionPick.auto(listOf(e, f), prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        // A file with neither figure: no fair comparison, so the usual rule decides.
+        val g = file("g", "2160p", "eac3")
+        assertEquals("g", VersionPick.auto(listOf(b, g), prefer = VersionPick.SMALLEST, plays = cube)?.fileId)
+        assertEquals("Best this television plays", VersionPick.label("nonsense"))
+        assertEquals(listOf("best", "1080p", "smallest"), VersionPick.choices.map { it.first })
+    }
+
     @Test fun theViewersLimitAndTheDevicesLimitBothHold() {
         val list = listOf(file("uhd", "2160p", "eac3"), file("hd", "1080p", "ac3"), file("small", "720p", "aac"))
         assertEquals("hd", VersionPick.auto(list, quality = "1080p", plays = cube)?.fileId)

@@ -948,6 +948,20 @@ class ScreensTest {
         rule.onNodeWithText("Audio language").assertExists()
     }
 
+    /** "Default version": which file of a title plays on this Fire TV when none is ticked. Best is the default. */
+    @Test fun settingsDefaultVersion() {
+        assertEquals("best", graph.settings.versionDefault)
+        show(Route.SettingsPage("playback")); settle(1500)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Default version")); settle(600)
+        rule.onNodeWithText("Best this television plays").assertExists()
+        rule.onNodeWithText("Default version").performClick(); settle(800)
+        snap("234-settings-default-version")
+        rule.onNodeWithText("1080p at most").assertExists()
+        rule.onNodeWithText("Smallest file").performClick(); settle(1200)
+        assertEquals("smallest", graph.settings.versionDefault)
+        graph.settings.versionDefault = "best"
+    }
+
     /** Playback: Silo's quality and skip settings, saved for the profile, and this Fire TV's copy cleared. */
     @Test fun settingsPlayback() {
         show(Route.SettingsPage("playback")); settle(1500)

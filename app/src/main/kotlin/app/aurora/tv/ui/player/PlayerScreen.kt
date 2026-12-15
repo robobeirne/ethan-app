@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.aurora.silo.lounge.TrackFocus
 import app.aurora.silo.Catalog
 import app.aurora.tv.ui.components.Toast
 import androidx.compose.runtime.snapshotFlow
@@ -154,7 +155,7 @@ private sealed interface Phase {
     data object Playing : Phase
     data class Failed(val message: String) : Phase
     /** The film stands still and the player has no try left. The stream stays open behind the choice: if it moves, the choice goes. */
-    data class Stalled(val message: String) : Phase
+    data class Stalled(val message: String, val playerStuck: Boolean = false) : Phase
     data object StillWatching : Phase
     /** Paused so long that the stream went back to the server. Play opens it again at [at], in source seconds. */
     data class Parked(val at: Double) : Phase
@@ -239,6 +240,9 @@ fun PlayerScreen(initial: PlayRequest) {
     var stingerShown by remember { mutableStateOf(false) }
     /** The source second where subtitles shown for a jump back go off again. */
     var peekUntil by remember { mutableStateOf<Double?>(null) }
+    var swapSaid by remember { mutableStateOf<String?>(null) }
+    /** A peek asked for while the jump goes through the server: shown once the new stream is open. */
+    var peekWaiting by remember { mutableStateOf<Pair<SubtitleTrack, Double>?>(null) }
     val breakFocus = remember { FocusRequester() }
     /** OK is down on a clean screen. Let go quickly it pauses; held, the film runs at double speed. */
     var okDown by remember { mutableStateOf(false) }
@@ -278,7 +282,7 @@ fun PlayerScreen(initial: PlayRequest) {
     // ---------------------------------------------------------------- time, in source seconds
     fun offset(): Double = started?.plan?.timeline?.offsetSeconds ?: 0.0
     fun srcPos(): Double = (engine?.positionMs ?: 0L) / 1000.0 + offset()
-    fun srcDuration(): Double = started?.plan?.source?.durationSeconds ?: started?.version?.durationSeconds
+    fun srcDuration(): Double = started?.plan?.source?.durationSeconds ?: started?.playing?.durationSeconds
         ?: watch?.totalSeconds?.takeIf { it > 0 } ?: ((engine?.durationMs ?: 0L) / 1000.0 + offset())
 
     fun report(paused: Boolean) {
@@ -354,6 +358,8 @@ fun PlayerScreen(initial: PlayRequest) {
         val embedded = inv.filter { it.delivery == "embedded" }
         subtitle = subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8"); hlsNow = hls
+        dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source, graph.device.capabilities.hdrDetails?.dolbyVisionProfiles?.isNotEmpty() == true)
+        Trace.say("start: new plan, delivery=${st.plan.delivery} file=${st.playing.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.playing)}) hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s")
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
             embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundAtStart(st), audioCount = soundTracks(st)).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
@@ -509,6 +515,12 @@ fun PlayerScreen(initial: PlayRequest) {
         // Forced subtitles carry the translated lines only. For the stretch missed, every line shows.
         val track = SubtitleRules.peek(cur, mine, started?.plan?.subtitle?.inventory.orEmpty())
             ?: (if (graph.demo && cur == null) SubtitleTrack("demo-en", 99, "srt", "en", null) else null) ?: return
+        // The jump opens a new stream: this player is about to close, and the peek belongs to the next one.
+        if (seekingTo != null) {
+            peekWaiting = track to maxOf(peekWaiting?.second ?: 0.0, from + 1)
+            Trace.say("subtitle ${track.trackId}: kept for the jump back, shown when the new stream opens")
+            return
+        }
         // A track the stream lacks would need a new session, a restart worse than a missed line: no peek then.
         if (en.showSubtitle(track, peek = true)) { Trace.say("subtitle ${track.trackId}: shown for the jump back, until ${(from + 1).toInt()} s"); peekUntil = maxOf(peekUntil ?: 0.0, from + 1) }
     }
@@ -556,7 +568,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 val feat = graph.features
                 // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
                 val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
-                var s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                var s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val pre = if ((req.startAt == null && settings.resumeRewind > 0) || wantAudio != null) runCatching { graph.catalog.watch(req.contentId) }.getOrNull() else null
@@ -579,7 +591,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     if (!e.retryable) throw e
                     Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
                     delay(StartRefusal.WAIT_MS)
-                    s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                    s = PlaybackSession(graph.catalog, graph.playback, graph.device, asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                     open(s)
                 }
                 ensureActive()
@@ -610,8 +622,8 @@ fun PlayerScreen(initial: PlayRequest) {
                 // Sound in another language and no subtitles chosen: show them in the profile's language.
                 // Off picked by hand, for this title or earlier in the series, stays off.
                 if (subtitle == null && settings.subsForForeignAudio && req.subtitleTrackIndex != -1 && !carrySubSet && !settings.subsKeptOff(st.watch.seriesId ?: st.watch.id)) {
-                    val tracks = st.version.audioTracks
-                    val playing = tracks.getOrNull(ask.audioTrackIndex ?: st.plan.selectedTracks?.audio?.index ?: st.version.effectiveAudioTrackIndex ?: -1) ?: tracks.firstOrNull { it.default } ?: tracks.firstOrNull()
+                    val tracks = st.playing.audioTracks
+                    val playing = tracks.getOrNull(ask.audioTrackIndex ?: st.plan.selectedTracks?.audio?.index ?: st.playing.effectiveAudioTrackIndex ?: -1) ?: tracks.firstOrNull { it.default } ?: tracks.firstOrNull()
                     val mine = p.subtitleLanguage.takeIf { it.isNotBlank() } ?: "en"
                     SubtitleRules.forForeignAudio(playing?.language, mine, inv)?.let { t ->
                         subtitle = t
@@ -625,11 +637,27 @@ fun PlayerScreen(initial: PlayRequest) {
                     modeNote = DisplayMatch.apply(activity, fps, st.plan.source?.height, settings.matchFrameRate == "rate_res")
                     if (modeNote != null) delay(1500)
                 }
-                dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source)
+                dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source, graph.device.capabilities.hdrDetails?.dolbyVisionProfiles?.isNotEmpty() == true)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
                     embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundAtStart(st), audioCount = soundTracks(st))
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
-                Trace.say("start: delivery=${st.plan.delivery} file=${st.plan.effectiveFileId ?: st.version.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.watch.versions.firstOrNull { it.fileId == st.plan.effectiveFileId } ?: st.version)}) hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
+                peekWaiting?.let { (want, until) ->
+                    peekWaiting = null
+                    val t = inv.firstOrNull { it.trackId == want.trackId } ?: matchSubtitle(inv, want)
+                    if (subtitle == null && t != null && st.playerStartSeconds + st.plan.timeline.offsetSeconds < until && engine?.showSubtitle(t, peek = true) == true) {
+                        Trace.say("subtitle ${t.trackId}: shown for the jump back, until ${until.toInt()} s")
+                        peekUntil = until
+                    }
+                }
+                Trace.say("start: delivery=${st.plan.delivery} file=${st.playing.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.playing)}) ${if (st.swapped) "in place of ${st.version.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.version)}) " else ""}hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
+                if (st.swapped) {
+                    val said = app.aurora.silo.lounge.PickedFile.note(app.aurora.tv.ui.screens.versionLabel(st.version, length = false), app.aurora.tv.ui.screens.versionLabel(st.playing, length = false), st.pickRefused)
+                    Trace.say("version: $said")
+                    // Said once per title: a jump opens the stream again and the answer is the same.
+                    if (swapSaid != st.watch.id) { swapSaid = st.watch.id; Toast.show(if (st.pickRefused != null) "Your server would not play the picked file here. More, then Stream, says why." else "Your server chose another file than the one ticked. More, then Stream, says which.") }
+                }
+                if (ask.fileId == null && settings.versionDefault != app.aurora.silo.lounge.VersionPick.BEST) Trace.say("version: this Fire TV's default is \"${app.aurora.silo.lounge.VersionPick.label(settings.versionDefault)}\"")
+                st.plan.selectedTracks?.audio?.index?.let { i -> st.playing.audioTracks.getOrNull(i)?.let { a -> Trace.say("sound: the plan names track ${i + 1} of ${st.playing.audioTracks.size} (${a.codec} ${a.channels} ch)") } }
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
             subStyle?.let { engine?.applySubtitleStyle(it) }
@@ -648,7 +676,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 // A shuffle plays Silo's pick next, never the following episode.
                 (shuffle?.takeIf { it.id == sid && it.current.id == w.id } ?: graph.catalog.shuffle(sid)).also { shuffle = it }.next.takeIf { it.id != w.id }
             }.getOrNull()
-            trick = started?.version?.takeIf { it.trickplayAvailable }?.let { v -> runCatching { graph.catalog.trickplay(w.id, v.fileId) }.getOrNull() }
+            trick = started?.playing?.takeIf { it.trickplayAvailable }?.let { v -> runCatching { graph.catalog.trickplay(w.id, v.fileId) }.getOrNull() }
         } catch (c: CancellationException) { throw c } catch (e: Exception) {
             // The account's limit of videos at once: say what is playing, so the household knows which one to stop.
             phase = Phase.Failed(if (e is PlaybackUnavailable && e.reason == StartRefusal.LIMIT) StartRefusal.atLimit(e.message, graph.catalog.activeStreams()) else friendly(e))
@@ -704,12 +732,15 @@ fun PlayerScreen(initial: PlayRequest) {
             }
             // Every try is spent, or the stream never began: say so, and hand the choice to the viewer with focus on it.
             val starvedOut = e.full && restarts >= Stuck.RESTARTS && e.stuckMs >= Stuck.REOPEN_MS + Stuck.ASK_MS
-            if (!graph.demo && phase == Phase.Playing && panel == Panel.None && (starvedOut || Stuck.spent(e.stuckMs, reopens, e.begun))) {
-                val cause = LiveStats.stallCause(e.msSinceLastByte, e.throughputKbps, started?.plan?.deliveredKbps, linkKbps())
-                Trace.say("gave up after ${e.stuckMs} ms: tries=$reopens restarts=$restarts begun=${e.begun} link=${linkKbps()?.let { "$it kbps" } ?: "not measured"}. $cause")
-                val lead = if (e.begun) "The picture stopped, and ${if (reopens + restarts > 0) "opening the stream again did not get it going" else "it has not moved since"}." else "The stream has not started."
+            // The player itself stands still: no new stream mends that, so the tries are skipped and the viewer is told at once.
+            val playerStuck = !graph.demo && app.aurora.silo.lounge.PlayerThread.stuck(e.threadSilentMs, e.begun, e.bufferedAheadMs, e.stuckMs)
+            if (!graph.demo && phase == Phase.Playing && panel == Panel.None && (playerStuck || starvedOut || Stuck.spent(e.stuckMs, reopens, e.begun))) {
+                val cause = LiveStats.stallCause(e.msSinceLastByte, e.throughputKbps, started?.plan?.deliveredKbps, linkKbps(), playerStuck)
+                Trace.say("gave up after ${e.stuckMs} ms: tries=$reopens restarts=$restarts begun=${e.begun} ahead=${e.bufferedAheadMs} ms thread silent=${e.threadSilentMs} ms closed players still busy=${PlayerHealth.leftBusy} link=${linkKbps()?.let { "$it kbps" } ?: "not measured"}. $cause")
+                val lead = if (e.begun) "The picture stopped, and ${if (reopens + restarts > 0) "opening the stream again did not get it going" else "it has not moved since"}." else if (playerStuck) "" else "The stream has not started."
                 controls = false; undoLeft = null; askLeft = null
-                phase = Phase.Stalled("$lead $cause")
+                // A stuck player's line says the stream arrived: "has not started" before it would say the opposite.
+                phase = Phase.Stalled(listOf(lead, cause).filter { it.isNotBlank() }.joinToString(" "), playerStuck)
             }
             // The film moved by itself while the choice was up: back to the film.
             if (phase is Phase.Stalled && e.playing && e.stuckMs < Stuck.AFTER_MS) { Trace.say("the film moved again by itself"); phase = Phase.Playing }
@@ -791,7 +822,7 @@ fun PlayerScreen(initial: PlayRequest) {
     // Position changes four times a second. It is read only where it is drawn (the scrubber) or through
     // derived flags that change a few times a film, so the whole player doesn't recompose with the clock.
     val pos: () -> Double = { val ee = engine; if (ee != null) ee.positionMs / 1000.0 + offset() else 0.0 }
-    val version = started?.version
+    val version = started?.playing
     fun seg(v: TimeRange?, fallback: TimeRange?) = v ?: fallback
     val intro = seg(version?.intro, w?.intro)
     val recap = seg(version?.recap, w?.recap)
@@ -966,7 +997,7 @@ fun PlayerScreen(initial: PlayRequest) {
         sleepAt = minutes?.takeIf { it > 0 }?.let { System.currentTimeMillis() + it * 60_000L }
         Toast.show(when (minutes) { null -> "Sleep timer off"; -1 -> "Playback stops when this ${if (watch?.isEpisode == true) "episode" else "film"} ends"; else -> "Playback stops in $minutes minutes" })
     }
-    val hasTracks = (started?.version?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo
+    val hasTracks = (started?.playing?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo
 
     // Back closes what's open first. On the loading curtain or an error, it leaves at once.
     BackHandler(enabled = phase == Phase.Playing && (breakLeft != null || panel != Panel.None || controls || scrubSec != null || postPlay || undoLeft != null || askLeft != null || (filmEndPage && atCredits))) {
@@ -1100,11 +1131,21 @@ fun PlayerScreen(initial: PlayRequest) {
             is Phase.Failed -> FailedCurtain(w, ph.message, onRetry = { val at = if (engine != null) srcPos() else req.startAt; if (at != null) openAgain(at) else reopen++ }, onBack = { nav.back() })
             is Phase.Stalled -> StalledCurtain(w, ph.message,
                 canLower = !noLower && session?.canLower == true,
+                onRestart = if (ph.playerStuck) ({
+                    // Tell the server where the viewer is, then start the app again on this title's page.
+                    val at = srcPos(); val s = session
+                    Trace.say("the viewer restarts the app at ${at.toInt()} s")
+                    scope.launch {
+                        kotlinx.coroutines.withTimeoutOrNull(1_500) { withContext(NonCancellable) { runCatching { s?.stop(at, false) } } }
+                        PlayerHealth.restart(context, w?.let { android.net.Uri.parse("${app.aurora.tv.Brand.KEY}://item/${it.seriesId ?: it.id}") })
+                    }
+                }) else null,
                 onRetry = { reopens = 0; restarts = 0; Trace.say("the viewer asked for a fresh start"); openAgain(srcPos()) },
                 onLower = {
                     reopens = 0; restarts = 0; phase = Phase.Playing
                     val observed = engine?.throughputKbps
                     changeQuality({ s, p -> s.lower(p, observed) }) { r ->
+                        Trace.say("lower quality from the choice screen: ${r::class.simpleName}")
                         if (r is QualityChange.Lowered) Toast.show("Quality lowered") else { noLower = true; Toast.show("Can't lower quality for this video") }
                     }
                 },
@@ -1283,7 +1324,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     // A channel plays what its schedule says, and Kids mode keeps the panel short.
                     versions = if (channelId != null || graph.kids) emptyList() else w.versions,
                     // What Silo says it plays wins: it may have chosen another file than the one asked for.
-                    fileId = started?.plan?.effectiveFileId?.takeIf { id -> w.versions.any { it.fileId == id } } ?: version?.fileId,
+                    fileId = version?.fileId,
                     onVersion = { v ->
                         panel = Panel.None; touch()
                         Toast.show("Playing ${app.aurora.tv.ui.screens.versionLabel(v)}")
@@ -1915,13 +1956,14 @@ internal fun parkedLine(at: Double): String =
 
 /** The sound tracks of the file which plays: Silo sometimes serves another version than the one asked for. */
 internal fun soundTracks(st: StartedPlayback): Int =
-    (st.watch.versions.firstOrNull { it.fileId == st.plan.effectiveFileId } ?: st.version).audioTracks.size
+    st.playing.audioTracks.size
 
 /** Surround turned into stereo by the server, in one line for the stream panel. See [app.aurora.silo.lounge.SoundPick.stereoNote]. */
 internal fun stereoNote(st: StartedPlayback, playedChannels: Int?): String? {
-    val file = st.watch.versions.firstOrNull { it.fileId == st.plan.effectiveFileId } ?: st.version
+    val file = st.playing
     val at = st.plan.selectedTracks?.audio?.index ?: file.effectiveAudioTrackIndex ?: file.audioTracks.indexOfFirst { it.default }
-    return app.aurora.silo.lounge.SoundPick.stereoNote(file.audioTracks.getOrNull(at)?.channels, playedChannels, st.plan.delivery)
+    // The player names the channels once its decoder has the format. Until then the plan's own figure stands.
+    return app.aurora.silo.lounge.SoundPick.stereoNote(file.audioTracks.getOrNull(at)?.channels, playedChannels ?: st.plan.effectiveRecipe?.audioChannels, st.plan.delivery)
 }
 
 /** The sound track to select as the film starts. See [app.aurora.silo.lounge.SoundPick]. */
@@ -1945,14 +1987,16 @@ internal fun kindWord(next: Item): String = if (next.isEpisode || next.seriesId 
  * and puts focus on a fresh start. The picture stays behind it: the stream is still open.
  */
 @Composable
-internal fun StalledCurtain(w: Item?, message: String, canLower: Boolean, onRetry: () -> Unit, onLower: () -> Unit, onBack: () -> Unit) {
+internal fun StalledCurtain(w: Item?, message: String, canLower: Boolean, onRetry: () -> Unit, onLower: () -> Unit, onBack: () -> Unit, onRestart: (() -> Unit)? = null) {
     val fr = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Color(0xD9000000)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(620.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             T("${w?.let { titleInFull(it) } ?: "This title"} has stopped", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
             T(message, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton("Try again", onClick = onRetry, focusRequester = fr)
+                // A stuck player is not mended by a new stream: the restart comes first, and takes the focus.
+                if (onRestart != null) PillButton("Restart the app", onClick = onRestart, focusRequester = fr)
+                PillButton("Try again", onClick = onRetry, focusRequester = if (onRestart == null) fr else null)
                 if (canLower) PillButton("Lower quality", onClick = onLower)
                 PillButton("Back", onClick = onBack)
             }
@@ -2019,20 +2063,23 @@ private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, playing: B
 }
 
 @Composable
-private fun AudioSubtitlePanel(
+internal fun AudioSubtitlePanel(
     started: StartedPlayback?, current: SubtitleTrack?, demoSubs: Boolean = false, online: Boolean = false, audioPick: Int? = null, onFind: () -> Unit = {},
     demoAudio: List<app.aurora.silo.AudioTrack> = emptyList(),
     onTiming: (() -> Unit)? = null,
     onAudio: (Int) -> Unit, onSubtitle: (SubtitleTrack?) -> Unit,
 ) {
     val fr = remember { FocusRequester() }
-    val audio = started?.version?.audioTracks ?: demoAudio
-    val activeAudio = audioPick ?: started?.plan?.selectedTracks?.audio?.index ?: started?.version?.effectiveAudioTrackIndex ?: audio.indexOfFirst { it.default }.coerceAtLeast(0)
+    // The tracks of the file which plays. Silo sometimes plays another version than the one asked for, and the
+    // list of the asked one then had no row at the plan's index: no row took the focus and no key did anything.
+    val audio = started?.playing?.audioTracks ?: demoAudio
+    val activeAudio = TrackFocus.active(audioPick ?: started?.plan?.selectedTracks?.audio?.index ?: started?.playing?.effectiveAudioTrackIndex, audio.indexOfFirst { it.default }, audio.size)
     val subs = started?.plan?.subtitle?.inventory.orEmpty().ifEmpty {
         if (demoSubs) listOf(SubtitleTrack("demo-en", 1, "srt", "en", "English"), SubtitleTrack("demo-fr", 2, "srt", "fr", "French"), SubtitleTrack("demo-sdh", 3, "srt", "en", "English SDH", hearingImpaired = true)) else emptyList()
     }
     // Lists scroll: a Blu-ray with 30 subtitle tracks keeps Off and the heading on screen.
     val subIndex = subs.indexOfFirst { it.trackId == current?.trackId }
+    val first = TrackFocus.first(audio.size, subIndex)
     val audioList = androidx.compose.foundation.lazy.rememberLazyListState((activeAudio - 4).coerceAtLeast(0))
     val subList = androidx.compose.foundation.lazy.rememberLazyListState((subIndex - 3).coerceAtLeast(0))
     Box(Modifier.fillMaxSize().background(Color(0xD9000000))) {
@@ -2046,17 +2093,17 @@ private fun AudioSubtitlePanel(
                         val described = listOfNotNull(a.title).any { t -> AUDIO_DESCRIPTION.containsMatchIn(t) }
                         val original = started?.watch?.originalLanguage?.let { o -> a.language?.let { l -> sameLang(o, l) } } == true
                         val label = listOfNotNull(langName(a.language).takeIf { described } ?: TrackNames.plainTitle(a.title) ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described }).joinToString(" · ")
-                        TrackRow(label.ifBlank { "Track ${i + 1}" }, TrackNames.audioDetail(a, audio.size > 1), i == activeAudio, if (i == activeAudio) fr else null) { if (i != activeAudio) onAudio(i) }
+                        TrackRow(label.ifBlank { "Track ${i + 1}" }, TrackNames.audioDetail(a, audio.size > 1), i == activeAudio, if (first == TrackFocus.Row.Audio && i == activeAudio) fr else null) { if (i != activeAudio) onAudio(i) }
                     }
                 }
             }
             Column(Modifier.width(340.dp)) {
                 T("Subtitles", Type.title); Gap(h = 8.dp)
-                OptionRow("Off", current == null, if (audio.isEmpty() && current == null) fr else null) { onSubtitle(null) }
+                OptionRow("Off", current == null, if (first == TrackFocus.Row.Off) fr else null) { onSubtitle(null) }
                 androidx.compose.foundation.lazy.LazyColumn(state = subList, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 60.dp)) {
                     items(subs.size) { i ->
                         val s = subs[i]
-                        TrackRow(subtitleName(s), TrackNames.subtitleDetail(s, subs.size > 1), current?.trackId == s.trackId, if (audio.isEmpty() && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
+                        TrackRow(subtitleName(s), TrackNames.subtitleDetail(s, subs.size > 1), current?.trackId == s.trackId, if (first == TrackFocus.Row.Subtitle && current?.trackId == s.trackId) fr else null) { onSubtitle(s) }
                     }
                     if (onTiming != null) item { Gap(h = 8.dp); OptionRow("Subtitles early or late?", false, null, onClick = onTiming) }
                     if (online || demoSubs) item { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onClick = onFind) }
@@ -2303,6 +2350,7 @@ private fun PlaybackPanel(
                         val st = e.stats
                         val facts = listOfNotNull(
                             plan?.let { "Delivery" to it.deliveryLabel },
+                            started?.takeIf { it.swapped }?.let { "Version" to app.aurora.silo.lounge.PickedFile.note(app.aurora.tv.ui.screens.versionLabel(it.version, length = false), app.aurora.tv.ui.screens.versionLabel(it.playing, length = false), it.pickRefused) },
                             plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
                             plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
                             st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
@@ -2315,7 +2363,7 @@ private fun PlaybackPanel(
                         facts.forEach { (k, v) ->
                             Row(Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp)) {
                                 T(k, Type.meta, Modifier.width(140.dp), color = G.inkDim)
-                                T(v, Type.meta, color = G.ink, maxLines = 3)
+                                T(v, Type.meta, color = G.ink, maxLines = 4)
                             }
                         }
                         Gap(h = 8.dp)

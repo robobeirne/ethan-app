@@ -5,6 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import app.aurora.silo.lounge.PickedFile
 
 /** What the player asked for. */
 data class PlayRequest(
@@ -36,7 +37,14 @@ data class StartedPlayback(
     val url: String,
     /** Where the player should seek after load, in player time. */
     val playerStartSeconds: Double,
-)
+    /** Silo's own words for why it would not play the file picked by hand. Null when it plays the file asked for. */
+    val pickRefused: String? = null,
+) {
+    /** The file which plays. Silo names another one than was asked for when it chose a different version. */
+    val playing: Version get() = watch.versions.firstOrNull { it.fileId == plan.effectiveFileId } ?: version
+    /** True when Silo plays another file than the one asked for. */
+    val swapped: Boolean get() = playing.fileId != version.fileId
+}
 
 /**
  * Silo will not play this. [reason] is Silo's own word for why, and [retryable] its word on whether
@@ -117,6 +125,8 @@ class PlaybackSession(
     private val api: PlaybackApi,
     private val device: DeviceProfile,
     private val profile: Profile,
+    /** This Fire TV's "Default version": which file plays when none is picked by hand. See [app.aurora.silo.lounge.VersionPick]. */
+    private val versionDefault: String = app.aurora.silo.lounge.VersionPick.BEST,
     /** A recent speed-test reading in kbps, or null. */
     private val bandwidthKbps: () -> Int? = { null },
 ) {
@@ -148,7 +158,7 @@ class PlaybackSession(
 
     suspend fun start(req: PlayRequest, watch: Item? = null): StartedPlayback {
         val w = watch ?: catalog.watch(req.contentId)
-        val version = w.versionToPlay(req.fileId, device, profile.qualityPreference)
+        val version = w.versionToPlay(req.fileId, device, profile.qualityPreference, versionDefault)
             ?: throw PlaybackUnavailable("This title has no playable file on your server.")
         val cap = api.capabilities()
         if (cap.state == "not_configured") throw PlaybackUnavailable("Playback is not set up on your Silo server yet.")
@@ -168,35 +178,52 @@ class PlaybackSession(
         quality = normalizeQuality(profile.qualityPreference)
         keptEstimate = null
         val start = startFor(req, w.played, w.resumeSeconds)
-        attemptId = UUID.randomUUID().toString()
         this.features = features
         requestedAt = System.currentTimeMillis()
-        val decision = api.start(
-            StartRequest(
-                clientFeatures = features,
-                fileId = version.fileId,
-                installationId = cap.installationId,
-                profileId = profile.id,
-                attemptId = attemptId,
-                qualityPreference = quality,
-                // On a channel Silo saves no resume point and no watched mark: tuning in must not move either.
-                progressPersistence = if (req.leavesNoTrace) "client" else "server",
-                startPosition = start,
-                // -1 means "subtitles off" inside the app. Silo reads off as no index at all and refuses a negative one.
-                subtitleTrackIndex = req.subtitleTrackIndex?.takeIf { it >= 0 },
-                audioTrackIndex = req.audioTrackIndex?.takeIf { it >= 0 },
-                capabilities = device.capabilities,
-                context = device.context,
-                // Silo takes a reading between 100 kbps and 1 Gbps and refuses the whole start (422) outside it.
-                bandwidthKbps = bandwidthKbps()?.coerceIn(100, 1_000_000).takeIf { quality == "auto" },
+        // A file picked by hand is asked for as that file and no other. Silo otherwise swaps in another version
+        // without a word, and the pick looks broken. When it refuses, the second ask lets it choose, and its
+        // reason for the refusal is kept for the viewer.
+        val byHand = req.fileId != null && req.fileId == version.fileId && w.versions.size > 1
+        suspend fun ask(keepFile: Boolean): PlaybackDecision {
+            attemptId = UUID.randomUUID().toString()
+            return api.start(
+                StartRequest(
+                    clientFeatures = features,
+                    fileId = version.fileId,
+                    installationId = cap.installationId,
+                    profileId = profile.id,
+                    attemptId = attemptId,
+                    qualityPreference = quality,
+                    // On a channel Silo saves no resume point and no watched mark: tuning in must not move either.
+                    progressPersistence = if (req.leavesNoTrace) "client" else "server",
+                    startPosition = start,
+                    // -1 means "subtitles off" inside the app. Silo reads off as no index at all and refuses a negative one.
+                    subtitleTrackIndex = req.subtitleTrackIndex?.takeIf { it >= 0 },
+                    audioTrackIndex = req.audioTrackIndex?.takeIf { it >= 0 },
+                    capabilities = device.capabilities,
+                    context = device.context,
+                    // Silo takes a reading between 100 kbps and 1 Gbps and refuses the whole start (422) outside it.
+                    bandwidthKbps = bandwidthKbps()?.coerceIn(100, 1_000_000).takeIf { quality == "auto" },
+                    allowAlternateVersions = if (keepFile) false else null,
+                )
             )
-        )
+        }
+        var decision = ask(byHand)
+        var pickRefused: String? = null
+        if (decision.plan == null && byHand && PickedFile.mayTryOthers(decision.terminal?.reason)) {
+            val first = decision
+            val second = ask(false)
+            if (second.plan != null) {
+                pickRefused = PickedFile.why(first.terminal?.reason, first.terminal?.message)
+                decision = second
+            } else decision = first
+        }
         val plan = decision.plan
             ?: throw PlaybackUnavailable(StartRefusal.say(decision.terminal?.reason, decision.terminal?.message), decision.terminal?.reason?.ifBlank { null }, decision.terminal?.retryable == true)
         val sid = plan.sessionId ?: decision.sessionId ?: throw PlaybackUnavailable("Silo did not open a playback session.")
         sequence = 0; stopped = false
         planAttemptId = UUID.randomUUID().toString(); attemptedKeys.clear(); attemptCount = 1; firstFrameSent = false
-        started = StartedPlayback(w, version, plan, sid, cap.installationId, api.streamUrl(plan.stream.url), plan.timeline.playerStartSeconds)
+        started = StartedPlayback(w, version, plan, sid, cap.installationId, api.streamUrl(plan.stream.url), plan.timeline.playerStartSeconds, pickRefused)
         return started
     }
 

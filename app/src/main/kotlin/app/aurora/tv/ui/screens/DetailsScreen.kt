@@ -195,9 +195,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     // The file Play starts: the hand pick, else the same choice the player makes.
     // Worked out off the main thread: the first look at what this device decodes takes a moment, and a page must not wait on it.
-    val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size) {
+    val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size, graph.settings.versionDefault) {
         value = if (versions.size < 2) versions.firstOrNull() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            item.versionToPlay(pickedFile, graph.device, graph.features.preferredQuality.takeIf { it != "auto" } ?: graph.store.profile?.qualityPreference)
+            item.versionToPlay(pickedFile, graph.device, graph.features.preferredQuality.takeIf { it != "auto" } ?: graph.store.profile?.qualityPreference, graph.settings.versionDefault)
         }
     }
     var versionsOpen by remember { mutableStateOf(false) }
@@ -479,7 +479,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         OptionPanel(if (moreOpen) "More" else null, moreOptions, null, onMore, ticks = false) { moreOpen = false }
         // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
-            autoVersion?.fileId, { pickedFile = it }, notes = versions.mapNotNull { v -> versionNote(v)?.let { v.fileId to it } }.toMap()) { versionsOpen = false }
+            autoVersion?.fileId, { pickedFile = it }, notes = versionNotes(versions)) { versionsOpen = false }
     }
 }
 
@@ -981,6 +981,26 @@ fun versionLabel(v: app.aurora.silo.Version, short: Boolean = false, sound: Bool
 fun versionNote(v: app.aurora.silo.Version): String? {
     val len = v.durationSeconds?.takeIf { it > 0 }?.let { s -> val m = (s / 60).toInt(); if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
     return listOfNotNull(soundLabel(v), len).joinToString(" · ").ifEmpty { null }
+}
+
+/**
+ * The second line of every file in the Version list. Two files which read alike, the same picture and the same
+ * sound, are told apart by their size, or by their bitrate when the server lists no size.
+ */
+/**
+ * Silo gives a file's bitrate in kilobits a second on a title's page and in bits a second on the
+ * player's page. No file runs above 200 Mbps and no film below 200 kbps, so the size of the figure
+ * tells which one stands here.
+ */
+internal fun versionKbps(raw: Long): Long = app.aurora.silo.lounge.VersionPick.kbps(raw)
+
+fun versionNotes(versions: List<app.aurora.silo.Version>): Map<String, String> {
+    val twins = versions.groupBy { versionLabel(it, sound = false, length = false) to versionNote(it) }.filterValues { it.size > 1 }.values.flatten().map { it.fileId }.toSet()
+    return versions.mapNotNull { v ->
+        val size = v.fileSize?.takeIf { it > 0 }?.let { b -> if (b >= 10_000_000_000L) "${b / 1_000_000_000L} GB" else "%.1f GB".format(java.util.Locale.US, b / 1e9) }
+            ?: v.bitrate?.takeIf { it > 0 }?.let { r -> "${versionKbps(r) / 1_000} Mbps" }
+        listOfNotNull(versionNote(v), size.takeIf { v.fileId in twins }).joinToString(" · ").ifEmpty { null }?.let { v.fileId to it }
+    }.toMap()
 }
 
 fun openYouTube(context: android.content.Context, key: String) {

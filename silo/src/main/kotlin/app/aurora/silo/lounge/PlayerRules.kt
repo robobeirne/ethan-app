@@ -253,10 +253,12 @@ object LiveStats {
      * [linkKbps] is the rate of this device's own link (Wi-Fi or cable). With that link far above what
      * the stream needs, a slow arrival comes from the server or the line to it, and the text says so.
      */
-    fun stallCause(msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?, linkKbps: Int?): String {
+    fun stallCause(msSinceLastByte: Long?, flowingKbps: Int?, needKbps: Int?, linkKbps: Int?, playerStuck: Boolean = false): String {
         val fastLink = linkKbps != null && needKbps != null && linkKbps >= needKbps.toLong() * LINK_HEADROOM
         val link = if (fastLink) " This device's own link runs at ${linkKbps!! / 1000} Mbps, so the slow side is your server or the line to it." else ""
         return when {
+            // The stream came in and the player made no picture of it. A silent line is then the full buffer, not the server.
+            playerStuck -> PlayerThread.STUCK
             msSinceLastByte == null -> "Your server has sent nothing yet.$link"
             msSinceLastByte >= SILENT_MS -> "Your server has sent nothing for ${msSinceLastByte / 1000} s.$link"
             flowingKbps != null && needKbps != null && flowingKbps in 1 until needKbps -> "Only ${mbps(flowingKbps)} arrives from your server. This stream needs ${mbps(needKbps)}.$link"
@@ -315,4 +317,129 @@ object Park {
      */
     fun due(quietMs: Long, demo: Boolean = false, channel: Boolean = false, onBreak: Boolean = false, panelOpen: Boolean = false, atEnd: Boolean = false): Boolean =
         quietMs >= AFTER_MS && !demo && !channel && !onBreak && !panelOpen && !atEnd
+}
+
+/**
+ * A file picked by hand plays as that file, or the viewer is told why not.
+ *
+ * Silo is free to play another version of a title than the one asked for, and says so only in a field of its
+ * plan. A viewer who ticked the 4K file and got the 1080p one saw a pick which did nothing. The app now asks for
+ * the picked file and no other. When Silo refuses, it asks again with the choice left open, and keeps the
+ * refusal's words for the stream panel.
+ */
+object PickedFile {
+    /** The account's limit refuses every file alike, so a second ask would only be refused again. */
+    fun mayTryOthers(reason: String?): Boolean = reason != app.aurora.silo.StartRefusal.LIMIT
+
+    /** What the viewer reads about the picked file. Silo's own message where it gave one. */
+    fun why(reason: String?, message: String?): String {
+        val said = message?.trim()?.takeIf { it.isNotEmpty() }
+        val known = when (reason) {
+            "transcoding_disabled" -> "Your server would have to convert the picked file for this device, and converting is turned off for it."
+            "hdr_transcode_unsupported" -> "The picked file's HDR format does not play on this television, and your server has no way to convert it."
+            "audio_transcoding_disabled" -> "The picked file's sound would have to be converted for this device, and your account is not allowed that."
+            "source_unreadable" -> "Your server could not read the picked file."
+            else -> null
+        }
+        return known ?: said ?: "Your server would not play the picked file on this device."
+    }
+
+    /** One line for the stream panel when another file plays than the one asked for. */
+    fun note(asked: String, playing: String, refused: String?): String =
+        if (refused != null) "$refused Playing $playing in its place."
+        else "Your server chose $playing in place of $asked. Pick a version by hand to learn why."
+}
+
+/**
+ * What the app declares about files sent as they are (Silo's "original_http" delivery).
+ *
+ * Silo converts a file whenever the device's declaration leaves a doubt, and a conversion costs the place
+ * index, the picked sound track and often the 4K picture. Two declarations were wrong:
+ *
+ * The channel ceiling. The app sent the receiver's channel count, 2 for a television with no surround, as the
+ * most channels it "can play". Silo then converted every 5.1 file to stereo AAC. The player decodes Dolby
+ * Digital and Dolby Digital+ itself and mixes 5.1 down, so a file sent as it is has no ceiling. Silo's
+ * contract says so: "a client whose player downmixes surround itself omits it".
+ *
+ * Dolby Vision profile 8. On a television without Dolby Vision the app declared no way to play such a file, and
+ * Silo swapped in a lower version. Profile 8 carries one layer which an HEVC decoder plays as HDR10, HLG or SDR.
+ * The app declares that and plays the file through the HEVC decoder.
+ */
+object DirectPlay {
+    const val DV8_CLAIM = "client_dv8_base_layer_fallback_v1"
+
+    /** Claims on the original-file delivery. [hevc10] is true when the device has a 10-bit HEVC decoder. */
+    fun claims(hevc10: Boolean): List<String> = listOfNotNull(SoundPick.CLAIM, DV8_CLAIM.takeIf { hevc10 })
+
+    /** The most channels a delivery may carry, or null for no ceiling. Only a stream the server makes has one. */
+    fun channelCeiling(delivery: String, receiverChannels: Int): Int? = if (delivery == SoundPick.ORIGINAL) null else receiverChannels
+
+    /**
+     * Why a Dolby Vision file goes through the HEVC decoder, or null to use the Dolby Vision decoder.
+     * [defectModel] is a device which shows wrong colours on profile 8 files which also carry HDR10+.
+     */
+    fun baseLayerNote(profile: Int?, hdr10Plus: Boolean, tvShowsDolbyVision: Boolean, defectModel: Boolean): String? = when {
+        profile == null -> null
+        // No Fire TV lists profile 7; its base layer is plain HEVC HDR10.
+        profile == 7 -> "Dolby Vision profile 7 plays as HDR10 on Fire TV"
+        profile == 8 && !tvShowsDolbyVision -> "This television has no Dolby Vision. The file plays as HDR10."
+        hdr10Plus && defectModel -> "Dolby Vision with HDR10+ plays as HDR10 on this Fire TV"
+        else -> null
+    }
+}
+
+/**
+ * Which row of the Audio and Subtitles panel takes the focus as it opens.
+ *
+ * A panel in which no row takes the focus is dead: no key does anything and Back is the only way out. That
+ * happened when the sound track the plan named had no row in the list. Some row always takes it now.
+ */
+object TrackFocus {
+    enum class Row { Audio, Off, Subtitle }
+
+    /** The sound row shown as playing: the plan's or the pick, when the list has such a row, else the default, else the first. */
+    fun active(wanted: Int?, default: Int, count: Int): Int = when {
+        count <= 0 -> 0
+        wanted != null && wanted in 0 until count -> wanted
+        default in 0 until count -> default
+        else -> 0
+    }
+
+    /** With sound tracks listed the playing one takes it. With none, the subtitle shown, or Off. */
+    fun first(audioCount: Int, shownSubtitle: Int): Row = when {
+        audioCount > 0 -> Row.Audio
+        shownSubtitle >= 0 -> Row.Subtitle
+        else -> Row.Off
+    }
+}
+
+/**
+ * The player inside the app can stop answering, and no new stream mends that.
+ *
+ * On a Fire TV Cube, after an hour of films opened and closed, every film sent as a file stood at "loading" for a
+ * minute and then failed, while the other Cube played the same file in under two seconds. Each close in that
+ * stretch ran out of time. A restart of the app set it right. The app blamed the server ("has sent nothing for
+ * 58 s"): the stream had come in for two seconds and then stopped, which is what a full buffer looks like when
+ * nothing plays from it.
+ *
+ * The app now asks the player's own thread for a sign of life four times a second. No sign for [SLOW_MS]: the
+ * thread's place in the code goes into the log, so the next report names the cause. No sign for [DEAD_MS], or a
+ * stream which holds [HELD_MS] of film and has shown no picture: the viewer is told it is the player, and the
+ * first button restarts the app at the same title.
+ */
+object PlayerThread {
+    const val SLOW_MS = 4_000L
+    const val DEAD_MS = 12_000L
+    /** Film held and still no picture after [WAIT_MS]: the data is not what is missing. */
+    const val HELD_MS = 8_000L
+    const val WAIT_MS = 20_000L
+    const val STUCK = "The stream arrived, and the player in this app has stopped answering. Restart the app to set it right. Your place is kept."
+
+    /** True when the player, not the stream, is what stands still. */
+    fun stuck(threadSilentMs: Long, begun: Boolean, aheadMs: Long, stuckMs: Long): Boolean =
+        threadSilentMs >= DEAD_MS || (!begun && aheadMs >= HELD_MS && stuckMs >= WAIT_MS)
+
+    /** A thread's place in the code, short enough for a log line. */
+    fun place(name: String, frames: List<String>, most: Int = 14): String =
+        "$name: " + if (frames.isEmpty()) "no frames" else frames.take(most).joinToString(" < ")
 }

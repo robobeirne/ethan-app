@@ -71,6 +71,8 @@ class Settings(private val prefs: SharedPreferences) {
     var resumeRewind by Pref(5)
     /** "off", "rate" (match the film's frame rate) or "rate_res" (frame rate and resolution). */
     var matchFrameRate by Pref("off")
+    /** Which file of a title plays on this Fire TV when none is picked by hand: one of VersionPick.choices. */
+    var versionDefault by Pref("best")
     /** No focus zoom, drifting artwork or autoplaying previews. */
     var reduceMotion by Pref(false)
     /** The focus halo and the rail's marker take the colour of the artwork in focus. */

@@ -674,3 +674,56 @@ The first row explains the chain behind the last two retests: made stream, so no
 
 Score: unchanged until a device run. If the first rows hold on a Cube, playback trust goes to 7 on the strength of direct play alone.
 
+
+## 15. 0.42.0 on a Cube, and 0.43.0
+
+Date: 15 December 2026. One Cube, 0.42.0, tests 0 to 5 of the brief. Nobody sat at the televisions: what was seen came from screenshots and the app's log. Two tests were not run. The server's planner was read beside the report.
+
+### 15.1 What held and what did not
+
+| Claim of 0.41.0 and 0.42.0 | Result |
+|---|---|
+| Frames | Held: 88% and 93% of frames in time on two rows of posters. |
+| Quick presses do not meet the stream limit | Held in 5 runs. |
+| First focus and wording | Held. |
+| The line just missed, on a file | Held. |
+| A pause of some minutes | Held. |
+| Films play as the files they are | **Failed.** Each film with 5.1 sound was still a stream the server made. |
+| The best file of a film plays | **Failed.** The 1080p file played whatever was ticked. |
+
+Three faults were new: the Audio & Subtitles panel took no focus on a swapped film, films sent as files stopped starting after an hour in one run of the app, and two rows of the Version list read alike.
+
+### 15.2 Causes
+
+| Fault | Cause | Whose |
+|---|---|---|
+| 5.1 films remade | The app sent "2 channels at most" on the file route whenever no receiver showed. The server's contract: a client which mixes down itself leaves the field out. | The app. Present since the first version. |
+| The 4K file never plays | The file is Dolby Vision, the televisions show none, and the app declared no way to play it. The server refused it, cannot convert 4K on this plan, and swapped in the next file. Its plan names both files. The app read neither field. | The app, both parts. |
+| A woken television stays unknown | The television's abilities were read once a run of the app. | The app. |
+| Panel without focus | The list came from the file asked for, the mark from the file which played. | The app, new in 0.42.0. |
+| Files stop starting | Not proven. Data arrives, no frame is decoded, each close runs out of time, a restart cures. This fits a player thread which stands still, and does not fit a starved stream. | Open. |
+
+The first two rows are the lesson of this round. 0.42.0 answered the server's web report with one declaration and tested it against a double of the server built from the same reading. Two further gates on the same route went unread. This time the planner's whole decision for a file sent as it is was read, gate by gate: container, picture codec, picture range, sound codec, sound channels, subtitles, bitrate.
+
+### 15.3 What 0.43.0 does
+
+| # | Finding | 0.43.0 | Verified by |
+|---|---|---|---|
+| 1 | 5.1 films remade | No channel ceiling on a file sent as it is. | 2 tests. |
+| 2 | Dolby Vision file swapped | Declares the single-layer fallback. Plays profile 8 through the HEVC decoder as HDR10. | 2 tests. Not seen on a device. |
+| 3 | A pick changes nothing and nothing says so | A pick is asked for as that file only. A refusal is shown with its reason and the file played in its place. | 3 tests. |
+| 4 | Abilities read once | Read at each start. | 1 test. |
+| 5 | Panel without focus | Tracks of the file which plays. Some row always takes the focus. | 4 tests, 1 screenshot. |
+| 6 | Files stop starting | A sign of life from the player's thread, its place in the log when none comes, wording which names the player, a restart button, one leak closed. | 4 tests, 1 screenshot. The restart was not run on a device. |
+| 7 | Twin rows | Size, else bitrate, on rows which read alike. | 1 test. |
+| 8 | One choice of file for every television of a profile | "Default version" per Fire TV: best (default), 1080p at most, smallest file. No prompt before a film. | 4 tests, 1 screenshot. |
+
+### 15.4 What stays open
+
+1. Whether the 4K file is of the kind row 2 covers. The first `start:` and `version:` lines of the next log say.
+2. The cause of row 6. The next log carries the thread's place.
+3. Tests 6 and 7 of the 0.42.0 brief: the pause which gives a stream back, and the second Cube.
+4. A file with lossless sound only, and Dolby Vision of profile 7 or 5 on a television without it: the server converts or swaps, by its rules.
+5. The account, the server's log, a screen reader walk: unchanged from 14.4.
+
+Score: playback trust stays at 6. Two retests in a row found the main claim of a version false on the device. The version's tests were right about the code and wrong about the server. A 7 needs the first row seen on a Cube.
