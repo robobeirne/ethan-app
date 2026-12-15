@@ -123,13 +123,16 @@ enum class ReportOutcome { Sent, Expired, Ended, Failed, Skipped }
 class PlaybackSession(
     private val catalog: Catalog,
     private val api: PlaybackApi,
-    private val device: DeviceProfile,
+    device: DeviceProfile,
     private val profile: Profile,
     /** This Fire TV's "Default version": which file plays when none is picked by hand. See [app.aurora.silo.lounge.VersionPick]. */
     private val versionDefault: String = app.aurora.silo.lounge.VersionPick.BEST,
     /** A recent speed-test reading in kbps, or null. */
     private val bandwidthKbps: () -> Int? = { null },
 ) {
+    /** What this device plays. It loses the app's own sound decoder for the rest of the film once that has failed. */
+    var device: DeviceProfile = device
+        private set
     private val lock = Mutex()
     private var sequence = 0L
     private var stopped = false
@@ -234,8 +237,10 @@ class PlaybackSession(
      * The plan failed on this Fire TV ([kind] says how). Asks Silo for another route, which never
      * repeats one already tried. Returns the new plan, or null when Silo has none left.
      */
-    suspend fun recover(playerSeconds: Double, kind: String, message: String?): StartedPlayback? = lock.withLock {
+    suspend fun recover(playerSeconds: Double, kind: String, message: String?, ownSoundFailed: Boolean = false): StartedPlayback? = lock.withLock {
         if (!canRecover) return@withLock null
+        // The app's own sound decoder gave up: the next plan must not count on it.
+        if (ownSoundFailed) device = device.withoutOwnSound()
         val failed = started.plan
         val key = failed.attemptKey!!
         if (key !in attemptedKeys) attemptedKeys += key

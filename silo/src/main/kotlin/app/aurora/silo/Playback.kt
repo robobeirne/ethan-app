@@ -129,11 +129,28 @@ data class PlaybackContext(
 data class DeviceProfile(
     val capabilities: ClientCapabilities,
     val context: PlaybackContext,
+    /** The kinds of sound only the app's own decoder plays here. See [app.aurora.silo.lounge.OwnSound]. */
+    val ownSound: List<String> = emptyList(),
+    /** How many channels of plain PCM the output takes: two on a television, more on a receiver. */
+    val pcmChannels: Int = 2,
 ) {
     /** True for sound this device decodes or hands on to the receiver untouched. */
     fun playsSound(codec: String): Boolean =
-        codec in capabilities.codecsAudio || capabilities.audioPassthrough?.passthroughCodecs.orEmpty().contains(codec) ||
+        codec in capabilities.codecsAudio || passesSound(codec) ||
             context.deliveries.values.any { codec in it.audioDecodeCodecs || codec in it.audioPassthroughCodecs }
+
+    /** True for sound a receiver takes as it is in the file. */
+    fun passesSound(codec: String): Boolean = capabilities.audioPassthrough?.passthroughCodecs.orEmpty().contains(codec)
+
+    /** True for sound which plays with no help from the app's own decoder. */
+    fun playsSoundPlainly(codec: String): Boolean = playsSound(codec) && (codec !in ownSound || passesSound(codec))
+
+    /** This device as it is when the app's own decoder has failed: Silo then plans without it. */
+    fun withoutOwnSound(): DeviceProfile = if (ownSound.isEmpty()) this else copy(
+        capabilities = capabilities.copy(codecsAudio = capabilities.codecsAudio - ownSound.toSet()),
+        context = context.copy(deliveries = context.deliveries.mapValues { (_, d) -> d.copy(audioDecodeCodecs = d.audioDecodeCodecs - ownSound.toSet()) }),
+        ownSound = emptyList(),
+    )
 }
 
 /** The file to play: the one picked by hand, else [app.aurora.silo.lounge.VersionPick]'s choice for this device. */

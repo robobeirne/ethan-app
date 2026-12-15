@@ -129,6 +129,8 @@ private fun report(context: Context, device: app.aurora.silo.DeviceProfile, serv
         },
         "Sound" to listOfNotNull(
             "Decodes" to caps.codecsAudio.joinToString(", "),
+            "App's own decoder" to app.aurora.silo.lounge.OwnSound.line(app.aurora.tv.ui.player.OwnDecoder.loaded, device.ownSound, app.aurora.tv.ui.player.OwnDecoder.version),
+            "Plain PCM out" to "up to ${device.pcmChannels} channels",
             "Passthrough" to (pt?.passthroughCodecs?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "None (sound is decoded here)"),
             pt?.let { "Channels" to "up to ${it.maxChannels}" },
         ),

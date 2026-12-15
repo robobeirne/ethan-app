@@ -830,6 +830,29 @@ class SiloClientTest {
         assertTrue(again, "\"attempted_plan_keys\":[\"v3:key-one\",\"v3:key-two\"]" in again)
     }
 
+    /** The app's own sound decoder gave up on a film: Silo plans the next route for a device without it. */
+    @Test
+    fun aFailedOwnSoundDecoderIsLeftOutOfTheNextPlan() = runTest {
+        client.login(base, "robin", "pw")
+        val own = listOf("truehd", "dts")
+        val p = TestDevice.profile
+        val device = p.copy(
+            capabilities = p.capabilities.copy(codecsAudio = p.capabilities.codecsAudio + own),
+            context = p.context.copy(deliveries = p.context.deliveries.mapValues { (name, d) -> d.copy(audioDecodeCodecs = app.aurora.silo.lounge.OwnSound.decodes(d.audioDecodeCodecs, own, name)) }),
+            ownSound = own,
+        )
+        val session = PlaybackSession(client, client, device, Profile("7", "Robin"))
+        session.start(PlayRequest("m1"))
+        val start = seen.last { it.url.encodedPath == "/api/v2/playback/start" }.body!!.utf8()
+        assertTrue(start, "\"codecs_audio\":[\"aac\",\"ac3\",\"eac3\",\"truehd\",\"dts\"]" in start)
+        assertEquals("on the file and its copy, not on segments", 2, Regex("\"audio_decode_codecs\":\\[\"aac\",\"ac3\",\"eac3\",\"truehd\",\"dts\"]").findAll(start).count())
+        session.recover(300.0, "decoder_error", "This Fire TV can't decode this file.", ownSoundFailed = true)!!
+        val body = seen.last { it.url.encodedPath == "/api/v2/playback/S1/replan" }.body!!.utf8()
+        assertTrue(body, "truehd" !in body && "\"dts\"" !in body)
+        assertTrue(body, "\"codecs_audio\":[\"aac\",\"ac3\",\"eac3\"]" in body)
+        assertTrue("for the rest of this film", session.device.ownSound.isEmpty())
+    }
+
     @Test
     fun bufferingLowersQualityAndRestoreClearsTheLimit() = runTest {
         client.login(base, "robin", "pw")

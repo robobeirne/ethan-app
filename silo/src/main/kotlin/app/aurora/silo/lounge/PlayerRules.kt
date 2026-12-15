@@ -301,6 +301,90 @@ object SoundPick {
 }
 
 /**
+ * Lossless sound decoded by the app itself.
+ *
+ * A Fire TV has no decoder for Dolby TrueHD or DTS-HD. A file with one of those as its only sound reached the
+ * device only when a receiver took the bitstream. For anyone else the server remade the film: no index, a
+ * stream slot for every jump, and a wait at the start. The app now carries a sound decoder of its own (FFmpeg,
+ * sound only). The device decodes what it decodes, a receiver takes what it takes, and the app's decoder plays
+ * the rest. Such a file then arrives as the file.
+ *
+ * The decoder's output is plain PCM. A television plays that in stereo. So a Dolby track beside the lossless
+ * one keeps priority wherever it gives more channels ([twin]).
+ */
+object OwnSound {
+    /** Media3's name for a kind of sound, and Silo's name for the same. */
+    val KINDS: Map<String, String> = linkedMapOf(
+        "audio/true-hd" to "truehd", "audio/vnd.dts" to "dts", "audio/vnd.dts.hd" to "dts",
+        "audio/ac3" to "ac3", "audio/eac3" to "eac3", "audio/flac" to "flac", "audio/alac" to "alac",
+        "audio/opus" to "opus", "audio/vorbis" to "vorbis",
+    )
+
+    /** The deliveries read by extractors which hand these tracks on whole: the file itself and a copy of it. */
+    private val WHOLE = setOf(SoundPick.ORIGINAL, "progressive")
+
+    /**
+     * The kinds of sound the app's decoder adds to [device], the device's own list. [has] asks the decoder
+     * itself, by Media3's name. Empty when the setting is off, or when the decoder did not load.
+     */
+    fun adds(on: Boolean, loaded: Boolean, device: List<String>, has: (String) -> Boolean): List<String> {
+        if (!on || !loaded) return emptyList()
+        return KINDS.filter { (mime, _) -> runCatching { has(mime) }.getOrDefault(false) }.values.distinct().filterNot { it in device }
+    }
+
+    /** What to declare as decoded on [delivery]. A stream cut into segments keeps the device's own list. */
+    fun decodes(device: List<String>, own: List<String>, delivery: String?): List<String> =
+        if (delivery == null || delivery in WHOLE) (device + own).distinct() else device
+
+    /** True for a decoder name which is the app's own. */
+    fun mine(decoder: String?): Boolean = decoder?.startsWith("ffmpeg", ignoreCase = true) == true
+
+    /** The decoder in the stream panel: the app's own gets plain words. */
+    fun label(decoder: String?): String? = if (mine(decoder)) "decoded by the app" else decoder
+
+    /** The decoder in one line for the diagnostics page. [adds] is what it plays here beyond the device's own list. */
+    fun line(loaded: Boolean, adds: List<String>, version: String?): String = when {
+        adds.isNotEmpty() -> "Plays " + adds.joinToString(", ") + (version?.takeIf { it.isNotBlank() }?.let { " (FFmpeg $it)" } ?: "")
+        !loaded -> "Not loaded on this device"
+        else -> "Off in Settings, or nothing to add"
+    }
+
+    /** True when [renderer], named in a player error, is the app's own sound decoder. */
+    fun failed(renderer: String?): Boolean = renderer?.contains("ffmpeg", ignoreCase = true) == true
+
+    /**
+     * The track to play in place of [named], which only the app's decoder plays. Null keeps [named].
+     *
+     * The app's decoder gives PCM, and the output takes [pcmChannels] of that: two on a television, six or eight
+     * on a receiver. A twin is another main track in the same language which the device decodes or the receiver
+     * takes as it is ([plain]): through a receiver ([passes]) it keeps every channel. The twin plays when the
+     * lossless track would arrive as stereo, or with fewer channels than the twin. A receiver which takes 5.1 or
+     * 7.1 PCM keeps the lossless track.
+     */
+    fun twin(tracks: List<app.aurora.silo.AudioTrack>, named: Int, pcmChannels: Int, plain: (String) -> Boolean, passes: (String) -> Boolean): Int? {
+        val t = tracks.getOrNull(named) ?: return null
+        val kind = t.codec?.let(VersionPick::codec) ?: return null
+        if (plain(kind)) return null
+        val pcm = pcmChannels.coerceAtLeast(2)
+        val mine = minOf(t.channels ?: 2, pcm)
+        fun reach(x: app.aurora.silo.AudioTrack, k: String) = (x.channels ?: 2).let { if (passes(k)) it else minOf(it, pcm) }
+        val best = tracks.withIndex().filter { (i, x) ->
+            i != named && !VersionPick.aside(x) && tongue(x.language) == tongue(t.language) && x.codec?.let { plain(VersionPick.codec(it)) } == true
+        }.maxWithOrNull(compareBy<IndexedValue<app.aurora.silo.AudioTrack>> { (_, x) -> reach(x, VersionPick.codec(x.codec!!)) }.thenBy { (i, _) -> -i }) ?: return null
+        val theirs = reach(best.value, VersionPick.codec(best.value.codec!!))
+        return if (mine > 2 && mine >= theirs) null else best.index
+    }
+
+    private fun tongue(l: String?): String = l?.trim()?.lowercase()?.take(2).orEmpty()
+
+    /** One line for the trace when a twin plays. */
+    fun twinLine(tracks: List<app.aurora.silo.AudioTrack>, named: Int, twin: Int): String {
+        fun name(i: Int) = tracks.getOrNull(i)?.let { x -> listOfNotNull(x.codec, x.channels?.let { "$it ch" }).joinToString(" ") }.orEmpty()
+        return "sound: track ${twin + 1} (${name(twin)}) in place of track ${named + 1} (${name(named)}): the output takes it with more channels than the app's decoder gives"
+    }
+}
+
+/**
  * A long pause gives its stream back.
  *
  * A paused film still counts as a stream on the server for as long as its connection is open, and an account

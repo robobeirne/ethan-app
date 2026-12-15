@@ -962,6 +962,19 @@ class ScreensTest {
         graph.settings.versionDefault = "best"
     }
 
+    /** Playback: lossless sound is decoded by the app unless switched off here. */
+    @Test fun settingsLosslessSound() {
+        assertTrue(graph.settings.ownSound)
+        show(Route.SettingsPage("playback")); settle(1500)
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Decode lossless sound")); settle(600)
+        rule.onNodeWithText("Decode lossless sound").performClick(); settle(800)
+        snap("235-settings-lossless-sound")
+        // The panel's Off is the last one on screen; rows behind it show Off too.
+        rule.onAllNodesWithText("Off").fetchSemanticsNodes().size.let { n -> rule.onAllNodesWithText("Off")[n - 1].performClick() }; settle(1200)
+        assertFalse(graph.settings.ownSound)
+        graph.settings.ownSound = true
+    }
+
     /** Playback: Silo's quality and skip settings, saved for the profile, and this Fire TV's copy cleared. */
     @Test fun settingsPlayback() {
         show(Route.SettingsPage("playback")); settle(1500)

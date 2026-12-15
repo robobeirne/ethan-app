@@ -348,6 +348,18 @@ fun PlayerScreen(initial: PlayRequest) {
     var changing by remember { mutableStateOf(false) }
     val undoFocus = remember { FocusRequester() }
 
+    /**
+     * The sound track for a new stream of the file itself: the one picked in the panel, else the plan's, else a
+     * Dolby twin of the plan's lossless track. The panel then ticks the track which plays.
+     */
+    fun soundFor(st: StartedPlayback): Int? {
+        val named = soundAtStart(st) ?: return null
+        audioPick?.takeIf { it in st.playing.audioTracks.indices }?.let { return it }
+        val at = soundAtStart(st, session?.device ?: graph.device, byHand = req.audioTrackIndex != null) ?: return named
+        if (at != named) { audioPick = at; Trace.say(app.aurora.silo.lounge.OwnSound.twinLine(st.playing.audioTracks, named, at)) }
+        return at
+    }
+
     /** Swaps in a plan Silo just made: a recovery, a lowering or a quality pick. */
     fun adopt(st: StartedPlayback, paused: Boolean) {
         val speed = engine?.speed ?: 1f
@@ -361,7 +373,7 @@ fun PlayerScreen(initial: PlayRequest) {
         dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source, graph.device.capabilities.hdrDetails?.dolbyVisionProfiles?.isNotEmpty() == true)
         Trace.say("start: new plan, delivery=${st.plan.delivery} file=${st.playing.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.playing)}) hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s")
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundAtStart(st), audioCount = soundTracks(st)).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
+            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundFor(st), audioCount = soundTracks(st), ownSound = settings.ownSound).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
         stalls.newPlan(hls)
         phase = Phase.Playing
@@ -379,10 +391,12 @@ fun PlayerScreen(initial: PlayRequest) {
         recovering = true
         val playerSec = e.positionMs / 1000.0
         val msg = e.error
+        val ownFailed = e.ownSoundFailed
+        if (ownFailed) Trace.say("sound: the app's own decoder failed, the next plan goes without it")
         phase = Phase.Loading
         e.release(); engine = null
         scope.launch {
-            val st = try { s.recover(playerSec, kind, msg) } catch (c: CancellationException) { throw c } catch (x: Exception) { null }
+            val st = try { s.recover(playerSec, kind, msg, ownSoundFailed = ownFailed) } catch (c: CancellationException) { throw c } catch (x: Exception) { null }
             if (st == null || session !== s) {
                 recovering = false
                 if (session === s) phase = Phase.Failed(msg ?: "Playback stopped.")
@@ -639,7 +653,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source, graph.device.capabilities.hdrDetails?.dolbyVisionProfiles?.isNotEmpty() == true)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundAtStart(st), audioCount = soundTracks(st))
+                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundFor(st), audioCount = soundTracks(st), ownSound = settings.ownSound)
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
                 peekWaiting?.let { (want, until) ->
                     peekWaiting = null
@@ -1966,9 +1980,18 @@ internal fun stereoNote(st: StartedPlayback, playedChannels: Int?): String? {
     return app.aurora.silo.lounge.SoundPick.stereoNote(file.audioTracks.getOrNull(at)?.channels, playedChannels ?: st.plan.effectiveRecipe?.audioChannels, st.plan.delivery)
 }
 
-/** The sound track to select as the film starts. See [app.aurora.silo.lounge.SoundPick]. */
-internal fun soundAtStart(st: StartedPlayback): Int? =
-    app.aurora.silo.lounge.SoundPick.at(st.plan.selectedTracks?.audio?.index, st.plan.delivery, soundTracks(st))
+/**
+ * The sound track to select as the film starts. See [app.aurora.silo.lounge.SoundPick].
+ *
+ * With [device] given, a Dolby track beside a lossless one plays in its place wherever that reaches the output
+ * with more channels than the app's own decoder gives ([app.aurora.silo.lounge.OwnSound.twin]). A track picked
+ * [byHand] is never replaced.
+ */
+internal fun soundAtStart(st: StartedPlayback, device: app.aurora.silo.DeviceProfile? = null, byHand: Boolean = false): Int? {
+    val named = app.aurora.silo.lounge.SoundPick.at(st.plan.selectedTracks?.audio?.index, st.plan.delivery, soundTracks(st)) ?: return null
+    if (device == null || byHand) return named
+    return app.aurora.silo.lounge.OwnSound.twin(st.playing.audioTracks, named, device.pcmChannels, device::playsSoundPlainly, device::passesSound) ?: named
+}
 
 /**
  * A title as a viewer would name it. An episode's own name alone says little ("Episode 7 has stopped"):
@@ -2354,7 +2377,7 @@ private fun PlaybackPanel(
                             plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
                             plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
                             st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
-                            st.audio?.let { "Audio" to it + (st.audioDecoder?.let { d -> "  ($d)" } ?: "") },
+                            st.audio?.let { "Audio" to it + (app.aurora.silo.lounge.OwnSound.label(st.audioDecoder)?.let { d -> "  ($d)" } ?: "") },
                             started?.let { stereoNote(it, st.audioChannels) }?.let { "Sound" to it },
                             dvNote?.let { "HDR" to it },
                             modeNote?.let { "Display" to it },
