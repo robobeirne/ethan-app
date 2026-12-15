@@ -130,6 +130,8 @@ class PlaybackSession(
     /** A recent speed-test reading in kbps, or null. */
     private val bandwidthKbps: () -> Int? = { null },
 ) {
+    /** Lines for the log: how long each step of a start took, and why a start was asked for twice. */
+    var say: (String) -> Unit = {}
     /** What this device plays. It loses the app's own sound decoder for the rest of the film once that has failed. */
     var device: DeviceProfile = device
         private set
@@ -160,10 +162,13 @@ class PlaybackSession(
     val isStarted get() = ::started.isInitialized
 
     suspend fun start(req: PlayRequest, watch: Item? = null): StartedPlayback {
+        val t0 = System.currentTimeMillis()
         val w = watch ?: catalog.watch(req.contentId)
+        val t1 = System.currentTimeMillis()
         val version = w.versionToPlay(req.fileId, device, profile.qualityPreference, versionDefault)
             ?: throw PlaybackUnavailable("This title has no playable file on your server.")
         val cap = api.capabilities()
+        val t2 = System.currentTimeMillis()
         if (cap.state == "not_configured") throw PlaybackUnavailable("Playback is not set up on your Silo server yet.")
         if (cap.state != "available" || !cap.allowed || cap.installationId == null)
             throw PlaybackUnavailable("Your Silo account is not allowed to play video.")
@@ -187,12 +192,13 @@ class PlaybackSession(
         // without a word, and the pick looks broken. When it refuses, the second ask lets it choose, and its
         // reason for the refusal is kept for the viewer.
         val byHand = req.fileId != null && req.fileId == version.fileId && w.versions.size > 1
-        suspend fun ask(keepFile: Boolean): PlaybackDecision {
-            attemptId = UUID.randomUUID().toString()
+        var asks = 0
+        suspend fun ask(keepFile: Boolean, file: String = version.fileId, sound: Int? = req.audioTrackIndex?.takeIf { it >= 0 }): PlaybackDecision {
+            attemptId = UUID.randomUUID().toString(); asks++
             return api.start(
                 StartRequest(
                     clientFeatures = features,
-                    fileId = version.fileId,
+                    fileId = file,
                     installationId = cap.installationId,
                     profileId = profile.id,
                     attemptId = attemptId,
@@ -202,7 +208,7 @@ class PlaybackSession(
                     startPosition = start,
                     // -1 means "subtitles off" inside the app. Silo reads off as no index at all and refuses a negative one.
                     subtitleTrackIndex = req.subtitleTrackIndex?.takeIf { it >= 0 },
-                    audioTrackIndex = req.audioTrackIndex?.takeIf { it >= 0 },
+                    audioTrackIndex = sound,
                     capabilities = device.capabilities,
                     context = device.context,
                     // Silo takes a reading between 100 kbps and 1 Gbps and refuses the whole start (422) outside it.
@@ -221,6 +227,22 @@ class PlaybackSession(
                 decision = second
             } else decision = first
         }
+        // Lossless surround turned into Dolby Digital+ in a stream the server makes, where the file holds a Dolby
+        // surround track the receiver takes as it is: ask for that track, and the file arrives as a file.
+        decision.plan?.takeIf { req.audioTrackIndex == null && it.decisionReason == app.aurora.silo.lounge.OwnSound.SURROUND_CONVERSION }?.let { made ->
+            val playing = w.versions.firstOrNull { it.fileId == made.effectiveFileId } ?: version
+            val named = made.selectedTracks?.audio?.index ?: return@let
+            val twin = app.aurora.silo.lounge.OwnSound.passedTwin(playing.audioTracks, named, device::passesSound) ?: return@let
+            val sid = made.sessionId ?: decision.sessionId
+            // The stream just opened counts against the account until it is closed.
+            if (sid != null) runCatching { api.stop(sid, StopReport(cap.installationId, UUID.randomUUID().toString(), true, (start ?: w.resumeSeconds).coerceAtLeast(0.0), 1)) }
+            val again = ask(true, playing.fileId, twin)
+            if (again.plan != null) {
+                say("sound: asked again for track ${twin + 1} of the file, in place of a stream the server makes to convert track ${named + 1}: ${again.plan.delivery}")
+                decision = again
+            } else decision = ask(byHand)
+        }
+        say("start steps: title ${t1 - t0} ms, server check ${t2 - t1} ms, plan ${System.currentTimeMillis() - t2} ms in $asks ask${if (asks == 1) "" else "s"}")
         val plan = decision.plan
             ?: throw PlaybackUnavailable(StartRefusal.say(decision.terminal?.reason, decision.terminal?.message), decision.terminal?.reason?.ifBlank { null }, decision.terminal?.retryable == true)
         val sid = plan.sessionId ?: decision.sessionId ?: throw PlaybackUnavailable("Silo did not open a playback session.")

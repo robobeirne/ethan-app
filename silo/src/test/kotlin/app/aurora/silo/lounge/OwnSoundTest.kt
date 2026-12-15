@@ -133,4 +133,22 @@ class OwnSoundTest {
         assertEquals("This file needs 38 Mbps. Quality is fixed, so nothing is lowered. Set Preferred quality to Auto to let the app lower it.", StallWords.fixedQuality(38_153, 45_000))
         assertEquals("Quality is fixed, so nothing is lowered. Set Preferred quality to Auto to let the app lower it.", StallWords.fixedQuality(null, null))
     }
+
+    @Test fun aConvertedStreamGivesWayToADolbySurroundTrackTheReceiverTakes() {
+        val passes: (String) -> Boolean = { it in listOf("ac3", "eac3") }
+        fun t(codec: String, ch: Int, lang: String = "eng", title: String? = null) = AudioTrack(codec = codec, language = lang, channels = ch, title = title)
+        val film = listOf(t("truehd", 8), t("ac3", 6), t("ac3", 2, title = "Commentary"), t("ac3", 2, title = "Commentary"))
+        assertEquals(1, OwnSound.passedTwin(film, 0, passes))
+        assertNull("a television takes no bitstream", OwnSound.passedTwin(film, 0) { false })
+        assertNull("stereo is no twin for surround", OwnSound.passedTwin(listOf(t("truehd", 8), t("ac3", 2)), 0, passes))
+        assertNull("another language is another film", OwnSound.passedTwin(listOf(t("truehd", 8), t("ac3", 6, "fra")), 0, passes))
+        assertNull("a commentary is never a twin", OwnSound.passedTwin(listOf(t("dts", 8), t("ac3", 6, title = "Commentary by the director")), 0, passes))
+        assertEquals("the widest wins", 2, OwnSound.passedTwin(listOf(t("truehd", 8), t("ac3", 6), t("eac3", 8)), 0, passes))
+    }
+
+    // Silo compares profile names letter for letter. "main10" matched no file.
+    @Test fun the10BitHevcProfileIsNamedAsSiloStoresIt() {
+        assertEquals("main 10", DirectPlay.HEVC_MAIN10)
+        assertTrue("Main 10".trim().equals(DirectPlay.HEVC_MAIN10, ignoreCase = true))
+    }
 }

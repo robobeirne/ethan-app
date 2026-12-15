@@ -787,3 +787,30 @@ The lesson of finding 1: 0.44.0's tests covered the rule which chooses a track a
 
 The report's own scores, provisional: player chrome 8, performance 7, playback trust 7, with trust at 5 if the commentary played. The cause found says it did. Trust stays at 6 until a retest of 0.44.1 shows the right track in the log.
 
+## 18. 0.45.0: side by side with Silo's own app
+
+Date: 15 December 2026. One Fire TV Cube, one account, five starts in each app: this app at 0.44.0 and Silo's Android TV app at 1.2.0. The owner listened at the end.
+
+### 18.1 Findings and causes
+
+| # | Finding | Cause | 0.45.0 | Verified by |
+|---|---|---|---|---|
+| 1 | Silo's app plays a 4K Dolby Vision file. This app is refused it. | The app named HEVC's 10-bit profile "main10". Silo compares with the file's "Main 10" letter for letter. No 10-bit HEVC file ever passed the decoder check. | "main 10". | Read in the server's code. 1 test. Not run on a device. |
+| 2 | The commentary plays on a film with DTS-HD | Section 17, finding 1. The owner's ears confirm it, and confirm that the app's decoder gives the film's sound on 8 channels. | Fixed in 0.44.1. | By ear, on 0.44.0, with the rows swapped by hand. |
+| 3 | 10 to 20 s before the first log line of a start | Unknown. | Each step timed in the log. | Read in code. |
+| 4 | A server-made stream for TrueHD on a set which passes Dolby Digital | Silo's rule: a bitstream the receiver takes beats PCM a television may mix down. | The file's Dolby surround track is asked for, and the file arrives as a file. | 3 tests, 2 against a server double. |
+
+### 18.2 What finding 1 means for the earlier sections
+
+Sections 15 to 17 treat "4K files swapped for 1080p" as the server's choice or as a limit of the television. It was neither. Since exact decoder facts were first sent, this app has not played one 10-bit HEVC file as a file. The Dolby Vision claim of 0.43.0 was correct and unreachable.
+
+The lesson is the one of section 17 again, one layer down: the tests check what the app sends against a double which accepts anything. A wrong spelling passes. A check of the request against the server's own rules, as text, is the missing test.
+
+### 18.3 Where Silo's app is ahead, and behind
+
+Ahead: time to first picture (8 to 12 s against 12 to 26 s), jumps on files, a size on every version row, a Stats tab. Behind: no start which leaves the history alone, transport errors of 1 to 11 s on three of five starts, a 27 s jump on a server-made stream.
+
+### 18.4 Scores
+
+Playback trust stays at 6. Two faults which decided what played, the wrong track and the refused 4K file, were found by comparison and not by this app's own tests or log. It moves when a retest shows the 4K file and the right track.
+

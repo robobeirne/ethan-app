@@ -170,8 +170,8 @@ object DeviceCapabilities {
                 "video/hevc" -> {
                     profiles += when (pl.profile) {
                         PL.HEVCProfileMain -> "main"
-                        PL.HEVCProfileMain10, PL.HEVCProfileMain10HDR10 -> "main10".also { depths += 10 }
-                        else -> if (Build.VERSION.SDK_INT >= 29 && pl.profile == PL.HEVCProfileMain10HDR10Plus) "main10".also { depths += 10 } else continue
+                        PL.HEVCProfileMain10, PL.HEVCProfileMain10HDR10 -> DirectPlay.HEVC_MAIN10.also { depths += 10 }
+                        else -> if (Build.VERSION.SDK_INT >= 29 && pl.profile == PL.HEVCProfileMain10HDR10Plus) DirectPlay.HEVC_MAIN10.also { depths += 10 } else continue
                     }
                     hevcLevel(pl.level)?.let { levels += it }
                 }
