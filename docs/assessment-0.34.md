@@ -830,3 +830,6 @@ The fault
 For a person at the set
 - The Cube sent HDR at 8 bit, 4:2:0, and stayed in HDR mode for SDR films. Both are Fire OS display settings.
 
+## 20. 0.45.2: the cause of the freeze
+
+Date: 16 December 2026. 0.45.1 on both Cubes. The recovery worked where the freeze came back. The sound output lines showed a new output opening before the old one had closed on quick jumps, and only there did a jump freeze. 0.45.2 makes the new output wait. See docs/release-notes/v0.45.2.md.

@@ -171,4 +171,13 @@ class OwnSoundTest {
         assertEquals("sound: output opened, decoded sound, 8 ch, 48000 Hz, buffer 96000 bytes", Jam.output(true, 8, 48_000, 96_000))
         assertEquals("sound: output opened, bitstream for the receiver, 6 ch, 48000 Hz, buffer 16384 bytes", Jam.output(false, 6, 48_000, 16_384))
     }
+
+    // A new sound output opened 5 ms before the old one closed, and stayed dead. Closed first, ten jumps of ten ran.
+    @Test fun aNewSoundOutputWaitsForTheOldOneToClose() {
+        assertTrue("the old output is still closing", Settle.hold(closing = true, sinceFlushMs = 5, sinceClosedMs = null))
+        assertTrue("closed a moment ago", Settle.hold(false, 40, 20))
+        assertFalse("closed and settled", Settle.hold(false, 160, Settle.SETTLE_MS))
+        assertFalse("nothing was open before", Settle.hold(false, 0, null))
+        assertFalse("an output which never reports its end is not waited for without end", Settle.hold(true, Settle.CAP_MS, null))
+    }
 }

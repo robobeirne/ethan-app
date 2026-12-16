@@ -40,5 +40,40 @@ object OwnDecoder {
             super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
             if (own && loaded) runCatching { out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink)) }
         }
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
+            super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let { SettledSink(it) }
+    }
+}
+
+/**
+ * Keeps sound from a new output until the old one has closed. See [app.aurora.silo.lounge.Settle].
+ * All of it runs on the player's own thread, which is where Media3 calls a sink and its listener.
+ */
+private class SettledSink(sink: AudioSink) : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+    private var open = 0
+    private var closing = false
+    private var flushedAt = 0L
+    private var closedAt: Long? = null
+    private var said = true
+    private fun now() = android.os.SystemClock.elapsedRealtime()
+
+    override fun setListener(listener: AudioSink.Listener) = super.setListener(object : AudioSink.Listener by listener {
+        override fun onAudioTrackInitialized(config: AudioSink.AudioTrackConfig) { open++; listener.onAudioTrackInitialized(config) }
+        override fun onAudioTrackReleased(config: AudioSink.AudioTrackConfig) {
+            if (open > 0) open--
+            if (closing && open == 0) { closing = false; closedAt = now() }
+            listener.onAudioTrackReleased(config)
+        }
+    })
+    private fun closed() { if (open > 0) { closing = true; closedAt = null; flushedAt = now(); said = false } }
+    override fun flush() { closed(); super.flush() }
+    override fun reset() { closed(); super.reset() }
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        val t = now()
+        if (app.aurora.silo.lounge.Settle.hold(closing, t - flushedAt, closedAt?.let { t - it })) return false
+        if (!said) { said = true; Trace.say("sound: new output waited ${t - flushedAt} ms for the old one to close" + if (closing) ", which it has not reported" else "") }
+        // An old output which never reported its end is counted out, so the next jump waits for the right one.
+        if (closing) { closing = false; open = 0 }
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
 }
