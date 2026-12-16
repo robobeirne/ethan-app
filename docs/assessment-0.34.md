@@ -833,3 +833,7 @@ For a person at the set
 ## 20. 0.45.2: the cause of the freeze
 
 Date: 16 December 2026. 0.45.1 on both Cubes. The recovery worked where the freeze came back. The sound output lines showed a new output opening before the old one had closed on quick jumps, and only there did a jump freeze. 0.45.2 makes the new output wait. See docs/release-notes/v0.45.2.md.
+
+## 21. 0.45.3: the fix which broke Dolby
+
+Date: 16 December 2026. 0.45.2 on the Cube which froze: twelve jumps, no freeze. The same run showed Dolby Digital 5.1 decoded to two channels, new in 0.45.2. The wrapper round the sound output dropped nine of twelve listener calls. 0.45.3 hands all on and tests each. A lesson for this code base: a wrapper round a Java interface is written out call by call, never with `by`. See docs/release-notes/v0.45.3.md.

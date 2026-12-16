@@ -46,6 +46,28 @@ object OwnDecoder {
 }
 
 /**
+ * Hands every call of a sink's listener on to [inner], and tells [opened] and [closed] of an output's life.
+ *
+ * Written out call by call. Kotlin's `by` hands on only the calls an interface leaves open, and most of this
+ * one's have a body of their own. 0.45.2 used `by`: the player never learned that the set takes Dolby as a
+ * bitstream, and decoded Dolby Digital 5.1 to two channels.
+ */
+internal fun relayingListener(inner: AudioSink.Listener, opened: () -> Unit, closed: () -> Unit): AudioSink.Listener = object : AudioSink.Listener {
+    override fun onPositionDiscontinuity() = inner.onPositionDiscontinuity()
+    override fun onPositionAdvancing(playoutStartSystemTimeMs: Long) = inner.onPositionAdvancing(playoutStartSystemTimeMs)
+    override fun onUnderrun(bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) = inner.onUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
+    override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) = inner.onSkipSilenceEnabledChanged(skipSilenceEnabled)
+    override fun onOffloadBufferEmptying() = inner.onOffloadBufferEmptying()
+    override fun onOffloadBufferFull() = inner.onOffloadBufferFull()
+    override fun onAudioSinkError(audioSinkError: Exception) = inner.onAudioSinkError(audioSinkError)
+    override fun onAudioCapabilitiesChanged() = inner.onAudioCapabilitiesChanged()
+    override fun onAudioTrackInitialized(audioTrackConfig: AudioSink.AudioTrackConfig) { opened(); inner.onAudioTrackInitialized(audioTrackConfig) }
+    override fun onAudioTrackReleased(audioTrackConfig: AudioSink.AudioTrackConfig) { closed(); inner.onAudioTrackReleased(audioTrackConfig) }
+    override fun onSilenceSkipped() = inner.onSilenceSkipped()
+    override fun onAudioSessionIdChanged(audioSessionId: Int) = inner.onAudioSessionIdChanged(audioSessionId)
+}
+
+/**
  * Keeps sound from a new output until the old one has closed. See [app.aurora.silo.lounge.Settle].
  * All of it runs on the player's own thread, which is where Media3 calls a sink and its listener.
  */
@@ -57,21 +79,20 @@ private class SettledSink(sink: AudioSink) : androidx.media3.exoplayer.audio.For
     private var said = true
     private fun now() = android.os.SystemClock.elapsedRealtime()
 
-    override fun setListener(listener: AudioSink.Listener) = super.setListener(object : AudioSink.Listener by listener {
-        override fun onAudioTrackInitialized(config: AudioSink.AudioTrackConfig) { open++; listener.onAudioTrackInitialized(config) }
-        override fun onAudioTrackReleased(config: AudioSink.AudioTrackConfig) {
-            if (open > 0) open--
-            if (closing && open == 0) { closing = false; closedAt = now() }
-            listener.onAudioTrackReleased(config)
-        }
-    })
+    override fun setListener(listener: AudioSink.Listener) = super.setListener(relayingListener(
+        listener,
+        opened = { open++ },
+        closed = { if (open > 0) open--; if (closing && open == 0) { closing = false; closedAt = now() } },
+    ))
     private fun closed() { if (open > 0) { closing = true; closedAt = null; flushedAt = now(); said = false } }
     override fun flush() { closed(); super.flush() }
     override fun reset() { closed(); super.reset() }
     override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         val t = now()
-        if (app.aurora.silo.lounge.Settle.hold(closing, t - flushedAt, closedAt?.let { t - it })) return false
-        if (!said) { said = true; Trace.say("sound: new output waited ${t - flushedAt} ms for the old one to close" + if (closing) ", which it has not reported" else "") }
+        val shut = closedAt
+        if (app.aurora.silo.lounge.Settle.hold(closing, t - flushedAt, shut?.let { t - it })) return false
+        // The gap between the two outputs. A jump which fetches data first makes it long by itself.
+        if (!said) { said = true; Trace.say(if (shut != null) "sound: the old output closed ${t - shut} ms before the new one opens" else "sound: the old output has not reported its end after ${t - flushedAt} ms, the new one opens") }
         // An old output which never reported its end is counted out, so the next jump waits for the right one.
         if (closing) { closing = false; open = 0 }
         return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)

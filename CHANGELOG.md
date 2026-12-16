@@ -2,6 +2,15 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.45.3
+
+0.45.2 cured the freeze after a jump and broke Dolby as a bitstream. See docs/release-notes/v0.45.3.md.
+
+Dolby Digital goes to the receiver again
+- In 0.45.2 the piece which makes a new sound output wait for the old one stood between the sound output and the player, and passed on only three of its twelve kinds of message. The player never heard which formats the set takes. A Dolby Digital 5.1 track was decoded on the device to two channels.
+- All twelve are passed on now, and a test calls each one.
+- The freeze fix itself held on the device: twelve jumps, the old output closed before the new one opened every time, no freeze.
+
 ## 0.45.2
 
 The 0.45.1 run on two Fire TV Cubes named the cause of the freeze after a jump. See docs/release-notes/v0.45.2.md.
