@@ -172,6 +172,20 @@ class OwnSoundTest {
         assertEquals("sound: output opened, bitstream for the receiver, 6 ch, 48000 Hz, buffer 16384 bytes", Jam.output(false, 6, 48_000, 16_384))
     }
 
+    // Dolby Digital 5.1 came out decoded to two channels on both Cubes, and the log did not say what the set had reported.
+    @Test fun theLogSaysWhatTheSetReports() {
+        assertEquals(
+            "sound: the set (Android 9): HDMI plugged, 2 ch at most, formats pcm ac3 eac3, surround setting off. As a bitstream: Dolby Digital 5.1 no, Dolby Digital+ 5.1 no",
+            Jam.set(9, true, 2, listOf("pcm", "ac3", "eac3"), false, ac3 = false, eac3 = false),
+        )
+        assertEquals(
+            "sound: the set (Android 9): no report from the HDMI socket, surround setting on. As a bitstream: Dolby Digital 5.1 yes, Dolby Digital+ 5.1 yes",
+            Jam.set(9, null, null, emptyList(), true, ac3 = true, eac3 = true),
+        )
+        assertTrue(Jam.set(11, false, null, emptyList(), false, false, false).contains("HDMI not plugged"))
+        assertTrue(Jam.set(9, true, null, emptyList(), false, false, false).contains("channels not said, formats none named"))
+    }
+
     // A new sound output opened 5 ms before the old one closed, and stayed dead. Closed first, ten jumps of ten ran.
     @Test fun aNewSoundOutputWaitsForTheOldOneToClose() {
         assertTrue("the old output is still closing", Settle.hold(closing = true, sinceFlushMs = 5, sinceClosedMs = null))

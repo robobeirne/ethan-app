@@ -714,6 +714,7 @@ fun PlayerScreen(initial: PlayRequest) {
             trick = started?.playing?.takeIf { it.trickplayAvailable }?.let { v -> runCatching { graph.catalog.trickplay(w.id, v.fileId) }.getOrNull() }
         } catch (c: CancellationException) { throw c } catch (e: Exception) {
             // The account's limit of videos at once: say what is playing, so the household knows which one to stop.
+            Trace.say("error: the start failed before a stream opened: ${e.javaClass.simpleName}" + ((e as? app.aurora.silo.SiloException)?.let { " http ${it.status}" } ?: ""))
             phase = Phase.Failed(if (e is PlaybackUnavailable && e.reason == StartRefusal.LIMIT) StartRefusal.atLimit(e.message, graph.catalog.activeStreams()) else friendly(e))
         }
     }
@@ -1973,6 +1974,8 @@ private fun FailedCurtain(w: Item?, message: String, onRetry: () -> Unit, onBack
         }
     }
     LaunchedEffect(message) { fr.focusSoon() }
+    // One Back leaves, wherever focus sits. A Cube showed this screen with focus on neither button after one Back.
+    BackHandler { onBack() }
 }
 
 /** Shown after a long pause, once the stream is back with the server. One press plays on from the same second. */

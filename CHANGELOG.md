@@ -2,6 +2,19 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.45.4
+
+The 0.45.3 run on two Fire TV Cubes: Dolby Digital still came out decoded to two channels. See docs/release-notes/v0.45.4.md.
+
+The log says what the set reports
+- 0.45.3 did not bring Dolby back as a bitstream. The repair in it was real, and it was not the cause.
+- On Android 9 the player sends Dolby as a bitstream only when the Fire TV's own report of the HDMI socket allows it. A new log line at each start prints that report: plugged or not, channels at most, formats, the surround setting, and the verdict for Dolby Digital 5.1 and Dolby Digital+ 5.1.
+- No change to how sound is played. The cause is not known yet. The new line names it on the next run.
+
+Smaller
+- A start which fails before a stream opens writes an `error` line to the log.
+- On the "Can't play" screen one Back leaves, wherever focus sits.
+
 ## 0.45.3
 
 0.45.2 cured the freeze after a jump and broke Dolby as a bitstream. See docs/release-notes/v0.45.3.md.

@@ -621,6 +621,17 @@ object Jam {
     /** What the sound output is fed, for the log: a decoded sound's name is PCM, anything else goes on as it is in the file. */
     fun output(pcm: Boolean, channels: Int, hz: Int, bufferBytes: Int): String =
         "sound: output opened, ${if (pcm) "decoded sound" else "bitstream for the receiver"}, $channels ch, $hz Hz, buffer $bufferBytes bytes"
+
+    /**
+     * What the Fire TV says of the set and the receiver behind its HDMI socket, for the log. On Android 9 the player
+     * sends Dolby as a bitstream only when this report allows it: the format named, and channels enough for the track.
+     * [plugged] and [maxChannels] are null when the Fire TV holds no report at all.
+     */
+    fun set(android: Int, plugged: Boolean?, maxChannels: Int?, formats: List<String>, surroundSetting: Boolean, ac3: Boolean, eac3: Boolean): String {
+        val socket = when (plugged) { null -> "no report from the HDMI socket"; true -> "HDMI plugged, ${maxChannels?.let { "$it ch at most" } ?: "channels not said"}, formats ${formats.ifEmpty { listOf("none named") }.joinToString(" ")}"; false -> "HDMI not plugged" }
+        fun yes(b: Boolean) = if (b) "yes" else "no"
+        return "sound: the set (Android $android): $socket, surround setting ${if (surroundSetting) "on" else "off"}. As a bitstream: Dolby Digital 5.1 ${yes(ac3)}, Dolby Digital+ 5.1 ${yes(eac3)}"
+    }
 }
 
 /**
