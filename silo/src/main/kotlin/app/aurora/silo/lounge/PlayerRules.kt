@@ -622,3 +622,28 @@ object Jam {
     fun output(pcm: Boolean, channels: Int, hz: Int, bufferBytes: Int): String =
         "sound: output opened, ${if (pcm) "decoded sound" else "bitstream for the receiver"}, $channels ch, $hz Hz, buffer $bufferBytes bytes"
 }
+
+/**
+ * One sound output at a time.
+ *
+ * After a jump the player closes its sound output and opens a new one. Media3 closes on a thread of its own, so
+ * the new output opened 2 to 30 ms before the old one was gone. On one Fire TV Cube this overlap, with 8 channels
+ * of decoded sound, left the new output dead: one jump in three froze the picture. Every jump where the old
+ * output closed first ran, ten of ten. So the new output now waits until the old one has closed, and [SETTLE_MS]
+ * more. An old output which never reports its end is waited for [CAP_MS] at most.
+ */
+object Settle {
+    const val SETTLE_MS = 100L
+    const val CAP_MS = 800L
+
+    /**
+     * True while sound must be kept from the output: an old one is [closing] since [sinceFlushMs], or closed
+     * [sinceClosedMs] ago (null while it has not).
+     */
+    fun hold(closing: Boolean, sinceFlushMs: Long, sinceClosedMs: Long?): Boolean = when {
+        sinceFlushMs >= CAP_MS -> false
+        closing -> true
+        else -> sinceClosedMs != null && sinceClosedMs < SETTLE_MS
+    }
+}
+

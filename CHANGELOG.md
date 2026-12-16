@@ -2,6 +2,15 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.45.2
+
+The 0.45.1 run on two Fire TV Cubes named the cause of the freeze after a jump. See docs/release-notes/v0.45.2.md.
+
+One sound output at a time
+- After a jump inside the buffer, the new sound output opened 2 to 30 ms before the old one had closed. On one Cube this overlap left the new output dead, one jump in three, with 8 channels of decoded sound. Every jump where the old output closed first ran.
+- The new output now waits until the old one has closed, and 100 ms more. The log says how long it waited.
+- The recovery of 0.45.1 stays as a net. On the device it caught the freeze after 3.0 s and had the picture back 2.7 s later, on the file, with no error.
+
 ## 0.45.1
 
 From the 0.45.0 run on a second Fire TV Cube. The 4K fix holds: three 4K HDR versions of one film played as files, and nine timed starts took 2.3 to 6.5 seconds. One fault. See docs/release-notes/v0.45.1.md.
