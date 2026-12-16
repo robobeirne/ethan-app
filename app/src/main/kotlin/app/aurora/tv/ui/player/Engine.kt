@@ -146,6 +146,13 @@ interface Engine {
      * False when the stream cannot be read from the middle: the caller then asks the server for a new one.
      */
     fun reconnect(): Boolean = false
+    /** True while the player itself says it is playing: wanted, ready, and not held back by the system. */
+    val ready: Boolean get() = false
+    /**
+     * Starts the player again in place after a jam, see [app.aurora.silo.lounge.Jam]. A jam right after a jump
+     * makes later jumps in this stream start the player again too. False when the stream cannot be read from the middle.
+     */
+    fun unjam(): Boolean = false
 
     /** How the picture sits on the TV. */
     fun setFit(fit: PictureFit) {}
@@ -250,6 +257,21 @@ class ExoEngine(
             Trace.say("player thread silent $silent ms: state=${player.playbackState} ahead=${player.totalBufferedDuration} ms held=${allocator.totalBytesAllocated shr 20} MB")
             PlayerHealth.places(h.looper.thread).forEach { Trace.say(it) }
         }
+    }
+    override val ready: Boolean get() = running() && player.playbackState == Player.STATE_READY &&
+        player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+    private var jumpedAt = 0L
+    private var jumpsRestart = false
+    private var outputAt = 0L
+    private var drySaid = 0L
+    override fun unjam(): Boolean {
+        val since = jumpedAt.takeIf { it != 0L }?.let { android.os.SystemClock.elapsedRealtime() - it }
+        if (!reconnect()) return false
+        if (!jumpsRestart && app.aurora.silo.lounge.Jam.fromJump(since)) {
+            jumpsRestart = true
+            Trace.say("jump: the jam came $since ms after a jump. Further jumps in this stream start the player again")
+        }
+        return true
     }
     override fun reconnect(): Boolean {
         if (!seekable) return false
@@ -423,8 +445,20 @@ class ExoEngine(
             override fun onAudioTrackInitialized(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) {
                 // Anything but PCM is a bitstream: Dolby or DTS on its way to the receiver, as it is in the file.
                 speedLocked = !androidx.media3.common.util.Util.isEncodingLinearPcm(config.encoding)
+                outputAt = android.os.SystemClock.elapsedRealtime()
+                Trace.say(app.aurora.silo.lounge.Jam.output(!speedLocked, Integer.bitCount(config.channelConfig), config.sampleRate, config.bufferSize))
                 if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
             }
+            // The life of the sound output, in the log: a picture which freezes with film in hand is read from these lines.
+            override fun onAudioTrackReleased(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) { Trace.say("sound: output closed") }
+            override fun onAudioPositionAdvancing(t: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
+                Trace.say("sound: output moving, ${android.os.SystemClock.elapsedRealtime() - outputAt} ms after it opened")
+            }
+            override fun onAudioUnderrun(t: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - drySaid >= 5_000) { drySaid = now; Trace.say("sound: output ran dry, last fed $elapsedSinceLastFeedMs ms before") }
+            }
+            override fun onAudioSinkError(t: AnalyticsListener.EventTime, e: Exception) { Trace.say("sound: output error ${e.javaClass.simpleName}: ${e.message?.take(120)}") }
             // The decoders learn their formats after the tracks are listed. Read then, the Audio row was empty.
             override fun onAudioInputFormatChanged(t: AnalyticsListener.EventTime, format: androidx.media3.common.Format, reuse: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
                 // A bitstream handed to the receiver opens no decoder. The name of the decoder before it must not stay
@@ -462,7 +496,13 @@ class ExoEngine(
 
     override fun play() { if (ended) player.seekTo(0); player.play() }
     override fun pause() = player.pause()
-    override fun seekTo(ms: Long) { player.seekTo(ms.coerceAtLeast(0)); positionMs = ms }
+    override fun seekTo(ms: Long) {
+        val to = ms.coerceAtLeast(0)
+        jumpedAt = android.os.SystemClock.elapsedRealtime()
+        // After a jam which followed a jump, the decoders and the sound output are opened anew for each jump.
+        if (jumpsRestart && seekable) { player.stop(); player.seekTo(to); player.prepare() } else player.seekTo(to)
+        positionMs = ms
+    }
     override fun changeSpeed(s: Float) { if (speedLocked && s != 1f) return; player.playbackParameters = PlaybackParameters(s); speed = s }
     override fun tick() {
         feelPulse()

@@ -593,3 +593,32 @@ object StallWords {
         return why + "Quality is fixed, so nothing is lowered. Set Preferred quality to Auto to let the app lower it."
     }
 }
+
+/**
+ * A player which says it plays, holds film ahead of the picture, and stands still.
+ *
+ * On a Fire TV Cube a jump forward inside a film with DTS sound, decoded by the app, froze the picture twice of
+ * twice: data kept arriving, and neither the picture nor the sound took any of it. Media3 gave up after ten
+ * seconds, and the app then asked the server for a stream it makes. A new player on the same file ran at once.
+ * So the wait is cut to [AFTER_MS] and the cure is local: the player is started again in place, and the server
+ * is not asked. [TRIES] in a row is the limit; after that Media3's own time-out and the server route remain.
+ */
+object Jam {
+    const val AFTER_MS = 3_000L
+    /** With this much film held, the stream is not what the player waits for. */
+    const val HELD_MS = 2_000L
+    const val TRIES = 2
+    /** A jam this soon after a jump is put down to the jump: further jumps in this film start the player again. */
+    const val AFTER_JUMP_MS = 15_000L
+
+    /** True when a player [ready] to play, [stuckMs] without movement and [aheadMs] of film in hand, is due a restart in place. */
+    fun due(ready: Boolean, stuckMs: Long, aheadMs: Long, tries: Int, choosingAPlace: Boolean): Boolean =
+        ready && !choosingAPlace && tries < TRIES && stuckMs >= AFTER_MS && aheadMs >= HELD_MS
+
+    /** True when a jam [sinceJumpMs] after the last jump is the jump's doing. Null: no jump yet. */
+    fun fromJump(sinceJumpMs: Long?): Boolean = sinceJumpMs != null && sinceJumpMs in 0..AFTER_JUMP_MS
+
+    /** What the sound output is fed, for the log: a decoded sound's name is PCM, anything else goes on as it is in the file. */
+    fun output(pcm: Boolean, channels: Int, hz: Int, bufferBytes: Int): String =
+        "sound: output opened, ${if (pcm) "decoded sound" else "bitstream for the receiver"}, $channels ch, $hz Hz, buffer $bufferBytes bytes"
+}

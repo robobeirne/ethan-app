@@ -814,3 +814,19 @@ Ahead: time to first picture (8 to 12 s against 12 to 26 s), jumps on files, a s
 
 Playback trust stays at 6. Two faults which decided what played, the wrong track and the refused 4K file, were found by comparison and not by this app's own tests or log. It moves when a retest shows the 4K file and the right track.
 
+## 19. 0.45.1: the second Cube
+
+Date: 16 December 2026. 0.45.0 on a second Fire TV Cube, a set with no Dolby Vision which takes Dolby Digital+ as a bitstream. Nobody watched or listened. The Cube's own HDMI report stands in.
+
+What held
+- All three 4K HDR versions of one film played as files, decision reason `client_dv8_base_layer`. The set showed them as HDR10.
+- Nine timed starts: 2.3 to 6.5 seconds from OK to picture. Plan in about 80 ms, each request answered in about 0.3 seconds. The 29-second start of the run before did not come back.
+- Track picks, the picked version and the Audio row label all passed.
+
+The fault
+- A jump forward in a 1080p film with DTS sound, decoded by the app: picture frozen with film in hand, `ERROR_CODE_TIMEOUT` after ten seconds, then a server-made stream. Twice of twice. The same presses on a 4K file with Dolby Digital+ worked.
+- 0.45.1 restarts the player in place after 3 seconds and opens decoders and sound output anew on later jumps of that stream. The cause is open. See docs/release-notes/v0.45.1.md.
+
+For a person at the set
+- The Cube sent HDR at 8 bit, 4:2:0, and stayed in HDR mode for SDR films. Both are Fire OS display settings.
+
