@@ -837,3 +837,14 @@ Date: 16 December 2026. 0.45.1 on both Cubes. The recovery worked where the free
 ## 21. 0.45.3: the fix which broke Dolby
 
 Date: 16 December 2026. 0.45.2 on the Cube which froze: twelve jumps, no freeze. The same run showed Dolby Digital 5.1 decoded to two channels, new in 0.45.2. The wrapper round the sound output dropped nine of twelve listener calls. 0.45.3 hands all on and tests each. A lesson for this code base: a wrapper round a Java interface is written out call by call, never with `by`. See docs/release-notes/v0.45.3.md.
+
+
+## 22. 0.45.4: a cause named too early
+
+Date: 16 December 2026. 0.45.3 on both Cubes: Dolby Digital and Dolby Digital+ still decoded to two channels. The freeze fix holds.
+
+The repair in 0.45.3 was correct work on a real defect, and the report in section 21 called it the cause without a device run. It was not. On Android 9 Media3 decides bitstream or decode from the Fire TV's HDMI notice and the surround setting, and the 0.45.2 wrapper passes that question through. The three runs differ by time of day as much as by version.
+
+0.45.4 changes no playback. It logs what the set reports at each start, logs a start which fails before a stream opens, and makes Back leave the "Can't play" screen.
+
+Lesson: a cause is named when a run shows it. Until then the report says "fits" and the next build carries the log line which would prove or refute it.

@@ -29,6 +29,37 @@ object OwnDecoder {
         OwnSound.adds(on, on && loaded, device) { mime -> FfmpegLibrary.supportsFormat(mime) }
 
     /**
+     * What this Fire TV reports of the set, as the player reads it, for the log. See [app.aurora.silo.lounge.Jam.set].
+     * The same sources Media3 asks: the HDMI socket's standing notice, the surround setting, and its own verdict.
+     */
+    fun setReport(context: Context, attributes: androidx.media3.common.AudioAttributes): String {
+        val notice = context.registerReceiver(null, android.content.IntentFilter(android.media.AudioManager.ACTION_HDMI_AUDIO_PLUG))
+        val plugged = notice?.let { it.getIntExtra(android.media.AudioManager.EXTRA_AUDIO_PLUG_STATE, 0) == 1 }
+        val most = notice?.getIntExtra(android.media.AudioManager.EXTRA_MAX_CHANNEL_COUNT, -1)?.takeIf { it > 0 }
+        val formats = (notice?.getIntArrayExtra(android.media.AudioManager.EXTRA_ENCODINGS) ?: IntArray(0)).map { e ->
+            when (e) {
+                android.media.AudioFormat.ENCODING_PCM_16BIT -> "pcm"
+                android.media.AudioFormat.ENCODING_AC3 -> "ac3"
+                android.media.AudioFormat.ENCODING_E_AC3 -> "eac3"
+                android.media.AudioFormat.ENCODING_E_AC3_JOC -> "eac3-joc"
+                android.media.AudioFormat.ENCODING_DTS -> "dts"
+                android.media.AudioFormat.ENCODING_DTS_HD -> "dts-hd"
+                android.media.AudioFormat.ENCODING_DOLBY_TRUEHD -> "truehd"
+                else -> "#$e"
+            }
+        }
+        val setting = runCatching { android.provider.Settings.Global.getInt(context.contentResolver, "external_surround_sound_enabled", 0) == 1 }.getOrDefault(false)
+        val caps = androidx.media3.exoplayer.audio.AudioCapabilities.getCapabilities(context, attributes, null)
+        fun takes(mime: String) = caps.isPassthroughPlaybackSupported(
+            androidx.media3.common.Format.Builder().setSampleMimeType(mime).setChannelCount(6).setSampleRate(48_000).build(), attributes,
+        )
+        return app.aurora.silo.lounge.Jam.set(
+            android.os.Build.VERSION.RELEASE.substringBefore('.').toIntOrNull() ?: android.os.Build.VERSION.SDK_INT,
+            plugged, most, formats, setting, takes(androidx.media3.common.MimeTypes.AUDIO_AC3), takes(androidx.media3.common.MimeTypes.AUDIO_E_AC3),
+        )
+    }
+
+    /**
      * The player's renderers, with the app's decoder last among those for sound. The device's own decoder and
      * the receiver's bitstream come first, so Dolby Digital plays as it did. With [own] false this is the plain factory.
      */

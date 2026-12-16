@@ -358,6 +358,7 @@ class ExoEngine(
                 .setTargetBufferBytes(budget).setPrioritizeTimeOverSizeThresholds(true).build()
         ) { allocator.totalBytesAllocated < capBytes }
         Trace.say("buffer ${window / 1000} s within ${budget shr 20} MB, cap ${capBytes shr 20} MB of heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
+        runCatching { Trace.say(OwnDecoder.setReport(context, player.audioAttributes)) }
         player = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
             .setLoadControl(load)
