@@ -2,6 +2,16 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.45.1
+
+From the 0.45.0 run on a second Fire TV Cube. The 4K fix holds: three 4K HDR versions of one film played as files, and nine timed starts took 2.3 to 6.5 seconds. One fault. See docs/release-notes/v0.45.1.md.
+
+A picture which freezes after a jump
+- A jump forward in a 1080p film with DTS sound, decoded by the app, froze the picture, twice of twice. Film kept arriving, 9 and then 22 seconds of it in hand, and neither picture nor sound took any. Media3 gave up after ten seconds, and the app then went to the server for a stream it makes.
+- The app now sees this after 3 seconds and starts the player again in place. The server is not asked. Two tries, then the old route.
+- After a freeze which followed a jump, each further jump in that stream opens the decoders and the sound output anew.
+- The cause is not known. The FFmpeg DTS decoder keeps its channel count across a jump, so the evidence points at the device's sound output after the flush. The log now says when the sound output opens, starts to move, runs dry, closes or reports an error.
+
 ## 0.45.0
 
 A side-by-side run against Silo's own Android TV app, same Fire TV Cube, same account, same films. Their app played a 4K Dolby Vision file which ours was refused. The cause was one word in what the app tells the server. See docs/release-notes/v0.45.0.md.

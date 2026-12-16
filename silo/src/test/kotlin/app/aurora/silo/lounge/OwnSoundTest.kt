@@ -158,4 +158,17 @@ class OwnSoundTest {
         assertTrue(StallWords.worthALine(300, 2_000))
         assertEquals("request 3 at 20480 MB: answered in 5120 ms", StallWords.open(3, 20480L shl 20, 5120))
     }
+
+    // A jump inside a film with DTS sound froze the picture with 9 to 22 seconds of film in hand. Media3 waited ten seconds.
+    @Test fun aPlayerWhichStandsStillWithFilmInHandIsStartedAgainInPlace() {
+        assertTrue(Jam.due(ready = true, stuckMs = 3_000, aheadMs = 9_187, tries = 0, choosingAPlace = false))
+        assertFalse("a short wait after a jump is no jam", Jam.due(true, 2_195, 9_187, 0, false))
+        assertFalse("a player waiting for data is a stall, not a jam", Jam.due(false, 7_207, 22_200, 0, false))
+        assertFalse("an empty buffer is the stream's doing", Jam.due(true, 7_207, 0, 0, false))
+        assertFalse("the viewer is choosing a place", Jam.due(true, 7_207, 22_200, 0, true))
+        assertFalse("two tries, then Media3's own time-out", Jam.due(true, 7_207, 22_200, Jam.TRIES, false))
+        assertTrue(Jam.fromJump(2_461)); assertFalse(Jam.fromJump(null)); assertFalse(Jam.fromJump(Jam.AFTER_JUMP_MS + 1))
+        assertEquals("sound: output opened, decoded sound, 8 ch, 48000 Hz, buffer 96000 bytes", Jam.output(true, 8, 48_000, 96_000))
+        assertEquals("sound: output opened, bitstream for the receiver, 6 ch, 48000 Hz, buffer 16384 bytes", Jam.output(false, 6, 48_000, 16_384))
+    }
 }

@@ -184,6 +184,7 @@ fun PlayerScreen(initial: PlayRequest) {
     var restarts by remember(req.contentId) { mutableIntStateOf(0) }
     /** Times a stalled stream was opened again since it last ran clean. */
     var reopens by remember(req.contentId) { mutableIntStateOf(0) }
+    var jams by remember(req.contentId) { mutableIntStateOf(0) }
     /** Set once the server refused a lower quality for this title, so the stalled choice stops offering one. */
     var noLower by remember(req.contentId) { mutableStateOf(false) }
     /** Set when a session restarts while paused, so the new stream waits too. */
@@ -755,9 +756,16 @@ fun PlayerScreen(initial: PlayRequest) {
                 Toast.show("The stream stalled. Starting it again from here.")
                 openAgain(srcPos())
             }
+            // The player says it plays and holds film in hand, and the picture stands still: a decoder or the sound
+            // output has stopped taking data. The player starts again in place. The server is not asked.
+            if (!graph.demo && phase == Phase.Playing && e.begun && app.aurora.silo.lounge.Jam.due(e.ready, e.stuckMs, e.bufferedAheadMs, jams, scrubSec != null)) {
+                jams++
+                Trace.say("jammed ${e.stuckMs} ms: the player is ready and holds ${e.bufferedAheadMs} ms. Starting it again at ${srcPos().toInt()} s, try $jams")
+                if (e.unjam()) Toast.show("The picture froze. Starting it again from here.")
+            }
             // A film that had begun and stands still: open the stream again from this second. A stream with an index
             // is read again on a fresh connection; one without goes back through the server.
-            if (e.playing && e.stuckMs < Stuck.AFTER_MS) { if (calmFrom == 0L) calmFrom = now else if (now - calmFrom >= Stuck.CALM_MS) reopens = 0 } else calmFrom = 0L
+            if (e.playing && e.stuckMs < Stuck.AFTER_MS) { if (calmFrom == 0L) calmFrom = now else if (now - calmFrom >= Stuck.CALM_MS) { reopens = 0; jams = 0 } } else calmFrom = 0L
             if (!graph.demo && phase == Phase.Playing && e.begun && !e.full && Stuck.reopen(e.stuckMs, reopens, e.msSinceLastByte, scrubSec != null)) {
                 reopens++
                 Trace.say("stalled ${e.stuckMs} ms: ahead=${e.bufferedAheadMs} ms silent=${e.msSinceLastByte} ms. Opening again at ${srcPos().toInt()} s, try $reopens")
