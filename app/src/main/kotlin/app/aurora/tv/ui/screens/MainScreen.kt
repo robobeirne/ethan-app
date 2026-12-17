@@ -199,6 +199,8 @@ fun MainScreen(start: Tab) {
     BackHandler(enabled = !railOpen && FocusTrail.panels == 0) {
         when {
             nav.settling -> Unit
+            // The profile's page opened from a title or list page: Back returns there.
+            tab == Tab.You && nav.returnFromYou() -> Unit
             tab != Tab.Home -> {
                 tab = Tab.Home
                 scope.launch { repeat(12) { delay(120); if (runCatching { contentFocus.requestFocus() }.getOrDefault(false)) return@launch } }
@@ -236,6 +238,8 @@ fun MainScreen(start: Tab) {
                 }
             }
             SideRail(tab, railFocus, railGate, onOpen = { if (it && !railOpen) leftFrom = FocusTrail.lastOutside(railFocus.values); railOpen = it }, onRight = { toPage() }) { t ->
+                // Another tab chosen here: the pages put aside for the profile's page are not coming back.
+                if (t != Tab.You) nav.forgetAside()
                 tab = t; leftFrom = null
                 // OK on a menu item opens that page and moves into it, as on Netflix. The page may still be
                 // drawing its first frame, so try for a moment.

@@ -341,7 +341,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 val rank = app.aurora.tv.ui.components.calloutOf(item)
                 if (rank != null) { T(rank.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold); Gap(h = 6.dp) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MetaLine(item, ends = true)
+                    MetaLine(item, ends = true, version = autoVersion.takeIf { versions.size > 1 })
                     // Seen it: said once, beside the facts. Marking it unwatched lives under More.
                     if (watched) { Gap(w = 12.dp); Icon(Icons.check, 14.dp, app.aurora.tv.ui.components.MATCH_GREEN); Gap(w = 4.dp); T("Watched", Type.meta, color = G.ink) }
                 }
@@ -555,7 +555,8 @@ private fun InlineEpisodes(series: Item, next: Item?, onMenu: (Item) -> Unit) {
             is Load.Ready -> {
                 val list = l.value
                 val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) (list.indexOfLast { e -> e.played } + 1).coerceAtMost(list.lastIndex) else it }.coerceAtLeast(0)
-                val state = rememberLazyListState((nextAt - 1).coerceAtLeast(0))
+                // A new season starts at its own place, never at the last season's scroll (the Cube showed episodes 21 to 23 of Season 2).
+                val state = androidx.compose.runtime.key(season, list.firstOrNull()?.id) { rememberLazyListState((nextAt - 1).coerceAtLeast(0)) }
                 val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
                 androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
@@ -670,7 +671,7 @@ private fun EpisodesPanel(series: Item, next: Item?) {
                 is Load.Failed -> ErrorPanel(l.error, episodes::retry, Modifier.padding(24.dp))
                 is Load.Ready -> {
                     val list = l.value
-                    val state = rememberLazyListState(initialFirstVisibleItemIndex = list.indexOfFirst { it.id == next?.id }.coerceAtLeast(0))
+                    val state = androidx.compose.runtime.key(season, list.firstOrNull()?.id) { rememberLazyListState(initialFirstVisibleItemIndex = list.indexOfFirst { it.id == next?.id }.coerceAtLeast(0)) }
                     val pivot = remember(density) { PivotSpec(with(density) { 80.dp.toPx() }) }
                     val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
                     // Episodes after the next one stay hidden until reached, unless the profile turned this off.

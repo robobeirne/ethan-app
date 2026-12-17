@@ -682,7 +682,13 @@ fun PlayerScreen(initial: PlayRequest) {
                     if (subtitle == null && t != null && st.playerStartSeconds + st.plan.timeline.offsetSeconds < until && engine?.showSubtitle(t, peek = true) == true) {
                         Trace.say("subtitle ${t.trackId}: shown for the jump back, until ${until.toInt()} s")
                         peekUntil = until
-                    } else Trace.say("subtitle ${want.trackId}: not shown for the jump back" + if (t == null) ", the new stream does not list it" else if (subtitle != null) ", subtitles are on" else "")
+                    } else Trace.say("subtitle ${want.trackId}: not shown for the jump back" + when {
+                        t == null -> ", the new stream does not list it"
+                        subtitle != null -> ", subtitles are on"
+                        st.playerStartSeconds + st.plan.timeline.offsetSeconds >= until -> ", the new stream starts at ${(st.playerStartSeconds + st.plan.timeline.offsetSeconds).toInt()} s, after it"
+                        // A server-made stream on the Cube said nothing more: name how the track comes, so the next check shows why.
+                        else -> ", the player would not take it (delivery=${t.delivery}, codec=${t.codec})"
+                    })
                 }
                 Trace.say("start: delivery=${st.plan.delivery} file=${st.playing.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.playing)}) ${if (st.swapped) "in place of ${st.version.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.version)}) " else ""}hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s asked=${req.startAt?.toInt()} seekAnywhere=${st.plan.timeline.canSeekAnywhere} paused=$resumePaused")
                 if (st.swapped) {
@@ -795,6 +801,14 @@ fun PlayerScreen(initial: PlayRequest) {
             }
             lastTick = now
             // Paused, and nobody has touched the remote for minutes: the stream goes back, so another screen has it.
+            // Play after a quiet pause: a fresh connection now, before the stall watch finds the old one dead.
+            if ((e.playing || e.waiting) && pausedFrom != 0L && !graph.demo && phase == Phase.Playing &&
+                app.aurora.silo.lounge.Idle.reopen(now - pausedFrom, e.msSinceLastByte)
+            ) {
+                Trace.say("play after ${(now - pausedFrom) / 1000} s paused, ${(e.msSinceLastByte ?: 0) / 1000} s with no byte: the connection is opened again at once")
+                stalls.exempt()
+                e.reconnect()
+            }
             if (e.playing || e.waiting) pausedFrom = 0L else if (pausedFrom == 0L) pausedFrom = now
             val length = srcDuration()
             if (phase == Phase.Playing && pausedFrom != 0L && app.aurora.silo.lounge.Park.due(
@@ -2446,8 +2460,11 @@ private fun PartRow(label: String, value: String, open: Boolean, fr: FocusReques
 }
 
 /** Silo's decision codes in plain words. */
-private fun reasonText(code: String): String = when {
-    code.contains("direct", true) -> "Your Fire TV plays this file as it is."
+internal fun reasonText(code: String): String = when {
+    // The Cube's Stream panel showed "Client dv8 base layer": the server's own code, unread.
+    code.contains("dv8", true) -> "Your Fire TV plays this file as it is. Its Dolby Vision shows as plain HDR, the layer underneath."
+    code.contains("surround", true) -> "The sound is converted to Dolby Digital 5.1, so your sound system gets surround."
+    code.contains("direct", true) || code.contains("original", true) -> "Your Fire TV plays this file as it is."
     code.contains("container", true) -> "The file's container needs repackaging; picture and sound stay untouched."
     code.contains("audio", true) -> "The sound format needs converting for this Fire TV."
     code.contains("video", true) || code.contains("codec", true) -> "The picture format needs converting for this Fire TV."

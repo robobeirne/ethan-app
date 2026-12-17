@@ -85,7 +85,7 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, widthFraction: Float =
 
 /** Year, age rating, length and picture badges: the line under every title. */
 @Composable
-fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true, ends: Boolean = false) {
+fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true, ends: Boolean = false, version: app.aurora.silo.Version? = null) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (item.isEpisode) {
             item.episodeLabel?.let { T(it, Type.meta, color = G.ink) }
@@ -100,9 +100,12 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true, e
             }
             if (len.isNotEmpty()) T(len, Type.meta)
         }
-        qualityBadge(item)?.let { Badge(it) }
-        item.overlay?.hdr?.let { Badge(if (it.contains("dolby", true) || it.contains("dv", true)) "Dolby Vision" else "HDR") }
-        if (audio) item.overlay?.audio?.let { a ->
+        // [version]: the file Play starts, when a title has several. The badges then tell of that file, not of the best one:
+        // on the Cube a title page said "4K · DTS-HD" while the Default version setting made the 1080p file play.
+        (if (version != null) version.resolution?.let(::resolutionBadge) else qualityBadge(item))?.let { Badge(it) }
+        val hdr = item.overlay?.hdr
+        if (version == null || version.hdr) (hdr ?: if (version?.hdr == true) "HDR" else null)?.let { Badge(if (it.contains("dolby", true) || it.contains("dv", true)) "Dolby Vision" else "HDR") }
+        if (audio) (if (version != null) app.aurora.tv.ui.screens.soundLabel(version) else item.overlay?.audio)?.let { a ->
             when {
                 a.contains("atmos", true) -> Badge("Atmos")
                 a.contains("7.1") || a.contains("5.1") || a.contains("dts", true) -> Badge(a.replace("Dolby ", ""))
@@ -122,8 +125,11 @@ fun endsText(item: Item, now: java.time.LocalTime = app.aurora.tv.ui.theme.Today
 fun remainingEnds(item: Item, now: java.time.LocalTime = app.aurora.tv.ui.theme.Today.time): String? =
     remainingText(item)?.let { "$it, " + app.aurora.silo.lounge.ShowTimes.endsAt(now, item.totalSeconds - item.resumeSeconds).replaceFirstChar { c -> c.lowercase() } }
 
-fun qualityBadge(item: Item): String? {
-    val r = item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution ?: return null
+fun qualityBadge(item: Item): String? =
+    (item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution)?.let(::resolutionBadge)
+
+/** "4K" or "HD" for a file's resolution as Silo writes it. */
+fun resolutionBadge(r: String): String? {
     return when {
         r.contains("2160") || r.contains("4k", true) || r.contains("uhd", true) -> "4K"
         r.contains("1080") || r.contains("720") || r.contains("hd", true) -> "HD"

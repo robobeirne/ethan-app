@@ -446,6 +446,24 @@ object Park {
 }
 
 /**
+ * Play after a pause of a minute or so.
+ *
+ * A paused player fills its buffer and then reads nothing. The connection to the server sits quiet, and somewhere
+ * between the server and the television it is dropped. On the Cube a 70 s pause ended this way: Play pressed, no
+ * byte came, the stall watch waited its 15 s, and the screen said "Nothing has arrived from your server for 80 s"
+ * about a film nobody had asked to play. The picture came 25 s after Play. Now Play after a quiet pause opens the
+ * connection again at once, at the same second, before the old one is found dead.
+ */
+object Idle {
+    /** A pause this long, with the connection this quiet, gets a fresh connection on Play. */
+    const val REOPEN_AFTER_MS = 45_000L
+
+    /** [pausedMs]: how long the film was paused. [silentMs]: how long since the last byte came, null when none has. */
+    fun reopen(pausedMs: Long, silentMs: Long?): Boolean =
+        pausedMs >= REOPEN_AFTER_MS && (silentMs ?: 0L) >= REOPEN_AFTER_MS
+}
+
+/**
  * A file picked by hand plays as that file, or the viewer is told why not.
  *
  * Silo is free to play another version of a title than the one asked for, and says so only in a field of its

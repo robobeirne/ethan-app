@@ -365,7 +365,8 @@ fun ProfilesScreen() {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> {
                 val first = remember { FocusRequester() }
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                var held by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxSize().onFocusChanged { held = it.hasFocus }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     T(app.aurora.tv.ui.theme.Today.greeting() + ".", Type.title, color = G.inkDim, weight = FontWeight.Medium)
                     Gap(h = 4.dp)
                     T("Who's watching?", Type.page, size = 50.sp)
@@ -395,7 +396,12 @@ fun ProfilesScreen() {
                         }
                     })
                 }
-                LaunchedEffect(Unit) { first.focusSoon() }
+                // A first request made while the page before is still turning away can fail, and then nothing holds focus:
+                // on the Cube Back did nothing until a direction key was pressed. Ask until the page holds it, for up to 3 s.
+                LaunchedEffect(Unit) {
+                    first.focusSoon()
+                    repeat(30) { if (held || pinFor != null) return@LaunchedEffect; kotlinx.coroutines.delay(100); if (!held && pinFor == null) first.focusSoon() }
+                }
             }
         }
         pinFor?.let { p ->
