@@ -263,7 +263,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             add("version" to "Version: ${versionLabel(current, short = true)}")
         }
         if (item.isSeries && "series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
-        add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
+        // A series has its own button for this on the page, beside My List.
+        if (!item.isSeries) add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
         add("hide" to if (notInterested) "Show in recommendations again" else "Not interested")
         if (graph.features.issues != null) add("report" to "Report a problem")
         if (graph.features.allowances && graph.store.profile?.isPrimary == true) add("allow" to "Who can watch")
@@ -271,28 +272,33 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     }
     // A second panel or question waits for this one to close, so focus has a button to come back to.
     fun afterMore(block: () -> Unit) { scope.launch { kotlinx.coroutines.delay(G.fast + 130L); block() } }
+    /**
+     * Marks the whole title watched or unwatched. On a series that is every episode, so it asks
+     * first. [fromMore]: the question waits for the More panel to close.
+     */
+    fun markWatched(fromMore: Boolean) {
+        val on = !watched
+        val mark = {
+            watched = on
+            Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
+            scope.launch {
+                runCatching { graph.catalog.setWatched(item.id, on) }.onSuccess { if (item.isSeries) DetailsMemo.clear() }
+                    .onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") }
+            }
+            Unit
+        }
+        val ask = {
+            app.aurora.tv.ui.components.Confirm.ask(app.aurora.tv.ui.components.seriesMarkTitle(item.title, on),
+                app.aurora.tv.ui.components.seriesMarkDetail(on), app.aurora.tv.ui.components.seriesMarkYes(on) to mark)
+        }
+        if (!item.isSeries) mark() else if (fromMore) afterMore(ask) else ask()
+    }
     val onMore: (String) -> Unit = { key ->
         when (key) {
             "incognito" -> nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile, incognito = true)))
             "version" -> afterMore { versionsOpen = true }
             "shuffle" -> app.aurora.tv.ui.components.startShuffle(graph.catalog, nav, scope, "series", item.id)
-            "watched" -> {
-                val on = !watched
-                val mark = {
-                    watched = on
-                    Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
-                    scope.launch {
-                        runCatching { graph.catalog.setWatched(item.id, on) }.onSuccess { if (item.isSeries) DetailsMemo.clear() }
-                            .onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") }
-                    }
-                    Unit
-                }
-                // One press here would change every episode of a series: ask first.
-                if (item.isSeries) afterMore {
-                    app.aurora.tv.ui.components.Confirm.ask(app.aurora.tv.ui.components.seriesMarkTitle(item.title, on),
-                        app.aurora.tv.ui.components.seriesMarkDetail(on), app.aurora.tv.ui.components.seriesMarkYes(on) to mark)
-                } else mark()
-            }
+            "watched" -> markWatched(true)
             "hide" -> {
                 val on = !notInterested; notInterested = on
                 Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
@@ -396,6 +402,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                             }
                         }
                     })
+                    // The whole series in one press, every episode, after a question. Single episodes keep their own marks below.
+                    if (item.isSeries && !kid) PillButton(if (watched) "Watched" else "Mark watched", Icons.check, active = watched,
+                        label = if (watched) "Series watched. Press to mark every episode unwatched" else "Mark every episode of the series watched",
+                        onClick = { markWatched(false) })
                     PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
                         val on = !inList; inList = on
                         Toast.show(if (on) "Added to My List" else "Removed from My List")

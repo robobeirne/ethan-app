@@ -78,10 +78,17 @@ fun Item.from(vararg codes: String): Boolean = countries.any { c -> codes.any { 
 fun Item.lang(vararg codes: String): Boolean = codes.any { originalLanguage.equals(it, true) }
 
 /**
- * Made in a language other than English. A title with no language on record, or TMDB's "xx"
- * (no spoken language), counts as English, so silent films and unmatched titles stay in view.
+ * Made in a language other than English. English means English on record, or no language on record
+ * (or TMDB's "xx", no spoken language) from an English-speaking country. Until 0.46 a title with no
+ * language counted as English wherever it came from, and foreign series with missing metadata showed
+ * among the English ones. Same rule as [ListQueries.englishGroups] on the server.
  */
-val Item.isForeign: Boolean get() = originalLanguage?.trim()?.lowercase()?.let { it.isNotEmpty() && it != "en" && it != "xx" } == true
+val Item.isForeign: Boolean get() {
+    val l = originalLanguage?.trim()?.lowercase().orEmpty()
+    if (l == "en") return false
+    if (l.isNotEmpty() && l != "xx") return true
+    return countries.none { c -> ListQueries.englishCountries.any { it.equals(c.trim(), ignoreCase = true) } }
+}
 
 val Item.imdb: Double get() = ratingImdb ?: 0.0
 val Item.critics: Int get() = ratingRtCritic ?: -1

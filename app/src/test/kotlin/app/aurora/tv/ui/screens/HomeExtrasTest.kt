@@ -27,10 +27,13 @@ class HomeExtrasTest {
         assertEquals(listOf("cw", "tp", "silo-fy-0", "ra"), out.map { it.id })
     }
 
-    @Test fun episodesLeftOnlyOnStartedUnfinishedSeries() {
+    @Test fun unwatchedCountOnEveryUnfinishedSeries() {
         val s = Item(id = "s", type = "series")
         assertEquals(3, episodesLeft(s.copy(userState = UserState(unplayedCount = 3, watchedCount = 5))))
-        assertNull(episodesLeft(s.copy(userState = UserState(unplayedCount = 8))))
+        // A series never started shows its whole count too, as Jellyfin does.
+        assertEquals(8, episodesLeft(s.copy(userState = UserState(unplayedCount = 8))))
+        assertNull(episodesLeft(s.copy(userState = UserState(unplayedCount = 0))))
+        assertNull(episodesLeft(s))
         assertNull(episodesLeft(s.copy(userState = UserState(played = true, unplayedCount = 0, watchedCount = 8))))
         assertNull(episodesLeft(Item(id = "m", userState = UserState(unplayedCount = 3, watchedCount = 1))))
     }

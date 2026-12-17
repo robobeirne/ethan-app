@@ -93,10 +93,14 @@ class DesignPassTest {
     @Test fun upFromPlayReachesThePageChips() {
         show(Route.Main(Tab.Films))
         keys(listOf(Key.DirectionUp), after = 600)
-        assertEquals("All Films", focusedLabel())
+        // 0.46: a strip of tabs, Home lit, in place of the chips.
+        assertEquals("Home, selected", focusedLabel())
         snap("187-films-bar-focused")
+        keys(List(7) { Key.DirectionRight }, after = 600)
+        assertEquals("All", focusedLabel())
         keys(listOf(Key.Enter))
-        assertTrue("All Films did not open", has("Filter"))
+        assertTrue("All did not open", has("Filter"))
+        assertEquals("focus stays on the tab", "All, selected", focusedLabel())
     }
 
     /** Right from the last button of a line stays there: no jump to the line above. */
@@ -106,10 +110,10 @@ class DesignPassTest {
         val last = focusedLabel()
         assertTrue("the Play line lost focus to $last", last.contains("My List"))
         keys(listOf(Key.DirectionUp), after = 600)
-        keys(List(8) { Key.DirectionRight }, after = 600)
+        keys(List(16) { Key.DirectionRight }, after = 600)
         val end = focusedLabel()
-        // 0.39 added Actors and Best Picture after Directors: the line now ends on Best Picture.
-        assertEquals("Best Picture", end)
+        // 0.46: the tab strip ends on Categories.
+        assertEquals("Categories", end)
         keys(listOf(Key.DirectionRight), after = 600)
         assertEquals(end, focusedLabel())
     }
@@ -117,8 +121,8 @@ class DesignPassTest {
     @Test fun seriesBarHasNetworks() {
         show(Route.Main(Tab.Series))
         keys(listOf(Key.DirectionUp), after = 600)
-        assertEquals("All Series", focusedLabel())
-        keys(List(8) { Key.DirectionRight }, after = 600)
+        assertEquals("Home, selected", focusedLabel())
+        keys(List(9) { Key.DirectionRight }, after = 600)
         assertEquals("Networks", focusedLabel())
     }
 
@@ -189,12 +193,11 @@ class DesignPassTest {
 
     @Test fun oneSortChipOpensTheOrders() {
         show(Route.Main(Tab.Films))
-        rule.onNodeWithText("All Films").performClick(); settle()
+        rule.onNodeWithText("All").performClick(); settle()
         assertTrue(has("Sort: Added to server"))
         assertFalse("the orders no longer sit in the row", has("Running time"))
-        val start = focusedLabel()
-        repeat(6) { if (focusedLabel() != "Sort: Added to server") keys(listOf(Key.DirectionRight), after = 200) }
-        assertEquals("from $start", "Sort: Added to server", focusedLabel())
+        rule.onNodeWithText("Sort: Added to server").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(600)
+        assertEquals("Sort: Added to server", focusedLabel())
         keys(listOf(Key.Enter), after = 900)
         assertTrue(has("Sort All Films by"))
         assertTrue(has("Running time"))

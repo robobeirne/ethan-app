@@ -24,6 +24,14 @@ class ForeignApartTest {
         assertFalse(film("a", null).isForeign)
         assertFalse(film("a", "").isForeign)
         assertFalse(film("a", "xx").isForeign)
+        // No language on record: the country decides. A Korean series with its language missing is foreign.
+        assertTrue(film("a", null, country = "KR").isForeign)
+        assertTrue(film("a", "", country = "DK").isForeign)
+        assertTrue(film("a", "xx", country = "FR").isForeign)
+        assertFalse(film("a", null, country = "gb").isForeign)
+        assertTrue("nothing on record at all", Item("a", type = "series", title = "a").isForeign)
+        // English on record stays English wherever it was made.
+        assertFalse(film("a", "en", country = "DK").isForeign)
     }
 
     @Test fun genreListsHoldEnglishOnly() {
@@ -52,6 +60,7 @@ class ForeignApartTest {
     @Test fun serverQueriesFollowTheSameRule() {
         val action = ListQueries.of("action")!!
         assertTrue(ListQueries.englishGroup in action.any)
+        assertTrue("both halves of the rule", ListQueries.englishOrigin in action.any)
         assertFalse(ListQueries.englishGroup in ListQueries.of("action", foreignApart = false)!!.any)
         assertFalse(ListQueries.englishGroup in ListQueries.of("korean")!!.any)
         assertEquals(ListQueries.foreignRules, ListQueries.of("international")!!.all)
@@ -62,7 +71,7 @@ class ForeignApartTest {
     @Test fun demoServerAnswersTheGroups() = runTest {
         val demo = DemoCatalog(0)
         val all = demo.query(CatalogQuery(type = "movie", limit = 500)).items
-        val english = demo.query(CatalogQuery(type = "movie", limit = 500, anyOf = listOf(ListQueries.englishGroup))).items
+        val english = demo.query(CatalogQuery(type = "movie", limit = 500, anyOf = ListQueries.englishGroups)).items
         val foreign = demo.query(CatalogQuery(type = "movie", limit = 500, rules = ListQueries.foreignRules)).items
         assertTrue(foreign.isNotEmpty())
         assertTrue(english.none { it.isForeign })

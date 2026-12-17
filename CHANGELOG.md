@@ -2,6 +2,33 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.46.0
+
+Films and Series get a strip of tabs at the top, series posters show how many episodes you have not watched, and a series page marks the whole series in one press. See docs/release-notes/v0.46.0.md.
+
+Tabs across Films and Series
+- One strip at the top of each page: Home, Continue, Upcoming, For you, Best of, Unwatched, My List, All, then Genres and the other ways in (Networks on Series, Studios, Directors, Actors and Best Picture on Films, Categories on both).
+- Home is the rows as before. The next seven open under the strip, so one press moves between them. Back returns to Home.
+- Continue: series you have watched an episode of and not finished, last watched first. Films you stopped part way.
+- Upcoming: the next 30 days of new episodes, or of film releases, for that page only.
+- For you: your taste's top picks. Best of: the best-of-all-time score floors. Unwatched: newest first.
+- Kids mode keeps its short strip: no Categories, Studios or people.
+
+Unwatched episodes on series posters
+- A green disc in the top corner with the number of episodes not yet watched, on every series not finished, started or not.
+
+Mark a whole series
+- A Mark watched button on every series page, beside My List. It asks first, then marks every episode. Single episodes keep their own marks in the episode list.
+
+Foreign-language titles stay out
+- A title with no language on record now counts as English only when it comes from the US, the UK, Ireland, Canada, Australia or New Zealand. Before, any title with the language missing stayed in the English lists, foreign series included.
+- A title with neither a language nor a country on record now leaves the English lists.
+
+Dolby: the cause found
+- The 0.45.4 run on a Cube: with the TV asleep, Android routes no sound to HDMI, and Dolby Digital decodes to two channels. With the TV on, the same track goes to the receiver as 6 channels. Dolby Digital+ too. The stereo runs of 0.45.2 and 0.45.3 were taken with the TV asleep. No app fault.
+- The 0.45.4 report line never printed: it read the player's sound settings one line before the player existed. Fixed, and a report which fails now says so.
+- The stream panel's Audio row said "decoded by the app" for Dolby sent to the receiver. It now says "sent to the receiver".
+
 ## 0.45.4
 
 The 0.45.3 run on two Fire TV Cubes: Dolby Digital still came out decoded to two channels. See docs/release-notes/v0.45.4.md.

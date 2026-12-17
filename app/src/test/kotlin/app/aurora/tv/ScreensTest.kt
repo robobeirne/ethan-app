@@ -346,7 +346,7 @@ class ScreensTest {
         graph.settings.posterTitles = true
         try {
             show(Route.Main(Tab.Films))
-            rule.onNodeWithText("All Films").performClick(); settle()
+            rule.onNodeWithText("All").performClick(); settle()
             rule.onNodeWithText("Sort: Added to server").performClick(); settle(1200)
             rule.onNodeWithText("Title").performClick(); settle()
             rule.onNodeWithText("Sort: Title").assertExists()
@@ -364,7 +364,7 @@ class ScreensTest {
     /** All Films: the chip beside Sort turns the order round. */
     @Test fun gridSortTurnsRound() {
         show(Route.Main(Tab.Films))
-        rule.onNodeWithText("All Films").performClick(); settle()
+        rule.onNodeWithText("All").performClick(); settle()
         snap("41-all-films")
         rule.onNodeWithText("Sort: Added to server").assertExists()
         rule.onNodeWithText("Newest first").performClick(); settle()
@@ -612,8 +612,9 @@ class ScreensTest {
     /** Back from a title opened in a grid lands on the same poster, not the top of the grid. */
     @Test fun gridBackReturnsToPoster() {
         show(Route.Main(Tab.Films))
-        rule.onNodeWithText("All Films").performClick(); settle()
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight))
+        rule.onNodeWithText("All").performClick(); settle()
+        // Focus stays on the All tab: Down reaches the sorts, then the posters.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight))
         val before = focusedLabel()
         keys(listOf(Key.Enter))
         back()
@@ -645,8 +646,8 @@ class ScreensTest {
     /** From the All Series grid, Back lands on the poster. */
     @Test fun seriesGridBackReturnsToPoster() {
         show(Route.Main(Tab.Series))
-        rule.onNodeWithText("All Series").performClick(); settle()
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        rule.onNodeWithText("All").performClick(); settle()
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         val before = focusedLabel()
         keys(listOf(Key.Enter))
         remoteBack()
@@ -660,8 +661,9 @@ class ScreensTest {
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         val before = focusedLabel()
         keys(listOf(Key.Enter))
-        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick(); settle(900)
-        rule.onNodeWithText("Mark as watched").performClick(); settle(1000)
+        // 0.46: a series page marks the whole series from its own button, after a question.
+        rule.onNodeWithText("Mark watched").performClick(); settle(900)
+        rule.onNodeWithText("Mark every episode watched").performClick(); settle(1000)
         app.aurora.tv.ui.screens.RowsMemo.clear(); graph.forgetDiscovery()
         remoteBack(5000)
         val now = focusedLabel()
@@ -1110,7 +1112,8 @@ class ScreensTest {
         keys(listOf(Key.DirectionRight), after = 1500)
         assertTrue("Right didn't return to the page", focused().single().left > 100f)
         keys(List(8) { Key.DirectionLeft } + Key.DirectionDown + Key.Enter, after = 3000)
-        rule.onNodeWithText("All Films").assertExists()
+        // The Films page: its tab strip names Unwatched.
+        rule.onNodeWithText("Unwatched").assertExists()
     }
 
     /** A title page has the rail one Left away too. */

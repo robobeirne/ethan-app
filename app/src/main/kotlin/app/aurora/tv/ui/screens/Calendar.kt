@@ -101,26 +101,31 @@ fun eventFlag(e: CalendarEvent): String? = when {
 /**
  * Coming Up: the next month of new episodes for shows this profile follows, and films that
  * reach digital or disc release, a row per day. Silo reads the days in this Fire TV's zone.
+ * Under the Films or Series tab strip ([kind] set, no [heading]) it keeps to that kind.
  */
 @Composable
-fun ComingUpTab() {
+fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    var filter by remember { mutableStateOf("following") }
+    val films = kind == app.aurora.silo.discover.MOVIES
+    var filter by remember { mutableStateOf(if (films) "all" else "following") }
     val zone = remember { ZoneId.systemDefault().id }
     val today = remember { LocalDate.now() }
     val loader = rememberLoader(listOf(graph.store.profile?.id, graph.demo, filter)) {
         graph.catalog.calendar(today.toString(), today.plusDays(30).toString(), filter, zone)
+            .map { d -> if (kind == null) d else d.copy(items = d.items.filter { app.aurora.silo.discover.LibraryTabs.eventFits(kind, it.seriesId) }) }
     }
-    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-        T("Coming Up", Type.page, Modifier.padding(start = G.contentX))
-        Gap(h = 4.dp)
-        T("New episodes and home releases over the next 30 days.", Type.meta, Modifier.padding(start = G.contentX))
-        Gap(h = 12.dp)
+    Column(Modifier.fillMaxSize().padding(top = if (heading) G.safeTop + 6.dp else 0.dp)) {
+        if (heading) {
+            T("Coming Up", Type.page, Modifier.padding(start = G.contentX))
+            Gap(h = 4.dp)
+            T("New episodes and home releases over the next 30 days.", Type.meta, Modifier.padding(start = G.contentX))
+            Gap(h = 12.dp)
+        }
         Row(Modifier.padding(start = G.contentX).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("following" to "Shows you watch", "watchlist" to "My List", "all" to "Everything").forEach { (k, label) ->
-                Chip(label, selected = filter == k) { filter = k }
-            }
+            val choices = if (films) listOf("watchlist" to "My List", "all" to "Everything")
+                else listOf("following" to "Shows you watch", "watchlist" to "My List", "all" to "Everything")
+            choices.forEach { (k, label) -> Chip(label, selected = filter == k) { filter = k } }
         }
         Gap(h = 12.dp)
         when (val l = loader.load) {

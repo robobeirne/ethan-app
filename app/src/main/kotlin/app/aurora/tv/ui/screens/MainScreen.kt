@@ -9,6 +9,8 @@ import app.aurora.tv.ui.components.Listed
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import app.aurora.silo.CatalogQuery
+import app.aurora.silo.discover.LibraryTabs
+import app.aurora.silo.discover.isForeign
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.components.OptionPanel
 import app.aurora.tv.ui.components.Spinner
@@ -19,6 +21,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -898,20 +901,27 @@ fun LibraryProgress(modifier: Modifier = Modifier) {
 /** One built page of Films or Series: its rows, and the genre and decade strips above them. */
 class LibraryPage(val rows: List<HomeSection>, val doors: LibraryDoors?)
 
-/** Films or Series: rows built from the library's own genres, moods, decades and scores, plus a Genres button. */
+/**
+ * Films or Series. A strip of tabs runs across the top, as Jellyfin and Plex draw it: Home holds the
+ * rows built from the library's own genres, moods, decades and scores; Continue, Upcoming, For you,
+ * Best of, Unwatched, My List and All open in place under the strip; Genres opens a list; Networks,
+ * Studios, people and Categories open their own pages.
+ */
 @Composable
 private fun LibraryTab(kind: String) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val word = if (kind == "movies") "Films" else "Series"
     val type = if (kind == "movies") "movie" else "series"
-    // Two views of one library: rows to browse like Home, or every title in a grid with a sort.
-    var grid by rememberSaveable(kind) { mutableStateOf(false) }
-    // The chip that opened another page. Back puts focus on it again, not on Play.
+    // The open tab. Kept with the page, so Back from a title opened under Continue finds Continue.
+    var tab by rememberSaveable(kind) { mutableStateOf(LibraryTabs.HOME) }
+    // The tab that opened another page, or was just chosen. Focus goes back to it, not to Play.
     var away by rememberSaveable(kind) { mutableStateOf<String?>(null) }
-    val chipBack = remember { FocusRequester() }
+    val tabBack = remember { FocusRequester() }
+    // A tab chosen with OK keeps focus on the strip while the grid below changes.
+    var picked by remember { mutableStateOf(false) }
     // The return is paid once: a later visit opens on Play again.
-    LaunchedEffect(Unit) { if (away != null) { delay(900); away = null } }
+    LaunchedEffect(away) { if (away != null) { delay(900); away = null } }
     val window = graph.settings.newWindowDays
     // A built page is kept for five minutes after it leaves the screen: switching tabs, or Back from a title, shows it at once.
     // Rows and strips are kept as one, so the strips never leave a page whose rows stay.
@@ -929,11 +939,34 @@ private fun LibraryTab(kind: String) {
     // The five minutes count from when the page was last on screen: a title opened from a page
     // that had been up for six still finds it on Back.
     androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
-    if (grid) { LibraryGrid(kind) { grid = false }; return }
     var genres by remember { mutableStateOf(false) }
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
+    val tabs = remember(kind, graph.kids) { LibraryTabs.of(kind, graph.kids) }
+    val choose: (LibraryTabs.Tab) -> Unit = { t ->
+        when (t.opens) {
+            LibraryTabs.Opens.Rows, LibraryTabs.Opens.InPlace -> if (t.id != tab) { picked = true; away = t.id; tab = t.id }
+            LibraryTabs.Opens.List -> genres = true
+            LibraryTabs.Opens.Page -> {
+                away = t.id
+                when (t.id) {
+                    // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.
+                    LibraryTabs.NETWORKS -> nav.go(Route.Networks)
+                    // A24, Warner, Pixar and the rest, and the film-makers behind them.
+                    LibraryTabs.STUDIOS -> nav.go(Route.Studios)
+                    LibraryTabs.DIRECTORS -> nav.go(Route.Directors)
+                    LibraryTabs.ACTORS -> nav.go(Route.Actors)
+                    // Every Best Picture winner as one road: on the server, watched, missing.
+                    LibraryTabs.BEST_PICTURE -> nav.go(Route.Saga(app.aurora.silo.discover.Awards.BEST_PICTURE))
+                    // Every list in the library: channels, stories, countries, critics, decades.
+                    else -> nav.go(Route.Categories(kind))
+                }
+            }
+        }
+    }
+    val strip: @Composable () -> Unit = { TabStrip(tabs, tab, away, tabBack, choose) }
+    val toHome = { picked = true; away = LibraryTabs.HOME; tab = LibraryTabs.HOME }
     Box(Modifier.fillMaxSize()) {
-        when (val l = loader.load) {
+        if (tab == LibraryTabs.HOME) when (val l = loader.load) {
             Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.rows.isEmpty()) Centered {
@@ -945,20 +978,29 @@ private fun LibraryTab(kind: String) {
                         if (doors.decades.isNotEmpty()) DoorStrip("Decades", doors.decades, word, restore, onTile) { nav.go(it.target) }
                     }
                 }
-            }, browse = {
-                Chip("All $word", icon = Icons.grid) { grid = true }
-                Chip("Genres", icon = Icons.chevronDown) { genres = true }
-                // Every list in the library: channels, stories, countries, critics, decades.
-                if (!graph.kids) Chip("Categories", focusRequester = chipBack.takeIf { away == "categories" }) { away = "categories"; nav.go(Route.Categories(kind)) }
-                // HBO, the BBC, Netflix and the rest: every channel and service the server holds series from.
-                if (kind == "series") Chip("Networks", focusRequester = chipBack.takeIf { away == "networks" }) { away = "networks"; nav.go(Route.Networks) }
-                // A24, Warner, Pixar and the rest, and the film-makers behind them.
-                if (kind == "movies" && !graph.kids) Chip("Studios", focusRequester = chipBack.takeIf { away == "studios" }) { away = "studios"; nav.go(Route.Studios) }
-                if (kind == "movies" && !graph.kids) Chip("Directors", focusRequester = chipBack.takeIf { away == "directors" }) { away = "directors"; nav.go(Route.Directors) }
-                if (kind == "movies" && !graph.kids) Chip("Actors", focusRequester = chipBack.takeIf { away == "actors" }) { away = "actors"; nav.go(Route.Actors) }
-                // Every Best Picture winner as one road: on the server, watched, missing.
-                if (kind == "movies" && !graph.kids) Chip("Best Picture", focusRequester = chipBack.takeIf { away == "bestpicture" }) { away = "bestpicture"; nav.go(Route.Saga(app.aurora.silo.discover.Awards.BEST_PICTURE)) }
-            }, startFocus = chipBack.takeIf { away != null })
+            }, browse = strip, startFocus = tabBack.takeIf { away != null })
+        } else {
+            // The page's name and the same strip, then the tab's grid. Back returns to Home.
+            val header: @Composable () -> Unit = {
+                Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T(word, Type.page, size = 24.sp); Gap(w = 16.dp); strip()
+                }
+            }
+            if (tab == LibraryTabs.ALL) LibraryGrid(kind, onBack = toHome, header = header)
+            else {
+                androidx.activity.compose.BackHandler(enabled = FocusTrail.panels == 0) { toHome() }
+                Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
+                    header()
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (tab) {
+                            LibraryTabs.UPCOMING -> ComingUpTab(kind = kind, heading = false)
+                            LibraryTabs.FOR_YOU -> ForYouGrid(kind)
+                            else -> TabGrid(kind, tab)
+                        }
+                    }
+                }
+            }
+            if (picked) LaunchedEffect(tab) { tabBack.focusSoon() }
         }
         // Netflix-style: Genres opens a list right here; a pick opens that genre's grid.
         val names = (facets.load as? Load.Ready)?.value?.genres.orEmpty()
@@ -966,6 +1008,81 @@ private fun LibraryTab(kind: String) {
             nav.go(Route.Browse(BrowseFilter(type = type, genre = g.ifBlank { null })))
         }) { genres = false }
     }
+}
+
+/**
+ * The tabs across the top of Films and Series, in one dark pill: the open tab is lit, the
+ * focused one white. A long strip scrolls with focus. [focusOn] names the tab that takes
+ * [requester], so focus returns to the tab that was chosen or that opened another page.
+ */
+@Composable
+fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, focusOn: String?, requester: FocusRequester, onPick: (LibraryTabs.Tab) -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(Modifier.clip(shape).background(Color(0xB3141418)).border(1.dp, Color(0x1FFFFFFF), shape)
+        .horizontalScroll(rememberScrollState()).padding(4.dp).endsRight(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        tabs.forEach { t ->
+            val on = t.id == current
+            Focusable({ onPick(t) }, shape = RoundedCornerShape(18.dp), scale = 1f, ring = false,
+                focusRequester = requester.takeIf { t.id == (focusOn ?: current) },
+                label = if (on) "${t.label}, selected" else t.label) { f ->
+                Row(Modifier.background(when { f -> G.focus; on -> Color(0x47FFFFFF); else -> Color.Transparent }).padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val c = when { f -> Color.Black; on -> G.ink; else -> G.inkDim }
+                    T(t.label, Type.meta, color = c, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    if (t.opens == LibraryTabs.Opens.List) { Gap(w = 4.dp); Icon(Icons.chevronDown, 12.dp, c) }
+                }
+            }
+        }
+    }
+}
+
+/** An in-place tab answered by Silo across the whole server: Continue, Best of, Unwatched, My List. */
+@Composable
+private fun TabGrid(kind: String, id: String) {
+    val graph = LocalGraph.current
+    val ask = LibraryTabs.ask(kind, id) ?: return
+    val apart = graph.settings.foreignApart
+    val q = CatalogQuery(type = if (kind == "movies") "movie" else "series", rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE)
+        .let { if (ask.englishOnly) it.englishOnly(apart) else it }
+    val loader = rememberLoader(Triple(kind, id, graph.demo to apart)) { graph.catalog.query(q) }
+    when (val l = loader.load) {
+        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+        is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+        is Load.Ready -> if (l.value.items.isEmpty()) LibraryTabs.empty(kind, id).let { (head, line) -> Centered { EmptyNote(head, line) } } else {
+            val paged = rememberPaged("tab|$kind|$id|$apart", l.value) { c -> graph.catalog.query(q.copy(cursor = c)) }
+            PosterGrid(null, paged.items, { PagedCache.clear(); loader.retry() }, topPad = 0.dp, caption = { tabCaption(it, id) }, onNearEnd = paged::more)
+        }
+    }
+}
+
+/** For you: the titles your taste ranks highest, varied, foreign-language titles apart when they live apart. */
+@Composable
+private fun ForYouGrid(kind: String) {
+    val graph = LocalGraph.current
+    val apart = graph.settings.foreignApart
+    val loader = rememberLoader(Triple(kind, graph.demo, graph.store.profile?.id to apart)) {
+        val d = graph.discovery()
+        d.taste to d.taste.topPicks(kind, 60).filter { !apart || !it.isForeign }
+    }
+    when (val l = loader.load) {
+        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+        is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+        is Load.Ready -> {
+            val (taste, items) = l.value
+            if (items.isEmpty()) LibraryTabs.empty(kind, LibraryTabs.FOR_YOU).let { (head, line) -> Centered { EmptyNote(head, line) } }
+            else PosterGrid(null, items, { graph.forgetDiscovery(); loader.retry() }, topPad = 0.dp, caption = { taste.match(it)?.let { m -> "$m% match" } })
+        }
+    }
+}
+
+/** The line under a poster in a tab's grid: what the tab is about. */
+private fun tabCaption(item: Item, id: String): String? = when (id) {
+    LibraryTabs.CONTINUE -> if (item.isSeries) LibraryTabs.unwatchedCount(item)?.let { if (it == 1) "1 episode to go" else "$it episodes to go" }
+        else if (item.resumeSeconds > 0 && item.totalSeconds > 0) "${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched" else null
+    LibraryTabs.BEST -> if (item.isSeries) item.ratingImdb?.let { "IMDb $it" } else listOfNotNull(item.ratingRtCritic?.let { "$it%" }, item.ratingImdb?.let { "IMDb $it" }).joinToString("  ·  ").ifEmpty { null }
+    LibraryTabs.UNWATCHED -> item.addedAt?.let { "Added " + shortDate(it) }
+    else -> null
 }
 
 /** Films and Series rows, kept briefly so a tab switch doesn't rebuild them. */
@@ -999,7 +1116,7 @@ object RowsMemo {
  * filter page with this grid's sort. Back returns to the rows.
  */
 @Composable
-private fun LibraryGrid(kind: String, onBack: () -> Unit) {
+private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable () -> Unit)? = null) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val s = graph.settings
@@ -1032,9 +1149,10 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
     var sortOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-        Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+        val count = (loader.load as? Load.Ready)?.let { titlesLabel(it.value.total ?: it.value.items.size) + (jump?.let { j -> ", from ${j.letter}" } ?: "") }
+        if (header != null) header() else Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             T("All $word", Type.page)
-            (loader.load as? Load.Ready)?.let { Gap(w = 12.dp); T(titlesLabel(it.value.total ?: it.value.items.size) + (jump?.let { j -> ", from ${j.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
+            count?.let { Gap(w = 12.dp); T(it, Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1048,6 +1166,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
             // Eight sort chips in a row ran off the right edge.
             Chip("Sort: " + sortName(sort, sorts), icon = Icons.chevronDown, focusRequester = fr) { sortOpen = true }
             if (sort != "random") directionLabels(sort).let { (usual, other) -> Chip(if (flip) other else usual, icon = Icons.sort) { flip = !flip } }
+            // Under the tab strip the count moves here, beside the sorts.
+            if (header != null) count?.let { Box(Modifier.height(33.dp).padding(start = 8.dp), contentAlignment = Alignment.Center) { T(it, Type.meta) } }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loader.load) {
@@ -1071,7 +1191,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit) {
         if (k != sort) { sort = k; flip = false; if (kind == "movies") s.filmsSort = k else s.seriesSort = k }
     }) { sortOpen = false }
     }
-    LaunchedEffect(Unit) { fr.focusSoon() }
+    // Under the tab strip, focus stays on the tab that opened the grid.
+    if (header == null) LaunchedEffect(Unit) { fr.focusSoon() }
 }
 
 /**

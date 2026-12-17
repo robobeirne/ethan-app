@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -148,7 +149,7 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
     add(item.title)
     item.year?.let { add(it.toString()) }
     if (rank != null) add("Number $rank in the Top 10")
-    episodesLeft(item)?.let { add(if (it == 1) "1 episode left" else "$it episodes left") }
+    episodesLeft(item)?.let { add(if (it == 1) "1 unwatched episode" else "$it unwatched episodes") }
     if (item.resumeSeconds > 0 && item.totalSeconds > 0) add("${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched")
 }.joinToString(", ")
 
@@ -224,21 +225,24 @@ fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.padding(6.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape), contentAlignment = Alignment.Center, content = content)
 }
 
-/** Episodes still to watch on a series the profile has started, or null when it hasn't or has finished. */
-fun episodesLeft(item: Item): Int? {
-    val u = item.userState ?: return null
-    if (!item.isSeries || u.played) return null
-    val left = u.unplayedCount ?: return null
-    return left.takeIf { it > 0 && (u.watchedCount ?: 0) > 0 }
-}
+/**
+ * Episodes not yet watched on a series not finished, started or not, as Jellyfin counts them.
+ * Null on films, on finished series and when Silo sends no count.
+ */
+fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)
 
-/** "3 left" in a card's corner. */
+/** The count of unwatched episodes in a poster's corner: a green disc with the number, as Jellyfin draws it. */
 @Composable
 fun LeftMark(left: Int, modifier: Modifier) {
-    Box(modifier.padding(6.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE0141414)).padding(horizontal = 7.dp, vertical = 2.dp)) {
-        T("$left left", Type.caption, color = G.ink)
+    val label = if (left > 999) "999+" else left.toString()
+    Box(modifier.padding(6.dp).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clip(RoundedCornerShape(12.dp)).background(UNWATCHED_GREEN)
+        .padding(horizontal = if (label.length > 2) 6.dp else 3.dp), contentAlignment = Alignment.Center) {
+        T(label, Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
     }
 }
+
+/** A green that reads on any poster with white figures: darker than the score green. */
+val UNWATCHED_GREEN = Color(0xFF2E9E4F)
 
 // ---------------------------------------------------------------- ratings
 

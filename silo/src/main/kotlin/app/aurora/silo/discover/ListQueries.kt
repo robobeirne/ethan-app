@@ -24,7 +24,16 @@ object ListQueries {
     private fun anyOf(rules: List<QueryRule>) = ListQuery(emptyList(), listOf(rules))
 
     /** Titles in English, or with no language on record ("" or TMDB's "xx"): one of these holds. */
+    /**
+     * English-speaking countries of origin. A title with no language on record, or TMDB's "xx", counts as
+     * English only when it comes from one of these: a foreign series with its language missing stayed in view.
+     */
+    val englishCountries: List<String> = listOf("US", "GB", "UK", "IE", "CA", "AU", "NZ")
     val englishGroup: List<QueryRule> = listOf(r("original_language", "is", "en"), r("original_language", "is", ""), r("original_language", "is", "xx"))
+    /** The second half of the English rule: in English, or from an English-speaking country. */
+    val englishOrigin: List<QueryRule> = listOf(r("original_language", "is", "en")) + englishCountries.map { r("country", "is", it) }
+    /** Both groups must hold: an English title, or one with no language on record from an English-speaking country. */
+    val englishGroups: List<List<QueryRule>> = listOf(englishGroup, englishOrigin)
     /** Titles in any other language: all of these hold. */
     val foreignRules: List<QueryRule> = listOf(r("original_language", "is_not", "en"), r("original_language", "is_not", ""), r("original_language", "is_not", "xx"))
 
@@ -97,7 +106,7 @@ object ListQueries {
     fun of(id: String, library: List<Item> = emptyList(), foreignApart: Boolean = true): ListQuery? {
         val q = plain(id, library) ?: return null
         // Outside the Foreign language lists, only English titles, as on the TV's own lists.
-        return if (ListEngine.keepsForeign(id, foreignApart = foreignApart)) q else q.copy(any = q.any + listOf(englishGroup))
+        return if (ListEngine.keepsForeign(id, foreignApart = foreignApart)) q else q.copy(any = q.any + englishGroups)
     }
 
     private fun plain(id: String, library: List<Item>): ListQuery? {

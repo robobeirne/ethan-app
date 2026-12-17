@@ -99,7 +99,7 @@ fun BrowseFilter.toQuery(foreignApart: Boolean = false): CatalogQuery {
     val namesPlace = network != null || kids?.branded == true || (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
     return CatalogQuery(
         type = type ?: "video", rules = rules, sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, libraryId = libraryId,
-        anyOf = any + if (foreignApart && !namesPlace) listOf(app.aurora.silo.discover.ListQueries.englishGroup) else emptyList(),
+        anyOf = any + if (foreignApart && !namesPlace) app.aurora.silo.discover.ListQueries.englishGroups else emptyList(),
         kidsShelf = kids != null,
     )
 }
