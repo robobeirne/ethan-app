@@ -291,8 +291,9 @@ class ScreensTest {
 
     @Test fun allSeries() {
         show(Route.Main(Tab.Series))
-        // The page's own chips sit above Play: Up, then OK on "All Series".
-        keys(listOf(Key.DirectionUp, Key.Enter))
+        // 0.46: Up from Play reaches the tab strip on Home. All is seven tabs to the right.
+        keys(listOf(Key.DirectionUp), after = 600)
+        keys(List(7) { Key.DirectionRight } + Key.Enter)
         snap("33-all-series")
         org.junit.Assert.assertTrue("All Series did not open", rule.onAllNodesWithText("Filter", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
