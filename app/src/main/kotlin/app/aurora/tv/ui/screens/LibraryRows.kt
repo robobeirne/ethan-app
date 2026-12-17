@@ -170,7 +170,7 @@ fun withRecommendations(sections: List<HomeSection>, d: app.aurora.tv.Discovery,
 
 /** Adds "English, or no language on record" to [this] when foreign-language titles live apart. */
 fun app.aurora.silo.CatalogQuery.englishOnly(on: Boolean = true): app.aurora.silo.CatalogQuery =
-    if (on) copy(anyOf = anyOf + listOf(app.aurora.silo.discover.ListQueries.englishGroup)) else this
+    if (on) copy(anyOf = anyOf + app.aurora.silo.discover.ListQueries.englishGroups) else this
 
 /**
  * Home's rows with foreign-language titles taken out, where Silo says what language a title is in.

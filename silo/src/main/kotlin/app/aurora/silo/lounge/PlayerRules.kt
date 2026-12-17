@@ -350,8 +350,19 @@ object OwnSound {
     /** True for a decoder name which is the app's own. */
     fun mine(decoder: String?): Boolean = decoder?.startsWith("ffmpeg", ignoreCase = true) == true
 
-    /** The decoder in the stream panel: the app's own gets plain words. */
-    fun label(decoder: String?): String? = if (mine(decoder)) "decoded by the app" else decoder
+    /** Stands for the decoder when the sound leaves as a bitstream: no decoder on this device opened for it. */
+    const val RECEIVER = "receiver"
+
+    /**
+     * The decoder in the stream panel: the app's own gets plain words, and a bitstream says where it goes.
+     * 0.45.4 on a Cube: Dolby Digital went to the receiver and the row read "decoded by the app", from the
+     * app's TrueHD decoder opened a moment before for a track which never played.
+     */
+    fun label(decoder: String?): String? = when {
+        decoder == RECEIVER -> "sent to the receiver"
+        mine(decoder) -> "decoded by the app"
+        else -> decoder
+    }
 
     /** The decoder in one line for the diagnostics page. [adds] is what it plays here beyond the device's own list. */
     fun line(loaded: Boolean, adds: List<String>, version: String?): String = when {

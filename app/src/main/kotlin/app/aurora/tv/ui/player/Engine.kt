@@ -358,11 +358,15 @@ class ExoEngine(
                 .setTargetBufferBytes(budget).setPrioritizeTimeOverSizeThresholds(true).build()
         ) { allocator.totalBytesAllocated < capBytes }
         Trace.say("buffer ${window / 1000} s within ${budget shr 20} MB, cap ${capBytes shr 20} MB of heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
-        runCatching { Trace.say(OwnDecoder.setReport(context, player.audioAttributes)) }
+        val soundAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+        // 0.45.4 read the attributes from the player one line before the player existed, and the line never printed.
+        // A report which fails says so now.
+        runCatching { Trace.say(OwnDecoder.setReport(context, soundAttributes)) }
+            .onFailure { e -> Trace.say("sound: the set report failed: ${e.javaClass.simpleName}: ${e.message?.take(100)}") }
         player = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
             .setLoadControl(load)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setAudioAttributes(soundAttributes, true)
             .setHandleAudioBecomingNoisy(false)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .build()
@@ -448,6 +452,8 @@ class ExoEngine(
                 speedLocked = !androidx.media3.common.util.Util.isEncodingLinearPcm(config.encoding)
                 outputAt = android.os.SystemClock.elapsedRealtime()
                 Trace.say(app.aurora.silo.lounge.Jam.output(!speedLocked, Integer.bitCount(config.channelConfig), config.sampleRate, config.bufferSize))
+                // A bitstream opens no decoder here: whatever decoder opened last belongs to another track.
+                if (speedLocked) stats = stats.copy(audioDecoder = app.aurora.silo.lounge.OwnSound.RECEIVER)
                 if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
             }
             // The life of the sound output, in the log: a picture which freezes with film in hand is read from these lines.

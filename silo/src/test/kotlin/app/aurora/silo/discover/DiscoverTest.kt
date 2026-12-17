@@ -27,9 +27,11 @@ class DiscoverTest {
     }
 
     @Test fun thrillerSeriesExistWithoutATvThrillerGenre() {
-        val lib = (1..4).map { show("s$it", listOf("Crime", "Mystery"), country = "DK") } + show("x", listOf("Comedy"))
-        val lists = ListEngine.build(lib, SERIES)
-        assertEquals(4, lists.single { it.id == "thriller" }.items.size)
+        val us = (1..4).map { show("s$it", listOf("Crime", "Mystery")) }
+        // Danish series with no language on record count as foreign since 0.46: Nordic Noir holds them, Thriller does not.
+        val dk = (1..4).map { show("d$it", listOf("Crime", "Mystery"), country = "DK") }
+        val lists = ListEngine.build(us + dk + show("x", listOf("Comedy")), SERIES)
+        assertEquals(us.map { it.id }.toSet(), lists.single { it.id == "thriller" }.items.map { it.id }.toSet())
         assertEquals("Thriller Series", lists.single { it.id == "thriller" }.title)
         assertEquals(4, lists.single { it.id == "nordicnoir" }.items.size)
         assertEquals("HBO", lists.single { it.id == "brand-hbo" }.title)

@@ -645,6 +645,9 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 }
                 "watched" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { live(it).played == want } }
                 "in_progress" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { (it.id in pos) == want } }
+                "in_watchlist" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { (it.id in list) == want } }
+                // Any date: a title watched at all, a series through an episode it has seen.
+                "last_watched" -> l.filter { t -> live(t).let { it.played || it.id in pos || (it.userState?.watchedCount ?: 0) > 0 } }
                 else -> l
             }
         }

@@ -106,6 +106,7 @@ class OwnSoundTest {
         assertEquals("decoded by the app", OwnSound.label("ffmpeg7.1-truehd"))
         assertEquals("c2.dolby.eac3.decoder", OwnSound.label("c2.dolby.eac3.decoder"))
         assertNull(OwnSound.label(null))
+        assertEquals("sent to the receiver", OwnSound.label(OwnSound.RECEIVER))
         assertTrue(OwnSound.failed("FfmpegAudioRenderer")); assertFalse(OwnSound.failed("MediaCodecAudioRenderer")); assertFalse(OwnSound.failed(null))
         assertEquals("Plays truehd, dts (FFmpeg 7.1)", OwnSound.line(true, own, "7.1"))
         assertEquals("Not loaded on this device", OwnSound.line(false, emptyList(), null))

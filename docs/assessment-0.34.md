@@ -848,3 +848,14 @@ The repair in 0.45.3 was correct work on a real defect, and the report in sectio
 0.45.4 changes no playback. It logs what the set reports at each start, logs a start which fails before a stream opens, and makes Back leave the "Can't play" screen.
 
 Lesson: a cause is named when a run shows it. Until then the report says "fits" and the next build carries the log line which would prove or refute it.
+
+## 23. 0.46.0: tabs on Films and Series
+
+Date: 17 December 2026. A request from the household, with two pictures of another client's library page: a strip of tabs, and posters with a green count of unwatched episodes.
+
+Films and Series get a strip of tabs in place of the chips: Home, Continue, Upcoming, For you, Best of, Unwatched, My List, All, then Genres and the pages. Seven tabs open in place. Series posters show the unwatched count on every series not finished. A series page has a Mark watched button. Foreign-language titles with no language on record now stay out of the English lists unless they come from an English-speaking country.
+
+Checked against the Silo source before building: "in progress" never matches a series, since progress is kept per episode. Continue for series asks for a last-watched date and not finished instead.
+
+The same day, 0.45.4 on one Cube settled section 22. With the TV asleep, `dumpsys audio` lists no HDMI device for any stream and Dolby decodes to two channels; with the TV on, the same track goes out as a 6 channel bitstream. The three stereo runs were taken with the TV asleep. The report line of 0.45.4 never printed, because it read the player before the player was built: a fault of the kind section 22 warned of, in the measuring code itself. 0.46.0 fixes it and logs a failed report.
+
