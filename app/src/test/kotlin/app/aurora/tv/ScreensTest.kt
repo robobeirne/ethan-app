@@ -291,9 +291,9 @@ class ScreensTest {
 
     @Test fun allSeries() {
         show(Route.Main(Tab.Series))
-        // 0.46: Up from Play reaches the tab strip on Home. All is seven tabs to the right.
+        // Up from Play reaches the tab strip on Home. 0.47: All is the next tab.
         keys(listOf(Key.DirectionUp), after = 600)
-        keys(List(7) { Key.DirectionRight } + Key.Enter)
+        keys(listOf(Key.DirectionRight, Key.Enter))
         snap("33-all-series")
         org.junit.Assert.assertTrue("All Series did not open", rule.onAllNodesWithText("Filter", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
@@ -676,11 +676,44 @@ class ScreensTest {
     /** The same from the Films rows. */
     @Test fun filmRowsBackReturnsToPoster() {
         show(Route.Main(Tab.Films))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        // Past the genres and Continue Watching, where OK plays, to Recently Added.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         val before = focusedLabel()
         keys(listOf(Key.Enter))
         back()
         org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** Home's Continue Watching Films: Back from the film started there lands on its card. */
+    @Test fun homeContinueBackReturnsToCard() {
+        show(Route.Main())
+        keys(listOf(Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        org.junit.Assert.assertTrue("a Continue Watching card: $before", before.contains("watched"))
+        keys(listOf(Key.Enter))
+        backOutOfPlayer()
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    private fun panes(): List<String> = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("pane") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle) != null }).fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.PaneTitle] }
+
+    /** 0.47: Films opens on its own Continue Watching. Back from the film started there lands on its card. */
+    @Test fun filmContinueBackReturnsToCard() {
+        show(Route.Main(Tab.Films))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        val before = focusedLabel()
+        org.junit.Assert.assertTrue("a Continue Watching card: $before", before.contains("watched"))
+        keys(listOf(Key.Enter))
+        backOutOfPlayer()
+        org.junit.Assert.assertEquals(before, focusedLabel())
+    }
+
+    /** The first Back in the player hides its controls, the next one leaves. */
+    private fun backOutOfPlayer() {
+        org.junit.Assert.assertEquals(listOf("Player"), panes())
+        var n = 0
+        while ("Player" in panes() && n++ < 3) back()
+        org.junit.Assert.assertFalse("Back leaves the player", "Player" in panes())
     }
 
     /** From the Series rows, down into the episodes and Back twice: the poster again. */
@@ -697,7 +730,8 @@ class ScreensTest {
     /** Closing a card's menu hands focus back to the card that opened it. */
     @Test fun menuCloseReturnsFocus() {
         show(Route.Main())
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        // 0.47: past Continue Watching Films and Series, onto a row of titles.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         val before = focusedLabel()
         keys(listOf(Key.Menu))
         org.junit.Assert.assertNotEquals("the menu never opened", before, focusedLabel())
@@ -747,11 +781,13 @@ class ScreensTest {
     }
 
     /** Films keeps foreign-language titles to a row of their own. */
+    /** 0.47: foreign-language titles have their own section on the rail, films and series, newest first. */
     @Test fun foreignRow() {
-        show(Route.Main(Tab.Films)); settle(1500)
-        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Foreign-Language Films")); settle(800)
-        rule.onNodeWithText("Foreign-Language Films").assertExists()
-        snap("82-foreign-row")
+        show(Route.Main(Tab.World)); settle(1500)
+        rule.onNodeWithText("International").assertExists()
+        snap("82-international")
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("International Films", substring = true))[0].performClick(); settle(2500)
+        rule.onAllNodesWithText("International films", substring = true).fetchSemanticsNodes().let { org.junit.Assert.assertTrue("the grid opens", it.isNotEmpty()) }
     }
 
     /** The setting that mixes them back in. */
@@ -1113,8 +1149,8 @@ class ScreensTest {
         keys(listOf(Key.DirectionRight), after = 1500)
         assertTrue("Right didn't return to the page", focused().single().left > 100f)
         keys(List(8) { Key.DirectionLeft } + Key.DirectionDown + Key.Enter, after = 3000)
-        // The Films page: its tab strip names Unwatched.
-        rule.onNodeWithText("Unwatched").assertExists()
+        // The Films page: its tab strip names Best of.
+        rule.onNodeWithText("Best of").assertExists()
     }
 
     /** A title page has the rail one Left away too. */

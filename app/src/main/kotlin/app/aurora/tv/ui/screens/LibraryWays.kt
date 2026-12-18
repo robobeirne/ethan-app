@@ -75,7 +75,7 @@ fun <T> TileStrip(
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(allLabel, 22.sp, maxLines = 1)
+                        MarqueeText(allLabel, 24.sp, maxLines = 1)
                     }
                 }
             }
@@ -159,7 +159,7 @@ suspend fun libraryWays(graph: app.aurora.tv.Graph, kind: String): LibraryWays =
  * The strips under the rows, in the order the household asked for (0.47): decades, then studios
  * and directors on Films, networks on Series, then the sagas.
  */
-fun libraryMidStrips(kind: String, rows: Int, decades: List<Door>, ways: LibraryWays, word: String): List<MidStrip> = buildList {
+fun libraryMidStrips(kind: String, rows: Int, decades: List<Door>, ways: LibraryWays, word: String, kids: Boolean = false): List<MidStrip> = buildList {
     val films = kind == "movies"
     if (!films && ways.makers.isNotEmpty()) add(MidStrip(rows, "networks") { restore, onTile ->
         val nav = LocalNav.current
@@ -181,4 +181,18 @@ fun libraryMidStrips(kind: String, rows: Int, decades: List<Door>, ways: Library
         val nav = LocalNav.current
         SagaStrip("Sagas", ways.sagas, restore, onTile, onAll = { nav.go(Route.Sagas) }) { nav.go(Route.Saga(it.saga.id)) }
     })
+    // What the tab strip held before 0.47 and no strip above shows: Categories, and on Films the actors and Best Picture.
+    if (!kids) add(MidStrip(rows, "more") { restore, onTile ->
+        val nav = LocalNav.current
+        DoorStrip("More ways in", moreDoors(kind), word, restore, onTile) { nav.go(it.target) }
+    })
+}
+
+/** The last strip on Films or Series: every list in the library, and on Films the actors and the Best Picture road. */
+fun moreDoors(kind: String): List<Door> = buildList {
+    add(Door("more:categories", "Categories", null, DOOR_PALETTE[3], route = Route.Categories(kind)))
+    if (kind == "movies") {
+        add(Door("more:actors", "Actors", null, DOOR_PALETTE[0], route = Route.Actors))
+        add(Door("more:bestpicture", "Best Picture", null, DOOR_PALETTE[2], route = Route.Saga(app.aurora.silo.discover.Awards.BEST_PICTURE)))
+    }
 }

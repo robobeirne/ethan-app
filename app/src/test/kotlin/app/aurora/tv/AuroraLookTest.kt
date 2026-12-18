@@ -198,8 +198,6 @@ class AuroraLookTest {
         assertTrue("the billboard carries on", has("CARRY ON"))
         assertEquals("Resume", focusedLabel())
         assertTrue("it says when the title would end", has("left, ends"))
-        assertTrue(has("Tonight"))
-        assertTrue(has("Saturday 12 December"))
         snap("214-home-aurora")
     }
 
@@ -212,7 +210,10 @@ class AuroraLookTest {
 
     @Test fun tonightSitsUnderContinueWatchingAndBackReturnsToItsTile() {
         show(Route.Main())
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        // 0.47: under both Continue Watching rows, films then series.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        assertTrue(has("Tonight"))
+        assertTrue(has("Saturday 12 December"))
         val tile = focusedLabel()
         assertTrue(tile, tile.contains("Tonight's film", ignoreCase = true) || tile.contains("On air", ignoreCase = true) || tile.contains("Advent", ignoreCase = true))
         snap("215-home-tonight")
@@ -224,6 +225,7 @@ class AuroraLookTest {
     @Test fun tonightCanBeSwitchedOff() {
         graph.settings.tonightStrip = false
         show(Route.Main())
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         assertFalse(has("Saturday 12 December"))
     }
 

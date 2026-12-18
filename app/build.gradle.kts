@@ -16,6 +16,8 @@ class Brand(val key: String, p: Properties) {
     val tag: String = p.getProperty("tag").orEmpty()
     val applicationId: String = p.getProperty("applicationId") ?: error("brands/$key.properties needs applicationId=")
     val updateRepo: String = p.getProperty("updateRepo").orEmpty()
+    /** The code that fetches this brand's newest APK in the Downloader app on a Fire TV, or empty. */
+    val downloader: String = p.getProperty("downloader").orEmpty()
 }
 fun props(f: File) = Properties().also { p -> f.inputStream().use { p.load(it) } }
 val brandDir = rootProject.file("brands")
@@ -67,6 +69,7 @@ android {
                 buildConfigField("String", "BRAND_TAG", quoted(b.tag))
                 buildConfigField("String", "BRAND_KEY", quoted(b.key))
                 buildConfigField("String", "UPDATE_REPO", quoted(if (storeBuild) "" else b.updateRepo))
+                buildConfigField("String", "DOWNLOADER_CODE", quoted(if (storeBuild) "" else b.downloader))
                 buildConfigField("String", "BRAND_SERVER", quoted(builtInServer(b.key)))
             }
         }

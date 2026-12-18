@@ -40,9 +40,18 @@ import app.aurora.tv.update.UpdateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** The second way to the newest version, for when the in-app install is refused. Null when the build has no code. */
+fun downloaderLine(): String? = Brand.DOWNLOADER.takeIf { it.isNotBlank() }?.let {
+    "Or open the Downloader app, type $it and press Go. It fetches the newest ${Brand.NAME} straight from GitHub."
+}
+
 /** Settings > Check for updates: check, show what's new, download, install. */
 /** An update found in the background, shown at the top of Settings until it is installed. */
-object PendingUpdate { var offer by androidx.compose.runtime.mutableStateOf<UpdateCheck.Available?>(null) }
+object PendingUpdate {
+    var offer by androidx.compose.runtime.mutableStateOf<UpdateCheck.Available?>(null)
+    /** True while the prompt for a newly found version stands over Home. */
+    var prompt by androidx.compose.runtime.mutableStateOf(false)
+}
 
 @Composable
 fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
@@ -114,6 +123,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
                             }
                         }
                         OptionRow("Not now", false) { onClose() }
+                        downloaderLine()?.let { Gap(h = 10.dp); T(it, Type.caption, color = G.inkDim, maxLines = 3) }
                         LaunchedEffect(Unit) { fr.focusSoon() }
                     }
                 }

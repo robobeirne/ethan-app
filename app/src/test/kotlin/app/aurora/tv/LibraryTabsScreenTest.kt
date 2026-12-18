@@ -85,7 +85,8 @@ class LibraryTabsScreenTest {
 
     @Test fun theSeriesPageOpensOnHomeWithTheStrip() {
         show(Route.Main(Tab.Series))
-        listOf("Home", "Continue", "Upcoming", "For you", "Best of", "Unwatched", "My List", "All", "Genres", "Networks", "Categories").forEach {
+        // 0.47: the six tabs the household asked for.
+        listOf("Home", "All", "Continue", "For you", "Best of", "Networks").forEach {
             assertTrue("no $it tab", rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty())
         }
         keys(listOf(Key.DirectionUp), after = 600)
@@ -95,7 +96,7 @@ class LibraryTabsScreenTest {
 
     @Test fun continueOpensInPlaceAndBackReturnsHome() {
         show(Route.Main(Tab.Series))
-        keys(listOf(Key.DirectionUp, Key.DirectionRight), after = 600)
+        keys(listOf(Key.DirectionUp, Key.DirectionRight, Key.DirectionRight), after = 600)
         assertEquals("Continue", focusedLabel())
         keys(listOf(Key.Enter), after = 3000)
         assertEquals("focus stays on the tab", "Continue, selected", focusedLabel())
@@ -105,23 +106,21 @@ class LibraryTabsScreenTest {
         keys(listOf(Key.DirectionDown), after = 600)
         assertTrue("Down reaches a poster: ${focusedLabel()}", focusedLabel().contains("unwatched episode"))
         back()
-        assertTrue("back on Home: ${focusedLabel()}", has("Decades") || focusedLabel() == "Home, selected")
+        assertTrue("back on Home: ${focusedLabel()}", has("Genres") || focusedLabel() == "Home, selected")
     }
 
     @Test fun unwatchedPostersCarryTheGreenCount() {
         show(Route.Main(Tab.Series))
-        rule.onNodeWithText("Unwatched").performClick(); settle()
+        rule.onNodeWithText("All").performClick(); settle()
         assertTrue("series posters name their unwatched episodes", labelled("unwatched episodes"))
         snap("238-series-unwatched-counts")
     }
 
-    @Test fun filmsBestOfAndUpcoming() {
+    @Test fun filmsBestOf() {
         show(Route.Main(Tab.Films))
         rule.onNodeWithText("Best of").performClick(); settle()
         snap("239-films-best-of")
-        rule.onNodeWithText("Upcoming").performClick(); settle()
-        assertTrue("films keep to My List and Everything", has("Everything") && !has("Shows you watch"))
-        snap("240-films-upcoming")
+        assertTrue("Best of lists films with their scores: ${texts()}", has("IMDb"))
     }
 
     @Test fun kidsModeKeepsItsShortStrip() {

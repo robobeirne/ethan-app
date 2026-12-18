@@ -81,6 +81,11 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
     var updateCheckedAt: Long
         get() = prefs.getLong("update_checked", 0L)
         set(v) = prefs.edit().putLong("update_checked", v).apply()
+
+    /** The newest version the update prompt has shown: each new version asks once. */
+    var updatePrompted: String
+        get() = prefs.getString("update_prompted", "").orEmpty()
+        set(v) = prefs.edit().putString("update_prompted", v).apply()
 }
 
 /**

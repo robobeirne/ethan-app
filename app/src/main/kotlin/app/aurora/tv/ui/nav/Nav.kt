@@ -108,7 +108,7 @@ sealed interface Route {
 }
 
 enum class Tab(val label: String) {
-    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Kids("Kids"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Lounge("Lounge"), Inbox("Notifications"), Settings("Settings"),
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Kids("Kids"), World("International"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Lounge("Lounge"), Inbox("Notifications"), Settings("Settings"),
     /** The profile's own page: switch profile, notifications, Coming Up and the Lounge. */
     You("You");
 

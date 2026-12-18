@@ -1,5 +1,6 @@
 package app.aurora.tv
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -93,6 +94,9 @@ class DirectorsStudiosKidsTest {
         k.forEach { key -> rule.onRoot().performKeyInput { pressKey(key) }; settle(300) }
         settle(after)
     }
+    private fun scroller() = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
+        androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
+
     private fun click(text: String) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true)[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500) }
 
     // ---- Directors
@@ -158,8 +162,12 @@ class DirectorsStudiosKidsTest {
 
     @Test fun filmsHasStudiosAndDirectors() {
         show(Route.Main(Tab.Films)); settle(2000)
+        // 0.47: strips under the rows.
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Studios")); settle(1500)
+        assertTrue("Films offers Studios: ${texts()}", has("Studios"))
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Directors")); settle(1500)
         snap("168-films-pills")
-        assertTrue("Films offers Studios and Directors: ${texts()}", has("Studios") && has("Directors"))
+        assertTrue("Films offers Directors: ${texts()}", has("Directors"))
     }
 
     // ---- Kids mode

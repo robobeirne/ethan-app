@@ -143,6 +143,12 @@ fun leaveAsk(): String = "Press Back again to leave ${Brand.NAME}"
  */
 const val LEAVE_ASK_MS = 8_000L
 
+/** How often the app looks for a newer version on its own: a new release is offered the same evening. */
+const val UPDATE_EVERY_MS = 4 * 3_600_000L
+
+/** True when [found] has not been offered yet: each version asks once, however often the app looks. */
+fun shouldPrompt(found: String, prompted: String): Boolean = found.isNotBlank() && found.removePrefix("v") != prompted.removePrefix("v")
+
 private val ROWS_TOP = 284.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
 private val ROW_HEAD = 36.dp
@@ -182,17 +188,19 @@ fun MainScreen(start: Tab) {
         if (!contentFocused && !railOpen) runCatching { contentFocus.requestFocus() }
     }
 
-    // Once a day the app looks for a newer Aurora on GitHub and offers it. Nothing installs without OK.
+    // Every few hours the app looks for a newer version on GitHub. Each new version asks once, over
+    // Home, with Install and the Downloader code (0.47); after that it waits at the top of Settings.
+    // Nothing installs without OK.
     LaunchedEffect(Unit) {
         val now = System.currentTimeMillis()
-        if (app.aurora.tv.BuildConfig.DEBUG || !Brand.UPDATES || now - graph.store.updateCheckedAt < 20 * 3_600_000L) return@LaunchedEffect
+        if (app.aurora.tv.BuildConfig.DEBUG || !Brand.UPDATES || now - graph.store.updateCheckedAt < UPDATE_EVERY_MS) return@LaunchedEffect
         delay(5_000) // let Home load first
         val found = runCatching { graph.updater.check() }.getOrNull() ?: return@LaunchedEffect
         graph.store.updateCheckedAt = now
-        // Never a panel over what you're browsing: a quiet note, and the update waits at the top of Settings.
         (found as? app.aurora.tv.update.UpdateCheck.Available)?.let {
             PendingUpdate.offer = it
-            Toast.show("${Brand.NAME} ${it.release.version.removePrefix("v")} is ready. Install it from Settings.")
+            if (shouldPrompt(it.release.version, graph.store.updatePrompted)) { graph.store.updatePrompted = it.release.version; PendingUpdate.prompt = true }
+            else Toast.show("${Brand.NAME} ${it.release.version.removePrefix("v")} is ready. Install it from Settings.")
         }
     }
 
@@ -235,6 +243,7 @@ fun MainScreen(start: Tab) {
                     Tab.Films -> LibraryTab("movies")
                     Tab.Series -> LibraryTab("series")
                     Tab.Kids -> KidsTab()
+                    Tab.World -> InternationalTab()
                     Tab.Browse -> CategoriesTab()
                     Tab.MyList -> MyListTab()
                     Tab.Search -> SearchTab()
@@ -258,6 +267,8 @@ fun MainScreen(start: Tab) {
                     }
                 }
             }
+            // A new version found in the background: asked once, over Home.
+            if (PendingUpdate.prompt && PendingUpdate.offer != null) UpdatePanel(PendingUpdate.offer) { PendingUpdate.prompt = false }
         }
     }
 }
@@ -381,8 +392,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         Gap(h = if (graph.demo || graph.store.profile?.isChild == true || graph.kids) 6.dp else 18.dp)
-        // Six destinations. Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
-        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.MyList to Icons.bookmark)
+        // Seven destinations (International joined in 0.47). Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
+        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.World to Icons.globe, Tab.MyList to Icons.bookmark)
         val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all
         main.forEach { (t, icon) -> RailItem(t, icon, t == current.rail, labels, focus[t]!!) { onSelect(t) } }
         Spacer(Modifier.weight(1f))
@@ -1003,7 +1014,7 @@ private fun LibraryTab(kind: String) {
                 // Straight to every title, before the genres (0.47).
                 extraButton = { PillButton("All ${word.lowercase()}", Icons.grid, onClick = { picked = true; away = LibraryTabs.ALL; tab = LibraryTabs.ALL }) },
                 strip = l.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> { restore, onTile -> DoorStrip("Genres", g, word, restore, onTile) { nav.go(it.target) } } },
-                midStrips = libraryMidStrips(kind, l.value.rows.size, l.value.doors?.decades.orEmpty(), ways, word),
+                midStrips = libraryMidStrips(kind, l.value.rows.size, l.value.doors?.decades.orEmpty(), ways, word, graph.kids),
                 browse = strip, startFocus = tabBack.takeIf { away != null })
         } else {
             // The page's name and the same strip, then the tab's grid. Back returns to Home.

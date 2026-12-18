@@ -65,6 +65,8 @@ fun countryName(code: String): String = Locale("", code).getDisplayCountry(Local
 
 fun BrowseFilter.rules(): List<QueryRule> = buildList {
     preset?.let { app.aurora.silo.discover.MicroGenres.find(it) }?.let { addAll(it.all) }
+    // The International section's grids: every title not in English.
+    if (preset == INTERNATIONAL) addAll(app.aurora.silo.discover.ListQueries.foreignRules)
     genre?.let { add(Rules.genre(it)) }
     decade?.let { add(Rules.years(it, it + 9)) }
     country?.let { add(Rules.country(it)) }
