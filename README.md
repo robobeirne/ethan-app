@@ -37,7 +37,7 @@ A look of its own
 - A page opens out of the card you pressed and folds back into the card on Back. One switch turns the move into a fade.
 
 Getting around
-- Six places in the side menu: Search, Home, Films, Series, Kids, My List. Settings sits below.
+- Seven places in the side menu: Search, Home, Films, Series, Kids, International, My List. Settings sits below.
 - Your profile's row at the top opens a page of your own: Switch profile, Notifications, Coming Up, the Lounge. The row shows your unread count.
 - Back returns focus to the card, chip or door you came from.
 - Settings, Interface, Look switches to Classic: a flat ground and a red accent. Classic stays in every later release.
@@ -46,7 +46,7 @@ Home
 - Opens on the title you are part-way through, with Resume in focus, the time left and the time the title would end. One press continues.
 - A billboard for the focused title: logo, scores, age rating, length, end time, 4K, HDR, Dolby Vision, Atmos, synopsis.
 - Tonight: a strip of things to do this evening. The film on air on your first channel, one film pick with its end time, the advent door in December, your saga road, the next date on your calendar, a blind ticket, a film-night bracket, a quiz about your own library, and the door to the Lounge.
-- Continue Watching and Next Up in one row. Top 10 on your server. New episodes and new releases.
+- Continue Watching Films and Continue Watching Series as two rows. One Trending row and one Recently Added row. All films and All series buttons under the big picture.
 - New on Your Server stands as a shelf of posters between the rows of wide cards.
 - Top Picks and Because You Watched rows from a recommendation engine that runs on the Fire TV. Nothing leaves your server.
 - Hide rows, reorder them, or build your own row from genre, score and year rules.
@@ -54,11 +54,15 @@ Home
 
 Films and Series
 - Rows to browse, or every title in one grid with an A to Z rail.
-- Genres and Decades strips at the top: one press opens Comedy, Thriller or the 1990s as a grid.
+- Continue Watching, Recently Added and Newest Releases first. Then strips of Networks, Decades, Studios, Directors and Sagas.
+- A Genres strip and an All button at the top: one press opens Comedy, Thriller or every title as a grid.
+- A studio or network opens a page of its own: recently added, newest, best rated, and all its titles.
 - Sort by date added, release, title, IMDb, Tomatometer or length.
-- Rows by network, studio, collection, director and saga.
 - Best-of lists ranked by score, the critics' best of each year from 2020, and roads of Best Picture and Emmy winners.
-- Chips for Categories, Networks, Studios, Directors, Actors and Best Picture at the top of the page.
+- Tabs at the top: Home, All, Continue, For you, Best of, then Sagas on Films and Networks on Series. Categories, Actors and Best Picture sit in More ways in.
+
+International
+- Films and Series tiles: every title not in English, newest added first.
 
 Kids
 - One section for every animated, family and children's film and series on your server, in two halves: Films and Series.
@@ -70,7 +74,7 @@ Kids
 - Nothing rated above 12 or PG-13, no horror, no late-night cartoon channels.
 
 Categories
-- Opens from the Categories chip on Films or Series.
+- Opens from More ways in on Films or Series.
 - More than 100 lists built from your own library: genres, themes, countries, decades, awards, picture quality.
 - Networks, studios, directors and film sagas each have a page. More than 230 networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
 
@@ -94,6 +98,7 @@ Player
 For the household
 - Profiles with PIN lock. Kids mode. Simple mode with large tiles.
 - Requests: search finds titles not on your server, and Silo's request service fetches them.
+- Type a search on your phone: a QR code opens a typing page, on the same Wi-Fi.
 - Movie Night bracket, Watch Tonight, an Advent calendar in December, a year in review, badges.
 
 Proof
@@ -101,6 +106,7 @@ Proof
 - Every page tells a screen reader its name as the page opens. The player's time bar says the position, the length and the keys which move it.
 
 Updates
+- A new release brings up a prompt with the Downloader code, checked every 4 hours.
 - Settings > Check for updates installs the newest release from this repository. Aurora checks the download's checksum, package, version and signing key before the Fire TV installer opens.
 
 The full history is in [CHANGELOG.md](CHANGELOG.md).
