@@ -169,6 +169,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     is Route.Details -> RailPage { DetailsScreen(route.id) }
                     is Route.Player -> PlayerScreen(route.request)
                     is Route.Browse -> RailPage { BrowseScreen(route.filter) }
+                    is Route.Brand -> RailPage { app.aurora.tv.ui.screens.BrandScreen(route.filter) }
                     is Route.Lists -> RailPage { app.aurora.tv.ui.screens.ListScreen(route.kind, route.id) }
                     Route.WatchTonight -> RailPage { app.aurora.tv.ui.screens.WatchTonightScreen() }
                     is Route.Collection -> RailPage { app.aurora.tv.ui.screens.CollectionScreen(route.id, route.name, route.server) }

@@ -13,30 +13,24 @@ import org.junit.Test
 class LibraryTabsTest {
     private fun ids(kind: String, kids: Boolean = false) = LibraryTabs.of(kind, kids).map { it.id }
 
-    @Test fun seriesTabsLeadWithWhatYouWatchNext() {
-        assertEquals(listOf("home", "continue", "upcoming", "foryou", "best", "unwatched", "mylist", "all", "genres", "networks", "categories"), ids("series"))
+    @Test fun seriesTabsAreTheSixTheHouseholdAskedFor() {
+        assertEquals(listOf("home", "all", "continue", "foryou", "best", "networks"), ids("series"))
     }
 
-    @Test fun filmTabsKeepThePeopleAndAwards() {
-        val f = ids(MOVIES)
-        assertEquals(listOf("home", "continue", "upcoming", "foryou", "best", "unwatched", "mylist", "all", "genres"), f.take(9))
-        assertTrue(f.containsAll(listOf("studios", "directors", "actors", "bestpicture", "categories")))
-        assertFalse("networks" in f)
+    @Test fun filmTabsEndOnSagas() {
+        assertEquals(listOf("home", "all", "continue", "foryou", "best", "sagas"), ids(MOVIES))
     }
 
-    @Test fun kidsModeDropsTheGrownUpPages() {
-        val f = ids(MOVIES, kids = true)
-        assertFalse(f.any { it in setOf("studios", "directors", "actors", "bestpicture", "categories") })
+    @Test fun kidsModeDropsTheSagasTab() {
+        assertFalse("sagas" in ids(MOVIES, kids = true))
         assertTrue("networks" in ids("series", kids = true))
-        assertFalse("categories" in ids("series", kids = true))
     }
 
     @Test fun everyTabOpensOneWay() {
         for (kind in listOf("series", MOVIES)) for (t in LibraryTabs.of(kind, false)) {
             when (t.id) {
                 "home" -> assertEquals(LibraryTabs.Opens.Rows, t.opens)
-                "genres" -> assertEquals(LibraryTabs.Opens.List, t.opens)
-                "continue", "upcoming", "foryou", "best", "unwatched", "mylist", "all" -> assertEquals(LibraryTabs.Opens.InPlace, t.opens)
+                "continue", "foryou", "best", "all" -> assertEquals(LibraryTabs.Opens.InPlace, t.opens)
                 else -> assertEquals(LibraryTabs.Opens.Page, t.opens)
             }
         }
@@ -52,12 +46,18 @@ class LibraryTabsTest {
         assertEquals(listOf("in_progress", "watched"), f.rules.map { it.field })
     }
 
-    @Test fun bestOfUsesTheBestOfAllTimeFloors() {
+    @Test fun bestOfFiltersOnImdbAndFallsBackToTmdb() {
+        // Silo holds no critics' scores on many servers: a critics' rule left Best of empty.
         val s = LibraryTabs.ask("series", "best")!!
         assertEquals("rating_imdb", s.sort)
         assertTrue(s.englishOnly)
         val f = LibraryTabs.ask(MOVIES, "best")!!
-        assertEquals(listOf("rating_rt_critic", "rating_imdb"), f.rules.map { it.field })
+        assertEquals(listOf("rating_imdb"), f.rules.map { it.field })
+        val t = LibraryTabs.bestByTmdb(MOVIES)
+        assertEquals("rating_tmdb", t.sort)
+        assertEquals(listOf("rating_tmdb"), t.rules.map { it.field })
+        assertEquals(7.0, t.rules.single().value.toString().toDouble(), 0.0)
+        assertEquals(7.5, LibraryTabs.bestByTmdb("series").rules.single().value.toString().toDouble(), 0.0)
     }
 
     @Test fun unwatchedAndMyList() {

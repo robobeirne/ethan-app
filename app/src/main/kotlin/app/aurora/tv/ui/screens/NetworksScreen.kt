@@ -92,7 +92,7 @@ fun StudiosScreen() {
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready ->
                 if (l.value.isEmpty()) Centered { EmptyNote("No studios yet", "Studios show once your server holds a film with a studio on record.") }
-                else NetworksPage(l.value, "Studios", "Every studio your server holds films from. ${l.value.size} in all.") { nav.go(Route.Browse(it.filter())) }
+                else NetworksPage(l.value, "Studios", "Every studio your server holds films from. ${l.value.size} in all.") { nav.go(Route.Brand(it.filter())) }
         }
     }
 }
@@ -114,7 +114,7 @@ fun NetworksScreen() {
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready ->
                 if (l.value.isEmpty()) Centered { EmptyNote("No networks yet", "Networks show once your server holds a series with a channel on record.") }
-                else NetworksPage(l.value) { nav.go(Route.Browse(it.filter())) }
+                else NetworksPage(l.value) { nav.go(Route.Brand(it.filter())) }
         }
     }
 }
@@ -163,9 +163,9 @@ private fun ShelfHeading(shelf: NetworkShelf, size: Int) {
 
 /** One network: its colour, its name in the marquee face, and how many series it has here. */
 @Composable
-fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 21, onClick: () -> Unit) =
+fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 21, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) =
     BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
-        modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(), onClick = onClick)
+        modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(), onFocus = onFocus, onClick = onClick)
 
 /** Where a brand's logo loads from, or null when its tile keeps the name in type: no logo known, logos off, or the demo. */
 @Composable
