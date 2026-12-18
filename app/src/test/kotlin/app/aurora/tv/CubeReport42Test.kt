@@ -159,8 +159,9 @@ class CubeReport42Test {
         val notes = versionNotes(listOf(a, b, c, d))
         assertEquals("DTS 7.1 · 58 GB", notes["1"])
         assertEquals("DTS 7.1 · 21 GB", notes["2"])
-        assertEquals("a row which reads alone stays short", "Dolby Digital+ 5.1", notes["3"])
-        assertEquals("TrueHD 7.1", notes["4"])
+        // Since 0.46.2 every row carries its size: the 0.46.1 retest found rows without one.
+        assertEquals("Dolby Digital+ 5.1 · 14 GB", notes["3"])
+        assertEquals("TrueHD 7.1 · 38 Mbps", notes["4"])
         // No size from the server: the bitrate tells twins apart.
         val e = Version("5", resolution = "1080p", audioTracks = listOf(AudioTrack("ac3", channels = 6)), bitrate = 9_800)
         val f = Version("6", resolution = "1080p", audioTracks = listOf(AudioTrack("ac3", channels = 6)), bitrate = 4_200_000)

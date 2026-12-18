@@ -109,6 +109,18 @@ object Sup {
         if (whole || shots.isEmpty()) fromUs + lengthS * 1_000_000L
         else maxOf(fromUs, minOf(fromUs + lengthS * 1_000_000L, shots.last().startUs + 1_000_000L))
 
+    /** The wait before a text subtitle which came back empty is asked for again. */
+    const val TEXT_AGAIN_MS = 3_000L
+
+    /** True when a text subtitle answer is worth one more ask: a success with no bytes, on the first try only. */
+    fun askAgain(ok: Boolean, bytes: Int?, attempt: Int): Boolean = ok && (bytes ?: 0) == 0 && attempt == 1
+
+    /** How often pictures still streaming in are put to use: the first ones show while the rest of the stretch comes. */
+    const val PART_EVERY_MS = 1_000L
+
+    /** True when the pictures read so far are worth splitting again: a second since the last time, and more bytes in. */
+    fun partDue(lastMs: Long, nowMs: Long, lastBytes: Long, bytes: Long): Boolean = bytes > lastBytes && nowMs - lastMs >= PART_EVERY_MS
+
     /** True when a film at [us] needs a new stretch: outside the one held, or close to its end. */
     fun needsWindow(us: Long, fromUs: Long, toUs: Long): Boolean = us < fromUs || us >= toUs - RENEW_S * 1_000_000L
 

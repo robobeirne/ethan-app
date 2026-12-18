@@ -354,13 +354,18 @@ object Toast {
     var message by androidx.compose.runtime.mutableStateOf<String?>(null)
         private set
     private var serial by androidx.compose.runtime.mutableIntStateOf(0)
+    private var standMs = 2500L
 
-    fun show(text: String) { message = text; serial++ }
+    /** Puts [text] up for [ms]. */
+    fun show(text: String, ms: Long = 2500L) { message = text; standMs = ms; serial++ }
+
+    /** Takes [text] down early, if it is still the one up. */
+    fun hide(text: String) { if (message == text) message = null }
 
     @Composable
     fun Host() {
         val text = message
-        androidx.compose.runtime.LaunchedEffect(serial) { if (message != null) { kotlinx.coroutines.delay(2500); message = null } }
+        androidx.compose.runtime.LaunchedEffect(serial) { if (message != null) { kotlinx.coroutines.delay(standMs); message = null } }
         androidx.compose.animation.AnimatedVisibility(
             text != null,
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
