@@ -30,6 +30,15 @@ object Sup {
 
     /** The stretch asked for in one request. */
     const val WINDOW_S = 240
+    /**
+     * The stretch asked for once a request has run out of time. A server with no copy of the track yet reads
+     * the film itself for each stretch: on a 4K file 240 s of it took longer than [TIMEOUT_MS], so nothing came.
+     * Half the stretch is half the read.
+     */
+    const val SHORT_WINDOW_S = 120
+
+    /** The stretch to ask for: the short one once the server has been slow. */
+    fun windowS(slowServer: Boolean): Int = if (slowServer) SHORT_WINDOW_S else WINDOW_S
     /** A stretch starts this far before the film's place, so a subtitle already up is caught. */
     const val LEAD_S = 30
     /** This close to the end of the stretch held, the next one is asked for. */
@@ -37,8 +46,13 @@ object Sup {
 
     /** One request for a stretch ends after this long. Leaving ends the server's read of the film for it. */
     const val TIMEOUT_MS = 40_000L
-    /** The waits before a stretch which did not come is asked for again. After the last, the viewer is told and the asking stops. */
-    val WAITS_MS = longArrayOf(20_000L, 40_000L, 80_000L, 120_000L, 120_000L, 120_000L)
+    /**
+     * The waits before a stretch which did not come is asked for again. After the last, the viewer is told and the asking stops.
+     * About 16 minutes in all: after the first slow stretch the server copies the whole track in the background, and
+     * on a 4K film that took longer than the 8 minutes the app waited before (two films on the Cube never showed a subtitle).
+     * Once the copy is made, a stretch comes at once.
+     */
+    val WAITS_MS = longArrayOf(20_000L, 40_000L, 60_000L, 90_000L, 120_000L, 120_000L, 120_000L, 120_000L, 120_000L, 120_000L, 120_000L)
     /** An empty answer which took this long came from a read of the film itself, not from the index. */
     const val SLOW_EMPTY_MS = 10_000L
 
@@ -81,11 +95,19 @@ object Sup {
     fun windowStart(positionS: Double): Double = (positionS - LEAD_S).coerceAtLeast(0.0)
 
     /** The address of the stretch of [url] which starts at [fromS] seconds. */
-    fun windowUrl(url: String, fromS: Double): String {
+    fun windowUrl(url: String, fromS: Double, lengthS: Int = WINDOW_S): String {
         val base = url.substringBefore('#')
         val join = if ('?' in base) "&" else "?"
-        return base + join + "windowed=1&position=" + String.format(Locale.ROOT, "%.3f", fromS) + "&duration=$WINDOW_S"
+        return base + join + "windowed=1&position=" + String.format(Locale.ROOT, "%.3f", fromS) + "&duration=$lengthS"
     }
+
+    /**
+     * How far a stretch is held, in microseconds from its start [fromUs]. A whole answer holds the stretch asked for.
+     * One cut off by the clock holds only up to its last picture: what came after it was never read.
+     */
+    fun heldTo(fromUs: Long, lengthS: Int, whole: Boolean, shots: List<Shot>): Long =
+        if (whole || shots.isEmpty()) fromUs + lengthS * 1_000_000L
+        else maxOf(fromUs, minOf(fromUs + lengthS * 1_000_000L, shots.last().startUs + 1_000_000L))
 
     /** True when a film at [us] needs a new stretch: outside the one held, or close to its end. */
     fun needsWindow(us: Long, fromUs: Long, toUs: Long): Boolean = us < fromUs || us >= toUs - RENEW_S * 1_000_000L

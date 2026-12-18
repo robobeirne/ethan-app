@@ -2,6 +2,18 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.46.1
+
+Fixes from the release-candidate check, Part B, on two Fire TV Cubes. See docs/release-notes/v0.46.1.md.
+
+- Play after a long pause opens the connection again at once. A 70 s pause took 25 s to a picture before.
+- Picture subtitles on 4K films: shorter stretches after a slow answer, pictures kept from a request cut off by the clock, and about 16 minutes of asking while the server copies the track.
+- "Who's watching?" holds focus as it opens, so Back works at once.
+- Back from the profile's page returns to the title or list page it was opened from.
+- The title page facts row follows the version Play starts.
+- A new season starts at its first episodes, not at the last season's scroll place.
+- Plain words for "Client dv8 base layer" in the stream panel. "Decode lossless sound" says Off gives stereo from the server.
+
 ## 0.46.0
 
 Films and Series get a strip of tabs at the top, series posters show how many episodes you have not watched, and a series page marks the whole series in one press. See docs/release-notes/v0.46.0.md.

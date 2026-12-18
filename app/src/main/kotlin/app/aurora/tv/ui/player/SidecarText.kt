@@ -146,6 +146,8 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     /** Requests for the stretch wanted which brought nothing, in a row. */
     private var failures = 0
     private var slowEmpty = false
+    /** A stretch has run out of time: the server reads the film itself, so shorter stretches are asked for. */
+    private var slowServer = false
     /** Every try is spent: no more asking until the subtitle is chosen again. */
     private var gaveUp = false
     /** A peek after a jump back says nothing when its file is late: the viewer chose no subtitle. */
@@ -226,16 +228,18 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     private fun fetchStretch(url: String, us: Long) {
         fetching = true
         val fromS = Sup.windowStart(us / 1_000_000.0)
+        val lengthS = Sup.windowS(slowServer)
         val began = android.os.SystemClock.elapsedRealtime()
-        val c = http.newCall(Request.Builder().url(Sup.windowUrl(url, fromS)).build())
+        val c = http.newCall(Request.Builder().url(Sup.windowUrl(url, fromS, lengthS)).build())
         call = c
-        fun done(code: Int, found: List<Sup.Shot>?, bytes: Int) = main.post {
+        fun done(code: Int, found: List<Sup.Shot>?, bytes: Int, whole: Boolean = true) = main.post {
             // An answer to a request since dropped, by Off or by a newer choice, counts for nothing.
             if (released || wanted != url || call !== c) return@post
             fetching = false
             val took = android.os.SystemClock.elapsedRealtime() - began
             val answer = Sup.answer(found?.size, took, slowEmpty)
-            Trace.say("subtitle pictures from ${fromS.toInt()} s: http $code, $bytes bytes in $took ms, ${found?.size ?: 0} pictures${if (answer == Sup.Answer.NotYet) ", try ${failures + 1}" else ""}")
+            if (!whole) slowServer = true
+            Trace.say("subtitle pictures from ${fromS.toInt()} s for $lengthS s: http $code, $bytes bytes in $took ms${if (whole) "" else " (cut off by the clock)"}, ${found?.size ?: 0} pictures${if (answer == Sup.Answer.NotYet) ", try ${failures + 1}" else ""}")
             if (answer == Sup.Answer.NotYet) {
                 failedAt = android.os.SystemClock.elapsedRealtime()
                 failures++
@@ -253,19 +257,32 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
             failures = 0; slowEmpty = false
             if (firstStretch) { firstStretch = false; note(if (answer == Sup.Answer.Quiet) QUIET else null) }
             shots = found.orEmpty()
-            heldFromUs = (fromS * 1_000_000).toLong(); heldToUs = heldFromUs + Sup.WINDOW_S * 1_000_000L
+            heldFromUs = (fromS * 1_000_000).toLong(); heldToUs = Sup.heldTo(heldFromUs, lengthS, whole, shots)
             shotAt = -2
         }
         c.timeout().timeout(Sup.TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         c.enqueue(object : Callback {
             // A request which ran out of time is cancelled by its own clock, and still counts as one which brought nothing.
-            override fun onFailure(call: Call, e: IOException) { done(0, null, 0) }
+            override fun onFailure(call: Call, e: IOException) { done(0, null, 0, whole = false) }
             override fun onResponse(call: Call, response: Response) {
+                // Read as it comes. A stretch cut off by the clock keeps the pictures which arrived whole: the server
+                // sends them as it reads the film, and on a slow read they were all thrown away before.
+                var whole = true
                 val bytes = response.use { r ->
                     if (!r.isSuccessful) null
-                    else runCatching { r.body?.source()?.let { s -> if (s.request(MAX_PICTURE_BYTES + 1)) null else s.readByteArray() } }.getOrNull()
+                    else {
+                        val got = okio.Buffer()
+                        try {
+                            val src = r.body?.source()
+                            while (src != null && got.size <= MAX_PICTURE_BYTES && src.read(got, 64 * 1024L) != -1L) Unit
+                        } catch (e: IOException) { whole = false }
+                        if (got.size > MAX_PICTURE_BYTES) null else got.readByteArray()
+                    }
                 }
-                done(response.code, bytes?.let { Sup.split(it) }, bytes?.size ?: 0)
+                val found = bytes?.let { Sup.split(it) }
+                // Cut off with nothing whole in it: as good as no answer.
+                if (!whole && found.isNullOrEmpty()) done(0, null, bytes?.size ?: 0, whole = false)
+                else done(response.code, found, bytes?.size ?: 0, whole)
             }
         })
     }
@@ -286,7 +303,7 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         wanted = null
         cues = emptyList()
         pictureUrl = null; shots = emptyList(); heldFromUs = 0L; heldToUs = 0L; shotAt = -2; fetching = false; failedAt = 0L
-        failures = 0; slowEmpty = false; gaveUp = false; quiet = false
+        failures = 0; slowEmpty = false; slowServer = false; gaveUp = false; quiet = false
         draw(emptyList())
     }
 

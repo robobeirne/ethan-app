@@ -202,7 +202,7 @@ class Navigator(start: Route) {
     fun replace(route: Route) { stack[stack.lastIndex] = route }
 
     /** Start over at [route], forgetting everything before. */
-    fun reset(route: Route) { stack.clear(); stack += route; resets++; Lift.keep(emptySet()) }
+    fun reset(route: Route) { stack.clear(); stack += route; resets++; aside = null; Lift.keep(emptySet()) }
 
     /** Counts resets. Each one forgets every page's saved state: a new profile starts clean, not on the last one's tab. */
     var resets by androidx.compose.runtime.mutableIntStateOf(0)
@@ -218,9 +218,31 @@ class Navigator(start: Route) {
     fun home(tab: Tab) {
         val at = stack.indexOfFirst { it is Route.Main }
         if (at < 0) { reset(Route.Main(tab)); return }
+        // The profile's page is a visit: Back from it returns to the page it was opened from (RC Part B, B2).
+        // Every other tab starts afresh, as before.
+        aside = if (tab == Tab.You && stack.size > at + 1) Aside(this.tab, stack.subList(at + 1, stack.size).toList()) else null
         wantTab = tab
         while (stack.size > at + 1) stack.removeAt(stack.lastIndex)
     }
+
+    /** The pages the profile's page was opened over, and the tab under them. */
+    class Aside(val tab: Tab, val pages: List<Route>)
+    var aside: Aside? = null
+        private set
+
+    /** Back from the profile's page: puts back the pages it was opened over. False when there are none. */
+    fun returnFromYou(): Boolean {
+        val a = aside ?: return false
+        aside = null
+        if (stack.size != 1 || stack.last() !is Route.Main) return false
+        wantTab = a.tab
+        stack += a.pages
+        settling = true
+        return true
+    }
+
+    /** Forgets the pages put aside: another tab was chosen. */
+    fun forgetAside() { aside = null }
 
     fun back(): Boolean {
         if (stack.size <= 1) return false
