@@ -188,7 +188,8 @@ fun PlayerScreen(initial: PlayRequest) {
     /** Set once the server refused a lower quality for this title, so the stalled choice stops offering one. */
     var noLower by remember(req.contentId) { mutableStateOf(false) }
     /** Set when a session restarts while paused, so the new stream waits too. */
-    var resumePaused by remember { mutableStateOf(false) }
+    // Saved with the page: an app taken down while the TV is off and built again on wake still comes back paused.
+    var resumePaused by rememberSaveable { mutableStateOf(false) }
     var phase by remember { mutableStateOf<Phase>(Phase.Loading) }
     var engine by remember { mutableStateOf<Engine?>(null) }
     var session by remember { mutableStateOf<PlaybackSession?>(null) }
@@ -848,8 +849,8 @@ fun PlayerScreen(initial: PlayRequest) {
     // but keeps this page. Coming back reopens the stream paused at the same second, as Netflix does.
     var stoppedAt by rememberSaveable { mutableStateOf<Double?>(null) }
     // When the app left, and whether the film was playing or still loading then.
-    var stoppedWhen by remember { mutableLongStateOf(0L) }
-    var stoppedPlaying by remember { mutableStateOf(false) }
+    var stoppedWhen by rememberSaveable { mutableLongStateOf(0L) }
+    var stoppedPlaying by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         // The film is over and its session closed: nothing to stop, and nothing to reopen on the way back.
         if (phase == Phase.FilmEnd || phase == Phase.SeriesEnd) return@LifecycleEventEffect
@@ -869,6 +870,7 @@ fun PlayerScreen(initial: PlayRequest) {
         // Gone for a glance (a system dialog, the TV changing mode) while it played: it plays on. Gone for longer: it waits.
         resumePaused = !Away.playsOn(stoppedPlaying, android.os.SystemClock.elapsedRealtime() - stoppedWhen)
         Trace.say("app back after ${android.os.SystemClock.elapsedRealtime() - stoppedWhen} ms: resumePaused=$resumePaused")
+        if (resumePaused) PlayGate.hold() else PlayGate.open()
         req = req.copy(startAt = at.takeIf { it >= 0 })
         reopen++
     }
@@ -1078,6 +1080,8 @@ fun PlayerScreen(initial: PlayRequest) {
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { ev ->
                 val code = ev.key.nativeKeyCode
+                // A key on the remote is the viewer here: a play from outside goes ahead again.
+                PlayGate.open()
                 // A jump through the server is opening: more presses move where it lands. OK repeats the jump button pressed.
                 val heading = seekingTo
                 if (phase == Phase.Loading && heading != null) {
@@ -2412,7 +2416,7 @@ private fun PlaybackPanel(
                     }
                     PlaybackPart.Sound -> {
                         OptionRow("Night mode: softer explosions, clearer speech", e.nightMode, choice, toggle = true, onClick = onNight)
-                        T("Works on sound the Fire TV decodes. A surround bitstream to your receiver passes untouched.", Type.meta, color = G.inkDim, modifier = Modifier.padding(start = 12.dp, top = 6.dp))
+                        T(nightModeHelp(e.speedLocked), Type.meta, color = G.inkDim, modifier = Modifier.padding(start = 12.dp, top = 6.dp))
                     }
                     PlaybackPart.Stream -> {
                         val st = e.stats
@@ -2460,6 +2464,11 @@ private fun PartRow(label: String, value: String, open: Boolean, fr: FocusReques
 }
 
 /** Silo's decision codes in plain words. */
+/** The line under Night mode. On a bitstream the app leaves the sound alone, and says where to look instead. */
+internal fun nightModeHelp(bitstream: Boolean): String =
+    if (bitstream) "Not for this sound: it goes to your receiver as a surround bitstream, and the app leaves it untouched. Many receivers have their own night setting, often called Dynamic range or Late night."
+    else "Works on sound the Fire TV decodes. A surround bitstream to your receiver is left untouched."
+
 internal fun reasonText(code: String): String = when {
     // The Cube's Stream panel showed "Client dv8 base layer": the server's own code, unread.
     code.contains("dv8", true) -> "Your Fire TV plays this file as it is. Its Dolby Vision shows as plain HDR, the layer underneath."

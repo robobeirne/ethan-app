@@ -134,8 +134,14 @@ import kotlinx.coroutines.launch
 /** Moves focus to the side rail: Left with nothing further left to reach. */
 val LocalRail = staticCompositionLocalOf<() -> Unit> { {} }
 
-/** How long "Press Back again to leave" stands. */
-const val LEAVE_ASK_MS = 3_000L
+/** The line Back on Home puts up before the app leaves. */
+fun leaveAsk(): String = "Press Back again to leave ${Brand.NAME}"
+
+/**
+ * How long "Press Back again to leave" stands. Three seconds were too short on the Cube: a second Back after the line
+ * faded did nothing but ask again, and Back on Home read as dead (0.46.1 retest). Any other key ends the ask at once.
+ */
+const val LEAVE_ASK_MS = 8_000L
 
 private val ROWS_TOP = 284.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
@@ -196,6 +202,8 @@ fun MainScreen(start: Tab) {
     val activity = androidx.activity.compose.LocalActivity.current
     var leaving by remember { mutableStateOf(false) }
     LaunchedEffect(leaving) { if (leaving) { delay(LEAVE_ASK_MS); leaving = false } }
+    // Any key but Back means the viewer stays: the ask goes, and the next Back asks again.
+    val endAsk = Modifier.onPreviewKeyEvent { if (leaving && it.key != androidx.compose.ui.input.key.Key.Back) { leaving = false; Toast.hide(leaveAsk()) }; false }
     BackHandler(enabled = !railOpen && FocusTrail.panels == 0) {
         when {
             nav.settling -> Unit
@@ -206,7 +214,7 @@ fun MainScreen(start: Tab) {
                 scope.launch { repeat(12) { delay(120); if (runCatching { contentFocus.requestFocus() }.getOrDefault(false)) return@launch } }
             }
             leaving -> activity?.finish()
-            else -> { leaving = true; Toast.show("Press Back again to leave ${Brand.NAME}") }
+            else -> { leaving = true; Toast.show(leaveAsk(), LEAVE_ASK_MS) }
         }
     }
     // Back on the open menu closes it exactly as Right does: the page takes focus again and
@@ -219,7 +227,7 @@ fun MainScreen(start: Tab) {
     CompositionLocalProvider(LocalRail provides focusRail) {
         app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {
             // focusRestorer: coming back from the rail lands on the card you left, not wherever geometry points.
-            Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
+            Box(Modifier.fillMaxSize().then(endAsk).onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
                 // Kids mode: its own Home, the library pages through the Kids catalog, and nothing else until a grown-up opens Settings.
                 val shown = if (graph.kids && tab !in KIDS_TABS && !(tab == Tab.Settings && graph.grownUp)) Tab.Home else tab
                 when (shown) {

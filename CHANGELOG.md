@@ -2,6 +2,17 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.46.2
+
+Fixes from the 0.46.1 retest of the release-candidate check, Part B. See docs/release-notes/v0.46.2.md.
+
+- Night mode stays off a surround bitstream to the receiver. On a Cube it broke the sound to 2 channels.
+- Picture subtitles show as they stream in, a second at a time, not after the whole stretch.
+- Back on Home: the "Press Back again" ask stands for 8 s, and any other key ends it.
+- The film stays paused when the Fire TV wakes after a long time away. A play from outside the app is held back for 10 s.
+- Every row of the version list carries a size, worked out from the bitrate when the server sends none.
+- A text subtitle which comes back empty is asked for once more.
+
 ## 0.46.1
 
 Fixes from the release-candidate check, Part B, on two Fire TV Cubes. See docs/release-notes/v0.46.1.md.

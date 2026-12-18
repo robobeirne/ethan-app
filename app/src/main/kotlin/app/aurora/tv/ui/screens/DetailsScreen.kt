@@ -1005,13 +1005,22 @@ fun versionNote(v: app.aurora.silo.Version): String? {
  */
 internal fun versionKbps(raw: Long): Long = app.aurora.silo.lounge.VersionPick.kbps(raw)
 
-fun versionNotes(versions: List<app.aurora.silo.Version>): Map<String, String> {
-    val twins = versions.groupBy { versionLabel(it, sound = false, length = false) to versionNote(it) }.filterValues { it.size > 1 }.values.flatten().map { it.fileId }.toSet()
-    return versions.mapNotNull { v ->
-        val size = v.fileSize?.takeIf { it > 0 }?.let { b -> if (b >= 10_000_000_000L) "${b / 1_000_000_000L} GB" else "%.1f GB".format(java.util.Locale.US, b / 1e9) }
-            ?: v.bitrate?.takeIf { it > 0 }?.let { r -> "${versionKbps(r) / 1_000} Mbps" }
-        listOfNotNull(versionNote(v), size.takeIf { v.fileId in twins }).joinToString(" · ").ifEmpty { null }?.let { v.fileId to it }
-    }.toMap()
+/**
+ * The note under each row of the version list: its sound and its size. Every row carries the size, so a smaller
+ * file for a weak connection is found at a glance; the server left it out on some rows, and those rows read bare
+ * beside the others (0.46.1 retest). With no size from the server, the bitrate and the length give one, marked "about".
+ */
+fun versionNotes(versions: List<app.aurora.silo.Version>): Map<String, String> =
+    versions.mapNotNull { v -> listOfNotNull(versionNote(v), versionSize(v)).joinToString(" · ").ifEmpty { null }?.let { v.fileId to it } }.toMap()
+
+private fun gb(b: Long): String = if (b >= 10_000_000_000L) "${b / 1_000_000_000L} GB" else "%.1f GB".format(java.util.Locale.US, b / 1e9)
+
+/** A file's size, or one worked out from its bitrate and length, or its bitrate alone. Null when nothing is known. */
+internal fun versionSize(v: app.aurora.silo.Version): String? {
+    v.fileSize?.takeIf { it > 0 }?.let { return gb(it) }
+    val kbps = v.bitrate?.takeIf { it > 0 }?.let { versionKbps(it) } ?: return null
+    val seconds = v.durationSeconds?.takeIf { it > 0 } ?: return "${kbps / 1_000} Mbps"
+    return "about " + gb((kbps * 1000 / 8 * seconds).toLong())
 }
 
 fun openYouTube(context: android.content.Context, key: String) {

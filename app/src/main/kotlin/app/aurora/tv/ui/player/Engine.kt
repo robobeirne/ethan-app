@@ -67,6 +67,25 @@ import okhttp3.OkHttpClient
  * What the player screen drives. The real engine wraps Media3; the demo
  * engine runs a clock over artwork, so every control works without a server.
  */
+/**
+ * Holds back a play which comes from outside the app (the media session: Alexa, HDMI-CEC, the system) for a short time
+ * after the app comes back from a long time away. The viewer's own keys go straight to the player and are never held.
+ */
+object PlayGate {
+    const val HOLD_MS = 10_000L
+    @Volatile private var until = 0L
+    /** Starts the hold at [now]. */
+    fun hold(now: Long = android.os.SystemClock.elapsedRealtime()) { until = now + HOLD_MS }
+    /** Ends the hold: the viewer pressed a key. */
+    fun open() { until = 0L }
+    /** True when a play from outside may go ahead at [now]. A refusal is written to the log. */
+    fun lets(what: String, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
+        if (now >= until) return true
+        Trace.say("media session: $what from outside the app held back, ${until - now} ms after the app came back")
+        return false
+    }
+}
+
 interface Engine {
     val positionMs: Long
     val durationMs: Long
@@ -373,7 +392,21 @@ class ExoEngine(
         ass?.init(player)
         pulse = android.os.Handler(player.playbackLooper)
         // Alexa and the remote's media keys reach the player through the session.
-        session = runCatching { MediaSession.Builder(context, player).setId(Brand.KEY + "-" + UUID.randomUUID()).build() }.getOrNull()
+        // A play from outside the app in the seconds after the Fire TV wakes is refused: on a Cube woken with the TV off
+        // the film started again by itself and played to a dark room (0.46.1 retest). The viewer's own keys pass.
+        val gated = object : androidx.media3.common.ForwardingPlayer(player) {
+            override fun play() { if (PlayGate.lets("play")) super.play() }
+            override fun setPlayWhenReady(playWhenReady: Boolean) { if (!playWhenReady || PlayGate.lets("playWhenReady")) super.setPlayWhenReady(playWhenReady) }
+        }
+        session = runCatching {
+            MediaSession.Builder(context, gated).setId(Brand.KEY + "-" + UUID.randomUUID())
+                .setCallback(object : MediaSession.Callback {
+                    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                        Trace.say("media session: ${controller.packageName} connected")
+                        return super.onConnect(session, controller)
+                    }
+                }).build()
+        }.getOrNull()
         val subs = piped.map { (t, u) ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
                 .setId(t.trackId)
@@ -455,6 +488,8 @@ class ExoEngine(
                 // A bitstream opens no decoder here: whatever decoder opened last belongs to another track.
                 if (speedLocked) stats = stats.copy(audioDecoder = app.aurora.silo.lounge.OwnSound.RECEIVER)
                 if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
+                // Night mode belongs to sound the Fire TV decodes. A new bitstream output drops it before it can break the sound.
+                if (speedLocked && night != null) { runCatching { night?.release() }; night = null; nightMode = false; Trace.say("night mode: off, this sound goes to the receiver as a bitstream") }
             }
             // The life of the sound output, in the log: a picture which freezes with film in hand is read from these lines.
             override fun onAudioTrackReleased(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) { Trace.say("sound: output closed") }
@@ -537,6 +572,10 @@ class ExoEngine(
 
     override fun setNightMode(on: Boolean): Boolean {
         if (Build.VERSION.SDK_INT < 28) return false
+        // Sound sent to the receiver as a bitstream stays out of it. On a Cube an effect on a Dolby Digital+
+        // bitstream broke the output: the Fire TV decoded the sound to 2 channels instead, and turning the
+        // mode off did not bring the bitstream back until the next start (0.46.1 retest).
+        if (on && speedLocked) { Trace.say("night mode: not on a bitstream, the receiver decodes this sound"); return false }
         nightMode = on
         runCatching { night?.release() }
         night = null

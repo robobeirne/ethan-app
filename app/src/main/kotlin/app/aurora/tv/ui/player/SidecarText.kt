@@ -196,10 +196,15 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
             beat.run()
             return
         }
-        val announced = SubtitleForm.of(track.codec, url)
         files[url]?.let { use(it); return }
-        val began = android.os.SystemClock.elapsedRealtime()
         main.postDelayed(slow, SLOW_AFTER_MS)
+        fetchText(track, url, 1)
+    }
+
+    /** Fetches a text subtitle file. An empty answer is asked for once more: the server cuts the file out of the film, and a slow first cut came back with nothing (0.46.1 retest). */
+    private fun fetchText(track: SubtitleTrack, url: String, attempt: Int) {
+        val announced = SubtitleForm.of(track.codec, url)
+        val began = android.os.SystemClock.elapsedRealtime()
         val c = http.newCall(Request.Builder().url(url).build())
         call = c
         c.enqueue(object : Callback {
@@ -217,6 +222,11 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
                     if (released) return@post
                     val took = android.os.SystemClock.elapsedRealtime() - began
                     Trace.say("subtitle ${track.trackId}: http ${response.code}, ${bytes?.size ?: 0} bytes in $took ms, sent as ${announced.word}, read as ${lines?.form?.word ?: "nothing"}, ${lines?.cues?.size ?: 0} lines")
+                    if (wanted == url && Sup.askAgain(response.isSuccessful, bytes?.size, attempt)) {
+                        Trace.say("subtitle ${track.trackId}: empty answer, asking once more in ${Sup.TEXT_AGAIN_MS} ms")
+                        main.postDelayed({ if (wanted == url && !released) fetchText(track, url, attempt + 1) }, Sup.TEXT_AGAIN_MS)
+                        return@post
+                    }
                     if (lines != null && lines.fault == null) files[url] = lines
                     if (wanted == url) use(lines ?: Lines(emptyList(), null, NOT_LOADED))
                 }
@@ -260,6 +270,17 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
             heldFromUs = (fromS * 1_000_000).toLong(); heldToUs = Sup.heldTo(heldFromUs, lengthS, whole, shots)
             shotAt = -2
         }
+        // Pictures in while the stretch still streams: shown at once. On a slow first read the server sends them as it
+        // reads the film, and the screen stayed empty until the whole stretch was in or the clock ran out (0.46.1 retest).
+        fun part(found: List<Sup.Shot>) = main.post {
+            if (released || wanted != url || call !== c || found.size <= shots.size && heldFromUs == (fromS * 1_000_000).toLong()) return@post
+            if (shots.isEmpty()) Trace.say("subtitle pictures: first ${found.size} in after ${android.os.SystemClock.elapsedRealtime() - began} ms, the stretch still coming")
+            main.removeCallbacks(slow)
+            if (firstStretch) note(null)
+            shots = found
+            heldFromUs = (fromS * 1_000_000).toLong(); heldToUs = Sup.heldTo(heldFromUs, lengthS, whole = false, shots = found)
+            shotAt = -2
+        }
         c.timeout().timeout(Sup.TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         c.enqueue(object : Callback {
             // A request which ran out of time is cancelled by its own clock, and still counts as one which brought nothing.
@@ -272,9 +293,17 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
                     if (!r.isSuccessful) null
                     else {
                         val got = okio.Buffer()
+                        var shownAt = android.os.SystemClock.elapsedRealtime()
+                        var shownSize = 0L
                         try {
                             val src = r.body?.source()
-                            while (src != null && got.size <= MAX_PICTURE_BYTES && src.read(got, 64 * 1024L) != -1L) Unit
+                            while (src != null && got.size <= MAX_PICTURE_BYTES && src.read(got, 64 * 1024L) != -1L) {
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (Sup.partDue(shownAt, now, shownSize, got.size)) {
+                                    shownAt = now; shownSize = got.size
+                                    Sup.split(got.snapshot().toByteArray()).takeIf { it.isNotEmpty() }?.let { part(it) }
+                                }
+                            }
                         } catch (e: IOException) { whole = false }
                         if (got.size > MAX_PICTURE_BYTES) null else got.readByteArray()
                     }
