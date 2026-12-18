@@ -365,8 +365,8 @@ class TrackBTest {
         // 0.47: Categories is a tile in the last strip, More ways in. The remote reaches it by focus, then presses it.
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
             androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
-            .performScrollToNode(androidx.compose.ui.test.hasText("More ways in")); settle(1500)
-        rule.onNodeWithText("Categories").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(600)
+            .performScrollToNode(androidx.compose.ui.test.hasContentDescription("Categories,", substring = true)); settle(1500)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Categories,", substring = true)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(600)
         assertTrue("the chip holds focus: ${focusedLabel()}", focusedLabel().contains("Categories"))
         keys(listOf(Key.DirectionCenter), 3000)
         assertTrue("${panes()}", "Categories" in panes())

@@ -91,7 +91,7 @@ private fun WorldTile(name: String, icon: androidx.compose.ui.graphics.vector.Im
         Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
             Icon(icon, 26.dp, Color.White)
             Gap(h = 6.dp)
-            MarqueeText(name, 34.sp, color = Color.White, shadow = true)
+            MarqueeText(name, 36.sp, color = Color.White, shadow = true)
             if (count != null) T(count, Type.meta, color = Color(0xD9FFFFFF))
         }
     }
