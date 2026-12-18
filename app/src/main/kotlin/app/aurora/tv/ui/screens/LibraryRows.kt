@@ -189,3 +189,70 @@ fun dailySeed(profile: String?): Int = java.util.Calendar.getInstance().get(java
 
 /** "1 title", "12 titles". */
 fun titlesLabel(n: Int) = if (n == 1) "1 title" else "$n titles"
+
+/**
+ * Home as the household asked for it (0.47): Continue Watching split into films and series, then one
+ * Trending row and one Recently Added row, each where its first copy stood. A server lists the same
+ * kind of row once for the whole server and once per library ("Recently Added", "Recently Added TV",
+ * "Recently Added Movies"): the copies said the same thing three times.
+ */
+fun tidyHome(sections: List<HomeSection>): List<HomeSection> {
+    val resume = sections.filter { it.isResumeRow || it.isNextUpRow }
+    val out = mutableListOf<HomeSection>()
+    if (resume.isNotEmpty()) {
+        val all = resume.flatMap { it.items }
+        val films = all.filter { !it.isEpisode && !it.isSeries }.distinctBy { it.id }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
+        // In progress first, most recent first, then the next episodes: one card per series.
+        val inProgress = resume.filter { !it.isNextUpRow }.flatMap { it.items }.filter { it.isEpisode || it.isSeries }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
+        val next = resume.filter { it.isNextUpRow }.flatMap { it.items }
+        val series = (inProgress + next).distinctBy { it.seriesId ?: it.id }
+        if (films.isNotEmpty()) out += HomeSection(CW_FILMS, "Continue Watching Films", "continue_watching", items = films)
+        if (series.isNotEmpty()) out += HomeSection(app.aurora.tv.ui.components.MERGED_ROW, "Continue Watching Series", "continue_watching", items = series)
+    }
+    val rest = sections.filter { !it.isResumeRow && !it.isNextUpRow }
+    val trending = rest.filter(::isTrending)
+    val added = rest.filter(::isRecentlyAdded)
+    // The whole server's own row if there is one. Otherwise the libraries' rows as one, newest first.
+    val addedOne = added.firstOrNull { it.libraryId == null && added.size > 1 }?.let { listOf(it) }
+        ?: added.takeIf { it.size > 1 }?.let { rows ->
+            listOf(rows.first().copy(title = "Recently Added", items = rows.flatMap { it.items }.distinctBy { it.id }.sortedByDescending { it.addedAt.orEmpty() }.take(30), libraryId = null))
+        } ?: added
+    var trendingDone = false
+    var addedDone = false
+    for (s in rest) when {
+        isTrending(s) -> if (!trendingDone) { trendingDone = true; out += trending.first() }
+        isRecentlyAdded(s) -> if (!addedDone) { addedDone = true; out += addedOne }
+        else -> out += s
+    }
+    return out
+}
+
+const val CW_FILMS = "cw-films"
+
+private fun isTrending(s: HomeSection) = s.sectionType.startsWith("trending") || s.title.contains("trending", ignoreCase = true)
+
+private fun isRecentlyAdded(s: HomeSection) = s.sectionType == "recently_added" || s.sectionType == "new_to_library" ||
+    Regex("^(recently added|just added|new on (your )?server)", RegexOption.IGNORE_CASE).containsMatchIn(s.title.trim())
+
+/**
+ * The Films or Series page as the household asked for it (0.47): Continue Watching, then what reached
+ * the server last, then the newest releases. Sagas, networks, studios, directors and decades follow as
+ * tiles. The brand rows ("New from ..."), Because You Watched and the daily mix of lists are gone.
+ */
+fun libraryHomeRows(d: app.aurora.tv.Discovery, kind: String, fresh: List<HomeSection>, foreignApart: Boolean = true): List<HomeSection> {
+    val every = d.titles(kind).sortedByDescending { it.addedAt ?: "" }
+    val rows = mutableListOf<HomeSection>()
+    val cw = every.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }
+    if (cw.isNotEmpty()) rows += HomeSection("cw-$kind", "Continue Watching", "continue_watching", items = cw.take(30))
+    val films = kind == "movies"
+    // Films: Recently Added, then Newest Releases. Series: Recently Added, New Episodes on the server, then Just Aired on TV.
+    val order = if (films) listOf("srv-added_at-$kind", "srv-release_date-$kind") else listOf("srv-added_at-$kind", "srv-latest_episode_added-$kind", "srv-last_air_date-$kind")
+    val names = if (films) listOf("Recently Added", "Newest Releases") else listOf("Recently Added", "New Episodes", "Just Aired")
+    order.forEachIndexed { i, id -> fresh.firstOrNull { it.id == id }?.let { r -> rows += r.copy(title = names[i], featured = i == 0 && cw.isEmpty()) } }
+    if (fresh.isEmpty()) {
+        // No answer from the server: the library read stands in for it.
+        val all = if (foreignApart) every.filter { !it.isForeign } else every
+        if (all.isNotEmpty()) rows += HomeSection("new-$kind", "Recently Added", "recently_added", featured = cw.isEmpty(), items = all.take(30))
+    }
+    return rows
+}

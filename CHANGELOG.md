@@ -2,6 +2,21 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## 0.47.0
+
+Home, Films and Series put the good stuff first. A new International page on the side menu. An update prompt with the Downloader code, and typing on your phone on Search. See docs/release-notes/v0.47.0.md.
+
+- Home: Continue Watching Films and Continue Watching Series as two rows, then one Trending row and one Recently Added row. All films and All series buttons sit under the big picture, which shows the title you watched last.
+- Films and Series open on Continue Watching, Recently Added and Newest Releases (New Episodes and Just Aired on Series), then Networks, Decades, Studios, Directors and Sagas as strips of tiles. Rows of single makers are gone from the page.
+- An "All films" or "All series" button sits next to the Genres strip.
+- The tab strip is Home, All, Continue, For you, Best of, then Sagas on Films and Networks on Series.
+- Best of works with IMDb scores alone, and falls back to TMDB scores when the server holds no IMDb ones.
+- A studio or network tile opens its own page: Recently added, Newest releases or New episodes, Best rated, and a button to all its titles.
+- International on the side menu: Films and Series, every title not in English, newest added first.
+- A new version brings up a prompt with the Downloader code, checked every 4 hours.
+- Search: Type on your phone shows a QR code. Your phone opens a page on the same Wi-Fi and its typing fills the search box.
+- The subtitle list says when the server has no subtitle search, and who switches it on.
+
 ## 0.46.2
 
 Fixes from the 0.46.1 retest of the release-candidate check, Part B. See docs/release-notes/v0.46.2.md.

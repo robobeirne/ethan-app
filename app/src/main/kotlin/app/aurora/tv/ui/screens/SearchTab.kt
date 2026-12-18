@@ -152,6 +152,8 @@ fun SearchTab() {
             }
             Gap(h = 12.dp)
             Keyboard(onKey = { if (query.length < 60) query += it }, onBackspace = { query = query.dropLast(1) }, firstKey = firstKey, onClear = { query = "" })
+            Gap(h = 12.dp)
+            PhoneTyping { query = it }
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             val shown = results
@@ -291,4 +293,33 @@ internal fun requestsOffLine(status: app.aurora.silo.FeatureState?): String? = w
     status.state == "available" && !status.allowed -> "This profile may not request titles. Whoever runs your server can change that in Silo."
     status.state == "unsupported" -> "This server has no request service, so a missing title cannot be asked for here."
     else -> "Requests are switched off on this server, so a missing title cannot be asked for here. Whoever runs it can turn them on in Silo."
+}
+
+/**
+ * Type on your phone (0.47): a button under the keyboard. Pressed, it shows a QR code; the phone's
+ * camera opens a page served by this Fire TV on the home network, and each letter typed there
+ * reaches the search box. The page stops when the code is put away or Search closes.
+ */
+@Composable
+fun PhoneTyping(onText: (String) -> Unit) {
+    var on by rememberSaveable { mutableStateOf(false) }
+    if (!on) {
+        app.aurora.tv.ui.components.PillButton("Type on your phone", Icons.phone, onClick = { on = true })
+        return
+    }
+    val keys = remember { app.aurora.tv.PhoneKeys() }
+    val url = remember { keys.start() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { keys.stop() } }
+    LaunchedEffect(keys) { keys.text.collect { t -> if (t != null) onText(t) } }
+    val done = remember { FocusRequester() }
+    Column {
+        if (url != null) {
+            app.aurora.tv.ui.components.QrCode(url, Modifier.size(150.dp))
+            Gap(h = 8.dp)
+            T("Scan with your phone's camera. Your phone needs the same Wi-Fi as this Fire TV.", Type.caption, maxLines = 3)
+        } else T("This Fire TV is on no home network, so a phone can't reach it.", Type.caption, maxLines = 3)
+        Gap(h = 8.dp)
+        app.aurora.tv.ui.components.PillButton("Done", Icons.check, onClick = { on = false }, focusRequester = done)
+    }
+    LaunchedEffect(Unit) { done.focusSoon() }
 }

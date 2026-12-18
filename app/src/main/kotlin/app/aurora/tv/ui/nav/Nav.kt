@@ -50,6 +50,8 @@ sealed interface Route {
     data class Details(val id: String) : Route { override val key = "details:$id" }
     data class Player(val request: PlayRequest) : Route { override val key = "player:${request.contentId}" }
     data class Browse(val filter: BrowseFilter) : Route { override val key = "browse:${filter.encode()}" }
+    /** One network or studio as rows: what reached the server last, the newest, the best, and a way to all of them. */
+    data class Brand(val filter: BrowseFilter) : Route { override val key = "brand:${filter.encode()}" }
     data class Person(val id: String, val name: String = "") : Route { override val key = "person:$id" }
     data class Lists(val kind: String, val id: String) : Route { override val key = "list:$kind:$id" }
     /** A profile's own collection, such as a list synced from MDBList. */
@@ -106,7 +108,7 @@ sealed interface Route {
 }
 
 enum class Tab(val label: String) {
-    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Kids("Kids"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Lounge("Lounge"), Inbox("Notifications"), Settings("Settings"),
+    Search("Search"), Home("Home"), Films("Films"), Series("Series"), Kids("Kids"), World("International"), Browse("Categories"), MyList("My List"), Coming("Coming Up"), Lounge("Lounge"), Inbox("Notifications"), Settings("Settings"),
     /** The profile's own page: switch profile, notifications, Coming Up and the Lounge. */
     You("You");
 
@@ -214,6 +216,12 @@ class Navigator(start: Route) {
     /** A tab asked for from another page's rail. The main page takes it and clears it. */
     var wantTab by androidx.compose.runtime.mutableStateOf<Tab?>(null)
 
+    /** A library page tab asked for from Home ("All films"). The Films or Series page takes it and clears it. */
+    var wantLibraryTab by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    /** The Films or Series page, opened on one of its own tabs. */
+    fun openLibrary(tab: Tab, libraryTab: String) { wantLibraryTab = libraryTab; home(tab) }
+
     /** Back to the main page on [tab], dropping the pages above it. */
     fun home(tab: Tab) {
         val at = stack.indexOfFirst { it is Route.Main }
@@ -273,6 +281,7 @@ fun paneName(route: Route): String? = when (route) {
     is Route.Details -> "Title page"
     is Route.Player -> "Player"
     is Route.Browse -> "Browse"
+    is Route.Brand -> route.filter.title ?: "Browse"
     is Route.Person -> route.name.ifBlank { "Person" }
     is Route.Lists -> "List"
     is Route.Collection -> route.name.ifBlank { "Collection" }

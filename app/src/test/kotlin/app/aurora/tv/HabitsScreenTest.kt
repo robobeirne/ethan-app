@@ -100,8 +100,9 @@ class HabitsScreenTest {
         // in AuroraLookTest. Off here, so the row is on the first screen.
         graph.settings.tonightStrip = false
         show(Route.Main(), 6000)
+        // 0.47: Continue Watching is two rows, films and series.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         assertTrue("the row is on Home", has("Your next film"))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertTrue("under Continue Watching comes the next film: ${focusedLabel()}", focusedLabel().contains("Undercurrent"))
         assertTrue("the billboard says why it is offered", has("Your next film on the Tideline road. You have watched 1 of"))
         snap("140-your-next-film")
@@ -117,6 +118,7 @@ class HabitsScreenTest {
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
         show(Route.Main(), 6000)
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         assertFalse(has("Your next film"))
     }
 
@@ -129,8 +131,8 @@ class HabitsScreenTest {
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("", BrowseFilter(sort = "title"))))
         val total = read { graph.demoCatalog.query(BrowseFilter(sort = "title").let { CatalogQuery(type = "video", sort = "title", desc = false, limit = 100) }) }.items.size
         show(Route.Main(), 6000)
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         assertTrue("the row is named after its rules", has("Films and series, A to Z"))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertTrue("first card of the own row: ${focusedLabel()}", focusedLabel().isNotEmpty() && !focusedLabel().contains("See all"))
         keys(List(20) { Key.DirectionRight }, after = 1500)
         assertTrue("twenty cards, then the tile: ${focusedLabel()}", focusedLabel().startsWith("See all"))
@@ -180,8 +182,8 @@ class HabitsScreenTest {
         graph.settings.tonightStrip = false
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("", BrowseFilter(type = "series", sort = "rating_imdb"), posters = true), OwnRow("Friday night", BrowseFilter(type = "movie", genre = "Drama", sort = "random"))))
         show(Route.Main(), 6000)
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         assertTrue(has("Top rated series"))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown))
         snap("143-own-rows-on-home")
         keys(listOf(Key.DirectionDown))
         assertTrue("a second own row follows the first", has("Friday night"))

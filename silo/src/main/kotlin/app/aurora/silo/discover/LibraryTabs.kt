@@ -31,27 +31,23 @@ object LibraryTabs {
     const val BEST_PICTURE = "bestpicture"
     const val CATEGORIES = "categories"
 
-    /** The tabs for [kind] (movies or series). Kids mode keeps to the tabs it had before: no Categories, studios or people. */
+    const val SAGAS = "sagas"
+
+    /**
+     * The tabs for [kind] (movies or series), as the household asked for them in 0.47: Home, All,
+     * Continue, For you, Best of, then Sagas on Films and Networks on Series. Genres, decades,
+     * studios and directors live on the Home tab as strips of tiles. Kids mode has no Sagas tab.
+     */
     fun of(kind: String, kids: Boolean): List<Tab> {
         val films = kind == MOVIES
         return buildList {
             add(Tab(HOME, "Home", Opens.Rows))
+            add(Tab(ALL, "All", Opens.InPlace))
             add(Tab(CONTINUE, "Continue", Opens.InPlace))
-            add(Tab(UPCOMING, "Upcoming", Opens.InPlace))
             add(Tab(FOR_YOU, "For you", Opens.InPlace))
             add(Tab(BEST, "Best of", Opens.InPlace))
-            add(Tab(UNWATCHED, "Unwatched", Opens.InPlace))
-            add(Tab(MY_LIST, "My List", Opens.InPlace))
-            add(Tab(ALL, "All", Opens.InPlace))
-            add(Tab(GENRES, "Genres", Opens.List))
+            if (films && !kids) add(Tab(SAGAS, "Sagas", Opens.Page))
             if (!films) add(Tab(NETWORKS, "Networks", Opens.Page))
-            if (films && !kids) {
-                add(Tab(STUDIOS, "Studios", Opens.Page))
-                add(Tab(DIRECTORS, "Directors", Opens.Page))
-                add(Tab(ACTORS, "Actors", Opens.Page))
-                add(Tab(BEST_PICTURE, "Best Picture", Opens.Page))
-            }
-            if (!kids) add(Tab(CATEGORIES, "Categories", Opens.Page))
         }
     }
 
@@ -77,13 +73,20 @@ object LibraryTabs {
         return when (id) {
             CONTINUE -> if (films) Ask(listOf(r("in_progress", "is", true), r("watched", "is", false)), "progress", englishOnly = false)
                 else Ask(listOf(r("watched", "is", false), r("last_watched", "gte", EVER)), "date_viewed", englishOnly = false)
-            BEST -> if (films) Ask(listOf(r("rating_rt_critic", "gte", MicroGenres.FILM_CRITICS), r("rating_imdb", "gte", MicroGenres.FILM_IMDB)), "rating_rt_critic")
-                else Ask(listOf(r("rating_imdb", "gte", MicroGenres.SERIES_IMDB)), "rating_imdb")
+            // Silo filters on IMDb only: critics' and TMDB scores sort, they never filter. A critics'
+            // rule made the server answer with nothing, and Best of said no scores were held (0.47).
+            BEST -> Ask(listOf(r("rating_imdb", "gte", if (films) MicroGenres.FILM_IMDB else MicroGenres.SERIES_IMDB)), "rating_imdb")
             UNWATCHED -> Ask(listOf(r("watched", "is", false)) + if (films) listOf(r("in_progress", "is", false)) else emptyList(), "added_at")
             MY_LIST -> Ask(listOf(r("in_watchlist", "is", true)), "added_at", englishOnly = false)
             else -> null
         }
     }
+
+    /**
+     * Best of when the IMDb question comes back empty: the server holds no IMDb scores, or an admin
+     * hides them. TMDB scores are asked for instead, from 7.0 for films and 7.5 for series.
+     */
+    fun bestByTmdb(kind: String): Ask = Ask(listOf(r("rating_tmdb", "gte", if (kind == MOVIES) 7.0 else 7.5)), "rating_tmdb")
 
     /** What an empty in-place tab says, as a heading and a line. */
     fun empty(kind: String, id: String): Pair<String, String> {
@@ -92,7 +95,7 @@ object LibraryTabs {
             CONTINUE -> "Nothing started" to if (kind == MOVIES) "Films you stop part way show here." else "Series you have watched an episode of, and not finished, show here."
             UPCOMING -> "Nothing coming up" to "No new episodes or releases in the next 30 days."
             FOR_YOU -> "No picks yet" to "Watch or rate a few $word and picks for you fill this tab."
-            BEST -> "No scores yet" to "Silo holds no critics' or IMDb scores for these $word."
+            BEST -> "No scores yet" to "Silo holds no IMDb or TMDB scores for these $word yet."
             UNWATCHED -> "You have seen them all" to "Every one of your $word is watched."
             MY_LIST -> "Your list is empty" to "Hold OK on a title, or press My List on its page, to save it."
             else -> "Nothing here" to "Silo returned no $word."
@@ -112,3 +115,4 @@ object LibraryTabs {
         return n.takeIf { it > 0 }
     }
 }
+

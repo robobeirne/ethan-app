@@ -143,6 +143,12 @@ fun leaveAsk(): String = "Press Back again to leave ${Brand.NAME}"
  */
 const val LEAVE_ASK_MS = 8_000L
 
+/** How often the app looks for a newer version on its own: a new release is offered the same evening. */
+const val UPDATE_EVERY_MS = 4 * 3_600_000L
+
+/** True when [found] has not been offered yet: each version asks once, however often the app looks. */
+fun shouldPrompt(found: String, prompted: String): Boolean = found.isNotBlank() && found.removePrefix("v") != prompted.removePrefix("v")
+
 private val ROWS_TOP = 284.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
 private val ROW_HEAD = 36.dp
@@ -182,17 +188,19 @@ fun MainScreen(start: Tab) {
         if (!contentFocused && !railOpen) runCatching { contentFocus.requestFocus() }
     }
 
-    // Once a day the app looks for a newer Aurora on GitHub and offers it. Nothing installs without OK.
+    // Every few hours the app looks for a newer version on GitHub. Each new version asks once, over
+    // Home, with Install and the Downloader code (0.47); after that it waits at the top of Settings.
+    // Nothing installs without OK.
     LaunchedEffect(Unit) {
         val now = System.currentTimeMillis()
-        if (app.aurora.tv.BuildConfig.DEBUG || !Brand.UPDATES || now - graph.store.updateCheckedAt < 20 * 3_600_000L) return@LaunchedEffect
+        if (app.aurora.tv.BuildConfig.DEBUG || !Brand.UPDATES || now - graph.store.updateCheckedAt < UPDATE_EVERY_MS) return@LaunchedEffect
         delay(5_000) // let Home load first
         val found = runCatching { graph.updater.check() }.getOrNull() ?: return@LaunchedEffect
         graph.store.updateCheckedAt = now
-        // Never a panel over what you're browsing: a quiet note, and the update waits at the top of Settings.
         (found as? app.aurora.tv.update.UpdateCheck.Available)?.let {
             PendingUpdate.offer = it
-            Toast.show("${Brand.NAME} ${it.release.version.removePrefix("v")} is ready. Install it from Settings.")
+            if (shouldPrompt(it.release.version, graph.store.updatePrompted)) { graph.store.updatePrompted = it.release.version; PendingUpdate.prompt = true }
+            else Toast.show("${Brand.NAME} ${it.release.version.removePrefix("v")} is ready. Install it from Settings.")
         }
     }
 
@@ -235,6 +243,7 @@ fun MainScreen(start: Tab) {
                     Tab.Films -> LibraryTab("movies")
                     Tab.Series -> LibraryTab("series")
                     Tab.Kids -> KidsTab()
+                    Tab.World -> InternationalTab()
                     Tab.Browse -> CategoriesTab()
                     Tab.MyList -> MyListTab()
                     Tab.Search -> SearchTab()
@@ -258,6 +267,8 @@ fun MainScreen(start: Tab) {
                     }
                 }
             }
+            // A new version found in the background: asked once, over Home.
+            if (PendingUpdate.prompt && PendingUpdate.offer != null) UpdatePanel(PendingUpdate.offer) { PendingUpdate.prompt = false }
         }
     }
 }
@@ -381,8 +392,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
         Gap(h = if (graph.demo || graph.store.profile?.isChild == true || graph.kids) 6.dp else 18.dp)
-        // Six destinations. Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
-        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.MyList to Icons.bookmark)
+        // Seven destinations (International joined in 0.47). Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
+        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.World to Icons.globe, Tab.MyList to Icons.bookmark)
         val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all
         main.forEach { (t, icon) -> RailItem(t, icon, t == current.rail, labels, focus[t]!!) { onSelect(t) } }
         Spacer(Modifier.weight(1f))
@@ -831,7 +842,7 @@ private fun HomeTab() {
             val server = (forYou.load as? Load.Ready)?.value.orEmpty().takeIf { graph.settings.recsOnHome }.orEmpty()
             val apart = graph.settings.foreignApart
             val base = remember(l.value, merge, d, server, apart) {
-                (if (merge) mergeResumeRows(l.value) else l.value).let { s -> if (d != null) withRecommendations(s, d, apart) else s }.let { s -> withServerRows(s, server) }
+                tidyHome(l.value).let { s -> if (d != null) withRecommendations(s, d, apart) else s }.let { s -> withServerRows(s, server) }
                     .let { s -> withoutForeign(s, apart) }
             }
             // Home opens on the title in progress, Resume in focus: most evenings start by carrying on.
@@ -852,6 +863,9 @@ private fun HomeTab() {
                 // Speed on this Fire TV: the first time Home shows its rows ends the cold start.
                 LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; app.aurora.tv.Pulse.homeReady() }
                 RowsPage(sections, featured, "home", loader::retry, shelf = remember(sections, graph.settings.posterShelf) { shelfRow(sections).takeIf { graph.settings.posterShelf } }, extraButton = {
+                    // Straight to everything, from under the billboard (0.47).
+                    PillButton("All films", Icons.grid, onClick = { nav.openLibrary(Tab.Films, LibraryTabs.ALL) })
+                    PillButton("All series", Icons.grid, onClick = { nav.openLibrary(Tab.Series, LibraryTabs.ALL) })
                     PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
                     if (cold) PillButton("Tell us what you like", Icons.thumbUp, onClick = { nav.go(Route.TasteSeed) })
                 }, midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight") { restore, onTile ->
@@ -889,8 +903,12 @@ fun mergeResumeRows(sections: List<HomeSection>): List<HomeSection> {
 }
 
 /** The title to carry on with: the first of the rows that resume, which the server lists most recent first. */
-fun resumeLead(sections: List<HomeSection>): Item? =
-    sections.firstOrNull { (it.isResumeRow || it.isNextUpRow) && it.items.isNotEmpty() }?.items?.first()
+/** The title watched last, film or series: Home splits them into two rows, the billboard follows the evening. */
+fun resumeLead(sections: List<HomeSection>): Item? {
+    val rows = sections.filter { (it.isResumeRow || it.isNextUpRow) && it.items.isNotEmpty() }
+    return rows.flatMap { it.items }.filter { !it.progressUpdatedAt.isNullOrBlank() }.maxByOrNull { it.progressUpdatedAt.orEmpty() }
+        ?: rows.firstOrNull()?.items?.first()
+}
 
 fun featuredOf(sections: List<HomeSection>): Item? =
     sections.firstOrNull { it.featured && it.items.isNotEmpty() }?.items?.first()
@@ -944,13 +962,18 @@ private fun LibraryTab(kind: String) {
             val fresh = async { serverRows(graph.catalog, kind, apart) }
             // Genres and decades for the strips at the top, asked while the rows are built.
             val doors = async { runCatching { libraryDoors(graph, type, apart) }.getOrNull() }
-            val rows = libraryRows(graph.discovery(), kind, cutoffDate(window), dailySeed(graph.store.profile?.id), fresh.await(), apart)
+            val rows = libraryHomeRows(graph.discovery(), kind, fresh.await(), apart)
             LibraryPage(rows, doors.await())
         }.also { RowsMemo.put(memoKey, it) }
     }
     // The five minutes count from when the page was last on screen: a title opened from a page
     // that had been up for six still finds it on Back.
     androidx.compose.runtime.DisposableEffect(memoKey) { onDispose { RowsMemo.seen(memoKey) } }
+    // Sagas, directors, studios or networks for the strips under the rows, read in the background and kept.
+    val waysKey = "lib-ways|$kind|${graph.demo}|${graph.store.profile?.id}|${graph.kids}"
+    val ways by androidx.compose.runtime.produceState(RowsMemo.get<LibraryWays>(waysKey) ?: RowsMemo.last<LibraryWays>(waysKey) ?: LibraryWays(), waysKey, graph.homeTick) {
+        runCatching { libraryWays(graph, kind) }.onSuccess { value = it; RowsMemo.put(waysKey, it) }
+    }
     var genres by remember { mutableStateOf(false) }
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
     val tabs = remember(kind, graph.kids) { LibraryTabs.of(kind, graph.kids) }
@@ -969,6 +992,8 @@ private fun LibraryTab(kind: String) {
                     LibraryTabs.ACTORS -> nav.go(Route.Actors)
                     // Every Best Picture winner as one road: on the server, watched, missing.
                     LibraryTabs.BEST_PICTURE -> nav.go(Route.Saga(app.aurora.silo.discover.Awards.BEST_PICTURE))
+                    // Every franchise on the server as a road map.
+                    LibraryTabs.SAGAS -> nav.go(Route.Sagas)
                     // Every list in the library: channels, stories, countries, critics, decades.
                     else -> nav.go(Route.Categories(kind))
                 }
@@ -977,20 +1002,20 @@ private fun LibraryTab(kind: String) {
     }
     val strip: @Composable () -> Unit = { TabStrip(tabs, tab, away, tabBack, choose) }
     val toHome = { picked = true; away = LibraryTabs.HOME; tab = LibraryTabs.HOME }
+    // "All films" on Home opens this page on All.
+    LaunchedEffect(nav.wantLibraryTab) { nav.wantLibraryTab?.let { want -> nav.wantLibraryTab = null; if (tabs.any { it.id == want }) { picked = true; away = want; tab = want } } }
     Box(Modifier.fillMaxSize()) {
         if (tab == LibraryTabs.HOME) when (val l = loader.load) {
             Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.rows.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word, strip = l.value.doors?.takeIf { it.genres.isNotEmpty() || it.decades.isNotEmpty() }?.let { doors ->
-                { restore, onTile ->
-                    Column {
-                        if (doors.genres.isNotEmpty()) DoorStrip("Genres", doors.genres, word, restore, onTile) { nav.go(it.target) }
-                        if (doors.decades.isNotEmpty()) DoorStrip("Decades", doors.decades, word, restore, onTile) { nav.go(it.target) }
-                    }
-                }
-            }, browse = strip, startFocus = tabBack.takeIf { away != null })
+            } else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word,
+                // Straight to every title, before the genres (0.47).
+                extraButton = { PillButton("All ${word.lowercase()}", Icons.grid, onClick = { picked = true; away = LibraryTabs.ALL; tab = LibraryTabs.ALL }) },
+                strip = l.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> { restore, onTile -> DoorStrip("Genres", g, word, restore, onTile) { nav.go(it.target) } } },
+                midStrips = libraryMidStrips(kind, l.value.rows.size, l.value.doors?.decades.orEmpty(), ways, word, graph.kids),
+                browse = strip, startFocus = tabBack.takeIf { away != null })
         } else {
             // The page's name and the same strip, then the tab's grid. Back returns to Home.
             val header: @Composable () -> Unit = {
@@ -1057,12 +1082,18 @@ private fun TabGrid(kind: String, id: String) {
     val apart = graph.settings.foreignApart
     val q = CatalogQuery(type = if (kind == "movies") "movie" else "series", rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE)
         .let { if (ask.englishOnly) it.englishOnly(apart) else it }
-    val loader = rememberLoader(Triple(kind, id, graph.demo to apart)) { graph.catalog.query(q) }
+    // Best of with no IMDb scores on the server asks by TMDB score instead (0.47).
+    val loader = rememberLoader(Triple(kind, id, graph.demo to apart)) {
+        val first = graph.catalog.query(q)
+        if (first.items.isNotEmpty() || id != LibraryTabs.BEST) q to first
+        else LibraryTabs.bestByTmdb(kind).let { b -> q.copy(rules = q.rules.filter { it.field != "rating_imdb" } + b.rules, sort = b.sort, desc = b.desc).let { q2 -> q2 to graph.catalog.query(q2) } }
+    }
     when (val l = loader.load) {
         Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> if (l.value.items.isEmpty()) LibraryTabs.empty(kind, id).let { (head, line) -> Centered { EmptyNote(head, line) } } else {
-            val paged = rememberPaged("tab|$kind|$id|$apart", l.value) { c -> graph.catalog.query(q.copy(cursor = c)) }
+        is Load.Ready -> if (l.value.second.items.isEmpty()) LibraryTabs.empty(kind, id).let { (head, line) -> Centered { EmptyNote(head, line) } } else {
+            val (asked, page) = l.value
+            val paged = rememberPaged("tab|$kind|$id|$apart|${asked.sort}", page) { c -> graph.catalog.query(asked.copy(cursor = c)) }
             PosterGrid(null, paged.items, { PagedCache.clear(); loader.retry() }, topPad = 0.dp, caption = { tabCaption(it, id) }, onNearEnd = paged::more)
         }
     }
@@ -1092,7 +1123,8 @@ private fun ForYouGrid(kind: String) {
 private fun tabCaption(item: Item, id: String): String? = when (id) {
     LibraryTabs.CONTINUE -> if (item.isSeries) LibraryTabs.unwatchedCount(item)?.let { if (it == 1) "1 episode to go" else "$it episodes to go" }
         else if (item.resumeSeconds > 0 && item.totalSeconds > 0) "${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched" else null
-    LibraryTabs.BEST -> if (item.isSeries) item.ratingImdb?.let { "IMDb $it" } else listOfNotNull(item.ratingRtCritic?.let { "$it%" }, item.ratingImdb?.let { "IMDb $it" }).joinToString("  ·  ").ifEmpty { null }
+    LibraryTabs.BEST -> listOfNotNull(item.ratingRtCritic?.takeIf { !item.isSeries }?.let { "$it%" }, item.ratingImdb?.let { "IMDb $it" }).joinToString("  ·  ")
+        .ifEmpty { item.ratingTmdb?.let { "TMDB " + String.format(java.util.Locale.ROOT, "%.1f", it) } }
     LibraryTabs.UNWATCHED -> item.addedAt?.let { "Added " + shortDate(it) }
     else -> null
 }

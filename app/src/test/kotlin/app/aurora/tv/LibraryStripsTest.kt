@@ -1,5 +1,6 @@
 package app.aurora.tv
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -118,13 +119,16 @@ class LibraryStripsTest {
         assertTrue("OK opens the genre's grid: ${texts()}", has("$second Films"))
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
         assertTrue("Back lands on the tile that was opened: ${focusedLabels()}", focusedLabels().any { it == "$second, Films" })
-        if (doors.decades.isNotEmpty()) {
-            keys(listOf(Key.DirectionDown))
-            snap("212-films-decades")
-            assertTrue("the decades sit under the genres: ${focusedLabels()}", has("Decades") && focusedLabels().any { it == "${doors.decades.first().name}, Films" })
-        }
+        // 0.47: the rows of films follow the genres; the decades come after the rows.
         keys(listOf(Key.DirectionDown))
-        assertTrue("and the rows of films follow: ${focusedLabels()}", focusedLabels().none { it.endsWith(", Films") })
+        assertTrue("the rows of films follow: ${focusedLabels()}", focusedLabels().none { it.endsWith(", Films") })
+        if (doors.decades.isNotEmpty()) {
+            rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
+                androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
+                .performScrollToNode(androidx.compose.ui.test.hasText("Decades")); settle(1500)
+            snap("212-films-decades")
+            assertTrue("the decades sit under the rows: ${texts()}", has("Decades") && has(doors.decades.first().name))
+        }
     }
 
     @Test fun seriesGetTheirOwnStrips() {

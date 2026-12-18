@@ -2179,6 +2179,8 @@ internal fun AudioSubtitlePanel(
                     }
                     if (onTiming != null) item { Gap(h = 8.dp); OptionRow("Subtitles early or late?", false, null, onClick = onTiming) }
                     if (online || demoSubs) item { Gap(h = 8.dp); OptionRow("Find subtitles online", false, null, onClick = onFind) }
+                    // Why there is nothing more to find: the server, not the TV, fetches subtitles (0.47).
+                    else item { Gap(h = 10.dp); T(MORE_SUBS_OFF, Type.caption, color = G.inkDim, maxLines = 4) }
                 }
             }
         }
@@ -2752,6 +2754,9 @@ private fun FindSubtitlesPanel(fileId: String, w: Item, onDone: (String) -> Unit
         if (busy) Box(Modifier.align(Alignment.Center)) { Spinner(40.dp) }
     }
 }
+
+/** Under the subtitle list when the server has no subtitle search switched on. */
+const val MORE_SUBS_OFF = "Only the subtitles in the file are here. Your server has no subtitle search switched on: its admin can turn on OpenSubtitles, and then Find subtitles online shows here."
 
 /** The note after Silo found another way to play a file this Fire TV couldn't. */
 fun recoveredText(delivery: String): String = when (delivery) {

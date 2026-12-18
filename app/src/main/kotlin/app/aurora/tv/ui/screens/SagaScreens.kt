@@ -167,7 +167,7 @@ fun SagasScreen(directors: Boolean = false, actors: Boolean = false) {
 }
 
 @Composable
-private fun SagaCard(r: SagaRoad, fr: FocusRequester?, onClick: () -> Unit) {
+internal fun SagaCard(r: SagaRoad, fr: FocusRequester?, modifier: Modifier = Modifier.fillMaxWidth(), onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val tint = r.saga.tint
     val owned = r.stops.filter { it.owned }
     // The next stop leads the fan of posters, so the card shows where the road goes.
@@ -176,7 +176,7 @@ private fun SagaCard(r: SagaRoad, fr: FocusRequester?, onClick: () -> Unit) {
     // A face stands clear of the posters: a portrait half under a poster reads as one more film.
     val lead = if (face != null) 70.dp else 0.dp
     val countdown = finaleLine(r.saga, Today.date)
-    Focusable(onClick, Modifier.fillMaxWidth().height(122.dp), shape = RoundedCornerShape(10.dp), scale = 1.03f, focusRequester = fr,
+    Focusable(onClick, modifier.height(122.dp), shape = RoundedCornerShape(10.dp), scale = 1.03f, focusRequester = fr, onFocus = onFocus,
         label = "${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", aura = fan.firstOrNull()?.item?.posterUrl) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.3f).compositeOver(G.surface), G.surface))))
         Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

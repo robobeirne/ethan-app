@@ -17,6 +17,8 @@ object Brand {
     const val UPDATE_REPO: String = BuildConfig.UPDATE_REPO
     /** False in a store build: the store updates the app, and Settings shows no update lines. */
     val UPDATES: Boolean = UPDATE_REPO.isNotEmpty()
+    /** The Downloader app's code for this build's newest APK, or empty: a second way in when the in-app install fails. */
+    const val DOWNLOADER: String = BuildConfig.DOWNLOADER_CODE
     /** A server address built into this build, or empty. Debug builds never carry one. */
     val SERVER: String = if (BuildConfig.USE_BRAND_SERVER) BuildConfig.BRAND_SERVER else ""
 }

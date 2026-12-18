@@ -96,7 +96,8 @@ class DesignPassTest {
         // 0.46: a strip of tabs, Home lit, in place of the chips.
         assertEquals("Home, selected", focusedLabel())
         snap("187-films-bar-focused")
-        keys(List(7) { Key.DirectionRight }, after = 600)
+        // 0.47: All is the next tab.
+        keys(listOf(Key.DirectionRight), after = 600)
         assertEquals("All", focusedLabel())
         keys(listOf(Key.Enter))
         assertTrue("All did not open", has("Filter"))
@@ -108,12 +109,13 @@ class DesignPassTest {
         show(Route.Main(Tab.Films))
         keys(List(5) { Key.DirectionRight }, after = 600)
         val last = focusedLabel()
-        assertTrue("the Play line lost focus to $last", last.contains("My List"))
+        // 0.47: All films ends the line.
+        assertTrue("the Play line lost focus to $last", last.contains("All films"))
         keys(listOf(Key.DirectionUp), after = 600)
         keys(List(16) { Key.DirectionRight }, after = 600)
         val end = focusedLabel()
-        // 0.46: the tab strip ends on Categories.
-        assertEquals("Categories", end)
+        // 0.47: the tab strip ends on Sagas.
+        assertEquals("Sagas", end)
         keys(listOf(Key.DirectionRight), after = 600)
         assertEquals(end, focusedLabel())
     }
@@ -129,7 +131,8 @@ class DesignPassTest {
     /** A focused Home row keeps its own heading on screen: the name and "1 of 12" above its cards. */
     @Test fun aFocusedRowKeepsItsHeading() {
         show(Route.Main(Tab.Home))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown), after = 1500)
+        // 0.47: Continue Watching Films, Series, Tonight, then a row of titles.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown), after = 1500)
         val card = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().first().boundsInRoot
         val marks = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("row position") { n ->
             n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { Regex("\\d+ of \\d+").matches(it.text) }

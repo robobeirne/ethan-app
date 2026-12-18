@@ -1,5 +1,6 @@
 package app.aurora.tv
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -189,7 +190,8 @@ class TrackBTest {
     @Test fun aTitleOpensFromTheCardThatWasPressed() {
         show(Route.Main())
         // Down from Resume past Continue Watching, where OK plays, to Top Picks, where OK opens the title. Then right twice.
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight), 1200)
+        // 0.47: Continue Watching is two rows, films and series.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight), 1200)
         val focused = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().single().boundsInRoot
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         keys(listOf(Key.DirectionCenter), 2500)
@@ -360,8 +362,11 @@ class TrackBTest {
 
     @Test fun filmsAndSeriesOpenCategories() {
         show(Route.Main(Tab.Series))
-        // The remote reaches the chip by focus, then presses it.
-        rule.onNodeWithText("Categories").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(600)
+        // 0.47: Categories is a tile in the last strip, More ways in. The remote reaches it by focus, then presses it.
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
+            .performScrollToNode(androidx.compose.ui.test.hasContentDescription("Categories,", substring = true)); settle(1500)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Categories,", substring = true)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(600)
         assertTrue("the chip holds focus: ${focusedLabel()}", focusedLabel().contains("Categories"))
         keys(listOf(Key.DirectionCenter), 3000)
         assertTrue("${panes()}", "Categories" in panes())

@@ -1,5 +1,6 @@
 package app.aurora.tv
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -83,6 +84,9 @@ class ActorsAwardsScreensTest {
         k.forEach { key -> rule.onRoot().performKeyInput { pressKey(key) }; settle(300) }
         settle(after)
     }
+    private fun scroller() = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
+        androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
+
     private fun click(text: String) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true)[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500) }
 
     @Test fun actorsListsTheFacesOnTheServer() {
@@ -114,6 +118,8 @@ class ActorsAwardsScreensTest {
 
     @Test fun filmsOffersActorsAndBestPicture() {
         show(Route.Main(Tab.Films)); settle(1500)
+        // 0.47: the last strip on Films, More ways in, holds both.
+        scroller().performScrollToNode(androidx.compose.ui.test.hasText("More ways in")); settle(1500)
         snap("226-films-chips")
         assertTrue("Films names both ways in: ${texts()}", has("Actors") && has("Best Picture"))
         click("Best Picture"); settle(2000)

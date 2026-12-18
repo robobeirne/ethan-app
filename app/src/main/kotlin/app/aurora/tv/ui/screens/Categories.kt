@@ -141,7 +141,7 @@ fun CategoriesTab(start: String = MOVIES) {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
-            if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Browse(it.filter())) } }
+            if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Brand(it.filter())) } }
             if (awardRow == 1) item(key = "awards-$kind") { AwardsRow(AWARD_ROW, awards, heads.head(1 + netRow)) }
             if (yearRow == 1) item(key = "years-$kind") { AwardsRow(YEAR_ROW, years, heads.head(1 + netRow + awardRow)) }
             itemsIndexed(serverRows, key = { _, it -> "server-$kind-${it.first}" }) { i, (title, tiles) -> TileRow(title, tiles, head = heads.head(above + i), rowKey = "server-$title") }
