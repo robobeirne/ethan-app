@@ -78,7 +78,7 @@ fun SignInScreen() {
                 env.demo = false
                 nav.reset(afterSignIn(env))
             } catch (e: Throwable) {
-                error = failureText(e)
+                error = signInFailure(e)
             } finally { busy = false }
         }
     }
@@ -212,3 +212,7 @@ fun ProfilesScreen() {
         )
     }
 }
+
+/** Sign-in's own words: a refused password is not an ended sign-in. The TV app says the same. */
+internal fun signInFailure(e: Throwable): String =
+    if (e is app.aurora.silo.SiloException && (e.status == 401 || e.status == 400)) "That username and password don't match." else failureText(e)

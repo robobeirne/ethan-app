@@ -1,0 +1,198 @@
+package app.aurora.phone
+
+import android.content.Intent
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Drives the phone app on an emulator against tools/fake-silo/server.py, for the tests in this
+ * folder. Each test runs in its own process with the app's data cleared (the test orchestrator),
+ * so each starts at sign-in. [scenario] picks what the fake server does, as its doc string lists.
+ *
+ * Screenshots go to /data/local/tmp/walk/<name>/, kept by the shell user so CI can pull them.
+ */
+class Driver(private val name: String, scenario: String = "basic") {
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    val device: UiDevice = UiDevice.getInstance(inst)
+    val server: String = InstrumentationRegistry.getArguments().getString("fakeSilo") ?: "http://10.0.2.2:8099"
+    private val shots = "$SHOTS/" + (InstrumentationRegistry.getArguments().getString("shotsPrefix") ?: "") + name
+    private var shot = 0
+
+    init {
+        // The aurora sky moves all the time, so the screen is never idle: look without waiting for it.
+        Configurator.getInstance().waitForIdleTimeout = 0
+        call("POST", "/api/v2/fake/reset", JSONObject().put("scenario", scenario).toString())
+        device.executeShellCommand("mkdir -p $shots")
+    }
+
+    /** Starts the app from its launcher entry, on a fresh task. */
+    fun launch() {
+        val ctx = inst.targetContext
+        settle()
+        ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
+    /** Signs in to the fake server; with [home] true, waits for Home. */
+    fun signIn(address: String = server.removePrefix("http://"), user: String = "tester", password: String = "pw", home: Boolean = true) {
+        find("Try the demo library")
+        type("Server address", address)
+        type("Username", user)
+        type("Password", password)
+        snap("sign-in")
+        tap("Sign in")
+        if (home) find("More info", 30_000)
+    }
+
+    /** From Home: the series page, then its first episode. */
+    fun playFirstEpisode(label: String = "Play S1:E1") {
+        tap("More info")
+        find(label)
+        snap("title")
+        tap(label)
+    }
+
+    fun tap(text: String, ms: Long = 20_000) = find(text, ms).click()
+
+    /** Types into the field labelled [label]; the label's node is the fallback, as Compose reports fields late. */
+    fun type(label: String, value: String) {
+        val until = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < until) {
+            if (dismissSystemDialog()) { Thread.sleep(500); continue }
+            try {
+                val field = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { f ->
+                    f.text?.contains(label) == true || f.contentDescription?.contains(label) == true || f.hint?.contains(label) == true ||
+                        f.findObject(By.textContains(label)) != null
+                }
+                if (field != null) { field.click(); field.text = value; return }
+            } catch (_: StaleObjectException) {
+                // The screen redrew between the search and the read: look again.
+            }
+            Thread.sleep(250)
+        }
+        find(label).click()
+        Thread.sleep(300)
+        val focused = device.findObject(By.focused(true))
+        assertTrue("a field takes focus after a tap on \"$label\"", focused != null)
+        focused!!.text = value
+    }
+
+    /** The first element whose text or description holds [text], waiting up to [ms]. */
+    fun find(text: String, ms: Long = 20_000): UiObject2 = findBy("\"$text\"", ms, By.textContains(text), By.descContains(text))
+
+    /** The first element whose text or description is exactly [text]. */
+    fun findExact(text: String, ms: Long = 20_000): UiObject2 = findBy("exactly \"$text\"", ms, By.text(text), By.desc(text))
+
+    private fun findBy(what: String, ms: Long, vararg selectors: BySelector): UiObject2 {
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) {
+            // A system dialog on top hides the app from taps: clear it before looking.
+            if (dismissSystemDialog()) { Thread.sleep(500); continue }
+            for (s in selectors) device.findObject(s)?.let { return it }
+            Thread.sleep(250)
+        }
+        val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
+        snap("failed-" + what.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').lowercase())
+        fail("$what did not show within ${ms / 1000} s. Screen:\n" + tree.lines().filter { "text=\"\"" !in it || "content-desc=\"\"" !in it }.joinToString("\n").take(6000))
+        error("unreachable")
+    }
+
+    /** True when [text] is on screen now. */
+    fun shows(text: String): Boolean = device.findObject(By.textContains(text)) != null || device.findObject(By.descContains(text)) != null
+
+    /** Waits up to [ms] for [text] to leave the screen. */
+    fun gone(text: String, ms: Long = 20_000) {
+        val until = System.currentTimeMillis() + ms
+        while (shows(text) && System.currentTimeMillis() < until) Thread.sleep(250)
+        assertTrue("\"$text\" left the screen within ${ms / 1000} s", !shows(text))
+    }
+
+    /** A tap in the middle of the picture: Media3 shows or hides its controls. */
+    fun tapPicture() = device.click(device.displayWidth / 2, device.displayHeight / 2)
+
+    /**
+     * A freshly booted emulator often shows "Pixel Launcher isn't responding" over the app. That is
+     * the emulator's own launcher, not this app (an app fault would name the app): close it.
+     */
+    fun dismissSystemDialog(): Boolean {
+        // The first full-screen video brings Android's "Viewing full screen" notice, which hides the app from the test.
+        device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("full screen")) != null }?.let { it.click(); return true }
+        if (device.findObject(By.textContains("isn't responding")) == null) return false
+        if (device.findObject(By.textContains("$appLabel isn't responding")) != null) fail("The app stopped responding")
+        // Close the stalled system app: Wait leaves it stalled, and its dialog comes back.
+        (device.findObject(By.text("Close app")) ?: device.findObject(By.text("Wait")))?.click()
+        return true
+    }
+
+    /** Before the app starts: up to a minute for the emulator's own dialogs to clear and stay clear for 3 s. */
+    fun settle() {
+        val until = System.currentTimeMillis() + 60_000
+        var clearSince = System.currentTimeMillis()
+        while (System.currentTimeMillis() < until) {
+            if (dismissSystemDialog()) clearSince = System.currentTimeMillis()
+            else if (System.currentTimeMillis() - clearSince > 3_000) return
+            Thread.sleep(500)
+        }
+    }
+
+    private val appLabel by lazy { inst.targetContext.applicationInfo.loadLabel(inst.targetContext.packageManager).toString() }
+
+    fun snap(step: String) {
+        device.executeShellCommand("screencap -p $shots/%02d-%s.png".format(++shot, step))
+    }
+
+    /** What the fake server saw, as GET /api/v2/fake/state answers. */
+    class State(val o: JSONObject) {
+        private fun list(key: String): List<JSONObject> = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        val starts: List<JSONObject> get() = list("starts")
+        val startFiles: List<String> get() = starts.map { it.getString("file") }
+        val stopped: List<String> get() = list("stops").map { it.getString("session") }
+        val open: List<String> get() = starts.map { it.getString("session") }.filter { it !in stopped }
+        val positions: List<JSONObject> get() = list("positions")
+        val stopPositions: List<Double> get() = list("stops").map { it.optDouble("position", -1.0) }
+        val progress: Int get() = o.getInt("progress")
+        val refreshes: Int get() = o.getInt("refreshes")
+        val logins: Int get() = o.getInt("logins")
+        val refusedStarts: Int get() = o.getInt("refused_starts")
+        val pins: List<String> get() = o.getJSONArray("pins").let { a: JSONArray -> (0 until a.length()).map { a.getString(it) } }
+        override fun toString() = o.toString()
+    }
+
+    fun state() = State(JSONObject(call("GET", "/api/v2/fake/state")))
+
+    fun waitState(what: String, ms: Long = 15_000, ok: (State) -> Boolean): State {
+        val until = System.currentTimeMillis() + ms
+        var s = state()
+        while (!ok(s) && System.currentTimeMillis() < until) { Thread.sleep(500); s = state() }
+        assertTrue("$what. The server saw: $s", ok(s))
+        return s
+    }
+
+    private fun call(method: String, path: String, body: String? = null): String {
+        val c = URL(server + path).openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 5_000; c.readTimeout = 5_000
+        if (method == "POST") {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { o -> body?.let { o.write(it.toByteArray()) } }
+        }
+        return try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
+    }
+
+    companion object {
+        /** Kept by the shell user, so the screenshots outlive the test app; CI pulls them. */
+        const val SHOTS = "/data/local/tmp/walk"
+    }
+}

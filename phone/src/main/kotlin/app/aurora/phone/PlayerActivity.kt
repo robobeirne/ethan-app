@@ -89,12 +89,41 @@ class PlayerActivity : ComponentActivity() {
         private const val ID = "id"
         private const val TITLE = "title"
         private const val START = "start"
+        private const val AUDIO = "audio"
+        private const val SUBTITLE = "subtitle"
+        private const val FILE = "file"
+        private const val SHUFFLE = "shuffle"
+        private const val CHANNEL = "channel"
+        private const val INCOGNITO = "incognito"
         /** Seconds between progress reports, as the TV app sends them. */
         const val REPORT_EVERY_MS = 10_000L
+        /** Buffering this long, with the player asked to play, brings the stall prompt. */
+        const val STALL_MS = 12_000L
+        const val STALLED = "The stream stopped loading. Try again opens it afresh where you are."
 
+        /** Every part of [request] rides in the intent: a version picked by hand, a shuffle, a channel and incognito included. */
         fun intent(context: Context, title: String, request: PlayRequest): Intent = Intent(context, PlayerActivity::class.java)
-            .putExtra(ID, request.contentId).putExtra(TITLE, title)
-            .apply { request.startAt?.let { putExtra(START, it) } }
+            .putExtra(ID, request.contentId).putExtra(TITLE, title).putExtra(INCOGNITO, request.incognito)
+            .apply {
+                request.startAt?.let { putExtra(START, it) }
+                request.audioTrackIndex?.let { putExtra(AUDIO, it) }
+                request.subtitleTrackIndex?.let { putExtra(SUBTITLE, it) }
+                request.fileId?.let { putExtra(FILE, it) }
+                request.shuffleId?.let { putExtra(SHUFFLE, it) }
+                request.channelId?.let { putExtra(CHANNEL, it) }
+            }
+
+        /** The request [intent] carried. */
+        fun request(i: Intent): PlayRequest = PlayRequest(
+            contentId = i.getStringExtra(ID).orEmpty(),
+            startAt = if (i.hasExtra(START)) i.getDoubleExtra(START, 0.0) else null,
+            audioTrackIndex = if (i.hasExtra(AUDIO)) i.getIntExtra(AUDIO, 0) else null,
+            subtitleTrackIndex = if (i.hasExtra(SUBTITLE)) i.getIntExtra(SUBTITLE, 0) else null,
+            fileId = i.getStringExtra(FILE),
+            shuffleId = i.getStringExtra(SHUFFLE),
+            channelId = i.getStringExtra(CHANNEL),
+            incognito = i.getBooleanExtra(INCOGNITO, false),
+        )
 
         /** The words over the picture: the series and episode for an episode, else the title. */
         fun heading(watch: Item?, fallback: String): String = when {
@@ -125,6 +154,10 @@ class PlayerActivity : ComponentActivity() {
     private var undo by mutableStateOf<MarkerSegment?>(null)
     private var watcher: Job? = null
     private var request = PlayRequest("")
+    /** When the player started waiting for data with play asked for; 0 while it plays or pauses. */
+    private var bufferingSince = 0L
+    /** The request whose stream the player holds. */
+    private var loaded: PlayRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -165,13 +198,13 @@ class PlayerActivity : ComponentActivity() {
                 Screen()
             }
         }
-        open(PlayRequest(intent.getStringExtra(ID).orEmpty(), startAt = if (intent.hasExtra(START)) intent.getDoubleExtra(START, 0.0) else null))
+        open(request(intent))
     }
 
     /** Starts a Silo session for [req] and hands its stream to the player. */
     private fun open(req: PlayRequest) {
         problem = null; loading = true; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
-        skip = null; undo = null; marks = null; request = req
+        skip = null; undo = null; marks = null; request = req; bufferingSince = 0L
         lifecycleScope.launch {
             closeSession()
             val profile = graph.store.profile
@@ -195,6 +228,7 @@ class PlayerActivity : ComponentActivity() {
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
         val item = MediaItem.Builder().setUri(st.url).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         player.setMediaItem(item, (PlayMarks.startSeconds(req, st) * 1000).toLong().coerceAtLeast(0))
+        loaded = req
         marks = PlayMarks(st)
         player.prepare()
         player.play()
@@ -213,6 +247,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Twice a second: the Skip button, skips the profile asked for, and the Next Up card. */
     private fun watch() {
+        watchStall()
         val m = marks ?: return
         val pos = player.currentPosition / 1000.0
         val seg = m.skipAt(pos)
@@ -233,6 +268,28 @@ class PlayerActivity : ComponentActivity() {
         } else offerNext()
     }
 
+    /**
+     * A stream that stops sending data leaves Media3 buffering for good. After [STALL_MS] the viewer
+     * gets the choice the TV app gives: Try again, which opens a fresh session where they were, or Close.
+     * The prompt goes again by itself if the data comes back.
+     */
+    private fun watchStall() {
+        val waiting = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
+        val now = android.os.SystemClock.elapsedRealtime()
+        when {
+            !waiting -> { bufferingSince = 0L; if (problem == STALLED && player.playbackState == Player.STATE_READY) problem = null }
+            bufferingSince == 0L -> bufferingSince = now
+            problem == null && now - bufferingSince >= STALL_MS -> { problem = STALLED; loading = false }
+        }
+    }
+
+    /** Opens the stream again where it was: the same title, version, tracks and incognito choice. */
+    private fun retry() {
+        // The player's place counts only once this request's stream is in it; a start that failed leaves the last one there.
+        val at = player.currentPosition.takeIf { it > 0 && loaded == request }?.let { it / 1000.0 }
+        open(request.copy(startAt = at ?: request.startAt))
+    }
+
     /** Shows the Next Up card once, with the countdown this device asks for. */
     private fun offerNext() {
         val n = next ?: return
@@ -243,12 +300,15 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             while (nextUp === n && !nextDismissed) {
                 val left = countLeft ?: break
-                if (left <= 0) { open(PlayRequest(n.id, startAt = 0.0)); break }
+                if (left <= 0) { open(nextRequest(n)); break }
                 delay(1000)
                 if (player.isPlaying || over) countLeft = left - 1
             }
         }
     }
+
+    /** The next episode from its start, kept out of the history when this one is. */
+    private fun nextRequest(n: Item) = PlayRequest(n.id, startAt = 0.0, incognito = request.incognito)
 
     /** The end of a film closes the player; the end of an episode offers the next. */
     private fun ended() {
@@ -258,7 +318,7 @@ class PlayerActivity : ComponentActivity() {
             val n = next ?: if (nextAsked) null else s.nextEpisode().also { next = it; nextAsked = true }
             when {
                 n == null -> finish()
-                PlayMarks.countdown() != null -> open(PlayRequest(n.id, startAt = 0.0))
+                PlayMarks.countdown() != null -> open(nextRequest(n))
                 else -> { nextDismissed = false; nextUp = n; countLeft = null }
             }
         }
@@ -331,7 +391,7 @@ class PlayerActivity : ComponentActivity() {
                     Text(p, color = Color.White, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { open(PlayRequest(intent.getStringExtra(ID).orEmpty(), startAt = player.currentPosition.takeIf { it > 0 }?.let { it / 1000.0 })) }) { Text("Try again") }
+                        Button(onClick = { retry() }) { Text("Try again") }
                         OutlinedButton(onClick = { finish() }) { Text("Close") }
                     }
                 }
@@ -362,7 +422,7 @@ class PlayerActivity : ComponentActivity() {
                     Text(heading(n, n.title), color = Color.White, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { open(PlayRequest(n.id, startAt = 0.0)) }) { Text("Play next episode") }
+                        Button(onClick = { open(nextRequest(n)) }) { Text("Play next episode") }
                         OutlinedButton(onClick = {
                             if (over) finish() else { nextDismissed = true; countLeft = null }
                         }) { Text(if (over) "Close" else "Hide") }

@@ -41,8 +41,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        // The emulator test on CI: the player against tools/fake-silo/server.py.
+        // The emulator tests on CI: the player against tools/fake-silo/server.py. Each test runs in its
+        // own process with the app's data cleared first, so every one starts at sign-in.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
     flavorDimensions += "brand"
@@ -111,6 +113,7 @@ android {
 
     testOptions {
         unitTests { isIncludeAndroidResources = true }
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
 }
 
@@ -140,4 +143,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestUtil(libs.androidx.test.orchestrator)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.compose.ui.test.junit4.accessibility)
 }

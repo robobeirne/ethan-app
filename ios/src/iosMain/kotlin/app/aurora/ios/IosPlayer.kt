@@ -37,6 +37,7 @@ import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
 import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
 import platform.AVFoundation.AVPlayerTimeControlStatusPlaying
+import platform.AVFoundation.AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
 import platform.AVFoundation.AVURLAsset
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.currentTime
@@ -53,6 +54,7 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityIndicatorView
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIActivityIndicatorViewStyleLarge
 import platform.UIKit.UIAlertAction
 import platform.UIKit.UIAlertActionStyleCancel
@@ -73,6 +75,9 @@ class IosPlayer(private val env: IosEnv) {
         /** Seconds between progress reports, as the TV and phone apps send them. */
         const val REPORT_EVERY_MS = 10_000L
         private const val TICK_MS = 1_000L
+        /** Waiting for data this long, with play asked for, brings the stall prompt. */
+        private const val STALL_TICKS = 12L
+        const val STALLED = "The stream stopped loading. Try again opens it afresh where you are."
     }
 
     private var screen: AVPlayerViewController? = null
@@ -81,6 +86,7 @@ class IosPlayer(private val env: IosEnv) {
     private var session: PlaybackSession? = null
     private var watch: Job? = null
     private var endObserver: Any? = null
+    private var awayObserver: Any? = null
     private var spinner: UIActivityIndicatorView? = null
     private var firstFrameSent = false
     private var lastRequest: PlayRequest? = null
@@ -104,6 +110,15 @@ class IosPlayer(private val env: IosEnv) {
     private var nextName: UILabel? = null
     private var nextClose: UIButton? = null
     private var ticks = 0L
+    /** Ticks in a row the player has waited for data with play asked for. */
+    private var waitingTicks = 0L
+    /** The alert on screen, with its message, so a stall that clears takes its prompt away. */
+    private var alert: UIAlertController? = null
+    private var alertMessage: String? = null
+    /** The request whose stream the player holds. */
+    private var loaded: PlayRequest? = null
+    /** True once this item's failure has been shown, so it is shown once. */
+    private var failureShown = false
 
     fun open(title: String, req: PlayRequest) {
         val host = env.host ?: return
@@ -130,6 +145,8 @@ class IosPlayer(private val env: IosEnv) {
         spin.startAnimating()
         spinner = spin
         overlay(vc)
+        // Leaving the app pauses the film and tells Silo, as the Android phone does: iOS stops the picture anyway.
+        awayObserver = NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ -> leftApp() }
         host.presentViewController(vc, animated = true) {
             shown = true
             start(req)
@@ -140,6 +157,7 @@ class IosPlayer(private val env: IosEnv) {
     /** Starts a Silo session for [req] and hands its stream to AVPlayer. */
     private fun start(req: PlayRequest) {
         lastRequest = req
+        waitingTicks = 0; failureShown = false; dismissAlert()
         marks = null; next = null; nextAsked = false; nextDismissed = false; nextShown = false; countLeft = null; over = false
         skipSeg = null; undoSeg = null
         refresh()
@@ -178,6 +196,7 @@ class IosPlayer(private val env: IosEnv) {
         val at = PlayMarks.startSeconds(req, st)
         if (at > 0) p.seekToTime(CMTimeMakeWithSeconds(at, 600))
         marks = PlayMarks(st)
+        loaded = req
         p.play()
         firstFrameSent = false
         endObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
@@ -197,10 +216,12 @@ class IosPlayer(private val env: IosEnv) {
                     spinner?.stopAnimating()
                     if (!firstFrameSent) { firstFrameSent = true; session?.let { s -> env.scope.launch { try { s.firstFrame(null) } catch (_: Exception) {} } } }
                 }
-                AVPlayerItemStatusFailed -> { problem("This video stopped: ${item.error?.localizedDescription ?: "the player gave no reason"}."); return }
+                // The loop keeps running after a failure: Try again needs the marks, reports and close check back.
+                AVPlayerItemStatusFailed -> if (!failureShown) { failureShown = true; problem("This video stopped: ${item.error?.localizedDescription ?: "the player gave no reason"}.") }
                 else -> {}
             }
             ticks++
+            watchStall()
             watchMarks()
             sinceReport += TICK_MS
             if (sinceReport >= REPORT_EVERY_MS) {
@@ -213,6 +234,45 @@ class IosPlayer(private val env: IosEnv) {
 
     private fun position(): Double = player?.let { CMTimeGetSeconds(it.currentTime()) }?.takeIf { !it.isNaN() && it >= 0 } ?: 0.0
     private fun playing(): Boolean = player?.timeControlStatus == AVPlayerTimeControlStatusPlaying
+
+    /**
+     * A stream that stops sending data leaves AVPlayer waiting for good. After [STALL_TICKS] seconds
+     * the viewer gets the TV app's choice: Try again, which opens a fresh session where they were, or
+     * Close. The prompt goes again by itself if the data comes back.
+     */
+    private fun watchStall() {
+        val p = player ?: return
+        if (p.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate && p.currentItem != null) waitingTicks++
+        else {
+            waitingTicks = 0
+            if (alertMessage == STALLED && playing()) dismissAlert()
+        }
+        if (waitingTicks >= STALL_TICKS && alert == null) problem(STALLED)
+    }
+
+    private fun dismissAlert() {
+        alert?.let { a -> a.presentingViewController?.dismissViewControllerAnimated(true, completion = null) }
+        alert = null; alertMessage = null
+    }
+
+    private fun leftApp() {
+        val p = player ?: return
+        p.pause()
+        val s = session ?: return
+        if (!s.isStarted) return
+        val at = position()
+        env.scope.launch { runCatching { s.report(at, true) } }
+    }
+
+    /** Opens the stream again where it was: the same title, version, tracks and incognito choice. */
+    private fun retry() {
+        val r = lastRequest ?: return
+        // The player's place counts only once this request's stream is in it; a start that failed leaves the last one there.
+        start(r.copy(startAt = position().takeIf { it > 0 && loaded == r } ?: r.startAt))
+    }
+
+    /** The next episode from its start, kept out of the history when this one is. */
+    private fun nextRequest(n: Item) = PlayRequest(n.id, startAt = 0.0, incognito = lastRequest?.incognito == true)
 
     /** Once a second: the Skip button, skips the profile asked for, the Next Up card and its countdown. */
     private fun watchMarks() {
@@ -233,7 +293,7 @@ class IosPlayer(private val env: IosEnv) {
         } else if (nextShown && !over) { nextShown = false; countLeft = null; nextDismissed = false }
         countLeft?.let { left ->
             if (!nextShown || nextDismissed) countLeft = null
-            else if (left <= 0) { next?.let { n -> start(PlayRequest(n.id, startAt = 0.0)) }; return }
+            else if (left <= 0) { next?.let { n -> start(nextRequest(n)) }; return }
             else if (playing() || over) countLeft = left - 1
         }
         refresh()
@@ -254,7 +314,7 @@ class IosPlayer(private val env: IosEnv) {
             val n = next ?: if (nextAsked) null else runCatching { s.nextEpisode() }.getOrNull().also { next = it; nextAsked = true }
             when {
                 n == null -> close()
-                PlayMarks.countdown() != null -> start(PlayRequest(n.id, startAt = 0.0))
+                PlayMarks.countdown() != null -> start(nextRequest(n))
                 else -> { nextDismissed = false; nextShown = true; countLeft = null; refresh() }
             }
         }
@@ -306,7 +366,7 @@ class IosPlayer(private val env: IosEnv) {
 
         val head = label(14.0, true)
         val name = label(18.0, false)
-        val play = pill("Play next episode", true) { next?.let { n -> start(PlayRequest(n.id, startAt = 0.0)) } }
+        val play = pill("Play next episode", true) { next?.let { n -> start(nextRequest(n)) } }
         val hide = pill("Hide", false) { if (over) close() else { nextDismissed = true; countLeft = null; refresh() } }
         val buttons = UIStackView(arrangedSubviews = listOf(play, hide)).apply { axis = UILayoutConstraintAxisHorizontal; spacing = 12.0 }
         val nextBox = card(UILayoutConstraintAxisVertical, listOf(head, name, buttons))
@@ -349,12 +409,12 @@ class IosPlayer(private val env: IosEnv) {
     private fun problem(message: String) {
         spinner?.stopAnimating()
         val vc = screen ?: return
-        val alert = UIAlertController.alertControllerWithTitle("Can't play this", message, UIAlertControllerStyleAlert)
-        alert.addAction(UIAlertAction.actionWithTitle("Try again", UIAlertActionStyleDefault) { _ ->
-            lastRequest?.let { r -> start(r.copy(startAt = position().takeIf { it > 0 } ?: r.startAt)) }
-        })
-        alert.addAction(UIAlertAction.actionWithTitle("Close", UIAlertActionStyleCancel) { _ -> close() })
-        vc.presentViewController(alert, animated = true, completion = null)
+        dismissAlert()
+        val a = UIAlertController.alertControllerWithTitle("Can't play this", message, UIAlertControllerStyleAlert)
+        a.addAction(UIAlertAction.actionWithTitle("Try again", UIAlertActionStyleDefault) { _ -> alert = null; alertMessage = null; retry() })
+        a.addAction(UIAlertAction.actionWithTitle("Close", UIAlertActionStyleCancel) { _ -> alert = null; alertMessage = null; close() })
+        alert = a; alertMessage = message
+        vc.presentViewController(a, animated = true, completion = null)
     }
 
     private fun close() {
@@ -378,11 +438,14 @@ class IosPlayer(private val env: IosEnv) {
         player?.pause()
         endObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         endObserver = null
+        awayObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        awayObserver = null
         screen?.player = null
         screen = null
         player = null
         spinner = null
         watch = null
+        alert = null; alertMessage = null; loaded = null
         marks = null
         skipButton = null; undoRow = null; undoLabel = null; undoButton = null
         nextCard = null; nextHead = null; nextName = null; nextClose = null

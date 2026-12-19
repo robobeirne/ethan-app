@@ -136,3 +136,41 @@ jobs:
             ios-walk
             ios-player
           if-no-files-found: ignore
+
+  ios-scenarios:
+    # The iPhone app against every fake-server scenario, Apple's accessibility audit of the demo
+    # library, and the player on an iPad. Its own Mac, beside the ios job, so neither runs long.
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Brand
+        run: bash .github/scripts/brand.sh
+      - name: Kotlin framework for the simulator
+        run: ./gradlew :ios:linkDebugFrameworkIosSimulatorArm64 --stacktrace
+      - name: Xcode project
+        run: |
+          brew install xcodegen
+          cd ios/app && xcodegen generate
+      - name: Simulator build, with the tests
+        run: |
+          APP_ID="$(sed -n 's/^applicationId=//p' "brands/$BRAND.properties" | head -1 | tr -d '\r').ios"
+          mkdir -p ios/build
+          xcodebuild -project ios/app/Aurora.xcodeproj -scheme Aurora -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build/dd \
+            CODE_SIGNING_ALLOWED=NO BRAND_NAME="$BRAND_NAME" BRAND_KEY="$BRAND" APP_BUNDLE_ID="$APP_ID" \
+            build-for-testing > ios/build/xcodebuild.log 2>&1 || { tail -n 200 ios/build/xcodebuild.log; exit 1; }
+          tail -n 20 ios/build/xcodebuild.log
+      - name: Scenarios and the audit on an iPhone, the player on an iPad
+        run: bash .github/scripts/ios-scenarios.sh ios/build/dd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-scenarios
+          path: ios-scenarios
+          if-no-files-found: ignore
