@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -105,6 +106,26 @@ abstract class WalkBase {
         waitFor("Dec")
         rule.onNodeWithText("Hidden").performClick()
         waitFor("Nothing hidden")
+    }
+
+    @Test fun titlePageRatesAndOpensItsSections() {
+        intoDemo()
+        rule.onAllNodesWithText("More info").onFirst().performClick()
+        // Home's billboard has a Play of its own: wait for a button only the title page has.
+        waitFor("Trailer")
+        // Rate opens the thumbs; a pick closes it.
+        rule.onNode(hasContentDescription("Rate")).performClick()
+        waitFor("I like this")
+        rule.onNodeWithText("I like this").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("I like this").fetchSemanticsNodes().isEmpty() }
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Details"))
+        rule.onNodeWithText("Details").performClick()
+        waitFor("Genres")
+        rule.onNodeWithText("Cast & Crew").performClick()
+        rule.waitUntilAtLeastOneExists(hasClickAction() and hasContentDescription(" as ", substring = true), 10_000)
+        rule.onAllNodes(hasClickAction() and hasContentDescription(" as ", substring = true)).onFirst().performClick()
+        waitFor("On your server")
+        waitFor("Born")
     }
 
     @Test fun categoriesOpenFromMoreWaysIn() {

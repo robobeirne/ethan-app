@@ -144,6 +144,8 @@ private fun LibraryShell(nav: Nav) {
                                 Page.ComingUp -> ComingUpScreen(width)
                                 Page.Notifications -> NotificationsScreen()
                                 Page.History -> HistoryScreen(width)
+                                is Page.Person -> PersonScreen(page.id, page.name, width)
+                                is Page.Collection -> CollectionScreen(page.id, page.name, page.server, width)
                             }
                         }
                     }

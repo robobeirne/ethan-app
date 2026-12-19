@@ -110,6 +110,21 @@ abstract class ScreensBase(private val device: String) {
         waitFor("Dec")
         rule.mainClock.advanceTimeBy(1_000)
         snap("17-history")
+        // A title page's sections, then a person.
+        rule.onAllNodesWithText("Home").onFirst().performClick()
+        waitFor("Continue Watching")
+        rule.onAllNodesWithText("More info").onFirst().performClick()
+        waitFor("Trailer")
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Details"))
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("18-title")
+        rule.onNodeWithText("Cast & Crew").performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("19-title-cast")
+        rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasContentDescription(" as ", substring = true)).onFirst().performClick()
+        waitFor("On your server")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("20-person")
     }
 }
 

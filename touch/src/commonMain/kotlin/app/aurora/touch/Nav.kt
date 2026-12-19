@@ -47,6 +47,10 @@ sealed interface Page {
     data object Notifications : Page
     /** What this profile watched, and the titles it hid. */
     data object History : Page
+    /** One person and everything of theirs on the server. */
+    data class Person(val id: String, val name: String) : Page
+    /** One collection's titles: Silo's own when [server], else a profile's. */
+    data class Collection(val id: String, val name: String, val server: Boolean) : Page
 }
 
 class Nav(gate: Gate) {
