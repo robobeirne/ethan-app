@@ -8,7 +8,6 @@ import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -47,11 +46,10 @@ class PlayerOnFakeServerTest {
 
         // Sign in: the server, then any name and password.
         find("Try the demo library")
-        val fields = device.findObjects(By.clazz("android.widget.EditText"))
-        assertEquals("server, username and password fields", 3, fields.size)
-        fields[0].text = server.removePrefix("http://")
-        fields[1].text = "tester"
-        fields[2].text = "pw"
+        snap("sign-in-empty")
+        type("Server address", server.removePrefix("http://"))
+        type("Username", "tester")
+        type("Password", "pw")
         snap("sign-in")
         find("Sign in").click()
 
@@ -99,6 +97,28 @@ class PlayerOnFakeServerTest {
 
     // ---------- helpers ----------
 
+    /**
+     * Types into the field labelled [label]. Compose reports its fields as EditText once the
+     * accessibility tree has settled, so the label's node is the fallback: a tap focuses the field
+     * under it, and the focused node takes the text.
+     */
+    private fun type(label: String, value: String) {
+        val until = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < until) {
+            val field = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { f ->
+                f.text?.contains(label) == true || f.contentDescription?.contains(label) == true || f.hint?.contains(label) == true ||
+                    f.findObject(By.textContains(label)) != null
+            }
+            if (field != null) { field.click(); field.text = value; return }
+            Thread.sleep(250)
+        }
+        find(label).click()
+        Thread.sleep(300)
+        val focused = device.findObject(By.focused(true))
+        assertTrue("a field takes focus after a tap on \"$label\"", focused != null)
+        focused!!.text = value
+    }
+
     /** The first element whose text or description holds [text], waiting up to [ms]. */
     private fun find(text: String, ms: Long = 20_000): UiObject2 {
         val until = System.currentTimeMillis() + ms
@@ -127,6 +147,9 @@ class PlayerOnFakeServerTest {
 
     private fun snap(name: String) {
         device.executeShellCommand("screencap -p $SHOTS/%02d-%s.png".format(++shots, name))
+        // What the test sees at this step, in the test's logcat, for a failure read later on CI.
+        val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
+        tree.chunked(3_000).forEach { android.util.Log.i("PlayerWalk", "$name: $it") }
     }
 
     private class State(val starts: List<Pair<String, String>>, val stops: List<String>, val progress: Int)
