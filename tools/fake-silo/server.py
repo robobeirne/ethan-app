@@ -19,7 +19,7 @@ that and takes a scenario, as JSON {"scenario": name}:
     resume    the first episode was left at 30 s: the title page offers Resume, the player starts there
     film      one film, "Night Signal", in two versions (1080p first, 720p second)
     tracks    the episodes carry two sound tracks and two subtitle tracks (English, French)
-    stall     the first stream stops sending data a third of the way in; every later stream plays
+    stall     the first stream sends a third of the file at a slow pace, then nothing; later streams play
     limit     every start is refused with Silo's stream-limit answer
     expired   the first Home call answers 401 once: the app must refresh its token and carry on
     badlogin  every password is refused with 401
@@ -55,6 +55,9 @@ LIMIT_MESSAGE = ("Your account is already playing as many videos at once as it's
 PIN = "1234"
 # In the stall scenario the first stream sends this share of the file, then nothing.
 STALL_SHARE = 0.35
+# Paced at about 2.6 times the clip's bit rate (55 kbit/s), as a slow link would send it. AVPlayer
+# will not start on a link that sends a burst and goes quiet, so a burst would never let it play.
+STALL_PACE = 18_000  # bytes a second
 
 SERIES = {
     "content_id": "s1", "type": "series", "title": "Test Pattern", "year": 2026,
@@ -397,11 +400,14 @@ class Handler(BaseHTTPRequestHandler):
             left = (end if stall_at is None else min(end, stall_at - 1)) - start + 1
             try:
                 while left > 0:
-                    chunk = f.read(min(65536, left))
+                    chunk = f.read(min(4096 if stall_at is not None else 65536, left))
                     if not chunk:
                         break
                     self.wfile.write(chunk)
                     left -= len(chunk)
+                    if stall_at is not None:
+                        self.wfile.flush()
+                        time.sleep(len(chunk) / STALL_PACE)
             except (BrokenPipeError, ConnectionResetError):
                 return
         if stall_at is not None and end >= stall_at:

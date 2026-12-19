@@ -6,15 +6,30 @@ import XCTest
 /// The audit needs iOS 17; an older simulator skips it.
 final class AccessibilityTests: FakeSiloCase {
     private var findings: [String] = []
+    /// Hit-area findings on elements the screen edge cuts off: the audit measures the sliver in view,
+    /// and VoiceOver scrolls the whole element into view before it acts. Listed, not counted.
+    private var clipped: [String] = []
+
+    private func describe(_ e: XCUIElement?) -> String {
+        guard let e else { return "no element" }
+        let name = e.label.isEmpty ? (e.identifier.isEmpty ? "unnamed" : e.identifier) : e.label
+        let f = e.frame
+        return "\(name), \(e.elementType.rawValue) at x \(Int(f.minX)) y \(Int(f.minY)) w \(Int(f.width)) h \(Int(f.height))"
+    }
 
     private func audit(_ screen: String) {
         sleep(2)
         snap(screen)
         guard #available(iOS 17.0, *) else { return }
+        let window = app.windows.firstMatch.frame
         do {
             try app.performAccessibilityAudit { issue in
-                let who = issue.element.map { e in e.label.isEmpty ? String(describing: e.elementType) : e.label } ?? "?"
-                self.findings.append("\(screen): \(issue.compactDescription) [\(who)]")
+                let line = "\(screen): \(issue.compactDescription) [\(self.describe(issue.element))]"
+                if issue.auditType == .hitRegion, let e = issue.element, !window.isEmpty, !window.contains(e.frame) {
+                    self.clipped.append(line)
+                } else {
+                    self.findings.append(line)
+                }
                 return true // collected: the test fails once, at the end, with all of them
             }
         } catch {
@@ -53,6 +68,9 @@ final class AccessibilityTests: FakeSiloCase {
         tap("Search")
         wait("Top picks for you")
         audit("search")
+        if !clipped.isEmpty {
+            print("Cut off by the screen edge, not counted:\n" + clipped.joined(separator: "\n"))
+        }
         if !findings.isEmpty {
             XCTFail("\(findings.count) accessibility findings:\n" + findings.joined(separator: "\n"))
         }

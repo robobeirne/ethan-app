@@ -41,7 +41,7 @@ run() { # label udid test-class...
     -project ios/app/Aurora.xcodeproj -scheme Aurora -derivedDataPath "$DD" \
     -destination "platform=iOS Simulator,id=$udid" "${only[@]}" \
     -resultBundlePath "$OUT/$label.xcresult" > "$OUT/$label.log" 2>&1 || ok=$?
-  grep -E "Test Case|error:|failed|passed|findings" "$OUT/$label.log" | tail -n 80 || true
+  grep -E "Test Case|error:|failed|passed|findings|Cut off|\]$" "$OUT/$label.log" | tail -n 400 || true
   xcrun simctl shutdown "$udid" || true
   return $ok
 }
