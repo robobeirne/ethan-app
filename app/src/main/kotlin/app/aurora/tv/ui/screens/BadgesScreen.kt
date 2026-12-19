@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinTimeZone
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +69,7 @@ private val BADGE_TINTS = listOf(0xFFF2C94C, 0xFF56CCF2, 0xFFEB5757, 0xFF6FCF97,
 @Composable
 fun BadgesScreen() {
     val graph = LocalGraph.current
-    val loader = rememberLoader("badges" to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) { Badges.all(graph.lounge.badgeFacts(), ZoneId.systemDefault()) }
+    val loader = rememberLoader("badges" to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) { Badges.all(graph.lounge.badgeFacts(), ZoneId.systemDefault().toKotlinTimeZone()) }
     val first = remember { FocusRequester() }
     var focused by remember { mutableStateOf<Badge?>(null) }
     app.aurora.tv.ui.theme.SkyBox {

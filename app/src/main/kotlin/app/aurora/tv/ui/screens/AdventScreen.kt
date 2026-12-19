@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinLocalDate
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -67,7 +69,7 @@ fun AdventScreen() {
     val nav = LocalNav.current
     val today = Today.date
     val year = today.year
-    val upTo = Advent.openUpTo(today)
+    val upTo = Advent.openUpTo(today.toKotlinLocalDate())
     val loader = rememberLoader("advent" to Triple(graph.store.profile?.id, graph.demo, year)) { graph.lounge.advent() }
     var opened by remember(graph.store.profile?.id) { mutableStateOf(Advent.opened(graph.settings.adventOpened, year)) }
     var focusedDay by remember { mutableIntStateOf(upTo.coerceIn(1, Advent.DOORS)) }
@@ -77,7 +79,7 @@ fun AdventScreen() {
         // Under the same sky as the rest of the app: stars, and a cold blue in the far curtain.
         if (!app.aurora.tv.ui.theme.Look.classic) app.aurora.tv.ui.theme.Sky(stars = true, tint = Color(0xFF5BA8FF))
         if (graph.settings.seasonal) Snow()
-        if (!Advent.inSeason(today)) Centered { EmptyNote("The calendar hangs in December", "Come back on 1 December for a film a night until Christmas Eve.") }
+        if (!Advent.inSeason(today.toKotlinLocalDate())) Centered { EmptyNote("The calendar hangs in December", "Come back on 1 December for a film a night until Christmas Eve.") }
         else when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }

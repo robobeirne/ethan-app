@@ -1,0 +1,59 @@
+package app.aurora.silo
+
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.io.IOException
+import java.io.InputStream
+import kotlin.coroutines.resumeWithException
+
+/** Silo over OkHttp, for Android and the Fire TV. [http] is shared with images and playback. */
+class OkHttpTransport(val http: OkHttpClient = OkHttpClient()) : SiloTransport {
+    override suspend fun send(request: SiloRequest): SiloResponse {
+        val b = Request.Builder().url(request.url)
+        request.headers.forEach { (k, v) -> b.header(k, v) }
+        val body = request.body?.toRequestBody(request.contentType?.toMediaTypeOrNull())
+        b.method(request.method, body)
+        return OkHttpAnswer(http.newCall(b.build()).await())
+    }
+}
+
+private class OkHttpAnswer(private val res: Response) : SiloResponse {
+    private var stream: InputStream? = null
+    override val code: Int get() = res.code
+    override fun header(name: String): String? = res.header(name)
+    override fun string(): String = res.body.string()
+    override fun read(buffer: ByteArray): Int = (stream ?: res.body.byteStream().also { stream = it }).read(buffer)
+    override fun close() = res.close()
+}
+
+/** A client over OkHttp: the way the Android apps make one. */
+fun SiloClient(store: SessionStore, info: ClientInfo, http: OkHttpClient = OkHttpClient()): SiloClient =
+    SiloClient(store, info, OkHttpTransport(http))
+
+/**
+ * Opens Silo's live events socket. The ticket rides in the subprotocol list, never in the URL.
+ * The socket lives at most [EventsTicket.maxConnectionSeconds]; open a new one with a fresh ticket after.
+ */
+fun SiloClient.openEvents(ticket: EventsTicket, channels: List<String>, listener: WebSocketListener): WebSocket {
+    val (url, headers) = eventsRequest(ticket, channels)
+    val b = Request.Builder().url(url)
+    headers.forEach { (k, v) -> b.header(k, v) }
+    return ((transport as? OkHttpTransport)?.http ?: OkHttpClient()).newWebSocket(b.build(), listener)
+}
+
+/** Suspends until OkHttp answers; cancelling the coroutine cancels the call. */
+suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) { cont.resume(response) { _, r, _ -> r.close() } }
+        override fun onFailure(call: Call, e: IOException) { cont.resumeWithException(e) }
+    })
+    cont.invokeOnCancellation { runCatching { cancel() } }
+}

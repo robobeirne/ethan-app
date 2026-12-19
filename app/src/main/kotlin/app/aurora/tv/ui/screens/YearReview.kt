@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinTimeZone
+import kotlinx.datetime.toJavaLocalDate
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -85,7 +88,7 @@ private fun plural(n: Int, one: String, many: String = one + "s") = if (n == 1) 
 fun YearReviewScreen() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    val zone = remember { ZoneId.systemDefault() }
+    val zone = remember { ZoneId.systemDefault().toKotlinTimeZone() }
     val loader = rememberLoader("year" to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) { graph.lounge.history() }
     val focus = remember { FocusRequester() }
     val today = Today.date
@@ -278,7 +281,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
             if (r.countries > 1) BigStat("${r.countries}", "countries", tint, 84)
         }
         Gap(h = 16.dp)
-        r.bigDay?.let { (d, n) -> T("Your biggest day: ${d.format(DateTimeFormatter.ofPattern("d MMMM", Locale.UK))}, ${plural(n, "title")}.", Type.title) }
+        r.bigDay?.let { (d, n) -> T("Your biggest day: ${d.toJavaLocalDate().format(DateTimeFormatter.ofPattern("d MMMM", Locale.UK))}, ${plural(n, "title")}.", Type.title) }
     }
     card(null, if (running) "${r.year} so far. OK for your badges." else "That was ${r.year}. OK for your badges.") { tint ->
         // A wall of what was watched, newest first.

@@ -159,12 +159,12 @@ Needs JDK 21 and the Android SDK (platform 37.2).
 
 ```
 ./gradlew :app:assembleAuroraDebug            # a debug APK, no signing key needed
-./gradlew :silo:test :app:testAuroraDebugUnitTest   # unit and screen tests
+./gradlew :silo:jvmTest :app:testAuroraDebugUnitTest   # unit and screen tests
 ./gradlew :app:lintAuroraDebug                # Android lint
 ./gradlew :app:recordRoborazziAuroraDebug     # screenshots of every screen
 ```
 
-- `silo/`: the Silo API client, the playback protocol and the demo library. Plain Kotlin, tested on the JVM.
+- `silo/`: the shared core. The Silo API client, the playback protocol, the list and recommendation rules and the demo library. Kotlin Multiplatform: it builds for Android and the JVM and compiles for iOS. Tested on the JVM.
 - `app/`: the Fire TV app. Jetpack Compose, Media3 ExoPlayer, Coil.
 - `brands/`: the name, app id and update source of each build. See [docs/brands.md](docs/brands.md) to ship the app under your own name with your server address built in.
 

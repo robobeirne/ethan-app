@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinLocalTime
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +61,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** A second on the clock as the wall shows it: "21:40". */
-fun wallClock(epochSeconds: Long): String = ShowTimes.clock(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).toLocalTime())
+fun wallClock(epochSeconds: Long): String = ShowTimes.clock(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).toLocalTime().toKotlinLocalTime())
 
 /** "38 minutes left", "1 minute left". */
 private fun leftText(seconds: Long): String {
