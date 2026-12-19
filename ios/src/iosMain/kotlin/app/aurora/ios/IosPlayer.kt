@@ -9,6 +9,19 @@ import app.aurora.silo.PlaybackUnavailable
 import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
 import app.aurora.touch.failureText
+import app.aurora.touch.PlayMarks
+import app.aurora.silo.MarkerSegment
+import platform.UIKit.UIAction
+import platform.UIKit.UIButton
+import platform.UIKit.UIButtonConfiguration
+import platform.UIKit.UIButtonConfigurationCornerStyleCapsule
+import platform.UIKit.UIFont
+import platform.UIKit.UILabel
+import platform.UIKit.UILayoutConstraintAxisHorizontal
+import platform.UIKit.UILayoutConstraintAxisVertical
+import platform.UIKit.UIStackView
+import platform.UIKit.UIView
+import platform.UIKit.NSDirectionalEdgeInsetsMake
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +40,7 @@ import platform.AVFoundation.AVPlayerTimeControlStatusPlaying
 import platform.AVFoundation.AVURLAsset
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.currentTime
+import platform.AVFoundation.duration
 import platform.AVFoundation.pause
 import platform.AVFoundation.play
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
@@ -70,6 +84,26 @@ class IosPlayer(private val env: IosEnv) {
     private var spinner: UIActivityIndicatorView? = null
     private var firstFrameSent = false
     private var lastRequest: PlayRequest? = null
+    private var marks: PlayMarks? = null
+    /** The next episode, fetched once as the credits near. */
+    private var next: Item? = null
+    private var nextAsked = false
+    private var nextDismissed = false
+    private var nextShown = false
+    private var countLeft: Int? = null
+    private var over = false
+    private var skipSeg: MarkerSegment? = null
+    private var undoSeg: MarkerSegment? = null
+    private var undoUntil = 0L
+    private var skipButton: UIButton? = null
+    private var undoRow: UIStackView? = null
+    private var undoLabel: UILabel? = null
+    private var undoButton: UIButton? = null
+    private var nextCard: UIStackView? = null
+    private var nextHead: UILabel? = null
+    private var nextName: UILabel? = null
+    private var nextClose: UIButton? = null
+    private var ticks = 0L
 
     fun open(title: String, req: PlayRequest) {
         val host = env.host ?: return
@@ -95,6 +129,7 @@ class IosPlayer(private val env: IosEnv) {
         }
         spin.startAnimating()
         spinner = spin
+        overlay(vc)
         host.presentViewController(vc, animated = true) {
             shown = true
             start(req)
@@ -105,6 +140,9 @@ class IosPlayer(private val env: IosEnv) {
     /** Starts a Silo session for [req] and hands its stream to AVPlayer. */
     private fun start(req: PlayRequest) {
         lastRequest = req
+        marks = null; next = null; nextAsked = false; nextDismissed = false; nextShown = false; countLeft = null; over = false
+        skipSeg = null; undoSeg = null
+        refresh()
         spinner?.startAnimating()
         env.scope.launch {
             closeSession()
@@ -113,7 +151,7 @@ class IosPlayer(private val env: IosEnv) {
             val s = PlaybackSession(env.silo, env.silo, IosCapabilities.measure(env.version), profile)
             session = s
             try {
-                load(s.start(req))
+                load(req, s.start(req))
             } catch (e: PlaybackUnavailable) {
                 problem(e.message ?: "This title can't play here.")
             } catch (e: CancellationException) {
@@ -124,7 +162,7 @@ class IosPlayer(private val env: IosEnv) {
         }
     }
 
-    private fun load(st: StartedPlayback) {
+    private fun load(req: PlayRequest, st: StartedPlayback) {
         val url = NSURL.URLWithString(st.url) ?: run { problem("The server sent a stream address this phone can't open."); return }
         // The stream comes from the same server: sign it with a header, as the API calls are.
         val headers = mutableMapOf<Any?, Any?>()
@@ -137,7 +175,9 @@ class IosPlayer(private val env: IosEnv) {
         p.replaceCurrentItemWithPlayerItem(item)
         screen?.player = p
         screen?.title = heading(st.watch)
-        if (st.playerStartSeconds > 0) p.seekToTime(CMTimeMakeWithSeconds(st.playerStartSeconds, 600))
+        val at = PlayMarks.startSeconds(req, st)
+        if (at > 0) p.seekToTime(CMTimeMakeWithSeconds(at, 600))
+        marks = PlayMarks(st)
         p.play()
         firstFrameSent = false
         endObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
@@ -160,6 +200,8 @@ class IosPlayer(private val env: IosEnv) {
                 AVPlayerItemStatusFailed -> { problem("This video stopped: ${item.error?.localizedDescription ?: "the player gave no reason"}."); return }
                 else -> {}
             }
+            ticks++
+            watchMarks()
             sinceReport += TICK_MS
             if (sinceReport >= REPORT_EVERY_MS) {
                 sinceReport = 0
@@ -172,22 +214,136 @@ class IosPlayer(private val env: IosEnv) {
     private fun position(): Double = player?.let { CMTimeGetSeconds(it.currentTime()) }?.takeIf { !it.isNaN() && it >= 0 } ?: 0.0
     private fun playing(): Boolean = player?.timeControlStatus == AVPlayerTimeControlStatusPlaying
 
-    /** The end of a film closes the player; the end of an episode offers the next. */
+    /** Once a second: the Skip button, skips the profile asked for, the Next Up card and its countdown. */
+    private fun watchMarks() {
+        val m = marks ?: return
+        val p = player ?: return
+        val pos = position()
+        val seg = m.skipAt(pos)
+        if (seg != null && m.skipsItself(seg)) {
+            seekTo(seg.end); undoSeg = seg; undoUntil = ticks + PlayMarks.UNDO_SECONDS; skipSeg = null
+        } else skipSeg = seg
+        if (undoSeg != null && ticks >= undoUntil) undoSeg = null
+        val dur = p.currentItem?.let { CMTimeGetSeconds(it.duration) }?.takeIf { !it.isNaN() && it > 0 }
+        if (dur != null && m.nextOpens(pos, dur)) {
+            if (!nextAsked) {
+                nextAsked = true
+                session?.let { s -> env.scope.launch { next = runCatching { s.nextEpisode() }.getOrNull(); showNext() } }
+            } else showNext()
+        } else if (nextShown && !over) { nextShown = false; countLeft = null; nextDismissed = false }
+        countLeft?.let { left ->
+            if (!nextShown || nextDismissed) countLeft = null
+            else if (left <= 0) { next?.let { n -> start(PlayRequest(n.id, startAt = 0.0)) }; return }
+            else if (playing() || over) countLeft = left - 1
+        }
+        refresh()
+    }
+
+    private fun showNext() {
+        if (next == null || nextShown || nextDismissed) return
+        nextShown = true
+        countLeft = PlayMarks.countdown()
+        refresh()
+    }
+
+    /** The end of a film closes the player; the end of an episode plays or offers the next. */
     private fun ended() {
+        over = true
         val s = session ?: return
         env.scope.launch {
-            val next = runCatching { s.nextEpisode() }.getOrNull()
-            if (next == null) close() else offerNext(next)
+            val n = next ?: if (nextAsked) null else runCatching { s.nextEpisode() }.getOrNull().also { next = it; nextAsked = true }
+            when {
+                n == null -> close()
+                PlayMarks.countdown() != null -> start(PlayRequest(n.id, startAt = 0.0))
+                else -> { nextDismissed = false; nextShown = true; countLeft = null; refresh() }
+            }
         }
     }
 
-    private fun offerNext(next: Item) {
-        val vc = screen ?: return
-        val words = listOfNotNull(next.episodeLabel, next.title.takeIf { it.isNotBlank() }).joinToString("  ·  ")
-        val alert = UIAlertController.alertControllerWithTitle("Up next", words, UIAlertControllerStyleAlert)
-        alert.addAction(UIAlertAction.actionWithTitle("Play next episode", UIAlertActionStyleDefault) { _ -> start(PlayRequest(next.id, startAt = 0.0)) })
-        alert.addAction(UIAlertAction.actionWithTitle("Close", UIAlertActionStyleCancel) { _ -> close() })
-        vc.presentViewController(alert, animated = true, completion = null)
+    private fun seekTo(seconds: Double) { player?.seekToTime(CMTimeMakeWithSeconds(seconds, 600)) }
+
+    /** A capsule button that runs [onTap]. */
+    private fun pill(title: String, filled: Boolean, onTap: () -> Unit): UIButton {
+        val cfg = if (filled) UIButtonConfiguration.filledButtonConfiguration() else UIButtonConfiguration.grayButtonConfiguration()
+        cfg.title = title
+        cfg.cornerStyle = UIButtonConfigurationCornerStyleCapsule
+        val b = UIButton.buttonWithConfiguration(cfg, primaryAction = UIAction.actionWithHandler { _ -> onTap() })
+        b.translatesAutoresizingMaskIntoConstraints = false
+        return b
+    }
+
+    private fun retitle(b: UIButton?, title: String) {
+        val cfg = b?.configuration ?: return
+        if (cfg.title == title) return
+        cfg.title = title
+        b.configuration = cfg
+    }
+
+    private fun label(size: Double, dim: Boolean): UILabel = UILabel().apply {
+        font = UIFont.systemFontOfSize(size)
+        textColor = if (dim) UIColor.lightGrayColor else UIColor.whiteColor
+        numberOfLines = 2
+    }
+
+    /** The Skip button, the Undo pill and the Next Up card, laid over Apple's controls and hidden until wanted. */
+    private fun overlay(vc: AVPlayerViewController) {
+        val root = vc.view
+        val guide = root.safeAreaLayoutGuide
+        val skip = pill("Skip", true) { skipSeg?.let { seekTo(it.end) }; skipSeg = null; refresh() }
+        skip.hidden = true
+        root.addSubview(skip)
+        skip.trailingAnchor.constraintEqualToAnchor(guide.trailingAnchor, constant = -20.0).active = true
+        skip.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -96.0).active = true
+        skipButton = skip
+
+        val uLabel = label(15.0, false)
+        val uButton = pill("Go back", false) { undoSeg?.let { seekTo(it.start) }; undoSeg = null; refresh() }
+        val undo = card(UILayoutConstraintAxisHorizontal, listOf(uLabel, uButton))
+        root.addSubview(undo)
+        undo.leadingAnchor.constraintEqualToAnchor(guide.leadingAnchor, constant = 20.0).active = true
+        undo.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -96.0).active = true
+        undoRow = undo; undoLabel = uLabel; undoButton = uButton
+
+        val head = label(14.0, true)
+        val name = label(18.0, false)
+        val play = pill("Play next episode", true) { next?.let { n -> start(PlayRequest(n.id, startAt = 0.0)) } }
+        val hide = pill("Hide", false) { if (over) close() else { nextDismissed = true; countLeft = null; refresh() } }
+        val buttons = UIStackView(arrangedSubviews = listOf(play, hide)).apply { axis = UILayoutConstraintAxisHorizontal; spacing = 12.0 }
+        val nextBox = card(UILayoutConstraintAxisVertical, listOf(head, name, buttons))
+        root.addSubview(nextBox)
+        nextBox.trailingAnchor.constraintEqualToAnchor(guide.trailingAnchor, constant = -20.0).active = true
+        nextBox.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -24.0).active = true
+        nextBox.widthAnchor.constraintLessThanOrEqualToConstant(420.0).active = true
+        nextCard = nextBox; nextHead = head; nextName = name; nextClose = hide
+    }
+
+    private fun card(axis: Long, views: List<UIView>): UIStackView = UIStackView(arrangedSubviews = views).apply {
+        this.axis = axis
+        spacing = 10.0
+        layoutMarginsRelativeArrangement = true
+        directionalLayoutMargins = NSDirectionalEdgeInsetsMake(14.0, 16.0, 14.0, 16.0)
+        backgroundColor = UIColor.colorWithWhite(0.08, alpha = 0.92)
+        layer.cornerRadius = 14.0
+        translatesAutoresizingMaskIntoConstraints = false
+        hidden = true
+    }
+
+    /** Brings the overlay in line with the state. */
+    private fun refresh() {
+        val seg = skipSeg
+        skipButton?.hidden = seg == null
+        seg?.let { retitle(skipButton, PlayMarks.label(it.kind)) }
+        val u = undoSeg
+        undoRow?.hidden = u == null
+        u?.let { undoLabel?.text = PlayMarks.skippedLabel(it.kind); retitle(undoButton, PlayMarks.undoLabel(it.kind)) }
+        val n = next
+        val showCard = n != null && nextShown && !nextDismissed
+        nextCard?.hidden = !showCard
+        if (showCard && n != null) {
+            nextHead?.text = countLeft?.let { "Next episode in $it" } ?: "Up next"
+            nextName?.text = heading(n)
+            retitle(nextClose, if (over) "Close" else "Hide")
+        }
     }
 
     private fun problem(message: String) {
@@ -227,6 +383,9 @@ class IosPlayer(private val env: IosEnv) {
         player = null
         spinner = null
         watch = null
+        marks = null
+        skipButton = null; undoRow = null; undoLabel = null; undoButton = null
+        nextCard = null; nextHead = null; nextName = null; nextClose = null
         env.scope.launch {
             if (s != null && s.isStarted) withTimeoutOrNull(5_000) { runCatching { s.stop(at, true) } }
             env.playbackEnded()
