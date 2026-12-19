@@ -1,17 +1,25 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -24,52 +32,224 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.aurora.silo.BoxSet
+import app.aurora.silo.CastMember
+import app.aurora.silo.DiscoverRow
 import app.aurora.silo.Item
+import app.aurora.silo.RequestMedia
+import app.aurora.touch.design.G
+import app.aurora.touch.design.Gap
+import app.aurora.touch.design.SkyBox
+import app.aurora.touch.design.T
+import app.aurora.touch.design.Type
+import app.aurora.touch.design.tap
+import app.aurora.touch.library.BrowseFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** Pause after the last key before asking the server, so each letter does not send a search. */
 const val SEARCH_PAUSE_MS = 350L
 
+/** The last few searches, newest first, kept on the device as the TV keeps them. */
+object RecentSearches {
+    private const val KEY = "search.recent"
+    fun all(env: TouchEnv): List<String> = env.keep[KEY].orEmpty().lines().filter { it.isNotBlank() }
+    fun note(env: TouchEnv, text: String) {
+        val t = text.trim().takeIf { it.length >= 2 } ?: return
+        env.keep[KEY] = (listOf(t) + all(env).filter { !it.equals(t, true) }).take(8).joinToString("\n")
+    }
+}
+
+/** The last search and its titles, so Back from a result shows them at once. */
+private object SearchMemo { var query = ""; var results: List<Item>? = null }
+
+/**
+ * Search as on the TV: with nothing typed, recent searches, top picks, genres and what the
+ * server could fetch. Typed, the titles, box sets, people, genres and titles not on the server.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     var text by rememberSaveable { mutableStateOf("") }
-    var results by androidx.compose.runtime.remember { mutableStateOf<Load<List<Item>>?>(null) }
+    var results by remember { mutableStateOf<Load<List<Item>>?>(null) }
+    var suggestions by remember { mutableStateOf<List<Item>>(emptyList()) }
+    var genres by remember { mutableStateOf<List<String>>(emptyList()) }
+    var requestsOn by remember { mutableStateOf(false) }
+    var requestsWhy by remember { mutableStateOf<String?>(null) }
+    var requestable by remember { mutableStateOf<List<RequestMedia>>(emptyList()) }
+    var discover by remember { mutableStateOf<List<DiscoverRow>>(emptyList()) }
+    var boxSets by remember { mutableStateOf<List<BoxSet>>(emptyList()) }
+    var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
+    var open by remember { mutableStateOf<RequestMedia?>(null) }
+    var tick by remember { mutableStateOf(0) }
+    var recent by remember { mutableStateOf(RecentSearches.all(env)) }
+    fun keep() { RecentSearches.note(env, text); recent = RecentSearches.all(env) }
+
     LaunchedEffect(nav.searchText) { nav.searchText?.let { text = it; nav.searchText = null } }
+    LaunchedEffect(env.demo) {
+        suggestions = runCatching { env.catalog.home().let { s -> (s.firstOrNull { it.featured } ?: s.firstOrNull { !it.isResumeRow && it.items.isNotEmpty() })?.items.orEmpty().take(12) } }.getOrDefault(emptyList())
+        genres = runCatching { env.catalog.facets(null).genres }.getOrDefault(emptyList())
+        val status = runCatching { env.catalog.requestStatus() }.getOrNull()
+        requestsOn = status?.usable == true
+        requestsWhy = requestsOffLine(status)
+    }
+    // With nothing typed: what's trending and popular that the server doesn't have.
+    LaunchedEffect(requestsOn, tick, env.demo) {
+        discover = if (!requestsOn) emptyList() else runCatching { env.catalog.requestDiscover() }.getOrDefault(emptyList())
+            .map { r -> r.copy(results = r.results.filter { !it.onServer }) }.filter { it.results.isNotEmpty() }.take(6)
+    }
     LaunchedEffect(text, env.demo) {
         val q = text.trim()
         if (q.length < 2) { results = null; return@LaunchedEffect }
+        SearchMemo.results?.takeIf { SearchMemo.query == q }?.let { results = Load.Done(it); return@LaunchedEffect }
         delay(SEARCH_PAUSE_MS)
-        results = Load.Waiting
-        results = try { Load.Done(env.catalog.search(q)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
+        if (results !is Load.Done) results = Load.Waiting
+        results = try { Load.Done(env.catalog.search(q).also { SearchMemo.query = q; SearchMemo.results = it }) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
     }
-    app.aurora.touch.design.SkyBox { Column(Modifier.fillMaxSize()) {
-        app.aurora.touch.design.T("Search", app.aurora.touch.design.Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, top = 12.dp, end = 16.dp))
+    // Box sets and Silo's own people search: best effort, a little after the titles.
+    LaunchedEffect(text, env.demo) {
+        val q = text.trim()
+        if (q.length < 2) { boxSets = emptyList(); serverPeople = emptyList(); return@LaunchedEffect }
+        delay(SEARCH_PAUSE_MS)
+        boxSets = runCatching { env.catalog.searchBoxSets(q) }.getOrDefault(emptyList())
+        serverPeople = runCatching { env.catalog.searchPeople(q, 12).map { CastMember(it.name, "", it.photoUrl, it.id) } }.getOrDefault(emptyList())
+    }
+    // Titles the server could fetch, asked after the library search, a little later.
+    LaunchedEffect(text, requestsOn, tick) {
+        val q = text.trim()
+        if (!requestsOn || q.length < 2) { requestable = emptyList(); return@LaunchedEffect }
+        delay(SEARCH_PAUSE_MS + 150)
+        requestable = runCatching { env.catalog.searchRequests(q).filter { !it.onServer } }.getOrDefault(emptyList())
+    }
+
+    val q = text.trim().lowercase()
+    val found = (results as? Load.Done)?.value
+    val people = remember(found, q, serverPeople) {
+        if (q.length < 2) emptyList()
+        else (serverPeople + found.orEmpty().flatMap { it.cast + it.crew.map { c -> CastMember(c.name, c.job, c.photoUrl, c.personId) } }
+            .filter { it.name.lowercase().split(' ').any { w -> w.startsWith(q) } || it.name.lowercase().startsWith(q) })
+            .filter { it.personId != null }.distinctBy { it.personId }.take(12)
+    }
+    val genreHits = if (q.isEmpty()) genres else genres.filter { it.lowercase().contains(q) }
+    val cols = posterColumns(width)
+    val cardWidth = if (isWide(width)) 140.dp else 112.dp
+
+    SkyBox { Column(Modifier.fillMaxSize()) {
+        T("Search", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 12.dp, end = G.gutter))
         OutlinedTextField(
-            text, { text = it }, singleLine = true, placeholder = { Text("Films, series, people") },
+            text, { text = it }, singleLine = true, placeholder = { Text("Titles, people, genres") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            keyboardActions = KeyboardActions(onSearch = { keep() }),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = G.gutter, vertical = 10.dp),
         )
-        when (val r = results) {
-            null -> Problem("Type two letters or more.")
-            Load.Waiting -> Waiting()
-            is Load.Failed -> Problem(r.message)
-            is Load.Done -> if (r.value.isEmpty()) Problem("Nothing matches \"${text.trim()}\".") else LazyVerticalGrid(
-                GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(r.value, key = { it.id }) { item -> PosterCard(item, env.catalog) { nav.open(Page.Title(item.detailTarget, item.title)) } }
+        val r = results
+        val typed = q.length >= 2
+        when {
+            typed && (r == null || r == Load.Waiting) -> Waiting()
+            r is Load.Failed -> Problem(r.message)
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+                val titles = if (!typed) suggestions else found.orEmpty()
+                if (typed && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
+                    Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
+                        T("“${text.trim()}” isn't on your server", Type.title)
+                        Gap(h = 6.dp)
+                        T(if (requestsOn) "Titles your server can fetch are below. Tap one to request it." else "Try another spelling, an actor, or a genre.", Type.body)
+                        if (!requestsOn) requestsWhy?.let { Gap(h = 8.dp); T(it, Type.meta) }
+                    }
+                }
+                if (!typed && recent.isNotEmpty()) item(key = "recent") {
+                    Column(Modifier.padding(top = 6.dp)) {
+                        T("Recent searches", Type.title, Modifier.padding(horizontal = G.gutter))
+                        Gap(h = 8.dp)
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            recent.take(6).forEach { s -> Chip(s) { text = s } }
+                        }
+                    }
+                }
+                if (typed && boxSets.isNotEmpty()) item(key = "boxsets") {
+                    Column(Modifier.padding(top = 18.dp)) {
+                        T("Box sets", Type.title, Modifier.padding(horizontal = G.gutter))
+                        Gap(h = 8.dp)
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                            boxSets.forEach { b ->
+                                Column(Modifier.width(cardWidth * 1.6f).tap("${b.title}, box set", null) { keep(); nav.open(Page.BoxSet(b.id, b.libraryId, b.title)) }) {
+                                    Art(b.backdropUrl ?: b.posterUrl, b.title, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)))
+                                    Gap(h = 4.dp)
+                                    T(b.title, Type.label, maxLines = 1)
+                                    if (b.movieCount > 0) T("${b.movieCount} films", Type.caption, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (titles.isNotEmpty()) {
+                    item(key = "titles-head") { T(if (!typed) "Top picks for you" else "Titles", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 18.dp, bottom = 4.dp)) }
+                    titles.chunked(cols).forEachIndexed { i, row ->
+                        item(key = "titles-$i") {
+                            Row(Modifier.padding(horizontal = G.gutter, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { item -> PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
+                                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+                if (people.isNotEmpty()) item(key = "people") {
+                    Column(Modifier.padding(top = 18.dp)) {
+                        T("People", Type.title, Modifier.padding(horizontal = G.gutter))
+                        Gap(h = 8.dp)
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            people.forEach { p -> PersonChip(p) { keep(); p.personId?.let { nav.open(Page.Person(it, p.name)) } } }
+                        }
+                    }
+                }
+                if (requestable.isNotEmpty()) item(key = "requestable") {
+                    RequestRow("Not on your server", null, requestable, cardWidth) { open = it }
+                }
+                if (genreHits.isNotEmpty()) item(key = "genres") {
+                    Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 18.dp)) {
+                        T(if (!typed) "Browse by genre" else "Genres", Type.title)
+                        Gap(h = 8.dp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            genreHits.take(18).forEach { g -> Chip(g) { keep(); nav.open(Page.Browse(BrowseFilter(genre = g, title = g))) } }
+                        }
+                    }
+                }
+                if (!typed && discover.isNotEmpty()) {
+                    item(key = "discover-head") {
+                        Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 22.dp)) {
+                            T("Not on your server yet", Type.title)
+                            T("Tap one to ask your server for it.", Type.meta)
+                        }
+                    }
+                    discover.forEach { row -> item(key = "discover-" + row.key) { RequestRow(row.title, null, row.results, cardWidth) { open = it } } }
+                }
             }
         }
+    } }
+    RequestSheet(open, onClose = { open = null }, onChanged = { tick++ })
+}
+
+/** A round face with a name and a role. Opens the person's page. */
+@Composable
+fun PersonChip(p: CastMember, onTap: () -> Unit) {
+    val env = LocalEnv.current
+    Column(Modifier.width(84.dp).tap(listOfNotNull(p.name, p.character.takeIf { it.isNotBlank() }).joinToString(", "), null, onTap), horizontalAlignment = Alignment.CenterHorizontally) {
+        Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 72)
+        Gap(h = 6.dp)
+        T(p.name, Type.caption, color = G.ink, maxLines = 1, align = TextAlign.Center)
+        if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1, align = TextAlign.Center)
     }
-} }
+}

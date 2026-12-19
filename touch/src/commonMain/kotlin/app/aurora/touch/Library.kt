@@ -50,6 +50,9 @@ import app.aurora.silo.discover.LibraryTabs
 import app.aurora.silo.discover.MOVIES
 import app.aurora.silo.discover.isForeign
 import app.aurora.touch.design.G
+import app.aurora.touch.design.Gap
+import app.aurora.touch.design.tap
+import androidx.compose.foundation.layout.aspectRatio
 import app.aurora.touch.design.LocalTopTen
 import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.SkyBox
@@ -297,8 +300,21 @@ private fun ForYouGrid(kind: String, width: Int) {
 fun MyListScreen(width: Int) {
     val env = LocalEnv.current
     var sort by rememberSaveable { mutableStateOf("added") }
+    var shelf by rememberSaveable { mutableStateOf("saved") }
     var open by remember { mutableStateOf(false) }
     val plays by env.playbacks.collectAsState()
+    var tick by remember { mutableStateOf(0) }
+    var asking by remember { mutableStateOf<app.aurora.silo.RequestMedia?>(null) }
+    val extras = rememberLoad(env.store.profile?.id, env.demo) {
+        ListExtras(
+            runCatching { env.catalog.personalCollections().isNotEmpty() }.getOrDefault(false),
+            runCatching { env.catalog.requestStatus().usable }.getOrDefault(false),
+            runCatching { env.catalog.watchlistTitlesOn() }.getOrDefault(false),
+        )
+    }
+    val extra = (extras.state as? Load.Done)?.value
+    val requests = rememberLoad(env.demo, tick, shelf == "requests") { if (shelf == "requests") env.catalog.myRequests() else emptyList() }
+    val savedTitles = rememberLoad(env.demo, tick, shelf == "notonserver") { if (shelf == "notonserver") env.catalog.watchlistTitles() else emptyList() }
     val load = rememberLoad(env.store.profile?.id, env.demo, plays) {
         val home = env.catalog.home()
         val s = home.firstOrNull { it.sectionType.contains("watchlist") || it.title.equals("My List", true) || it.title.equals("Watchlist", true) }
@@ -311,10 +327,30 @@ fun MyListScreen(width: Int) {
     val sorts = listOf("added" to "Order added", "az" to "A to Z", "score" to "IMDb score", "tmdb" to "TMDB score", "unwatched" to "Not watched")
     SkyBox { Column(Modifier.fillMaxSize()) {
         T("My List", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 8.dp, end = G.gutter, bottom = 8.dp))
-        Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-            Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
+        // The TV's chips: the saved titles with their order, then what was watched and what was hidden.
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Saved", selected = shelf == "saved") { shelf = "saved" }
+            if (extra?.collections == true) Chip("Collections", selected = shelf == "collections") { shelf = "collections" }
+            Chip("Watched", selected = shelf == "watched") { shelf = "watched" }
+            Chip("Hidden", selected = shelf == "hidden") { shelf = "hidden" }
+            if (extra?.requests == true) Chip("Requests", selected = shelf == "requests") { shelf = "requests" }
+            if (extra?.titles == true) Chip("Not on server", selected = shelf == "notonserver") { shelf = "notonserver" }
+            if (shelf == "saved") Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
         }
-        when (val s = load.state) {
+        if (shelf == "watched") WatchedGrid(width)
+        else if (shelf == "hidden") HiddenGrid(width)
+        else if (shelf == "collections") CollectionsGrid(width)
+        else if (shelf == "requests") when (val l = requests.state) {
+            Load.Waiting -> Waiting()
+            is Load.Failed -> Problem(l.message, onRetry = requests::retry)
+            is Load.Done -> RequestsGrid(l.value, width) { asking = it.asMedia() }
+        }
+        else if (shelf == "notonserver") when (val l = savedTitles.state) {
+            Load.Waiting -> Waiting()
+            is Load.Failed -> Problem(l.message, onRetry = savedTitles::retry)
+            is Load.Done -> SavedTitlesGrid(l.value, width) { asking = it.asRequest() }
+        }
+        else when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> {
@@ -335,5 +371,37 @@ fun MyListScreen(width: Int) {
         }
     } }
     ChoiceSheet(if (open) "Sort My List by" else null, sorts, sort, { sort = it }) { open = false }
+    RequestSheet(asking, onClose = { asking = null }, onChanged = { tick++ })
+}
+
+/** Which of My List's extra chips this server and profile have. */
+private class ListExtras(val collections: Boolean, val requests: Boolean, val titles: Boolean)
+
+/** My List's Collections view: the profile's own collections and those shared with it, as tiles. */
+@Composable
+private fun CollectionsGrid(width: Int) {
+    val env = LocalEnv.current
+    val nav = LocalNav.current
+    val load = rememberLoad(env.store.profile?.id, env.demo) { env.catalog.personalCollections() }
+    when (val s = load.state) {
+        Load.Waiting -> Waiting()
+        is Load.Failed -> Problem(s.message, onRetry = load::retry)
+        is Load.Done -> if (s.value.isEmpty()) EmptyNote("No collections yet", "Open a title, then tap More, then Add to a collection.")
+        else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (isWide(width)) 4 else 2), Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(s.value.size) { i ->
+                val c = s.value[i]
+                Column(Modifier.tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
+                    Art(c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }, c.name, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)))
+                    Gap(h = 4.dp)
+                    T(c.name, Type.label, maxLines = 1)
+                    T(listOfNotNull("${c.itemCount} titles", "MDBList".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · "), Type.caption, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 

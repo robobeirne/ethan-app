@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -23,6 +25,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class ScreensBase(private val device: String) {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
+    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
     private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
     private fun snap(name: String) {
@@ -88,6 +93,81 @@ abstract class ScreensBase(private val device: String) {
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Awards"))
         rule.mainClock.advanceTimeBy(1_500)
         snap("13-categories-awards")
+        // The You page and the doors on it.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        waitFor("Coming Up")
+        rule.waitUntilAtLeastOneExists(hasText("unread", substring = true), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("14-you")
+        rule.onAllNodesWithText("Coming Up").onFirst().performClick()
+        waitFor("Shows you watch")
+        rule.onNodeWithText("Everything").performClick()
+        waitFor("Today")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("15-coming-up")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onAllNodesWithText("Notifications").onFirst().performClick()
+        waitFor("Mark all as read")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("16-notifications")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onAllNodesWithText("History").onFirst().performClick()
+        waitFor("Dec")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("17-history")
+        // A title page's sections, then a person.
+        rule.onAllNodesWithText("Home").onFirst().performClick()
+        waitFor("Continue Watching")
+        rule.onAllNodesWithText("More info").onFirst().performClick()
+        waitFor("Trailer")
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Details"))
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("18-title")
+        rule.onNodeWithText("Cast & Crew").performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("19-title-cast")
+        rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasContentDescription(" as ", substring = true)).onFirst().performClick()
+        waitFor("On your server")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("20-person")
+        // The Lounge and three of its pages.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onNodeWithText("The Lounge").performScrollTo().performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("21-lounge")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("VS"), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("22-movie-night")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true)).performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("earned", substring = true), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("23-badges")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Your " + java.time.LocalDate.now().year + ".", substring = true)).performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Next"), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("24-your-year")
+        // My List's requests, then Search and a title the server can fetch.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onAllNodesWithText("My List").onFirst().performClick()
+        waitFor("Requests")
+        rule.onNodeWithText("Requests").performScrollTo().performClick()
+        waitFor("Getting 43%")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("25-my-list-requests")
+        rule.onAllNodesWithText("Search").onFirst().performClick()
+        waitFor("Top picks for you")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("26-search")
+        rule.onNode(androidx.compose.ui.test.hasText("Titles, people, genres")).performTextInput("salt")
+        waitFor("Not on your server")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Salt Flats, Getting 43%")).performClick()
+        waitFor("Downloading 43%")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("27-request")
     }
 }
 

@@ -15,11 +15,11 @@ enum class Gate { SignIn, Profiles, Library }
  * them all, in the TV's order, and the You page leads to the rest on a phone.
  */
 enum class Tab(val label: String, val phone: Boolean = true) {
-    Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), More("You");
+    Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), Lounge("Lounge", phone = false), More("You");
 
     companion object {
         /** The rail's order, as the TV's side bar: Search first, then Home and the library. */
-        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList)
+        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList, Lounge)
     }
 }
 
@@ -41,6 +41,20 @@ sealed interface Page {
     data class Categories(val kind: String) : Page
     /** One list of the Categories page as a grid. */
     data class List(val kind: String, val id: String) : Page
+    /** The next 30 days of new episodes and releases. */
+    data object ComingUp : Page
+    /** Silo's inbox for this profile. */
+    data object Notifications : Page
+    /** What this profile watched, and the titles it hid. */
+    data object History : Page
+    /** One person and everything of theirs on the server. */
+    data class Person(val id: String, val name: String) : Page
+    /** One collection's titles: Silo's own when [server], else a profile's. */
+    data class Collection(val id: String, val name: String, val server: Boolean) : Page
+    /** A film franchise in release order, as Silo groups it. */
+    data class BoxSet(val id: String, val libraryId: String?, val name: String) : Page
+    /** A page behind a Lounge tile: night, quiz, ticket, time, channels, advent, year, badges or tonight. */
+    data class Lounge(val what: String) : Page
 }
 
 class Nav(gate: Gate) {

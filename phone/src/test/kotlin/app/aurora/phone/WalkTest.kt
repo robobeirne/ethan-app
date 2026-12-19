@@ -5,11 +5,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +27,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class WalkBase {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
+    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
     private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
 
@@ -85,6 +90,68 @@ abstract class WalkBase {
         waitFor("All Animated Kids Films")
     }
 
+    @Test fun youLeadsToComingUpNotificationsAndHistory() {
+        intoDemo()
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        waitFor("Coming Up")
+        rule.onAllNodesWithText("Coming Up").onFirst().performClick()
+        waitFor("Shows you watch")
+        rule.onNodeWithText("Everything").performClick()
+        waitFor("Today")
+        rule.onNode(hasContentDescription("Back")).performClick()
+        // Marking all as read clears the unread count on the door.
+        rule.onAllNodesWithText("Notifications").onFirst().performClick()
+        waitFor("Mark all as read")
+        rule.onNodeWithText("Mark all as read").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Mark all as read").fetchSemanticsNodes().isEmpty() }
+        rule.onNode(hasContentDescription("Back")).performClick()
+        waitFor("Nothing new.")
+        rule.onAllNodesWithText("History").onFirst().performClick()
+        waitFor("Dec")
+        rule.onNodeWithText("Hidden").performClick()
+        waitFor("Nothing hidden")
+    }
+
+    @Test fun titlePageRatesAndOpensItsSections() {
+        intoDemo()
+        rule.onAllNodesWithText("More info").onFirst().performClick()
+        // Home's billboard has a Play of its own: wait for a button only the title page has.
+        waitFor("Trailer")
+        // Rate opens the thumbs; a pick closes it.
+        rule.onNode(hasContentDescription("Rate")).performClick()
+        waitFor("I like this")
+        rule.onNodeWithText("I like this").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("I like this").fetchSemanticsNodes().isEmpty() }
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Details"))
+        rule.onNodeWithText("Details").performClick()
+        waitFor("Genres")
+        rule.onNodeWithText("Cast & Crew").performClick()
+        rule.waitUntilAtLeastOneExists(hasClickAction() and hasContentDescription(" as ", substring = true), 10_000)
+        rule.onAllNodes(hasClickAction() and hasContentDescription(" as ", substring = true)).onFirst().performClick()
+        waitFor("On your server")
+        waitFor("Born")
+    }
+
+    @Test fun loungeSettlesMovieNightAndDealsATicket() {
+        intoDemo()
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onNodeWithText("The Lounge").performScrollTo().performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true), 10_000)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performClick()
+        waitFor("VS")
+        // Seven matches settle eight films: always pick the first.
+        repeat(7) {
+            rule.waitUntilAtLeastOneExists(hasContentDescription("Pick as the winner", substring = true), 10_000)
+            rule.onAllNodes(hasContentDescription("Pick as the winner", substring = true)).onFirst().performClick()
+        }
+        waitFor("Tonight's winner".uppercase())
+        rule.onNode(hasContentDescription("Back")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Blind Ticket.", substring = true)).performClick()
+        waitFor("? ? ?")
+        rule.onNodeWithText("Reveal").performClick()
+        waitFor("TONIGHT'S FILM IS")
+    }
+
     @Test fun categoriesOpenFromMoreWaysIn() {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()
@@ -99,9 +166,24 @@ abstract class WalkBase {
     @Test fun searchFindsADemoTitle() {
         intoDemo()
         rule.onAllNodesWithText("Search").onFirst().performClick()
-        waitFor("Type two letters or more.")
-        rule.onNode(hasText("Films, series, people")).performTextInput("the")
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Type two letters or more.").fetchSemanticsNodes().isEmpty() }
+        waitFor("Top picks for you")
+        rule.onNode(hasText("Titles, people, genres")).performTextInput("the")
+        rule.waitUntilAtLeastOneExists(hasText("Titles"), 10_000)
+    }
+
+    @Test fun searchRequestsATitleTheServerLacks() {
+        intoDemo()
+        rule.onAllNodesWithText("Search").onFirst().performClick()
+        waitFor("Top picks for you")
+        rule.onNode(hasText("Titles, people, genres")).performTextInput("salt")
+        waitFor("Not on your server")
+        rule.onNode(hasContentDescription("Salt Flats, Getting 43%")).performClick()
+        waitFor("Downloading 43%")
+        rule.onNodeWithText("Cancel request").performClick()
+        val ask = hasContentDescription("Request") and hasClickAction()
+        rule.waitUntilAtLeastOneExists(ask, 10_000)
+        rule.onNode(ask).performClick()
+        waitFor("Cancel request")
     }
 
     @Test fun youSwitchesProfileAndLeavesTheDemo() {

@@ -1,0 +1,275 @@
+package app.aurora.touch
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.aurora.silo.FeatureState
+import app.aurora.silo.MediaRequest
+import app.aurora.silo.RequestDetail
+import app.aurora.silo.RequestMedia
+import app.aurora.silo.RequestSeason
+import app.aurora.silo.WatchlistTitle
+import app.aurora.touch.design.G
+import app.aurora.touch.design.Gap
+import app.aurora.touch.design.PillButton
+import app.aurora.touch.design.ProgressLine
+import app.aurora.touch.design.T
+import app.aurora.touch.design.Type
+import app.aurora.touch.design.tap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/** A poster for a title that is not on the server yet, with its request state along the foot, as on the TV. */
+@Composable
+fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, modifier: Modifier = Modifier, onTap: () -> Unit) {
+    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
+        Art(posterUrl, title, Modifier.fillMaxSize())
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(8.dp)) {
+            Column {
+                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, weight = FontWeight.Bold, maxLines = 1)
+                if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
+            }
+        }
+    }
+}
+
+/** The card for a title the request service offers: its state when someone asked for it, else Request. */
+@Composable
+fun RequestCard(m: RequestMedia, modifier: Modifier = Modifier, onTap: () -> Unit) {
+    val r = m.active?.takeIf { it.outcome == "active" }
+    RequestCard(m.title, m.posterUrl, r?.cardText, r?.download?.percent?.let { it / 100f }, modifier, onTap)
+}
+
+/** Why Search offers no request for a missing title, said so a viewer knows where the switch is. Null while requests work. */
+fun requestsOffLine(status: FeatureState?): String? = when {
+    status == null || status.usable -> null
+    status.state == "available" && !status.allowed -> "This profile may not request titles. Whoever runs your server can change that in Silo."
+    status.state == "unsupported" -> "This server has no request service, so a missing title cannot be asked for here."
+    else -> "Requests are switched off on this server, so a missing title cannot be asked for here. Whoever runs it can turn them on in Silo."
+}
+
+/** A request shown in the sheet: rebuild the title it came from. */
+fun MediaRequest.asMedia() = RequestMedia(tmdbId, mediaType, title.orEmpty(), year, null, posterPath ?: posterUrlRaw, null, libraryContentId = libraryContentId, request = this)
+
+private fun oneDecimal(v: Double): String = ((v * 10).toLong() / 10.0).let { if (it % 1.0 == 0.0) "${it.toLong()}.0" else it.toString() }
+
+/**
+ * The TV's request panel as a sheet: art, year, score, synopsis and one button. A series lists
+ * the seasons it lacks, all picked. Once asked, the button gives way to the request's progress.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Unit = {}) {
+    val m = media ?: return
+    val env = LocalEnv.current
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    var request by remember(m.tmdbId) { mutableStateOf(m.active) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saved by remember(m.tmdbId) { mutableStateOf<Boolean?>(null) }
+    var detail by remember(m.tmdbId) { mutableStateOf<RequestDetail?>(null) }
+    var picked by remember(m.tmdbId) { mutableStateOf<Set<Int>>(emptySet()) }
+    var following by remember(m.tmdbId) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(m.tmdbId, request?.id) {
+        val d = runCatching { env.catalog.requestDetail(m.mediaType, m.tmdbId) }.getOrNull()
+        detail = d
+        if (d != null && picked.isEmpty()) picked = d.missing.map { it.number }.toSet()
+        following = d?.request?.takeIf { it.requestId != null && !it.requestedByViewer }?.following
+        val id = d?.request?.requestId
+        if (request == null && id != null) request = runCatching { env.catalog.myRequests().firstOrNull { it.id == id } }.getOrNull()
+    }
+    LaunchedEffect(m.tmdbId) {
+        // A title partly in the library goes on My List from its own page, not as a saved title.
+        saved = if (m.onServer || m.availability == "partially_available" || !runCatching { env.catalog.watchlistTitlesOn() }.getOrDefault(false)) null
+        else runCatching { env.catalog.watchlistTitles().any { it.tmdbId == m.tmdbId && it.mediaType == m.mediaType } }.getOrNull()
+    }
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars)) {
+            Box(Modifier.fillMaxWidth().height(180.dp)) {
+                Art(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.surface)))
+            }
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                T(m.title, Type.headline, maxLines = 2)
+                Gap(h = 4.dp)
+                val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB " + oneDecimal(it) })
+                T(meta.joinToString("  ·  "), Type.meta)
+                Gap(h = 10.dp)
+                m.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 8) }
+                Gap(h = 16.dp)
+                val r = request
+                val missing = detail?.missing.orEmpty().takeIf { m.mediaType == "series" && detail?.request?.requestable != false }.orEmpty()
+                fun ask() {
+                    if (busy || (missing.isNotEmpty() && picked.isEmpty())) return
+                    busy = true
+                    scope.launch {
+                        try {
+                            request = env.catalog.createRequest(m, picked.takeIf { missing.isNotEmpty() && it.size < missing.size }?.toList())
+                            error = null; onChanged()
+                        } catch (e: CancellationException) { throw e } catch (e: Throwable) { error = failureText(e) }
+                        busy = false
+                    }
+                }
+                val askLabel = when {
+                    busy -> "Requesting"
+                    missing.isEmpty() || picked.size == missing.size && !m.onServer -> "Request"
+                    picked.isEmpty() -> "Pick a season"
+                    picked.size == 1 -> "Request season ${picked.single()}"
+                    else -> "Request ${picked.size} seasons"
+                }
+                when {
+                    m.onServer && m.libraryContentId != null -> {
+                        PillButton("Open", Icons.Filled.PlayArrow, onClick = { onClose(); nav.open(Page.Title(m.libraryContentId!!, m.title)) }, primary = true)
+                        if (missing.isNotEmpty() && (r == null || r.outcome != "active")) {
+                            Gap(h = 14.dp)
+                            SeasonPicks(missing, picked) { picked = it }
+                            Gap(h = 10.dp)
+                            PillButton(askLabel, Icons.Filled.Add, onClick = { ask() })
+                        }
+                    }
+                    r != null && r.outcome == "active" -> {
+                        T(r.statusText, Type.title)
+                        r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(240.dp)) }
+                        detail?.seasons?.filter { it.requested }?.takeIf { it.isNotEmpty() && it.size < (detail?.seasons?.size ?: 0) }?.let { s ->
+                            Gap(h = 6.dp)
+                            T(s.joinToString(", ", prefix = "Asked for ") { it.label }, Type.meta)
+                        }
+                        Gap(h = 14.dp)
+                        val f = following
+                        if (f != null) {
+                            // Someone else asked for it: this profile can still be told when it lands.
+                            PillButton(if (f) "You'll be told when it's here" else "Tell me when it's here", if (f) Icons.Filled.Check else Icons.Filled.Add, onClick = {
+                                following = !f
+                                scope.launch {
+                                    runCatching { env.catalog.followRequest(m.mediaType, m.tmdbId, !f) }
+                                        .onSuccess { following = it.following }
+                                        .onFailure { following = f; error = failureText(it) }
+                                }
+                            }, active = f)
+                        } else PillButton("Cancel request", Icons.Filled.Close, onClick = {
+                            scope.launch { runCatching { env.catalog.cancelRequest(r.id) }; request = null; onChanged() }
+                        })
+                    }
+                    else -> {
+                        if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 10.dp) }
+                        PillButton(askLabel, Icons.Filled.Add, onClick = { ask() }, primary = true)
+                    }
+                }
+                saved?.let { on ->
+                    Gap(h = 10.dp)
+                    PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.Filled.Check else Icons.Filled.Add, onClick = {
+                        saved = !on
+                        scope.launch {
+                            runCatching { env.catalog.setWatchlistTitle(m.mediaType, m.tmdbId, !on) }
+                                .onSuccess { onChanged() }
+                                .onFailure { saved = on; error = failureText(it) }
+                        }
+                    }, active = on)
+                }
+                error?.let { Gap(h = 10.dp); T(it, Type.meta, color = G.poor) }
+                Gap(h = 14.dp)
+                T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 3)
+                Gap(h = 20.dp)
+            }
+        }
+    }
+}
+
+/** Season chips: a tap toggles one. All the missing seasons start picked. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    T("Which seasons", Type.label)
+    Gap(h = 6.dp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        seasons.forEach { s ->
+            val on = s.number in picked
+            Chip(s.label + if (s.availability == "partial") " · part here" else "", selected = on) { onChange(if (on) picked - s.number else picked + s.number) }
+        }
+    }
+}
+
+/** A sideways row of request cards under a heading. */
+@Composable
+fun RequestRow(title: String, line: String?, titles: List<RequestMedia>, cardWidth: Dp, onOpen: (RequestMedia) -> Unit) {
+    Column(Modifier.padding(top = 18.dp)) {
+        T(title, Type.title, Modifier.padding(horizontal = G.gutter))
+        if (line != null) T(line, Type.meta, Modifier.padding(horizontal = G.gutter))
+        Gap(h = 8.dp)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+            titles.forEach { m -> RequestCard(m, Modifier.width(cardWidth)) { onOpen(m) } }
+        }
+    }
+}
+
+/** My List's "Not on server" view: saved titles the library doesn't have yet. They move into My List when they arrive. */
+@Composable
+fun SavedTitlesGrid(titles: List<WatchlistTitle>, width: Int, onOpen: (WatchlistTitle) -> Unit) {
+    if (titles.isEmpty()) { EmptyNote("Nothing saved yet", "Search for a title that isn't on your server, then tap Add to My List."); return }
+    LazyVerticalGrid(
+        GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items(titles, key = { it.mediaType + it.tmdbId }) { t ->
+            RequestCard(t.title, t.posterUrl, listOfNotNull(t.year?.toString(), if (t.mediaType == "series") "Series" else "Film").joinToString(" · "), null) { onOpen(t) }
+        }
+    }
+}
+
+/** My List's Requests view: everything this account asked for, newest first. */
+@Composable
+fun RequestsGrid(requests: List<MediaRequest>, width: Int, onOpen: (MediaRequest) -> Unit) {
+    if (requests.isEmpty()) { EmptyNote("No requests yet", "Search for a title that isn't on your server, then tap Request."); return }
+    LazyVerticalGrid(
+        GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items(requests, key = { it.id }) { r -> RequestCard(r.title.orEmpty(), r.posterUrl, r.cardText, r.download?.percent?.let { it / 100f }) { onOpen(r) } }
+    }
+}

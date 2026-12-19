@@ -123,10 +123,17 @@ fun RowScreen(sectionId: String, name: String, width: Int) {
 fun PagedGrid(
     pager: Pager, width: Int, state: LazyGridState, header: (@Composable () -> Unit)? = null,
     caption: ((Item) -> String?)? = null, empty: Pair<String, String> = "Nothing here" to "Silo returned no titles.",
+    actions: ((Item) -> List<Pair<String, () -> Unit>>)? = null,
 ) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // A hold on a poster offers the grid's own actions, as the TV's menu does, with Open first.
+    var held by remember { mutableStateOf<Item?>(null) }
+    held?.let { h ->
+        val list = listOf("Open" to { nav.open(Page.Title(h.detailTarget, h.title)) }) + actions!!(h)
+        ChoiceSheet(h.title, list.indices.map { it to list[it].first }, null, { list[it].second() }) { held = null }
+    }
     LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.more() }
     LaunchedEffect(pager, state) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
@@ -152,7 +159,7 @@ fun PagedGrid(
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
         items(pager.items, key = { it.id }) { item ->
             Column {
-                PosterCard(item, env.catalog, onHold = { nav.open(Page.Title(item.detailTarget, item.title)) }) { nav.open(Page.Title(item.detailTarget, item.title)) }
+                PosterCard(item, env.catalog, onHold = { if (actions != null) held = item else nav.open(Page.Title(item.detailTarget, item.title)) }) { nav.open(Page.Title(item.detailTarget, item.title)) }
                 caption?.invoke(item)?.let { T(it, Type.caption, Modifier.padding(start = 2.dp), color = G.muted, maxLines = 1) }
             }
         }
