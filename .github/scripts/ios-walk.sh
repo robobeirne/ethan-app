@@ -32,7 +32,7 @@ walk() { # device-label udid
   local ok=0
   TEST_RUNNER_WALK_OUT="$OUT/$label" xcodebuild test-without-building \
     -project ios/app/Aurora.xcodeproj -scheme Aurora -derivedDataPath "$DD" \
-    -destination "platform=iOS Simulator,id=$udid" -resultBundlePath "$OUT/$label.xcresult" \
+    -destination "platform=iOS Simulator,id=$udid" -only-testing:AuroraWalk/WalkTests -resultBundlePath "$OUT/$label.xcresult" \
     > "$OUT/$label.log" 2>&1 || ok=$?
   grep -E "Test Case|error:|failed|passed" "$OUT/$label.log" | tail -n 40 || true
   xcrun simctl shutdown "$udid" || true
