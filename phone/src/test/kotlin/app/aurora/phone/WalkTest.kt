@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +27,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class WalkBase {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
+    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
     private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
 
@@ -126,6 +130,26 @@ abstract class WalkBase {
         rule.onAllNodes(hasClickAction() and hasContentDescription(" as ", substring = true)).onFirst().performClick()
         waitFor("On your server")
         waitFor("Born")
+    }
+
+    @Test fun loungeSettlesMovieNightAndDealsATicket() {
+        intoDemo()
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onNodeWithText("The Lounge").performScrollTo().performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true), 10_000)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performClick()
+        waitFor("VS")
+        // Seven matches settle eight films: always pick the first.
+        repeat(7) {
+            rule.waitUntilAtLeastOneExists(hasContentDescription("Pick as the winner", substring = true), 10_000)
+            rule.onAllNodes(hasContentDescription("Pick as the winner", substring = true)).onFirst().performClick()
+        }
+        waitFor("Tonight's winner".uppercase())
+        rule.onNode(hasContentDescription("Back")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Blind Ticket.", substring = true)).performClick()
+        waitFor("? ? ?")
+        rule.onNodeWithText("Reveal").performClick()
+        waitFor("TONIGHT'S FILM IS")
     }
 
     @Test fun categoriesOpenFromMoreWaysIn() {

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Weekend
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -144,8 +145,10 @@ fun YouScreen(width: Int) {
             }
         }
         Gap(h = 10.dp)
-        // The phone's bar holds five places: the rest open from here.
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The phone's bar holds five places: the rest open from here, all in view.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("The Lounge", Icons.Filled.Weekend, onClick = { nav.pages.clear(); nav.tab = Tab.Lounge })
             PillButton("My List", Icons.Filled.Bookmark, onClick = { nav.pages.clear(); nav.tab = Tab.MyList })
             PillButton("International", Icons.Filled.Public, onClick = { nav.pages.clear(); nav.tab = Tab.World })
             PillButton("Kids", Icons.Filled.ChildCare, onClick = { nav.pages.clear(); nav.tab = Tab.Kids })

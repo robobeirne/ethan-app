@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -23,6 +24,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class ScreensBase(private val device: String) {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
+    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
     private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
     private fun snap(name: String) {
@@ -125,6 +129,26 @@ abstract class ScreensBase(private val device: String) {
         waitFor("On your server")
         rule.mainClock.advanceTimeBy(1_000)
         snap("20-person")
+        // The Lounge and three of its pages.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onNodeWithText("The Lounge").performScrollTo().performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("21-lounge")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("VS"), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("22-movie-night")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true)).performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("earned", substring = true), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("23-badges")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Your " + java.time.LocalDate.now().year + ".", substring = true)).performClick()
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Next"), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("24-your-year")
     }
 }
 

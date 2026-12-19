@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Weekend
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChildCare
 import androidx.compose.material.icons.outlined.Home
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -100,6 +102,7 @@ private fun Tab.icon(on: Boolean): ImageVector = when (this) {
     Tab.Kids -> if (on) Icons.Filled.ChildCare else Icons.Outlined.ChildCare
     Tab.World -> if (on) Icons.Filled.Public else Icons.Outlined.Public
     Tab.MyList -> if (on) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
+    Tab.Lounge -> if (on) Icons.Filled.Weekend else Icons.Outlined.Weekend
     Tab.More -> if (on) Icons.Filled.Person else Icons.Outlined.Person
 }
 
@@ -123,6 +126,7 @@ private fun LibraryShell(nav: Nav) {
                             Tab.MyList -> MyListScreen(width)
                             Tab.World -> WorldScreen(width)
                             Tab.Kids -> KidsScreen(width)
+                            Tab.Lounge -> LoungeScreen(width)
                             Tab.Search -> SearchScreen(width)
                             Tab.More -> YouScreen(width)
                         }
@@ -146,6 +150,7 @@ private fun LibraryShell(nav: Nav) {
                                 Page.History -> HistoryScreen(width)
                                 is Page.Person -> PersonScreen(page.id, page.name, width)
                                 is Page.Collection -> CollectionScreen(page.id, page.name, page.server, width)
+                                is Page.Lounge -> LoungePageScreen(page.what, width)
                             }
                         }
                     }

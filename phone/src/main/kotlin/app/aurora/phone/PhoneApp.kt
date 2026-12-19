@@ -79,6 +79,11 @@ class PhoneGraph(context: Context) : TouchEnv {
     override val brandName: String = BuildConfig.BRAND_NAME
     override val builtInServer: String = if (BuildConfig.USE_BRAND_SERVER) BuildConfig.BRAND_SERVER else ""
     override val version: String = BuildConfig.VERSION_NAME
+    private val kept = app.getSharedPreferences(BuildConfig.BRAND_KEY + ".keep", Context.MODE_PRIVATE)
+    override val keep: app.aurora.touch.Keep = object : app.aurora.touch.Keep {
+        override fun get(key: String): String? = kept.getString(key, null)
+        override fun set(key: String, value: String?) = kept.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+    }
 
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended

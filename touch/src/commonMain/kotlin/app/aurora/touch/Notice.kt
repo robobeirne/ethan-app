@@ -52,3 +52,10 @@ object Notice {
 
 /** The words when a call to the server fails after a tap. */
 const val NO_REACH = "Couldn't reach Silo. Try again."
+
+const val DEMO_PLAY = "Demo titles have no video. Sign in to your server to play."
+
+/** Opens the player, or says why the demo can't. */
+fun TouchEnv.start(item: app.aurora.silo.Item, request: app.aurora.silo.PlayRequest) {
+    if (demo) Notice.show(DEMO_PLAY) else play(item, request)
+}

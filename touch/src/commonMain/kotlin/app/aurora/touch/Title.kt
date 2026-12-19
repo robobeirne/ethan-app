@@ -143,7 +143,6 @@ fun TitleScreen(id: String, width: Int) {
     }
 }
 
-private const val DEMO_PLAY = "Demo titles have no video. Sign in to your server to play."
 
 @Composable
 private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
@@ -173,7 +172,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         else -> "Play"
     }.trim()
 
-    fun play(it: Item, request: PlayRequest) { if (env.demo) Notice.show(DEMO_PLAY) else env.play(it, request) }
+    fun play(it: Item, request: PlayRequest) = env.start(it, request)
     fun markWatched() {
         val on = !watched; watched = on
         Notice.show(if (on) "Marked as watched" else "Marked as unwatched")

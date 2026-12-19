@@ -64,6 +64,15 @@ class IosEnv(
         get() = store.demo
         set(v) { store.demo = v }
 
+    private val keepPrefix = "$brandKey.keep."
+    override val keep: app.aurora.touch.Keep = object : app.aurora.touch.Keep {
+        override fun get(key: String): String? = NSUserDefaults.standardUserDefaults.stringForKey(keepPrefix + key)
+        override fun set(key: String, value: String?) {
+            if (value == null) NSUserDefaults.standardUserDefaults.removeObjectForKey(keepPrefix + key)
+            else NSUserDefaults.standardUserDefaults.setObject(value, keepPrefix + key)
+        }
+    }
+
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended
     fun playbackEnded() { ended.value++ }

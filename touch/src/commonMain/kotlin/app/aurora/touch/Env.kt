@@ -30,4 +30,20 @@ interface TouchEnv {
     val version: String
 
     val catalog: Catalog get() = if (demo) demoCatalog else silo
+
+    /** Small things this device keeps between launches: the Lounge's scores and doors, the look. */
+    val keep: Keep get() = Keep.Memory
+}
+
+/** A place for short strings that survive a restart. The hosts keep them with the session. */
+interface Keep {
+    operator fun get(key: String): String?
+    operator fun set(key: String, value: String?)
+
+    /** Kept only while the app runs: for tests and previews. */
+    object Memory : Keep {
+        private val values = HashMap<String, String>()
+        override fun get(key: String): String? = values[key]
+        override fun set(key: String, value: String?) { if (value == null) values.remove(key) else values[key] = value }
+    }
 }
