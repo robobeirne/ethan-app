@@ -222,8 +222,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: S
         val nav = LocalNav.current
         SagaStrip("Sagas", ways.sagas, onAll = { nav.go(Way.Sagas) }) { nav.open(Page.Saga(it.saga.id)) }
     }
-    // Categories opens with the Categories page; until then the strip holds the people and the prize.
-    val more = moreDoors(kind).filter { it.way !is Way.Categories }
+    val more = moreDoors(kind)
     if (more.isNotEmpty()) item(key = "more") { DoorStrip("More ways in", more, word, open) }
 }
 

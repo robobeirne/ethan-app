@@ -59,7 +59,7 @@ import app.aurora.touch.library.roadNext
 import app.aurora.touch.library.topTiles
 import coil3.compose.AsyncImage
 
-private val tileShape = RoundedCornerShape(10.dp)
+internal val tileShape = RoundedCornerShape(10.dp)
 
 /** A strip of tiles under a heading with its count, as the TV draws its strips. */
 @Composable

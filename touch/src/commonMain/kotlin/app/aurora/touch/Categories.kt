@@ -1,0 +1,291 @@
+package app.aurora.touch
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.aurora.silo.CatalogQuery
+import app.aurora.silo.Item
+import app.aurora.silo.discover.ListGroup
+import app.aurora.silo.discover.ListQueries
+import app.aurora.silo.discover.MOVIES
+import app.aurora.silo.discover.MicroGenres
+import app.aurora.silo.discover.SERIES
+import app.aurora.silo.discover.Saga
+import app.aurora.silo.discover.Sagas
+import app.aurora.silo.discover.TitleList
+import app.aurora.touch.design.G
+import app.aurora.touch.design.LocalTopTen
+import app.aurora.touch.design.SkyBox
+import app.aurora.touch.design.tap
+import app.aurora.silo.discover.newDate
+import app.aurora.touch.design.T
+import app.aurora.touch.design.Type
+import app.aurora.touch.library.BrowseFilter
+import app.aurora.touch.library.GRID_PAGE
+import app.aurora.touch.library.Shelves
+import app.aurora.touch.library.Way
+import app.aurora.touch.library.englishOnly
+import app.aurora.touch.library.filter
+import app.aurora.touch.library.matchesKind
+import app.aurora.touch.library.shortDate
+import app.aurora.touch.library.sortDescending
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** A tile: its name, a small line under it, and the grid it opens. */
+private class Tile(val name: String, val tag: String, val filter: BrowseFilter)
+
+/**
+ * Every list in the library, Films or Series, grouped, as on the TV: libraries, studios or
+ * channels, prizes, the best of each year, Netflix-style categories, genres, decades and
+ * languages, then the lists built from your library. Each opens a grid.
+ */
+@Composable
+fun CategoriesScreen(start: String, width: Int) {
+    val env = LocalEnv.current
+    val nav = LocalNav.current
+    var kind by rememberSaveable { mutableStateOf(if (start == SERIES) SERIES else MOVIES) }
+    val type = if (kind == MOVIES) "movie" else "series"
+    val word = if (kind == MOVIES) "Films" else "Series"
+    val profile = env.store.profile?.id
+    val films = kind == MOVIES
+    val facets by produceState<app.aurora.silo.Facets?>(null, type, env.demo) { value = runCatching { env.catalog.facets(type) }.getOrNull() }
+    val libraries by produceState<List<app.aurora.silo.Library>?>(null, env.demo) {
+        value = runCatching { env.catalog.libraries().filter { matchesKind(it.type, MOVIES) || matchesKind(it.type, SERIES) }.sortedBy { it.sortOrder } }.getOrDefault(emptyList())
+    }
+    val makers by produceState(emptyList<app.aurora.silo.discover.NetworkTile>(), kind, env.demo, profile) {
+        value = runCatching { if (films) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile) }.getOrDefault(emptyList())
+    }
+    val lists = rememberLoad(kind, env.demo, profile) { Shelves.discovery(env.catalog, profile, true).let { d -> d to d.lists(kind) } }
+    val awards = remember(kind, env.demo) { env.catalog.awards().filter { a -> a.titles.any { it.series == !films } } }
+    val years = remember(kind, env.demo) { env.catalog.bestOfYears().filter { a -> a.titles.any { it.series == !films } } }
+    val micro = remember(kind, facets) {
+        val f = facets ?: return@remember emptyList()
+        MicroGenres.available(kind, f.genres).map { s -> s.title to s.items.map { m -> Tile(m.title, word, BrowseFilter(type = type, title = m.title, preset = m.id, sort = m.sort ?: "added_at")) } }
+    }
+    val server = remember(kind, facets) { facetRows(kind, facets) }
+    val libraryTiles = remember(kind, libraries) {
+        buildList {
+            libraries.orEmpty().forEach { l -> add(Tile(l.name, if (matchesKind(l.type, MOVIES)) "Film library" else "Series library", BrowseFilter(title = l.name, libraryId = l.id))) }
+            add(Tile("All films", "Every film", BrowseFilter(type = "movie", title = "All films")))
+            add(Tile("All series", "Every series", BrowseFilter(type = "series", title = "All series")))
+            add(Tile("Kids and family", word, BrowseFilter(type = type, genre = "Family", title = "Kids and family")))
+            add(Tile("Animation", word, BrowseFilter(type = type, genre = "Animation", title = "Animation")))
+        }
+    }
+    SkyBox { Column(Modifier.fillMaxSize()) {
+        BackBar("Categories")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Films", selected = films) { kind = MOVIES }
+            Chip("Series", selected = !films) { kind = SERIES }
+            Chip("Filter everything") { nav.open(Page.Browse(BrowseFilter(type = type, title = "All ${word.lowercase()}"))) }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            // Drawn once the server's libraries are in: tiles added in front later would leave the row scrolled past them.
+            item(key = "libraries") { if (libraries == null) Spacer(Modifier.height(170.dp)) else TileRow("Libraries", libraryTiles) }
+            if (makers.isNotEmpty()) item(key = "makers-$kind") {
+                MakerStrip(if (films) "Studios" else "Networks", makers, onAll = { nav.go(if (films) Way.Studios else Way.Networks) }) { nav.open(Page.Brand(it.filter())) }
+            }
+            if (awards.isNotEmpty()) item(key = "awards-$kind") { AwardsRow("Awards", awards) }
+            if (years.isNotEmpty()) item(key = "years-$kind") { AwardsRow("The best of each year", years) }
+            items(micro + server, key = { "server-$kind-${it.first}" }) { (title, tiles) -> TileRow(title, tiles) }
+            when (val s = lists.state) {
+                Load.Waiting -> item(key = "wait") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Waiting() } }
+                is Load.Failed -> item(key = "fail") { Problem(s.message, onRetry = lists::retry) }
+                is Load.Done -> {
+                    val (d, all) = s.value
+                    val groups = all.groupBy { it.group }.toList().filter { makers.isEmpty() || it.first != ListGroup.Services }
+                    if (groups.isEmpty()) item(key = "none") { EmptyNote("Nothing here yet", "Add a ${if (films) "film" else "series"} library in Silo to fill this page.") }
+                    items(groups, key = { "$kind-${it.first}" }) { (group, lists) ->
+                        TileStrip(if (films) group.films else group.series, lists, { it.id }) { list ->
+                            ListTile(list, whole = ListQueries.of(list.id, d.library) != null) { nav.open(Page.List(kind, list.id)) }
+                        }
+                    }
+                }
+            }
+            item(key = "end") { Spacer(Modifier.height(32.dp)) }
+        }
+    } }
+}
+
+/** Rows Silo answers for the whole library, whatever its size: genres, decades and original languages. */
+private fun facetRows(kind: String, facets: app.aurora.silo.Facets?): List<Pair<String, List<Tile>>> {
+    val type = if (kind == MOVIES) "movie" else "series"
+    val word = if (kind == MOVIES) "Films" else "Series"
+    val rows = mutableListOf<Pair<String, List<Tile>>>()
+    facets?.genres?.takeIf { it.isNotEmpty() }?.let { g -> rows += "Genres" to g.map { Tile(it, word, BrowseFilter(type = type, genre = it, title = "$it $word")) } }
+    rows += "Decades" to (2020 downTo 1950 step 10).map { Tile("${it}s", word, BrowseFilter(type = type, decade = it, title = "${it}s $word")) }
+    facets?.originalLanguages?.takeIf { it.size > 1 }?.let { langs ->
+        rows += "Languages" to langs.take(24).map { c -> val n = app.aurora.silo.languageName(c).ifBlank { c }; Tile(n, word, BrowseFilter(type = type, language = c, title = "$n $word")) }
+    }
+    return rows
+}
+
+/** Each tile's artwork, kept while the app runs, at most four asked at once. */
+private object TileArt {
+    val found = HashMap<String, Item?>()
+    val gate = Semaphore(4)
+}
+
+/** The top title of a tile's grid, asked once. Null until known; a tile with none holds an empty marker. */
+@Composable
+private fun tileTop(key: String, ask: suspend () -> Item?): Pair<Boolean, Item?> {
+    val known = TileArt.found.containsKey(key)
+    val state by produceState(known to TileArt.found[key], key) {
+        if (!known) {
+            delay(150)
+            val top = TileArt.gate.withPermit { runCatching { ask() }.getOrNull() }
+            TileArt.found[key] = top
+            value = true to top
+        }
+    }
+    return state
+}
+
+@Composable
+private fun TileRow(title: String, tiles: List<Tile>) {
+    val nav = LocalNav.current
+    TileStrip(title, tiles, { it.filter.hashCode().toString() + it.name }) { t -> CategoryTile(t) { nav.open(Page.Browse(t.filter)) } }
+}
+
+/** A grid as a wide tile, under the artwork of its top title. One the server cannot fill says so and dims. */
+@Composable
+private fun CategoryTile(t: Tile, onClick: () -> Unit) {
+    val env = LocalEnv.current
+    val (known, top) = tileTop("${t.filter}|${env.demo}|${env.store.profile?.id}") {
+        env.catalog.query(t.filter.toQuery(true).copy(limit = 1, skipTotal = true)).items.firstOrNull()
+    }
+    val empty = known && top == null
+    WideTile(t.name, if (empty) "None on your server yet" else t.tag, top?.backdropUrl ?: top?.posterUrl, Modifier.alpha(if (empty) 0.45f else 1f), onClick = if (empty) ({}) else onClick)
+}
+
+/** A list as a wide tile: the artwork of its top title, its name and size. */
+@Composable
+private fun ListTile(list: TitleList, whole: Boolean, onClick: () -> Unit) {
+    val art = list.items.firstNotNullOfOrNull { it.backdropUrl ?: it.posterUrl }
+    // A list Silo answers holds more on the server than the phone knows of: no count to mislead.
+    WideTile(list.title, if (whole) "Whole server" else titlesLabel(list.items.size), art, onClick = onClick)
+}
+
+/** Prizes or years as a row: each opens its road. */
+@Composable
+private fun AwardsRow(title: String, roads: List<Saga>) {
+    val nav = LocalNav.current
+    TileStrip(title, roads, { it.id }) { r -> AwardTile(r) { nav.open(Page.Saga(r.id)) } }
+}
+
+@Composable
+private fun AwardTile(road: Saga, onClick: () -> Unit) {
+    val env = LocalEnv.current
+    val (_, top) = tileTop("award|${road.id}|${env.demo}|${env.store.profile?.id}") {
+        // The newest winners sit in a prize's last question; a year's best leads with its best scored.
+        val asked = Sagas.queries(road).asReversed().map { if (road.best) it.copy(sort = "rating_imdb") else it }
+        asked.firstNotNullOfOrNull { q -> runCatching { env.catalog.query(q.copy(desc = true, limit = 1)).items.firstOrNull() }.getOrNull() }
+    }
+    val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics' order" else "${road.titles.size} winners, oldest first"
+    WideTile(road.name, line, top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl, tint = Color(road.accent), onClick = onClick)
+}
+
+@Composable
+private fun WideTile(name: String, line: String, art: String?, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
+    val env = LocalEnv.current
+    Box(modifier.size(224.dp, 126.dp).clip(tileShape).background(G.surface).tap("$name, $line", null, onClick)) {
+        if (art != null) Art(env.catalog.imageUrl(art) ?: art, name, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to (tint?.copy(alpha = 0.18f) ?: Color(0x22000000)), 1f to Color(0xE6000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+            T(name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            T(line, Type.caption, color = Color(0xCCFFFFFF), maxLines = 1)
+        }
+    }
+}
+
+private fun titlesLabel(n: Int) = if (n == 1) "1 title" else "$n titles"
+
+/** One list as a grid. "Best for you" keeps the recommender's order; a list Silo answers sorts across the whole server. */
+@Composable
+fun ListScreen(kind: String, id: String, width: Int) {
+    val env = LocalEnv.current
+    val profile = env.store.profile?.id
+    val load = rememberLoad(kind, id, env.demo, profile) { Shelves.discovery(env.catalog, profile, true) }
+    var sort by rememberSaveable(id) { mutableStateOf("foryou") }
+    var choosing by remember { mutableStateOf(false) }
+    SkyBox { Column(Modifier.fillMaxSize()) {
+        when (val s = load.state) {
+            Load.Waiting -> { BackBar(""); Waiting() }
+            is Load.Failed -> { BackBar(""); Problem(s.message, onRetry = load::retry) }
+            is Load.Done -> {
+                val d = s.value
+                val list = d.list(kind, id)
+                if (list == null) { BackBar(""); EmptyNote("This list is empty now", "Its titles may have left the server."); return@Column }
+                val sorts = listOf("foryou" to "Best for you", "new" to if (kind == MOVIES) "Newest" else "Latest episode", "added" to "Recently added",
+                    "title" to "A to Z", "imdb" to "IMDb score", "tmdb" to "TMDB score")
+                val asked = remember(id, d) { ListQueries.of(id, d.library, true) }
+                val field = when (sort) {
+                    "new" -> if (kind == MOVIES) "release_date" else "last_air_date"
+                    "added" -> "added_at"; "title" -> "title"; "imdb" -> "rating_imdb"; "tmdb" -> "rating_tmdb"
+                    else -> null
+                }
+                val pager = remember(id, sort, env.demo, profile) {
+                    if (asked != null && field != null) {
+                        val q = CatalogQuery(type = if (kind == MOVIES) "movie" else "series", rules = asked.all, anyOf = asked.any, sort = field, desc = sortDescending(field), limit = GRID_PAGE, skipTotal = true)
+                        Pager { cursor -> val p = env.catalog.query(q.copy(cursor = cursor)); p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true } }
+                    } else Pager.of(when (sort) {
+                        "new" -> list.items.sortedByDescending { it.newDate ?: "" }
+                        "added" -> list.items.sortedByDescending { it.addedAt ?: "" }
+                        "title" -> list.items.sortedBy { it.title.removePrefix("The ").lowercase() }
+                        "imdb" -> list.items.sortedByDescending { it.ratingImdb ?: 0.0 }
+                        "tmdb" -> list.items.sortedByDescending { it.ratingTmdb ?: 0.0 }
+                        else -> list.items
+                    })
+                }
+                BackBar(list.title)
+                Column(Modifier.padding(horizontal = G.gutter)) {
+                    listOfNotNull(if (asked != null) "Whole server" else titlesLabel(list.items.size), list.blurb).joinToString("  ·  ").let { T(it, Type.meta, color = G.inkDim, maxLines = 2) }
+                }
+                Row(Modifier.padding(horizontal = G.gutter, vertical = 6.dp)) {
+                    Chip("Sort: " + (sorts.firstOrNull { it.first == sort }?.second ?: ""), opens = true) { choosing = true }
+                }
+                PagedGrid(pager, width, rememberLazyGridState(), caption = { listCaption(it, sort, d) })
+                ChoiceSheet(if (choosing) "Sort by" else null, sorts, sort, { sort = it }) { choosing = false }
+            }
+        }
+    } }
+}
+
+private fun listCaption(item: Item, sort: String, d: app.aurora.touch.library.Discovery): String? = when (sort) {
+    "foryou" -> d.taste.match(item)?.let { "$it% match" } ?: if (item.played) "Watched" else null
+    "new" -> item.newDate?.let(::shortDate)
+    "added" -> item.addedAt?.let { "Added " + shortDate(it) }
+    "imdb" -> item.ratingImdb?.let { "IMDb $it" }
+    "tmdb" -> item.ratingTmdb?.let { "TMDB $it" }
+    else -> null
+}

@@ -2,6 +2,8 @@ package app.aurora.phone
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -70,6 +72,28 @@ abstract class WalkBase {
         waitFor("on your server")
         rule.onAllNodes(hasText("watched", substring = true)).onFirst().performClick()
         waitFor("SAGA")
+    }
+
+    @Test fun kidsOpensFromYou() {
+        intoDemo()
+        // The phone reaches Kids from You; the tablet's rail holds it as well.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        waitFor("Switch profile")
+        rule.onAllNodesWithText("Kids").onFirst().performClick()
+        waitFor("All Kids Films")
+        rule.onAllNodesWithText("Animated").onFirst().performClick()
+        waitFor("All Animated Kids Films")
+    }
+
+    @Test fun categoriesOpenFromMoreWaysIn() {
+        intoDemo()
+        rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("All films")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("More ways in"))
+        rule.onAllNodesWithText("Categories").onFirst().performClick()
+        waitFor("Libraries")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Awards"))
+        waitFor("Awards")
     }
 
     @Test fun searchFindsADemoTitle() {

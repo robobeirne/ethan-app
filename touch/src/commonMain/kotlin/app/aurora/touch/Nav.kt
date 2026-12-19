@@ -15,11 +15,11 @@ enum class Gate { SignIn, Profiles, Library }
  * them all, in the TV's order, and the You page leads to the rest on a phone.
  */
 enum class Tab(val label: String, val phone: Boolean = true) {
-    Home("Home"), Films("Films"), Series("Series"), Search("Search"), World("International", phone = false), MyList("My List", phone = false), More("You");
+    Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), More("You");
 
     companion object {
         /** The rail's order, as the TV's side bar: Search first, then Home and the library. */
-        val rail = listOf(Search, Home, Films, Series, World, MyList)
+        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList)
     }
 }
 
@@ -37,6 +37,10 @@ sealed interface Page {
     data class Roads(val which: String) : Page
     /** One road: a saga, a director, an actor or a prize. */
     data class Saga(val id: String) : Page
+    /** Every list of Films or Series, grouped: [kind] is "movies" or "series". */
+    data class Categories(val kind: String) : Page
+    /** One list of the Categories page as a grid. */
+    data class List(val kind: String, val id: String) : Page
 }
 
 class Nav(gate: Gate) {
@@ -56,7 +60,7 @@ class Nav(gate: Gate) {
         app.aurora.touch.library.Way.Directors -> Page.Roads("directors")
         app.aurora.touch.library.Way.Actors -> Page.Roads("actors")
         is app.aurora.touch.library.Way.Saga -> Page.Saga(way.id)
-        is app.aurora.touch.library.Way.Categories -> Page.Browse(app.aurora.touch.library.BrowseFilter(type = app.aurora.touch.library.typeOf(way.kind), title = if (way.kind == "movies") "All films" else "All series"))
+        is app.aurora.touch.library.Way.Categories -> Page.Categories(way.kind)
     })
 
     /** Words for the Search page to look for, as a missing stop on a road asks. Search takes them and clears them. */

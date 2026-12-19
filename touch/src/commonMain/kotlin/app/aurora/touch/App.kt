@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChildCare
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
@@ -93,6 +95,7 @@ private fun Tab.icon(on: Boolean): ImageVector = when (this) {
     Tab.Films -> if (on) Icons.Filled.Movie else Icons.Outlined.Movie
     Tab.Series -> if (on) Icons.Filled.Tv else Icons.Outlined.Tv
     Tab.Search -> if (on) Icons.Filled.Search else Icons.Outlined.Search
+    Tab.Kids -> if (on) Icons.Filled.ChildCare else Icons.Outlined.ChildCare
     Tab.World -> if (on) Icons.Filled.Public else Icons.Outlined.Public
     Tab.MyList -> if (on) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
     Tab.More -> if (on) Icons.Filled.Person else Icons.Outlined.Person
@@ -117,6 +120,7 @@ private fun LibraryShell(nav: Nav) {
                             Tab.Series -> LibraryScreen("series", width)
                             Tab.MyList -> MyListScreen(width)
                             Tab.World -> WorldScreen(width)
+                            Tab.Kids -> KidsScreen(width)
                             Tab.Search -> SearchScreen(width)
                             Tab.More -> MoreScreen()
                         }
@@ -133,6 +137,8 @@ private fun LibraryShell(nav: Nav) {
                                 is Page.Makers -> MakersScreen(page.studios, width)
                                 is Page.Roads -> RoadsScreen(page.which, width)
                                 is Page.Saga -> SagaScreen(page.id)
+                                is Page.Categories -> CategoriesScreen(page.kind, width)
+                                is Page.List -> ListScreen(page.kind, page.id, width)
                             }
                         }
                     }
@@ -149,7 +155,11 @@ private fun LibraryShell(nav: Nav) {
     }
 }
 
-private fun Nav.choose(t: Tab) { pages.clear(); tab = t }
+/** Opens a tab. Films or Series tapped again, with nothing over it, goes back to its Home tab. */
+private fun Nav.choose(t: Tab) {
+    if (t == tab && pages.isEmpty() && (t == Tab.Films || t == Tab.Series)) libraryTab = app.aurora.silo.discover.LibraryTabs.HOME
+    pages.clear(); tab = t
+}
 
 /** The phone's bar: five places, the chosen one in the accent with a short line above it. */
 @Composable

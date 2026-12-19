@@ -131,7 +131,10 @@ internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp) {
     }
     ShelfRow(
         sec.title, if (kind == RowKind.TopTen) sec.items.take(10) else sec.items, env.catalog, wide = kind == RowKind.Wide, cardWidth = card, kind = kind,
-        onSeeAll = if (sec.hasMore || sec.totalCount > sec.items.size) ({ nav.open(Page.Row(sec.id, sec.title)) }) else null,
+        onSeeAll = if (sec.hasMore || sec.totalCount > sec.items.size) ({
+            // A row that is the first page of a grid opens that grid; a server row opens the server's section.
+            nav.open(app.aurora.touch.library.RowFilters.filter(sec.id)?.let { Page.Browse(it) } ?: Page.Row(sec.id, sec.title))
+        }) else null,
         onHold = { nav.open(Page.Title(it.detailTarget, it.title)) },
     ) { item ->
         // A card in Continue Watching plays at once, as on the TV; every other card opens its page.
