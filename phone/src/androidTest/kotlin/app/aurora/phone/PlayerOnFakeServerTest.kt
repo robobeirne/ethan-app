@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import org.json.JSONObject
@@ -42,6 +43,7 @@ class PlayerOnFakeServerTest {
 
     @Test fun twoEpisodesWithSkipsUndoAndNextUp() {
         val ctx = inst.targetContext
+        settle()
         ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
         // Sign in: the server, then any name and password.
@@ -105,11 +107,16 @@ class PlayerOnFakeServerTest {
     private fun type(label: String, value: String) {
         val until = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < until) {
-            val field = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { f ->
-                f.text?.contains(label) == true || f.contentDescription?.contains(label) == true || f.hint?.contains(label) == true ||
-                    f.findObject(By.textContains(label)) != null
+            if (dismissSystemDialog()) { Thread.sleep(500); continue }
+            try {
+                val field = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { f ->
+                    f.text?.contains(label) == true || f.contentDescription?.contains(label) == true || f.hint?.contains(label) == true ||
+                        f.findObject(By.textContains(label)) != null
+                }
+                if (field != null) { field.click(); field.text = value; return }
+            } catch (_: StaleObjectException) {
+                // The screen redrew between the search and the read: look again.
             }
-            if (field != null) { field.click(); field.text = value; return }
             Thread.sleep(250)
         }
         find(label).click()
@@ -123,8 +130,9 @@ class PlayerOnFakeServerTest {
     private fun find(text: String, ms: Long = 20_000): UiObject2 {
         val until = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < until) {
+            // A system dialog on top hides the app from taps: clear it before looking.
+            if (dismissSystemDialog()) { Thread.sleep(500); continue }
             (device.findObject(By.textContains(text)) ?: device.findObject(By.descContains(text)))?.let { return it }
-            dismissSystemDialog()
             Thread.sleep(250)
         }
         val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
@@ -137,10 +145,23 @@ class PlayerOnFakeServerTest {
      * A freshly booted emulator often shows "Pixel Launcher isn't responding" over the app. That is
      * the emulator's own launcher, not this app (an app fault would name the app): answer Wait.
      */
-    private fun dismissSystemDialog() {
-        if (device.findObject(By.textContains("isn't responding")) == null) return
+    private fun dismissSystemDialog(): Boolean {
+        if (device.findObject(By.textContains("isn't responding")) == null) return false
         if (device.findObject(By.textContains("$appLabel isn't responding")) != null) fail("The app stopped responding")
-        device.findObject(By.text("Wait"))?.click()
+        // Close the stalled system app: Wait leaves it stalled, and its dialog comes back.
+        (device.findObject(By.text("Close app")) ?: device.findObject(By.text("Wait")))?.click()
+        return true
+    }
+
+    /** Before the app starts: up to a minute for the emulator's own dialogs to clear and stay clear for 3 s. */
+    private fun settle() {
+        val until = System.currentTimeMillis() + 60_000
+        var clearSince = System.currentTimeMillis()
+        while (System.currentTimeMillis() < until) {
+            if (dismissSystemDialog()) clearSince = System.currentTimeMillis()
+            else if (System.currentTimeMillis() - clearSince > 3_000) return
+            Thread.sleep(500)
+        }
     }
 
     private val appLabel by lazy { inst.targetContext.applicationInfo.loadLabel(inst.targetContext.packageManager).toString() }
