@@ -6,8 +6,8 @@ It answers the calls a sign-in, a title page and two episodes of playback make, 
 series: "Test Pattern", season 1, two episodes. Both play clip.mp4, a minute long, with marked
 ranges the players act on:
 
-    recap    2 to 8 s     the profile skips recaps itself: "Recap skipped" with Undo
-    intro    10 to 25 s   a Skip Intro button
+    recap    2 to 15 s    the profile skips recaps itself: "Recap skipped" with Undo
+    intro    18 to 38 s  a Skip Intro button
     credits  45 to 60 s   the Next Up card, counting down
 
 Any user name and password sign in. GET /api/v2/fake/state answers with the playback sessions the
@@ -58,10 +58,10 @@ def watch(n):
     e["versions"] = [{
         "file_id": f"f{n}", "resolution": "180p", "container": "mp4", "video_codec": "h264", "duration_seconds": 60,
         "audio_tracks": [{"codec": "aac", "language": "eng", "channels": 1, "default": True}],
-        "recap": marks(2, 8), "intro": marks(10, 25), "credits": marks(45, 60),
+        "recap": marks(2, 15), "intro": marks(18, 38), "credits": marks(45, 60),
         "marker_segments": [
-            {"kind": "recap", "start_seconds": 2, "end_seconds": 8},
-            {"kind": "intro", "start_seconds": 10, "end_seconds": 25},
+            {"kind": "recap", "start_seconds": 2, "end_seconds": 15},
+            {"kind": "intro", "start_seconds": 18, "end_seconds": 38},
             {"kind": "credits", "start_seconds": 45, "end_seconds": 60},
         ],
     }]

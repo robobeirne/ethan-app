@@ -76,13 +76,13 @@ final class PlayerTests: XCTestCase {
         snap("title")
         tap("Play S1:E1")
 
-        // 2 to 8 s is a recap the profile skips itself: the pill says so and offers it back.
+        // 2 to 15 s is a recap the profile skips itself: the pill says so and offers it back.
         wait("Recap skipped", timeout: 45)
         snap("recap-skipped")
         tap("Watch the recap")
         // Given back once, the recap plays and offers a Skip button instead.
         tap("Skip Recap", timeout: 15)
-        // 10 to 25 s is the intro: a button, never a skip by itself.
+        // 18 to 38 s is the intro: a button, never a skip by itself.
         wait("Skip Intro", timeout: 20)
         snap("skip-intro")
         tap("Skip Intro")

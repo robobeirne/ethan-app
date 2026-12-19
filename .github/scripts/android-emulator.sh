@@ -12,6 +12,8 @@ adb logcat -c || true
 failed=()
 
 echo "::group::Player test against the fake Silo server"
+# Android's one-time "Viewing full screen" notice would sit over the player: mark it as seen.
+adb shell settings put secure immersive_mode_confirmations confirmed || true
 if ! ./gradlew --console=plain ":phone:connected${VARIANT}DebugAndroidTest" \
     -Pandroid.testInstrumentationRunnerArguments.fakeSilo=http://10.0.2.2:8099; then
   failed+=("player test")

@@ -63,7 +63,7 @@ class PlayerOnFakeServerTest {
         snap("title")
         find("Play S1:E1").click()
 
-        // 2 to 8 s is a recap the profile skips itself: the pill says so and offers it back.
+        // 2 to 15 s is a recap the profile skips itself: the pill says so and offers it back.
         find("Recap skipped", 45_000)
         snap("recap-skipped")
         find("Watch the recap").click()
@@ -71,7 +71,7 @@ class PlayerOnFakeServerTest {
         find("Skip Recap", 15_000)
         snap("skip-recap")
         find("Skip Recap").click()
-        // 10 to 25 s is the intro: a button, never a skip by itself.
+        // 18 to 38 s is the intro: a button, never a skip by itself.
         find("Skip Intro", 20_000)
         snap("skip-intro")
         find("Skip Intro").click()
@@ -146,6 +146,8 @@ class PlayerOnFakeServerTest {
      * the emulator's own launcher, not this app (an app fault would name the app): answer Wait.
      */
     private fun dismissSystemDialog(): Boolean {
+        // The first full-screen video brings Android's "Viewing full screen" notice, which hides the app from the test.
+        device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("full screen")) != null }?.let { it.click(); return true }
         if (device.findObject(By.textContains("isn't responding")) == null) return false
         if (device.findObject(By.textContains("$appLabel isn't responding")) != null) fail("The app stopped responding")
         // Close the stalled system app: Wait leaves it stalled, and its dialog comes back.
@@ -168,9 +170,6 @@ class PlayerOnFakeServerTest {
 
     private fun snap(name: String) {
         device.executeShellCommand("screencap -p $SHOTS/%02d-%s.png".format(++shots, name))
-        // What the test sees at this step, in the test's logcat, for a failure read later on CI.
-        val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
-        tree.chunked(3_000).forEach { android.util.Log.i("PlayerWalk", "$name: $it") }
     }
 
     private class State(val starts: List<Pair<String, String>>, val stops: List<String>, val progress: Int)
