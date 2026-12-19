@@ -281,7 +281,8 @@ class PlayerActivity : ComponentActivity() {
         // Leaving the app pauses the film. Background sound comes in a later version.
         player.pause()
         val s = session
-        if (s != null && s.isStarted) graph.scope.launch { s.report(player.currentPosition / 1000.0, true) }
+        // Read the player here, on the main thread: Media3 throws when a background thread asks.
+        if (s != null && s.isStarted) { val at = player.currentPosition / 1000.0; graph.scope.launch { s.report(at, true) } }
     }
 
     override fun onDestroy() {
