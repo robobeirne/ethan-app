@@ -26,7 +26,7 @@ abstract class WalkBase {
     protected fun intoDemo() {
         waitFor("Try the demo library")
         rule.onNodeWithText("Try the demo library").performClick()
-        waitFor("Who's watching?")
+        waitFor("Alex")
         rule.onNodeWithText("Alex").performClick()
         waitFor("Top Picks for You")
     }
@@ -68,7 +68,7 @@ abstract class WalkBase {
         rule.onAllNodesWithText("More").onFirst().performClick()
         waitFor("Leave the demo")
         rule.onNodeWithText("Switch profile").performClick()
-        waitFor("Who's watching?")
+        waitFor("Alex")
         rule.onNodeWithText("Leave the demo").performClick()
         waitFor("Server address")
     }

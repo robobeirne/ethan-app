@@ -26,7 +26,7 @@ kotlin {
             api(libs.cmp.foundation)
             api(libs.cmp.ui)
             api(libs.cmp.material3)
-            implementation(libs.cmp.icons)
+            api(libs.cmp.icons)
             api(libs.coil.compose)
         }
         androidMain.dependencies {

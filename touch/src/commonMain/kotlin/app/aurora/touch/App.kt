@@ -25,7 +25,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /** The whole touch app. The host draws this as its only screen. */
 @Composable
@@ -73,6 +76,10 @@ private fun LibraryShell(nav: Nav) {
         // Each tab keeps its scroll place while another is open.
         val body: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize()) {
+                // The tab stays under an open page, so Back returns to the same place at once. While covered it is
+                // not drawn, not read by a screen reader, and gets no touch.
+                val covered = nav.pages.isNotEmpty()
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (covered) 0f else 1f }.then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)) {
                 tabs.SaveableStateProvider(nav.tab.name) {
                     when (nav.tab) {
                         Tab.Home -> HomeScreen(width)
@@ -82,8 +89,9 @@ private fun LibraryShell(nav: Nav) {
                         Tab.More -> MoreScreen()
                     }
                 }
+                }
                 nav.pages.lastOrNull()?.let { page ->
-                    Box(Modifier.fillMaxSize().background(Sky.night)) {
+                    Box(Modifier.fillMaxSize().background(Sky.night).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
                         androidx.compose.runtime.key(nav.pages.size, page) {
                             when (page) {
                                 is Page.Title -> TitleScreen(page.id, width)
