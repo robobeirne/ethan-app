@@ -51,6 +51,8 @@ sealed interface Page {
     data class Person(val id: String, val name: String) : Page
     /** One collection's titles: Silo's own when [server], else a profile's. */
     data class Collection(val id: String, val name: String, val server: Boolean) : Page
+    /** A film franchise in release order, as Silo groups it. */
+    data class BoxSet(val id: String, val libraryId: String?, val name: String) : Page
     /** A page behind a Lounge tile: night, quiz, ticket, time, channels, advent, year, badges or tonight. */
     data class Lounge(val what: String) : Page
 }

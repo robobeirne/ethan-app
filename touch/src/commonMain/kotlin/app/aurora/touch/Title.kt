@@ -173,6 +173,14 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     }.trim()
 
     fun play(it: Item, request: PlayRequest) = env.start(it, request)
+
+    // A series here in part: the seasons Silo's request service could still fetch, as on the TV.
+    val tmdb = item.tmdbId?.toLongOrNull()
+    var askFor by remember(item.id) { mutableStateOf<app.aurora.silo.RequestMedia?>(null) }
+    val canAskMissing = rememberLoad(item.id, env.demo) {
+        if (!item.isSeries || tmdb == null || !runCatching { env.catalog.requestStatus().usable }.getOrDefault(false)) false
+        else runCatching { env.catalog.requestDetail("series", tmdb) }.getOrNull()?.let { it.request.requestable && it.missing.isNotEmpty() } == true
+    }
     fun markWatched() {
         val on = !watched; watched = on
         Notice.show(if (on) "Marked as watched" else "Marked as unwatched")
@@ -326,11 +334,13 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         if (versions.size > 1) add("version" to "Version: " + versionLabel(versions.firstOrNull { it.fileId == picked } ?: versions.first(), short = true))
         if (!item.isSeries) add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
         add("hide" to if (notInterested) "Show in recommendations again" else "Not interested")
+        if ((canAskMissing.state as? Load.Done)?.value == true) add("missing" to "Get missing seasons")
     }
     ChoiceSheet(if (moreOpen) "More" else null, moreOptions, null, { key ->
         when (key) {
             "incognito" -> play(target, PlayRequest(target.id, fileId = picked, incognito = true))
             "version" -> versionsOpen = true
+            "missing" -> if (tmdb != null) askFor = app.aurora.silo.RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
             "watched" -> markWatched()
             "hide" -> {
                 val on = !notInterested; notInterested = on
@@ -339,6 +349,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             }
         }
     }) { moreOpen = false }
+    RequestSheet(askFor, onClose = { askFor = null })
     ChoiceSheet(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) }, picked ?: versions.firstOrNull()?.fileId, { picked = it }) { versionsOpen = false }
     if (synopsis) TextSheet(item.title, buildList {
         if (item.isSeries && next != null && !next.overview.isNullOrBlank()) { add("${next.episodeLabel ?: ""}  ${next.title}".trim() to next.overview.orEmpty()); add("About the series" to "") }

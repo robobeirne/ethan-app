@@ -150,6 +150,7 @@ private fun LibraryShell(nav: Nav) {
                                 Page.History -> HistoryScreen(width)
                                 is Page.Person -> PersonScreen(page.id, page.name, width)
                                 is Page.Collection -> CollectionScreen(page.id, page.name, page.server, width)
+                                is Page.BoxSet -> BoxSetScreen(page.id, page.libraryId, page.name, width)
                                 is Page.Lounge -> LoungePageScreen(page.what, width)
                             }
                         }

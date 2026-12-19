@@ -166,9 +166,24 @@ abstract class WalkBase {
     @Test fun searchFindsADemoTitle() {
         intoDemo()
         rule.onAllNodesWithText("Search").onFirst().performClick()
-        waitFor("Type two letters or more.")
-        rule.onNode(hasText("Films, series, people")).performTextInput("the")
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Type two letters or more.").fetchSemanticsNodes().isEmpty() }
+        waitFor("Top picks for you")
+        rule.onNode(hasText("Titles, people, genres")).performTextInput("the")
+        rule.waitUntilAtLeastOneExists(hasText("Titles"), 10_000)
+    }
+
+    @Test fun searchRequestsATitleTheServerLacks() {
+        intoDemo()
+        rule.onAllNodesWithText("Search").onFirst().performClick()
+        waitFor("Top picks for you")
+        rule.onNode(hasText("Titles, people, genres")).performTextInput("salt")
+        waitFor("Not on your server")
+        rule.onNode(hasContentDescription("Salt Flats, Getting 43%")).performClick()
+        waitFor("Downloading 43%")
+        rule.onNodeWithText("Cancel request").performClick()
+        val ask = hasContentDescription("Request") and hasClickAction()
+        rule.waitUntilAtLeastOneExists(ask, 10_000)
+        rule.onNode(ask).performClick()
+        waitFor("Cancel request")
     }
 
     @Test fun youSwitchesProfileAndLeavesTheDemo() {

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -149,6 +150,24 @@ abstract class ScreensBase(private val device: String) {
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Next"), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("24-your-year")
+        // My List's requests, then Search and a title the server can fetch.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onAllNodesWithText("My List").onFirst().performClick()
+        waitFor("Requests")
+        rule.onNodeWithText("Requests").performScrollTo().performClick()
+        waitFor("Getting 43%")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("25-my-list-requests")
+        rule.onAllNodesWithText("Search").onFirst().performClick()
+        waitFor("Top picks for you")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("26-search")
+        rule.onNode(androidx.compose.ui.test.hasText("Titles, people, genres")).performTextInput("salt")
+        waitFor("Not on your server")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Salt Flats, Getting 43%")).performClick()
+        waitFor("Downloading 43%")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("27-request")
     }
 }
 

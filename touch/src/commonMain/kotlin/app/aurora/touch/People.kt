@@ -77,3 +77,30 @@ fun CollectionScreen(id: String, name: String, server: Boolean, width: Int) {
         PagedGrid(pager, width, rememberLazyGridState(), empty = "Nothing here yet" to "This collection holds no titles on your server.")
     } }
 }
+
+/** A box set: Silo's films of one franchise, in release order. */
+@Composable
+fun BoxSetScreen(id: String, libraryId: String?, name: String, width: Int) {
+    val env = LocalEnv.current
+    val box = rememberLoad(id, env.demo) { env.catalog.boxSetById(id, libraryId) ?: env.catalog.boxSet(id) }
+    val set = (box.state as? Load.Done)?.value
+    val pager = remember(set) { Pager { _ -> set?.items.orEmpty() to null } }
+    SkyBox { Column(Modifier.fillMaxSize()) {
+        BackBar(set?.title ?: name)
+        when (val s = box.state) {
+            Load.Waiting -> Waiting()
+            is Load.Failed -> Problem(s.message, onRetry = box::retry)
+            is Load.Done -> PagedGrid(pager, width, rememberLazyGridState(),
+                header = {
+                    val years = listOfNotNull(s.value?.firstYear, s.value?.lastYear).distinct().joinToString(" to ")
+                    val line = listOfNotNull(s.value?.movieCount?.takeIf { it > 0 }?.let { "$it films" }, years.takeIf { it.isNotEmpty() }, s.value?.playedCount?.takeIf { it > 0 }?.let { "$it watched" }).joinToString(" · ")
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        if (line.isNotEmpty()) T(line, Type.meta)
+                        s.value?.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 4) }
+                    }
+                },
+                caption = { it.year?.toString() },
+                empty = "Nothing here yet" to "This box set holds no titles on your server.")
+        }
+    } }
+}
