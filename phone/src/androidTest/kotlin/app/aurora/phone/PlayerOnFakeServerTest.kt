@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PlayerOnFakeServerTest {
 
-    @Test fun twoEpisodesWithSkipsUndoAndNextUp() = with(Driver("player")) {
+    @Test fun twoEpisodesWithSkipsUndoAndNextUp(): Unit = with(Driver("player")) {
         launch()
         find("Try the demo library")
         snap("sign-in-empty")

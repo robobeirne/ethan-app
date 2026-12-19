@@ -12,6 +12,19 @@ mkdir -p "$out"
 adb logcat -c || true
 failed=()
 
+# Gradle passes a run in which a test class failed to load: the test orchestrator drops the class
+# when it lists the tests. So count what ran against what the sources declare.
+results=phone/build/outputs/androidTest-results/connected
+ran_all() {
+  local want="$1" label="$2" ran
+  ran="$(cat "$results"/*/*/*/TEST-*.xml "$results"/*/*/TEST-*.xml 2>/dev/null | grep -c '<testcase ' || true)"
+  echo "$label: $ran of $want tests ran"
+  if [ "$ran" -lt "$want" ]; then
+    echo "Fewer tests ran than declared. A test class failed to load; see the logcat for initializationError."
+    failed+=("$label: $ran of $want tests ran")
+  fi
+}
+
 echo "::group::Player and scenario tests against the fake Silo server, on a phone screen"
 # Android's one-time "Viewing full screen" notice would sit over the player: mark it as seen.
 adb shell settings put secure immersive_mode_confirmations confirmed || true
@@ -22,6 +35,7 @@ if ! ./gradlew --console=plain ":phone:connected${VARIANT}DebugAndroidTest" \
     -Pandroid.testInstrumentationRunnerArguments.fakeSilo=http://10.0.2.2:8099; then
   failed+=("phone tests")
 fi
+ran_all "$(cat phone/src/androidTest/kotlin/app/aurora/phone/*.kt | grep -c '@Test')" "phone tests"
 mkdir -p "$out/phone-reports"
 cp -r phone/build/reports/androidTests/connected "$out/phone-reports/" 2>/dev/null || true
 adb logcat -d > "$out/player-logcat.txt" 2>&1 || true
@@ -38,6 +52,7 @@ if ! ./gradlew --console=plain ":phone:connected${VARIANT}DebugAndroidTest" \
     -Pandroid.testInstrumentationRunnerArguments.shotsPrefix=tablet-; then
   failed+=("tablet player test")
 fi
+ran_all 1 "tablet player test"
 adb logcat -d > "$out/tablet-logcat.txt" 2>&1 || true
 adb shell wm size reset
 adb shell wm density reset

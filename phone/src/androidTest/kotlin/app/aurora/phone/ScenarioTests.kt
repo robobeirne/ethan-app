@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 class ScenarioTests {
 
     /** An episode left at 30 s: the page offers Resume and the player starts there, less the 5 s rewind. */
-    @Test fun resumeStartsWhereTheEpisodeWasLeft() = with(Driver("resume", "resume")) {
+    @Test fun resumeStartsWhereTheEpisodeWasLeft(): Unit = with(Driver("resume", "resume")) {
         launch(); signIn()
         playFirstEpisode("Resume S1:E1")
         // 25 s is inside the intro (18 to 38 s), past the recap: Skip Intro, and no recap pill.
@@ -29,7 +29,7 @@ class ScenarioTests {
     }
 
     /** A film in two versions: the one picked under More plays, and Play without saving keeps the pick and leaves no trace. */
-    @Test fun pickedVersionAndIncognitoReachTheServer() = with(Driver("versions", "film")) {
+    @Test fun pickedVersionAndIncognitoReachTheServer(): Unit = with(Driver("versions", "film")) {
         launch(); signIn()
         tap("More info")
         find("Night Signal")
@@ -59,7 +59,7 @@ class ScenarioTests {
     }
 
     /** A file with two sound tracks and two subtitle tracks: the player's own menus list both languages. */
-    @Test fun soundAndSubtitleTracksAreOffered() = with(Driver("tracks", "tracks")) {
+    @Test fun soundAndSubtitleTracksAreOffered(): Unit = with(Driver("tracks", "tracks")) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
         tapPicture()
@@ -83,7 +83,7 @@ class ScenarioTests {
     }
 
     /** A stream that stops sending data: the prompt comes, Try again opens a fresh stream where it was, and the stuck one is closed. */
-    @Test fun stalledStreamOffersTryAgain() = with(Driver("stall", "stall")) {
+    @Test fun stalledStreamOffersTryAgain(): Unit = with(Driver("stall", "stall")) {
         launch(); signIn(); playFirstEpisode()
         find("The stream stopped loading", 75_000)
         snap("stalled")
@@ -100,7 +100,7 @@ class ScenarioTests {
     }
 
     /** The account has used its streams: Silo's own words show, and nothing is left open. */
-    @Test fun streamLimitShowsSilosMessage() = with(Driver("limit", "limit")) {
+    @Test fun streamLimitShowsSilosMessage(): Unit = with(Driver("limit", "limit")) {
         launch(); signIn(); playFirstEpisode()
         find("as many videos at once", 30_000)
         snap("limit")
@@ -111,7 +111,7 @@ class ScenarioTests {
     }
 
     /** Home's first call meets an expired token: the app refreshes it and Home shows, with no sign-in again. */
-    @Test fun expiredTokenIsRefreshed() = with(Driver("expired", "expired")) {
+    @Test fun expiredTokenIsRefreshed(): Unit = with(Driver("expired", "expired")) {
         launch(); signIn()
         snap("home")
         val s = state()
@@ -120,7 +120,7 @@ class ScenarioTests {
     }
 
     /** A wrong password says so, in the TV app's words, and keeps the sign-in screen. */
-    @Test fun wrongPasswordSaysSo() = with(Driver("bad-password", "badlogin")) {
+    @Test fun wrongPasswordSaysSo(): Unit = with(Driver("bad-password", "badlogin")) {
         launch(); signIn(home = false)
         find("That username and password don't match.", 20_000)
         snap("refused")
@@ -128,14 +128,14 @@ class ScenarioTests {
     }
 
     /** No server at the address: the app says it can't reach it. */
-    @Test fun unreachableServerSaysSo() = with(Driver("unreachable")) {
+    @Test fun unreachableServerSaysSo(): Unit = with(Driver("unreachable")) {
         launch(); signIn(address = "10.0.2.2:9", home = false)
         find("Can't reach your server", 30_000)
         snap("unreachable")
     }
 
     /** Two profiles, one behind a PIN: a wrong PIN is refused, the right one opens Home. */
-    @Test fun pinProfileRefusesWrongPinThenOpens() = with(Driver("pin", "pin")) {
+    @Test fun pinProfileRefusesWrongPinThenOpens(): Unit = with(Driver("pin", "pin")) {
         launch(); signIn(home = false)
         find("Little one", 30_000)
         snap("profiles")
@@ -152,7 +152,7 @@ class ScenarioTests {
     }
 
     /** Home's first call fails and every call is slow: the app offers Try again, and Home comes. */
-    @Test fun flakyServerRecovers() = with(Driver("flaky", "flaky")) {
+    @Test fun flakyServerRecovers(): Unit = with(Driver("flaky", "flaky")) {
         launch(); signIn(home = false)
         val until = System.currentTimeMillis() + 40_000
         while (System.currentTimeMillis() < until && !shows("More info")) {
@@ -164,12 +164,12 @@ class ScenarioTests {
     }
 
     /** The episode as an HLS stream: it plays past the recap and the intro button comes. */
-    @Test fun hlsStreamPlays() = playsThrough("hls")
+    @Test fun hlsStreamPlays(): Unit = playsThrough("hls")
 
     /** The episode as HEVC: it plays past the recap and the intro button comes. */
-    @Test fun hevcFilePlays() = playsThrough("hevc")
+    @Test fun hevcFilePlays(): Unit = playsThrough("hevc")
 
-    private fun playsThrough(scenario: String) = with(Driver(scenario, scenario)) {
+    private fun playsThrough(scenario: String): Unit = with(Driver(scenario, scenario)) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
         find("Skip Intro", 30_000)
@@ -181,7 +181,7 @@ class ScenarioTests {
     }
 
     /** Turning the phone on the title page and in the player: the page stays, and the player carries on with the same stream. */
-    @Test fun rotationKeepsPageAndStream() = with(Driver("rotation")) {
+    @Test fun rotationKeepsPageAndStream(): Unit = with(Driver("rotation")) {
         try {
             launch(); signIn()
             tap("More info")
@@ -212,7 +212,7 @@ class ScenarioTests {
      * closes it. Then with Android set to destroy what is out of sight, leaving closes the stream
      * outright, and the app comes back signed in.
      */
-    @Test fun leavingAndComingBackMidEpisode() = with(Driver("restart")) {
+    @Test fun leavingAndComingBackMidEpisode(): Unit = with(Driver("restart")) {
         try {
             launch(); signIn(); playFirstEpisode()
             find("Recap skipped", 45_000)
