@@ -1,0 +1,33 @@
+package app.aurora.touch
+
+import app.aurora.silo.Catalog
+import app.aurora.silo.Item
+import app.aurora.silo.PlayRequest
+import app.aurora.silo.SessionStore
+import app.aurora.silo.SiloClient
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * What the touch screens need from the app around them. Android and iOS each build one:
+ * the client over their own network stack, a store that survives restarts, and a player.
+ */
+interface TouchEnv {
+    /** The app's name, as the brand sets it. */
+    val brandName: String
+    /** A server address built into this app, or empty. With one, sign-in asks only for the login. */
+    val builtInServer: String
+    val store: SessionStore
+    val silo: SiloClient
+    /** The made-up library for trying the app without a server. */
+    val demoCatalog: Catalog
+    /** True while the demo library is in use. Kept across restarts by the host. */
+    var demo: Boolean
+    /** Counts finished playbacks, so pages that show progress can load again. */
+    val playbacks: StateFlow<Int>
+    /** Opens the player for [item]. The host owns the player screen. */
+    fun play(item: Item, request: PlayRequest)
+    /** The app's version, for the More page. */
+    val version: String
+
+    val catalog: Catalog get() = if (demo) demoCatalog else silo
+}
