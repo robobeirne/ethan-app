@@ -2,6 +2,8 @@ package app.aurora.phone
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -43,20 +45,55 @@ abstract class WalkBase {
     @Test fun demoOpensHomeAndATitlePage() {
         intoDemo()
         rule.onAllNodesWithText("More info").onFirst().performClick()
-        waitFor("My List")
         // The billboard opens on the title in progress, so its page offers to carry on.
-        rule.onNode(hasText("Resume", substring = true) or hasText("Play")).assertExists()
+        rule.waitUntilAtLeastOneExists(hasText("Resume", substring = true) or hasText("Play"), 10_000)
         rule.onNode(hasContentDescription("Back")).performClick()
         waitFor("Continue Watching")
     }
 
-    @Test fun filmsAndSeriesTabsListTitles() {
+    @Test fun filmsAndSeriesOpenOnTheirRowsAndTabs() {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()
-        waitFor("Recently added")
-        rule.onNodeWithText("A to Z").performClick()
+        waitFor("All films")
+        // The tab strip: All lists every film with a sort to change.
+        rule.onNodeWithText("All").performClick()
+        waitFor("Sort: Added to server")
+        rule.onNodeWithText("Best of").performClick()
+        waitFor("IMDb")
         rule.onAllNodesWithText("Series").onFirst().performClick()
-        waitFor("Recently added")
+        waitFor("All series")
+    }
+
+    @Test fun sagasOpenAsRoads() {
+        intoDemo()
+        rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("All films")
+        rule.onNodeWithText("Sagas").performClick()
+        waitFor("on your server")
+        rule.onAllNodes(hasText("watched", substring = true)).onFirst().performClick()
+        waitFor("SAGA")
+    }
+
+    @Test fun kidsOpensFromYou() {
+        intoDemo()
+        // The phone reaches Kids from You; the tablet's rail holds it as well.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        waitFor("Switch profile")
+        rule.onAllNodesWithText("Kids").onFirst().performClick()
+        waitFor("All Kids Films")
+        rule.onAllNodesWithText("Animated").onFirst().performClick()
+        waitFor("All Animated Kids Films")
+    }
+
+    @Test fun categoriesOpenFromMoreWaysIn() {
+        intoDemo()
+        rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("All films")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("More ways in"))
+        rule.onAllNodesWithText("Categories").onFirst().performClick()
+        waitFor("Libraries")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Awards"))
+        waitFor("Awards")
     }
 
     @Test fun searchFindsADemoTitle() {

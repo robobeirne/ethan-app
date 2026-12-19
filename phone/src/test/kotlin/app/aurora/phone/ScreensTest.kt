@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -40,12 +41,53 @@ abstract class ScreensBase(private val device: String) {
         rule.mainClock.advanceTimeBy(1_000)
         snap("3-home")
         rule.onAllNodesWithText("More info").onFirst().performClick()
-        waitFor("My List")
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Resume", substring = true) or androidx.compose.ui.test.hasText("Play"), 10_000)
         snap("4-title")
-        rule.onAllNodesWithText("Series").onFirst().performClick()
-        waitFor("Recently added")
+        rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("All films")
         rule.mainClock.advanceTimeBy(1_000)
-        snap("5-series")
+        snap("5-films")
+        rule.onAllNodesWithText("Series").onFirst().performClick()
+        waitFor("All series")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("6-series")
+        rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("All films")
+        rule.onNodeWithText("Best of").performClick()
+        waitFor("IMDb")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("7-best-of")
+        rule.onNodeWithText("Sagas").performClick()
+        waitFor("on your server")
+        snap("8-sagas")
+        rule.onAllNodes(androidx.compose.ui.test.hasText("watched", substring = true)).onFirst().performClick()
+        waitFor("SAGA")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("9-road")
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        waitFor("Switch profile")
+        rule.onAllNodesWithText("Kids").onFirst().performClick()
+        waitFor("All Kids Films")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("10-kids")
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Studios and Channels"))
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("11-kids-makers")
+        // The Kids page has a Films chip of its own: Home first, then the Films tab, twice, back to its Home tab.
+        rule.onAllNodesWithText("Home").onFirst().performClick()
+        waitFor("Continue Watching")
+        rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("Best of")
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Films") and androidx.compose.ui.test.hasClickAction()).onFirst().performClick()
+        waitFor("All films")
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("More ways in"))
+        rule.onAllNodesWithText("Categories").onFirst().performClick()
+        waitFor("Libraries")
+        rule.mainClock.advanceTimeBy(1_500)
+        snap("12-categories")
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Awards"))
+        rule.mainClock.advanceTimeBy(1_500)
+        snap("13-categories-awards")
     }
 }
 

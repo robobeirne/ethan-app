@@ -22,14 +22,20 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChildCare
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.Icon
@@ -89,6 +95,9 @@ private fun Tab.icon(on: Boolean): ImageVector = when (this) {
     Tab.Films -> if (on) Icons.Filled.Movie else Icons.Outlined.Movie
     Tab.Series -> if (on) Icons.Filled.Tv else Icons.Outlined.Tv
     Tab.Search -> if (on) Icons.Filled.Search else Icons.Outlined.Search
+    Tab.Kids -> if (on) Icons.Filled.ChildCare else Icons.Outlined.ChildCare
+    Tab.World -> if (on) Icons.Filled.Public else Icons.Outlined.Public
+    Tab.MyList -> if (on) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
     Tab.More -> if (on) Icons.Filled.Person else Icons.Outlined.Person
 }
 
@@ -107,8 +116,11 @@ private fun LibraryShell(nav: Nav) {
                     tabs.SaveableStateProvider(nav.tab.name) {
                         when (nav.tab) {
                             Tab.Home -> HomeScreen(width)
-                            Tab.Films -> ShelfScreen("movie", width)
-                            Tab.Series -> ShelfScreen("series", width)
+                            Tab.Films -> LibraryScreen("movies", width)
+                            Tab.Series -> LibraryScreen("series", width)
+                            Tab.MyList -> MyListScreen(width)
+                            Tab.World -> WorldScreen(width)
+                            Tab.Kids -> KidsScreen(width)
                             Tab.Search -> SearchScreen(width)
                             Tab.More -> MoreScreen()
                         }
@@ -120,6 +132,13 @@ private fun LibraryShell(nav: Nav) {
                             when (page) {
                                 is Page.Title -> TitleScreen(page.id, width)
                                 is Page.Row -> RowScreen(page.sectionId, page.name, width)
+                                is Page.Browse -> BrowseScreen(page.filter, width)
+                                is Page.Brand -> BrandScreen(page.filter, width)
+                                is Page.Makers -> MakersScreen(page.studios, width)
+                                is Page.Roads -> RoadsScreen(page.which, width)
+                                is Page.Saga -> SagaScreen(page.id)
+                                is Page.Categories -> CategoriesScreen(page.kind, width)
+                                is Page.List -> ListScreen(page.kind, page.id, width)
                             }
                         }
                     }
@@ -136,7 +155,11 @@ private fun LibraryShell(nav: Nav) {
     }
 }
 
-private fun Nav.choose(t: Tab) { pages.clear(); tab = t }
+/** Opens a tab. Films or Series tapped again, with nothing over it, goes back to its Home tab. */
+private fun Nav.choose(t: Tab) {
+    if (t == tab && pages.isEmpty() && (t == Tab.Films || t == Tab.Series)) libraryTab = app.aurora.silo.discover.LibraryTabs.HOME
+    pages.clear(); tab = t
+}
 
 /** The phone's bar: five places, the chosen one in the accent with a short line above it. */
 @Composable
@@ -144,7 +167,7 @@ private fun BottomBar(nav: Nav) {
     Column(Modifier.fillMaxWidth().background(Color(0xF20B0C10))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(60.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Tab.entries.forEach { t ->
+            Tab.entries.filter { it.phone }.forEach { t ->
                 val on = nav.tab == t && nav.pages.isEmpty()
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label },
@@ -176,8 +199,10 @@ private fun Rail(nav: Nav) {
             contentAlignment = Alignment.Center) {
             T(name.take(1).uppercase().ifBlank { "?" }, Type.title, color = G.onAccent, weight = FontWeight.Bold)
         }
+        val you = nav.tab == Tab.More && nav.pages.isEmpty()
+        T("You", Type.caption, Modifier.clickable(role = Role.Tab) { nav.choose(Tab.More) }, color = if (you) G.ink else G.muted, weight = if (you) FontWeight.SemiBold else null)
         Spacer(Modifier.height(18.dp))
-        Tab.entries.forEach { t ->
+        Tab.rail.forEach { t ->
             val on = nav.tab == t && nav.pages.isEmpty()
             Row(Modifier.fillMaxWidth().height(64.dp).clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(if (on) G.accentLine else androidx.compose.ui.graphics.SolidColor(Color.Transparent)))

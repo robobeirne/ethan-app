@@ -42,6 +42,7 @@ fun SearchScreen(width: Int) {
     val nav = LocalNav.current
     var text by rememberSaveable { mutableStateOf("") }
     var results by androidx.compose.runtime.remember { mutableStateOf<Load<List<Item>>?>(null) }
+    LaunchedEffect(nav.searchText) { nav.searchText?.let { text = it; nav.searchText = null } }
     LaunchedEffect(text, env.demo) {
         val q = text.trim()
         if (q.length < 2) { results = null; return@LaunchedEffect }

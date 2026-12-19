@@ -106,11 +106,11 @@ fun HomeScreen(width: Int) {
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
                         item(key = "pills") {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillButton("All films", Icons.Filled.GridView, onClick = { nav.pages.clear(); nav.tab = Tab.Films })
-                                PillButton("All series", Icons.Filled.GridView, onClick = { nav.pages.clear(); nav.tab = Tab.Series })
+                                PillButton("All films", Icons.Filled.GridView, onClick = { nav.openLibrary(Tab.Films, app.aurora.silo.discover.LibraryTabs.ALL) })
+                                PillButton("All series", Icons.Filled.GridView, onClick = { nav.openLibrary(Tab.Series, app.aurora.silo.discover.LibraryTabs.ALL) })
                             }
                         }
-                        items(sections, key = { it.id }) { sec -> HomeRow(sec, sec.id == shelf, card) }
+                        items(sections, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
                         item(key = "end") { Spacer(Modifier.height(32.dp)) }
                     }
                 }
@@ -120,7 +120,7 @@ fun HomeScreen(width: Int) {
 }
 
 @Composable
-private fun HomeRow(sec: HomeSection, shelf: Boolean, card: Dp) {
+internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val resume = sec.isResumeRow || sec.isNextUpRow || sec.id == CW_FILMS || sec.id == CW_SERIES
@@ -131,7 +131,10 @@ private fun HomeRow(sec: HomeSection, shelf: Boolean, card: Dp) {
     }
     ShelfRow(
         sec.title, if (kind == RowKind.TopTen) sec.items.take(10) else sec.items, env.catalog, wide = kind == RowKind.Wide, cardWidth = card, kind = kind,
-        onSeeAll = if (sec.hasMore || sec.totalCount > sec.items.size) ({ nav.open(Page.Row(sec.id, sec.title)) }) else null,
+        onSeeAll = if (sec.hasMore || sec.totalCount > sec.items.size) ({
+            // A row that is the first page of a grid opens that grid; a server row opens the server's section.
+            nav.open(app.aurora.touch.library.RowFilters.filter(sec.id)?.let { Page.Browse(it) } ?: Page.Row(sec.id, sec.title))
+        }) else null,
         onHold = { nav.open(Page.Title(it.detailTarget, it.title)) },
     ) { item ->
         // A card in Continue Watching plays at once, as on the TV; every other card opens its page.
