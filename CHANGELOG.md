@@ -8,6 +8,7 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 - A first phone and tablet app for Android, version 0.1.0, in early testing: sign-in, profiles, Home, Films, Series, Search, title pages with seasons and episodes, and a player with the FFmpeg sound decoder. Phones get a bottom bar, tablets a side rail.
 - A first iPhone and iPad app, version 0.1.0, in early testing: the same screens, with Apple's own player. Files in MP4, MOV and HLS play as they are; the server repackages MKV and converts TrueHD and DTS. CI builds it on a Mac and starts it on an iPhone and an iPad simulator.
 - Phone, tablet, iPhone and iPad now look like the Fire TV app: its aurora sky, Inter and the marquee face, its cards (Top 10 numerals and marks, callouts, unwatched counts, scores), the demo library's drawn artwork, and its Home rules: the title in progress on the billboard, Continue Watching split into films and series, one Trending and one Recently Added row, Silo's For You rows, foreign titles kept apart. The iPhone app has the TV's mark as its icon. The fifth tab is now You.
+- Films and Series on phone, tablet, iPhone and iPad now match the Fire TV pages: the tab strip (Home, All, Continue, For you, Best of, Sagas or Networks), a billboard, Genres and Decades strips, Networks, Studios, Directors and Sagas as tiles, sort and filter chips on every grid, and each saga as a winding road. Tablets gain International and My List on the side rail. Phones reach both from You.
 
 ## 0.47.0
 

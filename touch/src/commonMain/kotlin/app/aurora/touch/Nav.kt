@@ -10,20 +10,62 @@ import androidx.compose.runtime.staticCompositionLocalOf
 /** Where the app stands before the library opens. */
 enum class Gate { SignIn, Profiles, Library }
 
-enum class Tab(val label: String) { Home("Home"), Films("Films"), Series("Series"), Search("Search"), More("You") }
+/**
+ * The places of the app. [phone] marks the five the phone's bar holds; the tablet's rail holds
+ * them all, in the TV's order, and the You page leads to the rest on a phone.
+ */
+enum class Tab(val label: String, val phone: Boolean = true) {
+    Home("Home"), Films("Films"), Series("Series"), Search("Search"), World("International", phone = false), MyList("My List", phone = false), More("You");
+
+    companion object {
+        /** The rail's order, as the TV's side bar: Search first, then Home and the library. */
+        val rail = listOf(Search, Home, Films, Series, World, MyList)
+    }
+}
 
 /** A page laid over the tabs. The tabs stay underneath, so Back returns to the same scroll place. */
 sealed interface Page {
     data class Title(val id: String, val name: String) : Page
     data class Row(val sectionId: String, val name: String) : Page
+    /** A grid of titles under a filter: a genre, a decade, a network's or studio's every title. */
+    data class Browse(val filter: app.aurora.touch.library.BrowseFilter) : Page
+    /** One network or studio as rows, with a button to its every title. */
+    data class Brand(val filter: app.aurora.touch.library.BrowseFilter) : Page
+    /** Every network, or with [studios] every studio, on shelves. */
+    data class Makers(val studios: Boolean) : Page
+    /** Every saga, director or actor road: [which] is "sagas", "directors" or "actors". */
+    data class Roads(val which: String) : Page
+    /** One road: a saga, a director, an actor or a prize. */
+    data class Saga(val id: String) : Page
 }
 
 class Nav(gate: Gate) {
     var gate by mutableStateOf(gate)
     var tab by mutableStateOf(Tab.Home)
     val pages = mutableStateListOf<Page>()
+    /** A tab of the Films or Series page asked for from elsewhere ("All films" on Home). That page takes it and clears it. */
+    var libraryTab by mutableStateOf<String?>(null)
 
     fun open(p: Page) { pages += p }
+
+    /** Opens what a tile leads to. */
+    fun go(way: app.aurora.touch.library.Way) = open(when (way) {
+        app.aurora.touch.library.Way.Networks -> Page.Makers(studios = false)
+        app.aurora.touch.library.Way.Studios -> Page.Makers(studios = true)
+        app.aurora.touch.library.Way.Sagas -> Page.Roads("sagas")
+        app.aurora.touch.library.Way.Directors -> Page.Roads("directors")
+        app.aurora.touch.library.Way.Actors -> Page.Roads("actors")
+        is app.aurora.touch.library.Way.Saga -> Page.Saga(way.id)
+        is app.aurora.touch.library.Way.Categories -> Page.Browse(app.aurora.touch.library.BrowseFilter(type = app.aurora.touch.library.typeOf(way.kind), title = if (way.kind == "movies") "All films" else "All series"))
+    })
+
+    /** Words for the Search page to look for, as a missing stop on a road asks. Search takes them and clears them. */
+    var searchText by mutableStateOf<String?>(null)
+
+    fun searchFor(text: String) { pages.clear(); searchText = text; tab = Tab.Search }
+
+    /** The Films or Series page, opened on one of its own tabs. */
+    fun openLibrary(t: Tab, libraryTab: String) { pages.clear(); this.libraryTab = libraryTab; tab = t }
 
     /** Steps back once. False when there is nothing left to close, so the system may leave the app. */
     fun back(): Boolean {
@@ -34,7 +76,7 @@ class Nav(gate: Gate) {
 
     val canGoBack: Boolean get() = pages.isNotEmpty() || (gate == Gate.Library && tab != Tab.Home)
 
-    fun reset(to: Gate) { pages.clear(); tab = Tab.Home; Memo.clear(); gate = to }
+    fun reset(to: Gate) { pages.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
 }
 
 val LocalEnv = staticCompositionLocalOf<TouchEnv> { error("No TouchEnv") }

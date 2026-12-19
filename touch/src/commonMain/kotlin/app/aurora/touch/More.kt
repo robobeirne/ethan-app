@@ -16,6 +16,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -39,6 +41,12 @@ fun MoreScreen() {
             if (env.demo) "Demo library" else listOfNotNull(env.store.account?.username?.takeIf { it.isNotBlank() }, env.store.server?.substringAfter("://")).joinToString(" on "),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(16.dp))
+        // The phone's bar holds five places: the rest open from here, as the TV's profile page leads to them.
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            app.aurora.touch.design.PillButton("My List", androidx.compose.material.icons.Icons.Filled.Bookmark, onClick = { nav.pages.clear(); nav.tab = Tab.MyList })
+            app.aurora.touch.design.PillButton("International", androidx.compose.material.icons.Icons.Filled.Public, onClick = { nav.pages.clear(); nav.tab = Tab.World })
+        }
         Spacer(Modifier.height(16.dp))
         OutlinedButton(onClick = { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }, modifier = Modifier.fillMaxWidth()) {
             Text("Switch profile")

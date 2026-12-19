@@ -43,20 +43,33 @@ abstract class WalkBase {
     @Test fun demoOpensHomeAndATitlePage() {
         intoDemo()
         rule.onAllNodesWithText("More info").onFirst().performClick()
-        waitFor("My List")
         // The billboard opens on the title in progress, so its page offers to carry on.
-        rule.onNode(hasText("Resume", substring = true) or hasText("Play")).assertExists()
+        rule.waitUntilAtLeastOneExists(hasText("Resume", substring = true) or hasText("Play"), 10_000)
         rule.onNode(hasContentDescription("Back")).performClick()
         waitFor("Continue Watching")
     }
 
-    @Test fun filmsAndSeriesTabsListTitles() {
+    @Test fun filmsAndSeriesOpenOnTheirRowsAndTabs() {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()
-        waitFor("Recently added")
-        rule.onNodeWithText("A to Z").performClick()
+        waitFor("All films")
+        // The tab strip: All lists every film with a sort to change.
+        rule.onNodeWithText("All").performClick()
+        waitFor("Sort: Added to server")
+        rule.onNodeWithText("Best of").performClick()
+        waitFor("IMDb")
         rule.onAllNodesWithText("Series").onFirst().performClick()
-        waitFor("Recently added")
+        waitFor("All series")
+    }
+
+    @Test fun sagasOpenAsRoads() {
+        intoDemo()
+        rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("All films")
+        rule.onNodeWithText("Sagas").performClick()
+        waitFor("on your server")
+        rule.onAllNodes(hasText("watched", substring = true)).onFirst().performClick()
+        waitFor("SAGA")
     }
 
     @Test fun searchFindsADemoTitle() {
