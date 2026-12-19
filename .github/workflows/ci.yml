@@ -42,7 +42,8 @@ jobs:
 
   ios:
     # The iPhone and iPad app on one of GitHub's Mac machines: the Kotlin framework, the Xcode
-    # build for the simulator, then a start on an iPhone and an iPad simulator with screenshots.
+    # build for the simulator, a scripted walk through the demo library on an iPhone and an iPad
+    # simulator, then a fresh start on each with screenshots.
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -60,21 +61,27 @@ jobs:
         run: |
           brew install xcodegen
           cd ios/app && xcodegen generate
-      - name: Simulator build
+      - name: Simulator build, with the walk
+        id: build
         run: |
           APP_ID="$(sed -n 's/^applicationId=//p' "brands/$BRAND.properties" | head -1 | tr -d '\r').ios"
           echo "APP_ID=$APP_ID" >> "$GITHUB_ENV"
           mkdir -p ios/build
           xcodebuild -project ios/app/Aurora.xcodeproj -scheme Aurora -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build/dd \
-            CODE_SIGNING_ALLOWED=NO BRAND_NAME="$BRAND_NAME" BRAND_KEY="$BRAND" PRODUCT_BUNDLE_IDENTIFIER="$APP_ID" \
-            build > ios/build/xcodebuild.log 2>&1 || { tail -n 200 ios/build/xcodebuild.log; exit 1; }
+            CODE_SIGNING_ALLOWED=NO BRAND_NAME="$BRAND_NAME" BRAND_KEY="$BRAND" APP_BUNDLE_ID="$APP_ID" \
+            build-for-testing > ios/build/xcodebuild.log 2>&1 || { tail -n 200 ios/build/xcodebuild.log; exit 1; }
           tail -n 20 ios/build/xcodebuild.log
+      - name: Walk through the demo library on an iPhone and an iPad simulator
+        run: bash .github/scripts/ios-walk.sh ios/build/dd
       - name: Start on an iPhone and an iPad simulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash .github/scripts/ios-screens.sh ios/build/dd/Build/Products/Debug-iphonesimulator/Aurora.app "$APP_ID"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ios-screens
-          path: ios-screens
+          path: |
+            ios-screens
+            ios-walk
           if-no-files-found: ignore

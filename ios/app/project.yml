@@ -1,7 +1,7 @@
 # The iPhone and iPad app. XcodeGen turns this file into Aurora.xcodeproj:
 #   brew install xcodegen && cd ios/app && xcodegen generate
 # The brand comes from build settings, so one project builds any brand:
-#   xcodebuild ... BRAND_NAME="My Brand" BRAND_KEY=mybrand PRODUCT_BUNDLE_IDENTIFIER=org.example.app
+#   xcodebuild ... BRAND_NAME="My Brand" BRAND_KEY=mybrand APP_BUNDLE_ID=org.example.app
 # BUILT_IN_SERVER stays empty in the repository: pass it on the command line for a build of your own.
 name: Aurora
 options:
@@ -15,15 +15,19 @@ settings:
     BRAND_NAME: Aurora
     BRAND_KEY: aurora
     BUILT_IN_SERVER: ""
-    PRODUCT_BUNDLE_IDENTIFIER: io.github.robobeirne.aurora.ios
+    APP_BUNDLE_ID: io.github.robobeirne.aurora.ios
 targets:
   Aurora:
     type: application
     platform: iOS
+    # The shared scheme builds the app and runs the simulator walk as its test.
+    scheme:
+      testTargets: [AuroraWalk]
     sources: [Sources, Assets.xcassets]
     settings:
       base:
         PRODUCT_NAME: Aurora
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: NO
@@ -70,3 +74,18 @@ targets:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Finds and plays from your Silo server on your home network.
         ITSAppUsesNonExemptEncryption: false
+  AuroraWalk:
+    # A walk through the demo library on a simulator, tapped as a person taps it.
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Aurora
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).walk
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Aurora
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ARCHS: arm64

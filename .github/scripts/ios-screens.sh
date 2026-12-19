@@ -29,6 +29,8 @@ shoot() { # device-label udid
   xcrun simctl boot "$udid" || true
   xcrun simctl bootstatus "$udid" -b
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+  # A clean install: the walk leaves the demo open, and the first start here shows sign-in.
+  xcrun simctl uninstall "$udid" "$BUNDLE" 2>/dev/null || true
   xcrun simctl install "$udid" "$APP"
   for run in "1-sign-in:" "2-home:--demo-home"; do
     local name="${run%%:*}" arg="${run#*:}"
