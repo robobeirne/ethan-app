@@ -36,7 +36,11 @@ shoot() { # device-label udid
     if [ -n "$arg" ]; then xcrun simctl launch "$udid" "$BUNDLE" "$arg"; else xcrun simctl launch "$udid" "$BUNDLE"; fi
     sleep 15
     xcrun simctl io "$udid" screenshot "$OUT/$label-$name.png"
-    if ! xcrun simctl spawn "$udid" launchctl list | grep -q "$BUNDLE"; then
+    # The whole list first: grep -q stops reading early, and with pipefail the broken pipe it
+    # leaves would read as a crash.
+    local running
+    running="$(xcrun simctl spawn "$udid" launchctl list || true)"
+    if ! grep -q "$BUNDLE" <<<"$running"; then
       echo "The app is not running after the $name start on $label."
       xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate "process == \"Aurora\"" > "$OUT/$label-$name.log" || true
       exit 1
