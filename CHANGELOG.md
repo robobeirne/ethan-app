@@ -2,6 +2,11 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## Unreleased
+
+- The Silo client in `silo/` is Kotlin Multiplatform: one code base for the Fire TV, phones, tablets and, later, iPhone and iPad. The Fire TV app works as before.
+- A first phone and tablet app for Android, version 0.1.0, in early testing: sign-in, profiles, Home, Films, Series, Search, title pages with seasons and episodes, and a player with the FFmpeg sound decoder. Phones get a bottom bar, tablets a side rail.
+
 ## 0.47.0
 
 Home, Films and Series put the good stuff first. A new International page on the side menu. An update prompt with the Downloader code, and typing on your phone on Search. See docs/release-notes/v0.47.0.md.

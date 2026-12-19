@@ -23,10 +23,12 @@ jobs:
         run: bash .github/scripts/brand.sh
       - name: Unit and screenshot tests
         run: ./gradlew :silo:jvmTest :silo:compileKotlinIosArm64 ":app:test${VARIANT}DebugUnitTest" --stacktrace
+      - name: Phone and tablet app tests, and the shared screens built for iPhone
+        run: ./gradlew :touch:testAndroidHostTest :touch:compileKotlinIosArm64 ":phone:test${VARIANT}DebugUnitTest" --stacktrace
       - name: Debug build of every brand
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug :phone:assembleDebug
       - name: Lint
-        run: ./gradlew ":app:lint${VARIANT}Debug"
+        run: ./gradlew ":app:lint${VARIANT}Debug" ":phone:lint${VARIANT}Debug"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -35,3 +37,5 @@ jobs:
             app/build/reports
             app/build/outputs/roborazzi
             silo/build/reports
+            touch/build/reports
+            phone/build/reports

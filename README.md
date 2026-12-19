@@ -162,10 +162,14 @@ Needs JDK 21 and the Android SDK (platform 37.2).
 ./gradlew :silo:jvmTest :app:testAuroraDebugUnitTest   # unit and screen tests
 ./gradlew :app:lintAuroraDebug                # Android lint
 ./gradlew :app:recordRoborazziAuroraDebug     # screenshots of every screen
+./gradlew :phone:assembleAuroraDebug          # the phone and tablet app, a debug APK
+./gradlew :touch:testAndroidHostTest :phone:testAuroraDebugUnitTest   # its tests
 ```
 
 - `silo/`: the shared core. The Silo API client, the playback protocol, the list and recommendation rules and the demo library. Kotlin Multiplatform: it builds for Android and the JVM and compiles for iOS. Tested on the JVM.
 - `app/`: the Fire TV app. Jetpack Compose, Media3 ExoPlayer, Coil.
+- `touch/`: the phone and tablet screens, in Compose Multiplatform: sign-in, profiles, Home, Films, Series, Search and the title page. The same screens build for iPhone and iPad.
+- `phone/`: the Android phone and tablet app around those screens, with the player (Media3 and the FFmpeg sound decoder, as on the Fire TV). In early testing.
 - `brands/`: the name, app id and update source of each build. See [docs/brands.md](docs/brands.md) to ship the app under your own name with your server address built in.
 
 Signed releases are described in [docs/releasing.md](docs/releasing.md).
