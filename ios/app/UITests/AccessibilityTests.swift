@@ -6,9 +6,6 @@ import XCTest
 /// The audit needs iOS 17; an older simulator skips it.
 final class AccessibilityTests: FakeSiloCase {
     private var findings: [String] = []
-    /// Hit-area findings on elements the screen edge cuts off: the audit measures the sliver in view,
-    /// and VoiceOver scrolls the whole element into view before it acts. Listed, not counted.
-    private var clipped: [String] = []
 
     private func describe(_ e: XCUIElement?) -> String {
         guard let e else { return "no element" }
@@ -17,24 +14,43 @@ final class AccessibilityTests: FakeSiloCase {
         return "\(name), \(e.elementType.rawValue) at x \(Int(f.minX)) y \(Int(f.minY)) w \(Int(f.width)) h \(Int(f.height))"
     }
 
+    /// The audit names no element for some findings on Compose screens. For a hit-area finding, list
+    /// what could be meant: every tappable element on screen under 44pt, or cut off at the screen edge.
+    private func smallOrCut(_ screen: String) -> [String] {
+        guard let root = try? app.snapshot() else { return ["\(screen): no snapshot of the screen"] }
+        let window = root.frame
+        var out: [String] = []
+        func walk(_ n: XCUIElementSnapshot) {
+            let tappable: Set<XCUIElement.ElementType> = [.button, .link, .cell, .switch, .textField, .secureTextField, .slider, .image]
+            if tappable.contains(n.elementType), n.frame.intersects(window) {
+                let f = n.frame
+                let cut = !window.contains(f)
+                if f.width < 44 || f.height < 44 || cut {
+                    let name = n.label.isEmpty ? (n.identifier.isEmpty ? "unnamed" : n.identifier) : n.label
+                    out.append("  \(screen) candidate: \(name), type \(n.elementType.rawValue), x \(Int(f.minX)) y \(Int(f.minY)) w \(Int(f.width)) h \(Int(f.height))\(cut ? ", cut off by the screen edge" : "")")
+                }
+            }
+            n.children.forEach(walk)
+        }
+        walk(root)
+        return out
+    }
+
     private func audit(_ screen: String) {
         sleep(2)
         snap(screen)
         guard #available(iOS 17.0, *) else { return }
-        let window = app.windows.firstMatch.frame
+        var unnamedHitArea = false
         do {
             try app.performAccessibilityAudit { issue in
-                let line = "\(screen): \(issue.compactDescription) [\(self.describe(issue.element))]"
-                if issue.auditType == .hitRegion, let e = issue.element, !window.isEmpty, !window.contains(e.frame) {
-                    self.clipped.append(line)
-                } else {
-                    self.findings.append(line)
-                }
+                self.findings.append("\(screen): \(issue.compactDescription) [\(self.describe(issue.element))] \(issue.detailedDescription)")
+                if issue.auditType == .hitRegion && issue.element == nil { unnamedHitArea = true }
                 return true // collected: the test fails once, at the end, with all of them
             }
         } catch {
             findings.append("\(screen): the audit did not run: \(error)")
         }
+        if unnamedHitArea { findings += smallOrCut(screen) }
     }
 
     func testDemoScreens() throws {
@@ -68,9 +84,6 @@ final class AccessibilityTests: FakeSiloCase {
         tap("Search")
         wait("Top picks for you")
         audit("search")
-        if !clipped.isEmpty {
-            print("Cut off by the screen edge, not counted:\n" + clipped.joined(separator: "\n"))
-        }
         if !findings.isEmpty {
             XCTFail("\(findings.count) accessibility findings:\n" + findings.joined(separator: "\n"))
         }
