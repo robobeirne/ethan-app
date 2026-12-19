@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.G
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,13 +83,15 @@ fun SignInScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF13203A), Sky.night))), contentAlignment = Alignment.Center) {
+    app.aurora.touch.design.SkyBox(drift = true) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).widthIn(max = 420.dp).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(env.brandName, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Sky.green)
-            Text("for your Silo server", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            app.aurora.touch.design.BrandMark(60.dp)
+            Spacer(Modifier.height(14.dp))
+            app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.marquee, size = 46.sp)
+            app.aurora.touch.design.T("for your Silo server", app.aurora.touch.design.Type.meta)
             Spacer(Modifier.height(28.dp))
             if (!fixed) {
                 OutlinedTextField(
@@ -119,7 +122,7 @@ fun SignInScreen() {
                 onClick = { env.demo = true; nav.reset(Gate.Profiles) }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp),
             ) { Text("Try the demo library") }
         }
-    }
+    } }
 }
 
 /** One profile with no PIN opens straight away, as a one-person household expects. */
@@ -145,9 +148,9 @@ fun ProfilesScreen() {
         nav.reset(Gate.Library)
     }
 
-    Column(Modifier.fillMaxSize().background(Sky.night).safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    app.aurora.touch.design.SkyBox(drift = true) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
-        Text("Who's watching?", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        app.aurora.touch.design.T("Who's watching?", app.aurora.touch.design.Type.page, size = 36.sp)
         Spacer(Modifier.height(28.dp))
         when (val s = load.state) {
             Load.Waiting -> Waiting()
@@ -174,7 +177,7 @@ fun ProfilesScreen() {
         TextButton(onClick = { scope.launch { if (!env.demo) env.silo.logout(); env.demo = false; nav.reset(Gate.SignIn) } }) {
             Text(if (env.demo) "Leave the demo" else "Sign out")
         }
-    }
+    } }
 
     pinFor?.let { p ->
         var pin by remember(p) { mutableStateOf("") }

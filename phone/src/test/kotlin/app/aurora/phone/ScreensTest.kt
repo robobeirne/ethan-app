@@ -36,7 +36,7 @@ abstract class ScreensBase(private val device: String) {
         waitFor("Alex")
         snap("2-profiles")
         rule.onNodeWithText("Alex").performClick()
-        waitFor("Top Picks for You")
+        waitFor("Continue Watching")
         rule.mainClock.advanceTimeBy(1_000)
         snap("3-home")
         rule.onAllNodesWithText("More info").onFirst().performClick()

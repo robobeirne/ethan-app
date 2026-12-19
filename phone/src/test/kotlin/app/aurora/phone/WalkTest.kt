@@ -14,10 +14,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Walks the demo library as a person would, on a phone and on a tablet. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
+// Real drawing: the aurora and the demo art are bitmaps, which the legacy shadows cannot make.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class WalkBase {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
@@ -28,7 +31,7 @@ abstract class WalkBase {
         rule.onNodeWithText("Try the demo library").performClick()
         waitFor("Alex")
         rule.onNodeWithText("Alex").performClick()
-        waitFor("Top Picks for You")
+        waitFor("Continue Watching")
     }
 
     @Test fun signInAsksForTheServerWhenNoneIsBuiltIn() {
@@ -41,9 +44,10 @@ abstract class WalkBase {
         intoDemo()
         rule.onAllNodesWithText("More info").onFirst().performClick()
         waitFor("My List")
-        rule.onNodeWithText("Play").assertExists()
+        // The billboard opens on the title in progress, so its page offers to carry on.
+        rule.onNode(hasText("Resume", substring = true) or hasText("Play")).assertExists()
         rule.onNode(hasContentDescription("Back")).performClick()
-        waitFor("Top Picks for You")
+        waitFor("Continue Watching")
     }
 
     @Test fun filmsAndSeriesTabsListTitles() {
@@ -63,9 +67,9 @@ abstract class WalkBase {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Type two letters or more.").fetchSemanticsNodes().isEmpty() }
     }
 
-    @Test fun moreSwitchesProfileAndLeavesTheDemo() {
+    @Test fun youSwitchesProfileAndLeavesTheDemo() {
         intoDemo()
-        rule.onAllNodesWithText("More").onFirst().performClick()
+        rule.onAllNodesWithText("You").onFirst().performClick()
         waitFor("Leave the demo")
         rule.onNodeWithText("Switch profile").performClick()
         waitFor("Alex")

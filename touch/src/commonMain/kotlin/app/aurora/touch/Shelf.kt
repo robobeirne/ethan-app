@@ -83,16 +83,16 @@ fun ShelfScreen(type: String, width: Int) {
             p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Text(
-            if (type == "movie") "Films" else "Series", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, top = 12.dp, end = 16.dp),
+    app.aurora.touch.design.SkyBox { Column(Modifier.fillMaxSize()) {
+        app.aurora.touch.design.T(
+            if (type == "movie") "Films" else "Series", app.aurora.touch.design.Type.page,
+            Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, top = 12.dp, end = 16.dp),
         )
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Order.entries.forEach { o -> FilterChip(selected = o == order, onClick = { order = o }, label = { Text(o.label) }) }
         }
         PagedGrid(pager, width, rememberLazyGridState())
-    }
+    } }
 }
 
 /** A Home row in full. */

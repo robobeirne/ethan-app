@@ -10,7 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 /** Where the app stands before the library opens. */
 enum class Gate { SignIn, Profiles, Library }
 
-enum class Tab(val label: String) { Home("Home"), Films("Films"), Series("Series"), Search("Search"), More("More") }
+enum class Tab(val label: String) { Home("Home"), Films("Films"), Series("Series"), Search("Search"), More("You") }
 
 /** A page laid over the tabs. The tabs stay underneath, so Back returns to the same scroll place. */
 sealed interface Page {

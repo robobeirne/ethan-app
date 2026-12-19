@@ -20,13 +20,15 @@ targets:
   Aurora:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Assets.xcassets]
     settings:
       base:
         PRODUCT_NAME: Aurora
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: NO
+        # The icon is drawn from the Android mark by tools/ios-icon.py.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The Gradle step below writes files outside Xcode's sandbox.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         # The Kotlin half: a static framework that Gradle builds for the SDK and chip Xcode asks for.
