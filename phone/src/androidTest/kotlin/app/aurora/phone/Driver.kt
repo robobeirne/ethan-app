@@ -75,7 +75,7 @@ class Driver(private val name: String, scenario: String = "basic") {
                     f.text?.contains(label) == true || f.contentDescription?.contains(label) == true || f.hint?.contains(label) == true ||
                         f.findObject(By.textContains(label)) != null
                 }
-                if (field != null) { field.click(); field.text = value; return }
+                if (field != null) { field.click(); field.text = value; settleKeyboard(); return }
             } catch (_: StaleObjectException) {
                 // The screen redrew between the search and the read: look again.
             }
@@ -86,6 +86,15 @@ class Driver(private val name: String, scenario: String = "basic") {
         val focused = device.findObject(By.focused(true))
         assertTrue("a field takes focus after a tap on \"$label\"", focused != null)
         focused!!.text = value
+        settleKeyboard()
+    }
+
+    /** The keyboard slides in after a field takes focus and moves a dialog up with it: a tap found
+     *  before the move lands outside the dialog and closes it. Wait for the screen to stop moving. */
+    private fun settleKeyboard() {
+        device.waitForIdle()
+        Thread.sleep(800)
+        device.waitForIdle()
     }
 
     /** The first element whose text or description holds [text], waiting up to [ms]. */
