@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinLocalDate
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,7 +69,7 @@ fun YouTab() {
     }.load.value
     val festive = festive(graph)
     val adventLine = if (festive) {
-        val day = Advent.openUpTo(today)
+        val day = Advent.openUpTo(today.toKotlinLocalDate())
         if (day !in Advent.opened(graph.settings.adventOpened, today.year)) "Advent: door $day is ready to open." else null
     } else null
     val doors = youDoors(graph.unread, graph.features.notifications, days?.let { nextUpLine(it, today) }, festive, adventLine)

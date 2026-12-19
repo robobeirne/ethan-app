@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinTimeZone
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -65,7 +68,7 @@ fun MarqueeText(
 ) = T(text.uppercase(), Type.marquee.copy(lineHeight = size * 1.02f), modifier, color = color, size = size, maxLines = maxLines, shadow = shadow, align = align)
 
 /** True while the profile wants seasonal touches and it is December. */
-fun festive(graph: Graph): Boolean = graph.settings.seasonal && Advent.inSeason(Today.date)
+fun festive(graph: Graph): Boolean = graph.settings.seasonal && Advent.inSeason(Today.date.toKotlinLocalDate())
 
 /**
  * Snow over a page: a few dozen flakes that fall and drift. Each falls a whole number of
@@ -113,7 +116,7 @@ fun LoungeTab() {
     val roads = rememberLoader("lounge-roads" to key) { graph.lounge.roads() }.load.value
     val directors = rememberLoader("lounge-directors" to key) { graph.lounge.directorRoads() }.load.value
     val history = rememberLoader("lounge-history" to key) { graph.lounge.history() }.load.value
-    val badges = rememberLoader("lounge-badges" to key) { Badges.all(graph.lounge.badgeFacts(), ZoneId.systemDefault()) }.load.value
+    val badges = rememberLoader("lounge-badges" to key) { Badges.all(graph.lounge.badgeFacts(), ZoneId.systemDefault().toKotlinTimeZone()) }.load.value
     // The door last opened keeps its place: Back from Channels lands on Channels, not on the first tile.
     val lastDoor = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val doors = remember { HashMap<String, FocusRequester>() }
@@ -135,10 +138,10 @@ fun LoungeTab() {
         ?: actors?.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "1 actor to follow" else "${it.size} actors to follow" }
         ?: "The films of the faces you know, in order"
     val year = today.year
-    val yearCount = history?.let { h -> plays(h, ZoneId.systemDefault()).count { it.at.year == year } }
+    val yearCount = history?.let { h -> plays(h, ZoneId.systemDefault().toKotlinTimeZone()).count { it.at.year == year } }
     val yearLine = when (yearCount) { null -> "$year so far"; 0 -> "Nothing watched in $year yet"; 1 -> "1 title so far in $year"; else -> "$yearCount titles so far in $year" }
     val badgeLine = badges?.let { b -> "${b.count { it.earned }} of ${b.size} earned" } ?: "What have you earned?"
-    val day = Advent.openUpTo(today)
+    val day = Advent.openUpTo(today.toKotlinLocalDate())
     val opened = Advent.opened(graph.settings.adventOpened, year)
     val adventLine = when {
         day >= Advent.DOORS && opened.size >= Advent.DOORS -> "Every door is open"
@@ -165,7 +168,7 @@ fun LoungeTab() {
         add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.bolt, Color(0xFF2D9CDB), null) { nav.go(Route.Quiz) })
         add(Tile("Blind Ticket", "A film picked for you, its name kept back", Icons.ticket, Color(0xFFB3261E), null) { nav.go(Route.BlindTicket) })
         add(Tile("Time Machine", "Your library as it stood in any year", Icons.clock, Color(0xFFF2B36B), null) { nav.go(Route.TimeMachine) })
-        if (Advent.inSeason(today)) add(Tile("Advent Calendar", adventLine, Icons.gift, Color(0xFFC62828), null) { nav.go(Route.Advent) })
+        if (Advent.inSeason(today.toKotlinLocalDate())) add(Tile("Advent Calendar", adventLine, Icons.gift, Color(0xFFC62828), null) { nav.go(Route.Advent) })
         add(Tile("Your $year", yearLine, Icons.star, Color(0xFF9B51E0), history?.firstOrNull()?.let { it.backdropUrl ?: it.seriesBackdropUrl }) { nav.go(Route.YearReview) })
         add(Tile("Badges", badgeLine, Icons.crown, Color(0xFFF2C94C), null) { nav.go(Route.Badges) })
         add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.sparkle, Color(0xFF27AE60), null) { nav.go(Route.WatchTonight) })

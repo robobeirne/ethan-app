@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinLocalDate
+
 import app.aurora.tv.Brand
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -108,7 +110,7 @@ fun roadNext(r: SagaRoad): String {
 /** "9 days to Avengers: Doomsday", while a finale is a year or less away, and for six weeks after it opens. */
 fun finaleLine(saga: Saga, today: LocalDate): String? {
     val f = saga.finale ?: return null
-    val days = Sagas.daysUntil(f.date, today) ?: return null
+    val days = Sagas.daysUntil(f.date, today.toKotlinLocalDate()) ?: return null
     return when {
         days > 365 || days < -42 -> null
         days > 1 -> "$days days to ${f.title}"
@@ -310,7 +312,7 @@ fun SagaScreen(id: String) {
 
                     // The film still to come, counted down in the corner.
                     saga.finale?.let { f ->
-                        val days = Sagas.daysUntil(f.date, Today.date)
+                        val days = Sagas.daysUntil(f.date, Today.date.toKotlinLocalDate())
                         if (days != null && days in -42..365) Column(Modifier.align(Alignment.TopEnd).padding(top = G.safeTop, end = G.safeX), horizontalAlignment = Alignment.End) {
                             if (days > 0) {
                                 MarqueeText("$days", 84.sp, color = lit, shadow = true)
@@ -432,7 +434,7 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
 @Composable
 private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
     val day = remember(date) { runCatching { LocalDate.parse(date) }.getOrNull() }
-    val days = Sagas.daysUntil(date, Today.date)
+    val days = Sagas.daysUntil(date, Today.date.toKotlinLocalDate())
     val whenText = day?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)) ?: date
     val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
     Box(Modifier.width(CELL_W + 20.dp).height(ROAD_H)) {

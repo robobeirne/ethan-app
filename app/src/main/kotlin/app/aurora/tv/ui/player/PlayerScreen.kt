@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.player
 
+import kotlinx.datetime.toKotlinLocalTime
+
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -1538,8 +1540,8 @@ private fun Controls(
         // The wall clock, when this ends at the speed it plays, and what the stream carries.
         Column(Modifier.align(Alignment.TopEnd).padding(top = G.safeTop + 2.dp, end = G.safeX), horizontalAlignment = Alignment.End) {
             val now = java.time.LocalTime.now()
-            T(ShowTimes.clock(now), Type.title)
-            if (dur > 0) T(ShowTimes.endsAt(now, dur - (scrubSec ?: pos()), e.speed), Type.meta, color = G.ink)
+            T(ShowTimes.clock(now.toKotlinLocalTime()), Type.title)
+            if (dur > 0) T(ShowTimes.endsAt(now.toKotlinLocalTime(), dur - (scrubSec ?: pos()), e.speed), Type.meta, color = G.ink)
             if (badges.isNotEmpty()) {
                 Gap(h = 6.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1775,7 +1777,7 @@ private fun IntermissionCurtain(w: Item, leftMs: Long, onResume: () -> Unit, onM
             T(w.title, Type.title, color = Color(0xFFE8C9A0))
             Gap(h = 18.dp)
             T(clock(leftMs / 1000.0), Type.marquee, size = 50.sp)
-            T("The film starts again at ${ShowTimes.clock(java.time.LocalTime.now().plusSeconds(leftMs / 1000))}", Type.meta)
+            T("The film starts again at ${ShowTimes.clock(java.time.LocalTime.now().plusSeconds(leftMs / 1000).toKotlinLocalTime())}", Type.meta)
             Gap(h = 22.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton("Back to the film", Icons.play, onClick = onResume, focusRequester = fr)
@@ -1837,7 +1839,7 @@ private fun FilmEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
                             T(why, Type.caption, color = G.ink, maxLines = 2)
                         }
                     }
-                    if (film.totalSeconds > 0) T("Start now: " + ShowTimes.endsAt(java.time.LocalTime.now(), film.totalSeconds).replaceFirstChar { it.lowercase() }, Type.meta)
+                    if (film.totalSeconds > 0) T("Start now: " + ShowTimes.endsAt(java.time.LocalTime.now().toKotlinLocalTime(), film.totalSeconds).replaceFirstChar { it.lowercase() }, Type.meta)
                     PillButton("Play ${film.title}", Icons.play, onClick = { onPlay(film) })
                 }
             }

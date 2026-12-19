@@ -66,7 +66,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Tests
-        run: ./gradlew :silo:test ":app:test${VARIANT}DebugUnitTest"
+        run: ./gradlew :silo:jvmTest ":app:test${VARIANT}DebugUnitTest"
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}

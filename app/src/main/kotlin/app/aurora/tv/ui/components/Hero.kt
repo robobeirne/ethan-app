@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.components
 
+import kotlinx.datetime.toKotlinLocalTime
+
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -119,11 +121,11 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true, e
 
 /** "Ends 23:10" for a film or episode not yet begun. A title in progress says it beside its time left. */
 fun endsText(item: Item, now: java.time.LocalTime = app.aurora.tv.ui.theme.Today.time): String? =
-    if (item.isSeries || item.totalSeconds <= 0 || item.progress != null) null else app.aurora.silo.lounge.ShowTimes.endsAt(now, item.totalSeconds)
+    if (item.isSeries || item.totalSeconds <= 0 || item.progress != null) null else app.aurora.silo.lounge.ShowTimes.endsAt(now.toKotlinLocalTime(), item.totalSeconds)
 
 /** "23 min left, ends 21:47" for a title in progress. */
 fun remainingEnds(item: Item, now: java.time.LocalTime = app.aurora.tv.ui.theme.Today.time): String? =
-    remainingText(item)?.let { "$it, " + app.aurora.silo.lounge.ShowTimes.endsAt(now, item.totalSeconds - item.resumeSeconds).replaceFirstChar { c -> c.lowercase() } }
+    remainingText(item)?.let { "$it, " + app.aurora.silo.lounge.ShowTimes.endsAt(now.toKotlinLocalTime(), item.totalSeconds - item.resumeSeconds).replaceFirstChar { c -> c.lowercase() } }
 
 fun qualityBadge(item: Item): String? =
     (item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution)?.let(::resolutionBadge)

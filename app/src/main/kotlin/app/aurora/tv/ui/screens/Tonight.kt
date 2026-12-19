@@ -1,5 +1,9 @@
 package app.aurora.tv.ui.screens
 
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinTimeZone
+import kotlinx.datetime.toKotlinLocalTime
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,12 +87,12 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
         add(Bill("channel", "On air · Channel ${t.channel.number}", t.now.item.title, "${t.channel.name}. Ends ${wallClock(t.now.end)}, then ${t.next.item.title}.", 0xFFEB5757, Icons.tv, t.now.item.backdropUrl, Route.Channels))
     }
     facts.film?.let { f ->
-        val ends = if (f.totalSeconds > 0) ShowTimes.endsAt(now, f.totalSeconds).replaceFirstChar { it.lowercase() } else null
+        val ends = if (f.totalSeconds > 0) ShowTimes.endsAt(now.toKotlinLocalTime(), f.totalSeconds).replaceFirstChar { it.lowercase() } else null
         val length = app.aurora.tv.ui.components.runtimeText(f.totalSeconds)
         add(Bill("film", "Tonight's film", f.title, listOfNotNull(length.takeIf { it.isNotEmpty() }, ends?.let { "Start now, $it" }).joinToString(". ").ifEmpty { "Picked for this evening" } + ".", 0xFF2D9CDB, Icons.film, f.backdropUrl, Route.Details(f.detailTarget)))
     }
-    if (Advent.inSeason(day)) {
-        val door = Advent.openUpTo(day)
+    if (Advent.inSeason(day.toKotlinLocalDate())) {
+        val door = Advent.openUpTo(day.toKotlinLocalDate())
         if (door !in facts.adventOpened) add(Bill("advent", "Advent · ${day.dayOfMonth} December", "Door $door", "Today's door is ready to open.", 0xFFC62828, Icons.gift, null, Route.Advent))
     }
     facts.roads.firstOrNull { it.started && !it.complete }?.let { r ->
@@ -119,7 +123,7 @@ suspend fun tonightFacts(graph: Graph): TonightFacts = coroutineScope {
     val roads = async { runCatching { lounge.roads() }.getOrDefault(emptyList()) }
     val year = Today.date.year
     val watched = async {
-        runCatching { app.aurora.silo.lounge.plays(lounge.history(), java.time.ZoneId.systemDefault()).count { it.at.year == year } }.getOrNull()
+        runCatching { app.aurora.silo.lounge.plays(lounge.history(), java.time.ZoneId.systemDefault().toKotlinTimeZone()).count { it.at.year == year } }.getOrNull()
     }
     val coming = async {
         runCatching { nextUp(graph.catalog.calendar(Today.date.toString(), Today.date.plusDays(30).toString(), "following", java.time.ZoneId.systemDefault().id), Today.date) }.getOrNull()
