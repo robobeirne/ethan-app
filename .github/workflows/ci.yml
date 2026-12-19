@@ -24,7 +24,7 @@ jobs:
       - name: Unit and screenshot tests
         run: ./gradlew :silo:jvmTest :silo:compileKotlinIosArm64 ":app:test${VARIANT}DebugUnitTest" --stacktrace
       - name: Phone and tablet app tests, and the shared screens built for iPhone
-        run: ./gradlew :touch:testAndroidHostTest :touch:compileKotlinIosArm64 ":phone:test${VARIANT}DebugUnitTest" --stacktrace
+        run: ./gradlew :touch:testAndroidHostTest :touch:compileKotlinIosArm64 :ios:compileKotlinIosArm64 ":phone:test${VARIANT}DebugUnitTest" --stacktrace
       - name: Debug build of every brand
         run: ./gradlew :app:assembleDebug :phone:assembleDebug
       - name: Lint
@@ -39,3 +39,42 @@ jobs:
             silo/build/reports
             touch/build/reports
             phone/build/reports
+
+  ios:
+    # The iPhone and iPad app on one of GitHub's Mac machines: the Kotlin framework, the Xcode
+    # build for the simulator, then a start on an iPhone and an iPad simulator with screenshots.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Brand
+        run: bash .github/scripts/brand.sh
+      - name: Kotlin framework for the simulator
+        run: ./gradlew :ios:linkDebugFrameworkIosSimulatorArm64 --stacktrace
+      - name: Xcode project
+        run: |
+          brew install xcodegen
+          cd ios/app && xcodegen generate
+      - name: Simulator build
+        run: |
+          APP_ID="$(sed -n 's/^applicationId=//p' "brands/$BRAND.properties" | head -1 | tr -d '\r').ios"
+          echo "APP_ID=$APP_ID" >> "$GITHUB_ENV"
+          mkdir -p ios/build
+          xcodebuild -project ios/app/Aurora.xcodeproj -scheme Aurora -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build/dd \
+            CODE_SIGNING_ALLOWED=NO BRAND_NAME="$BRAND_NAME" BRAND_KEY="$BRAND" PRODUCT_BUNDLE_IDENTIFIER="$APP_ID" \
+            build > ios/build/xcodebuild.log 2>&1 || { tail -n 200 ios/build/xcodebuild.log; exit 1; }
+          tail -n 20 ios/build/xcodebuild.log
+      - name: Start on an iPhone and an iPad simulator
+        run: bash .github/scripts/ios-screens.sh ios/build/dd/Build/Products/Debug-iphonesimulator/Aurora.app "$APP_ID"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screens
+          path: ios-screens
+          if-no-files-found: ignore
