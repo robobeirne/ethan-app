@@ -297,6 +297,7 @@ private fun ForYouGrid(kind: String, width: Int) {
 fun MyListScreen(width: Int) {
     val env = LocalEnv.current
     var sort by rememberSaveable { mutableStateOf("added") }
+    var shelf by rememberSaveable { mutableStateOf("saved") }
     var open by remember { mutableStateOf(false) }
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(env.store.profile?.id, env.demo, plays) {
@@ -311,10 +312,16 @@ fun MyListScreen(width: Int) {
     val sorts = listOf("added" to "Order added", "az" to "A to Z", "score" to "IMDb score", "tmdb" to "TMDB score", "unwatched" to "Not watched")
     SkyBox { Column(Modifier.fillMaxSize()) {
         T("My List", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 8.dp, end = G.gutter, bottom = 8.dp))
-        Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-            Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
+        // The TV's chips: the saved titles with their order, then what was watched and what was hidden.
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Saved", selected = shelf == "saved") { shelf = "saved" }
+            Chip("Watched", selected = shelf == "watched") { shelf = "watched" }
+            Chip("Hidden", selected = shelf == "hidden") { shelf = "hidden" }
+            if (shelf == "saved") Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
         }
-        when (val s = load.state) {
+        if (shelf == "watched") WatchedGrid(width)
+        else if (shelf == "hidden") HiddenGrid(width)
+        else when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> {

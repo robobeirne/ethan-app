@@ -85,6 +85,28 @@ abstract class WalkBase {
         waitFor("All Animated Kids Films")
     }
 
+    @Test fun youLeadsToComingUpNotificationsAndHistory() {
+        intoDemo()
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        waitFor("Coming Up")
+        rule.onAllNodesWithText("Coming Up").onFirst().performClick()
+        waitFor("Shows you watch")
+        rule.onNodeWithText("Everything").performClick()
+        waitFor("Today")
+        rule.onNode(hasContentDescription("Back")).performClick()
+        // Marking all as read clears the unread count on the door.
+        rule.onAllNodesWithText("Notifications").onFirst().performClick()
+        waitFor("Mark all as read")
+        rule.onNodeWithText("Mark all as read").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Mark all as read").fetchSemanticsNodes().isEmpty() }
+        rule.onNode(hasContentDescription("Back")).performClick()
+        waitFor("Nothing new.")
+        rule.onAllNodesWithText("History").onFirst().performClick()
+        waitFor("Dec")
+        rule.onNodeWithText("Hidden").performClick()
+        waitFor("Nothing hidden")
+    }
+
     @Test fun categoriesOpenFromMoreWaysIn() {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()

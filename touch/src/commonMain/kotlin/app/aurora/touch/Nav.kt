@@ -41,6 +41,12 @@ sealed interface Page {
     data class Categories(val kind: String) : Page
     /** One list of the Categories page as a grid. */
     data class List(val kind: String, val id: String) : Page
+    /** The next 30 days of new episodes and releases. */
+    data object ComingUp : Page
+    /** Silo's inbox for this profile. */
+    data object Notifications : Page
+    /** What this profile watched, and the titles it hid. */
+    data object History : Page
 }
 
 class Nav(gate: Gate) {

@@ -88,6 +88,28 @@ abstract class ScreensBase(private val device: String) {
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Awards"))
         rule.mainClock.advanceTimeBy(1_500)
         snap("13-categories-awards")
+        // The You page and the doors on it.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        waitFor("Coming Up")
+        rule.waitUntilAtLeastOneExists(hasText("unread", substring = true), 10_000)
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("14-you")
+        rule.onAllNodesWithText("Coming Up").onFirst().performClick()
+        waitFor("Shows you watch")
+        rule.onNodeWithText("Everything").performClick()
+        waitFor("Today")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("15-coming-up")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onAllNodesWithText("Notifications").onFirst().performClick()
+        waitFor("Mark all as read")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("16-notifications")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
+        rule.onAllNodesWithText("History").onFirst().performClick()
+        waitFor("Dec")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("17-history")
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -85,6 +86,7 @@ fun TouchApp(env: TouchEnv) {
                     Gate.Profiles -> ProfilesScreen()
                     Gate.Library -> LibraryShell(nav)
                 }
+                Notice.Host(this)
             }
         }
     }
@@ -122,7 +124,7 @@ private fun LibraryShell(nav: Nav) {
                             Tab.World -> WorldScreen(width)
                             Tab.Kids -> KidsScreen(width)
                             Tab.Search -> SearchScreen(width)
-                            Tab.More -> MoreScreen()
+                            Tab.More -> YouScreen(width)
                         }
                     }
                 }
@@ -139,6 +141,9 @@ private fun LibraryShell(nav: Nav) {
                                 is Page.Saga -> SagaScreen(page.id)
                                 is Page.Categories -> CategoriesScreen(page.kind, width)
                                 is Page.List -> ListScreen(page.kind, page.id, width)
+                                Page.ComingUp -> ComingUpScreen(width)
+                                Page.Notifications -> NotificationsScreen()
+                                Page.History -> HistoryScreen(width)
                             }
                         }
                     }
@@ -195,9 +200,13 @@ private fun Rail(nav: Nav) {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val name = env.store.profile?.name.orEmpty()
-        Box(Modifier.size(40.dp).clip(CircleShape).background(G.accent).clickable(role = Role.Button) { nav.choose(Tab.More) }.semantics { contentDescription = "Profile ${name.ifBlank { "" }}" },
-            contentAlignment = Alignment.Center) {
-            T(name.take(1).uppercase().ifBlank { "?" }, Type.title, color = G.onAccent, weight = FontWeight.Bold)
+        Box {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(G.accent).clickable(role = Role.Button) { nav.choose(Tab.More) }.semantics { contentDescription = "Profile ${name.ifBlank { "" }}" + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" },
+                contentAlignment = Alignment.Center) {
+                T(name.take(1).uppercase().ifBlank { "?" }, Type.title, color = G.onAccent, weight = FontWeight.Bold)
+            }
+            // Unread notifications show as a dot by the profile.
+            if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(11.dp).clip(CircleShape).background(G.alert))
         }
         val you = nav.tab == Tab.More && nav.pages.isEmpty()
         T("You", Type.caption, Modifier.clickable(role = Role.Tab) { nav.choose(Tab.More) }, color = if (you) G.ink else G.muted, weight = if (you) FontWeight.SemiBold else null)
