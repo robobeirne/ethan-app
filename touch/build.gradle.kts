@@ -12,7 +12,9 @@ kotlin {
     jvmToolchain(21)
     android {
         namespace = "app.aurora.touch"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) { minorApiLevel = 2 }
+        }
         minSdk = 26
         // commonTest runs on the build machine's JVM through this host test.
         withHostTest {}
