@@ -2,6 +2,7 @@
 
 package app.aurora.phone
 
+import app.aurora.touch.design.G
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -64,7 +65,6 @@ import app.aurora.silo.PlaybackSession
 import app.aurora.silo.PlaybackUnavailable
 import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
-import app.aurora.touch.Sky
 import app.aurora.touch.TouchTheme
 import app.aurora.touch.failureText
 import kotlinx.coroutines.Job
@@ -255,10 +255,10 @@ class PlayerActivity : ComponentActivity() {
                 IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close the player", tint = Color.White) }
                 Text(title, color = Color.White, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (loading && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Sky.green)
+            if (loading && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = G.accent)
             problem?.let { p ->
                 Column(
-                    Modifier.align(Alignment.Center).widthIn(max = 480.dp).background(Sky.surface.copy(alpha = 0.95f)).padding(24.dp),
+                    Modifier.align(Alignment.Center).widthIn(max = 480.dp).background(G.surface.copy(alpha = 0.95f)).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(p, color = Color.White, textAlign = TextAlign.Center)
@@ -271,10 +271,10 @@ class PlayerActivity : ComponentActivity() {
             }
             nextUp?.let { n ->
                 Column(
-                    Modifier.align(Alignment.Center).widthIn(max = 480.dp).background(Sky.surface.copy(alpha = 0.95f)).padding(24.dp),
+                    Modifier.align(Alignment.Center).widthIn(max = 480.dp).background(G.surface.copy(alpha = 0.95f)).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Up next", color = Sky.soft)
+                    Text("Up next", color = G.inkDim)
                     Text(heading(n, n.title), color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

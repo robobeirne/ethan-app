@@ -17,7 +17,10 @@ kotlin {
         }
         minSdk = 26
         // commonTest runs on the build machine's JVM through this host test.
-        withHostTest {}
+        withHostTest {
+            isIncludeAndroidResources = true
+        }
+        androidResources { enable = true }
     }
     iosArm64()
     iosSimulatorArm64()
@@ -29,6 +32,8 @@ kotlin {
             api(libs.cmp.ui)
             api(libs.cmp.material3)
             api(libs.cmp.icons)
+            api(libs.cmp.icons.extended)
+            api(libs.cmp.resources)
             api(libs.coil.compose)
         }
         androidMain.dependencies {
@@ -38,4 +43,11 @@ kotlin {
             implementation(kotlin("test"))
         }
     }
+}
+
+// Fonts and other shared files live in src/commonMain/composeResources and reach code as Res.*.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "app.aurora.touch.res"
+    generateResClass = always
 }

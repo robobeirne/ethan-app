@@ -49,13 +49,14 @@ fun SearchScreen(width: Int) {
         results = Load.Waiting
         results = try { Load.Done(env.catalog.search(q)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
     }
-    Column(Modifier.fillMaxSize()) {
+    app.aurora.touch.design.SkyBox { Column(Modifier.fillMaxSize()) {
+        app.aurora.touch.design.T("Search", app.aurora.touch.design.Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, top = 12.dp, end = 16.dp))
         OutlinedTextField(
             text, { text = it }, singleLine = true, placeholder = { Text("Films, series, people") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         )
         when (val r = results) {
             null -> Problem("Type two letters or more.")
@@ -70,4 +71,4 @@ fun SearchScreen(width: Int) {
             }
         }
     }
-}
+} }

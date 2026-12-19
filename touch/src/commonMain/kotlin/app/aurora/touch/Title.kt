@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.G
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -64,7 +65,7 @@ fun BackBar(name: String) {
     val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-        Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        app.aurora.touch.design.T(name, app.aurora.touch.design.Type.lead, maxLines = 1)
     }
 }
 
@@ -105,8 +106,8 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "top") {
             Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 21f / 9f else 16f / 10f).heightIn(max = 460.dp)) {
-                Art(env.catalog.imageUrl(item.backdropUrl ?: item.seriesBackdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Sky.night)))
+                Art(env.catalog.imageUrl(item.backdropUrl ?: item.seriesBackdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize(), onMood = app.aurora.touch.design.Aura::take)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.ground)))
                 Box(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(4.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f))) {
                     IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 }
@@ -114,10 +115,9 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         }
         item(key = "head") {
             Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp)) {
-                Text(item.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                factsLine(item).takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
-                val scores = item.allRatings.take(3).joinToString("   ") { "${it.name.ifBlank { it.source }} ${it.display}" }
-                if (scores.isNotBlank()) Text(scores, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                app.aurora.touch.design.TitleArt(item, env.catalog::imageUrl, height = 80.dp)
+                app.aurora.touch.design.MetaLine(item, Modifier.padding(top = 8.dp), ends = true)
+                app.aurora.touch.design.RatingsStrip(item, Modifier.padding(top = 8.dp), full = wide)
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = { if (env.demo) note = "Demo titles have no video. Sign in to your server to play." else env.play(item, PlayRequest(item.playTarget)) },

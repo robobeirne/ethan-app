@@ -29,10 +29,10 @@ fun MoreScreen() {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    Column(
+    app.aurora.touch.design.SkyBox { Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars).padding(16.dp).widthIn(max = 560.dp),
     ) {
-        Text("More", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        app.aurora.touch.design.T("You", app.aurora.touch.design.Type.page)
         Spacer(Modifier.height(16.dp))
         Text(env.store.profile?.name ?: "No profile", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -57,4 +57,4 @@ fun MoreScreen() {
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
         )
     }
-}
+} }

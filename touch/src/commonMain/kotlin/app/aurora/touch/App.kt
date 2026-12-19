@@ -1,34 +1,59 @@
 package app.aurora.touch
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.aurora.touch.design.G
+import app.aurora.touch.design.T
+import app.aurora.touch.design.Type
 
 /** The whole touch app. The host draws this as its only screen. */
 @Composable
@@ -48,7 +73,7 @@ fun TouchApp(env: TouchEnv) {
     TouchTheme {
         CompositionLocalProvider(LocalEnv provides env, LocalNav provides nav) {
             SystemBack(nav.canGoBack) { nav.back() }
-            Surface(Modifier.fillMaxSize(), color = Sky.night) {
+            Box(Modifier.fillMaxSize().background(G.ground)) {
                 when (nav.gate) {
                     Gate.SignIn -> SignInScreen()
                     Gate.Profiles -> ProfilesScreen()
@@ -59,12 +84,12 @@ fun TouchApp(env: TouchEnv) {
     }
 }
 
-private fun Tab.icon(): ImageVector = when (this) {
-    Tab.Home -> Icons.Filled.Home
-    Tab.Films -> Icons.Filled.PlayArrow
-    Tab.Series -> Icons.AutoMirrored.Filled.List
-    Tab.Search -> Icons.Filled.Search
-    Tab.More -> Icons.Filled.Menu
+private fun Tab.icon(on: Boolean): ImageVector = when (this) {
+    Tab.Home -> if (on) Icons.Filled.Home else Icons.Outlined.Home
+    Tab.Films -> if (on) Icons.Filled.Movie else Icons.Outlined.Movie
+    Tab.Series -> if (on) Icons.Filled.Tv else Icons.Outlined.Tv
+    Tab.Search -> if (on) Icons.Filled.Search else Icons.Outlined.Search
+    Tab.More -> if (on) Icons.Filled.Person else Icons.Outlined.Person
 }
 
 @Composable
@@ -73,25 +98,24 @@ private fun LibraryShell(nav: Nav) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth.value.toInt()
         val wide = isWide(width)
-        // Each tab keeps its scroll place while another is open.
         val body: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize()) {
                 // The tab stays under an open page, so Back returns to the same place at once. While covered it is
                 // not drawn, not read by a screen reader, and gets no touch.
                 val covered = nav.pages.isNotEmpty()
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (covered) 0f else 1f }.then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)) {
-                tabs.SaveableStateProvider(nav.tab.name) {
-                    when (nav.tab) {
-                        Tab.Home -> HomeScreen(width)
-                        Tab.Films -> ShelfScreen("movie", width)
-                        Tab.Series -> ShelfScreen("series", width)
-                        Tab.Search -> SearchScreen(width)
-                        Tab.More -> MoreScreen()
+                    tabs.SaveableStateProvider(nav.tab.name) {
+                        when (nav.tab) {
+                            Tab.Home -> HomeScreen(width)
+                            Tab.Films -> ShelfScreen("movie", width)
+                            Tab.Series -> ShelfScreen("series", width)
+                            Tab.Search -> SearchScreen(width)
+                            Tab.More -> MoreScreen()
+                        }
                     }
                 }
-                }
                 nav.pages.lastOrNull()?.let { page ->
-                    Box(Modifier.fillMaxSize().background(Sky.night).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                    Box(Modifier.fillMaxSize().background(G.ground).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
                         androidx.compose.runtime.key(nav.pages.size, page) {
                             when (page) {
                                 is Page.Title -> TitleScreen(page.id, width)
@@ -103,25 +127,63 @@ private fun LibraryShell(nav: Nav) {
             }
         }
         if (wide) Row(Modifier.fillMaxSize()) {
-            NavigationRail(Modifier.fillMaxHeight(), containerColor = Sky.surface) {
-                Tab.entries.forEach { t ->
-                    NavigationRailItem(
-                        selected = nav.tab == t && nav.pages.isEmpty(),
-                        onClick = { nav.pages.clear(); nav.tab = t },
-                        icon = { Icon(t.icon(), contentDescription = null) }, label = { Text(t.label) },
-                    )
-                }
-            }
+            Rail(nav)
             Box(Modifier.weight(1f)) { body() }
         } else Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { body() }
-            NavigationBar(containerColor = Sky.surface) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = nav.tab == t && nav.pages.isEmpty(),
-                        onClick = { nav.pages.clear(); nav.tab = t },
-                        icon = { Icon(t.icon(), contentDescription = null) }, label = { Text(t.label) },
-                    )
+            BottomBar(nav)
+        }
+    }
+}
+
+private fun Nav.choose(t: Tab) { pages.clear(); tab = t }
+
+/** The phone's bar: five places, the chosen one in the accent with a short line above it. */
+@Composable
+private fun BottomBar(nav: Nav) {
+    Column(Modifier.fillMaxWidth().background(Color(0xF20B0C10))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(60.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Tab.entries.forEach { t ->
+                val on = nav.tab == t && nav.pages.isEmpty()
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(Modifier.width(22.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(if (on) G.accentLine else androidx.compose.ui.graphics.SolidColor(Color.Transparent)))
+                    Spacer(Modifier.height(6.dp))
+                    Icon(t.icon(on), null, Modifier.size(24.dp), tint = if (on) G.accent else G.muted)
+                    T(t.label, Type.caption, color = if (on) G.ink else G.muted, weight = if (on) FontWeight.SemiBold else null, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The tablet's rail, as the TV's side bar: the profile at the top, the places under it, the
+ * chosen one lit with the accent line at its edge.
+ */
+@Composable
+private fun Rail(nav: Nav) {
+    val env = LocalEnv.current
+    Column(
+        Modifier.fillMaxHeight().width(92.dp).background(Color(0xF20B0C10)).windowInsetsPadding(WindowInsets.statusBars).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val name = env.store.profile?.name.orEmpty()
+        Box(Modifier.size(40.dp).clip(CircleShape).background(G.accent).clickable(role = Role.Button) { nav.choose(Tab.More) }.semantics { contentDescription = "Profile ${name.ifBlank { "" }}" },
+            contentAlignment = Alignment.Center) {
+            T(name.take(1).uppercase().ifBlank { "?" }, Type.title, color = G.onAccent, weight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Tab.entries.forEach { t ->
+            val on = nav.tab == t && nav.pages.isEmpty()
+            Row(Modifier.fillMaxWidth().height(64.dp).clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(if (on) G.accentLine else androidx.compose.ui.graphics.SolidColor(Color.Transparent)))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(t.icon(on), null, Modifier.size(26.dp), tint = if (on) G.accent else G.muted)
+                    T(t.label, Type.caption, color = if (on) G.ink else G.muted, weight = if (on) FontWeight.SemiBold else null, maxLines = 1)
                 }
             }
         }

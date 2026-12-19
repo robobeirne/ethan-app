@@ -1,130 +1,188 @@
 package app.aurora.touch
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.Catalog
 import app.aurora.silo.Item
+import app.aurora.silo.cardScore
+import app.aurora.touch.design.CalloutStrip
+import app.aurora.touch.design.G
+import app.aurora.touch.design.LeftMark
+import app.aurora.touch.design.LocalCardScore
+import app.aurora.touch.design.LocalFaces
+import app.aurora.touch.design.LocalTopTen
+import app.aurora.touch.design.PillButton
+import app.aurora.touch.design.ProgressLine
+import app.aurora.touch.design.RowHead
+import app.aurora.touch.design.ScoreMark
+import app.aurora.touch.design.T
+import app.aurora.touch.design.Tick
+import app.aurora.touch.design.TopTenMark
+import app.aurora.touch.design.Type
+import app.aurora.touch.design.calloutOf
+import app.aurora.touch.design.episodesLeft
+import app.aurora.touch.design.spokenTitle
+import app.aurora.touch.design.tap
 
-private val cardShape = RoundedCornerShape(8.dp)
+private val cardShape = RoundedCornerShape(G.cardRadius)
 
-/** A poster with its title under it. A tap opens the title; a long press does what [onHold] says. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * A 2:3 poster as the TV draws it: score top left, a mark top right (Top 10, a tick, or the
+ * unwatched count), the callout along the bottom and progress inside the frame. The title sits
+ * under the poster on a phone, where a name helps more than on a wall of art.
+ */
 @Composable
-fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onTap: () -> Unit) {
-    Column(
-        modifier.combinedClickable(onClick = onTap, onLongClick = onHold, onClickLabel = "Open").semantics { contentDescription = item.title },
-    ) {
+fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, named: Boolean = true, onTap: () -> Unit) {
+    val rank = LocalTopTen.current[item.detailTarget]
+    Column(modifier.tap(spokenTitle(item, rank), onHold, onTap)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(cardShape)) {
             Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize())
-            item.progress?.let { p -> Progress(p, Modifier.align(Alignment.BottomCenter)) }
-            if (item.played) Tick(Modifier.align(Alignment.TopEnd).padding(6.dp))
-            val left = item.userState?.unplayedCount
-            if (item.isSeries && left != null && left > 0) Count(left, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.TopStart).padding(4.dp)) }
+            val callout = calloutOf(item)
+            if (rank != null && item.progress == null && callout == null) TopTenMark(Modifier.align(Alignment.TopEnd))
+            else if (item.played) Tick(Modifier.align(Alignment.TopEnd))
+            else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
+            if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.BottomCenter))
+            item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
         }
-        Text(
-            item.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
-        )
+        if (named) T(item.title, Type.caption, Modifier.padding(top = 5.dp, start = 2.dp, end = 2.dp), color = G.inkDim, maxLines = 1)
     }
 }
 
-/** A wide picture for Continue Watching and episodes: the still or backdrop, progress, and the name. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * Landscape box art, the TV's main card: backdrop, the title's logo over it, a callout strip
+ * along the top, a Top 10 mark and progress inside the frame. With [still], an episode's own
+ * picture and no logo.
+ */
 @Composable
-fun WideCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onTap: () -> Unit) {
-    val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
-    Column(modifier.combinedClickable(onClick = onTap, onLongClick = onHold).semantics { contentDescription = name }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(cardShape)) {
-            Art(catalog.imageUrl(item.stillUrl ?: item.backdropUrl ?: item.seriesBackdropUrl), name, Modifier.fillMaxSize())
-            item.progress?.let { p -> Progress(p, Modifier.align(Alignment.BottomCenter)) }
+fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, still: Boolean = false, onTap: () -> Unit) {
+    val rank = LocalTopTen.current[item.detailTarget]
+    val img = when {
+        still -> item.stillUrl ?: item.backdropUrl
+        item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
+        else -> item.backdropUrl ?: item.posterUrl
+    }
+    val name = if (item.isEpisode && !still) item.seriesTitle ?: item.title else item.title
+    Box(modifier.aspectRatio(16f / 9f).clip(cardShape).tap(spokenTitle(item, rank), onHold, onTap)) {
+        Art(catalog.imageUrl(img), name, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
+        val bottom = if (item.progress != null) 12.dp else 7.dp
+        val logo = item.logoUrl
+        if (logo != null && !still) {
+            Art(catalog.imageUrl(logo), name, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottom).fillMaxWidth(0.58f).fillMaxHeight(0.3f),
+                scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true)
+        } else if (name.isNotBlank()) {
+            T(name, Type.label, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = bottom), maxLines = 2, shadow = true)
         }
-        Text(name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        if (item.isEpisode) item.episodeLabel?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        if (item.isEpisode && !still) item.episodeLabel?.let {
+            T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottom), color = G.ink, shadow = true)
+        }
+        item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = bottom)) }
+        val callout = calloutOf(item).takeIf { item.progress == null }
+        if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
+        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
+        else if (item.played && !item.isSeries) Tick(Modifier.align(Alignment.TopEnd))
+        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
+        item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) }
+    }
+}
+
+
+
+/** The old name for a wide card: an episode's still, or the title's backdrop. */
+@Composable
+fun WideCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onTap: () -> Unit) =
+    TitleCard(item, catalog, modifier, onHold, still = item.isEpisode && item.seriesTitle == null, onTap = onTap)
+
+/** A Top 10 entry: a tall outlined numeral with the poster overlapping it. */
+@Composable
+fun TopTenCard(rank: Int, item: Item, catalog: Catalog, posterWidth: Dp, onHold: (() -> Unit)? = null, onTap: () -> Unit) {
+    val digits = rank.toString()
+    val height = posterWidth * 1.5f
+    val numeralW = posterWidth * if (digits.length > 1) 0.95f else 0.55f
+    Box(Modifier.width(numeralW + posterWidth - 12.dp).height(height)) {
+        Numeral(digits, height, Modifier.align(Alignment.BottomStart).offset(y = height * 0.12f))
+        CompositionLocalProvider(LocalTopTen provides emptyMap()) {
+            PosterCard(item, catalog, Modifier.align(Alignment.BottomEnd).width(posterWidth), onHold, named = false, onTap = onTap)
         }
     }
 }
 
 @Composable
-private fun Progress(p: Float, modifier: Modifier) = LinearProgressIndicator(
-    progress = { p }, modifier = modifier.fillMaxWidth().height(4.dp),
-    color = MaterialTheme.colorScheme.primary, trackColor = Color.Black.copy(alpha = 0.55f), drawStopIndicator = {},
-)
+private fun Numeral(text: String, height: Dp, modifier: Modifier) {
+    val size = (height.value * 0.92f).sp
+    val style = TextStyle(fontFamily = LocalFaces.current?.inter, fontWeight = FontWeight.Black, fontSize = size, lineHeight = size, letterSpacing = (-size.value * 0.09f).sp)
+    Box(modifier) {
+        BasicText(text, style = style.copy(color = G.ground))
+        BasicText(text, style = style.copy(color = Color(0xFF8E8E92), drawStyle = Stroke(width = 4f)))
+    }
+}
 
-@Composable
-private fun Tick(modifier: Modifier) = Box(
-    modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp),
-) { Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+/** How a row draws its titles. */
+enum class RowKind { Wide, Posters, TopTen, Episodes }
 
-@Composable
-private fun Count(n: Int, modifier: Modifier) = Box(
-    modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondary).padding(horizontal = 7.dp, vertical = 2.dp),
-) { Text(n.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-
-/** A titled row which scrolls sideways. [wide] picks landscape cards. */
+/** A titled row which scrolls sideways. */
 @Composable
 fun ShelfRow(
     title: String, items: List<Item>, catalog: Catalog, wide: Boolean, cardWidth: Dp,
-    onSeeAll: (() -> Unit)? = null, onHold: ((Item) -> Unit)? = null, onTap: (Item) -> Unit,
+    onSeeAll: (() -> Unit)? = null, onHold: ((Item) -> Unit)? = null, kind: RowKind = if (wide) RowKind.Wide else RowKind.Posters, onTap: (Item) -> Unit,
 ) {
-    Column(Modifier.padding(top = 18.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (onSeeAll != null) TextButton(onClick = onSeeAll) { Text("See all") }
-        }
-        Spacer(Modifier.height(6.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(items, key = { it.id }) { item ->
+    Column(Modifier.padding(top = 20.dp)) {
+        RowHead(title, onSeeAll = onSeeAll)
+        Spacer(Modifier.height(8.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+            itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                 val hold = onHold?.let { h -> { h(item) } }
-                if (wide) WideCard(item, catalog, Modifier.width(cardWidth * 1.6f), hold) { onTap(item) }
-                else PosterCard(item, catalog, Modifier.width(cardWidth), hold) { onTap(item) }
+                when (kind) {
+                    RowKind.Wide -> TitleCard(item, catalog, Modifier.width(cardWidth * 1.75f), hold) { onTap(item) }
+                    RowKind.Episodes -> TitleCard(item, catalog, Modifier.width(cardWidth * 1.75f), hold, still = true) { onTap(item) }
+                    RowKind.TopTen -> TopTenCard(i + 1, item, catalog, cardWidth, hold) { onTap(item) }
+                    RowKind.Posters -> PosterCard(item, catalog, Modifier.width(cardWidth), hold) { onTap(item) }
+                }
             }
         }
     }
 }
 
 @Composable
-fun Waiting(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+fun Waiting(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
 
 @Composable
 fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
     Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(message, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
-        if (onRetry != null) { Spacer(Modifier.height(16.dp)); Button(onClick = onRetry) { Text("Try again") } }
+        T(message, Type.body, align = TextAlign.Center)
+        if (onRetry != null) { Spacer(Modifier.height(16.dp)); PillButton("Try again", onClick = onRetry) }
     }
 }

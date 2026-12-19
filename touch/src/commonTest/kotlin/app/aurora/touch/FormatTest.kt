@@ -45,12 +45,22 @@ class FormatTest {
         assertTrue(isWide(600))
     }
 
-    @Test fun heroSkipsContinueWatchingAndEpisodes() {
-        val resume = HomeSection("c", "Continue Watching", sectionType = "continue_watching", items = listOf(Item(id = "r", backdropUrl = "/b/r")))
-        val latest = HomeSection("l", "Latest", items = listOf(Item(id = "e", type = "episode", backdropUrl = "/b/e"), Item(id = "x"), Item(id = "y", backdropUrl = "/b/y")))
-        assertEquals("y", heroOf(listOf(resume, latest))?.id)
-        val featured = HomeSection("f", "Featured", featured = true, items = listOf(Item(id = "z", backdropUrl = "/b/z")))
-        assertEquals("z", heroOf(listOf(resume, latest, featured))?.id)
+    @Test fun billboardOpensOnTheTitleInProgressElseTheServersPick() {
+        val resume = HomeSection("c", "Continue Watching", sectionType = "continue_watching", items = listOf(Item(id = "r", progressUpdatedAt = "2026-12-01")))
+        val latest = HomeSection("l", "Latest", items = listOf(Item(id = "y")))
+        val featured = HomeSection("f", "Featured", featured = true, items = listOf(Item(id = "z")))
+        assertEquals("r", resumeLead(listOf(resume, latest, featured))?.id)
+        assertEquals("z", featuredOf(listOf(latest, featured))?.id)
+        assertEquals("y", featuredOf(listOf(resume, latest))?.id)
+    }
+
+    @Test fun tidyHomeSplitsContinueWatchingAndKeepsOneRecentlyAdded() {
+        val cw = HomeSection("c", "Continue Watching", sectionType = "continue_watching", items = listOf(Item(id = "f1", type = "movie"), Item(id = "e1", type = "episode", seriesId = "s1")))
+        val a = HomeSection("a1", "Recently Added Movies", sectionType = "recently_added", libraryId = "m", items = listOf(Item(id = "m1", addedAt = "2026-01-02")))
+        val b = HomeSection("a2", "Recently Added TV", sectionType = "recently_added", libraryId = "t", items = listOf(Item(id = "t1", addedAt = "2026-01-03")))
+        val out = tidyHome(listOf(cw, a, b))
+        assertEquals(listOf(CW_FILMS, CW_SERIES, "a1"), out.map { it.id })
+        assertEquals(listOf("t1", "m1"), out[2].items.map { it.id })
     }
 
     @Test fun cardsFitAboutThreeAndAHalfOnAPhone() {
