@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.aurora.touch.design.G
 import app.aurora.touch.design.T
@@ -182,14 +183,14 @@ private fun Nav.choose(t: Tab) {
 
 /** The phone's bar: five places, the chosen one in the accent with a short line above it. */
 @Composable
-private fun BottomBar(nav: Nav) {
+private fun BottomBar(nav: Nav) = NavText {
     Column(Modifier.fillMaxWidth().background(Color(0xF20B0C10))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(60.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Tab.entries.filter { it.phone }.forEach { t ->
                 val on = nav.tab == t && nav.pages.isEmpty()
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label },
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label }.padding(horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Box(Modifier.width(22.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(if (on) G.accentLine else androidx.compose.ui.graphics.SolidColor(Color.Transparent)))
@@ -203,14 +204,30 @@ private fun BottomBar(nav: Nav) {
 }
 
 /**
+ * The bar and rail labels grow with the system text size up to 1.3 times, as phone tab bars do.
+ * Past that, five labels at twice the size run into each other.
+ */
+@Composable
+private fun NavText(content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(NAV_TEXT_MAX)),
+        content = content,
+    )
+}
+
+private const val NAV_TEXT_MAX = 1.3f
+
+/**
  * The tablet's rail, as the TV's side bar: the profile at the top, the places under it, the
  * chosen one lit with the accent line at its edge.
  */
 @Composable
-private fun Rail(nav: Nav) {
+private fun Rail(nav: Nav) = NavText {
     val env = LocalEnv.current
+    // At large text the rail widens with its labels, so "International" still fits.
     Column(
-        Modifier.fillMaxHeight().width(92.dp).background(Color(0xF20B0C10)).windowInsetsPadding(WindowInsets.statusBars).padding(vertical = 14.dp),
+        Modifier.fillMaxHeight().width(92.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).background(Color(0xF20B0C10)).windowInsetsPadding(WindowInsets.statusBars).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val name = env.store.profile?.name.orEmpty()
