@@ -25,6 +25,7 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 - A stream that stops loading for 12 seconds brings up a prompt on phone, tablet, iPhone and iPad: Try again reopens it where you are.
 - The iPhone and iPad player keeps working after a failed stream. Before, a failure ended its clock, so Try again played without marks, reports or Next Up.
 - The iPhone and iPad player pauses and tells Silo where you stopped when you leave the app.
+- The Skip button and the skipped-recap pill on the Android phone and tablet player stay at one height, above the time bar. They used to drop as the controls hid, so a tap meant for them could land on the bar and jump the film.
 - A wrong password on phone, tablet, iPhone and iPad now says "That username and password don't match." It used to say your sign-in had ended.
 - New tests against the stand-in Silo server on an Android emulator and an iPhone simulator: resume, a picked version, incognito, sound and subtitle tracks, a stalled stream, the stream limit, an expired login, a wrong password, an unreachable server, a profile PIN, a flaky server, HLS, HEVC, rotation, and leaving and coming back mid-episode. The player test also runs on a tablet screen and an iPad. Accessibility checks walk the main screens on Android and iOS, and every tappable item must have a label and a 48dp target.
 

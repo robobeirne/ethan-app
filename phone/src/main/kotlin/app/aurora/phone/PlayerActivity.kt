@@ -99,6 +99,9 @@ class PlayerActivity : ComponentActivity() {
         const val REPORT_EVERY_MS = 10_000L
         /** Buffering this long, with the player asked to play, brings the stall prompt. */
         const val STALL_MS = 12_000L
+        /** Skip buttons and the skipped pill sit above the time bar whether the controls show or not:
+         *  a button that moves as the controls hide lands a tap on the bar, which seeks. */
+        val CLEAR_OF_BAR = 96.dp
         const val STALLED = "The stream stopped loading. Try again opens it afresh where you are."
 
         /** Every part of [request] rides in the intent: a version picked by hand, a shuffle, a channel and incognito included. */
@@ -399,12 +402,12 @@ class PlayerActivity : ComponentActivity() {
             skip?.let { m ->
                 Button(
                     onClick = { player.seekTo((m.end * 1000).toLong()); skip = null },
-                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = if (chrome) 96.dp else 32.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = CLEAR_OF_BAR),
                 ) { Text(PlayMarks.label(m.kind)) }
             }
             undo?.let { m ->
                 Row(
-                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = if (chrome) 96.dp else 32.dp)
+                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = CLEAR_OF_BAR)
                         .background(G.surface.copy(alpha = 0.92f)).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

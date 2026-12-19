@@ -28,7 +28,8 @@ class PlayerOnFakeServerTest {
 
         // 2 to 15 s is a recap the profile skips itself: the pill says so and offers it back.
         find("Recap skipped", 45_000)
-        snap("recap-skipped")
+        // Tap at once: a screenshot first can take seconds on a busy emulator, the controls hide in
+        // that time, and the pill moves down onto the time bar, so the tap lands on the bar instead.
         tap("Watch the recap")
         // Given back once, the recap plays and offers a Skip button instead.
         find("Skip Recap", 15_000)
