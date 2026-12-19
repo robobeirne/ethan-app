@@ -4,8 +4,9 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
-- The Silo client in `silo/` is Kotlin Multiplatform: one code base for the Fire TV, phones, tablets and, later, iPhone and iPad. The Fire TV app works as before.
+- The Silo client in `silo/` is Kotlin Multiplatform: one code base for the Fire TV, phones, tablets, iPhone and iPad. The Fire TV app works as before.
 - A first phone and tablet app for Android, version 0.1.0, in early testing: sign-in, profiles, Home, Films, Series, Search, title pages with seasons and episodes, and a player with the FFmpeg sound decoder. Phones get a bottom bar, tablets a side rail.
+- A first iPhone and iPad app, version 0.1.0, in early testing: the same screens, with Apple's own player. Files in MP4, MOV and HLS play as they are; the server repackages MKV and converts TrueHD and DTS. CI builds it on a Mac and starts it on an iPhone and an iPad simulator.
 
 ## 0.47.0
 
