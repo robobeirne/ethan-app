@@ -186,6 +186,18 @@ abstract class WalkBase {
         waitFor("Cancel request")
     }
 
+    @Test fun settingsChangeTheLookOnThisDevice() {
+        intoDemo()
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onNodeWithText("Settings").performScrollTo().performClick()
+        waitFor("Navigation & Cards")
+        rule.onNode(hasText("Navigation & Cards") and hasClickAction()).performClick()
+        waitFor("Score on cards")
+        rule.onNodeWithText("Look").performClick()
+        rule.onNodeWithText("Classic").performClick()
+        rule.waitUntil(10_000) { app.aurora.touch.Prefs.look == "classic" }
+    }
+
     @Test fun youSwitchesProfileAndLeavesTheDemo() {
         intoDemo()
         rule.onAllNodesWithText("You").onFirst().performClick()

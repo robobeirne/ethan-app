@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -66,6 +67,9 @@ import app.aurora.silo.PlaybackUnavailable
 import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
 import app.aurora.touch.TouchTheme
+import app.aurora.touch.PlayMarks
+import app.aurora.touch.Roaming
+import app.aurora.silo.MarkerSegment
 import app.aurora.touch.failureText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -109,6 +113,18 @@ class PlayerActivity : ComponentActivity() {
     private var loading by mutableStateOf(true)
     private var chrome by mutableStateOf(true)
     private var nextUp by mutableStateOf<Item?>(null)
+    /** The next episode, fetched once as the credits near. Null for a film or the last episode. */
+    private var next: Item? = null
+    private var nextAsked = false
+    private var nextDismissed by mutableStateOf(false)
+    private var countLeft by mutableStateOf<Int?>(null)
+    /** True once the file has played to its end. */
+    private var over by mutableStateOf(false)
+    private var marks: PlayMarks? = null
+    private var skip by mutableStateOf<MarkerSegment?>(null)
+    private var undo by mutableStateOf<MarkerSegment?>(null)
+    private var watcher: Job? = null
+    private var request = PlayRequest("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,7 +144,8 @@ class PlayerActivity : ComponentActivity() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(OkHttpDataSource.Factory(graph.http)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true) // headphones out: pause, as every phone player does
-            .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
+            // The profile's own intervals, as Silo keeps them for every device.
+            .setSeekBackIncrementMs(Roaming.skipBack * 1000L).setSeekForwardIncrementMs(Roaming.skipForward * 1000L)
             .build()
         mediaSession = runCatching { MediaSession.Builder(this, player).setId(BuildConfig.BRAND_KEY + "-phone").build() }.getOrNull()
         player.addListener(object : Player.Listener {
@@ -153,7 +170,8 @@ class PlayerActivity : ComponentActivity() {
 
     /** Starts a Silo session for [req] and hands its stream to the player. */
     private fun open(req: PlayRequest) {
-        problem = null; loading = true; nextUp = null
+        problem = null; loading = true; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
+        skip = null; undo = null; marks = null; request = req
         lifecycleScope.launch {
             closeSession()
             val profile = graph.store.profile
@@ -163,7 +181,7 @@ class PlayerActivity : ComponentActivity() {
             try {
                 val st = s.start(req)
                 title = heading(st.watch, title)
-                load(st)
+                load(req, st)
             } catch (e: PlaybackUnavailable) {
                 problem = e.message; loading = false
             } catch (e: Throwable) {
@@ -173,10 +191,11 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun load(st: StartedPlayback) {
+    private fun load(req: PlayRequest, st: StartedPlayback) {
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
         val item = MediaItem.Builder().setUri(st.url).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
-        player.setMediaItem(item, (st.playerStartSeconds * 1000).toLong().coerceAtLeast(0))
+        player.setMediaItem(item, (PlayMarks.startSeconds(req, st) * 1000).toLong().coerceAtLeast(0))
+        marks = PlayMarks(st)
         player.prepare()
         player.play()
         reports?.cancel()
@@ -188,14 +207,60 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { runCatching { session?.firstFrame(null) } }
+        watcher?.cancel()
+        watcher = lifecycleScope.launch { while (isActive) { delay(500); watch() } }
+    }
+
+    /** Twice a second: the Skip button, skips the profile asked for, and the Next Up card. */
+    private fun watch() {
+        val m = marks ?: return
+        val pos = player.currentPosition / 1000.0
+        val seg = m.skipAt(pos)
+        if (seg != null && m.skipsItself(seg)) {
+            player.seekTo((seg.end * 1000).toLong()); undo = seg; skip = null
+            lifecycleScope.launch { delay(PlayMarks.UNDO_SECONDS * 1000L); if (undo === seg) undo = null }
+        } else skip = seg
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it / 1000.0 } ?: return
+        if (!m.nextOpens(pos, dur)) {
+            // Seeking back out of the credits takes the card away, and it may come again.
+            if (nextUp != null && !over) { nextUp = null; countLeft = null; nextDismissed = false }
+            return
+        }
+        if (!nextAsked) {
+            nextAsked = true
+            val s = session ?: return
+            lifecycleScope.launch { next = runCatching { s.nextEpisode() }.getOrNull(); offerNext() }
+        } else offerNext()
+    }
+
+    /** Shows the Next Up card once, with the countdown this device asks for. */
+    private fun offerNext() {
+        val n = next ?: return
+        if (nextUp != null || nextDismissed) return
+        nextUp = n
+        val seconds = PlayMarks.countdown() ?: return
+        countLeft = seconds
+        lifecycleScope.launch {
+            while (nextUp === n && !nextDismissed) {
+                val left = countLeft ?: break
+                if (left <= 0) { open(PlayRequest(n.id, startAt = 0.0)); break }
+                delay(1000)
+                if (player.isPlaying || over) countLeft = left - 1
+            }
+        }
     }
 
     /** The end of a film closes the player; the end of an episode offers the next. */
     private fun ended() {
+        over = true
         val s = session ?: return
         lifecycleScope.launch {
-            val next = s.nextEpisode()
-            if (next == null) finish() else nextUp = next
+            val n = next ?: if (nextAsked) null else s.nextEpisode().also { next = it; nextAsked = true }
+            when {
+                n == null -> finish()
+                PlayMarks.countdown() != null -> open(PlayRequest(n.id, startAt = 0.0))
+                else -> { nextDismissed = false; nextUp = n; countLeft = null }
+            }
         }
     }
 
@@ -204,6 +269,7 @@ class PlayerActivity : ComponentActivity() {
         val s = session ?: return
         session = null
         reports?.cancel()
+        watcher?.cancel()
         if (!s.isStarted) return
         val at = player.currentPosition / 1000.0
         val paused = !player.isPlaying
@@ -269,17 +335,36 @@ class PlayerActivity : ComponentActivity() {
                     }
                 }
             }
-            nextUp?.let { n ->
-                Column(
-                    Modifier.align(Alignment.Center).widthIn(max = 480.dp).background(G.surface.copy(alpha = 0.95f)).padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            skip?.let { m ->
+                Button(
+                    onClick = { player.seekTo((m.end * 1000).toLong()); skip = null },
+                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = if (chrome) 96.dp else 32.dp),
+                ) { Text(PlayMarks.label(m.kind)) }
+            }
+            undo?.let { m ->
+                Row(
+                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = if (chrome) 96.dp else 32.dp)
+                        .background(G.surface.copy(alpha = 0.92f)).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Up next", color = G.inkDim)
-                    Text(heading(n, n.title), color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
+                    Text(PlayMarks.skippedLabel(m.kind), color = Color.White)
+                    OutlinedButton(onClick = { player.seekTo((m.start * 1000).toLong()); undo = null }) { Text(PlayMarks.undoLabel(m.kind)) }
+                }
+            }
+            nextUp?.takeIf { !nextDismissed }?.let { n ->
+                Column(
+                    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(24.dp).widthIn(max = 420.dp)
+                        .background(G.surface.copy(alpha = 0.95f)).padding(20.dp),
+                ) {
+                    Text(countLeft?.let { "Next episode in $it" } ?: "Up next", color = G.inkDim)
+                    Text(heading(n, n.title), color = Color.White, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = { open(PlayRequest(n.id, startAt = 0.0)) }) { Text("Play next episode") }
-                        OutlinedButton(onClick = { finish() }) { Text("Close") }
+                        OutlinedButton(onClick = {
+                            if (over) finish() else { nextDismissed = true; countLeft = null }
+                        }) { Text(if (over) "Close" else "Hide") }
                     }
                 }
             }
