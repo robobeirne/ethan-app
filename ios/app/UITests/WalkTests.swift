@@ -20,7 +20,7 @@ final class WalkTests: XCTestCase {
     }
 
     @discardableResult
-    private func wait(_ label: String, part: Bool = false, timeout: TimeInterval = 20) -> XCUIElement {
+    private func wait(_ label: String, part: Bool = true, timeout: TimeInterval = 20) -> XCUIElement {
         let e = el(label, part: part)
         if !e.waitForExistence(timeout: timeout) {
             XCTFail("\"\(label)\" did not show. What was on screen:\n\(app.debugDescription)")
@@ -30,8 +30,10 @@ final class WalkTests: XCTestCase {
 
     /// A button first: Compose merges a tappable row's texts into one label, so a row named
     /// "Playback" reads "Playback, Quality, skipping…" while a heading of the same name stays apart.
-    private func button(_ label: String) -> XCUIElement? {
-        for p in [NSPredicate(format: "label == %@", label), NSPredicate(format: "label BEGINSWITH %@", label + ",")] {
+    private func button(_ label: String, part: Bool) -> XCUIElement? {
+        let ps = part ? [NSPredicate(format: "label CONTAINS %@", label)]
+            : [NSPredicate(format: "label == %@", label), NSPredicate(format: "label BEGINSWITH %@", label + ",")]
+        for p in ps {
             let b = app.buttons.matching(p).firstMatch
             if b.exists { return b }
         }
@@ -40,7 +42,7 @@ final class WalkTests: XCTestCase {
 
     private func tap(_ label: String, part: Bool = false) {
         _ = wait(label, part: true)
-        let e = (part ? nil : button(label)) ?? wait(label, part: part)
+        let e = button(label, part: part) ?? wait(label, part: part)
         var swipes = 0
         while !e.isHittable && swipes < 6 { app.swipeUp(); swipes += 1 }
         e.tap()
@@ -70,7 +72,7 @@ final class WalkTests: XCTestCase {
             snap("sign-in")
             tap("Try the demo library")
         }
-        if el("Alex").waitForExistence(timeout: 10) && !el("Continue Watching").exists {
+        if el("Alex", part: true).waitForExistence(timeout: 10) && !el("Continue Watching", part: true).exists {
             snap("profiles")
             tap("Alex")
         }
@@ -78,7 +80,7 @@ final class WalkTests: XCTestCase {
         snap("home")
 
         tap("More info")
-        XCTAssertTrue(el("Play").waitForExistence(timeout: 20) || el("Resume", part: true).exists, "The title page did not open.\n\(app.debugDescription)")
+        XCTAssertTrue(el("Play", part: true).waitForExistence(timeout: 20) || el("Resume", part: true).exists, "The title page did not open.\n\(app.debugDescription)")
         snap("title")
         back()
 
