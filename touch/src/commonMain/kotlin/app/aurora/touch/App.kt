@@ -80,7 +80,12 @@ fun TouchApp(env: TouchEnv) {
     // The server ends a session it no longer knows: back to sign-in, from any page.
     remember(env) { env.silo.onSignedOut = { nav.reset(Gate.SignIn) }; 0 }
     TouchTheme {
-        CompositionLocalProvider(LocalEnv provides env, LocalNav provides nav) {
+        // This device's choices and the profile's roaming settings, read again for each profile.
+        androidx.compose.runtime.LaunchedEffect(env.store.profile?.id, env.demo, nav.gate) {
+            Prefs.load(env)
+            if (nav.gate == Gate.Library) runCatching { Roaming.load(env.catalog) }
+        }
+        CompositionLocalProvider(LocalEnv provides env, LocalNav provides nav, app.aurora.touch.design.LocalCardScore provides Prefs.cardScore) {
             SystemBack(nav.canGoBack) { nav.back() }
             Box(Modifier.fillMaxSize().background(G.ground)) {
                 when (nav.gate) {
@@ -151,6 +156,7 @@ private fun LibraryShell(nav: Nav) {
                                 is Page.Person -> PersonScreen(page.id, page.name, width)
                                 is Page.Collection -> CollectionScreen(page.id, page.name, page.server, width)
                                 is Page.BoxSet -> BoxSetScreen(page.id, page.libraryId, page.name, width)
+                                is Page.Settings -> if (page.id == null) SettingsScreen(width) else SettingsPageScreen(page.id)
                                 is Page.Lounge -> LoungePageScreen(page.what, width)
                             }
                         }

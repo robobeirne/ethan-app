@@ -58,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -100,7 +101,7 @@ import kotlinx.coroutines.launch
 fun BackBar(name: String) {
     val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+        IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = G.ink) }
         T(name, Type.lead, maxLines = 1)
     }
 }
@@ -217,7 +218,10 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             } else {
                 val hook = taglineOf(item)
                 if (hook != null) { T(hook, Type.title, maxLines = 2); Gap(h = 6.dp) }
-                Synopsis(item.overview ?: item.tagline.orEmpty(), if (hook != null) 3 else 4) { synopsis = true }
+                // A film not yet seen keeps its plot covered when the profile asks; a tap reads it.
+                if (Prefs.hidePlots && !item.isSeries && !watched && !item.overview.isNullOrBlank())
+                    T("Plot hidden until you watch it. Tap to read it.", Type.body, Modifier.clickable(role = Role.Button, onClickLabel = "Read the plot") { synopsis = true }, color = G.inkDim)
+                else Synopsis(item.overview ?: item.tagline.orEmpty(), if (hook != null) 3 else 4) { synopsis = true }
             }
             remainingEnds(target)?.let { left ->
                 Gap(h = 10.dp)
@@ -478,7 +482,11 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
         when (val e = episodes.state) {
             Load.Waiting -> Waiting(Modifier.height(120.dp))
             is Load.Failed -> Problem(e.message, Modifier.height(160.dp), onRetry = episodes::retry)
-            is Load.Done -> e.value.forEach { ep -> EpisodeRow(ep, wide, onHold = { held = ep }) { onPlay(ep, PlayRequest(ep.id)) } }
+            is Load.Done -> e.value.forEach { ep ->
+                // After the episode you're on, Silo's spoiler settings cover the still and the story.
+                val ahead = !ep.played && ep.progress == null && ep.id != next?.id
+                EpisodeRow(ep, wide, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { held = ep }) { onPlay(ep, PlayRequest(ep.id)) }
+            }
         }
     }
     held?.let { ep ->
@@ -518,11 +526,11 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
 }
 
 @Composable
-private fun EpisodeRow(e: Item, wide: Boolean, onHold: () -> Unit, onPlay: () -> Unit) {
+private fun EpisodeRow(e: Item, wide: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
     val env = LocalEnv.current
     Row(Modifier.fillMaxWidth().tap("Play " + episodeLine(e), onHold, onPlay).padding(horizontal = G.gutter, vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp))) {
-            Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), e.title, Modifier.fillMaxSize())
+            Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), e.title, if (blurStill) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = Color.White)
             }
@@ -534,7 +542,7 @@ private fun EpisodeRow(e: Item, wide: Boolean, onHold: () -> Unit, onPlay: () ->
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 2)
             T(listOfNotNull(runtimeText(e.runtime ?: (e.totalSeconds / 60).toInt()), e.airDate?.take(10)?.let { "Aired " + shortDay(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
-            e.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.caption, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = if (wide) 4 else 3) }
+            e.overview?.takeIf { it.isNotBlank() && !hideText }?.let { T(it, Type.caption, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = if (wide) 4 else 3) }
         }
     }
 }

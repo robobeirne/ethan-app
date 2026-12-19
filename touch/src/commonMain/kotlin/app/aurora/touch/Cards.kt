@@ -99,7 +99,7 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
         Art(catalog.imageUrl(img), name, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val bottom = if (item.progress != null) 12.dp else 7.dp
-        val logo = item.logoUrl
+        val logo = item.logoUrl?.takeIf { Roaming.titleArt }
         if (logo != null && !still) {
             Art(catalog.imageUrl(logo), name, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottom).fillMaxWidth(0.58f).fillMaxHeight(0.3f),
                 scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true)

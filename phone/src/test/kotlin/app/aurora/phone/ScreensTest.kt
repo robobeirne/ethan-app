@@ -150,6 +150,16 @@ abstract class ScreensBase(private val device: String) {
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Next"), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("24-your-year")
+        // Settings: the sections, then Playback.
+        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.onNodeWithText("Settings").performScrollTo().performClick()
+        waitFor("Navigation & Cards")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("28-settings")
+        rule.onNode(androidx.compose.ui.test.hasText("Playback") and androidx.compose.ui.test.hasClickAction()).performClick()
+        waitFor("Preferred quality")
+        rule.mainClock.advanceTimeBy(1_000)
+        snap("29-settings-playback")
         // My List's requests, then Search and a title the server can fetch.
         rule.onAllNodesWithText("You").onFirst().performClick()
         rule.onAllNodesWithText("My List").onFirst().performClick()
