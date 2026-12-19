@@ -104,6 +104,7 @@ class PlayerOnFakeServerTest {
         val until = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < until) {
             (device.findObject(By.textContains(text)) ?: device.findObject(By.descContains(text)))?.let { return it }
+            dismissSystemDialog()
             Thread.sleep(250)
         }
         val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
@@ -111,6 +112,18 @@ class PlayerOnFakeServerTest {
         fail("\"$text\" did not show within ${ms / 1000} s. Screen:\n" + tree.lines().filter { "text=\"\"" !in it || "content-desc=\"\"" !in it }.joinToString("\n").take(6000))
         error("unreachable")
     }
+
+    /**
+     * A freshly booted emulator often shows "Pixel Launcher isn't responding" over the app. That is
+     * the emulator's own launcher, not this app (an app fault would name the app): answer Wait.
+     */
+    private fun dismissSystemDialog() {
+        if (device.findObject(By.textContains("isn't responding")) == null) return
+        if (device.findObject(By.textContains("$appLabel isn't responding")) != null) fail("The app stopped responding")
+        device.findObject(By.text("Wait"))?.click()
+    }
+
+    private val appLabel by lazy { inst.targetContext.applicationInfo.loadLabel(inst.targetContext.packageManager).toString() }
 
     private fun snap(name: String) {
         device.executeShellCommand("screencap -p $SHOTS/%02d-%s.png".format(++shots, name))
