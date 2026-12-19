@@ -164,12 +164,14 @@ Needs JDK 21 and the Android SDK (platform 37.2).
 ./gradlew :app:recordRoborazziAuroraDebug     # screenshots of every screen
 ./gradlew :phone:assembleAuroraDebug          # the phone and tablet app, a debug APK
 ./gradlew :touch:testAndroidHostTest :phone:testAuroraDebugUnitTest   # its tests
+./gradlew :ios:compileKotlinIosArm64            # the iPhone and iPad app's Kotlin half, on any machine
 ```
 
 - `silo/`: the shared core. The Silo API client, the playback protocol, the list and recommendation rules and the demo library. Kotlin Multiplatform: it builds for Android and the JVM and compiles for iOS. Tested on the JVM.
 - `app/`: the Fire TV app. Jetpack Compose, Media3 ExoPlayer, Coil.
 - `touch/`: the phone and tablet screens, in Compose Multiplatform: sign-in, profiles, Home, Films, Series, Search and the title page. The same screens build for iPhone and iPad.
 - `phone/`: the Android phone and tablet app around those screens, with the player (Media3 and the FFmpeg sound decoder, as on the Fire TV). In early testing.
+- `ios/`: the iPhone and iPad app around the same screens, with Apple's own player. The Kotlin half builds the TouchKit framework; `ios/app/` holds the SwiftUI shell and an XcodeGen spec. On a Mac: `brew install xcodegen`, `cd ios/app && xcodegen generate`, then open `Aurora.xcodeproj` and run. In early testing.
 - `brands/`: the name, app id and update source of each build. See [docs/brands.md](docs/brands.md) to ship the app under your own name with your server address built in.
 
 Signed releases are described in [docs/releasing.md](docs/releasing.md).

@@ -1,0 +1,70 @@
+# The iPhone and iPad app. XcodeGen turns this file into Aurora.xcodeproj:
+#   brew install xcodegen && cd ios/app && xcodegen generate
+# The brand comes from build settings, so one project builds any brand:
+#   xcodebuild ... BRAND_NAME="My Brand" BRAND_KEY=mybrand PRODUCT_BUNDLE_IDENTIFIER=org.example.app
+# BUILT_IN_SERVER stays empty in the repository: pass it on the command line for a build of your own.
+name: Aurora
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    BRAND_NAME: Aurora
+    BRAND_KEY: aurora
+    BUILT_IN_SERVER: ""
+    PRODUCT_BUNDLE_IDENTIFIER: io.github.robobeirne.aurora.ios
+targets:
+  Aurora:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_NAME: Aurora
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        # The Gradle step below writes files outside Xcode's sandbox.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # The Kotlin half: a static framework that Gradle builds for the SDK and chip Xcode asks for.
+        FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: ["-framework", "TouchKit"]
+        ARCHS: arm64
+    preBuildScripts:
+      - name: Build the Kotlin framework
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/../.."
+          ./gradlew :ios:embedAndSignAppleFrameworkForXcode
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: $(BRAND_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        BrandKey: $(BRAND_KEY)
+        BuiltInServer: $(BUILT_IN_SERVER)
+        UILaunchScreen:
+          UIColorName: ""
+        UIRequiresFullScreen: false
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Compose Multiplatform draws at the screen's full rate only with this set.
+        CADisableMinimumFrameDurationOnPhone: true
+        # A home server answers over plain HTTP on the local network; anything else needs HTTPS.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Finds and plays from your Silo server on your home network.
+        ITSAppUsesNonExemptEncryption: false

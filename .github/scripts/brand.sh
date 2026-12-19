@@ -21,7 +21,7 @@ printf '%s' "$NAME" | grep -Eq '^[A-Za-z0-9 ._-]+$' || { echo "name= in $FILE mu
 echo "Brand $BRAND: $NAME, released as $APK."
 {
   echo "BRAND=$BRAND"
-  echo "VARIANT=${BRAND^}"
+  echo "VARIANT=$(printf %s "${BRAND:0:1}" | tr a-z A-Z)${BRAND:1}"
   echo "BRAND_NAME=$NAME"
   echo "APK_NAME=$APK"
 } >> "${GITHUB_ENV:-/dev/stdout}"
