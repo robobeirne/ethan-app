@@ -67,7 +67,8 @@ import kotlinx.coroutines.launch
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, modifier: Modifier = Modifier, onTap: () -> Unit) {
     Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
         Art(posterUrl, title, Modifier.fillMaxSize())
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(8.dp)) {
+        // The band goes near solid behind the words, so a title printed on the art never shows through them.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0xE0000000), 1f to Color(0xF2000000))).padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 8.dp)) {
             Column {
                 T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, weight = FontWeight.Bold, maxLines = 1)
                 if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }

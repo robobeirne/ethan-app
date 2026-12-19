@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -130,6 +131,8 @@ fun YouScreen(width: Int) {
         add(YouDoor("history", "History", "What you watched, and titles you hid.", Icons.Filled.History, 0xFF9B51E0) { nav.open(Page.History) })
     }
     val wide = width >= 600
+    // A door's name sits on one line in display type: each tile needs about 170dp, more at large text.
+    val across = (width / (170 * LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 4)
     SkyBox { Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars)
             .padding(horizontal = G.gutter, vertical = 12.dp),
@@ -138,11 +141,11 @@ fun YouScreen(width: Int) {
         Gap(h = 4.dp)
         T("Your notifications, your calendar and your history.", Type.body)
         Gap(h = 16.dp)
-        // Four doors in a row on a tablet, as the TV sets them; two by two on a phone.
-        doors.chunked(if (wide) 4 else 2).forEach { line ->
+        // Four doors in a row on a tablet, as the TV sets them; two by two on a phone; fewer when the names would not fit.
+        doors.chunked(across).forEach { line ->
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 line.forEach { d -> DoorTile(d, Modifier.weight(1f), if (wide) 168 else 148) }
-                repeat((if (wide) 4 else 2) - line.size) { Spacer(Modifier.weight(1f)) }
+                repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         Gap(h = 10.dp)
@@ -182,7 +185,7 @@ private fun DoorTile(d: YouDoor, modifier: Modifier, height: Int) {
     val tint = Color(d.tint)
     val shape = RoundedCornerShape(10.dp)
     Box(
-        modifier.height(height.dp).clip(shape)
+        modifier.heightIn(min = height.dp).clip(shape)
             .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.6f).compositeOver(G.surface), tint.copy(alpha = 0.12f).compositeOver(G.surface))))
             .tap("${d.name}. ${d.line}", null, d.go),
     ) {

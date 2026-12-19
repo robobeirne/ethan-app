@@ -40,10 +40,57 @@ jobs:
             touch/build/reports
             phone/build/reports
 
+  android:
+    # The phone app on an Android emulator: the player against a fake Silo server
+    # (tools/fake-silo), then random taps through the demo library.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Brand
+        run: bash .github/scripts/brand.sh
+      - name: Build the phone app and its emulator test
+        run: ./gradlew ":phone:assemble${VARIANT}Debug" ":phone:assemble${VARIANT}DebugAndroidTest" --stacktrace
+      - name: Fake Silo server
+        run: |
+          nohup python3 tools/fake-silo/server.py --port 8099 > fake-silo.log 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8099/api/v2/system/identity && break; sleep 0.5; done
+      - name: Player test and random taps on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          # Sound stays on: the player needs an audio output to start.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -camera-front none
+          disable-animations: false
+          script: bash .github/scripts/android-emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-emulator
+          path: |
+            android-walk
+            fake-silo.log
+            phone/build/reports/androidTests
+            phone/build/outputs/androidTest-results
+          if-no-files-found: ignore
+
   ios:
     # The iPhone and iPad app on one of GitHub's Mac machines: the Kotlin framework, the Xcode
     # build for the simulator, a scripted walk through the demo library on an iPhone and an iPad
-    # simulator, then a fresh start on each with screenshots.
+    # simulator, the player against a fake Silo server, then a fresh start on each with screenshots.
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -74,6 +121,9 @@ jobs:
           tail -n 20 ios/build/xcodebuild.log
       - name: Walk through the demo library on an iPhone and an iPad simulator
         run: bash .github/scripts/ios-walk.sh ios/build/dd
+      - name: Player on an iPhone simulator against a fake Silo server
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash .github/scripts/ios-player.sh ios/build/dd "$APP_ID"
       - name: Start on an iPhone and an iPad simulator
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash .github/scripts/ios-screens.sh ios/build/dd/Build/Products/Debug-iphonesimulator/Aurora.app "$APP_ID"
@@ -84,4 +134,5 @@ jobs:
           path: |
             ios-screens
             ios-walk
+            ios-player
           if-no-files-found: ignore

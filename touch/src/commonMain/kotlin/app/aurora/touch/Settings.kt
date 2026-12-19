@@ -135,7 +135,8 @@ private suspend fun loadPage(id: String, c: Catalog): PageData {
 fun SettingsScreen(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
-    val wide = isWide(width)
+    // Two panes need room for both: below 840dp (a tablet split in half) the list opens pages.
+    val wide = width >= 840
     var chosen by rememberSaveable { mutableStateOf(SettingsPages.all.first().id) }
     SkyBox { Column(Modifier.fillMaxSize()) {
         BackBar("")
