@@ -213,36 +213,47 @@ class ScenarioTests {
      * outright, and the app comes back signed in.
      */
     @Test fun leavingAndComingBackMidEpisode(): Unit = with(Driver("restart")) {
-        try {
-            launch(); signIn(); playFirstEpisode()
-            find("Recap skipped", 45_000)
-            device.pressHome()
-            waitState("a paused report when the app left the screen") { s -> s.positions.any { it.optBoolean("paused") } }
-            relaunch()
-            // The player comes back paused; a tap brings its controls and the close button.
-            Thread.sleep(2_000)
-            if (!shows("Close the player")) tapPicture()
-            find("Close the player", 20_000)
-            snap("back-in-player")
-            device.pressBack()
-            find("First Light", 20_000)
-            waitState("the stream closed") { it.open.isEmpty() }
+        launch(); signIn(); playFirstEpisode()
+        find("Recap skipped", 45_000)
+        device.pressHome()
+        waitState("a paused report when the app left the screen") { s -> s.positions.any { it.optBoolean("paused") } }
+        relaunch()
+        // The player comes back paused; a tap brings its controls and the close button.
+        Thread.sleep(2_000)
+        if (!shows("Close the player")) tapPicture()
+        find("Close the player", 20_000)
+        snap("back-in-player")
+        device.pressBack()
+        find("First Light", 20_000)
+        waitState("the stream closed") { it.open.isEmpty() }
 
-            device.executeShellCommand("settings put global always_finish_activities 1")
-            tap("Play S1:E1")
-            find("Recap skipped", 45_000)
-            device.pressHome()
-            waitState("the stream closed when Android ended the player") { it.starts.size == 2 && it.open.isEmpty() }
-            relaunch()
-            // Android ended every screen, so the app starts afresh, still signed in: Home, or the page it kept.
-            val until = System.currentTimeMillis() + 30_000
-            while (System.currentTimeMillis() < until && !shows("More info") && !shows("Play S1:E1")) Thread.sleep(500)
-            assertTrue("signed in after the restart", shows("More info") || shows("Play S1:E1"))
-            assertTrue("no sign-in screen", !shows("Try the demo library"))
-            snap("signed-in-after-restart")
-        } finally {
-            device.executeShellCommand("settings put global always_finish_activities 0")
+        // Android ends the screens of an app out of sight when it needs the room: the player must
+        // still close its stream. Ending them by hand runs the same path as the system does.
+        tap("Play S1:E1")
+        find("Recap skipped", 45_000)
+        device.pressHome()
+        waitState("a paused report for the second stream") { s -> s.positions.count { it.optBoolean("paused") && it.optString("session") == s.starts.last().optString("session") } > 0 }
+        endEveryScreen()
+        waitState("the stream closed when Android ended the player") { it.starts.size == 2 && it.open.isEmpty() }
+        relaunch()
+        // Every screen ended, so the app starts afresh, still signed in: Home, or the page it kept.
+        val until = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < until && !shows("More info") && !shows("Play S1:E1")) Thread.sleep(500)
+        assertTrue("signed in after the restart", shows("More info") || shows("Play S1:E1"))
+        assertTrue("no sign-in screen", !shows("Try the demo library"))
+        snap("signed-in-after-restart")
+    }
+
+    /** Ends every screen of the app while it is out of sight, as Android does when it needs the room. */
+    private fun endEveryScreen() {
+        val inst = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync {
+            val monitor = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+            listOf(androidx.test.runner.lifecycle.Stage.PAUSED, androidx.test.runner.lifecycle.Stage.STOPPED)
+                .flatMap { monitor.getActivitiesInStage(it) }
+                .forEach { it.finish() }
         }
+        inst.waitForIdleSync()
     }
 
     private fun Driver.relaunch() {
