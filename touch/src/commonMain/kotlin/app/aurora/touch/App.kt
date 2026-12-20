@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,16 +69,15 @@ import app.aurora.touch.design.Type
 /** The whole touch app. The host draws this as its only screen. */
 @Composable
 fun TouchApp(env: TouchEnv) {
-    val nav = remember {
-        Nav(
-            when {
-                env.demo -> if (env.store.profile != null) Gate.Library else Gate.Profiles
-                env.store.accessToken == null -> Gate.SignIn
-                env.store.profile == null -> Gate.Profiles
-                else -> Gate.Library
-            },
-        )
+    val gate = {
+        when {
+            env.demo -> if (env.store.profile != null) Gate.Library else Gate.Profiles
+            env.store.accessToken == null -> Gate.SignIn
+            env.store.profile == null -> Gate.Profiles
+            else -> Gate.Library
+        }
     }
+    val nav = rememberSaveable(saver = Nav.saver(gate)) { Nav(gate()) }
     // The server ends a session it no longer knows: back to sign-in, from any page.
     remember(env) { env.silo.onSignedOut = { nav.reset(Gate.SignIn) }; 0 }
     TouchTheme {
