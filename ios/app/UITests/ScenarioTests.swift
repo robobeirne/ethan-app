@@ -103,17 +103,19 @@ final class ScenarioTests: FakeSiloCase {
     func testSoundAndSubtitleTracksAreOffered() {
         start("tracks"); signIn(); playFirstEpisode()
         wait("Recap skipped", timeout: 45)
-        // Apple names this button differently across iOS versions; on a miss, the failure lists every
-        // label the player showed after each tap, so the name can be read off the log.
+        // Apple's controls hold the sound and subtitle choices in More Controls (iOS 26), or in a button
+        // of their own on older versions. On a miss, the failure lists every label the player showed.
         let words = ["subtitle", "audio", "language", "caption", "media", "track"]
         let byWord = NSPredicate(format: words.map { _ in "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@" }.joined(separator: " OR "), argumentArray: words.flatMap { [$0, $0] })
-        let menu = app.buttons.matching(byWord).firstMatch
+        let more = NSPredicate(format: "identifier == 'Overflow Menu' OR label == 'More Controls'")
+        let menu = app.buttons.matching(NSCompoundPredicate(orPredicateWithSubpredicates: [byWord, more])).firstMatch
         var shown: [String] = []
-        for attempt in 1...4 where !menu.exists {
+        for attempt in 1...3 where !menu.exists {
+            // A tap shows the controls when hidden and hides them when shown, so look before each tap.
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
             // Paused, the controls stay up.
             let pause = app.buttons["Pause"]
-            if pause.waitForExistence(timeout: 1) { pause.tap() }
+            if pause.waitForExistence(timeout: 2) { pause.tap() }
             _ = menu.waitForExistence(timeout: 2)
             shown.append("after tap \(attempt): " + labelsNow().joined(separator: "; "))
         }

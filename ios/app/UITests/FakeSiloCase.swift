@@ -90,8 +90,9 @@ class FakeSiloCase: XCTestCase {
 
     /// Closes the player with Apple's own button, shown by a tap on the picture.
     func closePlayer() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         let done = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Done", "Dismiss"])).firstMatch
+        // A tap shows Apple's controls when hidden and hides them when shown.
+        if !done.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap() }
         if done.waitForExistence(timeout: 5) { done.tap() } else { app.swipeDown(velocity: .fast) }
     }
 
