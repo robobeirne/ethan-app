@@ -85,32 +85,62 @@ final class ScenarioTests: FakeSiloCase {
         XCTAssertEqual(s.count("logins"), 1, "one sign-in only")
     }
 
+    /// Every label on screen, read in one go. Apple's controls hide about 3 s after a tap while the
+    /// film plays, so a slow query can miss them.
+    private func labelsNow() -> [String] {
+        guard let root = try? app.snapshot() else { return ["no snapshot"] }
+        var out: [String] = []
+        func walk(_ n: XCUIElementSnapshot) {
+            if !n.label.isEmpty || !n.identifier.isEmpty { out.append("\(n.elementType.rawValue) \(n.label) [\(n.identifier)]") }
+            n.children.forEach(walk)
+        }
+        walk(root)
+        return out
+    }
+
     /// A file with two sound tracks and two subtitle tracks: Apple's track menu lists both languages,
     /// and picking French keeps the stream playing. The Android phone runs the same check.
     func testSoundAndSubtitleTracksAreOffered() {
         start("tracks"); signIn(); playFirstEpisode()
         wait("Recap skipped", timeout: 45)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         // Apple names this button differently across iOS versions; on a miss, the failure lists every
-        // button the player shows, so the name can be read off the log.
-        let words = ["subtitle", "audio", "language", "caption", "media selection"]
-        let menu = app.buttons.matching(NSPredicate(format: words.map { _ in "label CONTAINS[c] %@" }.joined(separator: " OR "), argumentArray: words)).firstMatch
-        if !menu.waitForExistence(timeout: 10) {
+        // label the player showed after each tap, so the name can be read off the log.
+        let words = ["subtitle", "audio", "language", "caption", "media", "track"]
+        let byWord = NSPredicate(format: words.map { _ in "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@" }.joined(separator: " OR "), argumentArray: words.flatMap { [$0, $0] })
+        let menu = app.buttons.matching(byWord).firstMatch
+        var shown: [String] = []
+        for attempt in 1...4 where !menu.exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
-            if !menu.waitForExistence(timeout: 5) {
-                let labels = app.buttons.allElementsBoundByIndex.map { "\($0.label) [\($0.identifier)]" }
-                XCTFail("no track menu among the player's buttons: \(labels)")
-                return
+            // Paused, the controls stay up.
+            let pause = app.buttons["Pause"]
+            if pause.waitForExistence(timeout: 1) { pause.tap() }
+            _ = menu.waitForExistence(timeout: 2)
+            shown.append("after tap \(attempt): " + labelsNow().joined(separator: "; "))
+        }
+        guard menu.exists else {
+            XCTFail("no track menu in the player:\n" + shown.joined(separator: "\n"))
+            return
+        }
+        snap("controls")
+        menu.tap()
+        let french = el("French")
+        if !french.waitForExistence(timeout: 5) {
+            // Newer versions open a menu of Audio and Subtitles first.
+            for w in ["Audio", "Languages", "Subtitles"] where !french.exists {
+                let item = el(w)
+                if item.exists { item.tap(); _ = french.waitForExistence(timeout: 3) }
             }
         }
-        menu.tap()
-        wait("French", timeout: 10)
-        wait("English", timeout: 10)
+        guard french.exists else {
+            XCTFail("the track menu shows no French: " + labelsNow().joined(separator: "; "))
+            return
+        }
+        XCTAssertTrue(el("English").exists, "the track menu lists English too: " + labelsNow().joined(separator: "; "))
         snap("track-menu")
-        el("French").tap() // a menu item or a button, as the iOS version has it
+        french.tap()
         sleep(3)
         snap("french-picked")
-        XCTAssertTrue(seen().open.count == 1, "the stream keeps playing after a track change: \(seen().o)")
+        XCTAssertTrue(seen().open.count == 1, "the stream keeps going after a track change: \(seen().o)")
         closePlayer()
         wait("First Light", timeout: 20)
         waitSeen("the stream closed") { $0.open.isEmpty }
