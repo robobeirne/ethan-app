@@ -27,9 +27,14 @@ class ProcessRestartTest {
         val before = pid()
         assertTrue("the app's process runs before Android ends it", before.isNotEmpty())
 
-        device.executeShellCommand("am kill $pkg")
-        val until = System.currentTimeMillis() + 10_000
-        while (pid().isNotEmpty() && System.currentTimeMillis() < until) Thread.sleep(250)
+        // am kill ends only a process Android already counts as background. For a second or two
+        // after Home the app still counts as recently seen, and Android ignores the command, so
+        // send it again until the process is gone, as Android itself would when it needs the room.
+        val until = System.currentTimeMillis() + 20_000
+        while (pid().isNotEmpty() && System.currentTimeMillis() < until) {
+            device.executeShellCommand("am kill $pkg")
+            Thread.sleep(500)
+        }
         assertTrue("the app's process ended (it was $before, now \"${pid()}\")", pid().isEmpty())
         assertTrue("nothing left open on the server", state().open.isEmpty())
 
