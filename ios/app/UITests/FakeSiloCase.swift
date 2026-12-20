@@ -91,9 +91,18 @@ class FakeSiloCase: XCTestCase {
     /// Closes the player with Apple's own button, shown by a tap on the picture.
     func closePlayer() {
         let done = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Done", "Dismiss"])).firstMatch
-        // A tap shows Apple's controls when hidden and hides them when shown.
-        if !done.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap() }
-        if done.waitForExistence(timeout: 5) { done.tap() } else { app.swipeDown(velocity: .fast) }
+        let video = app.otherElements["Video"]
+        for _ in 1...3 {
+            // A tap shows Apple's controls when hidden and hides them when shown.
+            if !done.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap() }
+            // The controls hide by themselves about 3 s after a tap while the film plays: read where the
+            // button is in one snapshot and tap there, so a button that just went cannot fail the test.
+            guard done.waitForExistence(timeout: 3), let f = try? done.snapshot().frame else { continue }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+            for _ in 0..<10 where video.exists { usleep(300_000) }
+            if !video.exists { return }
+        }
+        app.swipeDown(velocity: .fast)
     }
 
     func snap(_ name: String) {
