@@ -80,7 +80,9 @@ final class WalkTests: XCTestCase {
         snap("home")
 
         tap("More info")
-        XCTAssertTrue(el("Play", part: true).waitForExistence(timeout: 20) || el("Resume", part: true).exists, "The title page did not open.\n\(app.debugDescription)")
+        // Home has a Resume button too, so only the title page's Back shows the page opened.
+        let backButton = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Back", "Back,")).firstMatch
+        XCTAssertTrue(backButton.waitForExistence(timeout: 20), "The title page did not open.\n\(app.debugDescription)")
         snap("title")
         back()
 
