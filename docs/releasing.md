@@ -20,7 +20,7 @@ From a terminal with the GitHub CLI:
 gh workflow run release.yml -f version=0.32.0
 ```
 
-Either way the Release workflow runs the tests, builds and signs the APK of the brand named in `brands/default`, and publishes it with its `.sha256`. The release text comes from `docs/release-notes/<tag>.md` when that file exists. Without the file, GitHub writes the notes from the merged pull requests.
+Either way the Release workflow runs the tests, builds and signs two APKs of the brand named in `brands/default`, and publishes each with its `.sha256`: the Fire TV app (`aurora.apk`) and the phone and tablet app (`aurora_phone.apk`). Both carry the version in `app/build.gradle.kts`. The phone file goes up second and its name sorts after the TV file's: Fire TV updaters up to 0.47 take the first `.apk` of a release. The release text comes from `docs/release-notes/<tag>.md` when that file exists. Without the file, GitHub writes the notes from the merged pull requests.
 
 ## Secrets the workflow needs
 

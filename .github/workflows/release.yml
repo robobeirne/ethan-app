@@ -1,7 +1,9 @@
 name: Release
 
-# Builds, signs and publishes a release that the in-app updater accepts: the
-# APK plus its .sha256 checksum. Two ways to start a release:
+# Builds, signs and publishes a release: the Fire TV APK plus its .sha256
+# checksum, which the in-app updater accepts, and the phone and tablet APK
+# with its own checksum. Both carry the version in app/build.gradle.kts.
+# Two ways to start a release:
 #
 #   1. Push a tag such as v0.6.0.
 #   2. Actions > Release > Run workflow, and type a version such as 0.32.0.
@@ -12,7 +14,7 @@ name: Release
 # exists. Without the file, GitHub writes the notes from the merged pull requests.
 #
 # The brand in brands/default decides what is built: its name titles the release
-# and its apk= line names the file.
+# and its apk= line names the TV file. The phone file adds _phone to that name.
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   RELEASE_KEYSTORE_BASE64    base64 of the keystore file
@@ -66,7 +68,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Tests
-        run: ./gradlew :silo:jvmTest ":app:test${VARIANT}DebugUnitTest"
+        run: ./gradlew :silo:jvmTest ":app:test${VARIANT}DebugUnitTest" :touch:testAndroidHostTest ":phone:test${VARIANT}DebugUnitTest"
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -74,7 +76,7 @@ jobs:
           test -n "$KEYSTORE_B64" || { echo "RELEASE_KEYSTORE_BASE64 secret is missing"; exit 1; }
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-      - name: Build signed APK
+      - name: Build signed APKs
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -83,14 +85,18 @@ jobs:
         run: |
           # The build reads a built-in server per brand: DEFAULT_SERVER_<KEY>.
           export "DEFAULT_SERVER_${BRAND^^}=$DEFAULT_SERVER"
-          ./gradlew ":app:assemble${VARIANT}Release"
-      - name: Check signature and write checksum
+          ./gradlew ":app:assemble${VARIANT}Release" ":phone:assemble${VARIANT}Release"
+      - name: Check signatures and write checksums
         run: |
-          # A fixed name keeps releases/latest/download/<name> working for every release.
+          # Fixed names keep releases/latest/download/<name> working for every release.
+          # An unsigned build is named *-unsigned.apk, so a missing key fails the copy.
           cp "app/build/outputs/apk/$BRAND/release/app-$BRAND-release.apk" "$APK_NAME"
+          cp "phone/build/outputs/apk/$BRAND/release/phone-$BRAND-release.apk" "$PHONE_APK_NAME"
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          "$APKSIGNER" verify --print-certs "$APK_NAME" | head -3
-          sha256sum "$APK_NAME" > "$APK_NAME.sha256"
+          for f in "$APK_NAME" "$PHONE_APK_NAME"; do
+            "$APKSIGNER" verify --print-certs "$f" | head -3
+            sha256sum "$f" > "$f.sha256"
+          done
           rm -f "$RUNNER_TEMP/release.jks"
       - name: Publish release
         env:
@@ -102,3 +108,6 @@ jobs:
           else
             gh release create "$TAG" "$APK_NAME" "$APK_NAME.sha256" --title "$BRAND_NAME $VERSION" --target "$SHA" --generate-notes
           fi
+          # The phone files go up after the TV files, so the TV file stays first in upload order:
+          # Fire TV updaters up to 0.47 take the first .apk in the release.
+          gh release upload "$TAG" "$PHONE_APK_NAME" "$PHONE_APK_NAME.sha256"

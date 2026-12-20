@@ -137,6 +137,21 @@ adb install aurora.apk
 
 Each release also carries `aurora.apk.sha256`. Compare it with `sha256sum aurora.apk` if you want proof of an untouched download.
 
+## Install on an Android phone or tablet
+
+The phone and tablet app is in early testing. One file serves both: phones get a bottom bar, tablets a side rail. It needs Android 8 or later and installs beside the Fire TV app.
+
+1. On the phone or tablet, open this address in the browser:
+
+```
+https://github.com/robobeirne/aurora/releases/latest/download/aurora_phone.apk
+```
+
+2. Open the downloaded file. Android asks once to allow installs from the browser: allow it, go back and tap Install.
+3. Sign in with your Silo server address, or try the demo library.
+
+The app has no updater yet. For a new version, download the same address again and install over the old one: your sign-in stays. Each release carries `aurora_phone.apk.sha256` too.
+
 ## Screens
 
 Rendered by the test suite against the demo library at 1920x1080. `./gradlew :app:recordRoborazziAuroraDebug` writes every screen, about 200 of them, to `app/build/outputs/roborazzi`.

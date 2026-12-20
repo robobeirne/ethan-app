@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Runs on CI's Android emulator, with tools/fake-silo/server.py listening on the runner (10.0.2.2 from
-# inside the emulator). Four checks, each reported, then the job fails if any failed:
+# inside the emulator). Five checks, each reported, then the job fails if any failed:
 #   1. the phone tests: the player on two episodes, then every fake-server scenario;
 #   2. a real restart: phone-e2e ends the app's process mid-episode from a process of its own;
-#   3. the player test again on a tablet screen;
-#   4. a random-tap run of the demo library, which fails on any crash or "not responding".
+#   3. the same restart test on the shrunk release build, the APK a release ships;
+#   4. the player test again on a tablet screen;
+#   5. a random-tap run of the demo library, which fails on any crash or "not responding".
 # Screenshots and logs land in android-walk/ for the job's artifact.
 set -uo pipefail
 : "${VARIANT:?}" "${BRAND:?}"
@@ -12,6 +13,7 @@ out=android-walk
 mkdir -p "$out"
 adb logcat -c || true
 failed=()
+aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 
 # Gradle passes a run in which a test class failed to load: the test orchestrator drops the class
 # when it lists the tests. So count what ran against what the sources declare.
@@ -52,6 +54,32 @@ cp -r phone-e2e/build/reports/androidTests/connected "$out/phone-reports/e2e" 2>
 adb logcat -d > "$out/restart-logcat.txt" 2>&1 || true
 echo "::endgroup::"
 
+echo "::group::The shrunk release build: the same restart test"
+# R8 shrinks only the release build, and a class it drops by mistake fails only there. This is
+# the release APK with the debug key in place of the release key (-PreleaseWithDebugKey).
+adb logcat -c || true
+rapk="$(ls phone/build/outputs/apk/"$BRAND"/release/*.apk | head -1)"
+rpkg="$("$aapt2" dump packagename "$rapk")"
+echo "Installing $rapk ($rpkg)"
+if adb install -r "$rapk" && ./gradlew --console=plain ":phone-e2e:connected${VARIANT}DebugAndroidTest" \
+    -Pandroid.testInstrumentationRunnerArguments.fakeSilo=http://10.0.2.2:8099 \
+    -Pandroid.testInstrumentationRunnerArguments.releasePackage="$rpkg" \
+    -Pandroid.testInstrumentationRunnerArguments.shotsPrefix=release-; then
+  # The driver logs the package it drives: a pass on the debug app instead must not count.
+  adb logcat -d -s Driver | grep -q "Driving $rpkg" || failed+=("release build restart test: the driver did not drive $rpkg")
+else
+  failed+=("release build restart test")
+fi
+ran_all "$(cat phone-e2e/src/main/kotlin/app/aurora/phone/*.kt | grep -c '@Test')" "release build restart test" phone-e2e
+cp -r phone-e2e/build/reports/androidTests/connected "$out/phone-reports/e2e-release" 2>/dev/null || true
+adb logcat -d > "$out/release-logcat.txt" 2>&1 || true
+adb logcat -d -b crash > "$out/release-crash.txt" 2>&1 || true
+if grep -q "$rpkg" "$out/release-crash.txt"; then
+  echo "The release build crashed:"; head -60 "$out/release-crash.txt"
+  failed+=("release build crash")
+fi
+echo "::endgroup::"
+
 echo "::group::The player test again, on a tablet screen"
 adb logcat -c || true
 adb shell wm size 1600x2560
@@ -73,7 +101,6 @@ echo "::endgroup::"
 
 echo "::group::Random taps through the demo library"
 apk="$(ls phone/build/outputs/apk/"$BRAND"/debug/*.apk | head -1)"
-aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 pkg="$("$aapt2" dump packagename "$apk")"
 echo "Installing $apk ($pkg)"
 adb install -r "$apk"

@@ -27,14 +27,19 @@ class Driver(private val name: String, scenario: String = "basic") {
     private val inst = InstrumentationRegistry.getInstrumentation()
     val device: UiDevice = UiDevice.getInstance(inst)
     val server: String = InstrumentationRegistry.getArguments().getString("fakeSilo") ?: "http://10.0.2.2:8099"
-    /** The app under test: this process's own app, or another one named by the appPackage argument (phone-e2e). */
-    val pkg: String = InstrumentationRegistry.getArguments().getString("appPackage") ?: inst.targetContext.packageName
+    /**
+     * The app under test: this process's own app, or another one (phone-e2e): the shrunk release
+     * build when the releasePackage argument names it, else the debug build that appPackage names.
+     */
+    val pkg: String = InstrumentationRegistry.getArguments().let { it.getString("releasePackage") ?: it.getString("appPackage") }
+        ?: inst.targetContext.packageName
     private val shots = "$SHOTS/" + (InstrumentationRegistry.getArguments().getString("shotsPrefix") ?: "") + name
     private var shot = 0
 
     init {
         // The aurora sky moves all the time, so the screen is never idle: look without waiting for it.
         Configurator.getInstance().waitForIdleTimeout = 0
+        android.util.Log.i("Driver", "Driving $pkg")
         call("POST", "/api/v2/fake/reset", JSONObject().put("scenario", scenario).toString())
         device.executeShellCommand("mkdir -p $shots")
     }

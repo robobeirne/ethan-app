@@ -35,6 +35,17 @@ class UpdaterTest {
         assertEquals(null, Updater.parseChecksum("", "aurora-0.6.0.apk"))
     }
 
+    @Test fun takesTheTvApkNotThePhoneApk() {
+        // GitHub may list the phone file first: the updater still takes the TV file and its checksum.
+        val r = Release("v0.48.0", assets = listOf(
+            ReleaseAsset("aurora_phone.apk", "p"), ReleaseAsset("aurora_phone.apk.sha256", "ps"),
+            ReleaseAsset("aurora.apk", "t"), ReleaseAsset("aurora.apk.sha256", "ts"),
+        ))
+        assertEquals("t", r.apk?.url)
+        assertEquals("ts", r.checksum?.url)
+        assertEquals(null, Release("v0.48.0", assets = listOf(ReleaseAsset("aurora_phone.apk", "p"))).apk)
+    }
+
     @Test fun findsTheChecksumAsset() {
         val r = Release("v0.6.0", assets = listOf(ReleaseAsset("aurora-0.6.0.apk", "u"), ReleaseAsset("aurora-0.6.0.apk.sha256", "s")))
         assertEquals("s", r.checksum?.url)

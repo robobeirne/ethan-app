@@ -5,6 +5,7 @@
     <!-- Android hides other apps from an app unless it names them: the test reads the app's name. -->
     <queries>
         <package android:name="${appPackage}" />
+        <package android:name="${releasePackage}" />
     </queries>
     <application android:usesCleartextTraffic="true" />
 </manifest>

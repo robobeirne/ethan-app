@@ -38,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -80,6 +82,8 @@ private object SearchMemo { var query = ""; var results: List<Item>? = null }
 @Composable
 fun SearchScreen(width: Int) {
     val env = LocalEnv.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     val nav = LocalNav.current
     var text by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<Load<List<Item>>?>(null) }
@@ -152,7 +156,8 @@ fun SearchScreen(width: Int) {
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keep() }),
+            // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
+            keyboardActions = KeyboardActions(onSearch = { keep(); keyboard?.hide(); focus.clearFocus() }),
             modifier = Modifier.fillMaxWidth().padding(horizontal = G.gutter, vertical = 10.dp),
         )
         val r = results

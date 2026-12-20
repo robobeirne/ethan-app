@@ -59,8 +59,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Brand
         run: bash .github/scripts/brand.sh
-      - name: Build the phone app and its emulator test
-        run: ./gradlew ":phone:assemble${VARIANT}Debug" ":phone:assemble${VARIANT}DebugAndroidTest" ":phone-e2e:assemble${VARIANT}Debug" --stacktrace
+      - name: Build the phone app, its shrunk release build and its emulator test
+        # The release build is signed with the debug key here (-PreleaseWithDebugKey): the emulator
+        # runs the restart test on it too, since R8 can drop a class only the release build misses.
+        run: ./gradlew ":phone:assemble${VARIANT}Debug" ":phone:assemble${VARIANT}Release" ":phone:assemble${VARIANT}DebugAndroidTest" ":phone-e2e:assemble${VARIANT}Debug" -PreleaseWithDebugKey --stacktrace
       - name: Fake Silo server
         run: |
           nohup python3 tools/fake-silo/server.py --port 8099 > fake-silo.log 2>&1 &
