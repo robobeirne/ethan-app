@@ -2,10 +2,11 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
-## Unreleased
+## 0.47.1
 
-- Each release now carries the Android phone and tablet app too, as `aurora_phone.apk` with its checksum, signed with the same key as the Fire TV app. It takes the Fire TV app's version number, so a new release installs over an old one. The Fire TV updater takes only the Fire TV file.
+The Android phone and tablet app, the iPhone and iPad app in testing, and the Silo client shared by all of them. The Fire TV app works as before.
 
+- Each release now carries the Android phone and tablet app too, as a file ending in `_phone.apk`, with its checksum, signed with the same key as the Fire TV app. It takes the Fire TV app's version number, so a new release installs over an old one. The Fire TV updater takes only the Fire TV file.
 - The Silo client in `silo/` is Kotlin Multiplatform: one code base for the Fire TV, phones, tablets, iPhone and iPad. The Fire TV app works as before.
 - A first phone and tablet app for Android, in early testing: sign-in, profiles, Home, Films, Series, Search, title pages with seasons and episodes, and a player with the FFmpeg sound decoder. Phones get a bottom bar, tablets a side rail.
 - A first iPhone and iPad app, version 0.1.0, in early testing: the same screens, with Apple's own player. Files in MP4, MOV and HLS play as they are; the server repackages MKV and converts TrueHD and DTS. CI builds it on a Mac and starts it on an iPhone and an iPad simulator.
