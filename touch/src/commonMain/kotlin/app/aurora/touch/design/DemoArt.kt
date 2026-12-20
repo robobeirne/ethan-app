@@ -129,16 +129,19 @@ private fun demoFamily(i: Int): FontFamily {
 /** The scenes, ported line by line from the TV's DemoArtFetcher. Same seed, same picture. */
 object DemoScenes {
     private const val MOTIFS = 8
-    private val cache = LinkedHashMap<String, ImageBitmap>()
     private const val KEEP = 36
 
-    /** Read and written on the main thread only; drawing happens elsewhere. */
-    fun cached(key: String): ImageBitmap? = cache.remove(key)?.also { cache[key] = it }
+    /**
+     * The last [KEEP] scenes drawn. Read on the UI thread and written from wherever the drawing
+     * resumes, which is a worker thread under the Compose test runner: a plain map there lost an
+     * entry between the size check and the removal of the oldest.
+     */
+    private val cache = app.aurora.silo.SharedMap<String, ImageBitmap>(KEEP)
 
-    fun keep(key: String, bmp: ImageBitmap) {
-        cache[key] = bmp
-        while (cache.size > KEEP) cache.remove(cache.keys.first())
-    }
+    /** A kept scene, moved to the newest place so it stays longest. */
+    fun cached(key: String): ImageBitmap? = cache[key]?.also { cache[key] = it }
+
+    fun keep(key: String, bmp: ImageBitmap) { cache[key] = bmp }
 
     fun draw(kind: String, seed: Int): ImageBitmap = when (kind) {
         "poster" -> poster(seed)
