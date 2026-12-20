@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The fake Silo server on the CI runner, over plain HTTP. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android hides other apps from an app unless it names them: the test reads the app's name. -->
+    <queries>
+        <package android:name="${appPackage}" />
+    </queries>
+    <application android:usesCleartextTraffic="true" />
+</manifest>

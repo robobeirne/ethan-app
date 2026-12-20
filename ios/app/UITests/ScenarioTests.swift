@@ -85,6 +85,37 @@ final class ScenarioTests: FakeSiloCase {
         XCTAssertEqual(s.count("logins"), 1, "one sign-in only")
     }
 
+    /// A file with two sound tracks and two subtitle tracks: Apple's track menu lists both languages,
+    /// and picking French keeps the stream playing. The Android phone runs the same check.
+    func testSoundAndSubtitleTracksAreOffered() {
+        start("tracks"); signIn(); playFirstEpisode()
+        wait("Recap skipped", timeout: 45)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+        // Apple names this button differently across iOS versions; on a miss, the failure lists every
+        // button the player shows, so the name can be read off the log.
+        let words = ["subtitle", "audio", "language", "caption", "media selection"]
+        let menu = app.buttons.matching(NSPredicate(format: words.map { _ in "label CONTAINS[c] %@" }.joined(separator: " OR "), argumentArray: words)).firstMatch
+        if !menu.waitForExistence(timeout: 10) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+            if !menu.waitForExistence(timeout: 5) {
+                let labels = app.buttons.allElementsBoundByIndex.map { "\($0.label) [\($0.identifier)]" }
+                XCTFail("no track menu among the player's buttons: \(labels)")
+                return
+            }
+        }
+        menu.tap()
+        wait("French", timeout: 10)
+        wait("English", timeout: 10)
+        snap("track-menu")
+        el("French").tap() // a menu item or a button, as the iOS version has it
+        sleep(3)
+        snap("french-picked")
+        XCTAssertTrue(seen().open.count == 1, "the stream keeps playing after a track change: \(seen().o)")
+        closePlayer()
+        wait("First Light", timeout: 20)
+        waitSeen("the stream closed") { $0.open.isEmpty }
+    }
+
     /// A wrong password says so, and keeps the sign-in screen.
     func testWrongPasswordSaysSo() {
         start("badlogin"); signIn(home: false)
@@ -166,25 +197,41 @@ final class ScenarioTests: FakeSiloCase {
         waitSeen("the stream closed") { $0.open.isEmpty }
     }
 
-    /// Leaving mid-episode pauses it and tells Silo; coming back finds the player. After the app is
-    /// ended and opened again, it starts signed in.
+    /// Leaving mid-episode pauses it and gives the stream back to Silo at once; coming back opens a
+    /// fresh stream at the same second, paused. Ended mid-episode while out of sight, the app leaves
+    /// nothing open and starts again signed in.
     func testLeavingAndComingBackMidEpisode() {
         start(); signIn(); playFirstEpisode()
         wait("Recap skipped", timeout: 45)
         XCUIDevice.shared.press(.home)
-        waitSeen("a paused report when the app left the screen") { s in s.positions.contains { $0["paused"] as? Bool == true } }
+        let left = waitSeen("the stream closed when the app left the screen") { $0.starts.count == 1 && $0.open.isEmpty }
+        let at = left.stopPositions.last ?? -1
+        XCTAssertGreaterThanOrEqual(at, 15, "the stream stopped past the recap")
         app.activate()
-        sleep(2)
+        let back = waitSeen("a fresh stream at the second the viewer left", timeout: 30) { $0.starts.count == 2 }
+        let from = back.starts.last?["start_position"] as? Double ?? -1
+        XCTAssertGreaterThanOrEqual(from, at - 1, "the second stream starts where the first stopped")
+        sleep(3)
         snap("back-in-player")
+        let session = back.starts.last?["session"] as? String ?? ""
+        let moved = seen().positions.filter { $0["session"] as? String == session }.compactMap { $0["position"] as? Double }.filter { $0 > from + 2 }
+        XCTAssertTrue(moved.isEmpty, "paused on return: no progress past the place, saw \(moved)")
         closePlayer()
         wait("First Light", timeout: 20)
         waitSeen("the stream closed") { $0.open.isEmpty }
 
+        // Out of sight mid-episode, then ended, as iOS does to make room: nothing stays open.
+        tap("Play S1:E1")
+        wait("Recap skipped", timeout: 45)
+        XCUIDevice.shared.press(.home)
+        waitSeen("the third stream closed when the app left the screen") { $0.starts.count == 3 && $0.open.isEmpty }
         app.terminate()
         app.launchArguments = []
         app.launch()
         wait("More info", timeout: 30)
         XCTAssertFalse(shows("Try the demo library"), "still signed in after a restart")
+        let after = seen()
+        XCTAssertTrue(after.starts.count == 3 && after.open.isEmpty, "no stream opened by the restart: \(after.o)")
         snap("signed-in-after-restart")
     }
 }

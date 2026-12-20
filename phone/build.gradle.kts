@@ -111,6 +111,9 @@ android {
         buildConfig = true
     }
 
+    // The test driver, shared with phone-e2e, which drives this app from a process of its own.
+    sourceSets.getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
+
     testOptions {
         unitTests { isIncludeAndroidResources = true }
         execution = "ANDROIDX_TEST_ORCHESTRATOR"

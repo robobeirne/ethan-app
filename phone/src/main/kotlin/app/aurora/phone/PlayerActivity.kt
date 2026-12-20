@@ -47,6 +47,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -95,6 +96,7 @@ class PlayerActivity : ComponentActivity() {
         private const val SHUFFLE = "shuffle"
         private const val CHANNEL = "channel"
         private const val INCOGNITO = "incognito"
+        private const val PARKED = "parked"
         /** Seconds between progress reports, as the TV app sends them. */
         const val REPORT_EVERY_MS = 10_000L
         /** Buffering this long, with the player asked to play, brings the stall prompt. */
@@ -161,6 +163,8 @@ class PlayerActivity : ComponentActivity() {
     private var bufferingSince = 0L
     /** The request whose stream the player holds. */
     private var loaded: PlayRequest? = null
+    /** Set while the app is out of sight: the stream went back to Silo, this reopens it at the same second. */
+    private var parked: PlayRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -201,11 +205,19 @@ class PlayerActivity : ComponentActivity() {
                 Screen()
             }
         }
-        open(request(intent))
+        // Android ended the app out of sight and has now rebuilt this screen: come back paused where the
+        // viewer left, not from the start of what the intent asked for.
+        val restored = savedInstanceState?.getBundle(PARKED)?.let { request(Intent().putExtras(it)) }
+        if (restored != null) open(restored, play = false) else open(request(intent))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        parked?.let { r -> intent(this, title, r).extras?.let { outState.putBundle(PARKED, it) } }
     }
 
     /** Starts a Silo session for [req] and hands its stream to the player. */
-    private fun open(req: PlayRequest) {
+    private fun open(req: PlayRequest, play: Boolean = true) {
         problem = null; loading = true; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
         skip = null; undo = null; marks = null; request = req; bufferingSince = 0L
         lifecycleScope.launch {
@@ -217,7 +229,7 @@ class PlayerActivity : ComponentActivity() {
             try {
                 val st = s.start(req)
                 title = heading(st.watch, title)
-                load(req, st)
+                load(req, st, play)
             } catch (e: PlaybackUnavailable) {
                 problem = e.message; loading = false
             } catch (e: Throwable) {
@@ -227,14 +239,15 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun load(req: PlayRequest, st: StartedPlayback) {
+    private fun load(req: PlayRequest, st: StartedPlayback, play: Boolean = true) {
         val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
         val item = MediaItem.Builder().setUri(st.url).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         player.setMediaItem(item, (PlayMarks.startSeconds(req, st) * 1000).toLong().coerceAtLeast(0))
         loaded = req
         marks = PlayMarks(st)
         player.prepare()
-        player.play()
+        val inSight = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        player.playWhenReady = play && inSight
         reports?.cancel()
         reports = lifecycleScope.launch {
             while (isActive) {
@@ -246,6 +259,8 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch { runCatching { session?.firstFrame(null) } }
         watcher?.cancel()
         watcher = lifecycleScope.launch { while (isActive) { delay(500); watch() } }
+        // The viewer left while the stream was starting: give it straight back.
+        if (!inSight) park()
     }
 
     /** Twice a second: the Skip button, skips the profile asked for, and the Next Up card. */
@@ -339,13 +354,53 @@ class PlayerActivity : ComponentActivity() {
         withContext(NonCancellable) { withTimeoutOrNull(3_000) { runCatching { s.stop(at, paused) } } }
     }
 
+    override fun onStart() {
+        super.onStart()
+        val r = parked ?: return
+        parked = null
+        open(r, play = false)
+    }
+
+    /**
+     * Leaving the app pauses the film and gives its stream back to Silo, as the TV app does. Android
+     * may end an app out of sight at any moment, without a word to it, and a stream left open counts
+     * against the account's few streams at once until Silo times it out. Coming back opens a fresh
+     * stream at the same second, paused. Background sound comes in a later version.
+     */
     override fun onStop() {
         super.onStop()
-        // Leaving the app pauses the film. Background sound comes in a later version.
         player.pause()
-        val s = session
+        park()
+    }
+
+    /** Closes the stream and keeps the request, the second and the chosen languages for [onStart]. */
+    private fun park() {
+        val s = session ?: return
+        if (!s.isStarted) return // still starting: load() parks it once it is in
         // Read the player here, on the main thread: Media3 throws when a background thread asks.
-        if (s != null && s.isStarted) { val at = player.currentPosition / 1000.0; graph.scope.launch { s.report(at, true) } }
+        val at = player.currentPosition / 1000.0
+        parked = if (loaded == request && at > 0) request.copy(startAt = at) else request
+        keepLanguages()
+        session = null
+        reports?.cancel()
+        watcher?.cancel()
+        graph.scope.launch { withTimeoutOrNull(5_000) { runCatching { s.stop(at, true) } } }
+    }
+
+    /**
+     * A track picked in the player's menu is tied to this stream's tracks; the reopened stream has new
+     * ones. Its languages carry over instead, so French stays French.
+     */
+    private fun keepLanguages() {
+        fun picked(type: Int) = player.currentTracks.groups.firstOrNull { it.type == type && it.isSelected }
+            ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
+        val sound = picked(C.TRACK_TYPE_AUDIO)
+        val text = picked(C.TRACK_TYPE_TEXT)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverrides()
+            .apply { if (sound != null) setPreferredAudioLanguage(sound) }
+            .setPreferredTextLanguage(text) // none shown: none preferred
+            .build()
     }
 
     override fun onDestroy() {

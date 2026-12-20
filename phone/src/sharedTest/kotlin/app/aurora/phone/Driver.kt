@@ -27,6 +27,8 @@ class Driver(private val name: String, scenario: String = "basic") {
     private val inst = InstrumentationRegistry.getInstrumentation()
     val device: UiDevice = UiDevice.getInstance(inst)
     val server: String = InstrumentationRegistry.getArguments().getString("fakeSilo") ?: "http://10.0.2.2:8099"
+    /** The app under test: this process's own app, or another one named by the appPackage argument (phone-e2e). */
+    val pkg: String = InstrumentationRegistry.getArguments().getString("appPackage") ?: inst.targetContext.packageName
     private val shots = "$SHOTS/" + (InstrumentationRegistry.getArguments().getString("shotsPrefix") ?: "") + name
     private var shot = 0
 
@@ -41,7 +43,9 @@ class Driver(private val name: String, scenario: String = "basic") {
     fun launch() {
         val ctx = inst.targetContext
         settle()
-        ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        if (pkg == ctx.packageName) ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        // From another process: the launcher's own way in, through the shell.
+        else device.executeShellCommand("monkey -p $pkg -c android.intent.category.LAUNCHER 1")
     }
 
     /** Signs in to the fake server; with [home] true, waits for Home. */
@@ -155,7 +159,7 @@ class Driver(private val name: String, scenario: String = "basic") {
         }
     }
 
-    private val appLabel by lazy { inst.targetContext.applicationInfo.loadLabel(inst.targetContext.packageManager).toString() }
+    private val appLabel by lazy { inst.targetContext.packageManager.let { pm -> pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString() } }
 
     fun snap(step: String) {
         device.executeShellCommand("screencap -p $shots/%02d-%s.png".format(++shot, step))

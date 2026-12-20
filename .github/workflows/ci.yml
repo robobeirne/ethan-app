@@ -60,7 +60,7 @@ jobs:
       - name: Brand
         run: bash .github/scripts/brand.sh
       - name: Build the phone app and its emulator test
-        run: ./gradlew ":phone:assemble${VARIANT}Debug" ":phone:assemble${VARIANT}DebugAndroidTest" --stacktrace
+        run: ./gradlew ":phone:assemble${VARIANT}Debug" ":phone:assemble${VARIANT}DebugAndroidTest" ":phone-e2e:assemble${VARIANT}Debug" --stacktrace
       - name: Fake Silo server
         run: |
           nohup python3 tools/fake-silo/server.py --port 8099 > fake-silo.log 2>&1 &
@@ -85,6 +85,7 @@ jobs:
             fake-silo.log
             phone/build/reports/androidTests
             phone/build/outputs/androidTest-results
+            phone-e2e/build/outputs/androidTest-results
           if-no-files-found: ignore
 
   ios:

@@ -208,18 +208,26 @@ class ScenarioTests {
     }
 
     /**
-     * Leaving mid-episode: Home pauses the stream and tells Silo; coming back finds the player; Back
-     * closes it. Then with Android set to destroy what is out of sight, leaving closes the stream
-     * outright, and the app comes back signed in.
+     * Leaving mid-episode: Home pauses the film and gives its stream back to Silo, so nothing stays
+     * open if Android then ends the app. Coming back opens a fresh stream at the same second, paused;
+     * Back closes it. With every screen ended out of sight, the app comes back signed in. The restart
+     * of the whole process runs in phone-e2e, which can end the app's process from outside it.
      */
     @Test fun leavingAndComingBackMidEpisode(): Unit = with(Driver("restart")) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
         device.pressHome()
-        waitState("a paused report when the app left the screen") { s -> s.positions.any { it.optBoolean("paused") } }
+        val left = waitState("the stream closed when the app left the screen") { it.starts.size == 1 && it.open.isEmpty() }
+        val at = left.stopPositions.last()
+        assertTrue("the stream stopped past the recap, at $at s", at >= 15)
         relaunch()
+        val back = waitState("a fresh stream at the same second", 30_000) { it.starts.size == 2 }
+        val from = back.starts.last().optDouble("start_position", -1.0)
+        assertTrue("the second stream starts where the first stopped: $from s, stopped at $at s", from >= at - 1)
         // The player comes back paused; a tap brings its controls and the close button.
         Thread.sleep(2_000)
+        assertTrue("no progress past the place while paused", state().positions
+            .filter { it.optString("session") == back.starts.last().optString("session") }.all { it.optDouble("position") <= from + 2 })
         if (!shows("Close the player")) tapPicture()
         find("Close the player", 20_000)
         snap("back-in-player")
@@ -227,20 +235,20 @@ class ScenarioTests {
         find("First Light", 20_000)
         waitState("the stream closed") { it.open.isEmpty() }
 
-        // Android ends the screens of an app out of sight when it needs the room: the player must
-        // still close its stream. Ending them by hand runs the same path as the system does.
+        // Android ends the screens of an app out of sight when it needs the room. Ending them by hand
+        // runs the same path; the stream is closed already, and nothing reopens it.
         tap("Play S1:E1")
         find("Recap skipped", 45_000)
         device.pressHome()
-        waitState("a paused report for the second stream") { s -> s.positions.count { it.optBoolean("paused") && it.optString("session") == s.starts.last().optString("session") } > 0 }
+        waitState("the third stream closed when the app left the screen") { it.starts.size == 3 && it.open.isEmpty() }
         endEveryScreen()
-        waitState("the stream closed when Android ended the player") { it.starts.size == 2 && it.open.isEmpty() }
         relaunch()
         // Every screen ended, so the app starts afresh, still signed in: Home, or the page it kept.
         val until = System.currentTimeMillis() + 30_000
-        while (System.currentTimeMillis() < until && !shows("More info") && !shows("Play S1:E1")) Thread.sleep(500)
-        assertTrue("signed in after the restart", shows("More info") || shows("Play S1:E1"))
+        while (System.currentTimeMillis() < until && !shows("More info") && !shows("S1:E1")) Thread.sleep(500)
+        assertTrue("signed in after the restart", shows("More info") || shows("S1:E1"))
         assertTrue("no sign-in screen", !shows("Try the demo library"))
+        assertTrue("no stream opened by the restart", state().let { it.starts.size == 3 && it.open.isEmpty() })
         snap("signed-in-after-restart")
     }
 

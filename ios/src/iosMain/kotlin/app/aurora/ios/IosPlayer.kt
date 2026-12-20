@@ -54,7 +54,17 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityIndicatorView
+import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import platform.UIKit.UIBackgroundTaskInvalid
+import platform.AVFoundation.AVMediaCharacteristicAudible
+import platform.AVFoundation.AVMediaCharacteristicLegible
+import platform.AVFoundation.AVPlayerMediaSelectionCriteria
+import platform.AVFoundation.asset
+import platform.AVFoundation.currentMediaSelection
+import platform.AVFoundation.mediaSelectionGroupForMediaCharacteristic
+import platform.AVFoundation.setMediaSelectionCriteria
 import platform.UIKit.UIActivityIndicatorViewStyleLarge
 import platform.UIKit.UIAlertAction
 import platform.UIKit.UIAlertActionStyleCancel
@@ -87,6 +97,9 @@ class IosPlayer(private val env: IosEnv) {
     private var watch: Job? = null
     private var endObserver: Any? = null
     private var awayObserver: Any? = null
+    private var backObserver: Any? = null
+    /** Set while the app is out of sight: the stream went back to Silo, this reopens it at the same second. */
+    private var parked: PlayRequest? = null
     private var spinner: UIActivityIndicatorView? = null
     private var firstFrameSent = false
     private var lastRequest: PlayRequest? = null
@@ -145,8 +158,10 @@ class IosPlayer(private val env: IosEnv) {
         spin.startAnimating()
         spinner = spin
         overlay(vc)
-        // Leaving the app pauses the film and tells Silo, as the Android phone does: iOS stops the picture anyway.
+        // Leaving the app pauses the film and gives its stream back to Silo, as the TV and Android apps do;
+        // coming back opens a fresh stream at the same second, paused.
         awayObserver = NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ -> leftApp() }
+        backObserver = NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ -> cameBack() }
         host.presentViewController(vc, animated = true) {
             shown = true
             start(req)
@@ -155,7 +170,7 @@ class IosPlayer(private val env: IosEnv) {
     }
 
     /** Starts a Silo session for [req] and hands its stream to AVPlayer. */
-    private fun start(req: PlayRequest) {
+    private fun start(req: PlayRequest, play: Boolean = true) {
         lastRequest = req
         waitingTicks = 0; failureShown = false; dismissAlert()
         marks = null; next = null; nextAsked = false; nextDismissed = false; nextShown = false; countLeft = null; over = false
@@ -169,7 +184,7 @@ class IosPlayer(private val env: IosEnv) {
             val s = PlaybackSession(env.silo, env.silo, IosCapabilities.measure(env.version), profile)
             session = s
             try {
-                load(req, s.start(req))
+                load(req, s.start(req), play)
             } catch (e: PlaybackUnavailable) {
                 problem(e.message ?: "This title can't play here.")
             } catch (e: CancellationException) {
@@ -180,7 +195,7 @@ class IosPlayer(private val env: IosEnv) {
         }
     }
 
-    private fun load(req: PlayRequest, st: StartedPlayback) {
+    private fun load(req: PlayRequest, st: StartedPlayback, play: Boolean = true) {
         val url = NSURL.URLWithString(st.url) ?: run { problem("The server sent a stream address this phone can't open."); return }
         // The stream comes from the same server: sign it with a header, as the API calls are.
         val headers = mutableMapOf<Any?, Any?>()
@@ -197,7 +212,7 @@ class IosPlayer(private val env: IosEnv) {
         if (at > 0) p.seekToTime(CMTimeMakeWithSeconds(at, 600))
         marks = PlayMarks(st)
         loaded = req
-        p.play()
+        if (play) p.play() else p.pause()
         firstFrameSent = false
         endObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         endObserver = NSNotificationCenter.defaultCenter.addObserverForName(AVPlayerItemDidPlayToEndTimeNotification, item, NSOperationQueue.mainQueue) { _ -> ended() }
@@ -255,13 +270,47 @@ class IosPlayer(private val env: IosEnv) {
         alert = null; alertMessage = null
     }
 
+    /**
+     * iOS suspends an app out of sight and may end it later without a word, and a stream left open
+     * counts against the account's few streams at once until Silo times it out. So leaving gives the
+     * stream back at once, inside the few seconds iOS grants for it, and keeps the place.
+     */
     private fun leftApp() {
         val p = player ?: return
         p.pause()
         val s = session ?: return
         if (!s.isStarted) return
+        val r = lastRequest ?: return
         val at = position()
-        env.scope.launch { runCatching { s.report(at, true) } }
+        parked = if (loaded == r && at > 0) r.copy(startAt = at) else r
+        keepLanguages(p)
+        session = null
+        val app = UIApplication.sharedApplication
+        var task = UIBackgroundTaskInvalid
+        task = app.beginBackgroundTaskWithExpirationHandler { app.endBackgroundTask(task) }
+        env.scope.launch {
+            withTimeoutOrNull(5_000) { runCatching { s.stop(at, true) } }
+            if (task != UIBackgroundTaskInvalid) app.endBackgroundTask(task)
+        }
+    }
+
+    private fun cameBack() {
+        val r = parked ?: return
+        parked = null
+        start(r, play = false)
+    }
+
+    /**
+     * A track picked in Apple's menu belongs to this stream's file; the reopened stream is a new item.
+     * Its languages carry over instead, through the player's own language preferences.
+     */
+    private fun keepLanguages(p: AVPlayer) {
+        val item = p.currentItem ?: return
+        for (kind in listOf(AVMediaCharacteristicAudible, AVMediaCharacteristicLegible)) {
+            val group = item.asset.mediaSelectionGroupForMediaCharacteristic(kind ?: continue) ?: continue
+            val tag = item.currentMediaSelection.selectedMediaOptionInMediaSelectionGroup(group)?.extendedLanguageTag ?: continue
+            p.setMediaSelectionCriteria(AVPlayerMediaSelectionCriteria(preferredLanguages = listOf(tag), preferredMediaCharacteristics = null), forMediaCharacteristic = kind)
+        }
     }
 
     /** Opens the stream again where it was: the same title, version, tracks and incognito choice. */
@@ -440,6 +489,9 @@ class IosPlayer(private val env: IosEnv) {
         endObserver = null
         awayObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         awayObserver = null
+        backObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        backObserver = null
+        parked = null
         screen?.player = null
         screen = null
         player = null

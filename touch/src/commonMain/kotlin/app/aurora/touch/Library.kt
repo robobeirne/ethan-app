@@ -6,11 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -125,18 +127,26 @@ fun LibraryScreen(kind: String, width: Int) {
     }
 }
 
-/** The tabs in one dark pill, scrolling sideways: the open tab lit, as on the TV. */
+/**
+ * The tabs in one dark pill, the open tab lit, as on the TV. Where they do not fit the width (six tabs
+ * on a phone) they wrap to a second line: a strip that runs off the screen edge hides tabs and leaves a
+ * sliver of the last one as a tap target far under 44pt.
+ */
 @Composable
 fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, onPick: (LibraryTabs.Tab) -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter)) {
-        Row(Modifier.clip(shape).background(Color(0xB3141418)).border(1.dp, Color(0x1FFFFFFF), shape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = G.gutter)) {
+        FlowRow(
+            Modifier.clip(shape).background(Color(0xB3141418)).border(1.dp, Color(0x1FFFFFFF), shape).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             tabs.forEach { t ->
                 val on = t.id == current
                 Box(
-                    Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Color(0x47FFFFFF) else Color.Transparent)
+                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Color(0x47FFFFFF) else Color.Transparent)
                         .clickable(role = Role.Tab) { onPick(t) }.semantics { selected = on; contentDescription = t.label }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) { T(t.label, Type.meta, color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
             }
         }

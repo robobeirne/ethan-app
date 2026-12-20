@@ -15,4 +15,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "aurora"
-include(":silo", ":app", ":touch", ":phone", ":ios")
+include(":silo", ":app", ":touch", ":phone", ":phone-e2e", ":ios")

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Runs on CI's Android emulator, with tools/fake-silo/server.py listening on the runner (10.0.2.2 from
-# inside the emulator). Three checks, each reported, then the job fails if any failed:
+# inside the emulator). Four checks, each reported, then the job fails if any failed:
 #   1. the phone tests: the player on two episodes, then every fake-server scenario;
-#   2. the player test again on a tablet screen;
-#   3. a random-tap run of the demo library, which fails on any crash or "not responding".
+#   2. a real restart: phone-e2e ends the app's process mid-episode from a process of its own;
+#   3. the player test again on a tablet screen;
+#   4. a random-tap run of the demo library, which fails on any crash or "not responding".
 # Screenshots and logs land in android-walk/ for the job's artifact.
 set -uo pipefail
 : "${VARIANT:?}" "${BRAND:?}"
@@ -14,10 +15,9 @@ failed=()
 
 # Gradle passes a run in which a test class failed to load: the test orchestrator drops the class
 # when it lists the tests. So count what ran against what the sources declare.
-results=phone/build/outputs/androidTest-results/connected
 ran_all() {
-  local want="$1" label="$2" ran
-  ran="$(cat "$results"/*/*/*/TEST-*.xml "$results"/*/*/TEST-*.xml 2>/dev/null | grep -c '<testcase ' || true)"
+  local want="$1" label="$2" results="${3:-phone}/build/outputs/androidTest-results/connected" ran
+  ran="$(cat "$results"/*/*/*/TEST-*.xml "$results"/*/*/TEST-*.xml "$results"/*/TEST-*.xml 2>/dev/null | grep -c '<testcase ' || true)"
   echo "$label: $ran of $want tests ran"
   if [ "$ran" -lt "$want" ]; then
     echo "Fewer tests ran than declared. A test class failed to load; see the logcat for initializationError."
@@ -39,6 +39,17 @@ ran_all "$(cat phone/src/androidTest/kotlin/app/aurora/phone/*.kt | grep -c '@Te
 mkdir -p "$out/phone-reports"
 cp -r phone/build/reports/androidTests/connected "$out/phone-reports/" 2>/dev/null || true
 adb logcat -d > "$out/player-logcat.txt" 2>&1 || true
+echo "::endgroup::"
+
+echo "::group::A real restart: the app's process ended mid-episode, then started again"
+adb logcat -c || true
+if ! ./gradlew --console=plain ":phone-e2e:connected${VARIANT}DebugAndroidTest" \
+    -Pandroid.testInstrumentationRunnerArguments.fakeSilo=http://10.0.2.2:8099; then
+  failed+=("process restart test")
+fi
+ran_all "$(cat phone-e2e/src/main/kotlin/app/aurora/phone/*.kt | grep -c '@Test')" "process restart test" phone-e2e
+cp -r phone-e2e/build/reports/androidTests/connected "$out/phone-reports/e2e" 2>/dev/null || true
+adb logcat -d > "$out/restart-logcat.txt" 2>&1 || true
 echo "::endgroup::"
 
 echo "::group::The player test again, on a tablet screen"
