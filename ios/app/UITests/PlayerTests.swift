@@ -15,19 +15,17 @@ final class PlayerTests: FakeSiloCase {
         // 2 to 15 s is a recap the profile skips itself: the pill says so and offers it back.
         wait("Recap skipped", timeout: 45)
         snap("recap-skipped")
-        tap("Watch the recap")
+        tapPlayer("Watch the recap")
         // Given back once, the recap plays and offers a Skip button instead.
-        tap("Skip Recap", timeout: 15)
+        tapPlayer("Skip Recap", timeout: 15)
         // 18 to 38 s is the intro: a button, never a skip by itself.
-        wait("Skip Intro", timeout: 20)
-        snap("skip-intro")
-        tap("Skip Intro")
+        tapPlayer("Skip Intro", snapAs: "skip-intro")
 
         // The credits from 45 s open Next Up with its countdown.
         wait("Next episode in", timeout: 45)
         wait("Second Wind")
         snap("next-up")
-        tap("Play next episode")
+        tapPlayer("Play next episode")
 
         // The second episode plays from its start, so its recap is skipped again.
         wait("Recap skipped", timeout: 45)

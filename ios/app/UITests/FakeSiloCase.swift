@@ -51,6 +51,20 @@ class FakeSiloCase: XCTestCase {
         e.tap()
     }
 
+    /// Taps a button laid over the player as soon as it shows, after a screenshot named [snapAs] if given.
+    /// Such a button lives only while its marked range plays, so no hit test and no scrolling: both
+    /// are slow on a busy simulator, and the range can end while they run.
+    func tapPlayer(_ label: String, timeout: TimeInterval = 20, snapAs: String? = nil) {
+        let b = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+        guard b.waitForExistence(timeout: timeout), let f = try? b.snapshot().frame else {
+            snap("failed")
+            XCTFail("\"\(label)\" did not show within \(Int(timeout)) s. What was on screen:\n\(app.debugDescription)")
+            return
+        }
+        if let name = snapAs { snap(name) }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+    }
+
     /// Types into the field labelled [label]: Compose names a text field after its label.
     /// Either kind of field may carry it: Compose does not always report a hidden-text field as secure.
     func type(_ text: String, into label: String, secure: Bool = false) {
