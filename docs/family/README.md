@@ -11,6 +11,7 @@ This folder and the family brand stay in the working repository. `tools/export-p
 | App id | `app.ethan.tv` | `io.github.robobeirne.aurora` |
 | Updates from | robobeirne/ethan-app releases | robobeirne/aurora releases |
 | Release file | `ethan-aura.apk` | `aurora.apk` |
+| Phone and tablet file | `ethan-aura_phone.apk` | `aurora_phone.apk` |
 | Server address built in | optional, from the `DEFAULT_SERVER` secret or `brands/ethan.local.properties` | never |
 
 Both apps install side by side on one Fire TV. Each keeps its own sign-in and settings.
@@ -19,7 +20,9 @@ The family app keeps the app id, storage names and signing key it had before 0.3
 
 ## Release the family app
 
-In this repository, `brands/default` holds `ethan`. Actions > Release > Run workflow builds `ethan-aura.apk` and publishes it here.
+In this repository, `brands/default` holds `ethan`. Actions > Release > Run workflow builds `ethan-aura.apk` and `ethan-aura_phone.apk` and publishes both here.
+
+A family member installs the phone or tablet app from https://github.com/robobeirne/ethan-app/releases/latest/download/ethan-aura_phone.apk in the phone's browser. Android asks once to allow installs from the browser.
 
 ## Release Aurora
 

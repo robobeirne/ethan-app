@@ -34,7 +34,13 @@ data class Release(
     val assets: List<ReleaseAsset> = emptyList(),
 ) {
     val version: String get() = tag.trimStart('v', 'V')
-    val apk: ReleaseAsset? get() = assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+    /** The Fire TV APK. A release also carries the phone and tablet app as <name>_phone.apk: never that one. */
+    val apk: ReleaseAsset? get() = assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && !it.name.endsWith(PHONE_SUFFIX, ignoreCase = true) }
+
+    companion object {
+        /** The end of the phone app's file name in a release, as .github/scripts/brand.sh names it. */
+        const val PHONE_SUFFIX = "_phone.apk"
+    }
     /** The published SHA-256 of [apk]: "<name>.sha256", or a SHA256SUMS file listing it. */
     val checksum: ReleaseAsset? get() = apk?.let { a ->
         assets.firstOrNull { it.name.equals(a.name + ".sha256", ignoreCase = true) }

@@ -28,6 +28,14 @@ fun builtInServer(key: String): String {
     val fromFile = if (f.exists()) props(f).getProperty("server") else null
     return (fromFile ?: System.getenv("DEFAULT_SERVER_" + key.uppercase())).orEmpty().trim().trimEnd('/')
 }
+// The phone app carries the Fire TV app's version, so every release upgrades phones and tablets too.
+// app/build.gradle.kts stays the one place a version is set: the release workflow reads it there.
+val tvGradle = rootProject.file("app/build.gradle.kts").readText()
+val sharedVersionCode: Int = Regex("""versionCode = (\d+)""").find(tvGradle)?.groupValues?.get(1)?.toInt()
+    ?: error("app/build.gradle.kts has no versionCode")
+val sharedVersionName: String = Regex("""versionName = "([^"]+)"""").find(tvGradle)?.groupValues?.get(1)
+    ?: error("app/build.gradle.kts has no versionName")
+
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -39,8 +47,8 @@ android {
     defaultConfig {
         minSdk = 26 // Android 8: Media3's FFmpeg sound and the shared screens both need it
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = sharedVersionCode
+        versionName = sharedVersionName
         // The emulator tests on CI: the player against tools/fake-silo/server.py. Each test runs in its
         // own process with the app's data cleared first, so every one starts at sign-in.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -97,7 +105,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // CI's emulator check runs the shrunk release build signed with the debug key
+            // (-PreleaseWithDebugKey). The release workflow never sets it, so a release without
+            // the real key stays unsigned and the workflow fails.
             signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("releaseWithDebugKey").isPresent }
         }
     }
 

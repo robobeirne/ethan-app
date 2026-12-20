@@ -24,15 +24,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // The phone app's brands, so each test build drives the matching app: its debug package, as phone/ names it.
+    // The phone app's brands, so each test build drives the matching app: its debug package, as phone/ names it,
+    // or its release package when CI passes releasePackage.
     flavorDimensions += "brand"
     productFlavors {
         brands.forEach { (key, p) ->
             create(key) {
                 dimension = "brand"
-                val app = (p.getProperty("phoneApplicationId") ?: (p.getProperty("applicationId") + ".phone")) + ".debug"
+                val release = p.getProperty("phoneApplicationId") ?: (p.getProperty("applicationId") + ".phone")
+                val app = "$release.debug"
                 testInstrumentationRunnerArguments["appPackage"] = app
                 manifestPlaceholders["appPackage"] = app
+                manifestPlaceholders["releasePackage"] = release
             }
         }
     }
