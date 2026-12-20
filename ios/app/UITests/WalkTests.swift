@@ -114,8 +114,10 @@ final class WalkTests: XCTestCase {
         snap("search")
         let field = app.textFields.firstMatch
         if field.waitForExistence(timeout: 5) { field.tap() } else { tap("Titles, people, genres", part: true) }
-        app.typeText("salt")
+        // Return is the keyboard's search key: it puts the keyboard away, so the results under it can be tapped.
+        app.typeText("salt\n")
         wait("Not on your server")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The search key left the keyboard up.")
         snap("search-salt")
         tap("Salt Flats", part: true)
         wait("Downloading 43%")
