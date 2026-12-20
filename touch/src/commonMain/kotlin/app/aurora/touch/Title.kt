@@ -477,7 +477,10 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
             list.forEach { s -> Chip(seasonName(s), selected = s.number == season) { season = s.number } }
         }
         list?.firstOrNull { it.number == season }?.let { s ->
-            T("Mark all of ${seasonName(s)}", Type.caption, Modifier.padding(start = G.gutter, top = 10.dp, bottom = 4.dp).clickable(role = Role.Button) { markSeason = s }, color = G.inkDim)
+            // A 44pt tall target: caption text alone is about 16pt.
+            Box(Modifier.padding(start = G.gutter, top = 2.dp).heightIn(min = 44.dp).clickable(role = Role.Button) { markSeason = s }.padding(end = 12.dp), contentAlignment = Alignment.CenterStart) {
+                T("Mark all of ${seasonName(s)}", Type.caption, color = G.inkDim)
+            }
         }
         when (val e = episodes.state) {
             Load.Waiting -> Waiting(Modifier.height(120.dp))

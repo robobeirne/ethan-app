@@ -5,7 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** Where the app stands before the library opens. */
 enum class Gate { SignIn, Profiles, Library }
@@ -24,39 +27,40 @@ enum class Tab(val label: String, val phone: Boolean = true) {
 }
 
 /** A page laid over the tabs. The tabs stay underneath, so Back returns to the same scroll place. */
+@Serializable
 sealed interface Page {
-    data class Title(val id: String, val name: String) : Page
-    data class Row(val sectionId: String, val name: String) : Page
+    @Serializable data class Title(val id: String, val name: String) : Page
+    @Serializable data class Row(val sectionId: String, val name: String) : Page
     /** A grid of titles under a filter: a genre, a decade, a network's or studio's every title. */
-    data class Browse(val filter: app.aurora.touch.library.BrowseFilter) : Page
+    @Serializable data class Browse(val filter: app.aurora.touch.library.BrowseFilter) : Page
     /** One network or studio as rows, with a button to its every title. */
-    data class Brand(val filter: app.aurora.touch.library.BrowseFilter) : Page
+    @Serializable data class Brand(val filter: app.aurora.touch.library.BrowseFilter) : Page
     /** Every network, or with [studios] every studio, on shelves. */
-    data class Makers(val studios: Boolean) : Page
+    @Serializable data class Makers(val studios: Boolean) : Page
     /** Every saga, director or actor road: [which] is "sagas", "directors" or "actors". */
-    data class Roads(val which: String) : Page
+    @Serializable data class Roads(val which: String) : Page
     /** One road: a saga, a director, an actor or a prize. */
-    data class Saga(val id: String) : Page
+    @Serializable data class Saga(val id: String) : Page
     /** Every list of Films or Series, grouped: [kind] is "movies" or "series". */
-    data class Categories(val kind: String) : Page
+    @Serializable data class Categories(val kind: String) : Page
     /** One list of the Categories page as a grid. */
-    data class List(val kind: String, val id: String) : Page
+    @Serializable data class List(val kind: String, val id: String) : Page
     /** The next 30 days of new episodes and releases. */
-    data object ComingUp : Page
+    @Serializable data object ComingUp : Page
     /** Silo's inbox for this profile. */
-    data object Notifications : Page
+    @Serializable data object Notifications : Page
     /** What this profile watched, and the titles it hid. */
-    data object History : Page
+    @Serializable data object History : Page
     /** One person and everything of theirs on the server. */
-    data class Person(val id: String, val name: String) : Page
+    @Serializable data class Person(val id: String, val name: String) : Page
     /** One collection's titles: Silo's own when [server], else a profile's. */
-    data class Collection(val id: String, val name: String, val server: Boolean) : Page
+    @Serializable data class Collection(val id: String, val name: String, val server: Boolean) : Page
     /** A film franchise in release order, as Silo groups it. */
-    data class BoxSet(val id: String, val libraryId: String?, val name: String) : Page
+    @Serializable data class BoxSet(val id: String, val libraryId: String?, val name: String) : Page
     /** Settings: every page when [id] is null, else one page of them. */
-    data class Settings(val id: String? = null) : Page
+    @Serializable data class Settings(val id: String? = null) : Page
     /** A page behind a Lounge tile: night, quiz, ticket, time, channels, advent, year, badges or tonight. */
-    data class Lounge(val what: String) : Page
+    @Serializable data class Lounge(val what: String) : Page
 }
 
 class Nav(gate: Gate) {
@@ -97,6 +101,27 @@ class Nav(gate: Gate) {
     val canGoBack: Boolean get() = pages.isNotEmpty() || (gate == Gate.Library && tab != Tab.Home)
 
     fun reset(to: Gate) { pages.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
+
+    @Serializable
+    private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>)
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /**
+         * Keeps the tab and the open pages when Android ends the app in the background, so coming
+         * back and pressing Back from the player lands on the page the viewer left, not on Home.
+         * [gate] says where the app stands now: the stack comes back only into the library.
+         */
+        fun saver(gate: () -> Gate) = Saver<Nav, String>(
+            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.pages.toList())) },
+            restore = { text ->
+                Nav(gate()).apply {
+                    if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages }
+                }
+            },
+        )
+    }
 }
 
 val LocalEnv = staticCompositionLocalOf<TouchEnv> { error("No TouchEnv") }

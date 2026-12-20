@@ -27,9 +27,9 @@ find "$OUT" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 git archive HEAD -- \
   README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md CONTRIBUTING.md .gitignore \
   build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat gradle \
-  app silo touch phone ios "brands/$BRAND.properties" \
+  app silo touch phone phone-e2e ios "brands/$BRAND.properties" \
   docs/server-setup.md docs/brands.md docs/releasing.md docs/best-of-the-year.md docs/screens-overview.png docs/screenshots docs/release-notes docs/store \
-  .github/workflows .github/scripts \
+  .github/workflows .github/scripts tools/fake-silo \
   | tar -x -C "$OUT"
 
 # One brand only.

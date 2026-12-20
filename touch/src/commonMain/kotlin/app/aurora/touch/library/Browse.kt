@@ -10,6 +10,7 @@ import app.aurora.silo.discover.MOVIES
 import app.aurora.silo.discover.MicroGenres
 import app.aurora.silo.discover.Networks
 import app.aurora.silo.discover.Studios
+import kotlinx.serialization.Serializable
 
 /** Rows asked for at a time on a grid. */
 const val GRID_PAGE = 100
@@ -21,6 +22,7 @@ const val INTERNATIONAL = "international:all"
  * Everything a grid of titles can filter and sort by, as the TV keeps it. [preset] names a
  * Netflix-style category, a network, a studio or a Kids shelf.
  */
+@Serializable
 data class BrowseFilter(
     val type: String? = null,
     val genre: String? = null,

@@ -20,6 +20,18 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 - Phone, tablet, iPhone and iPad hold up at large text and in split screen. The You doors drop to fewer per row so their names fit. Bar and rail labels grow with the system text size up to 1.3 times, and the rail widens with them. Settings shows two panes from 840dp, so a tablet split in half gets the list. A request's status reads clear of the title printed on its poster.
 - The Android phone and tablet player no longer stops the app when you leave a playing episode. Leaving read the play position off the main thread, which Media3 refuses.
 - New tests: the phone app plays two episodes against a stand-in Silo server on an Android emulator and an iPhone simulator, with recap, intro and next-episode checks and the server's own record of each stream. A random-tap run hits the Android app 2,500 times. Five screen sizes and text sizes walk the main screens on every build.
+- The Android phone and tablet player keeps the version you picked, incognito, shuffle and channel. It used to pass on only the title and start time, so a picked version and incognito were lost.
+- Try again on the phone, tablet, iPhone and iPad player reopens the episode on screen where you were. After Next Up it used to reopen the first episode.
+- A stream that stops loading for 12 seconds brings up a prompt on phone, tablet, iPhone and iPad: Try again reopens it where you are.
+- The iPhone and iPad player keeps working after a failed stream. Before, a failure ended its clock, so Try again played without marks, reports or Next Up.
+- The iPhone and iPad player pauses and tells Silo where you stopped when you leave the app.
+- The Skip button and the skipped-recap pill on the Android phone and tablet player stay at one height, above the time bar. They used to drop as the controls hid, so a tap meant for them could land on the bar and jump the film.
+- A wrong password on phone, tablet, iPhone and iPad now says "That username and password don't match." It used to say your sign-in had ended.
+- New tests against the stand-in Silo server on an Android emulator and an iPhone simulator: resume, a picked version, incognito, sound and subtitle tracks, a stalled stream, the stream limit, an expired login, a wrong password, an unreachable server, a profile PIN, a flaky server, HLS, HEVC, rotation, and leaving and coming back mid-episode. The player test also runs on a tablet screen and an iPad. Accessibility checks walk the main screens on Android and iOS, and every tappable item must have a label and a 48dp target.
+- The Films and Series tab strip on phone, tablet, iPhone and iPad wraps onto a second line when the tabs do not fit, and each tab is 44pt tall. On a phone the last tab used to sit half off the screen, too small to tap.
+- Mark all of a season on the title page is now a 44pt tall target. It was the height of its caption.
+- Leaving the app mid-episode on phone, tablet, iPhone and iPad gives the stream back to Silo at once, so it no longer counts against your stream limit while you are away. Coming back reopens the episode paused at the same second, with the same sound and subtitle languages. On Android this holds even after the system ends the app in the background, and Back from the player then returns to the page you came from, not to Home.
+- New tests: the iPhone player offers the file's sound and subtitle tracks and switches between them, and an Android test ends the app's process mid-episode and checks the app comes back paused at the same place.
 
 ## 0.47.0
 
