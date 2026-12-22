@@ -155,11 +155,14 @@ class OfflineLibrary(
     /** The bytes every file here takes, for this profile. */
     fun used(items: List<LocalDownload> = mine()): Long = items.sumOf { if (it.stage == Stage.Done) it.bytes else _live.value[it.key]?.done ?: it.done }
     fun free(): Long = host.freeBytes()
+    /** The connection as it is now. */
+    fun reach(): Net = host.net()
 
     suspend fun choose(change: (OfflineSettings) -> OfflineSettings) {
         edit { it.copy(settings = change(it.settings)) }
+        // Wi-Fi only, chosen on mobile data, stops the file on its way. Switched off, what waits for Wi-Fi starts at once.
+        if (explain() != null) current?.second?.let { runCatching { it.close() } }
         nudge.trySend(Unit)
-        // Wi-Fi only switched off lets what waits for Wi-Fi start at once.
         if (_book.value.items.any { it.active }) host.start()
     }
 
@@ -270,6 +273,7 @@ class OfflineLibrary(
     suspend fun resume(keys: Collection<String>) {
         _book.value.items.filter { it.key in keys && it.stage == Stage.Failed }.forEach { restart(it) }
         edit { b -> b.copy(items = b.items.map { if (it.key in keys && (it.stage == Stage.Paused || it.active && it.stage != Stage.Transferring)) it.copy(stage = Stage.Queued, why = Why.None, problem = null) else it }) }
+        explain()
         again = true
         nudge.trySend(Unit)
         host.start()
@@ -357,6 +361,7 @@ class OfflineLibrary(
         store.profile?.let { p -> store.profileToken?.let { t ->
             edit { b -> b.copy(items = b.items.map { if (it.owner.profileId == p.id && it.profileToken != t) it.copy(profileToken = t, why = if (it.why == Why.Profile) Why.None else it.why) else it }) }
         } }
+        explain()
         if (_book.value == Book() || host.net() == Net.None) return
         runCatching { tell() }
         runCatching { reconcile() }
@@ -393,6 +398,25 @@ class OfflineLibrary(
         }
     }
 
+    /** The connection every download waits for, or null when they may go on. */
+    private fun blocked(): Why? = when {
+        host.net() == Net.None -> Why.Network
+        host.net() == Net.Metered && _book.value.settings.wifiOnly -> Why.Wifi
+        else -> null
+    }
+
+    /** Each waiting title says which connection it waits for, and stops saying so once it is there. */
+    private suspend fun explain(): Why? {
+        val b = blocked()
+        edit { book -> book.copy(items = book.items.map { when {
+            !it.active || !here(it.owner) -> it
+            b != null -> it.copy(why = b, stage = if (it.stage == Stage.Transferring) Stage.Queued else it.stage, done = sizeNow(it))
+            it.why == Why.Network || it.why == Why.Wifi -> it.copy(why = Why.None)
+            else -> it
+        } }) }
+        return b
+    }
+
     private suspend fun fail(key: String, words: String) = change(key) { it.copy(stage = Stage.Failed, why = Why.None, problem = words, made = null, place = null) }
 
     // ---------- the transfer ----------
@@ -403,15 +427,16 @@ class OfflineLibrary(
      * Brings over everything that waits, one file at a time, and returns when nothing is left to do
      * now. Cancel it to stop: the bytes stay and the next run goes on from there.
      */
-    suspend fun work(): Outcome = running.withLock {
-        try {
-            var end = loop()
-            // Something added while the last look was ending: look once more before letting go.
-            while (nudge.tryReceive().isSuccess && _book.value.items.any { it.active }) end = loop()
-            end
-        } finally {
-            current = null
-            _live.value = emptyMap()
+    suspend fun work(): Outcome {
+        while (true) {
+            val end = running.withLock {
+                try { loop() } finally {
+                    current = null
+                    _live.value = emptyMap()
+                }
+            }
+            // Something added while the last look was ending found a run under way and started none. This one takes it.
+            if (!nudge.tryReceive().isSuccess || _book.value.items.none { it.active }) return end
         }
     }
 
@@ -425,12 +450,7 @@ class OfflineLibrary(
             if (again) { again = false; aside.clear() }
             val active = _book.value.items.filter { it.active && here(it.owner) && it.key !in aside }
             if (active.isEmpty()) return Outcome.Finished
-            val net = host.net()
-            val blocked = when { net == Net.None -> Why.Network; net == Net.Metered && _book.value.settings.wifiOnly -> Why.Wifi; else -> null }
-            if (blocked != null) {
-                active.forEach { d -> change(d.key) { it.copy(why = blocked, stage = if (it.stage == Stage.Transferring) Stage.Queued else it.stage) } }
-                return Outcome.NeedsNetwork
-            }
+            if (explain() != null) return Outcome.NeedsNetwork
             val next = active.firstOrNull { it.stage != Stage.Preparing }
             if (next != null) {
                 when (bring(next.key)) {
@@ -474,13 +494,11 @@ class OfflineLibrary(
                 if (!currentCoroutineContext().isActive) { rest(key); currentCoroutineContext().ensureActive() }
                 val d = get(key) ?: return Step.Stopped
                 if (d.stage == Stage.Paused) return Step.Stopped
+                if (explain() != null) return Step.NoNetwork
                 refused(d, e)?.let { return it }
                 // The link dropped, or the server stumbled. Bytes gained start the count of tries again.
                 if (sizeNow(d) > before) tries = 0
-                if (host.net() == Net.None || tries >= pace.retry.size) {
-                    change(key) { it.copy(stage = Stage.Queued, why = if (host.net() == Net.None) Why.Network else Why.Server, done = sizeNow(it)) }
-                    return if (host.net() == Net.None) Step.NoNetwork else Step.Later
-                }
+                if (tries >= pace.retry.size) { change(key) { it.copy(stage = Stage.Queued, why = Why.Server, done = sizeNow(it)) }; return Step.Later }
                 change(key) { it.copy(stage = Stage.Queued, why = Why.Network, done = sizeNow(it)) }
                 delay(pace.retry[tries++])
             }
@@ -490,6 +508,7 @@ class OfflineLibrary(
     /** Stopped by the system: the bytes stay and it waits its turn. */
     private suspend fun rest(key: String) = withContext(NonCancellable) {
         change(key) { it.copy(stage = if (it.stage == Stage.Transferring) Stage.Queued else it.stage, done = sizeNow(it)) }
+        explain()
     }
 
     /** What a refusal by the server means for this download. Null for one worth another try. */
@@ -520,6 +539,7 @@ class OfflineLibrary(
         val e = try { api.prepareDownload(d.acting, d.entryId) } catch (e: SiloException) {
             if (e.status == 429) { change(d.key) { it.copy(stage = Stage.Queued, why = Why.Limit) }; return Step.Later }
             if (e.status == 0 || e.status >= 500 && e.status != 501) return Step.Later
+            if (e.status == 401 || e.status == 403) return refused(d, e) ?: Step.Aside
             fail(d.key, "Your server no longer has this file. Delete the download and start it again."); return Step.Aside
         }
         change(d.key) { it.copy(stage = if (e.status == "preparing") Stage.Preparing else Stage.Queued, why = Why.None) }
@@ -535,7 +555,10 @@ class OfflineLibrary(
         var d = get(key) ?: return@withContext Step.Stopped
         val m = details(d)
         if (d.deliveryFormat.ifBlank { m.deliveryFormat } == DownloadCapability.ORIGINAL) {
-            OfflineRules.misfit(m.codecVideo, m.codecAudio, m.resolution, m.hdr, host.device())?.let { fail(key, "$it, and your server makes no smaller copy of it."); return@withContext Step.Aside }
+            OfflineRules.misfit(m.codecVideo, m.codecAudio, m.resolution, m.hdr, host.device())?.let {
+                fail(key, if (_book.value.capability?.converts == true) "$it. Choose a smaller quality." else "$it, and your server makes no smaller copy of it.")
+                return@withContext Step.Aside
+            }
         }
         val name = "media." + OfflineRules.extension(m.container)
         val file = Path(folder(d), name)
@@ -580,6 +603,8 @@ class OfflineLibrary(
         try {
             current = d.key to res
             if (get(d.key)?.stage != Stage.Transferring) return Step.Stopped
+            // The setting or the network changed while the server was asked.
+            if (blocked() != null) throw IOException("Waits for its connection")
             // 200 to a question about the rest: the file is another one now, and comes from its start.
             val start = if (res.code == 206) from else 0
             val total = res.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()

@@ -1,9 +1,11 @@
 package app.aurora.phone
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Bundle
 import app.aurora.silo.Account
 import app.aurora.silo.Catalog
 import app.aurora.silo.ClientInfo
@@ -92,6 +94,11 @@ class PhoneGraph(context: Context) : TouchEnv {
     /** Outlives any screen: the last report of a stream must reach the server after the player closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** The titles kept on this phone. */
+    val downloads = PhoneDownloads(this, app)
+    override val offline get() = downloads.library
+    override val asked = MutableStateFlow<app.aurora.touch.Tab?>(null)
+
     override fun play(item: Item, request: PlayRequest) {
         val i = PlayerActivity.intent(app, item.title, request).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(i)
@@ -106,6 +113,20 @@ class PhoneGraph(context: Context) : TouchEnv {
 
 class PhoneApp : Application(), SingletonImageLoader.Factory {
     val graph by lazy { PhoneGraph(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+            override fun onActivityStarted(activity: Activity) { if (started++ == 0) graph.downloads.inSight(true) }
+            override fun onActivityStopped(activity: Activity) { if (--started == 0) graph.downloads.inSight(false) }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
 
     override fun newImageLoader(context: coil3.PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.http })) }

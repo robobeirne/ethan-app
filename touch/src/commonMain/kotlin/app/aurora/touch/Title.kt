@@ -265,6 +265,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Notice.show(if (on) "Added to My List" else "Removed from My List")
                     scope.launch { runCatching { env.catalog.setWatchlist(item.id, on) }.onSuccess { Listed.now[item.id] = on }.onFailure { listed = !on; Notice.show("Couldn't update My List") } }
                 })
+                if (!item.isSeries) FilmDownload(item, picked)
                 val t = thumbOf(rating)
                 PillButton(null, when (t) { Thumb.Down -> Icons.Filled.ThumbDown; Thumb.Love -> Icons.Filled.Favorite; else -> Icons.Filled.ThumbUp }, active = t != null, label = "Rate", onClick = { rateOpen = true })
                 PillButton(null, Icons.Filled.MoreHoriz, label = "More", onClick = { moreOpen = true })
@@ -478,8 +479,11 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
         }
         list?.firstOrNull { it.number == season }?.let { s ->
             // A 44pt tall target: caption text alone is about 16pt.
-            Box(Modifier.padding(start = G.gutter, top = 2.dp).heightIn(min = 44.dp).clickable(role = Role.Button) { markSeason = s }.padding(end = 12.dp), contentAlignment = Alignment.CenterStart) {
-                T("Mark all of ${seasonName(s)}", Type.caption, color = G.inkDim)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = G.gutter, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { markSeason = s }.padding(end = 12.dp), contentAlignment = Alignment.CenterStart) {
+                    T("Mark all of ${seasonName(s)}", Type.caption, color = G.inkDim)
+                }
+                (episodes.state as? Load.Done)?.value?.let { SeasonDownload(series, s, seasonName(s), it) }
             }
         }
         when (val e = episodes.state) {
@@ -488,7 +492,7 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
             is Load.Done -> e.value.forEach { ep ->
                 // After the episode you're on, Silo's spoiler settings cover the still and the story.
                 val ahead = !ep.played && ep.progress == null && ep.id != next?.id
-                EpisodeRow(ep, wide, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { held = ep }) { onPlay(ep, PlayRequest(ep.id)) }
+                EpisodeRow(series, ep, wide, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { held = ep }) { onPlay(ep, PlayRequest(ep.id)) }
             }
         }
     }
@@ -529,7 +533,7 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
 }
 
 @Composable
-private fun EpisodeRow(e: Item, wide: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
+private fun EpisodeRow(series: Item, e: Item, wide: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
     val env = LocalEnv.current
     Row(Modifier.fillMaxWidth().tap("Play " + episodeLine(e), onHold, onPlay).padding(horizontal = G.gutter, vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp))) {
@@ -547,6 +551,7 @@ private fun EpisodeRow(e: Item, wide: Boolean, blurStill: Boolean = false, hideT
             T(listOfNotNull(runtimeText(e.runtime ?: (e.totalSeconds / 60).toInt()), e.airDate?.take(10)?.let { "Aired " + shortDay(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
             e.overview?.takeIf { it.isNotBlank() && !hideText }?.let { T(it, Type.caption, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = if (wide) 4 else 3) }
         }
+        EpisodeDownload(series, e)
     }
 }
 

@@ -27,6 +27,14 @@ that and takes a scenario, as JSON {"scenario": name}:
     flaky     the first Home call answers 503 once, and every catalog call takes 2 s
     hls       the episodes play as an HLS stream (hls/index.m3u8, 6 s segments)
     hevc      the episodes play as HEVC (clip-hevc.mp4)
+    dl        downloads are on, and every file comes over as it is
+    dl-film   the film, and a server which makes smaller copies: 2 s of "preparing", then the file
+    dl-cut    the first transfer hangs up at 40 % of the file, the second meets an expired token
+    dl-gone   the first transfer finds the prepared file cleaned up: the app must ask for it again
+    dl-huge   the server says the file is larger than any phone
+    dl-back   the administrator takes each download back once it has arrived
+
+In the other scenarios downloads are off, as on a server whose owner has not switched them on.
 
 Every request is logged on stdout, so a failed run on CI shows what the app asked for. Calls it has
 no answer for get 404 (reads) or 204 (writes): the app treats a server without a feature the same way.
@@ -85,6 +93,122 @@ FILM = {
     "overview": "A made-up film for the player tests, in two versions.", "duration_seconds": 60, "runtime_minutes": 1,
     "genres": ["Drama"], "keywords": [], "status": "available", "original_language": "en",
 }
+
+
+def film_shelf():
+    return state["scenario"] in ("film", "dl-film")
+
+
+# ---------- downloads ----------
+
+SUBTITLE = "1\n00:00:01,000 --> 00:00:58,000\nA line from the kept subtitle file\n"
+HUGE = 10 ** 15
+downloads = {}  # download id -> entry
+
+
+def dl_on():
+    return state["scenario"].startswith("dl")
+
+
+def dl_converts():
+    return state["scenario"] == "dl-film"
+
+
+def dl_size():
+    return HUGE if state["scenario"] == "dl-huge" else os.path.getsize(os.path.join(HERE, "clip.mp4"))
+
+
+def dl_entry(d):
+    """One download as Silo's list shows it. A file being made is ready two seconds after it was asked for."""
+    made = min(1.0, (time.time() - d["since"]) / 2)
+    status = d["status"]
+    if status == "preparing" and made >= 1:
+        status = d["status"] = "ready"
+    if state["scenario"] == "dl-back" and status == "completed":
+        status = "revoked"
+    e = {"id": d["id"], "content_id": d["content_id"], "media_file_id": d["file"], "file_size": dl_size(), "status": status,
+         "quality": d["quality"], "effective_quality": d["quality"], "delivery_format": "original" if d["quality"] == "original" else "transcode",
+         "revision": 1, "created_at": "2026-01-01T00:00:00Z"}
+    if d["episode"]:
+        e["episode_id"] = d["episode"]
+    if status == "preparing":
+        e["preparation"] = {"state": "running", "progress": round(made, 2)}
+    return e
+
+
+def dl_add(content_id, episode_id, quality, file_id):
+    item = episode_id or content_id
+    did = f"dl-{item}"
+    # clip-file ids match the ones the title pages name.
+    downloads[did] = {"id": did, "content_id": content_id, "episode": episode_id, "quality": quality, "since": time.time(),
+                      "file": file_id or {"e1": "f1", "e2": "f2"}.get(item, "fm1b"), "status": "preparing" if quality != "original" else "ready"}
+    record["downloads"].append({"item": item, "quality": quality})
+    return downloads[did]
+
+
+def dl_manifest(d):
+    item = d["episode"] or d["content_id"]
+    v = version(d["file"], "180p", with_marks=bool(d["episode"]))
+    about = episode(int(item[1:])) if d["episode"] else FILM
+    m = {"download_id": d["id"], "content_id": d["content_id"], "type": about["type"], "revision": 1, "media_file_id": d["file"],
+         "delivery_format": dl_entry(d)["delivery_format"], "file_size": dl_size(), "title": about["title"], "overview": about["overview"], "year": 2026,
+         "artwork_urls": {}, "container": "mov,mp4,m4a", "codec_video": "h264", "codec_audio": "aac", "resolution": "180p", "hdr": False,
+         "duration_seconds": 60, "audio_tracks": v["audio_tracks"], "integrity": {"expected_bytes": dl_size()},
+         "chapters": [{"index": i, "title": t, "start_seconds": i * 20, "end_seconds": i * 20 + 20} for i, t in enumerate(["One", "Two", "Three"])],
+         "subtitles": [{"language": "eng", "format": "srt", "forced": False, "hearing_impaired": False, "external": True,
+                        "fetch_url": f"{API}/downloads/{d['id']}/subtitles/external:0"}]}
+    for k in ("recap", "intro", "credits", "marker_segments"):
+        if k in v:
+            m[k] = v[k]
+    if d["episode"]:
+        m.update({"episode_id": item, "series_id": "s1", "series_title": "Test Pattern", "season_number": 1, "episode_number": about["episode_number"]})
+    return m
+
+
+def answer_downloads(method, path, body):
+    """The managed download routes of Silo, all but the file itself: Handler.download_file sends that."""
+    if path == "/capabilities/downloads":
+        if not dl_on():
+            return 200, {"state": "available", "allowed": False, "enabled": False, "quality_presets": []}
+        c = dl_converts()
+        return 200, {"state": "available", "allowed": True, "enabled": True, "season_download": True, "bulk_quality": True, "batch_version": True,
+                     "prepare_again": True, "revoked_removes_local": True, "transcode_enabled": c, "transcode_user_allowed": c,
+                     "quality_presets": ["original", "5mbps"] if c else ["original"],
+                     "quality_options": [{"preset": "original"}] + ([{"preset": "5mbps", "bitrate_kbps": 5000, "max_height": 1080}] if c else [])}
+    if not dl_on():
+        return 403, {"type": "https://silo.example/problems/permission-denied", "title": "Forbidden", "status": 403}
+    if path == "/downloads" and method == "GET":
+        with lock:
+            return 200, {"items": [dl_entry(d) for d in downloads.values()], "page": {"has_more": False}}
+    if path == "/downloads":
+        b = body or {}
+        with lock:
+            if b.get("series"):
+                new = [dl_add("s1", e, b.get("quality", "original"), None) for e in ("e1", "e2") if f"dl-{e}" not in downloads]
+            else:
+                new = [dl_add(b.get("content_id"), b.get("episode_id"), b.get("quality", "original"), b.get("file_id") or b.get("media_file_id"))]
+            return 202, {"items": [dl_entry(d) for d in new], "skipped": [], "page": {"has_more": False}}
+    did, _, rest = path[len("/downloads/"):].partition("/")
+    with lock:
+        d = downloads.get(did)
+        if d is None:
+            return problem(404, "Not Found")
+        if rest == "" and method == "DELETE":
+            del downloads[did]
+            record["removed"].append(did)
+            return 204, None
+        if rest == "" and method == "PATCH":
+            if (body or {}).get("status") == "completed":
+                d["status"] = "completed"
+                record["completed"].append(did)
+            return 200, dl_entry(d)
+        if rest == "prepare":
+            record["prepared_again"] += 1
+            d.update(status="preparing", since=time.time())
+            return 200, dl_entry(d)
+        if rest == "manifest":
+            return 200, dl_manifest(d)
+    return problem(404, "Not Found")
 
 
 def resume_at(content_id):
@@ -165,7 +289,8 @@ state = {"scenario": "basic", "once": set()}
 
 def fresh_record():
     return {"scenario": state["scenario"], "starts": [], "stops": [], "progress": 0, "positions": [],
-            "logins": 0, "refreshes": 0, "pins": [], "refused_starts": 0}
+            "logins": 0, "refreshes": 0, "pins": [], "refused_starts": 0,
+            "downloads": [], "completed": [], "removed": [], "transfers": [], "prepared_again": 0, "synced": []}
 
 
 # What the app told the server, in order: the tests read it back from GET /api/v2/fake/state.
@@ -201,7 +326,7 @@ def problem(status, title):
 
 def shelf():
     """The one title Home and the catalog show."""
-    return with_user_data({**FILM, "versions": film_versions()}) if state["scenario"] == "film" else SERIES
+    return with_user_data({**FILM, "versions": film_versions()}) if film_shelf() else SERIES
 
 
 def unauthorised():
@@ -211,6 +336,14 @@ def unauthorised():
 def answer(method, path, query, body, headers):
     """(status, json or None) for one call. path is without the /api/v2 prefix."""
     sc = state["scenario"]
+    if path == "/capabilities/downloads" or path == "/downloads" or path.startswith("/downloads/"):
+        return answer_downloads(method, path, body)
+    if path == "/sync/progress":
+        items = (body or {}).get("items", [])
+        with lock:
+            record["synced"] += [{"item": i.get("content_id") or i.get("item_id") or i.get("media_item_id"), "position_ms": i.get("position_ms")} for i in items]
+        return 200, {"items": [{"index": n, "status": "success"} for n in range(len(items))],
+                     "summary": {"total": len(items), "succeeded": len(items), "failed": 0}}
     if method == "GET":
         if path == "/system/identity":
             return 200, {"server_id": "fake-silo"}
@@ -232,7 +365,7 @@ def answer(method, path, query, body, headers):
                 ]}
             return 200, {"items": [{"id": "p1", "name": "Tester", "has_pin": False, "is_primary": True, "created_at": "2026-01-01T00:00:00Z"}]}
         if path == "/user/libraries":
-            if sc == "film":
+            if film_shelf():
                 return 200, {"items": [{"id": "2", "name": "Films", "type": "movie", "sort_order": 0}]}
             return 200, {"items": [{"id": "1", "name": "Series", "type": "series", "sort_order": 0}]}
         if path == "/home/sections":
@@ -273,6 +406,7 @@ def answer(method, path, query, body, headers):
             state["once"] = set()
             record.clear()
             record.update(fresh_record())
+            downloads.clear()
         print(f"--- scenario {state['scenario']} ---", flush=True)
         return 204, None
     if path == "/auth/login":
@@ -413,6 +547,64 @@ class Handler(BaseHTTPRequestHandler):
         if stall_at is not None and end >= stall_at:
             self.hang()
 
+    def send_text(self, text):
+        raw = text.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def download_file(self, did):
+        """The file of a download, with the faults of its scenario. Paced, so a test sees it on its way."""
+        sc = state["scenario"]
+        with lock:
+            d = downloads.get(did)
+            entry = dl_entry(d) if d else None
+        if entry is None:
+            return self.send_json(*problem(404, "Not Found"))
+        if entry["status"] in ("preparing", "revoked"):
+            return self.send_json(409, {"type": "https://silo.example/problems/conflict", "title": "Conflict", "status": 409})
+        if sc == "dl-gone" and once("gone"):
+            return self.send_json(409, {"type": "https://silo.example/problems/prepared_file_expired",
+                                        "title": "Prepared file expired", "status": 409})
+        path = os.path.join(HERE, "clip.mp4")
+        size = os.path.getsize(path)
+        m = re.match(r"bytes=(\d+)-", self.headers.get("Range") or "")
+        start = int(m.group(1)) if m else 0
+        # The transfer after the cut: the token has run out meanwhile.
+        if sc == "dl-cut" and start > 0 and once("cut-token"):
+            return self.send_json(*unauthorised())
+        with lock:
+            record["transfers"].append({"id": did, "from": start})
+        cut = int(size * 0.4) if sc == "dl-cut" and once("cut") else None
+        if start >= size:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("ETag", '"clip-1"')
+        self.send_header("Content-Length", str(size - start))
+        if m:
+            self.send_header("Content-Range", f"bytes {start}-{size - 1}/{size}")
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = (cut or size) - start
+            try:
+                while left > 0:
+                    chunk = f.read(min(32768, left))
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    left -= len(chunk)
+                    time.sleep(3 * len(chunk) / size)  # the whole file in about three seconds
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        if cut:
+            self.close_connection = True
+
     def handle_any(self):
         url = self.path
         path, _, qs = url.partition("?")
@@ -427,6 +619,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.media(path[len(API) + 6:], query.get("s", [""])[0])
         if not path.startswith(API):
             return self.send_json(*problem(404, "Not Found"))
+        m = re.fullmatch(API + r"/downloads/(dl-\w+)/(file|subtitles/external:0)", path.replace("%3A", ":"))
+        if m and dl_on():
+            return self.download_file(m.group(1)) if m.group(2) == "file" else self.send_text(SUBTITLE)
         try:
             body = json.loads(raw) if raw else None
         except ValueError:

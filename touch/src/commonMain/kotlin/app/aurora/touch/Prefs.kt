@@ -5,7 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.aurora.silo.Catalog
 import app.aurora.silo.SettingKeys
+import app.aurora.silo.SiloJson
 import app.aurora.touch.design.Look
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -64,12 +67,30 @@ object Roaming {
     const val SKIP_CREDITS = "playback.auto_skip_credits"
     const val SKIP_RECAP = "playback.auto_skip_recap"
     val KEYS = listOf(HIDE_IMAGES, HIDE_TEXT, SKIP_MODE, SKIP_CREDITS, SKIP_RECAP, SettingKeys.SKIP_BACK, SettingKeys.SKIP_FORWARD,
-        SettingKeys.AUTO_NEXT, SettingKeys.NEXT_PROMPT, SettingKeys.TITLE_ART)
+        SettingKeys.AUTO_NEXT, SettingKeys.NEXT_PROMPT, SettingKeys.TITLE_ART, SettingKeys.AUDIO_LANG, SettingKeys.SUB_MODE, SettingKeys.SUB_LANG)
 
     var values by mutableStateOf<Map<String, JsonElement>>(emptyMap()); private set
 
-    suspend fun load(c: Catalog) { values = readSettings(c, KEYS) }
-    fun put(key: String, v: JsonElement) { values = values + (key to v) }
+    private var keep: Keep = Keep.Memory
+    private var name = ""
+
+    /** What the profile last chose is kept on this device, so a download plays by it with no server in reach. */
+    fun recall(env: TouchEnv) {
+        keep = env.keep
+        name = "roaming." + (env.store.profile?.id ?: "none")
+        values = keep[name]?.let { runCatching { SiloJson.decodeFromString(STORED, it) }.getOrNull() } ?: emptyMap()
+    }
+
+    suspend fun load(c: Catalog) {
+        val now = readSettings(c, KEYS)
+        if (now.isEmpty()) return
+        values = now
+        keep[name] = SiloJson.encodeToString(STORED, now)
+    }
+    fun put(key: String, v: JsonElement) { values = values + (key to v); keep[name] = SiloJson.encodeToString(STORED, values) }
+
+    private val STORED = MapSerializer(String.serializer(), JsonElement.serializer())
+    private fun text(k: String) = (values[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 
     private fun bool(k: String) = (values[k] ?: SettingKeys.defaults[k] as? JsonPrimitive)?.let { (it as? JsonPrimitive)?.booleanOrNull }
     private fun int(k: String) = (values[k] as? JsonPrimitive)?.intOrNull ?: (SettingKeys.defaults[k] as? JsonPrimitive)?.intOrNull
@@ -84,6 +105,10 @@ object Roaming {
     val skipForward get() = int(SettingKeys.SKIP_FORWARD) ?: 30
     val autoNext get() = bool(SettingKeys.AUTO_NEXT) != false
     val nextPrompt get() = int(SettingKeys.NEXT_PROMPT) ?: 30
+    val audioLanguage get() = text(SettingKeys.AUDIO_LANG)
+    val subtitleLanguage get() = text(SettingKeys.SUB_LANG)
+    /** auto, always or off. */
+    val subtitleMode get() = text(SettingKeys.SUB_MODE) ?: "auto"
     val titleArt get() = bool(SettingKeys.TITLE_ART) != false
 }
 

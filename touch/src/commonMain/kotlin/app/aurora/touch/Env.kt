@@ -5,6 +5,8 @@ import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.SessionStore
 import app.aurora.silo.SiloClient
+import app.aurora.silo.offline.OfflineLibrary
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -33,7 +35,14 @@ interface TouchEnv {
 
     /** Small things this device keeps between launches: the Lounge's scores and doors, the look. */
     val keep: Keep get() = Keep.Memory
+
+    /** The titles kept on this device. Null where the app has no downloads. */
+    val offline: OfflineLibrary? get() = null
+    /** A tab asked for from outside the screens, as a tapped notification does. The library takes it and clears it. */
+    val asked: MutableStateFlow<Tab?> get() = Nobody
 }
+
+private val Nobody = MutableStateFlow<Tab?>(null)
 
 /** A place for short strings that survive a restart. The hosts keep them with the session. */
 interface Keep {

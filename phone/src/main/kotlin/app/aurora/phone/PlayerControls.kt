@@ -33,7 +33,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -79,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.aurora.silo.Chapter
 import app.aurora.touch.design.G
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
@@ -107,12 +112,17 @@ data class ChromeState(
     val forwardSeconds: Int = 30,
     /** An episode: offers the next one. */
     val episode: Boolean = false,
-)
+    /** The film's own chapters. A file with one or none gets no button. */
+    val chapters: List<Chapter> = emptyList(),
+) {
+    /** The chapter playing now, by its place in the list. */
+    val chapterNow: Int get() = chapters.indexOfLast { positionMs >= (it.start * 1000).toLong() }
+}
 
 /** One line in the sound or subtitle list. */
 data class TrackChoice(val label: String, val chosen: Boolean, val pick: () -> Unit)
 
-enum class ChromePanel { Tracks, Speed }
+enum class ChromePanel { Tracks, Chapters, Speed }
 
 /** The player's buttons, as callbacks. */
 class ChromeActions(
@@ -288,6 +298,7 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BarButton("Sound and subtitles", Icons.Rounded.Subtitles) { onPanel(ChromePanel.Tracks) }
                 BarButton(if (state.speed == 1f) "Speed" else speedText(state.speed), Icons.Rounded.Speed, label = "Speed: ${speedText(state.speed)}") { onPanel(ChromePanel.Speed) }
+                if (state.chapters.size > 1) BarButton("Chapters", Icons.AutoMirrored.Rounded.FormatListBulleted) { onPanel(ChromePanel.Chapters) }
                 if (state.episode) BarButton("Next episode", Icons.Rounded.SkipNext, onClick = actions.next)
             }
             // The picture's size keeps the corner where phone players put it, and says what a tap does.
@@ -394,13 +405,19 @@ fun PlayerPanel(
                     .safeDrawingPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    T(if (panel == ChromePanel.Tracks) "Sound and subtitles" else "Speed", Type.lead, color = G.ink, modifier = Modifier.weight(1f).padding(start = 10.dp), maxLines = 1)
+                    T(when (panel) { ChromePanel.Tracks -> "Sound and subtitles"; ChromePanel.Chapters -> "Chapters"; ChromePanel.Speed -> "Speed" }, Type.lead, color = G.ink, modifier = Modifier.weight(1f).padding(start = 10.dp), maxLines = 1)
                     RoundButton(Icons.Rounded.Close, "Close", 48.dp) { onPanel(null) }
                 }
                 Spacer(Modifier.height(4.dp))
                 when (panel) {
                     ChromePanel.Speed -> Column(Modifier.verticalScroll(rememberScrollState())) {
                         SPEEDS.forEach { s -> ChoiceRow(speedText(s), s == state.speed, "Speed") { actions.setSpeed(s); onPanel(null) } }
+                    }
+                    // Opened at the chapter that plays: a long film has thirty.
+                    ChromePanel.Chapters -> LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = (state.chapterNow - 1).coerceAtLeast(0))) {
+                        itemsIndexed(state.chapters) { i, c ->
+                            ChoiceRow(clockText((c.start * 1000).toLong()) + "   " + c.title.ifBlank { "Chapter ${i + 1}" }, i == state.chapterNow, "Chapter") { actions.seekTo((c.start * 1000).toLong()); onPanel(null) }
+                        }
                     }
                     ChromePanel.Tracks -> if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         TrackList("Sound", sound, Modifier.weight(1f))

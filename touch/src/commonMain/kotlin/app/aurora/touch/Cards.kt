@@ -180,9 +180,10 @@ fun ShelfRow(
 fun Waiting(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
 
 @Composable
-fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
+fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, more: Pair<String, () -> Unit>? = null) {
     Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         T(message, Type.body, align = TextAlign.Center)
         if (onRetry != null) { Spacer(Modifier.height(16.dp)); PillButton("Try again", onClick = onRetry) }
+        if (more != null) { Spacer(Modifier.height(10.dp)); PillButton(more.first, onClick = more.second) }
     }
 }

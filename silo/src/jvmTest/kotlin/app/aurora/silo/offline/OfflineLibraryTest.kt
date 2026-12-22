@@ -75,6 +75,7 @@ class OfflineLibraryTest {
     @Volatile private var createCode = 0
     @Volatile private var dropCreate = false
     @Volatile private var syncCode = 200
+    @Volatile private var prepareCode = 0
 
     // The phone's state.
     @Volatile private var net = Net.Free
@@ -134,7 +135,7 @@ class OfflineLibraryTest {
                         "DELETE" -> { status.remove(id); MockResponse.Builder().code(204).build() }
                         else -> json(entry(id))
                     }
-                    "/prepare" -> { expired = false; status[id] = "preparing"; json(entry(id)) }
+                    "/prepare" -> if (prepareCode != 0) problem(prepareCode, "invalid_token") else { expired = false; status[id] = "preparing"; json(entry(id)) }
                     "/manifest" -> json(manifest(id))
                     "/artwork/poster" -> MockResponse.Builder().body("poster").build()
                     "/subtitles/external:0" -> MockResponse.Builder().body("1\n00:00:01,000 --> 00:00:02,000\nHello\n").build()
@@ -278,6 +279,35 @@ class OfflineLibraryTest {
         assertEquals(Stage.Done, l.mine().single().stage)
     }
 
+    @Test fun wifiOnlyChosenOnMobileDataStopsTheFileOnItsWay() = run {
+        val l = library(); l.choose { it.copy(wifiOnly = false) }; l.add(m1, null, "original")
+        net = Net.Metered; slow = true
+        val job = async(Dispatchers.IO) { l.work() }
+        l.live.first { it.isNotEmpty() }
+        val asked = starts
+        l.choose { it.copy(wifiOnly = true) }
+        assertEquals("Waiting for Wi-Fi", OfflineRules.line(l.mine().single()))
+        assertEquals("the job waits for Wi-Fi from here on", asked + 1, starts)
+        assertEquals(Outcome.NeedsNetwork, job.await())
+        val at = saved(l, l.mine().single()).length()
+        assertTrue("$at", at in 1 until film.size)
+        net = Net.Free; slow = false
+        l.work()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertTrue("the bytes stayed", seen.last { "/file" in it }.endsWith("bytes=$at-"))
+    }
+
+    @Test fun nobodyWaitsForWifiOnceItIsThere() = run {
+        val l = library(); l.add(m1, null, "original"); l.add(Item("m2", title = "Another"), null, "original")
+        net = Net.Metered; l.work()
+        assertEquals(listOf(Why.Wifi, Why.Wifi), l.mine().map { it.why })
+        net = Net.Free; slow = true
+        val job = launch(Dispatchers.IO) { l.work() }
+        l.live.first { it.isNotEmpty() }
+        assertTrue(l.mine().map { OfflineRules.line(it) }.toString(), l.mine().any { OfflineRules.line(it) == "Waiting its turn" })
+        job.cancelAndJoin()
+    }
+
     @Test fun aFullPhoneSaysSoAndGoesOnOnceThereIsRoom() = run {
         val l = library(); l.add(m1, null, "original")
         free = 1_000_000
@@ -310,6 +340,16 @@ class OfflineLibraryTest {
         job.await()
         assertEquals(Stage.Done, l.mine().single().stage)
         assertTrue(seen.any { it == "POST /downloads/dl-m1/prepare" })
+    }
+
+    @Test fun aSignInThatEndedIsNoReasonToDeleteTheDownload() = run {
+        val l = library(); l.add(m1, null, "original")
+        expired = true; prepareCode = 401
+        l.work()
+        assertEquals("Sign in again to go on", OfflineRules.line(l.mine().single()))
+        prepareCode = 0; status["m1"] = "ready"; expired = false
+        l.resume(l.mine().map { it.key }); l.work()
+        assertEquals(Stage.Done, l.mine().single().stage)
     }
 
     @Test fun aSeasonComesPageByPageAndSaysWhatIsMissing() = run {

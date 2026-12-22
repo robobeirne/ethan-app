@@ -141,9 +141,12 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+    implementation(libs.media3.inspector) // checks that a finished download opens
     implementation(libs.media3.ffmpeg)
     implementation(libs.coil.okhttp)
     implementation(libs.coroutines.android)
+    // Downloads on Android 8 to 13. Newer phones have a job of their own for a transfer the viewer asked for.
+    implementation(libs.work.runtime)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

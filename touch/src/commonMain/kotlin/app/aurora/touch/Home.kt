@@ -92,7 +92,7 @@ fun HomeScreen(width: Int) {
     SkyBox(follow = true) {
         when (val s = load.state) {
             Load.Waiting -> Waiting()
-            is Load.Failed -> Problem(s.message, onRetry = load::retry)
+            is Load.Failed -> Problem(s.message, onRetry = load::retry, more = if (rememberOffline()?.mine?.isNotEmpty() == true) "Watch your downloads" to { nav.tab = Tab.Downloads } else null)
             is Load.Done -> {
                 val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
                 if (sections.isEmpty()) { Problem("Nothing here yet. Add films and series to Silo and they will show up here."); return@SkyBox }

@@ -47,7 +47,7 @@ fun Art(
         }
         return
     }
-    val real = url?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    val real = url?.takeIf { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("file://") }
     val stand: @Composable () -> Unit = { if (placeholder != null) Box(Modifier.fillMaxSize().background(placeholder)) else Stand(title, Modifier.fillMaxSize()) }
     if (real == null) { Box(modifier) { stand() }; return }
     if (placeholder == Color.Transparent) {

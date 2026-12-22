@@ -20,11 +20,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Weekend
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChildCare
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
@@ -84,6 +89,7 @@ fun TouchApp(env: TouchEnv) {
         // This device's choices and the profile's roaming settings, read again for each profile.
         androidx.compose.runtime.LaunchedEffect(env.store.profile?.id, env.demo, nav.gate) {
             Prefs.load(env)
+            Roaming.recall(env)
             if (nav.gate == Gate.Library) runCatching { Roaming.load(env.catalog) }
         }
         CompositionLocalProvider(LocalEnv provides env, LocalNav provides nav, app.aurora.touch.design.LocalCardScore provides Prefs.cardScore) {
@@ -109,12 +115,21 @@ private fun Tab.icon(on: Boolean): ImageVector = when (this) {
     Tab.World -> if (on) Icons.Filled.Public else Icons.Outlined.Public
     Tab.MyList -> if (on) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
     Tab.Lounge -> if (on) Icons.Filled.Weekend else Icons.Outlined.Weekend
+    Tab.Downloads -> if (on) Icons.Filled.FileDownload else Icons.Outlined.FileDownload
     Tab.More -> if (on) Icons.Filled.Person else Icons.Outlined.Person
 }
 
 @Composable
 private fun LibraryShell(nav: Nav) {
     val tabs = rememberSaveableStateHolder()
+    val env = LocalEnv.current
+    // Opened with no connection: the page of what plays without one, and not a Home that cannot load.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val o = env.offline?.takeIf { !env.demo } ?: return@LaunchedEffect
+        if (nav.pages.isEmpty() && nav.tab == Tab.Home && o.reach() == app.aurora.silo.offline.Net.None && o.mine().isNotEmpty()) nav.tab = Tab.Downloads
+        launch { runCatching { o.capability() } }
+        env.asked.collect { t -> if (t != null) { env.asked.value = null; nav.pages.clear(); nav.tab = t } }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth.value.toInt()
         val wide = isWide(width)
@@ -133,6 +148,7 @@ private fun LibraryShell(nav: Nav) {
                             Tab.World -> WorldScreen(width)
                             Tab.Kids -> KidsScreen(width)
                             Tab.Lounge -> LoungeScreen(width)
+                            Tab.Downloads -> DownloadsScreen(width)
                             Tab.Search -> SearchScreen(width)
                             Tab.More -> YouScreen(width)
                         }
@@ -158,6 +174,7 @@ private fun LibraryShell(nav: Nav) {
                                 is Page.Collection -> CollectionScreen(page.id, page.name, page.server, width)
                                 is Page.BoxSet -> BoxSetScreen(page.id, page.libraryId, page.name, width)
                                 is Page.Settings -> if (page.id == null) SettingsScreen(width) else SettingsPageScreen(page.id)
+                                is Page.Downloaded -> DownloadsScreen(width, page.seriesId)
                                 is Page.Lounge -> LoungePageScreen(page.what, width)
                             }
                         }
@@ -188,7 +205,8 @@ private fun BottomBar(nav: Nav) = NavText {
         Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(60.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Tab.entries.filter { it.phone }.forEach { t ->
-                val on = nav.tab == t && nav.pages.isEmpty()
+                // My List, Kids and Downloads have no place of their own here: they open from You, so You is lit.
+                val on = (nav.tab == t || t == Tab.More && !nav.tab.phone) && nav.pages.isEmpty()
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label }.padding(horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -242,7 +260,9 @@ private fun Rail(nav: Nav) = NavText {
         val you = nav.tab == Tab.More && nav.pages.isEmpty()
         T("You", Type.caption, Modifier.clickable(role = Role.Tab) { nav.choose(Tab.More) }, color = if (you) G.ink else G.muted, weight = if (you) FontWeight.SemiBold else null)
         Spacer(Modifier.height(18.dp))
-        Tab.rail.forEach { t ->
+        val downloads = rememberOffline()?.shown == true
+        // A short tablet window scrolls the rail; a tall one shows all of it.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }.forEach { t ->
             val on = nav.tab == t && nav.pages.isEmpty()
             Row(Modifier.fillMaxWidth().height(64.dp).clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(if (on) G.accentLine else androidx.compose.ui.graphics.SolidColor(Color.Transparent)))
@@ -251,6 +271,6 @@ private fun Rail(nav: Nav) = NavText {
                     T(t.label, Type.caption, color = if (on) G.ink else G.muted, weight = if (on) FontWeight.SemiBold else null, maxLines = 1)
                 }
             }
-        }
+        } }
     }
 }

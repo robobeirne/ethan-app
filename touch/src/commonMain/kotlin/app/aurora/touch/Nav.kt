@@ -18,11 +18,11 @@ enum class Gate { SignIn, Profiles, Library }
  * them all, in the TV's order, and the You page leads to the rest on a phone.
  */
 enum class Tab(val label: String, val phone: Boolean = true) {
-    Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), Lounge("Lounge", phone = false), More("You");
+    Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), Lounge("Lounge", phone = false), Downloads("Downloads", phone = false), More("You");
 
     companion object {
         /** The rail's order, as the TV's side bar: Search first, then Home and the library. */
-        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList, Lounge)
+        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList, Downloads, Lounge)
     }
 }
 
@@ -59,6 +59,8 @@ sealed interface Page {
     @Serializable data class BoxSet(val id: String, val libraryId: String?, val name: String) : Page
     /** Settings: every page when [id] is null, else one page of them. */
     @Serializable data class Settings(val id: String? = null) : Page
+    /** The episodes of one series kept on this device. */
+    @Serializable data class Downloaded(val seriesId: String, val name: String) : Page
     /** A page behind a Lounge tile: night, quiz, ticket, time, channels, advent, year, badges or tonight. */
     @Serializable data class Lounge(val what: String) : Page
 }
