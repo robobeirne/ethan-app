@@ -24,6 +24,10 @@ In this repository, `brands/default` holds `ethan`. Actions > Release > Run work
 
 A family member installs the phone or tablet app from https://github.com/robobeirne/ethan-app/releases/latest/download/ethan-aura_phone.apk in the phone's browser. Android asks once to allow installs from the browser.
 
+## iPhone and iPad for the family
+
+Actions > iOS TestFlight > Run workflow uploads the family iPhone and iPad app to TestFlight. Its App Store Connect record uses the bundle ID `app.ethan.tv.ios`. The `DEFAULT_SERVER` secret builds the family server into it, as for the APKs. Family members join through the TestFlight public link of an external group. The steps and secrets are in [docs/releasing.md](../releasing.md#iphone-and-ipad-testflight).
+
 ## Release Aurora
 
 1. Merge the version into main here.

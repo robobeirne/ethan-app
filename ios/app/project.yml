@@ -23,7 +23,12 @@ targets:
     # The shared scheme builds the app and runs the simulator walk as its test.
     scheme:
       testTargets: [AuroraWalk]
-    sources: [Sources, Assets.xcassets]
+    sources:
+      - Sources
+      - Assets.xcassets
+      # Apple's privacy manifest: App Store Connect refuses an upload without it.
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: Aurora

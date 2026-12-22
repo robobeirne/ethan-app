@@ -79,3 +79,21 @@ Official Aurora releases are signed with this certificate, SHA-256:
 ```
 
 Check a download with `apksigner verify --print-certs aurora.apk`.
+
+## iPhone and iPad: TestFlight
+
+The iPhone and iPad app goes out through TestFlight, Apple's beta channel, not through GitHub releases. Actions > iOS TestFlight > Run workflow builds the app for devices, signs it through App Store Connect and uploads it. The version is `versionName` in `app/build.gradle.kts`; the build number is the workflow's run number. Apple processes a build for 15 to 30 minutes before it shows in TestFlight, and a TestFlight build expires after 90 days.
+
+Once, in App Store Connect:
+
+1. Apps > + > New App: platform iOS, a name not taken on the App Store, and the bundle ID. The bundle ID is the brand's `applicationId` with `.ios` added: `io.github.robobeirne.aurora.ios` for Aurora. If the list does not offer it, add it first on developer.apple.com under Certificates, Identifiers and Profiles > Identifiers > App IDs.
+2. Users and Access > Integrations > App Store Connect API: generate a key with the Admin role. Xcode's cloud signing makes the distribution certificate with it. Download the `.p8` file; Apple offers it once.
+3. Set four repository secrets: `ASC_KEY_ID` (the key ID), `ASC_ISSUER_ID` (the issuer ID above the list of keys), `ASC_KEY_P8` (the whole text of the `.p8` file) and `APPLE_TEAM_ID` (developer.apple.com > Account > Membership details). `DEFAULT_SERVER` builds a server address into the app, as for the APKs.
+
+```
+gh secret set ASC_KEY_P8 < AuthKey_XXXXXXXXXX.p8
+```
+
+Testers: in the app's TestFlight tab, an external group with a public link reaches anyone, after Apple reviews the first build of a version (usually within a day). Internal testers get each build at once but must be users of the App Store Connect team. Each tester installs the TestFlight app from the App Store, then opens the link.
+
+A pull request that changes the workflow, `ios/app/project.yml` or the privacy manifest builds the device archive unsigned and uploads nothing.
