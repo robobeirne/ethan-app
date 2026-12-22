@@ -28,10 +28,26 @@ class FakeSiloCase: XCTestCase {
         return app.descendants(matching: .any).matching(p).firstMatch
     }
 
+    /// The button tapped last, until the page it leads to shows.
+    private var tapped: (name: String, button: XCUIElement)?
+
+    /// Waits for [e]. A simulator on a busy machine stalls for seconds at a time, and a tap made in a
+    /// stall never reaches the app: the page stands as it was. When half the time is gone and the button
+    /// is still there, it is tapped once more, and the log says so. A button that does nothing still fails.
+    func arrives(_ e: XCUIElement, timeout: TimeInterval) -> Bool {
+        if e.waitForExistence(timeout: timeout / 2) { tapped = nil; return true }
+        if let t = tapped, t.button.exists, t.button.isHittable {
+            print("LOST TAP: the tap on \"\(t.name)\" was lost, tapping again")
+            t.button.tap()
+        }
+        tapped = nil
+        return e.waitForExistence(timeout: timeout / 2 + 5)
+    }
+
     @discardableResult
     func wait(_ label: String, exact: Bool = false, timeout: TimeInterval = 20) -> XCUIElement {
         let e = el(label, exact: exact)
-        if !e.waitForExistence(timeout: timeout) {
+        if !arrives(e, timeout: timeout) {
             snap("failed")
             XCTFail("\"\(label)\" did not show within \(Int(timeout)) s. What was on screen:\n\(app.debugDescription)")
         }
@@ -49,6 +65,7 @@ class FakeSiloCase: XCTestCase {
         var swipes = 0
         while !e.isHittable && swipes < 4 { app.swipeUp(); swipes += 1 }
         e.tap()
+        tapped = (label, e)
     }
 
     /// Taps a button laid over the player as soon as it shows, after a screenshot named [snapAs] if given.
@@ -71,9 +88,11 @@ class FakeSiloCase: XCTestCase {
         let p = NSPredicate(format: "label CONTAINS %@ OR placeholderValue CONTAINS %@", label, label)
         let first = (secure ? app.secureTextFields : app.textFields).matching(p).firstMatch
         let other = (secure ? app.textFields : app.secureTextFields).matching(p).firstMatch
-        if first.waitForExistence(timeout: 5) { first.tap() }
-        else if other.exists { other.tap() }
-        else { el(label, exact: true).tap() }
+        let field = first.waitForExistence(timeout: 5) ? first : other.exists ? other : el(label, exact: true)
+        field.tap()
+        // Typing before the field has the keyboard fails the test, and a busy simulator may lose the tap.
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        if !focused.waitForExistence(timeout: 4) { field.tap(); _ = focused.waitForExistence(timeout: 4) }
         app.typeText(text)
     }
 

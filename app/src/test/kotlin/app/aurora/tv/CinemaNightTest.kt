@@ -267,7 +267,12 @@ class CinemaNightTest {
         assertTrue(has("How was it?"))
     }
 
+    @Test fun intermissionStartsOff() {
+        assertFalse("a new viewer gets no break offer until they turn it on", graph.settings.intermission)
+    }
+
     @Test fun aLongFilmOffersAnIntermission() {
+        graph.settings.intermission = true
         val film = read { graph.demoCatalog.watch("m17") }
         val at = Intermission.at(film.totalSeconds, film.versions.firstOrNull()?.chapters.orEmpty())!!
         show(Route.Player(PlayRequest("m17", startAt = at - 2)))
@@ -284,6 +289,7 @@ class CinemaNightTest {
     }
 
     @Test fun aShorterFilmOffersNone() {
+        graph.settings.intermission = true
         val film = read { graph.demoCatalog.watch("m0") }
         show(Route.Player(PlayRequest("m0", startAt = film.totalSeconds / 2 - 2))); settle(2500)
         assertFalse(has("Intermission"))

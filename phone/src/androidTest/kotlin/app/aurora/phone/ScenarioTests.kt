@@ -58,26 +58,29 @@ class ScenarioTests {
         waitState("both streams closed") { it.open.isEmpty() }
     }
 
-    /** A file with two sound tracks and two subtitle tracks: the player's own menus list both languages. */
+    /** A file with two sound tracks and two subtitle tracks: the player's sheet lists both languages of each. */
     @Test fun soundAndSubtitleTracksAreOffered(): Unit = with(Driver("tracks", "tracks")) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
-        tapPicture()
-        find("Enable subtitles", 10_000).click()
-        find("French"); find("English")
+        if (!shows("Sound and subtitles")) tapPicture()
+        find("Sound and subtitles", 10_000).click()
+        find("Subtitles: French"); find("Subtitles: English"); find("Subtitles: Off")
         snap("subtitle-menu")
-        tap("French")
+        tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        if (!shows("Settings")) tapPicture()
-        findExact("Settings", 10_000).click()
-        findExact("Audio").click()
-        find("French"); find("English")
+        find("Sound: French"); find("Sound: English")
         snap("sound-menu")
-        tap("French")
+        tap("Sound: French")
         Thread.sleep(1_500)
-        device.pressBack()
-        if (!shows("First Light")) device.pressBack()
+        device.pressBack() // the sheet closes
+        // The picture switches between Fit and Fill, and the button then offers the way back.
+        if (!shows("Fill screen")) tapPicture()
+        tap("Fill screen", 10_000)
+        find("Fit screen", 5_000)
+        snap("picture-fill")
+        device.pressBack() // out of the player: its own title names the episode too
+        gone("Fit screen")
         find("First Light", 20_000)
         waitState("the stream closed") { it.open.isEmpty() }
     }
@@ -124,7 +127,8 @@ class ScenarioTests {
         launch(); signIn(home = false)
         find("That username and password don't match.", 20_000)
         snap("refused")
-        assertTrue("still on sign-in", shows("Sign in"))
+        // The button reads "Signing in…" until the answer is in, and the screen's text reaches the test a moment late.
+        findExact("Sign in")
     }
 
     /** No server at the address: the app says it can't reach it. */

@@ -19,10 +19,26 @@ final class WalkTests: XCTestCase {
         return app.descendants(matching: .any).matching(p).firstMatch
     }
 
+    /// The button tapped last, until the page it leads to shows.
+    private var tapped: (name: String, button: XCUIElement)?
+
+    /// Waits for [e]. A simulator on a busy machine stalls for seconds at a time, and a tap made in a
+    /// stall never reaches the app: the page stands as it was. When half the time is gone and the button
+    /// is still there, it is tapped once more, and the log says so. A button that does nothing still fails.
+    private func arrives(_ e: XCUIElement, timeout: TimeInterval) -> Bool {
+        if e.waitForExistence(timeout: timeout / 2) { tapped = nil; return true }
+        if let t = tapped, t.button.exists, t.button.isHittable {
+            print("LOST TAP: the tap on \"\(t.name)\" was lost, tapping again")
+            t.button.tap()
+        }
+        tapped = nil
+        return e.waitForExistence(timeout: timeout / 2 + 5)
+    }
+
     @discardableResult
     private func wait(_ label: String, part: Bool = true, timeout: TimeInterval = 20) -> XCUIElement {
         let e = el(label, part: part)
-        if !e.waitForExistence(timeout: timeout) {
+        if !arrives(e, timeout: timeout) {
             XCTFail("\"\(label)\" did not show. What was on screen:\n\(app.debugDescription)")
         }
         return e
@@ -46,6 +62,7 @@ final class WalkTests: XCTestCase {
         var swipes = 0
         while !e.isHittable && swipes < 6 { app.swipeUp(); swipes += 1 }
         e.tap()
+        tapped = (label, e)
     }
 
     private func snap(_ name: String) {
@@ -72,7 +89,7 @@ final class WalkTests: XCTestCase {
             snap("sign-in")
             tap("Try the demo library")
         }
-        if el("Alex", part: true).waitForExistence(timeout: 10) && !el("Continue Watching", part: true).exists {
+        if arrives(el("Alex", part: true), timeout: 20) && !el("Continue Watching", part: true).exists {
             snap("profiles")
             tap("Alex")
         }
@@ -82,7 +99,7 @@ final class WalkTests: XCTestCase {
         tap("More info")
         // Home has a Resume button too, so only the title page's Back shows the page opened.
         let backButton = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Back", "Back,")).firstMatch
-        XCTAssertTrue(backButton.waitForExistence(timeout: 20), "The title page did not open.\n\(app.debugDescription)")
+        XCTAssertTrue(arrives(backButton, timeout: 20), "The title page did not open.\n\(app.debugDescription)")
         snap("title")
         back()
 

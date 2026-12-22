@@ -16,6 +16,11 @@
     <!-- Fire TV Cubes are often on Ethernet: Wi-Fi is used for discovery when present, never required. -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
+    <!-- On a phone or tablet this app points at its phone version, and opens it when it is there. -->
+    <queries>
+        <package android:name="${phoneApp}" />
+    </queries>
+
     <application
         android:name=".AuroraApp"
         android:allowBackup="false"

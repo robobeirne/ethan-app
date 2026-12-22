@@ -95,7 +95,7 @@ class Settings(private val prefs: SharedPreferences) {
     /** Movie Night winners crowned on this profile. */
     var movieNights by Pref(0)
     /** A ten-minute break offered halfway through films of two and a half hours or more. */
-    var intermission by Pref(true)
+    var intermission by Pref(false)
     /** A note at the credits when the film holds a scene during or after them. */
     var stingerNotes by Pref(true)
     /** Subtitles for the lines just missed, after a jump back with subtitles off. */
