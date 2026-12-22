@@ -48,7 +48,7 @@ fun PhoneAppNotice(installed: Boolean, onGet: () -> Boolean, onStay: () -> Unit)
             ) {
                 BrandMark(size = 30.dp)
                 Gap(h = 22.dp)
-                T(if (installed) "Your phone app is ready" else "This is the TV version", Type.page, size = 40.sp, align = TextAlign.Center)
+                T(if (installed) "Your phone app is ready" else "This is the TV version", Type.page, size = 36.sp, align = TextAlign.Center)
                 Gap(h = 8.dp)
                 T(
                     when {

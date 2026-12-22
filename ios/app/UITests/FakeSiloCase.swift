@@ -71,9 +71,11 @@ class FakeSiloCase: XCTestCase {
         let p = NSPredicate(format: "label CONTAINS %@ OR placeholderValue CONTAINS %@", label, label)
         let first = (secure ? app.secureTextFields : app.textFields).matching(p).firstMatch
         let other = (secure ? app.textFields : app.secureTextFields).matching(p).firstMatch
-        if first.waitForExistence(timeout: 5) { first.tap() }
-        else if other.exists { other.tap() }
-        else { el(label, exact: true).tap() }
+        let field = first.waitForExistence(timeout: 5) ? first : other.exists ? other : el(label, exact: true)
+        field.tap()
+        // Typing before the field has the keyboard fails the test, and a busy simulator may lose the tap.
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        if !focused.waitForExistence(timeout: 4) { field.tap(); _ = focused.waitForExistence(timeout: 4) }
         app.typeText(text)
     }
 

@@ -127,7 +127,11 @@ android {
     sourceSets.getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
 
     testOptions {
-        unitTests { isIncludeAndroidResources = true }
+        unitTests {
+            isIncludeAndroidResources = true
+            // Every screen test draws whole pages: Gradle's 512 MB fill up near the end of the run.
+            all { it.maxHeapSize = "1536m" }
+        }
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
 }

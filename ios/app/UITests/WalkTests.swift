@@ -71,6 +71,8 @@ final class WalkTests: XCTestCase {
         if el("Try the demo library").waitForExistence(timeout: 25) {
             snap("sign-in")
             tap("Try the demo library")
+            // A simulator fresh from boot may lose the first tap: the page then stands as it was.
+            if !el("Alex", part: true).waitForExistence(timeout: 10) && el("Try the demo library").exists { tap("Try the demo library") }
         }
         if el("Alex", part: true).waitForExistence(timeout: 10) && !el("Continue Watching", part: true).exists {
             snap("profiles")
