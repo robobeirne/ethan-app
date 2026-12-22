@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -278,8 +280,10 @@ abstract class DownloadsScreenBase(private val device: String) {
         waitFor("Sign out")
         snap("you")
         press("Settings"); waitFor("Playback")
-        rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Quality, Wi-Fi and storage."))
-        press(hasText("Quality, Wi-Fi and storage."))
+        // A tablet shows the list and a page side by side: the list is the one headed "Settings".
+        val list = hasScrollToNodeAction() and hasAnyDescendant(hasText("Settings"))
+        rule.onAllNodes(list).onLast().performScrollToNode(hasText("Downloads"))
+        press(hasText("Downloads") and hasAnyAncestor(hasScrollToNodeAction()))
         waitFor("Download on Wi-Fi only")
         snap("settings")
     }
