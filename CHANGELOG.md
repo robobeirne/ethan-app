@@ -7,6 +7,7 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 - The Android phone and tablet player has its own controls in the app's look, in place of Media3's stock bar. Title, episode and end time at the top. Play and the two jumps in the middle, where both thumbs reach, larger on a tablet. The time bar below, then Sound and subtitles, Speed and Next episode, with the picture's size in the corner. The jumps stay while the stream loads, so quick taps add up. The controls hide after four seconds of play and stay while a screen reader runs.
 - Picture size on phone, tablet, iPhone and iPad: Fit shows the whole picture, Fill covers the screen and trims the edges. On Android, tap Fill screen or pinch while you watch, and your choice stays. Settings, Playback, Picture size sets it on every device. A double tap on the left or right third of the picture jumps back or forward.
 - Subtitles on the Android phone and tablet player keep clear of the controls, and Fill no longer cuts them off.
+- On an Android phone in light mode, the clock and battery icons are light on the app's dark sky. They were dark, and hard to read.
 - Intermission on the Fire TV starts Off. Turn it on in Settings, Playback, Intermission.
 - The Fire TV app opened on a phone or tablet says it is the TV version and offers the phone app: one tap downloads it, and once it is installed the same button opens it. "Keep the TV version" closes the message for good. A television never shows it.
 

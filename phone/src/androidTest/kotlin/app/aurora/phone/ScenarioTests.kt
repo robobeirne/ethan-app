@@ -127,7 +127,8 @@ class ScenarioTests {
         launch(); signIn(home = false)
         find("That username and password don't match.", 20_000)
         snap("refused")
-        assertTrue("still on sign-in", shows("Sign in"))
+        // The button reads "Signing in…" until the answer is in, and the screen's text reaches the test a moment late.
+        findExact("Sign in")
     }
 
     /** No server at the address: the app says it can't reach it. */
