@@ -2,6 +2,7 @@ package app.aurora.phone
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
@@ -135,6 +136,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         File(tmp.root, "book.json").writeText(SiloJson.encodeToString(Book.serializer(), Book(items, capability = capability)))
         items.forEachIndexed { i, d ->
             File(tmp.root, d.key).mkdirs()
+            if (d.stage == Stage.Done) File(tmp.root, "${d.key}/${d.media}").writeText("film")
             val colours = listOf(0xFF2B3A55.toInt() to 0xFF7A4E3A.toInt(), 0xFF1D4A46.toInt() to 0xFFB98A4A.toInt(), 0xFF4A2340.toInt() to 0xFF2E5E8A.toInt())[i % 3]
             poster(d.key, "poster", 200, 300, colours.first, colours.second)
             poster(d.key, "series_poster", 200, 300, colours.first, colours.second)
@@ -172,7 +174,19 @@ abstract class DownloadsScreenBase(private val device: String) {
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-downloads-$name.png")
     }
 
-    @Before fun fresh() { played = null; asked = null }
+    @Before fun fresh() { played = null; asked = null; readOnePicture() }
+
+    /**
+     * Robolectric 4.18 crashes when two pictures are the first it reads from files, at the same moment:
+     * its native code keeps the thread that looks up the Java classes in one variable, with no lock
+     * (JniConstants), and the second thread overwrites it. The test process then ends. So one picture
+     * is read here, alone, before a page asks for several.
+     */
+    private fun readOnePicture() {
+        val png = tmp.newFile("first.png")
+        png.outputStream().use { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(png))
+    }
 
     @Test fun thePageShowsEveryStateAndPlays() {
         start(shelf)

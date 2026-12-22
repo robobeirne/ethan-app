@@ -43,7 +43,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -200,6 +199,8 @@ class PlayerActivity : ComponentActivity() {
     private var loaded: PlayRequest? = null
     /** Set while the app is out of sight: the stream went back to Silo, this reopens it at the same second. */
     private var parked: PlayRequest? = null
+    /** The viewer left the app. Not the same as "not started yet": a file on this phone is ready before [onStart]. */
+    private var away = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -321,8 +322,7 @@ class PlayerActivity : ComponentActivity() {
         marks = PlayMarks(st)
         chapters = st.playing.chapters.filter { it.end > it.start || it.start > 0 }.sortedBy { it.start }
         player.prepare()
-        val inSight = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        player.playWhenReady = play && inSight
+        player.playWhenReady = play && !away
         reports?.cancel()
         reports = lifecycleScope.launch {
             while (isActive) {
@@ -336,7 +336,7 @@ class PlayerActivity : ComponentActivity() {
         watcher?.cancel()
         watcher = lifecycleScope.launch { while (isActive) { delay(500); watch() } }
         // The viewer left while the stream was starting: give it straight back.
-        if (!inSight) park()
+        if (away) park()
     }
 
     /** Twice a second: the Skip button, skips the profile asked for, and the Next Up card. */
@@ -456,6 +456,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        away = false
         val r = parked ?: return
         parked = null
         open(r, play = false)
@@ -469,6 +470,7 @@ class PlayerActivity : ComponentActivity() {
      */
     override fun onStop() {
         super.onStop()
+        away = true
         player.pause()
         // A file on this phone holds no stream: it stays in the player, and only its place is written down.
         if (local != null) note() else park()

@@ -119,16 +119,28 @@ class OfflineLibrary(
     private fun read(): Book = runCatching {
         fs.source(bookFile).buffered().use { SiloJson.decodeFromString(Book.serializer(), it.readString()) }
     }.getOrDefault(Book()).let { b ->
+        // Deleted on a full device, where the book had no room to say so: the file is gone, and so is the title.
+        val gone = b.items.filter { it.stage == Stage.Done && sizeOf(Path(folder(it), it.media ?: "")) == 0L }.toSet()
         // The app ended in the middle of a transfer: it waits its turn again.
-        b.copy(items = b.items.map { if (it.stage == Stage.Transferring) it.copy(stage = Stage.Queued) else it })
+        b.copy(items = (b.items - gone).map { if (it.stage == Stage.Transferring) it.copy(stage = Stage.Queued) else it },
+            farewells = b.farewells + gone.map { Farewell(it.entryId, it.owner, it.profileToken) })
     }
 
-    /** Changes the book and writes it down, whole, before the next change. */
+    /** The last write failed: the book in memory is ahead of the one on disk. */
+    private var unsaved = false
+
+    /**
+     * Changes the book and writes it down, whole, before the next change. A device with no room left
+     * refuses the write, and a viewer who frees some must be able to delete: the change counts, and the
+     * next one writes both.
+     */
     private suspend fun edit(change: (Book) -> Book) = writing.withLock {
         val next = change(_book.value)
-        if (next == _book.value) return@withLock
+        if (next == _book.value && !unsaved) return@withLock
         _book.value = next
-        withContext(Dispatchers.IO) { put(bookFile, SiloJson.encodeToString(Book.serializer(), next)) }
+        withContext(Dispatchers.IO) {
+            unsaved = try { put(bookFile, SiloJson.encodeToString(Book.serializer(), next)); false } catch (_: IOException) { true }
+        }
     }
 
     private suspend fun change(key: String, f: (LocalDownload) -> LocalDownload) =

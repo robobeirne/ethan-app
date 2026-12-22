@@ -421,6 +421,27 @@ class OfflineLibraryTest {
         assertTrue(next.book.value.farewells.isEmpty())
     }
 
+    /** A folder in the way of the new book stands in for a phone with no byte left: the write fails the same way. */
+    @Test fun aPhoneWithNoRoomForTheBookStillPausesAndDeletes() = run {
+        val l = library(); l.add(m1, null, "original"); l.work()
+        val key = l.mine().single().key
+        val block = File(root, "book.json.new").apply { mkdirs() }; File(block, "x").writeText("x")
+        l.pause(listOf(key)); l.resume(listOf(key)); l.choose { it.copy(deleteWatched = true) }
+        net = Net.None
+        l.remove(listOf(key))
+        assertTrue("it left the list", l.mine().isEmpty())
+        assertFalse("its file is gone, so there is room", File(root, key).exists())
+        // The app ends here: the old book still names the film.
+        val next = library()
+        assertTrue("a title with no file does not come back", next.mine().isEmpty())
+        assertEquals("the server still hears of it", 1, next.book.value.farewells.size)
+        // The app goes on: the next change writes everything down.
+        block.deleteRecursively()
+        l.choose { it }
+        val later = library()
+        assertTrue(later.mine().isEmpty()); assertTrue(later.book.value.settings.deleteWatched)
+    }
+
     @Test fun whatWasWatchedOfflineGoesUpBeforeAnythingComesDown() = run {
         val l = library(); l.add(m1, null, "original"); l.work()
         val key = l.mine().single().key
