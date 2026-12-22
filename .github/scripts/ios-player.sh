@@ -37,7 +37,7 @@ TEST_RUNNER_WALK_OUT="$OUT/iphone" TEST_RUNNER_FAKE_SILO="localhost:$PORT" xcode
   -project ios/app/Aurora.xcodeproj -scheme Aurora -derivedDataPath "$DD" \
   -destination "platform=iOS Simulator,id=$UDID" -only-testing:AuroraWalk/PlayerTests \
   -resultBundlePath "$OUT/iphone.xcresult" > "$OUT/iphone.log" 2>&1 || status=$?
-grep -E "Test Case|error:|failed|passed" "$OUT/iphone.log" | tail -n 40 || true
+grep -E "Test Case|error:|failed|passed|LOST TAP" "$OUT/iphone.log" | tail -n 40 || true
 
 # The player gives every stream back: Silo counts them, and one left open blocks the next device.
 sleep 6
