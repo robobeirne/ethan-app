@@ -48,13 +48,23 @@ import app.aurora.tv.ui.theme.G
 
 class MainActivity : ComponentActivity() {
     private val link = mutableStateOf<Route?>(null)
+    /** Someone put the TV app on a phone or tablet: tell them once, before anything else. */
+    private val wrongApp = mutableStateOf(false)
+    private val phoneAppHere = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val graph = (application as AuroraApp).graph
         if (savedInstanceState == null) link.value = linkRoute(intent, graph)
-        setContent { AuroraRoot(graph, link = link.value, onLinkUsed = { link.value = null }) }
+        wrongApp.value = PhoneApp.shouldTell(this)
+        setContent {
+            if (wrongApp.value) app.aurora.tv.ui.screens.PhoneAppNotice(
+                installed = phoneAppHere.value,
+                onGet = { PhoneApp.get(this) },
+                onStay = { PhoneApp.stay(this); wrongApp.value = false },
+            ) else AuroraRoot(graph, link = link.value, onLinkUsed = { link.value = null })
+        }
         // Speed on this Fire TV: the window reports each frame it draws, and the second frame
         // callback means the first frame is out.
         Pulse.watch(window)
@@ -64,6 +74,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); (application as AuroraApp).graph.onScreen(true) }
+
+    // Back from the download: the button opens the phone app once it is installed.
+    override fun onResume() { super.onResume(); if (wrongApp.value) phoneAppHere.value = PhoneApp.installed(this) }
 
     override fun onStop() { (application as AuroraApp).graph.onScreen(false); super.onStop() }
 

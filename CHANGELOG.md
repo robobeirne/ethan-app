@@ -8,6 +8,7 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 - Picture size on phone, tablet, iPhone and iPad: Fit shows the whole picture, Fill covers the screen and trims the edges. On Android, tap Fill screen or pinch while you watch, and your choice stays. Settings, Playback, Picture size sets it on every device. A double tap on the left or right third of the picture jumps back or forward.
 - Subtitles on the Android phone and tablet player keep clear of the controls, and Fill no longer cuts them off.
 - Intermission on the Fire TV starts Off. Turn it on in Settings, Playback, Intermission.
+- The Fire TV app opened on a phone or tablet says it is the TV version and offers the phone app: one tap downloads it, and once it is installed the same button opens it. "Keep the TV version" closes the message for good. A television never shows it.
 
 ## 0.47.1
 
