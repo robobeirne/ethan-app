@@ -2,7 +2,9 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
-## Unreleased
+## 0.48.0
+
+Downloads and a new player on the Android phone and tablet app. On the Fire TV, Intermission starts Off.
 
 - The Android phone and tablet player has its own controls in the app's look, in place of Media3's stock bar. Title, episode and end time at the top. Play and the two jumps in the middle, where both thumbs reach, larger on a tablet. The time bar below, then Sound and subtitles, Speed and Next episode, with the picture's size in the corner. The jumps stay while the stream loads, so quick taps add up. The controls hide after four seconds of play and stay while a screen reader runs.
 - Picture size on phone, tablet, iPhone and iPad: Fit shows the whole picture, Fill covers the screen and trims the edges. On Android, tap Fill screen or pinch while you watch, and your choice stays. Settings, Playback, Picture size sets it on every device. A double tap on the left or right third of the picture jumps back or forward.
