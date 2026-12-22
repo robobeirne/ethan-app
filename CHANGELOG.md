@@ -2,6 +2,12 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## Unreleased
+
+- The Android phone and tablet player has its own controls in the app's look, in place of Media3's stock bar: close and title with the end time at the top, play and the two jumps in the middle where both thumbs reach, the time bar along the bottom, and labelled buttons under it for Fit or Fill, Speed, Sound and subtitles, and Next episode. Sound and subtitles open in one sheet on the right, with Off at the top of the subtitles. The controls hide after four seconds of play and stay while a screen reader runs.
+- Picture size on phone, tablet, iPhone and iPad: Fit shows the whole picture, Fill covers the screen and trims the edges. Switch with the Fit button or a pinch while you watch. Settings, Playback, Picture size sets the start for every film. On Android a double tap on the left or right third of the picture jumps back or forward.
+- Intermission on the Fire TV starts Off. Turn it on in Settings, Playback, Intermission.
+
 ## 0.47.1
 
 The Android phone and tablet app, the iPhone and iPad app in testing, and the Silo client shared by all of them. The Fire TV app works as before.

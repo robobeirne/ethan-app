@@ -10,6 +10,7 @@ import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
 import app.aurora.touch.failureText
 import app.aurora.touch.PlayMarks
+import app.aurora.touch.Prefs
 import app.aurora.silo.MarkerSegment
 import platform.UIKit.UIAction
 import platform.UIKit.UIButton
@@ -31,6 +32,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.setActive
+import platform.AVFoundation.AVLayerVideoGravityResizeAspect
+import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
@@ -144,6 +147,8 @@ class IosPlayer(private val env: IosEnv) {
         vc.modalPresentationStyle = UIModalPresentationFullScreen
         vc.allowsPictureInPicturePlayback = false // picture in picture comes in a later version
         vc.title = title
+        // The picture size chosen in Settings. Apple's own zoom button and pinch switch it while the film plays.
+        vc.videoGravity = if (Prefs.pictureFit == "fill") AVLayerVideoGravityResizeAspectFill else AVLayerVideoGravityResizeAspect
         screen = vc
         shown = false
         vc.view.backgroundColor = UIColor.blackColor

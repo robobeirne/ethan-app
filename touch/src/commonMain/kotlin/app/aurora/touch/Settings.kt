@@ -241,6 +241,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
                     listOf("auto" to "Auto", "original" to "Original file", "2160p" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.MAX_BITRATE, "Maximum bitrate", "Auto never asks for more than this. For a slow or metered link.",
                     listOf<Pair<JsonElement, String>>(JsonNull to "No limit") + listOf(80_000, 40_000, 20_000, 12_000, 8_000, 4_000, 2_000).map { JsonPrimitive(it) to kbpsText(it) })?.let(::add)
+                add(SRow.Pick("Picture size", "Fit shows the whole picture, with bars where the shapes differ. Fill covers the screen and trims the edges. A pinch on the picture switches while you watch.",
+                    listOf("fit" to "Fit", "fill" to "Fill"), Prefs.pictureFit) { Prefs.choosePictureFit(it) })
                 add(SRow.Head("Skipping"))
                 remotePick(Roaming.SKIP_MODE, "Skip intros", "Ask shows a Skip Intro button. Automatically skips by itself.",
                     listOf("ask" to "Ask", "always" to "Automatically", "never" to "Never").map { JsonPrimitive(it.first) to it.second })?.let(::add)

@@ -58,25 +58,28 @@ class ScenarioTests {
         waitState("both streams closed") { it.open.isEmpty() }
     }
 
-    /** A file with two sound tracks and two subtitle tracks: the player's own menus list both languages. */
+    /** A file with two sound tracks and two subtitle tracks: the player's sheet lists both languages of each. */
     @Test fun soundAndSubtitleTracksAreOffered(): Unit = with(Driver("tracks", "tracks")) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
-        tapPicture()
-        find("Enable subtitles", 10_000).click()
-        find("French"); find("English")
+        if (!shows("Sound and subtitles")) tapPicture()
+        find("Sound and subtitles", 10_000).click()
+        find("Subtitles: French"); find("Subtitles: English"); find("Subtitles: Off")
         snap("subtitle-menu")
-        tap("French")
+        tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        if (!shows("Settings")) tapPicture()
-        findExact("Settings", 10_000).click()
-        findExact("Audio").click()
-        find("French"); find("English")
+        find("Sound: French"); find("Sound: English")
         snap("sound-menu")
-        tap("French")
+        tap("Sound: French")
         Thread.sleep(1_500)
-        device.pressBack()
+        device.pressBack() // the sheet closes
+        // The picture switches between Fit and Fill, and says so.
+        if (!shows("Picture: Fit")) tapPicture()
+        tap("Picture: Fit", 10_000)
+        find("Fill: covers the screen", 5_000)
+        find("Picture: Fill")
+        snap("picture-fill")
         if (!shows("First Light")) device.pressBack()
         find("First Light", 20_000)
         waitState("the stream closed") { it.open.isEmpty() }

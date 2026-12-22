@@ -17,32 +17,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -51,6 +46,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -60,6 +58,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
@@ -68,6 +67,11 @@ import app.aurora.silo.PlaybackUnavailable
 import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
 import app.aurora.touch.TouchTheme
+import app.aurora.touch.Prefs
+import app.aurora.touch.design.PillButton
+import app.aurora.touch.design.T
+import app.aurora.touch.design.Type
+import app.aurora.silo.lounge.ShowTimes
 import app.aurora.touch.PlayMarks
 import app.aurora.touch.Roaming
 import app.aurora.silo.MarkerSegment
@@ -82,7 +86,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The player: Media3 with the FFmpeg sound decoder, as on the Fire TV, and Silo's playback session
- * from the shared core. Media3's own touch controls give play, seek, sound and subtitle tracks.
+ * from the shared core. The controls are the app's own ([PlayerControls]), in place of Media3's stock bar.
  */
 class PlayerActivity : ComponentActivity() {
 
@@ -103,7 +107,9 @@ class PlayerActivity : ComponentActivity() {
         const val STALL_MS = 12_000L
         /** Skip buttons and the skipped pill sit above the time bar whether the controls show or not:
          *  a button that moves as the controls hide lands a tap on the bar, which seeks. */
-        val CLEAR_OF_BAR = 96.dp
+        val CLEAR_OF_BAR = 116.dp
+        /** The controls hide this long after the last touch while the film plays. */
+        const val HIDE_MS = 4_000L
         const val STALLED = "The stream stopped loading. Try again opens it afresh where you are."
 
         /** Every part of [request] rides in the intent: a version picked by hand, a shuffle, a channel and incognito included. */
@@ -146,6 +152,20 @@ class PlayerActivity : ComponentActivity() {
     private var problem by mutableStateOf<String?>(null)
     private var loading by mutableStateOf(true)
     private var chrome by mutableStateOf(true)
+    private var panel by mutableStateOf<ChromePanel?>(null)
+    private var fill by mutableStateOf(false)
+    private var speed by mutableStateOf(1f)
+    private var playing by mutableStateOf(false)
+    private var buffering by mutableStateOf(false)
+    private var episode by mutableStateOf(false)
+    private var sound by mutableStateOf<List<TrackChoice>>(emptyList())
+    private var subtitles by mutableStateOf<List<TrackChoice>>(emptyList())
+    private var flash by mutableStateOf<String?>(null)
+    private var flashJob: Job? = null
+    /** Counts touches on the controls: each one starts the hide timer again. */
+    private var touched by mutableStateOf(0)
+    /** The time bar and clock, read four times a second while the controls show. */
+    private var clock by mutableStateOf(Triple(0L, 0L, 0L))
     private var nextUp by mutableStateOf<Item?>(null)
     /** The next episode, fetched once as the credits near. Null for a film or the last episode. */
     private var next: Item? = null
@@ -175,6 +195,7 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         title = intent.getStringExtra(TITLE).orEmpty()
+        fill = Prefs.pictureFit == "fill"
 
         val renderers = DefaultRenderersFactory(this)
             // The FFmpeg decoder comes after the phone's own, for TrueHD, DTS and other sound the phone cannot decode.
@@ -191,8 +212,11 @@ class PlayerActivity : ComponentActivity() {
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) loading = false
+                buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) ended()
             }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
             override fun onPlayerError(error: PlaybackException) {
                 problem = "This video stopped: ${error.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}."
                 loading = false
@@ -201,7 +225,7 @@ class PlayerActivity : ComponentActivity() {
 
         setContent {
             TouchTheme {
-                BackHandler { finish() }
+                BackHandler { if (panel != null) panel = null else finish() }
                 Screen()
             }
         }
@@ -229,6 +253,7 @@ class PlayerActivity : ComponentActivity() {
             try {
                 val st = s.start(req)
                 title = heading(st.watch, title)
+                episode = st.watch?.isEpisode == true
                 load(req, st, play)
             } catch (e: PlaybackUnavailable) {
                 problem = e.message; loading = false
@@ -416,77 +441,192 @@ class PlayerActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** The player's buttons. Each touch starts the hide timer again. */
+    private val actions = ChromeActions(
+        close = { finish() },
+        playPause = {
+            touched++
+            if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }
+        },
+        back = { touched++; player.seekBack(); show("Back ${Roaming.skipBack} s") },
+        forward = { touched++; player.seekForward(); show("Forward ${Roaming.skipForward} s") },
+        seekTo = { touched++; player.seekTo(it.coerceIn(0, player.duration.takeIf { d -> d > 0 } ?: Long.MAX_VALUE)) },
+        setFill = { f ->
+            touched++
+            fill = f
+            Prefs.choosePictureFit(if (f) "fill" else "fit")
+            show(if (f) "Fill: covers the screen" else "Fit: the whole picture")
+        },
+        setSpeed = { v -> touched++; speed = v; player.setPlaybackSpeed(v) },
+        next = { touched++; playNext() },
+        poke = { touched++ },
+    )
+
+    /** A short line in the middle of the picture for a moment. */
+    private fun show(text: String) {
+        flash = text
+        flashJob?.cancel()
+        flashJob = lifecycleScope.launch { delay(1_200); flash = null }
+    }
+
+    /** The Next episode button: the one after this, fetched now if the credits have not fetched it yet. */
+    private fun playNext() {
+        val s = session
+        lifecycleScope.launch {
+            val n = next ?: s?.let { runCatching { it.nextEpisode() }.getOrNull() }?.also { next = it; nextAsked = true }
+            if (n != null) open(nextRequest(n)) else show("This is the last episode")
+        }
+    }
+
+    /** The sound and subtitle lists for the sheet, with Off first among the subtitles. */
+    private fun readTracks(t: Tracks) {
+        fun choices(type: Int): List<TrackChoice> {
+            val out = mutableListOf<TrackChoice>()
+            val seen = mutableMapOf<String, Int>()
+            t.groups.filter { it.type == type }.forEach { g ->
+                for (i in 0 until g.length) {
+                    if (!g.isTrackSupported(i, true)) continue
+                    var name = trackName(g.getTrackFormat(i), type)
+                    val n = (seen[name] ?: 0) + 1
+                    seen[name] = n
+                    if (n > 1) name = "$name ($n)"
+                    out += TrackChoice(name, g.isTrackSelected(i)) { pickTrack(g, i) }
+                }
+            }
+            return out
+        }
+        sound = choices(C.TRACK_TYPE_AUDIO)
+        val text = choices(C.TRACK_TYPE_TEXT)
+        subtitles = listOf(TrackChoice("Off", text.none { it.chosen }) { subtitlesOff() }) + text
+    }
+
+    private fun pickTrack(g: Tracks.Group, i: Int) {
+        touched++
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(g.type, false)
+            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
+            .build()
+    }
+
+    private fun subtitlesOff() {
+        touched++
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+    }
+
     @Composable
     private fun Screen() {
+        val talkBack = remember { (getSystemService(ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true }
+        // The controls hide while the film plays and nobody touches them. A screen reader keeps them.
+        LaunchedEffect(chrome, playing, panel, touched) {
+            if (chrome && playing && panel == null && !talkBack) { delay(HIDE_MS); chrome = false }
+        }
+        LaunchedEffect(chrome, panel) {
+            while (chrome || panel != null) {
+                clock = Triple(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L, player.bufferedPosition)
+                delay(250)
+            }
+        }
+        val (pos, dur, buf) = clock
+        val ends = if (dur > 0) {
+            val now = java.time.LocalTime.now()
+            ShowTimes.endsAt(kotlinx.datetime.LocalTime(now.hour, now.minute, now.second), (dur - pos) / 1000.0, speed)
+        } else null
+        val state = ChromeState(
+            title = title, ends = ends, playing = playing, loading = loading || buffering,
+            positionMs = pos, durationMs = dur, bufferedMs = buf, fill = fill, speed = speed,
+            backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = episode,
+        )
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         player = this@PlayerActivity.player
-                        setShowSubtitleButton(true)
-                        setShowNextButton(false)
-                        setShowPreviousButton(false)
+                        useController = false
                         keepScreenOn = true
-                        setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> chrome = v == android.view.View.VISIBLE })
+                        resizeMode = resize(fill)
                     }
                 },
+                update = { it.resizeMode = resize(fill) },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (chrome || problem != null) Row(
-                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
-                    .safeDrawingPadding().padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close the player", tint = Color.White) }
-                Text(title, color = Color.White, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (loading && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = G.accent)
-            problem?.let { p ->
-                Column(
-                    Modifier.align(Alignment.Center).widthIn(max = 480.dp).background(G.surface.copy(alpha = 0.95f)).padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(p, color = Color.White, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { retry() }) { Text("Try again") }
-                        OutlinedButton(onClick = { finish() }) { Text("Close") }
-                    }
-                }
-            }
+            Box(
+                Modifier.fillMaxSize()
+                    .pictureGestures({ state }, toggle = { chrome = !chrome; touched++ }, actions)
+                    .semantics {
+                        contentDescription = "Video"
+                        onClick(label = if (chrome) "Hide the controls" else "Show the controls") { chrome = !chrome; true }
+                    },
+            )
+            if (problem == null) PlayerControls(state, chrome, actions) { p -> panel = p; touched++ }
+            if ((loading || buffering) && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = G.accent)
+            Flash(flash, Modifier.align(Alignment.Center).padding(bottom = 140.dp))
             skip?.let { m ->
-                Button(
+                PillButton(
+                    PlayMarks.label(m.kind), primary = true,
                     onClick = { player.seekTo((m.end * 1000).toLong()); skip = null },
                     modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = CLEAR_OF_BAR),
-                ) { Text(PlayMarks.label(m.kind)) }
+                )
             }
             undo?.let { m ->
                 Row(
                     Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = CLEAR_OF_BAR)
-                        .background(G.surface.copy(alpha = 0.92f)).padding(horizontal = 16.dp, vertical = 8.dp),
+                        .clip(RoundedCornerShape(12.dp)).background(G.surface.copy(alpha = 0.92f)).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(PlayMarks.skippedLabel(m.kind), color = Color.White)
-                    OutlinedButton(onClick = { player.seekTo((m.start * 1000).toLong()); undo = null }) { Text(PlayMarks.undoLabel(m.kind)) }
+                    T(PlayMarks.skippedLabel(m.kind), Type.label, color = G.ink)
+                    PillButton(PlayMarks.undoLabel(m.kind), onClick = { player.seekTo((m.start * 1000).toLong()); undo = null })
                 }
             }
             nextUp?.takeIf { !nextDismissed }?.let { n ->
                 Column(
-                    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(24.dp).widthIn(max = 420.dp)
-                        .background(G.surface.copy(alpha = 0.95f)).padding(20.dp),
+                    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = CLEAR_OF_BAR).widthIn(max = 420.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(G.surface.copy(alpha = 0.95f)).padding(20.dp),
                 ) {
-                    Text(countLeft?.let { "Next episode in $it" } ?: "Up next", color = G.inkDim)
-                    Text(heading(n, n.title), color = Color.White, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    T(countLeft?.let { "Next episode in $it" } ?: "Up next", Type.meta, color = G.inkDim)
+                    T(heading(n, n.title), Type.lead, color = G.ink, maxLines = 2)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { open(nextRequest(n)) }) { Text("Play next episode") }
-                        OutlinedButton(onClick = {
+                        PillButton("Play next episode", primary = true, onClick = { open(nextRequest(n)) })
+                        PillButton(if (over) "Close" else "Hide", onClick = {
                             if (over) finish() else { nextDismissed = true; countLeft = null }
-                        }) { Text(if (over) "Close" else "Hide") }
+                        })
+                    }
+                }
+            }
+            panel?.let { p -> PlayerPanel(p, state, actions, { panel = it; touched++ }, sound, subtitles) }
+            problem?.let { p ->
+                Column(
+                    Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 480.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(G.surface.copy(alpha = 0.97f)).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    T(p, Type.body, color = G.ink, align = TextAlign.Center)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PillButton("Try again", primary = true, onClick = { retry() })
+                        PillButton("Close", onClick = { finish() })
                     }
                 }
             }
         }
+    }
+
+    private fun resize(fill: Boolean) = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+
+    /** A sound or subtitle line: "French · Stereo", "English · SDH". */
+    private fun trackName(f: Format, type: Int): String {
+        val lang = f.language?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED }
+            ?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.getDefault()) }
+            ?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.titlecase() }
+        val label = f.label?.takeIf { it.isNotBlank() && !it.equals(lang, ignoreCase = true) }
+        val bits = mutableListOf<String>()
+        if (type == C.TRACK_TYPE_AUDIO) when (f.channelCount) { 1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> null }?.let(bits::add)
+        if (type == C.TRACK_TYPE_TEXT) {
+            if (f.selectionFlags and C.SELECTION_FLAG_FORCED != 0) bits += "Forced"
+            if (f.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND != 0) bits += "SDH"
+        }
+        val head = listOfNotNull(lang, label).joinToString(" · ").ifBlank { if (type == C.TRACK_TYPE_AUDIO) "Sound track" else "Subtitles" }
+        return (listOf(head) + bits).joinToString(" · ")
     }
 }

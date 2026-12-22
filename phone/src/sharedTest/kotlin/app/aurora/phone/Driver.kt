@@ -136,8 +136,8 @@ class Driver(private val name: String, scenario: String = "basic") {
         assertTrue("\"$text\" left the screen within ${ms / 1000} s", !shows(text))
     }
 
-    /** A tap in the middle of the picture: Media3 shows or hides its controls. */
-    fun tapPicture() = device.click(device.displayWidth / 2, device.displayHeight / 2)
+    /** A tap on the picture, clear of the play button in the middle and the bars: shows or hides the controls. */
+    fun tapPicture() = device.click(device.displayWidth / 2, device.displayHeight / 4)
 
     /**
      * A freshly booted emulator often shows "Pixel Launcher isn't responding" over the app. That is

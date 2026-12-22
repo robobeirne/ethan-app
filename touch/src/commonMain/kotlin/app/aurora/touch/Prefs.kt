@@ -30,6 +30,8 @@ object Prefs {
     var nextCountdown by mutableStateOf(10); private set
     /** Seconds a resume goes back, so the line you stopped on plays again. */
     var resumeRewind by mutableStateOf(5); private set
+    /** The player's picture: "fit" shows all of it, "fill" covers the screen and trims the edges. The TV's key. */
+    var pictureFit by mutableStateOf("fit"); private set
 
     fun load(env: TouchEnv) {
         keep = env.keep
@@ -39,6 +41,7 @@ object Prefs {
         hidePlots = read("hidePlots") == "true"
         nextCountdown = read("nextCountdown")?.toIntOrNull() ?: 10
         resumeRewind = read("resumeRewind")?.toIntOrNull() ?: 5
+        pictureFit = read("pictureFit")?.takeIf { it == "fill" } ?: "fit"
         Look.classic = look == "classic"
     }
 
@@ -50,6 +53,7 @@ object Prefs {
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }
     fun chooseResumeRewind(v: Int) { resumeRewind = v; write("resumeRewind", v.toString()) }
+    fun choosePictureFit(v: String) { pictureFit = v; write("pictureFit", v) }
 }
 
 /** The profile's roaming settings the touch screens and players read, loaded from Silo once a profile. */
