@@ -74,13 +74,13 @@ class ScenarioTests {
         tap("Sound: French")
         Thread.sleep(1_500)
         device.pressBack() // the sheet closes
-        // The picture switches between Fit and Fill, and says so.
-        if (!shows("Picture: Fit")) tapPicture()
-        tap("Picture: Fit", 10_000)
-        find("Fill: covers the screen", 5_000)
-        find("Picture: Fill")
+        // The picture switches between Fit and Fill, and the button then offers the way back.
+        if (!shows("Fill screen")) tapPicture()
+        tap("Fill screen", 10_000)
+        find("Fit screen", 5_000)
         snap("picture-fill")
-        if (!shows("First Light")) device.pressBack()
+        device.pressBack() // out of the player: its own title names the episode too
+        gone("Fit screen")
         find("First Light", 20_000)
         waitState("the stream closed") { it.open.isEmpty() }
     }

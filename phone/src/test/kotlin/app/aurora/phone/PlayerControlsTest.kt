@@ -3,13 +3,21 @@ package app.aurora.phone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import app.aurora.touch.TouchTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -28,7 +36,7 @@ abstract class PlayerControlsBase(private val device: String) {
     @get:Rule val rule = createComposeRule()
 
     private val state = ChromeState(
-        title = "Night Signal  ·  S1:E1  ·  First Light", ends = "Ends 22:41", playing = true,
+        title = "Night Signal", detail = "S1:E1  ·  First Light  ·  Ends 22:41", playing = true,
         positionMs = 1_234_000, durationMs = 3_100_000, bufferedMs = 1_500_000, episode = true,
     )
     private val sound = listOf(TrackChoice("English · 5.1", true) {}, TrackChoice("French · Stereo", false) {})
@@ -46,7 +54,7 @@ abstract class PlayerControlsBase(private val device: String) {
             TouchTheme { Box(picture) { PlayerControls(state, true, ChromeActions(setFill = { fill = it })) { panel = it } } }
         }
         snap("controls")
-        rule.onNodeWithContentDescription("Picture: Fit", substring = true).performClick()
+        rule.onNodeWithContentDescription("Fill screen").performClick()
         assertTrue("the Fit button asks for Fill", fill)
         rule.onNodeWithContentDescription("Sound and subtitles").performClick()
         assertEquals(ChromePanel.Tracks, panel)
@@ -54,6 +62,37 @@ abstract class PlayerControlsBase(private val device: String) {
         rule.onNodeWithContentDescription("Back 10 seconds").assertExists()
         rule.onNodeWithContentDescription("Forward 30 seconds").assertExists()
         rule.onNodeWithContentDescription("Pause").assertExists()
+    }
+
+    /** White icons on a white scene: the controls must still read. */
+    @Test fun controlsOnABrightScene() {
+        rule.setContent { TouchTheme { Box(Modifier.fillMaxSize().background(Color.White)) { PlayerControls(state.copy(fill = true, playing = false), true, ChromeActions()) {} } } }
+        snap("bright")
+    }
+
+    /** A stream loading after a jump keeps the jump buttons: the next tap adds another. */
+    @Test fun jumpsStayWhileLoading() {
+        var jumps = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent { TouchTheme { Box(picture) { PlayerControls(state.copy(loading = true), true, ChromeActions(forward = { jumps++ })) {} } } }
+        rule.mainClock.advanceTimeBy(1_000)
+        repeat(2) { rule.onNodeWithContentDescription("Forward 30 seconds").performClick(); rule.mainClock.advanceTimeBy(100) }
+        assertEquals(2, jumps)
+    }
+
+    /** Out fills, in fits again: the second pinch must see what the first one chose. */
+    @Test fun pinchFillsAndFits() {
+        var fill by mutableStateOf(false)
+        var taps = 0
+        rule.setContent { Box(Modifier.fillMaxSize().testTag("film").pictureGestures({ fill }, { taps++ }, ChromeActions(setFill = { fill = it }))) }
+        fun pinch(from: Float, to: Float) = rule.onNodeWithTag("film").performTouchInput {
+            pinch(center - Offset(from, 0f), center - Offset(to, 0f), center + Offset(from, 0f), center + Offset(to, 0f))
+        }
+        pinch(100f, 300f); rule.waitForIdle()
+        assertTrue("a pinch out fills", fill)
+        pinch(300f, 100f); rule.waitForIdle()
+        assertTrue("a pinch in fits", !fill)
+        assertEquals("a pinch is no tap", 0, taps)
     }
 
     @Test fun tracksSheet() {

@@ -59,7 +59,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.PlaybackSession
@@ -157,7 +159,9 @@ class PlayerActivity : ComponentActivity() {
     private var speed by mutableStateOf(1f)
     private var playing by mutableStateOf(false)
     private var buffering by mutableStateOf(false)
-    private var episode by mutableStateOf(false)
+    /** What plays now, for the two lines at the top. */
+    private var watching by mutableStateOf<Item?>(null)
+    private var cues by mutableStateOf(CueGroup.EMPTY_TIME_ZERO)
     private var sound by mutableStateOf<List<TrackChoice>>(emptyList())
     private var subtitles by mutableStateOf<List<TrackChoice>>(emptyList())
     private var flash by mutableStateOf<String?>(null)
@@ -215,6 +219,7 @@ class PlayerActivity : ComponentActivity() {
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) ended()
             }
+            override fun onCues(cueGroup: CueGroup) { cues = cueGroup }
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
             override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
             override fun onPlayerError(error: PlaybackException) {
@@ -253,7 +258,7 @@ class PlayerActivity : ComponentActivity() {
             try {
                 val st = s.start(req)
                 title = heading(st.watch, title)
-                episode = st.watch?.isEpisode == true
+                watching = st.watch
                 load(req, st, play)
             } catch (e: PlaybackUnavailable) {
                 problem = e.message; loading = false
@@ -446,16 +451,21 @@ class PlayerActivity : ComponentActivity() {
         close = { finish() },
         playPause = {
             touched++
-            if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }
+            if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }
         },
         back = { touched++; player.seekBack(); show("Back ${Roaming.skipBack} s") },
         forward = { touched++; player.seekForward(); show("Forward ${Roaming.skipForward} s") },
-        seekTo = { touched++; player.seekTo(it.coerceIn(0, player.duration.takeIf { d -> d > 0 } ?: Long.MAX_VALUE)) },
+        seekTo = { ms ->
+            touched++
+            val at = ms.coerceIn(0, player.duration.takeIf { d -> d > 0 } ?: Long.MAX_VALUE)
+            player.seekTo(at)
+            clock = clock.copy(first = at) // now, not at the next read: the thumb would jump back for a moment
+        },
         setFill = { f ->
             touched++
             fill = f
             Prefs.choosePictureFit(if (f) "fill" else "fit")
-            show(if (f) "Fill: covers the screen" else "Fit: the whole picture")
+            show(if (f) "Filling the screen" else "Showing the whole picture")
         },
         setSpeed = { v -> touched++; speed = v; player.setPlaybackSpeed(v) },
         next = { touched++; playNext() },
@@ -531,10 +541,13 @@ class PlayerActivity : ComponentActivity() {
             val now = java.time.LocalTime.now()
             ShowTimes.endsAt(kotlinx.datetime.LocalTime(now.hour, now.minute, now.second), (dur - pos) / 1000.0, speed)
         } else null
+        val ep = watching?.takeIf { it.isEpisode }
         val state = ChromeState(
-            title = title, ends = ends, playing = playing, loading = loading || buffering,
+            title = ep?.seriesTitle ?: title,
+            detail = listOfNotNull(ep?.episodeLabel, ep?.title?.takeIf { it.isNotBlank() && ep.seriesTitle != null }, ends).joinToString("  ·  ").ifBlank { null },
+            playing = playing, loading = loading || buffering,
             positionMs = pos, durationMs = dur, bufferedMs = buf, fill = fill, speed = speed,
-            backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = episode,
+            backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = ep != null,
         )
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
@@ -544,21 +557,32 @@ class PlayerActivity : ComponentActivity() {
                         useController = false
                         keepScreenOn = true
                         resizeMode = resize(fill)
+                        // Media3 draws subtitles inside the picture's frame, and Fill makes that frame taller
+                        // than the screen: the last line would be cut off. They get a layer of their own.
+                        subtitleView?.visibility = android.view.View.GONE
                     }
                 },
                 update = { it.resizeMode = resize(fill) },
                 modifier = Modifier.fillMaxSize(),
             )
+            AndroidView(
+                factory = { ctx -> SubtitleView(ctx).apply { setUserDefaultStyle(); setUserDefaultTextSize() } },
+                update = {
+                    it.setBottomPaddingFraction(if (chrome && panel == null) 0.3f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+                    it.setCues(cues.cues)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
             Box(
                 Modifier.fillMaxSize()
-                    .pictureGestures({ state }, toggle = { chrome = !chrome; touched++ }, actions)
+                    .pictureGestures({ fill }, toggle = { chrome = !chrome; touched++ }, actions)
                     .semantics {
                         contentDescription = "Video"
                         onClick(label = if (chrome) "Hide the controls" else "Show the controls") { chrome = !chrome; true }
                     },
             )
             if (problem == null) PlayerControls(state, chrome, actions) { p -> panel = p; touched++ }
-            if ((loading || buffering) && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = G.accent)
+            if ((loading || buffering) && !chrome && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = G.accent)
             Flash(flash, Modifier.align(Alignment.Center).padding(bottom = 140.dp))
             skip?.let { m ->
                 PillButton(
