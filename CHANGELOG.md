@@ -2,6 +2,10 @@
 
 Aurora grew out of a private family build. Versions up to 0.31.0 were released under that build's name. 0.32.0 is the first public release.
 
+## Unreleased
+
+- One lost connection no longer brings up "Can't reach your server". The app asks a second time before it says so.
+
 ## 0.48.0
 
 Downloads and a new player on the Android phone and tablet app. On the Fire TV, Intermission starts Off.

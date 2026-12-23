@@ -74,6 +74,11 @@ class Driver(private val name: String, scenario: String = "basic") {
 
     fun tap(text: String, ms: Long = 20_000) = find(text, ms).click()
 
+    /** Taps what reads exactly [text] if it is on screen now. */
+    fun tapIfThere(text: String) {
+        try { (device.findObject(By.text(text)) ?: device.findObject(By.desc(text)))?.click() } catch (_: StaleObjectException) { }
+    }
+
     /** Types into the field labelled [label]; the label's node is the fallback, as Compose reports fields late. */
     fun type(label: String, value: String) {
         val until = System.currentTimeMillis() + 10_000
