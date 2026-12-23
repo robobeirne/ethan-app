@@ -1092,12 +1092,22 @@ class SiloClient(
     }
 
     override suspend fun openDownload(acting: Acting, id: String, from: Long, tag: String?): SiloResponse =
-        // The range goes along from byte 0 too: OkHttp then leaves the bytes as they are and the answer names the whole size.
-        callRaw("GET", "/downloads/${enc(id)}/file", null, acting = acting, headers = buildMap {
-            put("Accept", "*/*")
-            put("Range", "bytes=$from-")
-            if (from > 0 && tag != null) put("If-Range", tag)
-        })
+        callRaw("GET", "/downloads/${enc(id)}/file", null, acting = acting, headers = range(from, null, tag))
+
+    // The range goes along from byte 0 too: OkHttp then leaves the bytes as they are and the answer names the whole size.
+    private fun range(from: Long, until: Long?, tag: String?) = buildMap {
+        put("Accept", "*/*")
+        put("Range", "bytes=$from-" + (until?.let { (it - 1).toString() } ?: ""))
+        if (from > 0 && tag != null) put("If-Range", tag)
+    }
+
+    override fun downloadRequest(acting: Acting, id: String, from: Long, until: Long?, tag: String?): SiloRequest =
+        signed("GET", "/downloads/${enc(id)}/file", null, acting = acting, headers = range(from, until, tag))
+
+    override fun refusal(code: Int, body: String): SiloException {
+        val problem = runCatching { SiloJson.decodeFromString(Problem.serializer(), body) }.getOrNull()
+        return SiloException(code, problem?.detail ?: problem?.title ?: "The server answered $code.", problem?.type)
+    }
 
     override suspend fun openAsset(acting: Acting, path: String): SiloResponse =
         callRaw("GET", path.substringAfter("/api/v2"), null, acting = acting, headers = mapOf("Accept" to "*/*"))
@@ -1128,12 +1138,11 @@ class SiloClient(
         }
     }
 
-    /** Sends one request; on 401 refreshes the tokens once and repeats it. Returns a successful response. */
-    private suspend fun callRaw(
-        method: String, path: String, body: String?,
-        server: String? = null, auth: Boolean = true, retry: Boolean = true,
+    /** One request to Silo, with who asks and for whom. */
+    private fun signed(
+        method: String, path: String, body: String?, server: String? = null, auth: Boolean = true,
         headers: Map<String, String> = emptyMap(), acting: Acting? = null,
-    ): SiloResponse {
+    ): SiloRequest {
         val base = server ?: store.server ?: throw SiloException(0, "No server is set.")
         val url = "$base/api/v2$path"
         val (scheme, host) = schemeAndHost(url) ?: throw SiloException(0, "The server address is not valid.")
@@ -1156,8 +1165,17 @@ class SiloClient(
             (if (mine) store.profileToken else acting?.token)?.let { h += "X-Profile-Token" to it }
         }
         val rb = body?.encodeToByteArray() ?: if (method == "POST" || method == "PUT") ByteArray(0) else null
+        return SiloRequest(method, url, h, rb, if (body != null) jsonType else null)
+    }
+
+    /** Sends one request; on 401 refreshes the tokens once and repeats it. Returns a successful response. */
+    private suspend fun callRaw(
+        method: String, path: String, body: String?,
+        server: String? = null, auth: Boolean = true, retry: Boolean = true,
+        headers: Map<String, String> = emptyMap(), acting: Acting? = null,
+    ): SiloResponse {
         val sentToken = store.accessToken
-        val req = SiloRequest(method, url, h, rb, if (body != null) jsonType else null)
+        val req = signed(method, path, body, server, auth, headers, acting)
         val res = try { send(req) } catch (e: IOException) {
             throw SiloException(0, "Cannot reach your Silo server. Check it is running and on the same network.")
         }
@@ -1177,9 +1195,9 @@ class SiloClient(
         }
         if (!res.isSuccessful) {
             val text = withContext(Dispatchers.IO) { res.use { it.string() } }
-            val problem = runCatching { SiloJson.decodeFromString(Problem.serializer(), text) }.getOrNull()
-            if (res.code == 403 && problem?.type?.contains("profile") == true && (acting == null || acting.profileId == store.profile?.id)) store.profileToken = null
-            throw SiloException(res.code, problem?.detail ?: problem?.title ?: "The server answered ${res.code}.", problem?.type)
+            val no = refusal(res.code, text)
+            if (res.code == 403 && no.problemType?.contains("profile") == true && (acting == null || acting.profileId == store.profile?.id)) store.profileToken = null
+            throw no
         }
         return res
     }

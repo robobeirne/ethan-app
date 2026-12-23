@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The iPhone app against every scenario of tools/fake-silo/server.py (ios/app/UITests/ScenarioTests),
-# Apple's accessibility audit of the demo library (AccessibilityTests), both on an iPhone simulator,
+# its downloads (DownloadTests),
+# Apple's accessibility audit of the demo library (AccessibilityTests), all on an iPhone simulator,
 # then the two-episode player test on an iPad simulator. Screenshots, logs and results land in
 # ios-scenarios/. Each part is reported, then the step fails if any part failed.
 set -uo pipefail
@@ -51,8 +52,8 @@ PAD="$(pick 'iPad Pro')"; [ -n "$PAD" ] || PAD="$(pick iPad)"
 [ -n "$PHONE" ] && [ -n "$PAD" ] || { echo "No iPhone or iPad simulator on this machine."; exit 1; }
 
 failed=()
-echo "::group::Scenarios and the accessibility audit on an iPhone"
-run iphone "$PHONE" ScenarioTests AccessibilityTests || failed+=("iPhone scenarios or audit")
+echo "::group::Scenarios, downloads and the accessibility audit on an iPhone"
+run iphone "$PHONE" ScenarioTests DownloadTests AccessibilityTests || failed+=("iPhone scenarios or audit")
 echo "::endgroup::"
 echo "::group::The player test on an iPad"
 run ipad "$PAD" PlayerTests || failed+=("iPad player test")

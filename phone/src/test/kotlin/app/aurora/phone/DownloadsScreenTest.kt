@@ -93,6 +93,8 @@ abstract class DownloadsScreenBase(private val device: String) {
         transcodeEnabled = true, transcodeAllowed = true, season = true, bulkQuality = true)
 
     private val api = object : DownloadApi {
+        override fun downloadRequest(acting: app.aurora.silo.offline.Acting, id: String, from: Long, until: Long?, tag: String?): app.aurora.silo.SiloRequest = throw NotImplementedError()
+        override fun refusal(code: Int, body: String): app.aurora.silo.SiloException = throw NotImplementedError()
         override suspend fun downloadCapability() = if (net == Net.None) throw SiloException(0, "offline") else capability
         override suspend fun createDownload(acting: Acting, request: DownloadRequest, cursor: String?): DownloadPage {
             refuse?.let { throw SiloException(403, it) }

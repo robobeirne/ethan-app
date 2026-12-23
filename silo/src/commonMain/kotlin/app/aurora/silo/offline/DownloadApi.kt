@@ -5,6 +5,8 @@ import app.aurora.silo.Chapter
 import app.aurora.silo.ClientCapabilities
 import app.aurora.silo.MarkerSegment
 import app.aurora.silo.PageInfo
+import app.aurora.silo.SiloException
+import app.aurora.silo.SiloRequest
 import app.aurora.silo.SiloResponse
 import app.aurora.silo.TimeRange
 import app.aurora.silo.VideoDecode
@@ -219,6 +221,13 @@ interface DownloadApi {
     suspend fun reportDownload(acting: Acting, id: String, event: StatusEvent)
     /** The video from byte [from] on. [tag] is the file's mark from before: a changed file then answers whole, from its start. */
     suspend fun openDownload(acting: Acting, id: String, from: Long, tag: String?): SiloResponse
+    /**
+     * The same question for a system that asks by itself, with the app closed: the bytes from [from]
+     * up to [until], or to the end. It carries the sign-in of this moment, which nobody renews on the way.
+     */
+    fun downloadRequest(acting: Acting, id: String, from: Long, until: Long?, tag: String?): SiloRequest
+    /** What an answer of [code] with [body] to a [downloadRequest] means. */
+    fun refusal(code: Int, body: String): SiloException
     /** A picture or a subtitle the manifest names. */
     suspend fun openAsset(acting: Acting, path: String): SiloResponse
     suspend fun syncProgress(acting: Acting, events: List<ProgressEvent>): List<ProgressResult>

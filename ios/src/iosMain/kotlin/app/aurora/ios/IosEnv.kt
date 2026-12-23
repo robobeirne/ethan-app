@@ -55,6 +55,8 @@ class IosEnv(
     override val version: String,
     override val builtInServer: String,
     brandKey: String,
+    /** True for a start with nothing kept, as the simulator tests ask for. */
+    fresh: Boolean = false,
 ) : TouchEnv {
     override val store = DefaultsSessionStore(NSUserDefaults.standardUserDefaults, "$brandKey.")
     private val info = ClientInfo(deviceName = UIDevice.currentDevice.name, platform = "ios", clientName = brandName, version = version)
@@ -95,6 +97,9 @@ class IosEnv(
             execute(req)
         }
     }
+
+    val downloads = IosDownloads(this, fresh)
+    override val offline: app.aurora.silo.offline.OfflineLibrary get() = downloads.library
 
     private val player = IosPlayer(this)
 

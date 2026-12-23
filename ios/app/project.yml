@@ -79,6 +79,9 @@ targets:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Finds and plays from your Silo server on your home network.
         ITSAppUsesNonExemptEncryption: false
+        # A look now and then, out of sight, whether the server has a download ready to send.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [$(APP_BUNDLE_ID).downloads]
   AuroraWalk:
     # A walk through the demo library on a simulator, tapped as a person taps it.
     type: bundle.ui-testing

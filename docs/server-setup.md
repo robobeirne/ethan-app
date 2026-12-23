@@ -75,6 +75,7 @@ With Silo's request service set up, Aurora's search shows titles your server doe
 - `download.transcode_enabled` lets Silo make smaller copies. With it, Aurora asks for 5 Mbps at 1080p, about 2.3 GB an hour. Without it, a phone receives the file as it is: often 5 to 60 GB, and some phones do not play every format. Aurora says so before it starts.
 - `download.max_concurrent_per_user` and `download.user_bandwidth_mbps` limit what one person takes. Aurora fetches one file at a time.
 - `download.artifact_cache_hours` is how long Silo keeps a smaller copy after making it. A phone that was away longer asks for it again by itself.
+- An iPhone or iPad opens MP4 and MOV files only. Silo repackages an MKV for it, which takes the server a few minutes a film and room in its download cache.
 - Take a download back in Silo's admin pages and it leaves the phone the next time the app opens.
 
 ## Troubleshooting
