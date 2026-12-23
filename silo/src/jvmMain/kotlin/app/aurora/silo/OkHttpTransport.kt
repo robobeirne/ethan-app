@@ -30,7 +30,12 @@ private class OkHttpAnswer(private val res: Response) : SiloResponse {
     override val code: Int get() = res.code
     override fun header(name: String): String? = res.header(name)
     override fun string(): String = res.body.string()
-    override fun read(buffer: ByteArray): Int = (stream ?: res.body.byteStream().also { stream = it }).read(buffer)
+    /** An answer closed by another thread in the middle of a read makes OkHttp throw an IllegalStateException. Here it is a connection that ended. */
+    override fun read(buffer: ByteArray): Int = try {
+        (stream ?: res.body.byteStream().also { stream = it }).read(buffer)
+    } catch (e: IllegalStateException) {
+        throw IOException("The connection was closed", e)
+    }
     override fun close() = res.close()
 }
 

@@ -31,7 +31,11 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -54,7 +58,21 @@ class OfflineLibraryTest {
     @get:Rule val tmp = TemporaryFolder()
     private val server = MockWebServer()
     private val store = InMemorySessionStore("aurora-test")
-    private val client = SiloClient(store, ClientInfo("Phone", platform = "android", version = "test"))
+    /** Runs once in the middle of a file, inside the network code, a moment before it reads the socket. */
+    @Volatile private var midRead: (() -> Unit)? = null
+    private val http = OkHttpClient.Builder().addInterceptor { chain ->
+        val res = chain.proceed(chain.request())
+        if (!chain.request().url.encodedPath.endsWith("/file")) return@addInterceptor res
+        val source = object : ForwardingSource(res.body.source()) {
+            var got = 0L
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (got > 500_000) midRead?.let { midRead = null; it() }
+                return super.read(sink, byteCount).also { got += it }
+            }
+        }
+        res.newBuilder().body(source.buffer().asResponseBody(res.body.contentType(), res.body.contentLength())).build()
+    }.build()
+    private val client = SiloClient(store, ClientInfo("Phone", platform = "android", version = "test"), http)
     private val root get() = File(tmp.root, "offline_downloads")
 
     /** The video: 3 MB that no gzip shrinks. */
@@ -267,6 +285,26 @@ class OfflineLibraryTest {
         assertEquals(Stage.Queued, next.mine().single().stage)
         next.work()
         assertArrayEquals(film, saved(next, next.mine().single()).readBytes())
+    }
+
+    @Test fun pausedInTheMiddleOfAReadItRests() = run {
+        val l = library(); l.add(m1, null, "original")
+        val key = l.mine().single().key
+        midRead = { runBlocking { l.pause(listOf(key)) } }
+        assertEquals(Outcome.Finished, l.work())
+        assertEquals(Stage.Paused, l.mine().single().stage)
+        l.resume(listOf(key))
+        assertEquals(Outcome.Finished, l.work())
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+    }
+
+    @Test fun deletedInTheMiddleOfAReadItIsGone() = run {
+        val l = library(); l.add(m1, null, "original")
+        val key = l.mine().single().key
+        midRead = { runBlocking { l.remove(listOf(key)) } }
+        assertEquals(Outcome.Finished, l.work())
+        assertTrue(l.mine().isEmpty())
+        assertFalse(File(root, key).exists())
     }
 
     @Test fun wifiOnlyWaitsForWifi() = run {
