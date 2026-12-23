@@ -595,7 +595,9 @@ class OfflineLibraryTest {
         @Volatile var quick = true
         override val landings = kotlinx.coroutines.channels.Channel<Landing>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         override val counts = kotlinx.coroutines.flow.MutableStateFlow<Map<Piece, Long>>(emptyMap())
-        override suspend fun moving(): Set<Piece> = held.keys.toSet()
+        /** A copy in one go: Kotlin's own toSet and toList count first, and fail when the last piece ends in between. */
+        private fun now() = java.util.ArrayList(held.keys)
+        override suspend fun moving(): Set<Piece> = now().toSet()
         override fun carry(piece: Piece, request: app.aurora.silo.SiloRequest, to: Path) {
             taken += piece; held[piece] = request to to
             if (quick) kotlin.concurrent.thread { bring(piece) }
@@ -605,7 +607,7 @@ class OfflineLibraryTest {
         @Synchronized private fun end(p: Piece, trip: Any?, l: Landing?) { if (trip != null && held[p] === trip) { held.remove(p); if (l != null) landings.trySend(l) } }
         /** Runs once, a moment before the next stop takes effect. */
         @Volatile var beforeStop: (() -> Unit)? = null
-        override suspend fun stop(key: String): Unit = synchronized(this) { beforeStop?.let { beforeStop = null; it() }; held.keys.filter { it.key == key }.forEach { held.remove(it) } }
+        override suspend fun stop(key: String): Unit = synchronized(this) { beforeStop?.let { beforeStop = null; it() }; now().filter { it.key == key }.forEach { held.remove(it) } }
         /** One piece makes its trip. [heard] false: the app was closed and learns nothing. */
         fun bring(p: Piece, heard: Boolean = true) {
             val trip = held[p] ?: return
@@ -618,7 +620,7 @@ class OfflineLibraryTest {
             end(p, trip, if (!heard) null else Landing(p, code, c.getHeaderField("ETag"), c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull(), if (code < 300) "" else body.decodeToString()))
         }
         fun lose(p: Piece) = end(p, held[p], Landing(p, 0))
-        fun pieces() = held.keys.sortedBy { it.from }
+        fun pieces() = now().sortedBy { it.from }
     }
 
     private fun carried(quick: Boolean = true) = TestCarrier().also { it.quick = quick; carrier = it }
