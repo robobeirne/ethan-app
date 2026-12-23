@@ -106,13 +106,16 @@ class OfflineLibraryTest {
         override fun freeBytes() = free
         override fun device() = phone
         override suspend fun opens(path: String) = opens
+        override val carrier get() = this@OfflineLibraryTest.carrier
     }
+    /** Set for a phone whose system moves the files, as an iPhone's does. */
+    private var carrier: TestCarrier? = null
     private val phone = DeviceProfile(
         ClientCapabilities("exact", "exact", listOf("h264", "hevc"), listOf("h264", "hevc"), listOf("aac", "ac3"), listOf("mp4", "mkv"), "1080p", false, HdrDetails(),
             videoDecode = listOf(VideoDecode("h264", bitDepths = listOf(8), maxWidth = 1920, maxHeight = 1088), VideoDecode("hevc", bitDepths = listOf(8, 10), maxWidth = 1920, maxHeight = 1088))),
         PlaybackContext(appVersion = "test", device = DeviceContext("android"), output = OutputContext(HdrDetails(), AudioPassthrough()), deliveries = emptyMap()),
     )
-    private fun library() = OfflineLibrary(client, store, Path(root.path), host, pace = OfflineLibrary.Pace(poll = 20, slowPoll = 40, retry = listOf(5, 5, 5)))
+    private fun library() = OfflineLibrary(client, store, Path(root.path), host, pace = OfflineLibrary.Pace(poll = 20, slowPoll = 40, retry = listOf(5, 5, 5)), pieceOf = { 1_000_000 })
 
     private fun json(body: String, code: Int = 200) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
     private fun problem(code: Int, type: String, detail: String = "No.") = json("""{"type":"https://silo/problems/$type","title":"$type","detail":"$detail","status":$code}""", code)
@@ -183,12 +186,13 @@ class OfflineLibraryTest {
         if (expired) return problem(409, "prepared_file_expired")
         if (st == "revoked" || st == "preparing") return problem(409, "conflict")
         if (fileCode != 0) return problem(fileCode, "x")
-        val from = request.headers["Range"]!!.removePrefix("bytes=").removeSuffix("-").toInt()
+        val (from, last) = request.headers["Range"]!!.removePrefix("bytes=").split("-").let { (a, b) -> a.toInt() to (b.toIntOrNull() ?: (film.size - 1)) }
         val whole = request.headers["If-Range"].let { it != null && it != tag }
         val start = if (whole) 0 else from
-        val part = Buffer().write(film, start, film.size - start)
+        val end = if (whole) film.size else last + 1
+        val part = Buffer().write(film, start, end - start)
         val b = MockResponse.Builder().code(if (whole) 200 else 206).addHeader("ETag", tag)
-        if (!whole) b.addHeader("Content-Range", "bytes $start-${film.size - 1}/${film.size}")
+        if (!whole) b.addHeader("Content-Range", "bytes $start-${end - 1}/${film.size}")
         val cut = cutAt
         if (cut != null && start < cut) {
             // Says the whole length, sends a part and hangs up.
@@ -579,5 +583,273 @@ class OfflineLibraryTest {
         assertNotNull(l.misfit(Version("1", codecVideo = "av1"), "original", off))
         assertNull("the server makes a copy that plays", l.misfit(Version("1", codecVideo = "av1"), "original", on))
         assertEquals("mkv", OfflineRules.extension("matroska,webm")); assertEquals("mp4", OfflineRules.extension("mov,mp4,m4a,3gp,3g2,mj2"))
+    }
+
+    // ---------- a phone whose system moves the files ----------
+
+    /** Stands in for the iPhone's system: takes requests, asks the server when told to, and leaves the bytes where it was told. */
+    private class TestCarrier : Carrier {
+        val held = java.util.concurrent.ConcurrentHashMap<Piece, Pair<app.aurora.silo.SiloRequest, Path>>()
+        val taken: MutableList<Piece> = Collections.synchronizedList(mutableListOf())
+        /** False keeps every piece on its way until [bring]. */
+        @Volatile var quick = true
+        override val landings = kotlinx.coroutines.channels.Channel<Landing>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        override val counts = kotlinx.coroutines.flow.MutableStateFlow<Map<Piece, Long>>(emptyMap())
+        /** A copy in one go: Kotlin's own toSet and toList count first, and fail when the last piece ends in between. */
+        private fun now() = java.util.ArrayList(held.keys)
+        override suspend fun moving(): Set<Piece> = now().toSet()
+        override fun carry(piece: Piece, request: app.aurora.silo.SiloRequest, to: Path) {
+            taken += piece; held[piece] = request to to
+            if (quick) kotlin.concurrent.thread { bring(piece) }
+        }
+        // As on an iPhone, where one queue does both: a piece is reported before the stop, or not at all.
+        // A trip ends once and only its own piece: a slow answer to an earlier one says nothing about the next with the same bytes.
+        @Synchronized private fun end(p: Piece, trip: Any?, l: Landing?) { if (trip != null && held[p] === trip) { held.remove(p); if (l != null) landings.trySend(l) } }
+        /** Runs once, a moment before the next stop takes effect. */
+        @Volatile var beforeStop: (() -> Unit)? = null
+        override suspend fun stop(key: String): Unit = synchronized(this) { beforeStop?.let { beforeStop = null; it() }; now().filter { it.key == key }.forEach { held.remove(it) } }
+        /** One piece makes its trip. [heard] false: the app was closed and learns nothing. */
+        fun bring(p: Piece, heard: Boolean = true) {
+            val trip = held[p] ?: return
+            val (req, to) = trip
+            val c = java.net.URI(req.url).toURL().openConnection() as java.net.HttpURLConnection
+            req.headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            val code = c.responseCode
+            val body = (if (code < 400) c.inputStream else c.errorStream)?.readBytes() ?: ByteArray(0)
+            if (code < 300) File("$to.tmp").apply { writeBytes(body) }.renameTo(File(to.toString()))
+            end(p, trip, if (!heard) null else Landing(p, code, c.getHeaderField("ETag"), c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull(), if (code < 300) "" else body.decodeToString()))
+        }
+        fun lose(p: Piece) = end(p, held[p], Landing(p, 0))
+        fun pieces() = now().sortedBy { it.from }
+    }
+
+    private fun carried(quick: Boolean = true) = TestCarrier().also { it.quick = quick; carrier = it }
+    private suspend fun until(what: String, ok: () -> Boolean) { runCatching { withTimeout(8_000) { while (!ok()) delay(5) } }.onFailure { throw AssertionError("never came: $what") } }
+    private fun asked() = seen.filter { "/file" in it }.map { it.substringAfter("bytes=") }
+
+    @Test fun theSystemBringsAFilmInPieces() = run {
+        carried()
+        val l = library(); l.add(m1, null, "original")
+        assertEquals(Outcome.Finished, l.work())
+        val d = l.mine().single()
+        assertEquals(Stage.Done, d.stage); assertTrue(d.told)
+        assertArrayEquals(film, saved(l, d).readBytes())
+        assertEquals(setOf("0-999999", "1000000-1999999", "2000000-2999999"), asked().toSet())
+        assertEquals("no piece is left behind", emptyList<String>(), File(root, d.key).list()!!.filter { it.startsWith("part") })
+        assertNotNull(l.open("m1"))
+    }
+
+    @Test fun piecesLandInAnyOrder() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way at once") { c.held.size == 3 }
+        c.bring(c.pieces()[2])
+        until("the last third counts") { l.mine().single().done == 1_000_000L }
+        assertEquals(Stage.Transferring, l.mine().single().stage)
+        c.bring(c.pieces()[1]); c.bring(c.pieces()[0])
+        job.join()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals("each piece was asked for once", 3, c.taken.size)
+    }
+
+    @Test fun whatLandedWithTheAppClosedIsFound() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        job.cancelAndJoin()
+        c.pieces().take(2).forEach { c.bring(it, heard = false) }
+        val next = library()
+        val again = launch(Dispatchers.IO) { next.work() }
+        until("two thirds are found") { next.mine().single().let { File(root, it.key + "/" + it.media).length() } == 2_000_000L || c.taken.size > 3 }
+        assertEquals("nothing is asked for twice", 3, c.taken.size)
+        c.bring(c.pieces().single())
+        again.join()
+        assertArrayEquals(film, saved(next, next.mine().single()).readBytes())
+    }
+
+    @Test fun allOfItLandedWithTheAppClosed() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        job.cancelAndJoin()
+        c.pieces().reversed().forEach { c.bring(it, heard = false) }
+        val next = library()
+        next.work()
+        assertEquals(Stage.Done, next.mine().single().stage)
+        assertArrayEquals(film, saved(next, next.mine().single()).readBytes())
+        assertEquals(3, c.taken.size)
+    }
+
+    @Test fun pauseTakesThePiecesBackAndResumeAsksForTheRest() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val key = l.mine().single().key
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        c.bring(c.pieces()[0])
+        until("a third is here") { l.mine().single().done == 1_000_000L }
+        l.pause(listOf(key))
+        assertTrue(c.held.isEmpty()); assertEquals(Stage.Paused, l.mine().single().stage)
+        job.join()
+        c.quick = true; seen.clear()
+        l.resume(listOf(key)); l.work()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals(setOf("1000000-1999999", "2000000-2999999"), asked().toSet())
+    }
+
+    @Test fun aSignInThatRanOutOnTheWayIsRenewed() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        c.bring(c.pieces()[0])
+        token = "AT-later"; c.quick = true
+        c.pieces().forEach { c.bring(it) }
+        job.join()
+        assertEquals("AT2", store.accessToken)
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals("the first piece stayed", 1, asked().count { it == "0-999999" })
+    }
+
+    @Test fun aPieceStillBeingWrittenIsLeftAlone() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val key = l.mine().single().key
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        val half = File(File(root, key), "part-0.tmp").apply { writeBytes(ByteArray(10)) }
+        delay(200) // several looks of the library at the folder
+        assertTrue("not taken for a piece", half.exists())
+        c.pieces().forEach { c.bring(it) }
+        job.join()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals("each piece was asked for once", 3, c.taken.size)
+    }
+
+    @Test fun piecesOfAChangedFileAreNotJoined() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        c.bring(c.pieces()[0])
+        until("a third is here") { l.mine().single().done == 1_000_000L }
+        tag = "\"v2\""; c.quick = true
+        c.bring(c.pieces()[0])
+        job.join()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals("from the start again", 2, asked().count { it == "0-999999" })
+        assertEquals("\"v2\"", l.mine().single().tag)
+    }
+
+    @Test fun theSystemHoldsPiecesForWifiAndTheSettingLetsThemGo() = run {
+        val c = carried(quick = false)
+        net = Net.Metered
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("handed over with the app in view, for later") { c.held.size == 3 }
+        assertTrue(c.pieces().all { it.wifiOnly })
+        until("and it says why it waits") { OfflineRules.line(l.mine().single()) == "Waiting for Wi-Fi" }
+        c.quick = true
+        l.choose { it.copy(wifiOnly = false) }
+        job.join()
+        assertEquals(Stage.Done, l.mine().single().stage)
+        assertTrue(c.taken.drop(3).all { !it.wifiOnly })
+    }
+
+    @Test fun aPieceTheSystemGaveUpOnIsHandedOverAgain() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        c.quick = true
+        c.pieces().let { p -> c.lose(p[1]); c.bring(p[0]); c.bring(p[2]) }
+        job.join()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals(1, asked().count { it == "1000000-1999999" })
+    }
+
+    @Test fun aSeasonGoesOverAtOnce() = run {
+        val c = carried(quick = false)
+        val l = library()
+        l.capability()
+        l.addSeason(Item("s1", type = "series", title = "Lowtide"), 1, emptyList(), "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("both episodes are on their way") { c.held.size == 6 }
+        c.quick = true; c.pieces().forEach { c.bring(it) }
+        job.join()
+        assertEquals(2, l.mine().count { it.stage == Stage.Done })
+        l.mine().forEach { assertArrayEquals(film, saved(l, it).readBytes()) }
+    }
+
+    @Test fun aSeasonThatDoesNotFitStopsAtTheOneThatDoes() = run {
+        val c = carried(quick = false)
+        free = OfflineRules.KEEP_FREE + 4_000_000
+        val l = library()
+        l.addSeason(Item("s1", type = "series", title = "Lowtide"), 1, emptyList(), "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("the second says why it waits") { l.mine().any { it.why == Why.Space } }
+        assertEquals("only one is on its way", 3, c.held.size)
+        c.quick = true; c.pieces().forEach { c.bring(it) }
+        job.join()
+        assertEquals(1, l.mine().count { it.stage == Stage.Done })
+    }
+
+    @Test fun aTitleDeletedOnItsWayLeavesNothing() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val key = l.mine().single().key
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        l.remove(listOf(key))
+        job.join()
+        assertTrue(c.held.isEmpty()); assertFalse(File(root, key).exists()); assertTrue(seen.contains("DELETE /downloads/dl-m1"))
+    }
+
+    @Test fun aFileTheServerMakesIsHandedOverOnceReady() = run {
+        converts = true
+        carried()
+        val l = library(); l.capability(); l.add(m1, null, "5mbps")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("it says how far the server is") { l.mine().single().made == 0.42 }
+        status["m1"] = "ready"
+        job.join()
+        assertEquals(Stage.Done, l.mine().single().stage)
+    }
+
+    @Test fun aPreparedFileCleanedUpIsMadeAgainForTheSystemToo() = run {
+        carried(); expired = true
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("asked for again") { l.mine().single().stage == Stage.Preparing }
+        status["m1"] = "ready"
+        job.join()
+        assertEquals(Stage.Done, l.mine().single().stage)
+        assertEquals("three refusals, asked for once", 1, seen.count { it == "POST /downloads/dl-m1/prepare" })
+    }
+
+    @Test fun aRefusalThatCameJustBeforeTheStopDoesNotCountAgain() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        val (one, two) = c.pieces()
+        token = "AT-later"
+        seen.clear()
+        c.beforeStop = { c.quick = true; c.bring(two) }
+        c.bring(one)
+        job.join()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals("one sign-in ran out, so it was renewed by one question and its repeat", 2, seen.count { "/manifest" in it })
+    }
+
+    @Test fun aKindOfFileThisPhoneDoesNotOpenIsNotFetched() {
+        assertNull(OfflineRules.misfit("matroska,webm", phone))
+        val iphone = phone.copy(capabilities = phone.capabilities.copy(containers = listOf("mp4", "m4v", "mov")))
+        assertEquals("This device cannot open MKV files", OfflineRules.misfit("matroska,webm", iphone))
+        assertNull(OfflineRules.misfit("mov,mp4,m4a,3gp,3g2,mj2", iphone))
+        assertNull("one that does not say", OfflineRules.misfit("", iphone))
     }
 }

@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -52,6 +54,8 @@ interface OfflineHost {
     fun device(): DeviceProfile
     /** True when the player opens the file at [path]. */
     suspend fun opens(path: String): Boolean
+    /** The system that moves the files here, or null where the app moves them itself. */
+    val carrier: Carrier? get() = null
 }
 
 /** How a run of [OfflineLibrary.work] ended. */
@@ -82,6 +86,8 @@ class OfflineLibrary(
     private val now: () -> Long = ::nowMillis,
     /** Waits between tries, in milliseconds. Tests make them short. */
     private val pace: Pace = Pace(),
+    /** How large the pieces of a file are that a [Carrier] takes. */
+    private val pieceOf: (Long) -> Long = Carrier::pieceOf,
 ) {
     class Pace(val poll: Long = 15_000, val slowPoll: Long = 60_000, val retry: List<Long> = listOf(1_000, 3_000, 8_000, 15_000, 30_000))
 
@@ -102,6 +108,10 @@ class OfflineLibrary(
     /** The answer the bytes are coming from, closed to stop them. */
     @kotlin.concurrent.Volatile private var current: Pair<String, SiloResponse>? = null
     @kotlin.concurrent.Volatile private var again = false
+    private val carrier: Carrier? get() = host.carrier
+    private val _resting = MutableStateFlow(true)
+    /** True while [work] has dealt with everything that landed and waits for more. */
+    val resting: StateFlow<Boolean> = _resting.asStateFlow()
 
     /** The profile in use, as an owner of downloads. Null before one is chosen. */
     val me: Owner? get() {
@@ -169,6 +179,8 @@ class OfflineLibrary(
     fun free(): Long = host.freeBytes()
     /** The connection as it is now. */
     fun reach(): Net = host.net()
+    /** True where the phone's own system moves the files, as on an iPhone. */
+    val systemMoves: Boolean get() = carrier != null
 
     suspend fun choose(change: (OfflineSettings) -> OfflineSettings) {
         edit { it.copy(settings = change(it.settings)) }
@@ -190,11 +202,12 @@ class OfflineLibrary(
 
     /**
      * Why this file will not play here once downloaded, or null. Asked before the download starts;
-     * with conversion on, the server makes a copy which does play.
+     * with conversion on, the server makes a copy which does play. Sound and container are no reason:
+     * Silo repackages a file whose picture plays here, and converts its sound, with conversion off too.
      */
     fun misfit(v: Version?, preset: String, cap: DownloadCapability): String? {
         if (v == null || preset != DownloadCapability.ORIGINAL || cap.converts) return null
-        return OfflineRules.misfit(v.codecVideo, v.codecAudio, v.resolution, v.hdr, host.device())
+        return OfflineRules.misfit(v.codecVideo, null, v.resolution, v.hdr, host.device())
     }
 
     /** Asks for one film or episode. Throws [SiloException] with the server's words when it refuses. */
@@ -276,6 +289,7 @@ class OfflineLibrary(
     suspend fun pause(keys: Collection<String>) {
         edit { b -> b.copy(items = b.items.map { if (it.key in keys && it.active) it.copy(stage = Stage.Paused, why = Why.None, done = sizeNow(it)) else it }) }
         current?.takeIf { it.first in keys }?.second?.let { runCatching { it.close() } }
+        carrier?.let { c -> keys.forEach { c.stop(it) } }
         nudge.trySend(Unit)
     }
 
@@ -308,6 +322,7 @@ class OfflineLibrary(
         val going = _book.value.items.filter { it.key in keys }
         edit { b -> b.copy(items = b.items.filter { it.key !in keys }, farewells = b.farewells + going.map { Farewell(it.entryId, it.owner, it.profileToken) }) }
         current?.takeIf { it.first in keys }?.second?.let { runCatching { it.close() } }
+        carrier?.let { c -> keys.forEach { c.stop(it) } }
         withContext(Dispatchers.IO) { going.forEach { runCatching { erase(folder(it)) } } }
         again = true
         nudge.trySend(Unit)
@@ -377,7 +392,7 @@ class OfflineLibrary(
         if (_book.value == Book() || host.net() == Net.None) return
         runCatching { tell() }
         runCatching { reconcile() }
-        if (_book.value.items.any { it.active }) host.start()
+        if (_book.value.items.any { it.active }) { host.start(); if (carrier != null) nudge.trySend(Unit) }
     }
 
     /** Folders no download owns, left by an app ended in the middle of a delete. */
@@ -442,8 +457,9 @@ class OfflineLibrary(
     suspend fun work(): Outcome {
         while (true) {
             val end = running.withLock {
-                try { loop() } finally {
+                try { carrier?.let { carried(it) } ?: loop() } finally {
                     current = null
+                    _resting.value = true
                     _live.value = emptyMap()
                 }
             }
@@ -561,15 +577,19 @@ class OfflineLibrary(
 
     private class NoSpace : Exception()
 
-    private fun sizeNow(d: LocalDownload): Long = d.media?.let { sizeOf(Path(folder(d), it)) } ?: 0
+    private fun sizeNow(d: LocalDownload): Long =
+        (d.media?.let { sizeOf(Path(folder(d), it)) } ?: 0) + if (carrier == null) 0 else parts(d).sumOf { it.second }
 
-    private suspend fun attempt(key: String): Step = withContext(Dispatchers.IO) {
-        var d = get(key) ?: return@withContext Step.Stopped
+    private class Ready(val d: LocalDownload, val file: Path, val whole: Long)
+
+    /** What comes before a title's bytes: its details, a look whether this device plays it, pictures and subtitles. */
+    private suspend inline fun ready(key: String, out: (Step) -> Nothing): Ready {
+        var d = get(key) ?: out(Step.Stopped)
         val m = details(d)
         if (d.deliveryFormat.ifBlank { m.deliveryFormat } == DownloadCapability.ORIGINAL) {
-            OfflineRules.misfit(m.codecVideo, m.codecAudio, m.resolution, m.hdr, host.device())?.let {
+            (OfflineRules.misfit(m.codecVideo, m.codecAudio, m.resolution, m.hdr, host.device()) ?: OfflineRules.misfit(m.container, host.device()))?.let {
                 fail(key, if (_book.value.capability?.converts == true) "$it. Choose a smaller quality." else "$it, and your server makes no smaller copy of it.")
-                return@withContext Step.Aside
+                out(Step.Aside)
             }
         }
         val name = "media." + OfflineRules.extension(m.container)
@@ -582,26 +602,41 @@ class OfflineLibrary(
                 year = m.year ?: it.year, duration = m.durationSeconds?.takeIf { s -> s > 0 } ?: it.duration, revision = m.revision.takeIf { r -> r > 0 } ?: it.revision,
             )
         }
-        d = get(key) ?: return@withContext Step.Stopped
-        if (d.stage != Stage.Transferring) return@withContext Step.Stopped
+        d = get(key) ?: out(Step.Stopped)
+        if (d.stage != Stage.Transferring) out(Step.Stopped)
         if (!d.assets) extras(d, m)
+        return Ready(d, file, whole)
+    }
+
+    private suspend fun began(d: LocalDownload) {
+        runCatching { api.reportDownload(d.acting, d.entryId, StatusEvent("downloading", Instant.fromEpochMilliseconds(now()).toString(), d.revision)) }
+    }
+
+    private suspend fun attempt(key: String): Step = withContext(Dispatchers.IO) {
+        val r = ready(key) { return@withContext it }
+        val (d, file, whole) = Triple(r.d, r.file, r.whole)
         val have = sizeOf(file)
         if (whole > 0 && host.freeBytes() < whole - have + OfflineRules.KEEP_FREE) throw NoSpace()
-        if (have == 0L) runCatching { api.reportDownload(d.acting, d.entryId, StatusEvent("downloading", Instant.fromEpochMilliseconds(now()).toString(), d.revision)) }
+        if (have == 0L) began(d)
         if (whole == 0L || have != whole) fetch(d, file, if (have > whole && whole > 0) 0 else have)?.let { return@withContext it }
         val size = sizeOf(file)
         val expected = get(key)?.bytes ?: return@withContext Step.Stopped
         // The connection closed early without an error: go on from there.
         if (expected > 0 && size < expected) throw IOException("The file stopped at $size of $expected bytes")
+        arrived(key, file, size)
+    }
+
+    /** The whole file is here: it counts as downloaded once the player opens it. */
+    private suspend fun arrived(key: String, file: Path, size: Long): Step {
         if (!host.opens(file.toString())) {
             fs.delete(file, mustExist = false)
             fail(key, "The file did not open on this device. Try again to fetch it afresh.")
-            return@withContext Step.Aside
+            return Step.Aside
         }
         change(key) { it.copy(stage = Stage.Done, why = Why.None, bytes = size, done = size, doneAt = now()) }
-        _live.value = emptyMap()
+        _live.value = _live.value - key
         runCatching { tell() }
-        Step.Done
+        return Step.Done
     }
 
     /** Copies the bytes from [from] on. Null once the server has sent all it means to; a step when something else is next. */
@@ -652,6 +687,213 @@ class OfflineLibrary(
         } finally {
             current = null
             runCatching { res.close() }
+        }
+    }
+
+    // ---------- the transfer, where the system does it ----------
+
+    private suspend fun <T> io(f: suspend () -> T): T = withContext(Dispatchers.IO) { f() }
+
+    /** The pieces of a title that landed and are not in its file yet, each with its first byte and its size. */
+    private fun parts(d: LocalDownload): List<Pair<Path, Long>> = runCatching {
+        fs.list(folder(d)).filter { from(it) != null }.map { it to sizeOf(it) }.sortedBy { from(it.first) }
+    }.getOrDefault(emptyList())
+
+    /** The first byte of a landed piece, by its name. Null for any other file, such as a piece still being written. */
+    private fun from(part: Path): Long? = part.name.takeIf { it.startsWith(PART) }?.removePrefix(PART)?.toLongOrNull()
+
+    /** Adds each piece that fits to the file and returns the file's size. Stopped half way, it goes on from there the next time. */
+    private fun join(d: LocalDownload): Long {
+        val file = Path(folder(d), d.media ?: return 0)
+        while (true) {
+            val at = sizeOf(file)
+            val (part, size) = parts(d).firstOrNull { from(it.first)!! <= at } ?: return at
+            val skip = at - from(part)!!
+            when {
+                size <= skip -> {}
+                at == 0L -> { fs.atomicMove(part, file); continue }
+                else -> fs.source(part).buffered().use { from -> from.skip(skip); fs.sink(file, append = true).buffered().use { from.transferTo(it) } }
+            }
+            fs.delete(part, mustExist = false)
+        }
+    }
+
+    /** What of [whole] is neither here nor on its way, cut into pieces. */
+    private fun missing(d: LocalDownload, have: Long, whole: Long, moving: List<Piece>, wifi: Boolean): List<Piece> {
+        if (whole <= 0) return if (moving.isEmpty()) listOf(Piece(d.key, have, null, wifi)) else emptyList()
+        val taken = (parts(d).map { (p, n) -> from(p)!!.let { it to it + n } } + moving.map { it.from to (it.until ?: whole) }).sortedBy { it.first }
+        val out = mutableListOf<Piece>()
+        val size = pieceOf(whole)
+        var at = have
+        fun fill(end: Long) { while (at < end) { val to = minOf(at + size, end); out += Piece(d.key, at, to, wifi); at = to } }
+        for ((a, b) in taken) { fill(minOf(a, whole)); at = maxOf(at, b) }
+        fill(whole)
+        return out
+    }
+
+    /** What landed and waits for its turn in [carried]. */
+    private val inbox = mutableListOf<Landing>()
+
+    private fun collect(c: Carrier) { while (true) inbox += c.landings.tryReceive().getOrNull() ?: break }
+
+    /**
+     * Takes a title's pieces back, with the bad news of theirs that is in already: read after the next
+     * ones are on their way, it would count against those. Bytes that landed still count, unless [all].
+     */
+    private suspend fun halt(c: Carrier, key: String, all: Boolean = false) {
+        c.stop(key)
+        collect(c)
+        inbox.removeAll { it.piece.key == key && (all || it.code !in 200..299) }
+    }
+
+    /** Throws away what is here of a file that is another one now. */
+    private suspend fun afresh(c: Carrier, d: LocalDownload) {
+        halt(c, d.key, all = true)
+        io { d.media?.let { fs.delete(Path(folder(d), it), mustExist = false) }; parts(d).forEach { fs.delete(it.first, mustExist = false) } }
+        change(d.key) { it.copy(tag = null, done = 0) }
+    }
+
+    /**
+     * [loop] for a phone that moves files by itself: hands every waiting title over at once, puts the
+     * pieces together as they land, and goes on until nothing is left. The app may be closed at any
+     * point. What landed lies in the title's folder, and the next run finds it there.
+     */
+    private suspend fun carried(c: Carrier): Outcome = coroutineScope {
+        _resting.value = false
+        runCatching { tell() }.onFailure { if (it is CancellationException) throw it }
+        val aside = mutableSetOf<String>()
+        val tries = mutableMapOf<String, Int>()
+        /** When a title gets its next look, by [now]. */
+        val later = mutableMapOf<String, Long>()
+        var polls = 0
+        var looked = 0L
+        val counter = launch { count(c) }
+
+        fun hold(key: String, step: Step) {
+            when (step) { Step.Aside -> aside += key; Step.Later -> later[key] = now() + pace.slowPoll; else -> {} }
+        }
+        suspend fun stumble(d: LocalDownload) {
+            val n = tries[d.key] ?: 0
+            tries[d.key] = n + 1
+            val out = n >= pace.retry.size
+            later[d.key] = now() + if (out) pace.slowPoll else pace.retry[n]
+            change(d.key) { if (it.active) it.copy(stage = Stage.Queued, why = if (out) Why.Server else Why.Network, done = sizeNow(it)) else it }
+        }
+        suspend fun guarded(d: LocalDownload, f: suspend () -> Step) {
+            try { hold(d.key, f()) }
+            catch (e: NoSpace) { change(d.key) { it.copy(stage = Stage.Queued, why = Why.Space, done = sizeNow(it)) }; aside += d.key }
+            catch (e: IOException) { refused(d, e)?.let { hold(d.key, it) } ?: get(d.key)?.let { stumble(it) } }
+        }
+
+        try {
+            while (true) {
+                if (again) { again = false; aside.clear(); tries.clear(); later.clear() }
+                collect(c)
+                for ((key, all) in inbox.groupBy { it.piece.key }) {
+                    inbox.removeAll(all)
+                    val d = get(key)?.takeIf { it.active && it.stage != Stage.Preparing && here(it.owner) } ?: continue
+                    guarded(d) { land(c, d, all, { tries.remove(key) }) { stumble(d) } }
+                }
+
+                val moving = c.moving().groupBy { it.key }
+                // A piece that ended just now is not moving any more: what it says comes before what to hand over.
+                collect(c)
+                if (inbox.isNotEmpty()) continue
+                val active = _book.value.items.filter { it.active && here(it.owner) && it.key !in aside }
+                val wifi = _book.value.settings.wifiOnly
+                // Paused, deleted or given up while the app was away, or handed over under the other setting.
+                for ((key, pieces) in moving) if (active.none { it.key == key && it.stage != Stage.Preparing } || pieces.any { it.wifiOnly != wifi }) c.stop(key)
+                if (active.isEmpty()) return@coroutineScope Outcome.Finished
+                val why = explain()
+                if (why != Why.Network) for (d in active.filter { it.stage != Stage.Preparing }) {
+                    if ((later[d.key] ?: 0) > now()) continue
+                    guarded(d) { hand(c, d.key, moving[d.key].orEmpty().filter { it.wifiOnly == wifi }, why == null) }
+                }
+                if (why != null) explain()
+                if (why != Why.Network && _book.value.items.any { it.stage == Stage.Preparing && here(it.owner) } && now() - looked >= if (polls < 20) pace.poll else pace.slowPoll) {
+                    looked = now(); polls++
+                    try { reconcile() } catch (e: SiloException) {
+                        if (e.status == 401) _book.value.items.filter { it.stage == Stage.Preparing }.forEach { d -> change(d.key) { it.copy(why = Why.SignIn) }; aside += d.key }
+                    }
+                    if (_book.value.items.any { it.stage == Stage.Queued && it.key !in aside && (later[it.key] ?: 0) <= now() }) { polls = 0; continue }
+                }
+                if (again) continue
+                _resting.value = c.landings.isEmpty
+                val wait = minOf(pace.poll, (later.values.filter { it > now() }.minOrNull() ?: Long.MAX_VALUE).let { if (it == Long.MAX_VALUE) it else it - now() }).coerceAtLeast(1)
+                select { c.landings.onReceive { inbox += it }; nudge.onReceive { }; onTimeout(wait) { } }
+                _resting.value = false
+            }
+            @Suppress("UNREACHABLE_CODE") Outcome.Finished
+        } finally { counter.cancel() }
+    }
+
+    /** Tells the screens how far each title is, twice a second while bytes come in. */
+    private suspend fun count(c: Carrier) {
+        val clocks = mutableMapOf<String, Speed>()
+        c.counts.collect { all ->
+            for ((key, pieces) in all.entries.groupBy { it.key.key }) {
+                val d = get(key)?.takeIf { it.stage == Stage.Transferring } ?: continue
+                val done = io { sizeNow(d) } + pieces.sumOf { it.value }
+                clocks.getOrPut(key) { Speed(done, now()) }.at(done, now())?.let { _live.value = _live.value + (key to Live(done, it)) }
+            }
+            clocks.keys.retainAll(all.keys.map { it.key }.toSet())
+            _live.value = _live.value.filterKeys { it in clocks }
+            delay(500)
+        }
+    }
+
+    /** Sees that every missing part of a title is on its way. [open] is false while the system holds them back for Wi-Fi. */
+    private suspend fun hand(c: Carrier, key: String, moving: List<Piece>, open: Boolean): Step = io {
+        val before = get(key) ?: return@io Step.Stopped
+        if (moving.isNotEmpty() && before.media != null) {
+            // All of it was handed over at once. What is on its way lands or is reported; only then is there something to do.
+            if (open) change(key) { if (it.stage == Stage.Queued) it.copy(stage = Stage.Transferring, why = Why.None) else it }
+            if (before.bytes > 0 && missing(before, join(before), before.bytes, moving, false).isEmpty()) return@io Step.Done
+        }
+        val r = ready(key) { return@io it }
+        val have = join(r.d)
+        if (r.whole > 0 && have >= r.whole) return@io whole(c, r.d, have)
+        val wanted = missing(r.d, have, r.whole, moving, _book.value.settings.wifiOnly)
+        if (wanted.isEmpty()) return@io Step.Done
+        // What other titles on their way still bring counts as taken.
+        val others = _book.value.items.filter { it.key != key && it.active && it.stage != Stage.Preparing && it.media != null }.sumOf { (it.bytes - sizeNow(it)).coerceAtLeast(0) }
+        if (r.whole > 0 && host.freeBytes() < wanted.sumOf { (it.until ?: r.whole) - it.from } + others + OfflineRules.KEEP_FREE) throw NoSpace()
+        if (have == 0L && moving.isEmpty()) began(r.d)
+        // A tap on Pause while the server was asked.
+        if (get(key)?.stage != Stage.Transferring) return@io Step.Stopped
+        fs.createDirectories(folder(r.d))
+        for (p in wanted) c.carry(p, api.downloadRequest(r.d.acting, r.d.entryId, p.from, p.until, r.d.tag), Path(folder(r.d), PART + p.from))
+        if (get(key)?.stage != Stage.Transferring) c.stop(key)
+        Step.Done
+    }
+
+    private suspend fun whole(c: Carrier, d: LocalDownload, size: Long): Step {
+        halt(c, d.key, all = true)
+        if (d.bytes in 1 until size) { afresh(c, d); return Step.Later }
+        return arrived(d.key, Path(folder(d), d.media!!), size)
+    }
+
+    /** Takes in the pieces of one title that ended their trip since the last look. [gained] says that bytes came, [again] that the title gets another try in a moment. */
+    private suspend fun land(c: Carrier, d: LocalDownload, all: List<Landing>, gained: () -> Unit, again: suspend () -> Unit): Step = io {
+        val (good, bad) = all.partition { it.code in 200..299 }
+        if (good.isNotEmpty()) {
+            val tag = good.firstNotNullOfOrNull { l -> l.tag?.takeIf { !it.startsWith("W/") } }
+            // 200 to a question about the rest, or another mark: the file is another one now, and comes from its start.
+            if (good.any { it.code == 200 && it.piece.from > 0 || it.tag != null && tag != null && it.tag != (d.tag ?: tag) }) { afresh(c, d); return@io Step.Done }
+            gained()
+            change(d.key) { it.copy(tag = tag ?: it.tag, bytes = good.firstNotNullOfOrNull { l -> l.total } ?: it.bytes) }
+            val now = get(d.key) ?: return@io Step.Stopped
+            val size = join(now)
+            change(d.key) { it.copy(done = sizeNow(it)) }
+            if (now.bytes in 1..size || now.bytes == 0L && good.any { it.piece.until == null }) return@io whole(c, now, size)
+        }
+        val no = bad.firstOrNull { it.code != 0 } ?: if (bad.isEmpty()) return@io Step.Done else throw IOException("The transfer stopped")
+        halt(c, d.key)
+        when (no.code) {
+            416 -> { afresh(c, d); throw IOException("The file changed on the server") }
+            // The sign-in ran out on the way. Any question to the server renews it, or learns that it has ended.
+            401 -> { api.downloadManifest(d.acting, d.entryId); again(); Step.Done }
+            else -> throw api.refusal(no.code, no.body)
         }
     }
 
@@ -769,6 +1011,7 @@ class OfflineLibrary(
     }
 
     companion object {
+        private const val PART = "part-"
         private val GONE = setOf("revoked", "failed", "cancelled")
         /** Episodes in watching order. */
         val ORDER: Comparator<LocalDownload> = compareBy({ it.season ?: 0 }, { it.episode ?: 0 })

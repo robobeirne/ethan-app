@@ -11,15 +11,30 @@ import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIViewController
 
+/** The switches a simulator test starts the app with. */
+internal object Launch {
+    private val given by lazy { NSProcessInfo.processInfo.arguments.map { it.toString() }.toSet() }
+    fun has(name: String): Boolean = name in given
+}
+
+private lateinit var env: IosEnv
+
 /**
- * The app's only screen, for the Swift side to show. Swift calls it as
- * `MainKt.MainViewController(brandName:version:builtInServer:brandKey:)`.
+ * Builds the app's one object graph. Swift calls this when iOS has launched the app, with a screen
+ * or without: iOS also starts it out of sight to hand over the downloads that came in.
  * [builtInServer] is empty unless the brand builds a server address into the app.
  */
-fun MainViewController(brandName: String, version: String, builtInServer: String, brandKey: String): UIViewController {
+fun launchApp(brandName: String, version: String, builtInServer: String, brandKey: String) {
     startFreshIfAsked()
-    val env = IosEnv(brandName, version, builtInServer, brandKey)
+    env = IosEnv(brandName, version, builtInServer, brandKey, fresh = Launch.has("--fresh"))
     openDemoIfAsked(env)
+}
+
+/** iOS woke the app for its background transfers. [done] must run once the app has dealt with them. */
+fun transfersWoke(done: () -> Unit) = env.downloads.woken(done)
+
+/** The app's only screen, for the Swift side to show. */
+fun MainViewController(): UIViewController {
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context).components { add(KtorNetworkFetcherFactory(httpClient = { env.images })) }.build()
     }
@@ -31,7 +46,7 @@ fun MainViewController(brandName: String, version: String, builtInServer: String
  * goes, as after a new install, so each test starts at sign-in.
  */
 private fun startFreshIfAsked() {
-    if ("--fresh" !in NSProcessInfo.processInfo.arguments.map { it.toString() }) return
+    if (!Launch.has("--fresh")) return
     val id = NSBundle.mainBundle.bundleIdentifier ?: return
     NSUserDefaults.standardUserDefaults.removePersistentDomainForName(id)
 }
@@ -41,7 +56,7 @@ private fun startFreshIfAsked() {
  * The demo holds only made-up titles, so the switch exposes nothing.
  */
 private fun openDemoIfAsked(env: IosEnv) {
-    if ("--demo-home" !in NSProcessInfo.processInfo.arguments.map { it.toString() }) return
+    if (!Launch.has("--demo-home")) return
     env.demo = true
     env.store.profile = runCatching { runBlocking { env.demoCatalog.profiles().first() } }.getOrNull()
 }

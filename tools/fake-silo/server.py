@@ -13,7 +13,8 @@ ranges the players act on:
 Any user name and password sign in. GET /api/v2/fake/state answers with what the app did: the
 playback sessions it started (file, start position, whether Silo keeps the place) and stopped, the
 positions it reported, and its sign-in, token refresh and PIN calls. POST /api/v2/fake/reset clears
-that and takes a scenario, as JSON {"scenario": name}:
+that and takes a scenario, as JSON {"scenario": name}. POST /api/v2/fake/away with {"on": true} makes the
+server hang up on everything else until {"on": false}: a phone out of reach. The scenarios:
 
     basic     the above
     resume    the first episode was left at 30 s: the title page offers Resume, the player starts there
@@ -29,7 +30,7 @@ that and takes a scenario, as JSON {"scenario": name}:
     hevc      the episodes play as HEVC (clip-hevc.mp4)
     dl        downloads are on, and every file comes over as it is
     dl-film   the film, and a server which makes smaller copies: 2 s of "preparing", then the file
-    dl-cut    the first transfer hangs up at 40 % of the file, the second meets an expired token
+    dl-cut    the first transfer hangs up at 40 % of the file, then the token has run out: every call with it answers 401
     dl-gone   the first transfer finds the prepared file cleaned up: the app must ask for it again
     dl-huge   the server says the file is larger than any phone
     dl-back   the administrator takes each download back once it has arrived
@@ -400,10 +401,14 @@ def answer(method, path, query, body, headers):
             return 200, {"revision": 1, "items": items}
         return problem(404, "Not Found")
     # Writes
+    if path == "/fake/away":
+        state["away"] = bool((body or {}).get("on"))
+        return 200, {"away": state["away"]}
     if path == "/fake/reset":
         with lock:
             state["scenario"] = (body or {}).get("scenario") or "basic"
             state["once"] = set()
+            state["away"] = False
             record.clear()
             record.update(fresh_record())
             downloads.clear()
@@ -570,14 +575,17 @@ class Handler(BaseHTTPRequestHandler):
                                         "title": "Prepared file expired", "status": 409})
         path = os.path.join(HERE, "clip.mp4")
         size = os.path.getsize(path)
-        m = re.match(r"bytes=(\d+)-", self.headers.get("Range") or "")
+        # A phone asks for the rest of the file, "bytes=5000-", or for a piece of it, "bytes=5000-9999".
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
         start = int(m.group(1)) if m else 0
-        # The transfer after the cut: the token has run out meanwhile.
-        if sc == "dl-cut" and start > 0 and once("cut-token"):
+        end = min(size, int(m.group(2)) + 1) if m and m.group(2) else size
+        # The transfer after the cut: the token has run out meanwhile, for this call and every other.
+        if sc == "dl-cut" and start > 0 and self.headers.get("Authorization") == "Bearer fake-access":
+            once("ran-out")
             return self.send_json(*unauthorised())
         with lock:
             record["transfers"].append({"id": did, "from": start})
-        cut = int(size * 0.4) if sc == "dl-cut" and once("cut") else None
+        cut = start + int((end - start) * 0.4) if sc == "dl-cut" and once("cut") else None
         if start >= size:
             self.send_response(416)
             self.send_header("Content-Range", f"bytes */{size}")
@@ -586,13 +594,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(206 if m else 200)
         self.send_header("Content-Type", "video/mp4")
         self.send_header("ETag", '"clip-1"')
-        self.send_header("Content-Length", str(size - start))
+        self.send_header("Content-Length", str(end - start))
         if m:
-            self.send_header("Content-Range", f"bytes {start}-{size - 1}/{size}")
+            self.send_header("Content-Range", f"bytes {start}-{end - 1}/{size}")
         self.end_headers()
         with open(path, "rb") as f:
             f.seek(start)
-            left = (cut or size) - start
+            left = (cut or end) - start
             try:
                 while left > 0:
                     chunk = f.read(min(32768, left))
@@ -615,10 +623,17 @@ class Handler(BaseHTTPRequestHandler):
             query.setdefault(unquote_plus(k), []).append(unquote_plus(v))
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
+        if state.get("away") and not (path.startswith(f"{API}/fake/") and path[len(API) + 6:] not in MEDIA):
+            self.close_connection = True
+            return
         if path.startswith(f"{API}/fake/") and path[len(API) + 6:] in MEDIA:
             return self.media(path[len(API) + 6:], query.get("s", [""])[0])
         if not path.startswith(API):
             return self.send_json(*problem(404, "Not Found"))
+        # A token that ran out is refused everywhere, until the app has renewed it.
+        if "ran-out" in state["once"] and self.headers.get("Authorization") == "Bearer fake-access" \
+                and not path.startswith((f"{API}/auth/", f"{API}/fake/")):
+            return self.send_json(*unauthorised())
         m = re.fullmatch(API + r"/downloads/(dl-\w+)/(file|subtitles/external:0)", path.replace("%3A", ":"))
         if m and dl_on():
             return self.download_file(m.group(1)) if m.group(2) == "file" else self.send_text(SUBTITLE)

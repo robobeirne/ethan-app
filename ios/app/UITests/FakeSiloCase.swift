@@ -15,11 +15,21 @@ class FakeSiloCase: XCTestCase {
     }
 
     /// Resets the fake server to [scenario], then starts the app afresh.
-    func start(_ scenario: String = "basic") {
+    func start(_ scenario: String = "basic", with arguments: [String] = []) {
         _ = call("POST", "/api/v2/fake/reset", body: ["scenario": scenario])
-        app.launchArguments = ["--fresh"]
+        app.launchArguments = ["--fresh"] + arguments
         app.launch()
     }
+
+    /// Ends the app and starts it again with everything it kept.
+    func startAgain(with arguments: [String] = []) {
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+    }
+
+    /// Takes the server out of reach, or brings it back. The simulator has no switch for its network.
+    func away(_ on: Bool) { _ = call("POST", "/api/v2/fake/away", body: ["on": on]) }
 
     // ---------- finding and tapping ----------
 
@@ -166,6 +176,10 @@ class FakeSiloCase: XCTestCase {
         var open: [String] { starts.compactMap { $0["session"] as? String }.filter { !stopped.contains($0) } }
         var positions: [[String: Any]] { o["positions"] as? [[String: Any]] ?? [] }
         func count(_ key: String) -> Int { o[key] as? Int ?? 0 }
+        var completed: Set<String> { Set(o["completed"] as? [String] ?? []) }
+        var removed: [String] { o["removed"] as? [String] ?? [] }
+        var transfers: [[String: Any]] { o["transfers"] as? [[String: Any]] ?? [] }
+        var synced: [[String: Any]] { o["synced"] as? [[String: Any]] ?? [] }
         var pins: [String] { o["pins"] as? [String] ?? [] }
     }
 

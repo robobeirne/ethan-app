@@ -216,6 +216,8 @@ fun FilmDownload(item: Item, picked: String?) {
 /** What a tap on Download says: that it began, or what it waits for. */
 private fun started(o: Offline): String = when {
     o.library.reach() == Net.Metered && o.library.book.value.settings.wifiOnly -> "Waits for Wi-Fi. Settings, Downloads changes this."
+    // iOS ends an app's transfers when its owner swipes the app away. Opening it again goes on.
+    o.library.systemMoves -> "Downloading. It goes on when you leave the app, but stops when you swipe the app away."
     else -> "Downloading. It goes on when you leave the app."
 }
 

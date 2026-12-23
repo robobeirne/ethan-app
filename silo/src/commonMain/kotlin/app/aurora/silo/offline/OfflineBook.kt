@@ -209,6 +209,13 @@ object OfflineRules {
         return null
     }
 
+    /** The same for the kind of file: iPhone and iPad open MP4 and MOV, and no MKV. */
+    fun misfit(container: String, device: app.aurora.silo.DeviceProfile): String? {
+        val e = extension(container)
+        val known = device.capabilities.containers.map { extension(it) }
+        return if (e == "video" || known.isEmpty() || e in known) null else "This device cannot open ${e.uppercase()} files"
+    }
+
     private fun codec(c: String?): String = when (val v = c?.lowercase()?.trim().orEmpty()) { "h265", "x265", "hvc1", "hev1" -> "hevc"; "avc", "avc1", "x264", "h.264" -> "h264"; "h.265" -> "hevc"; else -> v }
     private fun videoName(c: String) = when (c) { "h264" -> "H.264"; "hevc" -> "HEVC"; "av1" -> "AV1"; "vp9" -> "VP9"; "vc1" -> "VC-1"; "mpeg2video" -> "MPEG-2"; else -> c.uppercase() }
     private fun height(r: String?): Int? = when (val v = r?.lowercase()?.trim().orEmpty()) { "4k", "uhd" -> 2160; "" -> null; else -> v.removeSuffix("p").toIntOrNull() }

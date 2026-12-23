@@ -9,13 +9,24 @@ import app.aurora.silo.PlaybackUnavailable
 import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
 import app.aurora.touch.failureText
+import app.aurora.silo.Cues
+import app.aurora.silo.episodeAfter
+import app.aurora.silo.offline.LocalPlayback
+import app.aurora.silo.offline.Net
+import app.aurora.touch.OfflineTracks
+import app.aurora.touch.Roaming
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
+import platform.AVFoundation.selectMediaOption
 import app.aurora.touch.PlayMarks
 import app.aurora.touch.Prefs
 import app.aurora.silo.MarkerSegment
+import platform.UIKit.NSLayoutConstraint
 import platform.UIKit.UIAction
 import platform.UIKit.UIButton
 import platform.UIKit.UIButtonConfiguration
-import platform.UIKit.UIButtonConfigurationCornerStyleCapsule
+import platform.UIKit.UIButtonConfigurationCornerStyleFixed
 import platform.UIKit.UIFont
 import platform.UIKit.UILabel
 import platform.UIKit.UILayoutConstraintAxisHorizontal
@@ -80,7 +91,8 @@ import platform.UIKit.UIModalPresentationFullScreen
 /**
  * The player: Apple's own AVPlayerViewController over Silo's playback session from the shared
  * core. Apple's controls give play, seek, sound and subtitle tracks, AirPlay and the volume.
- * Progress reaches Silo every 10 seconds and once more when the player closes.
+ * Progress reaches Silo every 10 seconds and once more when the player closes. A title kept on
+ * this device plays from its file, with no server and none of the account's streams.
  */
 class IosPlayer(private val env: IosEnv) {
 
@@ -97,6 +109,14 @@ class IosPlayer(private val env: IosEnv) {
     private var shown = false
     private var player: AVPlayer? = null
     private var session: PlaybackSession? = null
+    /** The download in the player, when the film plays from this device. */
+    private var local: LocalPlayback? = null
+    private var subtitles: SubtitleLayer? = null
+    /** What the viewer picked in this player, for the episodes that follow. Null until then. */
+    private var picked: Picked? = null
+    private class Picked(val language: String?)
+    /** True until the film's own subtitles have made way for the files beside it. */
+    private var clearInside = false
     private var watch: Job? = null
     private var endObserver: Any? = null
     private var awayObserver: Any? = null
@@ -121,6 +141,9 @@ class IosPlayer(private val env: IosEnv) {
     private var undoRow: UIStackView? = null
     private var undoLabel: UILabel? = null
     private var undoButton: UIButton? = null
+    /** Where the note stands: at the bottom, or above the Skip button when both show. */
+    private var undoLow: NSLayoutConstraint? = null
+    private var undoHigh: NSLayoutConstraint? = null
     private var nextCard: UIStackView? = null
     private var nextHead: UILabel? = null
     private var nextName: UILabel? = null
@@ -187,6 +210,7 @@ class IosPlayer(private val env: IosEnv) {
             val profile = env.store.profile
             if (profile == null) { problem("Choose a profile first."); return@launch }
             val s = PlaybackSession(env.silo, env.silo, IosCapabilities.measure(env.version), profile)
+            if (openLocal(req, play)) return@launch
             session = s
             try {
                 load(req, s.start(req), play)
@@ -200,13 +224,76 @@ class IosPlayer(private val env: IosEnv) {
         }
     }
 
+    /** Plays the copy on this device when there is one. */
+    private suspend fun openLocal(req: PlayRequest, play: Boolean): Boolean {
+        val library = env.offline
+        // A channel and a shuffle live on the server. A version picked by hand plays from here only when it is this one.
+        if (req.channelId != null || req.shuffleId != null || env.demo) return false
+        val found = withContext(Dispatchers.IO) { library.open(req.contentId) } ?: return false
+        if (req.fileId != null && req.fileId != found.download.fileId) return false
+        // Another device may have gone further since: the server's place counts when it answers in good time.
+        val copy = if (req.startAt != null || library.reach() == Net.None) found else {
+            withTimeoutOrNull(2_500) { runCatching { env.silo.item(req.contentId) }.getOrNull() }?.let { library.place(found.download, it.resumeSeconds, it.played) }
+            withContext(Dispatchers.IO) { library.open(req.contentId) } ?: found
+        }
+        local = copy
+        load(req, req.startAt?.let { copy.started.copy(playerStartSeconds = it) } ?: copy.started, play)
+        val want = OfflineTracks.wanted(copy.started.playing.audioTracks, Roaming.audioLanguage, Roaming.subtitleMode, Roaming.subtitleLanguage)
+        val text = picked.let { if (it != null) it.language else want.text }
+        val readable = copy.subtitles.filter { Cues.knows(it.about.format) }
+        val p = player ?: return true
+        fun prefer(kind: String?, language: String?) = kind?.let { p.setMediaSelectionCriteria(language?.let { l -> AVPlayerMediaSelectionCriteria(preferredLanguages = listOf(l), preferredMediaCharacteristics = null) }, forMediaCharacteristic = it) }
+        prefer(AVMediaCharacteristicAudible, want.audio)
+        val heard = copy.started.playing.audioTracks.let { t -> (t.firstOrNull { want.audio != null && OfflineTracks.plain(it.language) == OfflineTracks.plain(want.audio) } ?: t.firstOrNull { it.default } ?: t.firstOrNull())?.language }
+        val at = OfflineTracks.file(readable.map { it.about }, text, heard)
+        // Without a file for the language, a track inside the film still does.
+        clearInside = text == null || at >= 0
+        prefer(AVMediaCharacteristicLegible, text.takeIf { at < 0 })
+        subtitles?.offer(readable, readable.getOrNull(at))
+        return true
+    }
+
+    /** Takes the film's own subtitles off once, and ours when the viewer turns one of those on in Apple's menu. */
+    private fun watchSubtitles(item: AVPlayerItem) {
+        if (local == null) return
+        val group = AVMediaCharacteristicLegible?.let { item.asset.mediaSelectionGroupForMediaCharacteristic(it) } ?: return
+        if (clearInside) { clearInside = false; item.selectMediaOption(null, inMediaSelectionGroup = group); return }
+        if (subtitles?.on != null && item.currentMediaSelection.selectedMediaOptionInMediaSelectionGroup(group) != null) subtitles?.off()
+    }
+
+    /** Writes down how far a title on this device got, and sends it up when the server is in reach. */
+    private fun note(last: Boolean = false) {
+        val l = local ?: return
+        // The request of the file in the player: on the way to the next episode [lastRequest] is the new one already.
+        val of = loaded?.takeIf { it.contentId == l.download.itemId } ?: return
+        if (of.leavesNoTrace) return
+        val at = position()
+        val length = player?.currentItem?.let { CMTimeGetSeconds(it.duration) }?.takeIf { !it.isNaN() && it > 0 } ?: 0.0
+        env.scope.launch {
+            runCatching { env.offline.watched(l.download.key, at, length) }
+            if (last) runCatching { env.offline.closed(l.download.key) }
+        }
+    }
+
+    /** The next episode: one on this device first, so a train ride goes on; else the server's, when it is in reach. */
+    private suspend fun findNext(): Item? {
+        local?.let { l ->
+            env.offline.after(l.download)?.let { d -> withContext(Dispatchers.IO) { env.offline.open(d.itemId) } }?.let { return it.started.watch }
+            if (env.offline.reach() == Net.None) return null
+            return withTimeoutOrNull(5_000) { runCatching { env.silo.episodeAfter(l.started.watch) }.getOrNull() }
+        }
+        return session?.let { s -> runCatching { s.nextEpisode() }.getOrNull() }
+    }
+
     private fun load(req: PlayRequest, st: StartedPlayback, play: Boolean = true) {
-        val url = NSURL.URLWithString(st.url) ?: run { problem("The server sent a stream address this phone can't open."); return }
+        val here = local
+        if (here == null) subtitles?.offer(emptyList(), null)
+        val url = (if (here != null) NSURL.fileURLWithPath(here.file) else NSURL.URLWithString(st.url)) ?: run { problem("The server sent a stream address this phone can't open."); return }
         // The stream comes from the same server: sign it with a header, as the API calls are.
         val headers = mutableMapOf<Any?, Any?>()
         val token = env.store.accessToken
         val server = env.store.server?.let { NSURL.URLWithString(it) }
-        if (token != null && server != null && url.host == server.host && url.port == server.port) headers["Authorization"] = "Bearer $token"
+        if (here == null && token != null && server != null && url.host == server.host && url.port == server.port) headers["Authorization"] = "Bearer $token"
         val asset = AVURLAsset.URLAssetWithURL(url, options = mapOf<Any?, Any?>("AVURLAssetHTTPHeaderFieldsKey" to headers))
         val item = AVPlayerItem.playerItemWithAsset(asset)
         val p = player ?: AVPlayer().also { player = it }
@@ -234,6 +321,7 @@ class IosPlayer(private val env: IosEnv) {
             when (item?.status) {
                 AVPlayerItemStatusReadyToPlay -> {
                     spinner?.stopAnimating()
+                    watchSubtitles(item)
                     if (!firstFrameSent) { firstFrameSent = true; session?.let { s -> env.scope.launch { try { s.firstFrame(null) } catch (_: Exception) {} } } }
                 }
                 // The loop keeps running after a failure: Try again needs the marks, reports and close check back.
@@ -246,6 +334,7 @@ class IosPlayer(private val env: IosEnv) {
             sinceReport += TICK_MS
             if (sinceReport >= REPORT_EVERY_MS) {
                 sinceReport = 0
+                if (local != null && playing()) note()
                 val s = session
                 if (s != null && s.isStarted && s.report(position(), !playing()) == ReportOutcome.Ended) continue
             }
@@ -283,6 +372,8 @@ class IosPlayer(private val env: IosEnv) {
     private fun leftApp() {
         val p = player ?: return
         p.pause()
+        // A file on this device holds no stream: it stays where it is, and its place is kept.
+        note()
         val s = session ?: return
         if (!s.isStarted) return
         val r = lastRequest ?: return
@@ -342,7 +433,7 @@ class IosPlayer(private val env: IosEnv) {
         if (dur != null && m.nextOpens(pos, dur)) {
             if (!nextAsked) {
                 nextAsked = true
-                session?.let { s -> env.scope.launch { next = runCatching { s.nextEpisode() }.getOrNull(); showNext() } }
+                env.scope.launch { next = findNext(); showNext() }
             } else showNext()
         } else if (nextShown && !over) { nextShown = false; countLeft = null; nextDismissed = false }
         countLeft?.let { left ->
@@ -363,9 +454,9 @@ class IosPlayer(private val env: IosEnv) {
     /** The end of a film closes the player; the end of an episode plays or offers the next. */
     private fun ended() {
         over = true
-        val s = session ?: return
+        if (session == null && local == null) return
         env.scope.launch {
-            val n = next ?: if (nextAsked) null else runCatching { s.nextEpisode() }.getOrNull().also { next = it; nextAsked = true }
+            val n = next ?: if (nextAsked) null else findNext().also { next = it; nextAsked = true }
             when {
                 n == null -> close()
                 PlayMarks.countdown() != null -> start(nextRequest(n))
@@ -376,11 +467,14 @@ class IosPlayer(private val env: IosEnv) {
 
     private fun seekTo(seconds: Double) { player?.seekToTime(CMTimeMakeWithSeconds(seconds, 600)) }
 
-    /** A capsule button that runs [onTap]. */
+    /** A button in the app's own look, as in the Android player: white for the main one, dark glass for the rest. It runs [onTap]. */
     private fun pill(title: String, filled: Boolean, onTap: () -> Unit): UIButton {
         val cfg = if (filled) UIButtonConfiguration.filledButtonConfiguration() else UIButtonConfiguration.grayButtonConfiguration()
         cfg.title = title
-        cfg.cornerStyle = UIButtonConfigurationCornerStyleCapsule
+        cfg.baseBackgroundColor = if (filled) UIColor.colorWithWhite(0.96, alpha = 1.0) else UIColor.colorWithWhite(1.0, alpha = 0.18)
+        cfg.baseForegroundColor = if (filled) UIColor.blackColor else UIColor.whiteColor
+        cfg.cornerStyle = UIButtonConfigurationCornerStyleFixed
+        cfg.background.cornerRadius = 10.0
         val b = UIButton.buttonWithConfiguration(cfg, primaryAction = UIAction.actionWithHandler { _ -> onTap() })
         b.translatesAutoresizingMaskIntoConstraints = false
         return b
@@ -415,7 +509,8 @@ class IosPlayer(private val env: IosEnv) {
         val undo = card(UILayoutConstraintAxisHorizontal, listOf(uLabel, uButton))
         root.addSubview(undo)
         undo.leadingAnchor.constraintEqualToAnchor(guide.leadingAnchor, constant = 20.0).active = true
-        undo.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -96.0).active = true
+        undoLow = undo.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -96.0).apply { active = true }
+        undoHigh = undo.bottomAnchor.constraintEqualToAnchor(skip.topAnchor, constant = -12.0)
         undoRow = undo; undoLabel = uLabel; undoButton = uButton
 
         val head = label(14.0, true)
@@ -429,6 +524,8 @@ class IosPlayer(private val env: IosEnv) {
         nextBox.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -24.0).active = true
         nextBox.widthAnchor.constraintLessThanOrEqualToConstant(420.0).active = true
         nextCard = nextBox; nextHead = head; nextName = name; nextClose = hide
+
+        subtitles = SubtitleLayer(vc, env.scope, ::position, pill("Subtitles", false) { subtitles?.ask() }) { picked = Picked(it?.about?.language) }
     }
 
     private fun card(axis: Long, views: List<UIView>): UIStackView = UIStackView(arrangedSubviews = views).apply {
@@ -449,6 +546,10 @@ class IosPlayer(private val env: IosEnv) {
         seg?.let { retitle(skipButton, PlayMarks.label(it.kind)) }
         val u = undoSeg
         undoRow?.hidden = u == null
+        // An intro often follows the recap at once: the note then stands above the Skip button, not on it. Off first, for the two rule each other out.
+        val (on, off) = if (seg != null) undoHigh to undoLow else undoLow to undoHigh
+        off?.active = false
+        on?.active = true
         u?.let { undoLabel?.text = PlayMarks.skippedLabel(it.kind); retitle(undoButton, PlayMarks.undoLabel(it.kind)) }
         val n = next
         val showCard = n != null && nextShown && !nextDismissed
@@ -477,6 +578,7 @@ class IosPlayer(private val env: IosEnv) {
 
     /** Tells Silo the stream is over, even once the screen is gone. The account's stream count depends on it. */
     private suspend fun closeSession() {
+        if (local != null) { note(last = true); local = null }
         val s = session ?: return
         session = null
         if (!s.isStarted) return
@@ -486,6 +588,9 @@ class IosPlayer(private val env: IosEnv) {
     }
 
     private fun finish() {
+        note(last = true)
+        local = null; picked = null
+        subtitles?.close(); subtitles = null
         val s = session
         session = null
         val at = position()

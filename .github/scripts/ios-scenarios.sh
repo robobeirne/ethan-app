@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The iPhone app against every scenario of tools/fake-silo/server.py (ios/app/UITests/ScenarioTests),
-# Apple's accessibility audit of the demo library (AccessibilityTests), both on an iPhone simulator,
+# its downloads (DownloadTests),
+# Apple's accessibility audit of the demo library (AccessibilityTests), all on an iPhone simulator,
 # then the two-episode player test on an iPad simulator. Screenshots, logs and results land in
 # ios-scenarios/. Each part is reported, then the step fails if any part failed.
 set -uo pipefail
@@ -42,6 +43,12 @@ run() { # label udid test-class...
     -destination "platform=iOS Simulator,id=$udid" "${only[@]}" \
     -resultBundlePath "$OUT/$label.xcresult" > "$OUT/$label.log" 2>&1 || ok=$?
   grep -E "Test Case|error:|failed|passed|LOST TAP|findings|candidate|\]$" "$OUT/$label.log" | tail -n 400 || true
+  # One screen dump of a failure is longer than the lines above: the results once more, all of them.
+  echo "Results on $label:"
+  grep -E "Test Case.* (passed|failed) \(|error: " "$OUT/$label.log" | cut -c1-240 || true
+  # Why iOS gave up on a transfer stands only in the device's own log.
+  xcrun simctl spawn "$udid" log show --last 60m --style compact \
+    --predicate 'process == "Aurora" AND (eventMessage BEGINSWITH "Download " OR eventMessage CONTAINS "BackgroundSession")' > "$OUT/$label-transfers.log" 2>&1 || true
   xcrun simctl shutdown "$udid" || true
   return $ok
 }
@@ -51,8 +58,8 @@ PAD="$(pick 'iPad Pro')"; [ -n "$PAD" ] || PAD="$(pick iPad)"
 [ -n "$PHONE" ] && [ -n "$PAD" ] || { echo "No iPhone or iPad simulator on this machine."; exit 1; }
 
 failed=()
-echo "::group::Scenarios and the accessibility audit on an iPhone"
-run iphone "$PHONE" ScenarioTests AccessibilityTests || failed+=("iPhone scenarios or audit")
+echo "::group::Scenarios, downloads and the accessibility audit on an iPhone"
+run iphone "$PHONE" ScenarioTests DownloadTests AccessibilityTests || failed+=("iPhone scenarios or audit")
 echo "::endgroup::"
 echo "::group::The player test on an iPad"
 run ipad "$PAD" PlayerTests || failed+=("iPad player test")
