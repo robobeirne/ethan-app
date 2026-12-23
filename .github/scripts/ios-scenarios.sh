@@ -43,6 +43,9 @@ run() { # label udid test-class...
     -destination "platform=iOS Simulator,id=$udid" "${only[@]}" \
     -resultBundlePath "$OUT/$label.xcresult" > "$OUT/$label.log" 2>&1 || ok=$?
   grep -E "Test Case|error:|failed|passed|LOST TAP|findings|candidate|\]$" "$OUT/$label.log" | tail -n 400 || true
+  # One screen dump of a failure is longer than the lines above: the results once more, all of them.
+  echo "Results on $label:"
+  grep -E "Test Case.* (passed|failed) \(|error: " "$OUT/$label.log" | cut -c1-240 || true
   # Why iOS gave up on a transfer stands only in the device's own log.
   xcrun simctl spawn "$udid" log show --last 60m --style compact \
     --predicate 'process == "Aurora" AND (eventMessage BEGINSWITH "Download " OR eventMessage CONTAINS "BackgroundSession")' > "$OUT/$label-transfers.log" 2>&1 || true
