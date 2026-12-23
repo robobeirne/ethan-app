@@ -99,7 +99,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$PLIST"
           test -f "$RUNNER_TEMP/Aurora.xcarchive/Products/Applications/Aurora.app/PrivacyInfo.xcprivacy"
           SDK="$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformVersion' "$PLIST")"
-          echo "Built with the iOS $SDK SDK, $(xcodebuild -version | head -1)."
+          echo "Built with the iOS $SDK SDK, $(xcodebuild -version | sed -n 1p)."
           [ "${SDK%%.*}" -ge 26 ] || { echo "App Store Connect needs the iOS 26 SDK or later."; exit 1; }
       - name: Sign and upload to TestFlight
         if: github.event_name == 'workflow_dispatch'
