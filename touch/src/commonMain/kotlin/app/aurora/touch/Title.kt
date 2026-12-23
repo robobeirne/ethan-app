@@ -71,6 +71,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.BoxSet
 import app.aurora.silo.CastMember
@@ -298,7 +300,8 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.ground)))
                     backButton()
                 }
-                head()
+                // The name stands on the faded foot of the picture, and the row under the buttons shows without a scroll.
+                Box(Modifier.raised(48.dp)) { head() }
             }
         }
         item(key = "tabs") {
@@ -369,6 +372,13 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         dismissButton = { TextButton(onClick = { askSeries = false }) { T("Cancel", Type.label) } },
         containerColor = G.surface,
     )
+}
+
+/** Drawn [by] higher than its place, with what follows moved up as far. */
+private fun Modifier.raised(by: Dp) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val up = by.roundToPx().coerceAtMost(p.height)
+    layout(p.width, p.height - up) { p.placeRelative(0, -up) }
 }
 
 /** A title's own line, when it says something the plot does not open with. */
