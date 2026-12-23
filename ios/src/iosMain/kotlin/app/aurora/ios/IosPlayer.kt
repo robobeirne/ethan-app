@@ -22,10 +22,11 @@ import platform.AVFoundation.selectMediaOption
 import app.aurora.touch.PlayMarks
 import app.aurora.touch.Prefs
 import app.aurora.silo.MarkerSegment
+import platform.UIKit.NSLayoutConstraint
 import platform.UIKit.UIAction
 import platform.UIKit.UIButton
 import platform.UIKit.UIButtonConfiguration
-import platform.UIKit.UIButtonConfigurationCornerStyleCapsule
+import platform.UIKit.UIButtonConfigurationCornerStyleFixed
 import platform.UIKit.UIFont
 import platform.UIKit.UILabel
 import platform.UIKit.UILayoutConstraintAxisHorizontal
@@ -140,6 +141,9 @@ class IosPlayer(private val env: IosEnv) {
     private var undoRow: UIStackView? = null
     private var undoLabel: UILabel? = null
     private var undoButton: UIButton? = null
+    /** Where the note stands: at the bottom, or above the Skip button when both show. */
+    private var undoLow: NSLayoutConstraint? = null
+    private var undoHigh: NSLayoutConstraint? = null
     private var nextCard: UIStackView? = null
     private var nextHead: UILabel? = null
     private var nextName: UILabel? = null
@@ -463,11 +467,14 @@ class IosPlayer(private val env: IosEnv) {
 
     private fun seekTo(seconds: Double) { player?.seekToTime(CMTimeMakeWithSeconds(seconds, 600)) }
 
-    /** A capsule button that runs [onTap]. */
+    /** A button in the app's own look, as in the Android player: white for the main one, dark glass for the rest. It runs [onTap]. */
     private fun pill(title: String, filled: Boolean, onTap: () -> Unit): UIButton {
         val cfg = if (filled) UIButtonConfiguration.filledButtonConfiguration() else UIButtonConfiguration.grayButtonConfiguration()
         cfg.title = title
-        cfg.cornerStyle = UIButtonConfigurationCornerStyleCapsule
+        cfg.baseBackgroundColor = if (filled) UIColor.colorWithWhite(0.96, alpha = 1.0) else UIColor.colorWithWhite(1.0, alpha = 0.18)
+        cfg.baseForegroundColor = if (filled) UIColor.blackColor else UIColor.whiteColor
+        cfg.cornerStyle = UIButtonConfigurationCornerStyleFixed
+        cfg.background.cornerRadius = 10.0
         val b = UIButton.buttonWithConfiguration(cfg, primaryAction = UIAction.actionWithHandler { _ -> onTap() })
         b.translatesAutoresizingMaskIntoConstraints = false
         return b
@@ -502,7 +509,8 @@ class IosPlayer(private val env: IosEnv) {
         val undo = card(UILayoutConstraintAxisHorizontal, listOf(uLabel, uButton))
         root.addSubview(undo)
         undo.leadingAnchor.constraintEqualToAnchor(guide.leadingAnchor, constant = 20.0).active = true
-        undo.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -96.0).active = true
+        undoLow = undo.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -96.0).apply { active = true }
+        undoHigh = undo.bottomAnchor.constraintEqualToAnchor(skip.topAnchor, constant = -12.0)
         undoRow = undo; undoLabel = uLabel; undoButton = uButton
 
         val head = label(14.0, true)
@@ -538,6 +546,10 @@ class IosPlayer(private val env: IosEnv) {
         seg?.let { retitle(skipButton, PlayMarks.label(it.kind)) }
         val u = undoSeg
         undoRow?.hidden = u == null
+        // An intro often follows the recap at once: the note then stands above the Skip button, not on it. Off first, for the two rule each other out.
+        val (on, off) = if (seg != null) undoHigh to undoLow else undoLow to undoHigh
+        off?.active = false
+        on?.active = true
         u?.let { undoLabel?.text = PlayMarks.skippedLabel(it.kind); retitle(undoButton, PlayMarks.undoLabel(it.kind)) }
         val n = next
         val showCard = n != null && nextShown && !nextDismissed
