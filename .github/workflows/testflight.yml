@@ -38,7 +38,9 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    # App Store Connect takes only apps built with Xcode 26 or later. This image has it as its default;
+    # macos-15 still defaults to 16.4.
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +98,9 @@ jobs:
           PLIST="$RUNNER_TEMP/Aurora.xcarchive/Products/Applications/Aurora.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$PLIST"
           test -f "$RUNNER_TEMP/Aurora.xcarchive/Products/Applications/Aurora.app/PrivacyInfo.xcprivacy"
+          SDK="$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformVersion' "$PLIST")"
+          echo "Built with the iOS $SDK SDK, $(xcodebuild -version | sed -n 1p)."
+          [ "${SDK%%.*}" -ge 26 ] || { echo "App Store Connect needs the iOS 26 SDK or later."; exit 1; }
       - name: Sign and upload to TestFlight
         if: github.event_name == 'workflow_dispatch'
         env:
