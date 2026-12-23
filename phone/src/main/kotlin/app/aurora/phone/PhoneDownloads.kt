@@ -205,13 +205,19 @@ class PhoneDownloads(private val graph: PhoneGraph, private val app: Context) : 
     }
 }
 
-/** The transfer on Android 14 and later. */
-@RequiresApi(34)
+/** The transfer on Android 14 and later. The manifest names it on every version, so an older one that starts it gets nothing to do. */
 @SuppressLint("SpecifyJobSchedulerIdRange") // the app's only job
 class DownloadJob : JobService() {
     private var run: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return false
+        begin(params)
+        return true
+    }
+
+    @RequiresApi(34)
+    private fun begin(params: JobParameters) {
         val downloads = graph.downloads
         // Android wants the notification within seconds of the start, so it comes first.
         setNotification(params, PhoneDownloads.NOTE, downloads.progress(), JOB_END_NOTIFICATION_POLICY_REMOVE)
@@ -221,7 +227,6 @@ class DownloadJob : JobService() {
             end.onFailure { Log.w(PhoneDownloads.TAG, "run", it) }
             jobFinished(params, end.getOrNull() != Outcome.Finished)
         }
-        return true
     }
 
     /** The connection went, or the system needs the phone: the bytes stay, and the job runs again when it may. */
