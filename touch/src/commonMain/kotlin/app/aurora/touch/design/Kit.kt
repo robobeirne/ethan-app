@@ -36,6 +36,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.ExternalRating
@@ -203,8 +207,21 @@ fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = fals
     val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
     val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)
     if (shown.isEmpty()) return
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short) }
+    // A score with no room for its value and the start of its name is left out, rather than cut to a line.
+    Layout({ shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short) } }, modifier) { marks, limits ->
+        val gap = 12.dp.roundToPx()
+        val least = 64.sp.roundToPx()
+        var x = 0
+        val fits = buildList {
+            for (m in marks) {
+                val left = if (limits.hasBoundedWidth) limits.maxWidth - x else Constraints.Infinity
+                if (isNotEmpty() && left < least) break
+                val p = m.measure(Constraints(maxWidth = left))
+                add(x to p); x += p.width + gap
+            }
+        }
+        val high = fits.maxOf { it.second.height }
+        layout(limits.constrainWidth(x - gap), limits.constrainHeight(high)) { fits.forEach { (at, p) -> p.placeRelative(at, (high - p.height) / 2) } }
     }
 }
 
