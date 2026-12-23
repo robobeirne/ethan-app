@@ -82,7 +82,7 @@ Check a download with `apksigner verify --print-certs aurora.apk`.
 
 ## iPhone and iPad: TestFlight
 
-The iPhone and iPad app goes out through TestFlight, Apple's beta channel, not through GitHub releases. Actions > iOS TestFlight > Run workflow builds the app for devices, signs it through App Store Connect and uploads it. The version is `versionName` in `app/build.gradle.kts`; the build number is the workflow's run number. Apple processes a build for 15 to 30 minutes before it shows in TestFlight, and a TestFlight build expires after 90 days.
+The iPhone and iPad app goes out through TestFlight, Apple's beta channel, not through GitHub releases. Actions > iOS TestFlight > Run workflow builds the app for devices, signs it through App Store Connect and uploads it. The version is `versionName` in `app/build.gradle.kts`; the build number is the workflow's run number. Apple processes a build for 15 to 30 minutes before it shows in TestFlight, and a TestFlight build expires after 90 days. Apple takes only builds made with Xcode 26 or later; the workflow checks this before it uploads.
 
 Once, in App Store Connect:
 
