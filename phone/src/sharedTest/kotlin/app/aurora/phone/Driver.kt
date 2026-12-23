@@ -140,6 +140,24 @@ class Driver(private val name: String, scenario: String = "basic") {
     fun tapPicture() = device.click(device.displayWidth / 2, device.displayHeight / 4)
 
     /**
+     * Taps the player's button [name] until [opens] shows. While a film plays the controls hide 4 s after
+     * the last touch, so a button on screen at one look can be gone at the next: a tap on the picture
+     * brings it back, as a viewer does. A button that does nothing still fails.
+     */
+    fun tapControl(name: String, opens: String, ms: Long = 20_000) {
+        val until = System.currentTimeMillis() + ms
+        while (!shows(opens) && System.currentTimeMillis() < until) {
+            if (dismissSystemDialog()) { Thread.sleep(500); continue }
+            val button = device.findObject(By.text(name)) ?: device.findObject(By.desc(name))
+            // The button can leave between the look and the tap.
+            if (button == null) tapPicture() else try { button.click() } catch (_: StaleObjectException) { continue }
+            val wait = System.currentTimeMillis() + 2_000
+            while (System.currentTimeMillis() < wait && !shows(opens) && (button != null || !shows(name))) Thread.sleep(100)
+        }
+        find(opens, 1_000)
+    }
+
+    /**
      * A freshly booted emulator often shows "Pixel Launcher isn't responding" over the app. That is
      * the emulator's own launcher, not this app (an app fault would name the app): close it.
      */

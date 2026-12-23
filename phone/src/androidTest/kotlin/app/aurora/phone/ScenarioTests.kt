@@ -62,8 +62,7 @@ class ScenarioTests {
     @Test fun soundAndSubtitleTracksAreOffered(): Unit = with(Driver("tracks", "tracks")) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
-        if (!shows("Sound and subtitles")) tapPicture()
-        find("Sound and subtitles", 10_000).click()
+        tapControl("Sound and subtitles", opens = "Subtitles: French")
         find("Subtitles: French"); find("Subtitles: English"); find("Subtitles: Off")
         snap("subtitle-menu")
         tap("Subtitles: French")
@@ -75,9 +74,7 @@ class ScenarioTests {
         Thread.sleep(1_500)
         device.pressBack() // the sheet closes
         // The picture switches between Fit and Fill, and the button then offers the way back.
-        if (!shows("Fill screen")) tapPicture()
-        tap("Fill screen", 10_000)
-        find("Fit screen", 5_000)
+        tapControl("Fill screen", opens = "Fit screen")
         snap("picture-fill")
         device.pressBack() // out of the player: its own title names the episode too
         gone("Fit screen")
