@@ -11,6 +11,7 @@ import app.aurora.silo.offline.ProgressResult
 import app.aurora.silo.offline.StatusEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,6 +22,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.serializer
 import kotlinx.coroutines.IO
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.io.IOException
 
 /** Everything the app keeps between launches. Implemented on Android with DataStore. */
@@ -1155,7 +1158,7 @@ class SiloClient(
         val rb = body?.encodeToByteArray() ?: if (method == "POST" || method == "PUT") ByteArray(0) else null
         val sentToken = store.accessToken
         val req = SiloRequest(method, url, h, rb, if (body != null) jsonType else null)
-        val res = try { transport.send(req) } catch (e: IOException) {
+        val res = try { send(req) } catch (e: IOException) {
             throw SiloException(0, "Cannot reach your Silo server. Check it is running and on the same network.")
         }
         if (res.code == 401 && auth && retry && store.refreshToken != null) {
@@ -1179,6 +1182,19 @@ class SiloClient(
             throw SiloException(res.code, problem?.detail ?: problem?.title ?: "The server answered ${res.code}.", problem?.type)
         }
         return res
+    }
+
+    /**
+     * A question lost on its way out is asked once more: phones drop single connections all the time.
+     * Not a call that changes something, which may have arrived, nor after a long wait for a server that is off.
+     */
+    private suspend fun send(req: SiloRequest): SiloResponse {
+        val start = TimeSource.Monotonic.markNow()
+        return try { transport.send(req) } catch (e: IOException) {
+            if (req.method != "GET" || start.elapsedNow() > 2.seconds) throw e
+            delay(400)
+            transport.send(req)
+        }
     }
 
     private enum class Refresh { Done, Rejected, Unreachable }
