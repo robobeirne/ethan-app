@@ -27,8 +27,7 @@ class DownloadTests {
             tap("Play S1:E1")
             find("Recap skipped", 30_000)
             snap("playing-offline")
-            if (!shows("Chapters")) tapPicture()
-            findExact("Chapters", 10_000).click()
+            tapControl("Chapters", opens = "Three")
             tap("Three")
             // 40 s, past the intro. The next episode is not on the phone, so no card comes.
             Thread.sleep(3_000)
