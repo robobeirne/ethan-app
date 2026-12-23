@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -114,7 +115,6 @@ private suspend fun monthAhead(catalog: app.aurora.silo.Catalog, filter: String)
 fun YouScreen(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
     val profile = env.store.profile
     val notes by produceState(false, env.demo, profile?.id) { value = runCatching { env.catalog.notificationsOn() }.getOrDefault(false) }
     LaunchedEffect(env.demo, profile?.id, notes) { if (notes) Inbox.refresh(env.catalog) }
@@ -153,6 +153,7 @@ fun YouScreen(width: Int) {
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton("The Lounge", Icons.Filled.Weekend, onClick = { nav.pages.clear(); nav.tab = Tab.Lounge })
+            if (rememberOffline()?.shown == true) PillButton("Downloads", Icons.Filled.FileDownload, onClick = { nav.pages.clear(); nav.tab = Tab.Downloads })
             PillButton("My List", Icons.Filled.Bookmark, onClick = { nav.pages.clear(); nav.tab = Tab.MyList })
             PillButton("International", Icons.Filled.Public, onClick = { nav.pages.clear(); nav.tab = Tab.World })
             PillButton("Kids", Icons.Filled.ChildCare, onClick = { nav.pages.clear(); nav.tab = Tab.Kids })
@@ -166,9 +167,7 @@ fun YouScreen(width: Int) {
                 Type.meta,
             )
             Gap(h = 12.dp)
-            PillButton(if (env.demo) "Leave the demo" else "Sign out", onClick = {
-                scope.launch { if (env.demo) env.demo = false else env.silo.logout(); env.store.profile = null; nav.reset(Gate.SignIn) }
-            })
+            PillButton(if (env.demo) "Leave the demo" else "Sign out", onClick = rememberSignOut())
             Gap(h = 24.dp)
             Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
             Gap(h = 12.dp)

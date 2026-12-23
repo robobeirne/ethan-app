@@ -183,6 +183,14 @@ class Driver(private val name: String, scenario: String = "basic") {
         val refreshes: Int get() = o.getInt("refreshes")
         val logins: Int get() = o.getInt("logins")
         val refusedStarts: Int get() = o.getInt("refused_starts")
+        private fun words(key: String): List<String> = o.getJSONArray(key).let { a: JSONArray -> (0 until a.length()).map { a.getString(it) } }
+        /** Downloads: what was asked for, each transfer with its first byte, what arrived, what was deleted, and the places sent up. */
+        val downloads: List<JSONObject> get() = list("downloads")
+        val transfers: List<Long> get() = list("transfers").map { it.getLong("from") }
+        val completed: List<String> get() = words("completed")
+        val removed: List<String> get() = words("removed")
+        val preparedAgain: Int get() = o.getInt("prepared_again")
+        val synced: List<JSONObject> get() = list("synced")
         val pins: List<String> get() = o.getJSONArray("pins").let { a: JSONArray -> (0 until a.length()).map { a.getString(it) } }
         override fun toString() = o.toString()
     }

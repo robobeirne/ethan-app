@@ -5,6 +5,7 @@ package app.aurora.phone
 import app.aurora.touch.design.G
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -42,7 +43,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -53,6 +53,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -62,8 +63,12 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
+import app.aurora.silo.Chapter
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
+import app.aurora.silo.episodeAfter
+import app.aurora.silo.offline.LocalPlayback
+import app.aurora.silo.offline.Net
 import app.aurora.silo.PlaybackSession
 import app.aurora.silo.PlaybackUnavailable
 import app.aurora.silo.ReportOutcome
@@ -78,6 +83,7 @@ import app.aurora.touch.PlayMarks
 import app.aurora.touch.Roaming
 import app.aurora.silo.MarkerSegment
 import app.aurora.touch.failureText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -85,6 +91,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 /**
  * The player: Media3 with the FFmpeg sound decoder, as on the Fire TV, and Silo's playback session
@@ -149,6 +156,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
     private var session: PlaybackSession? = null
+    /** Set while a title kept on this phone plays: no server and no stream, only the file. */
+    private var local: LocalPlayback? = null
     private var reports: Job? = null
     private var title by mutableStateOf("")
     private var problem by mutableStateOf<String?>(null)
@@ -168,6 +177,7 @@ class PlayerActivity : ComponentActivity() {
     private var flashJob: Job? = null
     /** Counts touches on the controls: each one starts the hide timer again. */
     private var touched by mutableStateOf(0)
+    private var chapters by mutableStateOf<List<Chapter>>(emptyList())
     /** The time bar and clock, read four times a second while the controls show. */
     private var clock by mutableStateOf(Triple(0L, 0L, 0L))
     private var nextUp by mutableStateOf<Item?>(null)
@@ -189,6 +199,8 @@ class PlayerActivity : ComponentActivity() {
     private var loaded: PlayRequest? = null
     /** Set while the app is out of sight: the stream went back to Silo, this reopens it at the same second. */
     private var parked: PlayRequest? = null
+    /** The viewer left the app. Not the same as "not started yet": a file on this phone is ready before [onStart]. */
+    private var away = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -206,7 +218,7 @@ class PlayerActivity : ComponentActivity() {
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(OkHttpDataSource.Factory(graph.http)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(graph.http))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true) // headphones out: pause, as every phone player does
             // The profile's own intervals, as Silo keeps them for every device.
@@ -242,7 +254,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        parked?.let { r -> intent(this, title, r).extras?.let { outState.putBundle(PARKED, it) } }
+        (parked ?: request.takeIf { local != null }?.copy(startAt = null)?.takeIf { loaded == request })?.let { r -> intent(this, title, r).extras?.let { outState.putBundle(PARKED, it) } }
     }
 
     /** Starts a Silo session for [req] and hands its stream to the player. */
@@ -253,6 +265,7 @@ class PlayerActivity : ComponentActivity() {
             closeSession()
             val profile = graph.store.profile
             if (profile == null) { problem = "Choose a profile first."; loading = false; return@launch }
+            if (openLocal(req, play)) return@launch
             val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), profile)
             session = s
             try {
@@ -269,19 +282,52 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /** Plays the copy on this phone when there is one: it needs no server and takes none of the account's streams. */
+    private suspend fun openLocal(req: PlayRequest, play: Boolean): Boolean {
+        // A channel and a shuffle live on the server. A version picked by hand plays from here only when it is this one.
+        if (req.channelId != null || req.shuffleId != null || graph.demo) return false
+        val found = withContext(Dispatchers.IO) { graph.offline.open(req.contentId) } ?: return false
+        if (req.fileId != null && req.fileId != found.download.fileId) return false
+        // Another device may have gone further since: the server's place counts when it answers in good time.
+        val copy = if (req.startAt != null || graph.offline.reach() == Net.None) found else {
+            withTimeoutOrNull(2_500) { runCatching { graph.silo.item(req.contentId) }.getOrNull() }?.let { graph.offline.place(found.download, it.resumeSeconds, it.played) }
+            withContext(Dispatchers.IO) { graph.offline.open(req.contentId) } ?: found
+        }
+        val st = req.startAt?.let { copy.started.copy(playerStartSeconds = it) } ?: copy.started
+        local = copy
+        title = heading(st.watch, title)
+        watching = st.watch
+        val want = LocalTracks.wanted(st.playing.audioTracks, Roaming.audioLanguage, Roaming.subtitleMode, Roaming.subtitleLanguage)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .apply { want.audio?.let { setPreferredAudioLanguage(it) } }.setPreferredTextLanguage(want.text)
+            .setIgnoredTextSelectionFlags(if (want.text == null) C.SELECTION_FLAG_DEFAULT else 0).build()
+        load(req, st, play)
+        return true
+    }
+
+    private fun mediaItem(st: StartedPlayback): MediaItem {
+        val here = local ?: return MediaItem.Builder().setUri(st.url)
+            .apply { if (st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
+        return MediaItem.Builder().setUri(Uri.fromFile(File(here.file))).setSubtitleConfigurations(here.subtitles.mapNotNull { s ->
+            val mime = LocalTracks.mime(s.about.format) ?: return@mapNotNull null
+            MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(s.path))).setMimeType(mime).setLanguage(s.about.language.ifBlank { null }).setLabel(s.about.title?.ifBlank { null })
+                .setSelectionFlags(if (s.about.forced) C.SELECTION_FLAG_FORCED else 0).setRoleFlags(if (s.about.hearingImpaired) C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND else 0).build()
+        }).build()
+    }
+
     private fun load(req: PlayRequest, st: StartedPlayback, play: Boolean = true) {
-        val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8")
-        val item = MediaItem.Builder().setUri(st.url).apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
+        val item = mediaItem(st)
         player.setMediaItem(item, (PlayMarks.startSeconds(req, st) * 1000).toLong().coerceAtLeast(0))
         loaded = req
         marks = PlayMarks(st)
+        chapters = st.playing.chapters.filter { it.end > it.start || it.start > 0 }.sortedBy { it.start }
         player.prepare()
-        val inSight = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        player.playWhenReady = play && inSight
+        player.playWhenReady = play && !away
         reports?.cancel()
         reports = lifecycleScope.launch {
             while (isActive) {
                 delay(REPORT_EVERY_MS)
+                if (local != null) { if (player.isPlaying) note(); continue }
                 val s = session ?: break
                 if (s.report(player.currentPosition / 1000.0, !player.isPlaying) == ReportOutcome.Ended) break
             }
@@ -290,7 +336,7 @@ class PlayerActivity : ComponentActivity() {
         watcher?.cancel()
         watcher = lifecycleScope.launch { while (isActive) { delay(500); watch() } }
         // The viewer left while the stream was starting: give it straight back.
-        if (!inSight) park()
+        if (away) park()
     }
 
     /** Twice a second: the Skip button, skips the profile asked for, and the Next Up card. */
@@ -311,8 +357,7 @@ class PlayerActivity : ComponentActivity() {
         }
         if (!nextAsked) {
             nextAsked = true
-            val s = session ?: return
-            lifecycleScope.launch { next = runCatching { s.nextEpisode() }.getOrNull(); offerNext() }
+            lifecycleScope.launch { next = findNext(); offerNext() }
         } else offerNext()
     }
 
@@ -358,12 +403,36 @@ class PlayerActivity : ComponentActivity() {
     /** The next episode from its start, kept out of the history when this one is. */
     private fun nextRequest(n: Item) = PlayRequest(n.id, startAt = 0.0, incognito = request.incognito)
 
+    /** The next episode: one on this phone first, so a train ride goes on; else the server's, when it is in reach. */
+    private suspend fun findNext(): Item? {
+        local?.let { l ->
+            graph.offline.after(l.download)?.let { d -> withContext(Dispatchers.IO) { graph.offline.open(d.itemId) } }?.let { return it.started.watch }
+            if (graph.offline.reach() == Net.None) return null
+            return withTimeoutOrNull(5_000) { graph.silo.episodeAfter(l.started.watch) }
+        }
+        return session?.let { s -> runCatching { s.nextEpisode() }.getOrNull() }
+    }
+
+    /** Writes down how far a title on this phone got, and sends it up when the server is in reach. */
+    private fun note(last: Boolean = false) {
+        val l = local ?: return
+        // The request of the file in the player: on the way to the next episode [request] is the new one already.
+        val of = loaded?.takeIf { it.contentId == l.download.itemId } ?: return
+        if (of.leavesNoTrace) return
+        val at = player.currentPosition / 1000.0
+        val length = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it / 1000.0 } ?: 0.0
+        graph.scope.launch {
+            runCatching { graph.offline.watched(l.download.key, at, length) }
+            if (last) runCatching { graph.offline.closed(l.download.key) }
+        }
+    }
+
     /** The end of a film closes the player; the end of an episode offers the next. */
     private fun ended() {
         over = true
-        val s = session ?: return
+        if (session == null && local == null) return
         lifecycleScope.launch {
-            val n = next ?: if (nextAsked) null else s.nextEpisode().also { next = it; nextAsked = true }
+            val n = next ?: if (nextAsked) null else findNext().also { next = it; nextAsked = true }
             when {
                 n == null -> finish()
                 PlayMarks.countdown() != null -> open(nextRequest(n))
@@ -374,6 +443,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Tells Silo the stream is over, even when the screen is already gone. The account's stream count depends on it. */
     private suspend fun closeSession() {
+        if (local != null) { note(last = true); local = null; reports?.cancel(); watcher?.cancel() }
         val s = session ?: return
         session = null
         reports?.cancel()
@@ -386,6 +456,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        away = false
         val r = parked ?: return
         parked = null
         open(r, play = false)
@@ -399,8 +470,10 @@ class PlayerActivity : ComponentActivity() {
      */
     override fun onStop() {
         super.onStop()
+        away = true
         player.pause()
-        park()
+        // A file on this phone holds no stream: it stays in the player, and only its place is written down.
+        if (local != null) note() else park()
     }
 
     /** Closes the stream and keeps the request, the second and the chosen languages for [onStart]. */
@@ -437,6 +510,7 @@ class PlayerActivity : ComponentActivity() {
         val s = session
         session = null
         reports?.cancel()
+        if (local != null) { note(last = true); local = null }
         if (s != null && s.isStarted) {
             val at = player.currentPosition / 1000.0
             graph.scope.launch { withTimeoutOrNull(5_000) { runCatching { s.stop(at, true) } }; graph.playbackEnded() }
@@ -481,9 +555,8 @@ class PlayerActivity : ComponentActivity() {
 
     /** The Next episode button: the one after this, fetched now if the credits have not fetched it yet. */
     private fun playNext() {
-        val s = session
         lifecycleScope.launch {
-            val n = next ?: s?.let { runCatching { it.nextEpisode() }.getOrNull() }?.also { next = it; nextAsked = true }
+            val n = next ?: findNext()?.also { next = it; nextAsked = true }
             if (n != null) open(nextRequest(n)) else show("This is the last episode")
         }
     }
@@ -547,7 +620,7 @@ class PlayerActivity : ComponentActivity() {
             detail = listOfNotNull(ep?.episodeLabel, ep?.title?.takeIf { it.isNotBlank() && ep.seriesTitle != null }, ends).joinToString("  ·  ").ifBlank { null },
             playing = playing, loading = loading || buffering,
             positionMs = pos, durationMs = dur, bufferedMs = buf, fill = fill, speed = speed,
-            backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = ep != null,
+            backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = ep != null, chapters = chapters,
         )
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(

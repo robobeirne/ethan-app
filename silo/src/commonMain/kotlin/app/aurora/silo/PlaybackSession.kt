@@ -400,16 +400,18 @@ class PlaybackSession(
     }
 
     /** The next episode after this one, across season boundaries. */
-    suspend fun nextEpisode(): Item? {
-        val w = started.watch
-        if (!w.isEpisode || w.seriesId == null || w.seasonNumber == null) return null
-        return runCatching {
-            val last = w.episodeNumberEnd ?: w.episodeNumber ?: 0
-            catalog.episodes(w.seriesId, w.seasonNumber).firstOrNull { (it.episodeNumber ?: 0) > last }
-                ?: catalog.seasons(w.seriesId).map { it.number }.filter { it > w.seasonNumber }.minOrNull()
-                    ?.let { catalog.episodes(w.seriesId, it).firstOrNull() }
-        }.getOrNull()
-    }
+    suspend fun nextEpisode(): Item? = catalog.episodeAfter(started.watch)
+}
+
+/** The episode after [w]: the next of its season, else the first of the season after. Null for a film, or at the end. */
+suspend fun Catalog.episodeAfter(w: Item): Item? {
+    if (!w.isEpisode || w.seriesId == null || w.seasonNumber == null) return null
+    return runCatching {
+        val last = w.episodeNumberEnd ?: w.episodeNumber ?: 0
+        episodes(w.seriesId, w.seasonNumber).firstOrNull { (it.episodeNumber ?: 0) > last }
+            ?: seasons(w.seriesId).map { it.number }.filter { it > w.seasonNumber }.minOrNull()
+                ?.let { episodes(w.seriesId, it).firstOrNull() }
+    }.getOrNull()
 }
 
 /** What a quality change came to. A changed plan means the player reloads [StartedPlayback]. */

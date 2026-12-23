@@ -1,5 +1,14 @@
 package app.aurora.silo
 
+import app.aurora.silo.offline.Acting
+import app.aurora.silo.offline.DownloadCapability
+import app.aurora.silo.offline.DownloadEntry
+import app.aurora.silo.offline.DownloadPage
+import app.aurora.silo.offline.DownloadRequest
+import app.aurora.silo.offline.OfflineManifest
+import app.aurora.silo.offline.ProgressEvent
+import app.aurora.silo.offline.ProgressResult
+import app.aurora.silo.offline.StatusEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
@@ -240,7 +249,7 @@ class SiloClient(
     private val store: SessionStore,
     private val info: ClientInfo,
     internal val transport: SiloTransport,
-) : Catalog, PlaybackApi {
+) : Catalog, PlaybackApi, app.aurora.silo.offline.DownloadApi {
 
     // OkHttp added the charset to a text body; kept, so requests stay byte for byte what they were.
     private val jsonType = "application/json; charset=utf-8"
@@ -1047,6 +1056,52 @@ class SiloClient(
         return base + if (p.startsWith("/api/v")) p else "/api/v2$p"
     }
 
+    // ---------- downloads ----------
+
+    override suspend fun downloadCapability(): DownloadCapability = get("/capabilities/downloads")
+
+    override suspend fun createDownload(acting: Acting, request: DownloadRequest, cursor: String?): DownloadPage =
+        call("POST", "/downloads" + (cursor?.let { "?cursor=${enc(it)}" } ?: ""), SiloJson.encodeToString(DownloadRequest.serializer(), request), serializer(), acting = acting)
+
+    override suspend fun downloads(acting: Acting): List<DownloadEntry> {
+        val out = mutableListOf<DownloadEntry>()
+        var cursor: String? = null
+        do {
+            val p: DownloadPage = call("GET", "/downloads?limit=100" + (cursor?.let { "&cursor=${enc(it)}" } ?: ""), null, serializer(), acting = acting)
+            out += p.items
+            cursor = p.page?.nextCursor?.takeIf { p.page.hasMore }
+        } while (cursor != null)
+        return out
+    }
+
+    override suspend fun downloadManifest(acting: Acting, id: String): OfflineManifest =
+        call("GET", "/downloads/${enc(id)}/manifest", null, serializer(), acting = acting)
+
+    override suspend fun removeDownload(acting: Acting, id: String) {
+        try { callRaw("DELETE", "/downloads/${enc(id)}", null, acting = acting).close() } catch (e: SiloException) { if (e.status != 404) throw e }
+    }
+
+    override suspend fun prepareDownload(acting: Acting, id: String): DownloadEntry =
+        call("POST", "/downloads/${enc(id)}/prepare", null, serializer(), acting = acting)
+
+    override suspend fun reportDownload(acting: Acting, id: String, event: StatusEvent) {
+        callRaw("PATCH", "/downloads/${enc(id)}", SiloJson.encodeToString(StatusEvent.serializer(), event), acting = acting).close()
+    }
+
+    override suspend fun openDownload(acting: Acting, id: String, from: Long, tag: String?): SiloResponse =
+        // The range goes along from byte 0 too: OkHttp then leaves the bytes as they are and the answer names the whole size.
+        callRaw("GET", "/downloads/${enc(id)}/file", null, acting = acting, headers = buildMap {
+            put("Accept", "*/*")
+            put("Range", "bytes=$from-")
+            if (from > 0 && tag != null) put("If-Range", tag)
+        })
+
+    override suspend fun openAsset(acting: Acting, path: String): SiloResponse =
+        callRaw("GET", path.substringAfter("/api/v2"), null, acting = acting, headers = mapOf("Accept" to "*/*"))
+
+    override suspend fun syncProgress(acting: Acting, events: List<ProgressEvent>): List<ProgressResult> =
+        call<ProgressAnswer>("POST", "/sync/progress", SiloJson.encodeToString(ProgressBatch.serializer(), ProgressBatch(events)), serializer(), acting = acting).items
+
     // ---------- transport ----------
 
     private suspend inline fun <reified T> get(path: String): T = call("GET", path, null, serializer())
@@ -1054,11 +1109,11 @@ class SiloClient(
 
     private suspend fun <T> call(
         method: String, path: String, body: String?, de: KSerializer<T>,
-        server: String? = null, auth: Boolean = true,
+        server: String? = null, auth: Boolean = true, acting: Acting? = null,
     ): T = withContext(Dispatchers.IO) {
         // Reading the body touches the socket and decoding can take a while for big
         // libraries: both stay off the UI thread whoever calls.
-        val res = callRaw(method, path, body, server = server, auth = auth)
+        val res = callRaw(method, path, body, server = server, auth = auth, acting = acting)
         val text = try { res.use { it.string() } } catch (e: IOException) {
             throw SiloException(res.code, SiloException.plain(path), SiloException.CUT_SHORT)
         }
@@ -1074,7 +1129,7 @@ class SiloClient(
     private suspend fun callRaw(
         method: String, path: String, body: String?,
         server: String? = null, auth: Boolean = true, retry: Boolean = true,
-        headers: Map<String, String> = emptyMap(),
+        headers: Map<String, String> = emptyMap(), acting: Acting? = null,
     ): SiloResponse {
         val base = server ?: store.server ?: throw SiloException(0, "No server is set.")
         val url = "$base/api/v2$path"
@@ -1092,8 +1147,10 @@ class SiloClient(
         headers.forEach { (k, v) -> h.removeAll { it.first.equals(k, ignoreCase = true) }; h += k to v }
         if (auth) {
             store.accessToken?.let { h += "Authorization" to "Bearer $it" }
-            store.profile?.let { h += "X-Profile-Id" to it.id }
-            store.profileToken?.let { h += "X-Profile-Token" to it }
+            // A download acts for the profile it belongs to, whoever holds the phone now.
+            val mine = acting == null || acting.profileId == store.profile?.id
+            (if (mine) store.profile?.id else acting?.profileId)?.let { h += "X-Profile-Id" to it }
+            (if (mine) store.profileToken else acting?.token)?.let { h += "X-Profile-Token" to it }
         }
         val rb = body?.encodeToByteArray() ?: if (method == "POST" || method == "PUT") ByteArray(0) else null
         val sentToken = store.accessToken
@@ -1104,7 +1161,7 @@ class SiloClient(
         if (res.code == 401 && auth && retry && store.refreshToken != null) {
             res.close()
             when (refresh(sentToken)) {
-                Refresh.Done -> return callRaw(method, path, body, server, auth, retry = false, headers = headers)
+                Refresh.Done -> return callRaw(method, path, body, server, auth, retry = false, headers = headers, acting = acting)
                 // Only the server saying no to the refresh token ends the session. A network
                 // drop or a 5xx while refreshing keeps it: the next call tries again.
                 Refresh.Unreachable -> throw SiloException(0, "Can't reach your Silo server right now. Check it is running, then try again.")
@@ -1118,7 +1175,7 @@ class SiloClient(
         if (!res.isSuccessful) {
             val text = withContext(Dispatchers.IO) { res.use { it.string() } }
             val problem = runCatching { SiloJson.decodeFromString(Problem.serializer(), text) }.getOrNull()
-            if (res.code == 403 && problem?.type?.contains("profile") == true) store.profileToken = null
+            if (res.code == 403 && problem?.type?.contains("profile") == true && (acting == null || acting.profileId == store.profile?.id)) store.profileToken = null
             throw SiloException(res.code, problem?.detail ?: problem?.title ?: "The server answered ${res.code}.", problem?.type)
         }
         return res
@@ -1160,6 +1217,12 @@ class SiloClient(
 
     private fun enc(s: String) = urlEncode(s)
 }
+
+@kotlinx.serialization.Serializable
+private data class ProgressBatch(val items: List<ProgressEvent>)
+
+@kotlinx.serialization.Serializable
+private data class ProgressAnswer(val items: List<ProgressResult> = emptyList())
 
 @kotlinx.serialization.Serializable
 private data class LoginBody(val username: String, val password: String)

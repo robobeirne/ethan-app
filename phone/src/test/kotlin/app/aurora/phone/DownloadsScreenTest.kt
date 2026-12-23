@@ -1,0 +1,321 @@
+package app.aurora.phone
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import app.aurora.silo.Account
+import app.aurora.silo.Catalog
+import app.aurora.silo.DeviceProfile
+import app.aurora.silo.InMemorySessionStore
+import app.aurora.silo.Item
+import app.aurora.silo.PlayRequest
+import app.aurora.silo.Profile
+import app.aurora.silo.SessionStore
+import app.aurora.silo.SiloException
+import app.aurora.silo.SiloJson
+import app.aurora.silo.SiloResponse
+import app.aurora.silo.offline.Acting
+import app.aurora.silo.offline.Book
+import app.aurora.silo.offline.DownloadApi
+import app.aurora.silo.offline.DownloadCapability
+import app.aurora.silo.offline.DownloadEntry
+import app.aurora.silo.offline.DownloadPage
+import app.aurora.silo.offline.DownloadRequest
+import app.aurora.silo.offline.LocalDownload
+import app.aurora.silo.offline.Net
+import app.aurora.silo.offline.OfflineHost
+import app.aurora.silo.offline.OfflineLibrary
+import app.aurora.silo.offline.OfflineManifest
+import app.aurora.silo.offline.Owner
+import app.aurora.silo.offline.ProgressEvent
+import app.aurora.silo.offline.ProgressResult
+import app.aurora.silo.offline.QualityOption
+import app.aurora.silo.offline.Stage
+import app.aurora.silo.offline.StatusEvent
+import app.aurora.silo.offline.Why
+import app.aurora.touch.Tab
+import app.aurora.touch.TouchApp
+import app.aurora.touch.TouchEnv
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.io.files.Path
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * The download buttons, the Downloads page, its settings and a start with no connection, on a phone
+ * and a tablet. The titles are the demo library's; the downloads sit in a folder of the test's own.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class DownloadsScreenBase(private val device: String) {
+    @get:Rule val rule = createComposeRule()
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val owner = Owner("https://media.example", "a1", "p1")
+    private val session = InMemorySessionStore("test").apply { server = owner.server; accessToken = "t"; account = Account(id = "a1", username = "sam"); profile = Profile("p1", "Sam") }
+    private var net = Net.Free
+    private var asked: DownloadRequest? = null
+    private var played: PlayRequest? = null
+    private var refuse: String? = null
+    private var capability = DownloadCapability("available", allowed = true, enabled = true, presets = listOf("original", "10mbps", "5mbps", "2mbps"),
+        options = listOf(QualityOption("original"), QualityOption("10mbps", 10_000, 1080), QualityOption("5mbps", 5_000, 1080), QualityOption("2mbps", 2_000, 720)),
+        transcodeEnabled = true, transcodeAllowed = true, season = true, bulkQuality = true)
+
+    private val api = object : DownloadApi {
+        override suspend fun downloadCapability() = if (net == Net.None) throw SiloException(0, "offline") else capability
+        override suspend fun createDownload(acting: Acting, request: DownloadRequest, cursor: String?): DownloadPage {
+            refuse?.let { throw SiloException(403, it) }
+            asked = request
+            return DownloadPage(items = listOf(DownloadEntry(id = "new", contentId = request.contentId, episodeId = request.episodeId, status = "preparing", quality = request.quality, revision = 1)))
+        }
+        override suspend fun downloads(acting: Acting) = emptyList<DownloadEntry>()
+        override suspend fun downloadManifest(acting: Acting, id: String): OfflineManifest = throw SiloException(404, "")
+        override suspend fun removeDownload(acting: Acting, id: String) = Unit
+        override suspend fun prepareDownload(acting: Acting, id: String): DownloadEntry = throw SiloException(404, "")
+        override suspend fun reportDownload(acting: Acting, id: String, event: StatusEvent) = Unit
+        override suspend fun openDownload(acting: Acting, id: String, from: Long, tag: String?): SiloResponse = throw SiloException(404, "")
+        override suspend fun openAsset(acting: Acting, path: String): SiloResponse = throw SiloException(404, "")
+        override suspend fun syncProgress(acting: Acting, events: List<ProgressEvent>) = emptyList<ProgressResult>()
+    }
+    private val host = object : OfflineHost {
+        override fun start() = Unit
+        override fun net() = this@DownloadsScreenBase.net
+        override fun freeBytes() = 41_300_000_000
+        override fun device(): DeviceProfile = PhoneCapabilities.measure(RuntimeEnvironment.getApplication(), "test")
+        override suspend fun opens(path: String) = true
+    }
+    private lateinit var library: OfflineLibrary
+    private lateinit var env: TouchEnv
+
+    private fun film(id: String, title: String, stage: Stage, bytes: Long, done: Long = bytes, why: Why = Why.None, problem: String? = null, at: Double = 0.0) =
+        LocalDownload(id, "e-$id", owner, contentId = id, title = title, year = 2024, stage = stage, why = why, problem = problem, bytes = bytes, done = done, media = "media.mp4", assets = true, addedAt = id.hashCode().toLong(), position = at, duration = 6_000.0)
+    private fun episode(n: Int, stage: Stage = Stage.Done, watched: Boolean = false) =
+        LocalDownload("ep$n", "e-ep$n", owner, contentId = "show", episodeId = "show-$n", title = listOf("First Light", "Second Wind", "Third Rail")[n - 1], seriesTitle = "Lowtide", season = 1, episode = n, stage = stage,
+            bytes = 1_100_000_000, done = 1_100_000_000, media = "media.mp4", assets = true, addedAt = 5, watched = watched, duration = 3_000.0)
+
+    private fun poster(key: String, kind: String, w: Int, h: Int, a: Int, b: Int) {
+        val f = File(tmp.root, "$key/artwork/$kind").apply { parentFile!!.mkdirs() }
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), a, b, Shader.TileMode.CLAMP) })
+        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Starts the app with [items] on the device. */
+    private fun start(items: List<LocalDownload>) {
+        File(tmp.root, "book.json").writeText(SiloJson.encodeToString(Book.serializer(), Book(items, capability = capability)))
+        items.forEachIndexed { i, d ->
+            File(tmp.root, d.key).mkdirs()
+            if (d.stage == Stage.Done) File(tmp.root, "${d.key}/${d.media}").writeText("film")
+            val colours = listOf(0xFF2B3A55.toInt() to 0xFF7A4E3A.toInt(), 0xFF1D4A46.toInt() to 0xFFB98A4A.toInt(), 0xFF4A2340.toInt() to 0xFF2E5E8A.toInt())[i % 3]
+            poster(d.key, "poster", 200, 300, colours.first, colours.second)
+            poster(d.key, "series_poster", 200, 300, colours.first, colours.second)
+            poster(d.key, "backdrop", 320, 180, colours.second, colours.first)
+        }
+        library = OfflineLibrary(api, session, Path(tmp.root.path), host)
+        val graph = RuntimeEnvironment.getApplication().graph
+        env = object : TouchEnv by graph {
+            override val store: SessionStore get() = session
+            override var demo = false
+            override val catalog: Catalog get() = graph.demoCatalog
+            override val offline get() = library
+            override val asked = MutableStateFlow<Tab?>(null)
+            override fun play(item: Item, request: PlayRequest) { played = request }
+        }
+        rule.setContent { TouchApp(env) }
+    }
+
+    private val shelf get() = listOf(
+        film("m-a", "The Salt Road", Stage.Transferring, 5_200_000_000, 2_100_000_000),
+        film("m-b", "Paper Harbour", Stage.Preparing, 0).copy(made = 0.42),
+        film("m-c", "Glass Weather", Stage.Queued, 3_000_000_000, 0, Why.Wifi),
+        film("m-d", "Night Signal", Stage.Failed, 3_000_000_000, 0, problem = "This device cannot play AV1 video, and your server makes no smaller copy of it."),
+        film("m-e", "Long Shadows", Stage.Done, 4_100_000_000, at = 2_400.0),
+        episode(1, watched = true), episode(2), episode(3),
+    )
+
+    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or hasContentDescription(text, substring = true), 10_000)
+    private fun press(m: SemanticsMatcher) = rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+    private fun press(text: String) = press(hasText(text) or hasContentDescription(text))
+    private fun snap(name: String) {
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        // A sheet or a dialog is a window of its own, on top.
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-downloads-$name.png")
+    }
+
+    @Before fun fresh() { played = null; asked = null; readOnePicture() }
+
+    /**
+     * Robolectric 4.18 crashes when two pictures are the first it reads from files, at the same moment:
+     * its native code keeps the thread that looks up the Java classes in one variable, with no lock
+     * (JniConstants), and the second thread overwrites it. The test process then ends. So one picture
+     * is read here, alone, before a page asks for several.
+     */
+    private fun readOnePicture() {
+        val png = tmp.newFile("first.png")
+        png.outputStream().use { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(png))
+    }
+
+    @Test fun thePageShowsEveryStateAndPlays() {
+        start(shelf)
+        env.asked.value = Tab.Downloads
+        waitFor("Long Shadows")
+        snap("page")
+        for (line in listOf("Your server is making this file: 42%", "Waiting for Wi-Fi", "This device cannot play AV1 video")) waitFor(line)
+        press(hasContentDescription("Play Long Shadows", substring = true))
+        assertEquals("m-e", played!!.contentId)
+        assertNull("it goes on where it was", played!!.startAt)
+        press(hasContentDescription("Options for The Salt Road"))
+        waitFor("Pause")
+        snap("options")
+        press(hasText("Pause"))
+        rule.waitUntil(5_000) { library.find("m-a")!!.stage == Stage.Paused }
+    }
+
+    @Test fun aSeriesOpensItsEpisodesAndEditDeletesSeveral() {
+        start(shelf)
+        env.asked.value = Tab.Downloads
+        waitFor("Long Shadows")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Open Lowtide", substring = true))
+        press(hasContentDescription("Open Lowtide", substring = true))
+        waitFor("Third Rail")
+        snap("series")
+        press("Edit")
+        press(hasContentDescription("First Light", substring = true))
+        press(hasContentDescription("Second Wind", substring = true))
+        waitFor("Delete 2")
+        snap("edit")
+        press(hasText("Delete 2", substring = true))
+        rule.waitUntil(5_000) { library.mine().count { it.isEpisode } == 1 }
+        rule.waitUntil(5_000) { !File(tmp.root, "ep1").exists() && !File(tmp.root, "ep2").exists() }
+        assertTrue("the third one stays", File(tmp.root, "ep3").exists())
+    }
+
+    @Test fun offlineStartsOnTheDownloads() {
+        net = Net.None
+        start(shelf.filter { it.stage == Stage.Done })
+        waitFor("You are offline. These play without a connection.")
+        snap("offline")
+    }
+
+    @Test fun anOnlineStartIsHomeAsEver() {
+        start(shelf)
+        waitFor("More info")
+    }
+
+    @Test fun aFilmAsksForItsQualityWithSizes() {
+        start(emptyList())
+        waitFor("More info")
+        press("Films")
+        waitFor("All films")
+        press("More info")
+        waitFor("Trailer")
+        press(hasContentDescription("Download"))
+        waitFor("Original file")
+        snap("quality")
+        press(hasText("5 Mbps", substring = true))
+        rule.waitUntil(5_000) { asked != null }
+        assertEquals("5mbps", asked!!.quality)
+        assertNull("the server picks the file to make it from", asked!!.fileId)
+        waitFor("Download: ")
+        snap("title")
+    }
+
+    @Test fun aRefusalShowsTheServersWords() {
+        refuse = "You have reached your limit of 10 downloads."
+        start(emptyList())
+        waitFor("More info")
+        press("Films"); waitFor("All films"); press("More info"); waitFor("Trailer")
+        press(hasContentDescription("Download"))
+        press(hasText("Original file", substring = true))
+        waitFor("You have reached your limit of 10 downloads.")
+        assertTrue(library.mine().isEmpty())
+    }
+
+    @Test fun aSeasonHasOneButtonAndEachEpisodeItsOwn() {
+        start(emptyList())
+        waitFor("More info")
+        press("Series"); waitFor("All series"); press("More info")
+        waitFor("Mark all of")
+        waitFor("Download S1:E1")
+        snap("episodes")
+        press(hasText("Download Season 1") or hasText("Download season 1"))
+        waitFor("episodes")
+        snap("season")
+        press(hasText("Original file", substring = true))
+        rule.waitUntil(5_000) { asked != null }
+        assertEquals(true, asked!!.series); assertEquals(1, asked!!.season)
+    }
+
+    @Test fun noButtonWhereTheServerHasNoDownloads() {
+        capability = DownloadCapability("available")
+        start(emptyList())
+        waitFor("More info")
+        press("Films"); waitFor("All films"); press("More info"); waitFor("Trailer")
+        assertTrue(rule.onAllNodes(hasContentDescription("Download")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun settingsAndSigningOut() {
+        start(shelf)
+        waitFor("More info")
+        press("You")
+        waitFor("Sign out")
+        snap("you")
+        press("Settings"); waitFor("Playback")
+        // A tablet shows the list and a page side by side: the list is the one headed "Settings".
+        val list = hasScrollToNodeAction() and hasAnyDescendant(hasText("Settings"))
+        rule.onAllNodes(list).onLast().performScrollToNode(hasText("Downloads"))
+        press(hasText("Downloads") and hasAnyAncestor(hasScrollToNodeAction()))
+        waitFor("Download on Wi-Fi only")
+        snap("settings")
+    }
+
+    @Test fun signingOutAsksFirst() {
+        start(shelf)
+        waitFor("More info")
+        press("You"); waitFor("Sign out")
+        press("Sign out")
+        waitFor("Sign out and delete the downloads?")
+        snap("sign-out")
+        press("Cancel")
+        assertEquals(shelf.size, library.mine().size)
+    }
+}
+
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class PhoneDownloadsScreenTest : DownloadsScreenBase("phone")
+
+@Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-xhdpi")
+class TabletDownloadsScreenTest : DownloadsScreenBase("tablet")

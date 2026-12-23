@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
+import app.aurora.silo.Chapter
 import app.aurora.touch.TouchTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -102,6 +104,35 @@ abstract class PlayerControlsBase(private val device: String) {
         rule.onNodeWithContentDescription("Subtitles: English · SDH").assertExists()
         rule.onNodeWithContentDescription("Sound: French · Stereo").assertExists()
         snap("tracks")
+    }
+
+    /** The list opens at the chapter playing now, and a tap goes to the start of another. */
+    @Test fun chaptersSheet() {
+        val chapters = listOf("Cold open", "The harbour", "", "Low tide").mapIndexed { i, t -> Chapter(i, t, i * 600.0, (i + 1) * 600.0) }
+        var panel: ChromePanel? = null
+        var to = -1L
+        var open by mutableStateOf(false)
+        rule.setContent {
+            TouchTheme { Box(picture) {
+                if (open) PlayerPanel(ChromePanel.Chapters, state.copy(chapters = chapters), ChromeActions(seekTo = { to = it }), { panel = it }, sound, subs)
+                else PlayerControls(state.copy(chapters = chapters), true, ChromeActions()) { panel = it }
+            } }
+        }
+        rule.onNodeWithContentDescription("Chapters").performClick()
+        assertEquals(ChromePanel.Chapters, panel)
+        open = true
+        // 20:34 in: the third chapter, which has no name of its own.
+        rule.onNodeWithContentDescription("Chapter: 20:00   Chapter 3").assertIsSelected()
+        snap("chapters")
+        rule.onNodeWithContentDescription("Chapter: 30:00   Low tide").performClick()
+        assertEquals(1_800_000L, to)
+        assertEquals("the list closes", null, panel)
+    }
+
+    /** One chapter is the whole film: no button for it. */
+    @Test fun oneChapterGetsNoButton() {
+        rule.setContent { TouchTheme { Box(picture) { PlayerControls(state.copy(chapters = listOf(Chapter(0, "Film", 0.0, 3100.0))), true, ChromeActions()) {} } } }
+        rule.onNodeWithContentDescription("Chapters").assertDoesNotExist()
     }
 
     @Test fun speedSheet() {

@@ -38,6 +38,8 @@ import app.aurora.silo.NotificationPrefs
 import app.aurora.silo.SettingKeys
 import app.aurora.silo.SiloDevice
 import app.aurora.silo.UserLibrary
+import app.aurora.silo.offline.OfflineRules
+import app.aurora.silo.offline.OfflineSettings
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.SkyBox
@@ -58,6 +60,7 @@ object SettingsPages {
     val all = listOf(
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping and the next episode."),
         SettingsPage("language", SettingsSection.Playback, "Language & Subtitles", "Audio and subtitle languages.", "subtitle-appearance"),
+        SettingsPage("downloads", SettingsSection.Playback, "Downloads", "Quality, Wi-Fi and storage."),
         SettingsPage("devices", SettingsSection.Playback, "Your Devices", "Where this profile plays."),
         SettingsPage("interface", SettingsSection.Appearance, "Navigation & Cards", "The look and the scores on cards."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Title Pages", "Title art, spoilers and plots."),
@@ -150,7 +153,7 @@ fun SettingsScreen(width: Int) {
                 }
                 SettingsSection.entries.forEach { sec ->
                     item(key = "sec:" + sec.name) { T(sec.title.uppercase(), Type.caption, Modifier.padding(top = 18.dp, bottom = 4.dp), color = G.muted) }
-                    items(SettingsPages.all.filter { it.section == sec }, key = { it.id }) { p ->
+                    items(SettingsPages.all.filter { it.section == sec && (it.id != "downloads" || env.offline != null) }, key = { it.id }) { p ->
                         val on = wide && p.id == chosen
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (on) Color(0x1AF5F5F2) else Color.Transparent)
@@ -200,6 +203,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
     LaunchedEffect(id, reload, env.store.profile?.id, env.demo) {
         remote = readSettings(c, keysOf(id))
         data = loadPage(id, c)
+        if (id == "downloads" && !env.demo) runCatching { env.offline?.capability() }
         loading = false
     }
 
@@ -234,6 +238,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
     fun langs(none: String) = listOf<Pair<JsonElement, String>>(JsonNull to none) + LANGUAGES.map { JsonPrimitive(it.first) to it.second }
     val seconds = listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" }
 
+    val offline = rememberOffline()
+    val signOut = rememberSignOut()
     val rows: List<SRow> = buildList {
         when (id) {
             "playback" -> {
@@ -259,6 +265,27 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds", "0" to "Off"), Prefs.nextCountdown.toString()) { Prefs.chooseNextCountdown(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
+            }
+            "downloads" -> {
+                val o = offline
+                val cap = o?.capability
+                if (o != null && cap?.usable == true) {
+                    add(SRow.Pick("Download quality", if (cap.converts) "Smaller copies are made by your server first, which takes a while. Automatic takes ${OfflineRules.presetName(OfflineRules.preset(cap, OfflineSettings.AUTO), cap)}."
+                        else "Your server sends each file as it is. It makes no smaller copies for this account.",
+                        (listOf(OfflineSettings.AUTO) + OfflineRules.offered(cap)).map { it to OfflineRules.presetName(it, cap) }, o.book.settings.quality.takeIf { it in cap.presets } ?: OfflineSettings.AUTO) { v ->
+                        scope.launch { o.library.choose { it.copy(quality = v) } }
+                    })
+                    add(SRow.Pick("Download on Wi-Fi only", "Off uses mobile data too. A film takes 2 to 60 GB as it is.", onOff, b(o.book.settings.wifiOnly)) { v -> scope.launch { o.library.choose { it.copy(wifiOnly = v == "on") } } })
+                    add(SRow.Pick("Delete after watching", "Takes a title off this ${o.device} once you watched it to the end.", onOff, b(o.book.settings.deleteWatched)) { v -> scope.launch { o.library.choose { it.copy(deleteWatched = v == "on") } } })
+                } else add(SRow.Go("Downloads", when {
+                    env.demo -> "The demo library has nothing to download."
+                    o == null -> "This app keeps no titles for watching without a connection yet."
+                    cap == null -> "Your server did not answer. Try again once you are connected."
+                    else -> "Your server does not offer downloads to this account. Ask whoever runs it."
+                }))
+                if (o != null && o.mine.isNotEmpty()) add(SRow.Go("Delete all downloads", "${o.mine.size} on this ${o.device} for this profile.", OfflineRules.size(o.library.used(o.mine))) {
+                    actions = Triple("Delete all downloads?", listOf("all" to "Delete ${o.mine.size}  ·  ${OfflineRules.size(o.library.used(o.mine))}")) { _ -> scope.launch { o.library.remove(o.mine.map { it.key }); Notice.show("Deleted from this ${o.device}") } }
+                })
             }
             "language" -> {
                 remotePick(SettingKeys.AUDIO_LANG, "Audio language", "Silo picks this audio track when a title has it.", langs("Original language"))?.let(::add)
@@ -342,7 +369,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
                 add(SRow.Go("Server", if (env.demo) "The demo library, on this device." else env.store.server.orEmpty()))
                 add(SRow.Go("Profile", env.store.profile?.name ?: "None", "Switch") { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) })
                 add(SRow.Go(if (env.demo) "Leave the demo" else "Sign out", if (env.demo) "Back to sign-in." else "Signs this device out of your Silo server.") {
-                    scope.launch { if (env.demo) env.demo = false else runCatching { env.silo.logout() }; env.store.profile = null; nav.reset(Gate.SignIn) }
+                    signOut()
                 })
                 add(web("Password and sign-in methods", "Change your password or link a sign-in method.", "account"))
             }
@@ -372,6 +399,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
             }
         }
         if (loading && rows.isEmpty()) item(key = "wait") { Box(Modifier.fillMaxWidth().heightIn(min = 120.dp)) { Waiting() } }
+        if (id == "downloads" && offline?.shown == true) item(key = "storage") { StorageBar(offline) }
         items(rows.size) { i -> SettingLine(rows[i]) { r -> open = r } }
     }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }

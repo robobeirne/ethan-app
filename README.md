@@ -150,6 +150,8 @@ https://github.com/robobeirne/aurora/releases/latest/download/aurora_phone.apk
 2. Open the downloaded file. Android asks once to allow installs from the browser: allow it, go back and tap Install.
 3. Sign in with your Silo server address, or try the demo library.
 
+Downloads: the button beside My List on a film, or on an episode's line, keeps the title on the device for watching with no connection. The button shows once the person who runs your Silo server has switched downloads on for your account.
+
 The app has no updater yet. For a new version, download the same address again and install over the old one: your sign-in stays. Each release carries `aurora_phone.apk.sha256` too.
 
 ## Screens

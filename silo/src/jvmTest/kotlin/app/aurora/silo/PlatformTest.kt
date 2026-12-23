@@ -35,6 +35,8 @@ class PlatformTest {
         assertEquals("French", languageName("fr"))
         assertEquals("Japan", countryName("JP"))
         assertEquals("fr", iso3Languages()["fra"])
+        assertEquals("the code most video files use", "fr", iso3Languages()["fre"])
+        assertEquals("de", iso3Languages()["ger"])
     }
 
     @Test fun sharedMapDropsTheOldestPastItsLimit() {
