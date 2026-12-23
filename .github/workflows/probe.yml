@@ -10,12 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - signed: "no"
-            sign: CODE_SIGNING_ALLOWED=NO
-            only: DownloadTests/testAnEpisodePlaysWithNoConnection
-          - signed: "yes"
-            sign: CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES
-            only: DownloadTests
+          - { signed: a, sign: CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO, only: DownloadTests }
+          - { signed: b, sign: CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO, only: DownloadTests }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
