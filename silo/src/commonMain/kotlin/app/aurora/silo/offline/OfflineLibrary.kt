@@ -696,18 +696,19 @@ class OfflineLibrary(
 
     /** The pieces of a title that landed and are not in its file yet, each with its first byte and its size. */
     private fun parts(d: LocalDownload): List<Pair<Path, Long>> = runCatching {
-        fs.list(folder(d)).filter { it.name.startsWith(PART) }.map { it to sizeOf(it) }.sortedBy { from(it.first) }
+        fs.list(folder(d)).filter { from(it) != null }.map { it to sizeOf(it) }.sortedBy { from(it.first) }
     }.getOrDefault(emptyList())
 
-    private fun from(part: Path): Long = part.name.removePrefix(PART).toLongOrNull() ?: 0
+    /** The first byte of a landed piece, by its name. Null for any other file, such as a piece still being written. */
+    private fun from(part: Path): Long? = part.name.takeIf { it.startsWith(PART) }?.removePrefix(PART)?.toLongOrNull()
 
     /** Adds each piece that fits to the file and returns the file's size. Stopped half way, it goes on from there the next time. */
     private fun join(d: LocalDownload): Long {
         val file = Path(folder(d), d.media ?: return 0)
         while (true) {
             val at = sizeOf(file)
-            val (part, size) = parts(d).firstOrNull { from(it.first) <= at } ?: return at
-            val skip = at - from(part)
+            val (part, size) = parts(d).firstOrNull { from(it.first)!! <= at } ?: return at
+            val skip = at - from(part)!!
             when {
                 size <= skip -> {}
                 at == 0L -> { fs.atomicMove(part, file); continue }
@@ -720,7 +721,7 @@ class OfflineLibrary(
     /** What of [whole] is neither here nor on its way, cut into pieces. */
     private fun missing(d: LocalDownload, have: Long, whole: Long, moving: List<Piece>, wifi: Boolean): List<Piece> {
         if (whole <= 0) return if (moving.isEmpty()) listOf(Piece(d.key, have, null, wifi)) else emptyList()
-        val taken = (parts(d).map { (p, n) -> from(p) to from(p) + n } + moving.map { it.from to (it.until ?: whole) }).sortedBy { it.first }
+        val taken = (parts(d).map { (p, n) -> from(p)!!.let { it to it + n } } + moving.map { it.from to (it.until ?: whole) }).sortedBy { it.first }
         val out = mutableListOf<Piece>()
         val size = pieceOf(whole)
         var at = have
@@ -730,9 +731,24 @@ class OfflineLibrary(
         return out
     }
 
+    /** What landed and waits for its turn in [carried]. */
+    private val inbox = mutableListOf<Landing>()
+
+    private fun collect(c: Carrier) { while (true) inbox += c.landings.tryReceive().getOrNull() ?: break }
+
+    /**
+     * Takes a title's pieces back, with the bad news of theirs that is in already: read after the next
+     * ones are on their way, it would count against those. Bytes that landed still count, unless [all].
+     */
+    private suspend fun halt(c: Carrier, key: String, all: Boolean = false) {
+        c.stop(key)
+        collect(c)
+        inbox.removeAll { it.piece.key == key && (all || it.code !in 200..299) }
+    }
+
     /** Throws away what is here of a file that is another one now. */
     private suspend fun afresh(c: Carrier, d: LocalDownload) {
-        c.stop(d.key)
+        halt(c, d.key, all = true)
         io { d.media?.let { fs.delete(Path(folder(d), it), mustExist = false) }; parts(d).forEach { fs.delete(it.first, mustExist = false) } }
         change(d.key) { it.copy(tag = null, done = 0) }
     }
@@ -770,17 +786,19 @@ class OfflineLibrary(
         }
 
         try {
-            val landed = mutableListOf<Landing>()
             while (true) {
                 if (again) { again = false; aside.clear(); tries.clear(); later.clear() }
-                while (true) landed += c.landings.tryReceive().getOrNull() ?: break
-                for ((key, all) in landed.groupBy { it.piece.key }) {
+                collect(c)
+                for ((key, all) in inbox.groupBy { it.piece.key }) {
+                    inbox.removeAll(all)
                     val d = get(key)?.takeIf { it.active && it.stage != Stage.Preparing && here(it.owner) } ?: continue
                     guarded(d) { land(c, d, all, { tries.remove(key) }) { stumble(d) } }
                 }
-                landed.clear()
 
                 val moving = c.moving().groupBy { it.key }
+                // A piece that ended just now is not moving any more: what it says comes before what to hand over.
+                collect(c)
+                if (inbox.isNotEmpty()) continue
                 val active = _book.value.items.filter { it.active && here(it.owner) && it.key !in aside }
                 val wifi = _book.value.settings.wifiOnly
                 // Paused, deleted or given up while the app was away, or handed over under the other setting.
@@ -802,7 +820,7 @@ class OfflineLibrary(
                 if (again) continue
                 _resting.value = c.landings.isEmpty
                 val wait = minOf(pace.poll, (later.values.filter { it > now() }.minOrNull() ?: Long.MAX_VALUE).let { if (it == Long.MAX_VALUE) it else it - now() }).coerceAtLeast(1)
-                select { c.landings.onReceive { landed += it }; nudge.onReceive { }; onTimeout(wait) { } }
+                select { c.landings.onReceive { inbox += it }; nudge.onReceive { }; onTimeout(wait) { } }
                 _resting.value = false
             }
             @Suppress("UNREACHABLE_CODE") Outcome.Finished
@@ -850,7 +868,7 @@ class OfflineLibrary(
     }
 
     private suspend fun whole(c: Carrier, d: LocalDownload, size: Long): Step {
-        c.stop(d.key)
+        halt(c, d.key, all = true)
         if (d.bytes in 1 until size) { afresh(c, d); return Step.Later }
         return arrived(d.key, Path(folder(d), d.media!!), size)
     }
@@ -870,7 +888,7 @@ class OfflineLibrary(
             if (now.bytes in 1..size || now.bytes == 0L && good.any { it.piece.until == null }) return@io whole(c, now, size)
         }
         val no = bad.firstOrNull { it.code != 0 } ?: if (bad.isEmpty()) return@io Step.Done else throw IOException("The transfer stopped")
-        c.stop(d.key)
+        halt(c, d.key)
         when (no.code) {
             416 -> { afresh(c, d); throw IOException("The file changed on the server") }
             // The sign-in ran out on the way. Any question to the server renews it, or learns that it has ended.
