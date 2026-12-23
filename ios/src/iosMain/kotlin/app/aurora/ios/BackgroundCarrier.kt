@@ -18,6 +18,7 @@ import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSHTTPURLResponse
+import platform.Foundation.NSLog
 import platform.Foundation.NSMutableURLRequest
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSString
@@ -138,6 +139,8 @@ internal class BackgroundCarrier(id: String, private val root: String, fresh: Bo
             if (id in stopped) return
             val piece = piece(task)?.first ?: return
             _counts.update { it - piece }
+            // The only trace of why iOS gave up. No address: an error's own text can hold one.
+            if (answer == null) NSLog("Download ${piece.key} from ${piece.from}: ${didCompleteWithError?.domain} ${didCompleteWithError?.code}".replace("%", "%%"))
             landings.trySend(answer ?: Landing(piece, 0))
         }
 
