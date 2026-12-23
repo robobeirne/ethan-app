@@ -27,6 +27,29 @@ ran_all() {
   fi
 }
 
+echo "::group::Wi-Fi first"
+# Downloads wait for Wi-Fi, as they do on a phone. Android prefers mobile data over a Wi-Fi that does
+# not reach Google, and on some runs the emulator's Wi-Fi has no name lookup. The fake server sits on
+# the runner, so the internet does not matter here: take the Wi-Fi as good without asking Google.
+adb shell settings put global captive_portal_mode 0
+adb shell svc wifi disable
+sleep 3
+adb shell svc wifi enable
+# The default network must be a validated Wi-Fi.
+on_wifi() {
+  local d id
+  d="$(adb shell dumpsys connectivity | tr -d '\r')"
+  id="$(sed -n 's/^Active default network: \([0-9]*\).*/\1/p' <<<"$d" | head -1)"
+  [ -n "$id" ] && grep "network{$id}" <<<"$d" | grep "Transports: WIFI" | grep -q "VALIDATED"
+}
+for _ in $(seq 1 30); do on_wifi && break; sleep 2; done
+if on_wifi; then echo "The emulator is on Wi-Fi."; else
+  echo "The emulator did not get onto its Wi-Fi: download tests will wait for it in vain."
+  adb shell dumpsys connectivity | grep -E "Active default network|NetworkAgentInfo" | cut -c1-400 || true
+  failed+=("the emulator's Wi-Fi")
+fi
+echo "::endgroup::"
+
 echo "::group::Player and scenario tests against the fake Silo server, on a phone screen"
 # Android's one-time "Viewing full screen" notice would sit over the player: mark it as seen.
 adb shell settings put secure immersive_mode_confirmations confirmed || true
