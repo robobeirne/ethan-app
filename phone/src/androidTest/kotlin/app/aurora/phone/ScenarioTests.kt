@@ -157,7 +157,8 @@ class ScenarioTests {
         launch(); signIn(home = false)
         val until = System.currentTimeMillis() + 40_000
         while (System.currentTimeMillis() < until && !shows("More info")) {
-            if (shows("Try again")) { snap("problem"); findExact("Try again").click() }
+            // The button leaves by itself once a tap has worked, also between this look and the next tap.
+            if (shows("Try again")) { snap("problem"); tapIfThere("Try again") }
             Thread.sleep(500)
         }
         find("More info", 5_000)

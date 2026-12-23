@@ -184,7 +184,11 @@ final class ScenarioTests: FakeSiloCase {
         start("flaky"); signIn(home: false)
         let until = Date().addingTimeInterval(40)
         while Date() < until && !shows("More info") {
-            if el("Try again", exact: true).exists { snap("problem"); tap("Try again", exact: true) }
+            if el("Try again", exact: true).exists {
+                snap("problem")
+                // The button leaves by itself once a tap has worked, also while the picture was taken.
+                if el("Try again", exact: true).exists { tap("Try again", exact: true) }
+            }
             sleep(1)
         }
         wait("More info", timeout: 5)
