@@ -1,0 +1,44 @@
+name: Probe iPhone transfers
+on:
+  push:
+    branches: [claude/probe-ios-transfers]
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - signed: "no"
+            sign: CODE_SIGNING_ALLOWED=NO
+            only: DownloadTests/testAnEpisodePlaysWithNoConnection
+          - signed: "yes"
+            sign: CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES
+            only: DownloadTests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash .github/scripts/brand.sh
+      - run: ./gradlew :ios:linkDebugFrameworkIosSimulatorArm64 --stacktrace
+      - run: brew install xcodegen && cd ios/app && xcodegen generate
+      - name: Build
+        run: |
+          APP_ID="$(sed -n 's/^applicationId=//p' "brands/$BRAND.properties" | head -1 | tr -d '\r').ios"
+          mkdir -p ios/build
+          xcodebuild -project ios/app/Aurora.xcodeproj -scheme Aurora -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build/dd \
+            ${{ matrix.sign }} BRAND_NAME="$BRAND_NAME" BRAND_KEY="$BRAND" APP_BUNDLE_ID="$APP_ID" \
+            build-for-testing > ios/build/xcodebuild.log 2>&1 || { tail -n 200 ios/build/xcodebuild.log; exit 1; }
+          A=ios/build/dd/Build/Products/Debug-iphonesimulator/Aurora.app
+          codesign -dvv --entitlements - "$A" 2>&1 | head -40 || true
+          find ios/build/dd -name '*.xcent' -print -exec cat {} \; | head -60
+      - name: Test
+        run: bash .github/scripts/probe.sh ios/build/dd ${{ matrix.only }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-signed-${{ matrix.signed }}
+          path: probe
