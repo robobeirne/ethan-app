@@ -297,7 +297,7 @@ class PlayerActivity : ComponentActivity() {
         local = copy
         title = heading(st.watch, title)
         watching = st.watch
-        val want = LocalTracks.wanted(st.playing.audioTracks, Roaming.audioLanguage, Roaming.subtitleMode, Roaming.subtitleLanguage)
+        val want = app.aurora.touch.OfflineTracks.wanted(st.playing.audioTracks, Roaming.audioLanguage, Roaming.subtitleMode, Roaming.subtitleLanguage)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .apply { want.audio?.let { setPreferredAudioLanguage(it) } }.setPreferredTextLanguage(want.text)
             .setIgnoredTextSelectionFlags(if (want.text == null) C.SELECTION_FLAG_DEFAULT else 0).build()
