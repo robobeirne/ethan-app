@@ -4,7 +4,9 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
-Downloads on the iPhone and iPad app, in testing.
+## 0.49.0
+
+A calmer answer to a lost connection, on every device, and a better title page on phones. Downloads on the iPhone and iPad app, which is in testing and not part of a release.
 
 - Keep a film, an episode or a whole season on an iPhone or iPad and watch with no connection. The Downloads page, the quality choice, Wi-Fi only and the storage settings are those of the Android app. iOS itself moves the files, so a download goes on with the app out of sight or closed by the system. A film comes over in pieces, and a pause or a lost connection costs the piece under way, not the film.
 - Two rules of iOS: swiping the app away stops its downloads until you open it again, and a file your server has to make first needs the app opened once it is ready. iOS takes a look by itself now and then, at a time of its choosing.
