@@ -30,7 +30,7 @@ server hang up on everything else until {"on": false}: a phone out of reach. The
     hevc      the episodes play as HEVC (clip-hevc.mp4)
     dl        downloads are on, and every file comes over as it is
     dl-film   the film, and a server which makes smaller copies: 2 s of "preparing", then the file
-    dl-cut    the first transfer hangs up at 40 % of the file, the second meets an expired token
+    dl-cut    the first transfer hangs up at 40 % of the file, then the token has run out: every call with it answers 401
     dl-gone   the first transfer finds the prepared file cleaned up: the app must ask for it again
     dl-huge   the server says the file is larger than any phone
     dl-back   the administrator takes each download back once it has arrived
@@ -579,8 +579,9 @@ class Handler(BaseHTTPRequestHandler):
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
         start = int(m.group(1)) if m else 0
         end = min(size, int(m.group(2)) + 1) if m and m.group(2) else size
-        # The transfer after the cut: the token has run out meanwhile.
-        if sc == "dl-cut" and start > 0 and once("cut-token"):
+        # The transfer after the cut: the token has run out meanwhile, for this call and every other.
+        if sc == "dl-cut" and start > 0 and self.headers.get("Authorization") == "Bearer fake-access":
+            once("ran-out")
             return self.send_json(*unauthorised())
         with lock:
             record["transfers"].append({"id": did, "from": start})
@@ -629,6 +630,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.media(path[len(API) + 6:], query.get("s", [""])[0])
         if not path.startswith(API):
             return self.send_json(*problem(404, "Not Found"))
+        # A token that ran out is refused everywhere, until the app has renewed it.
+        if "ran-out" in state["once"] and self.headers.get("Authorization") == "Bearer fake-access" \
+                and not path.startswith((f"{API}/auth/", f"{API}/fake/")):
+            return self.send_json(*unauthorised())
         m = re.fullmatch(API + r"/downloads/(dl-\w+)/(file|subtitles/external:0)", path.replace("%3A", ":"))
         if m and dl_on():
             return self.download_file(m.group(1)) if m.group(2) == "file" else self.send_text(SUBTITLE)
