@@ -600,18 +600,24 @@ class OfflineLibraryTest {
             taken += piece; held[piece] = request to to
             if (quick) kotlin.concurrent.thread { bring(piece) }
         }
-        override suspend fun stop(key: String) { held.keys.filter { it.key == key }.forEach { held.remove(it) } }
+        // As on an iPhone, where one queue does both: a piece is reported before the stop, or not at all.
+        // A trip ends once and only its own piece: a slow answer to an earlier one says nothing about the next with the same bytes.
+        @Synchronized private fun end(p: Piece, trip: Any?, l: Landing?) { if (trip != null && held[p] === trip) { held.remove(p); if (l != null) landings.trySend(l) } }
+        /** Runs once, a moment before the next stop takes effect. */
+        @Volatile var beforeStop: (() -> Unit)? = null
+        override suspend fun stop(key: String): Unit = synchronized(this) { beforeStop?.let { beforeStop = null; it() }; held.keys.filter { it.key == key }.forEach { held.remove(it) } }
         /** One piece makes its trip. [heard] false: the app was closed and learns nothing. */
         fun bring(p: Piece, heard: Boolean = true) {
-            val (req, to) = held[p] ?: return
+            val trip = held[p] ?: return
+            val (req, to) = trip
             val c = java.net.URI(req.url).toURL().openConnection() as java.net.HttpURLConnection
             req.headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             val code = c.responseCode
             val body = (if (code < 400) c.inputStream else c.errorStream)?.readBytes() ?: ByteArray(0)
             if (code < 300) File("$to.tmp").apply { writeBytes(body) }.renameTo(File(to.toString()))
-            if (held.remove(p) != null && heard) landings.trySend(Landing(p, code, c.getHeaderField("ETag"), c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull(), if (code < 300) "" else body.decodeToString()))
+            end(p, trip, if (!heard) null else Landing(p, code, c.getHeaderField("ETag"), c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull(), if (code < 300) "" else body.decodeToString()))
         }
-        fun lose(p: Piece) { held.remove(p); landings.trySend(Landing(p, 0)) }
+        fun lose(p: Piece) = end(p, held[p], Landing(p, 0))
         fun pieces() = held.keys.sortedBy { it.from }
     }
 
@@ -704,6 +710,21 @@ class OfflineLibraryTest {
         assertEquals("AT2", store.accessToken)
         assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
         assertEquals("the first piece stayed", 1, asked().count { it == "0-999999" })
+    }
+
+    @Test fun aPieceStillBeingWrittenIsLeftAlone() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val key = l.mine().single().key
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        val half = File(File(root, key), "part-0.tmp").apply { writeBytes(ByteArray(10)) }
+        delay(200) // several looks of the library at the folder
+        assertTrue("not taken for a piece", half.exists())
+        c.pieces().forEach { c.bring(it) }
+        job.join()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals("each piece was asked for once", 3, c.taken.size)
     }
 
     @Test fun piecesOfAChangedFileAreNotJoined() = run {
@@ -804,6 +825,22 @@ class OfflineLibraryTest {
         status["m1"] = "ready"
         job.join()
         assertEquals(Stage.Done, l.mine().single().stage)
+        assertEquals("three refusals, asked for once", 1, seen.count { it == "POST /downloads/dl-m1/prepare" })
+    }
+
+    @Test fun aRefusalThatCameJustBeforeTheStopDoesNotCountAgain() = run {
+        val c = carried(quick = false)
+        val l = library(); l.add(m1, null, "original")
+        val job = launch(Dispatchers.IO) { l.work() }
+        until("all pieces are on their way") { c.held.size == 3 }
+        val (one, two) = c.pieces()
+        token = "AT-later"
+        seen.clear()
+        c.beforeStop = { c.quick = true; c.bring(two) }
+        c.bring(one)
+        job.join()
+        assertArrayEquals(film, saved(l, l.mine().single()).readBytes())
+        assertEquals("one sign-in ran out, so it was renewed by one question and its repeat", 2, seen.count { "/manifest" in it })
     }
 
     @Test fun aKindOfFileThisPhoneDoesNotOpenIsNotFetched() {
