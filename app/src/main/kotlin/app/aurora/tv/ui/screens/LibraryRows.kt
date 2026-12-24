@@ -2,6 +2,7 @@ package app.aurora.tv.ui.screens
 
 import app.aurora.tv.Brand
 import app.aurora.silo.HomeSection
+import app.aurora.silo.discover.Continue
 import app.aurora.silo.Item
 import app.aurora.silo.discover.brandOf
 import app.aurora.silo.discover.isForeign
@@ -201,9 +202,9 @@ fun tidyHome(sections: List<HomeSection>): List<HomeSection> {
     val out = mutableListOf<HomeSection>()
     if (resume.isNotEmpty()) {
         val all = resume.flatMap { it.items }
-        val films = all.filter { !it.isEpisode && !it.isSeries }.distinctBy { it.id }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
-        // In progress first, most recent first, then the next episodes: one card per series.
-        val inProgress = resume.filter { !it.isNextUpRow }.flatMap { it.items }.filter { it.isEpisode || it.isSeries }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
+        val films = Continue.recentFirst(all.filter { !it.isEpisode && !it.isSeries }.distinctBy { it.id })
+        // The row Silo made, watched last first, then a Next Up row of its own: one card per series.
+        val inProgress = Continue.recentFirst(resume.filter { !it.isNextUpRow }.flatMap { it.items }.filter { it.isEpisode || it.isSeries })
         val next = resume.filter { it.isNextUpRow }.flatMap { it.items }
         val series = (inProgress + next).distinctBy { it.seriesId ?: it.id }
         if (films.isNotEmpty()) out += HomeSection(CW_FILMS, "Continue Watching Films", "continue_watching", items = films)
@@ -239,10 +240,11 @@ private fun isRecentlyAdded(s: HomeSection) = s.sectionType == "recently_added" 
  * the server last, then the newest releases. Sagas, networks, studios, directors and decades follow as
  * tiles. The brand rows ("New from ..."), Because You Watched and the daily mix of lists are gone.
  */
-fun libraryHomeRows(d: app.aurora.tv.Discovery, kind: String, fresh: List<HomeSection>, foreignApart: Boolean = true): List<HomeSection> {
+fun libraryHomeRows(d: app.aurora.tv.Discovery, kind: String, fresh: List<HomeSection>, foreignApart: Boolean = true, book: Continue.Book? = null): List<HomeSection> {
     val every = d.titles(kind).sortedByDescending { it.addedAt ?: "" }
     val rows = mutableListOf<HomeSection>()
-    val cw = every.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }
+    // The library read knows how far you are, and [book] knows when that was.
+    val cw = every.filter { it.progress != null && !it.played }.let { book?.sort(it) ?: Continue.recentFirst(it) }
     if (cw.isNotEmpty()) rows += HomeSection("cw-$kind", "Continue Watching", "continue_watching", items = cw.take(30))
     val films = kind == "movies"
     // Films: Recently Added, then Newest Releases. Series: Recently Added, New Episodes on the server, then Just Aired on TV.

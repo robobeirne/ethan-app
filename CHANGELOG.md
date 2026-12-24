@@ -5,6 +5,9 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 ## Unreleased
 
 - Fire TV: an update no longer stops without a word after the download. The app now gets an answer from the system's installer and shows it: closed, blocked, no space, or no window at all. A Fire TV on which the window does not open gets a second way in by itself. The download is kept, so trying again goes straight to the install.
+- Fire TV: press Up while a film or an episode plays to see its chapters along the foot of the picture. The film plays on above them. Left and Right move along, OK jumps, Down or Back gives the whole picture back, and so does 15 seconds without a key. A file without chapters gets even steps, each with the picture at that time where your server makes preview pictures.
+- Continue on Films and Series lists what you watched last first, on every device. Films stood in the order of how much of them was behind you. A series counts from the first episode you started, also one you have not finished yet. Continue Watching on the Films page follows the same order.
+- Continue Watching on Home keeps the next episode of a show you watched yesterday near the front. The app moved every next episode behind the titles you had stopped part way.
 
 ## 0.49.0
 

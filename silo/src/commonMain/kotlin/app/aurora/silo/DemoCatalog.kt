@@ -516,13 +516,17 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         listOf(Library("L1", "Films", "movies", 0), Library("L2", "Series", "series", 1)).filter { it.id !in hidden }
     }
 
-    override suspend fun browse(query: BrowseQuery) = wait {
+    override suspend fun browse(query: BrowseQuery): ItemPage = if (query.source == "section") sectionPage(query) else wait {
         var l = when (query.libraryId) { "L1" -> movies; "L2" -> series; else -> titles }
         if (query.source == "watchlist") l = list.mapNotNull { items[it] }
         query.genre?.let { g -> l = l.filter { g in it.genres } }
         query.text?.takeIf { it.isNotBlank() }?.lowercase()?.let { q -> l = textSearch(q) }
         ItemPage(sortItems(l, query.sort?.trimStart('-') ?: "", query.sort?.startsWith("-") == true).map(::live), PageInfo(false), l.size)
     }
+
+    /** A Home row in full. The demo's rows are short, so this is the row itself. */
+    private suspend fun sectionPage(query: BrowseQuery): ItemPage =
+        home().firstOrNull { it.id == query.sectionId }?.items.orEmpty().let { ItemPage(it, PageInfo(false), it.size) }
 
     private fun textSearch(q: String): List<Item> = titles.filter { t ->
         t.title.lowercase().contains(q) || t.genres.any { it.lowercase().contains(q) } || t.keywords.any { it.contains(q) } ||

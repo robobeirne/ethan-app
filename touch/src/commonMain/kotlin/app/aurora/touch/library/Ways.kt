@@ -1,5 +1,6 @@
 package app.aurora.touch.library
 
+import app.aurora.silo.discover.Continue
 import app.aurora.silo.Catalog
 import app.aurora.silo.CatalogQuery
 import app.aurora.silo.HomeSection
@@ -130,10 +131,10 @@ suspend fun serverRows(catalog: Catalog, kind: String, foreignApart: Boolean = t
  * The Films or Series page as the TV builds it (0.47): Continue Watching, what reached the
  * server last, then the newest releases. Strips of tiles follow.
  */
-fun libraryHomeRows(library: List<Item>, kind: String, fresh: List<HomeSection>, foreignApart: Boolean = true): List<HomeSection> {
+fun libraryHomeRows(library: List<Item>, kind: String, fresh: List<HomeSection>, foreignApart: Boolean = true, book: Continue.Book? = null): List<HomeSection> {
     val every = library.filter { if (kind == MOVIES) it.type == "movie" else it.isSeries }.sortedByDescending { it.addedAt ?: "" }
     val rows = mutableListOf<HomeSection>()
-    val cw = every.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }
+    val cw = every.filter { it.progress != null && !it.played }.let { book?.sort(it) ?: Continue.recentFirst(it) }
     if (cw.isNotEmpty()) rows += HomeSection("cw-$kind", "Continue Watching", "continue_watching", items = cw.take(30))
     val films = kind == MOVIES
     val order = if (films) listOf("srv-added_at-$kind", "srv-release_date-$kind") else listOf("srv-added_at-$kind", "srv-latest_episode_added-$kind", "srv-last_air_date-$kind")

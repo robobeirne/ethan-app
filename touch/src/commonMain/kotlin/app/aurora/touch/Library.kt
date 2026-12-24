@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.silo.discover.Continue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -165,7 +166,8 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
             val fresh = async { serverRows(env.catalog, kind) }
             val doors = async { runCatching { libraryDoors(env.catalog, typeOf(kind), true) }.getOrNull() }
             val d = runCatching { Shelves.discovery(env.catalog, profile, true) }.getOrNull()
-            LibraryPage(libraryHomeRows(d?.library.orEmpty(), kind, fresh.await()), doors.await())
+            val book = async { Continue.book(env.catalog) }
+            LibraryPage(libraryHomeRows(d?.library.orEmpty(), kind, fresh.await(), book = book.await()), doors.await())
         }
     }
     val waysKey = "ways:$kind:${env.demo}:$profile"
@@ -267,7 +269,10 @@ private fun AllGrid(kind: String, width: Int) {
 private fun TabGrid(kind: String, id: String, width: Int) {
     val env = LocalEnv.current
     val ask = LibraryTabs.ask(kind, id) ?: return
-    val pager = remember(kind, id, env.demo, env.store.profile?.id) {
+    val plays by env.playbacks.collectAsState()
+    // Continue is asked again after each playback: what you watched last moves to the front.
+    val pager = remember(kind, id, env.demo, env.store.profile?.id, if (id == LibraryTabs.CONTINUE) plays else 0) {
+        if (id == LibraryTabs.CONTINUE) return@remember Pager { Continue.titles(env.catalog, kind) to null }
         var q = CatalogQuery(type = typeOf(kind), rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE).let { if (ask.englishOnly) it.englishOnly() else it }
         var first = true
         Pager { cursor ->

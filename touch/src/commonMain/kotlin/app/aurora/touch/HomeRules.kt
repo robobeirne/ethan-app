@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.silo.discover.Continue
 import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
 import app.aurora.silo.RecommendationRow
@@ -23,8 +24,8 @@ fun tidyHome(sections: List<HomeSection>): List<HomeSection> {
     val out = mutableListOf<HomeSection>()
     if (resume.isNotEmpty()) {
         val all = resume.flatMap { it.items }
-        val films = all.filter { !it.isEpisode && !it.isSeries }.distinctBy { it.id }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
-        val inProgress = resume.filter { !it.isNextUpRow }.flatMap { it.items }.filter { it.isEpisode || it.isSeries }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
+        val films = Continue.recentFirst(all.filter { !it.isEpisode && !it.isSeries }.distinctBy { it.id })
+        val inProgress = Continue.recentFirst(resume.filter { !it.isNextUpRow }.flatMap { it.items }.filter { it.isEpisode || it.isSeries })
         val next = resume.filter { it.isNextUpRow }.flatMap { it.items }
         val series = (inProgress + next).distinctBy { it.seriesId ?: it.id }
         if (films.isNotEmpty()) out += HomeSection(CW_FILMS, "Continue Watching Films", "continue_watching", items = films)

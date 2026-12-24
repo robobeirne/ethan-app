@@ -145,6 +145,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlin.math.abs
 
 private const val HIDE_AFTER_MS = 5_000L
+/** The chapter strip over a playing film goes after this long without a key. */
+private const val STRIP_HIDE_MS = 15_000L
 /** Why the speed won't move, in the panel and as a short note. */
 internal const val SPEED_LOCKED = "Speed stays at 1× for this sound. Your Fire TV is passing surround sound to your receiver untouched, and sound in that form can't be sped up. Choose a stereo audio track to change speed."
 internal const val SPEED_LOCKED_SHORT = "Speed stays at 1×: surround sound is going to your receiver untouched. Choose a stereo audio track to change speed."
@@ -283,6 +285,8 @@ fun PlayerScreen(initial: PlayRequest) {
     /** The control a jump through the server was pressed on. Focus returns to it when the film is back. */
     var refocus by remember { mutableStateOf<FocusRequester?>(null) }
     val skipFocus = remember { FocusRequester() }
+    /** The chapter strip was opened from the bare picture, and closes to that. */
+    var stripOverPicture by remember { mutableStateOf(false) }
     val skipUndoFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
 
@@ -836,7 +840,7 @@ fun PlayerScreen(initial: PlayRequest) {
         app.aurora.tv.Pulse.firstPicture()
         graph.scope.launch { s.firstFrame(e.stats.videoDecoder) }
     }
-    LaunchedEffect(engine, controls) { engine?.liftSubtitles(controls) }
+    LaunchedEffect(engine, controls, panel) { engine?.liftSubtitles(controls || panel == Panel.Chapters) }
     LaunchedEffect(controls, lastInput, engine?.playing, panel, scrubSec) {
         if (controls && engine?.playing == true && panel == Panel.None && scrubSec == null) { delay(HIDE_AFTER_MS); controls = false }
     }
@@ -906,6 +910,9 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     val dur = if (w != null) srcDuration() else 0.0
     val chapters = (version ?: w?.versions?.firstOrNull())?.chapters.orEmpty().filter { it.end > it.start }
+    // What Up opens: the chapters, or even steps through a film whose file has none.
+    val stops = remember(chapters, dur) { Stops.of(chapters, dur) }
+    val tiles = remember(trick) { trick?.let { t -> TilePictures(context.applicationContext, t) { graph.catalog.imageUrl(it) } } }
     // With "keep credits" the next-episode card waits for the last seconds, so post-credit scenes play out.
     val keepCredits = settings.keepCredits
     // Without a marker, Silo's "Next Up opens" setting decides: 30 seconds unless the profile changed it.
@@ -1040,6 +1047,16 @@ fun PlayerScreen(initial: PlayRequest) {
         if (en.playing || en.waiting) en.pause() else en.play()
         touch()
     }
+    /** The chapters over the film, which plays on. Opened from the bare picture, they give it back when they close. */
+    fun openStrip() { stripOverPicture = !controls; panel = Panel.Chapters; touch() }
+    fun closeStrip() {
+        panel = Panel.None
+        if (!stripOverPicture) { showControls(); return }
+        controls = false; touch()
+        scope.launch { delay(16); (if (skip != null) skipFocus else rootFocus).focusSoon() }
+    }
+    // Left alone, the strip goes and leaves the film.
+    LaunchedEffect(panel, lastInput, engine?.playing) { if (panel == Panel.Chapters && engine?.playing == true) { delay(STRIP_HIDE_MS); closeStrip() } }
     /** Previous: back to the start, and from the first seconds to the episode before. */
     fun previousPressed() {
         val at = watch
@@ -1064,6 +1081,7 @@ fun PlayerScreen(initial: PlayRequest) {
     BackHandler(enabled = phase == Phase.Playing && (breakLeft != null || panel != Panel.None || controls || scrubSec != null || postPlay || undoLeft != null || askLeft != null || (filmEndPage && atCredits))) {
         when {
             breakLeft != null -> endBreak()
+            panel == Panel.Chapters -> closeStrip()
             panel != Panel.None -> { panel = Panel.None; showControls() }
             // Back hides an offer without answering it: Restore stays possible from the Playback panel's quality list.
             undoLeft != null -> { undoLeft = null; runCatching { rootFocus.requestFocus() } }
@@ -1102,7 +1120,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 // One Back closes a panel, wherever focus sits inside it. The subtitle search steps back through its own pages.
                 if (code == AKey.KEYCODE_BACK && phase == Phase.Playing && panel != Panel.None && panel != Panel.FindSubs && breakLeft == null) {
-                    if (ev.type == KeyEventType.KeyUp) { panel = Panel.None; showControls() }
+                    if (ev.type == KeyEventType.KeyUp) { if (panel == Panel.Chapters) closeStrip() else { panel = Panel.None; showControls() } }
                     return@onPreviewKeyEvent true
                 }
                 // OK let go on a clean screen: a short press pauses, and a hold hands the film back at the speed it had.
@@ -1127,6 +1145,11 @@ fun PlayerScreen(initial: PlayRequest) {
                     AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PLAY -> { endBreak(); true }
                     AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND, AKey.KEYCODE_MEDIA_PAUSE -> true
                     else -> false
+                }
+                // The chapters stand over the foot of the picture: Down puts them away, Up is where you are.
+                if (panel == Panel.Chapters && phase == Phase.Playing && (code == AKey.KEYCODE_DPAD_DOWN || code == AKey.KEYCODE_DPAD_UP)) {
+                    if (code == AKey.KEYCODE_DPAD_DOWN && ev.nativeKeyEvent.repeatCount == 0) closeStrip()
+                    return@onPreviewKeyEvent true
                 }
                 val clear = phase == Phase.Playing && panel == Panel.None
                 when (code) {
@@ -1176,7 +1199,14 @@ fun PlayerScreen(initial: PlayRequest) {
                                     true
                                 }
                             }
-                            AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_MENU -> { if (skip == null && !breakAsk) { showControls(); true } else false }
+                            // Up: the chapters, while the film plays on. A skip button on screen does not stand in the way.
+                            AKey.KEYCODE_DPAD_UP -> when {
+                                breakAsk -> false
+                                stops.any -> { openStrip(); true }
+                                skip == null -> { showControls(); true }
+                                else -> false
+                            }
+                            AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_MENU -> { if (skip == null && !breakAsk) { showControls(); true } else false }
                             else -> false
                         }
                     } else false
@@ -1243,7 +1273,8 @@ fun PlayerScreen(initial: PlayRequest) {
                     onJump = { d -> val from = srcPos(); if (seekSource(from + d, jump = d)) refocus = if (d > 0) forwardFocus else backFocus; peekSubtitles(from, from + d); touch() },
                     onScrub = { s -> scrubSec = s?.coerceIn(0.0, dur); touch() },
                     onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); if (seekSource(to)) refocus = scrubFocus; peekSubtitles(from, to) }; scrubSec = null },
-                    onPanel = { panel = it; touch() },
+                    onPanel = { if (it == Panel.Chapters) openStrip() else { panel = it; touch() } },
+                    onStrip = if (stops.any) ::openStrip else null,
                     onNext = { playNext(false) },
                     onBack = { nav.back() },
                 )
@@ -1416,7 +1447,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 Panel.Report -> ReportProblemPanel(w, fileId = (version ?: w.versions.firstOrNull())?.fileId, positionMs = (srcPos() * 1000).toLong(),
                     sessionId = started?.sessionId?.takeIf { !graph.demo }) { panel = Panel.None; showControls() }
                 Panel.Episodes -> EpisodesStrip(w) { id -> panel = Panel.None; touch(); req = PlayRequest(id) }
-                Panel.Chapters -> ChaptersStrip(chapters, pos, w) { c -> panel = Panel.None; seekSource(c.start + 0.5); showControls() }
+                Panel.Chapters -> ChaptersStrip(stops, pos, w, tiles) { c -> seekSource(if (c.start > 0) c.start + 0.5 else 0.0); closeStrip() }
                 Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w) { lang ->
                     panel = Panel.None
                     wantSubLanguage = lang
@@ -1515,7 +1546,7 @@ private fun Controls(
     channel: Channel? = null, onSurf: (Boolean) -> Unit = {},
     playFocus: FocusRequester, scrubFocus: FocusRequester, backFocus: FocusRequester? = null, forwardFocus: FocusRequester? = null,
     onPlayPause: () -> Unit, onJump: (Double) -> Unit, onScrub: (Double?) -> Unit, onCommitScrub: () -> Unit,
-    onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit,
+    onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onStrip: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
@@ -1552,7 +1583,7 @@ private fun Controls(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom)) {
-            Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause, marks = marks)
+            Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause, marks = marks, onUp = onStrip)
             Gap(h = 14.dp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(null, if (e.playing || (e.wantsPlay && e.buffering)) Icons.pause else Icons.play, onClick = onPlayPause, focusRequester = playFocus, label = if (e.playing || (e.wantsPlay && e.buffering)) "Pause" else "Play")
@@ -1561,7 +1592,7 @@ private fun Controls(
                 JumpButton(forward, forward = true, focus = forwardFocus) { onJump(forward.toDouble()) }
                 Spacer(Modifier.weight(1f))
                 if (w.isEpisode) BarButton("Episodes", Icons.episodes) { onPanel(Panel.Episodes) }
-                if (chapters.size > 1) BarButton("Chapters", Icons.grid) { onPanel(Panel.Chapters) }
+                if (chapters.size > 1 || onStrip != null) BarButton(if (chapters.size > 1) "Chapters" else "Jump to", Icons.grid) { onPanel(Panel.Chapters) }
                 if (hasTracks) BarButton("Audio & Subtitles", Icons.subtitles) { onPanel(Panel.Audio) }
                 BarButton(if (e.speed == 1f) "Playback" else "${fmtSpeed(e.speed)}×", Icons.speed, always = e.speed != 1f) { onPanel(Panel.Speed) }
                 if (next != null) BarButton("Next Episode", Icons.next, always = true, onClick = onNext)
@@ -1603,7 +1634,7 @@ private fun fmtSpeed(s: Float) = if (s == s.toInt().toFloat()) s.toInt().toStrin
  * time, faster when held; select or a short pause commits the seek.
  */
 @Composable
-private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit, chapters: List<app.aurora.silo.Chapter> = emptyList(), onToggle: () -> Unit = {}, marks: List<MarkerSegment> = emptyList()) {
+private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickplay?, w: Item, focus: FocusRequester, onScrub: (Double?) -> Unit, onCommit: () -> Unit, chapters: List<app.aurora.silo.Chapter> = emptyList(), onToggle: () -> Unit = {}, marks: List<MarkerSegment> = emptyList(), onUp: (() -> Unit)? = null) {
     var focused by remember { mutableStateOf(false) }
     var lastPress by remember { mutableLongStateOf(0L) }
     var streak by remember { mutableIntStateOf(0) }
@@ -1646,6 +1677,8 @@ private fun Scrubber(pos: Double, dur: Double, scrubSec: Double?, trick: Trickpl
                                 val dir = if (ev.key.nativeKeyCode == AKey.KEYCODE_DPAD_RIGHT) 1 else -1
                                 onScrub((scrubSec ?: pos) + dir * step); true
                             }
+                            // From the time bar, Up goes on to the chapters.
+                            AKey.KEYCODE_DPAD_UP -> if (scrubSec == null && onUp != null) { onUp(); true } else false
                             AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER -> { if (scrubSec != null) onCommit() else onToggle(); true }
                             else -> false
                         }
@@ -2563,34 +2596,55 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
     }
 }
 
-/** Chapter thumbnails along the bottom. Select one to jump to it. */
+/**
+ * The places to jump to, along the foot of the picture. The film plays on above it. The strip starts
+ * on the part playing now, with one before it in sight, and "Now" moves on as the film does.
+ */
 @Composable
-private fun ChaptersStrip(chapters: List<app.aurora.silo.Chapter>, pos: () -> Double, w: Item, onPick: (app.aurora.silo.Chapter) -> Unit) {
+private fun ChaptersStrip(stops: Stops, pos: () -> Double, w: Item, tiles: TilePictures?, onPick: (app.aurora.silo.Chapter) -> Unit) {
     val graph = LocalGraph.current
     val fr = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color(0x66000000), 1f to Color(0xF2000000)))) {
-        Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom + 8.dp)) {
-            T("Chapters", Type.title, Modifier.padding(start = G.safeX, bottom = 10.dp))
-            val current = remember { chapters.indexOfLast { it.start <= pos() }.coerceAtLeast(0) }
-            val state = rememberLazyListState(current)
+    val list = stops.list
+    val now by remember(stops) { derivedStateOf { list.indexOfLast { it.start <= pos() }.coerceAtLeast(0) } }
+    val opened = remember { now }
+    val state = rememberLazyListState((opened - 1).coerceAtLeast(0))
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0xA6000000), 1f to Color(0xF2000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) {
+            T(if (stops.even) "Jump to" else "Chapters", Type.label, Modifier.padding(start = G.safeX, bottom = 2.dp), color = G.ink, shadow = true)
             LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                itemsIndexed(chapters, key = { _, c -> c.index }) { i, c ->
-                    Column(Modifier.width(200.dp)) {
-                        Focusable({ onPick(c) }, Modifier.size(200.dp, 112.dp), focusRequester = if (i == current) fr else null) {
-                            Art(graph.catalog.imageUrl(c.thumbnailUrl) ?: w.stillUrl ?: w.backdropUrl, Modifier.fillMaxSize())
-                            if (i == current) Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(G.accent, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                itemsIndexed(list, key = { _, c -> c.index }) { i, c ->
+                    val name = c.title.ifBlank { if (stops.even) clock(c.start) else "Chapter ${i + 1}" }
+                    Column(Modifier.width(160.dp)) {
+                        Focusable({ onPick(c) }, Modifier.size(160.dp, 90.dp), focusRequester = if (i == opened) fr else null, label = if (i == now) "$name, playing now" else name) {
+                            StopPicture(c, w, tiles)
+                            if (i == now) Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(G.accent, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                                 T("Now", Type.caption, color = G.onAccent)
                             }
                         }
-                        Gap(h = 6.dp)
-                        T(c.title.ifBlank { "Chapter ${i + 1}" }, Type.label, maxLines = 1)
-                        T(clock(c.start), Type.caption)
+                        Gap(h = 5.dp)
+                        T(name, Type.label, maxLines = 1)
+                        if (!stops.even) T(clock(c.start), Type.caption)
                     }
                 }
             }
             LaunchedEffect(Unit) { delay(16); fr.focusSoon() }
         }
     }
+}
+
+/** A chapter's own picture from the server, else the film's picture at that second, else the title's. */
+@Composable
+private fun StopPicture(c: app.aurora.silo.Chapter, w: Item, tiles: TilePictures?) {
+    val graph = LocalGraph.current
+    val own = graph.catalog.imageUrl(c.thumbnailUrl)
+    // A few seconds in: the first frame of a part is often black.
+    val tile by androidx.compose.runtime.produceState<ImageBitmap?>(null, tiles, c.start, own) {
+        value = if (own == null) try { tiles?.at(c.start + 5) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } else null
+    }
+    val t = tile
+    if (t != null) androidx.compose.foundation.Image(t, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    else Art(own ?: w.stillUrl ?: w.backdropUrl ?: w.seriesBackdropUrl, Modifier.fillMaxSize())
 }
 
 /**

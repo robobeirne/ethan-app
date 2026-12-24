@@ -87,7 +87,7 @@ Title page
 
 Player
 - Direct play wherever the Fire TV and TV allow. Aurora reports codecs, HDR and surround formats to Silo, so the server transcodes only when it must.
-- Preview thumbnails while scrubbing, chapters, Skip Intro and Skip Recap, next-episode countdown.
+- Preview thumbnails while scrubbing, chapters (press Up over the film for a strip of them while the film goes on), Skip Intro and Skip Recap, next-episode countdown.
 - Audio and subtitle choice, subtitle style and timing, online subtitle search through your server.
 - Styled ASS and SSA subtitles. Frame rate matching for 24p films. Hold OK for 2x speed.
 - Text and Blu-ray picture subtitles are fetched and drawn by Aurora, outside the film stream. A slow subtitle file costs the subtitles, not the film.

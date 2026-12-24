@@ -3,6 +3,7 @@ package app.aurora.tv.ui.screens
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import app.aurora.tv.Brand
+import app.aurora.silo.discover.Continue
 import app.aurora.silo.Letter
 import app.aurora.tv.ui.components.FocusTrail
 import app.aurora.tv.ui.components.Listed
@@ -897,7 +898,7 @@ fun withServerRows(sections: List<HomeSection>, rows: List<app.aurora.silo.Recom
 fun mergeResumeRows(sections: List<HomeSection>): List<HomeSection> {
     val cw = sections.firstOrNull { it.isResumeRow && !it.isNextUpRow } ?: return sections
     val nu = sections.firstOrNull { it.isNextUpRow } ?: return sections
-    val items = (cw.items.sortedByDescending { it.progressUpdatedAt.orEmpty() } + nu.items).distinctBy { it.seriesId ?: it.id }
+    val items = (Continue.recentFirst(cw.items) + nu.items).distinctBy { it.seriesId ?: it.id }
     val merged = cw.copy(id = app.aurora.tv.ui.components.MERGED_ROW, title = cw.title.ifBlank { "Continue Watching" }, items = items)
     return sections.mapNotNull { s -> when (s) { cw -> merged; nu -> null; else -> s } }
 }
@@ -962,7 +963,9 @@ private fun LibraryTab(kind: String) {
             val fresh = async { serverRows(graph.catalog, kind, apart) }
             // Genres and decades for the strips at the top, asked while the rows are built.
             val doors = async { runCatching { libraryDoors(graph, type, apart) }.getOrNull() }
-            val rows = libraryHomeRows(graph.discovery(), kind, fresh.await(), apart)
+            // When each film was last watched, for the order of Continue Watching.
+            val book = async { Continue.book(graph.catalog) }
+            val rows = libraryHomeRows(graph.discovery(), kind, fresh.await(), apart, book.await())
             LibraryPage(rows, doors.await())
         }.also { RowsMemo.put(memoKey, it) }
     }
@@ -1032,6 +1035,7 @@ private fun LibraryTab(kind: String) {
                         when (tab) {
                             LibraryTabs.UPCOMING -> ComingUpTab(kind = kind, heading = false)
                             LibraryTabs.FOR_YOU -> ForYouGrid(kind)
+                            LibraryTabs.CONTINUE -> ContinueGrid(kind)
                             else -> TabGrid(kind, tab)
                         }
                     }
@@ -1074,7 +1078,23 @@ fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, focusOn: String?, req
     }
 }
 
-/** An in-place tab answered by Silo across the whole server: Continue, Best of, Unwatched, My List. */
+/** Continue: every title started, the one watched last first. */
+@Composable
+private fun ContinueGrid(kind: String) {
+    val graph = LocalGraph.current
+    // Asked again after each playback: what you watched last moves to the front.
+    val loader = rememberLoader(Triple("continue-$kind", graph.demo, graph.store.profile?.id)) { Continue.titles(graph.catalog, kind) }
+    val tickAtOpen = remember { graph.homeTick }
+    LaunchedEffect(graph.homeTick) { if (graph.homeTick != tickAtOpen) loader.retry() }
+    when (val l = loader.load) {
+        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+        is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+        is Load.Ready -> if (l.value.isEmpty()) LibraryTabs.empty(kind, LibraryTabs.CONTINUE).let { (head, line) -> Centered { EmptyNote(head, line) } }
+            else PosterGrid(null, l.value, { loader.retry() }, topPad = 0.dp, caption = { tabCaption(it, LibraryTabs.CONTINUE) })
+    }
+}
+
+/** An in-place tab answered by Silo across the whole server: Best of, Unwatched, My List. */
 @Composable
 private fun TabGrid(kind: String, id: String) {
     val graph = LocalGraph.current
