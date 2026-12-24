@@ -4,6 +4,8 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+- Fire TV: an update no longer stops without a word after the download. The app now gets an answer from the system's installer and shows it: closed, blocked, no space, or no window at all. A Fire TV on which the window does not open gets a second way in by itself. The download is kept, so trying again goes straight to the install.
+
 ## 0.49.0
 
 A calmer answer to a lost connection, on every device, and a better title page on phones. Downloads on the iPhone and iPad app, which is in testing and not part of a release.
