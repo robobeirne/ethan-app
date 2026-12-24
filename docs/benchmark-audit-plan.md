@@ -265,6 +265,8 @@ Two limits in the plan's design:
 
 ## 10. What I need from you
 
+Answered on 24 December: all three services are subscribed to. A Claude Code session at the Fire TV follows. The people test is open, and D2, D5 and K3 stay blank without it. The desk part is done: [benchmark-audit-desk.md](benchmark-audit-desk.md). The brief for the television: [benchmark-audit-tv-brief.md](benchmark-audit-tv-brief.md).
+
 | Need | For | If you lack it |
 |---|---|---|
 | Which of Netflix, Apple TV and Prime Video you subscribe to | Stage 4 | That rival is scored on published material only, marked C, and never on speed or playback |
@@ -290,4 +292,4 @@ Two limits in the plan's design:
 12. Tom's Guide, Streaming Service Report Card 2026. https://www.tomsguide.com/entertainment/streaming/streaming-service-report-card-2026-we-graded-netflix-prime-video-apple-tv-hbo-max-and-more-heres-the-winner (search summary, the page itself did not open)
 13. ACSI Entertainment Study 2026, American Customer Satisfaction Index LLC. https://theacsi.com/wp-content/uploads/2026/08/26aug-Entertainment-Study-1.pdf (read 24 December 2026)
 
-No published source gives start times or buffering for Netflix, Apple TV or Prime Video on a Fire TV today. The newest device figures found are Conviva's, from 2019 to 2022. This is why stage 4 measures them.
+Two published tests give a few start times for rivals on Fire TV sticks. They stand in the desk part, section 8. No source found gives buffering for the three, and none times all four apps the same way. This is why stage 4 measures them.
