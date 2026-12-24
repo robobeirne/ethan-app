@@ -91,6 +91,57 @@ jobs:
             phone-e2e/build/outputs/androidTest-results
           if-no-files-found: ignore
 
+  tv-update:
+    # The Fire TV app updates itself on an Android TV emulator: the versions under Fire OS 7, 8 and 14.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 28
+            arch: x86
+          - api: 30
+            arch: x86
+          - api: 34
+            arch: x86
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Brand
+        run: bash .github/scripts/brand.sh
+      - name: Build the app and the version after it
+        run: |
+          ./gradlew ":app:assemble${VARIANT}Debug" -Pemulator --stacktrace
+          cp app/build/outputs/apk/"$BRAND"/debug/*.apk "$RUNNER_TEMP/old.apk"
+          ./gradlew ":app:assemble${VARIANT}Debug" -Pemulator -PnewerBy=1 --stacktrace
+          cp app/build/outputs/apk/"$BRAND"/debug/*.apk "$RUNNER_TEMP/new.apk"
+      - name: The app updates itself
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: ${{ matrix.arch }}
+          target: android-tv
+          profile: tv_1080p
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash .github/scripts/tv-update.sh "$RUNNER_TEMP/old.apk" "$RUNNER_TEMP/new.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-update-${{ matrix.api }}
+          path: tv-update
+          if-no-files-found: ignore
+
   ios:
     # The iPhone and iPad app on one of GitHub's Mac machines: the Kotlin framework, the Xcode
     # build for the simulator, a scripted walk through the demo library on an iPhone and an iPad

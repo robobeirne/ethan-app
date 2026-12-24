@@ -2,6 +2,8 @@ package app.aurora.tv.ui.screens
 
 import app.aurora.tv.Brand
 import app.aurora.tv.ui.components.modal
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.aurora.tv.BuildConfig
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Gap
@@ -36,16 +41,21 @@ import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
+import app.aurora.tv.update.InstallFlow
+import app.aurora.tv.update.InstallHost
+import app.aurora.tv.update.SystemSessions
 import app.aurora.tv.update.UpdateCheck
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 /** The second way to the newest version, for when the in-app install is refused. Null when the build has no code. */
 fun downloaderLine(): String? = Brand.DOWNLOADER.takeIf { it.isNotBlank() }?.let {
     "Or open the Downloader app, type $it and press Go. It fetches the newest ${Brand.NAME} straight from GitHub."
 }
 
-/** Settings > Check for updates: check, show what's new, download, install. */
 /** An update found in the background, shown at the top of Settings until it is installed. */
 object PendingUpdate {
     var offer by androidx.compose.runtime.mutableStateOf<UpdateCheck.Available?>(null)
@@ -53,8 +63,19 @@ object PendingUpdate {
     var prompt by androidx.compose.runtime.mutableStateOf(false)
 }
 
+private val OPENING = "Fire TV opens its own install window. Choose Install there. ${Brand.NAME} closes when the update is in: open it again from your apps."
+private val INSTALLING = "Fire TV installs the update now. ${Brand.NAME} closes when it is done: open it again from your apps."
+
+/** This screen as the installer sees it: an activity that opens system windows and knows when one covers it. */
+private class PanelHost(private val context: android.content.Context, private val life: Lifecycle) : InstallHost {
+    override fun open(intent: Intent): Boolean = try { context.startActivity(intent); true } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
+    override suspend fun covered(ms: Long) = withTimeoutOrNull(ms) { life.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) } } != null
+    override suspend fun back() { life.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) } }
+}
+
+/** Settings > Check for updates: check, show what's new, download, install. [ready] is an update already downloaded and checked. */
 @Composable
-fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
+fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () -> Unit) {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     val fr = remember { FocusRequester() }
@@ -62,6 +83,10 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
     var progress by remember { mutableStateOf<Float?>(null) }
     var pct by remember { mutableFloatStateOf(0f) }
     var error by remember { mutableStateOf<String?>(null) }
+    var file by remember { mutableStateOf(ready) }
+    var step by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val life = LocalLifecycleOwner.current.lifecycle
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) { if (check == null) check = graph.updater.check() }
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
@@ -95,31 +120,36 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
                     Gap(h = 12.dp)
                     val p = progress
                     if (p != null) {
-                        T(if (pct >= 1f) "Opening the installer…" else "Downloading ${(pct * 100).toInt()}%", Type.body)
+                        T(if (pct >= 1f) step else "Downloading ${(pct * 100).toInt()}%", Type.body, maxLines = 4)
                         Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
                             Box(Modifier.fillMaxWidth(pct).height(4.dp).background(G.accent, RoundedCornerShape(2.dp)))
                         }
                     } else {
-                        OptionRow("Download and install (${c.apk.size / 1_000_000} MB)", false, fr) {
+                        // What stopped the last try stands above the way to try again.
+                        error?.let { T(it, Type.body, maxLines = 5); Gap(h = 8.dp) }
+                        // A checked download is kept: the next try goes straight to the install.
+                        OptionRow(if (file != null) "Install" else "Download and install (${c.apk.size / 1_000_000} MB)", false, fr) {
                             if (!graph.updater.mayInstall()) {
-                                error = "Fire TV asks once: allow ${Brand.NAME} to install apps, then press Back and choose Download again."
+                                error = "Fire TV asks once: allow ${Brand.NAME} to install apps, then press Back and choose ${if (file != null) "Install" else "Download"} again."
                                 graph.updater.askToInstall()
                                 return@OptionRow
                             }
                             error = null
-                            progress = 0f
+                            pct = if (file != null) 1f else 0f
+                            step = OPENING
+                            progress = pct
                             scope.launch {
                                 try {
-                                    val f = graph.updater.download(c.release) { pct = it }
+                                    val f = file?.takeIf { it.exists() } ?: graph.updater.download(c.release) { pct = it }.also { file = it }
                                     pct = 1f
-                                    graph.updater.install(f)
+                                    val flow = InstallFlow(SystemSessions(context.applicationContext), PanelHost(context, life), graph.updater::openIntent)
+                                    error = flow.run(f) { step = INSTALLING }
                                 } catch (e: CancellationException) { throw e } catch (e: app.aurora.tv.update.UpdateRejected) {
                                     error = e.message
-                                    progress = null
                                 } catch (e: Exception) {
-                                    error = "Download failed. ${e.message.orEmpty()}".trim()
-                                    progress = null
+                                    error = "${if (file == null) "Download" else "Install"} failed. ${e.message.orEmpty()}".trim()
                                 }
+                                progress = null
                             }
                         }
                         OptionRow("Not now", false) { onClose() }
@@ -128,7 +158,6 @@ fun UpdatePanel(preset: UpdateCheck? = null, onClose: () -> Unit) {
                     }
                 }
             }
-            error?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.inkDim) }
         }
     }
 }

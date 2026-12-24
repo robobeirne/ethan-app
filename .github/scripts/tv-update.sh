@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Runs on CI's Android TV emulator. The Fire TV app updates itself, for real: the installed app takes a
+# build one version newer, opens the system's install window, is cancelled once, then installs.
+#   $1 the installed build, $2 the newer build
+set -uo pipefail
+old="$1" new="$2"
+out=tv-update; mkdir -p "$out"
+aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+pkg="$("$aapt2" dump packagename "$old")"
+version() { adb shell dumpsys package "$pkg" | tr -d '\r' | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1; }
+# What stands on the screen, one line for each element.
+screen() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | tr -d '\r' | sed 's/<node /\n<node /g'; }
+shot() { adb exec-out screencap -p > "$out/$1.png" || true; }
+stop() { echo "FAILED: $1"; shot failed; screen > "$out/failed.xml"; adb logcat -d > "$out/logcat.txt"; grep -oE 'text="[^"]+"' "$out/failed.xml"; exit 1; }
+# wait_for <seconds> <pattern>: until an element matches.
+wait_for() { local end=$((SECONDS + $1)); while [ $SECONDS -lt $end ]; do screen | grep -qiE "$2" && return 0; sleep 1; done; return 1; }
+# tap <pattern>: the centre of the first element that matches.
+tap() {
+  local b; b="$(screen | grep -iE "$1" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')"
+  [ -n "$b" ] || return 1
+  # shellcheck disable=SC2086
+  set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+window='package="[^"]*packageinstaller"'
+
+adb logcat -c || true
+adb install -r "$old" || stop "the first install"
+before="$(version)"
+adb shell appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
+adb push "$new" /data/local/tmp/update.apk >/dev/null
+adb shell chmod 644 /data/local/tmp/update.apk
+adb shell "run-as $pkg sh -c 'mkdir -p cache/updates && cat /data/local/tmp/update.apk > cache/updates/update.apk'"
+adb shell am start -W -n "$pkg/app.aurora.tv.UpdateProbe"
+wait_for 60 "package=\"$pkg\".*|text=\"Install\"" && wait_for 30 'text="Install"' || stop "the update page did not show Install"
+shot 1-page
+
+echo "Cancel first."
+tap 'text="Install"' || stop "no Install row"
+wait_for 60 "$window" || stop "the system's install window did not open"
+sleep 2; shot 2-window
+tap 'text="Cancel"' || stop "no Cancel in the system's window"
+wait_for 30 "install window closed before" || stop "the page did not say that the install was cancelled"
+shot 3-cancelled
+[ "$(version)" = "$before" ] || stop "a cancelled install changed the app"
+
+echo "Then install."
+tap 'text="Install"' || stop "no Install row after a cancel"
+wait_for 60 "$window" || stop "the system's install window did not open the second time"
+sleep 2
+tap 'text="(Install|Update)"' || stop "no Install in the system's window"
+for _ in $(seq 1 60); do now="$(version)"; [ -n "$now" ] && [ "$now" != "$before" ] && break; sleep 1; done
+sleep 2; shot 4-after
+[ -n "$now" ] && [ "$now" -gt "$before" ] || stop "still version $before after Install"
+adb logcat -d > "$out/logcat.txt"
+if adb logcat -d -b crash | grep -q "$pkg"; then stop "the app crashed"; fi
+echo "Updated itself from $before to $now."

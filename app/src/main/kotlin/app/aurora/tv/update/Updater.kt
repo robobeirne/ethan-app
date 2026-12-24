@@ -165,12 +165,11 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
         runCatching { context.startActivity(i) }
     }
 
-    /** Hands the APK to the system installer. */
-    fun install(file: File) {
+    /** The old way to the system installer: open the file. It gives no answer, so [InstallFlow] uses it second. */
+    fun openIntent(file: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+        return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(i)
     }
 
     companion object {
