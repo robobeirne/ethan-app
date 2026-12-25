@@ -148,6 +148,7 @@ class SiloClientTest {
                     "/api/v2/shuffles/sh1/advance" -> json("""{"id":"sh1","scope":{"kind":"series","id":"s1","title":"Show"},"current":{"content_id":"e7","type":"episode","title":"Seven"},"next":{"content_id":"e2","type":"episode","title":"Two"},"created_at":"t","updated_at":"t"}""")
                     "/api/v2/recommendations/for-you/rows" -> json("""{"items":[{"type":"cluster","title":"Because You Enjoy Crime","kind":"cluster","key":"0","items":[{"content_id":"m3","type":"movie","title":"Three"}]},{"type":"similar_users_liked","title":"Similar Users Liked","items":[]}]}""")
                     "/api/v2/progress/capabilities" -> json("""{"allowed":true,"revision":"1","state":"available","clear_resume_position":true,"mark_watched_records_rewatch":true}""")
+                    "/api/v2/sync/progress" -> json("""{"items":[{"index":0,"media_item_id":"m1","status":"success"},{"index":1,"media_item_id":"gone","status":"failure","failure":{"type":"not_found"}}],"summary":{"total":2,"succeeded":1,"failed":1}}""")
                     "/api/v2/progress/m1/position" -> MockResponse.Builder().code(204).build()
                     "/api/v2/settings/values/effective" -> json("""{"revision":4,"items":[{"key":"catalog.hide_unwatched_episode_images","value":true,"source":"profile","definition_revision":17},{"key":"playback.intro_skip_mode","value":"never","source":"profile","definition_revision":7}]}""")
                     "/api/v2/history" -> json("""{"items":[{"content_id":"m4","type":"movie","title":"Four","watch":{"media_item_id":"m4","watched_at":"2026-12-07T21:00:00Z","duration_seconds":5400,"completed":true}}],"page":{"has_more":false}}""")
@@ -963,6 +964,17 @@ class SiloClientTest {
         val r = seen.last()
         assertEquals("POST", r.method)
         assertEquals(0L, r.bodySize)
+    }
+
+    @Test
+    fun aPlaceIsWrittenAsGivenAndARefusalIsNamed() = runTest {
+        client.login(base, "robin", "pw")
+        assertEquals(listOf("gone"), client.putProgress(listOf(ResumePlace("m1", 2410.5, 7000.0), ResumePlace("gone", 60.0, 1800.0))))
+        val r = seen.last()
+        assertEquals("POST", r.method)
+        assertEquals("/api/v2/sync/progress", r.url.encodedPath)
+        // No time of its own, and written over what stands there: the server then never keeps the older place.
+        assertEquals("""{"items":[{"media_item_id":"m1","position_ms":2410500,"duration_ms":7000000,"force_overwrite":true},{"media_item_id":"gone","position_ms":60000,"duration_ms":1800000,"force_overwrite":true}]}""", r.body!!.utf8())
     }
 
     @Test

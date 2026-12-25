@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -117,7 +118,8 @@ fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { mark() }
-        T(word, Type.meta, color = if (active) G.ink else G.inkDim, maxLines = 1)
+        // A long word, "Downloading", runs a little over its place, where nothing stands: it is never cut.
+        T(word, Type.meta, Modifier.wrapContentWidth(unbounded = true), color = if (active) G.ink else G.inkDim, maxLines = 1)
     }
 }
 
@@ -225,22 +227,30 @@ fun Tick(modifier: Modifier) = Mark(modifier, tight = true) { Icon(Icons.check, 
 /** Episodes not yet watched on a series not finished. Null on films, finished series and when Silo sends no count. */
 fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)
 
-/** The count of unwatched episodes in a poster's corner: the same quiet disc as the tick of a watched title. */
+/** The count of unwatched episodes in a poster's corner: "16 left". A bare number there reads as an age. */
 @Composable
 fun LeftMark(left: Int, modifier: Modifier) {
-    val label = if (left > 999) "999+" else left.toString()
-    Mark(modifier, tight = label.length < 3) { T(label, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
+    val label = (if (left > 999) "999+" else left.toString()) + " left"
+    Mark(modifier) { T(label, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
 }
 
-/** A card's name for screen readers: title, episode, rank and progress. */
+/** A card for screen readers: title, episode and rank, then what its marks show: how far it was watched, what is new, that it is on My List. */
 fun spokenTitle(item: Item, rank: Int?): String = buildList {
+    val done = app.aurora.touch.Changed.played(item)
     if (item.isEpisode) { item.seriesTitle?.let(::add); item.episodeLabel?.let(::add) }
     add(item.title)
     item.year?.let { add(it.toString()) }
     if (rank != null) add("Number $rank in the Top 10")
-    episodesLeft(item)?.let { add(if (it == 1) "1 unwatched episode" else "$it unwatched episodes") }
-    if (item.resumeSeconds > 0 && item.totalSeconds > 0) add("${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched")
+    if (!app.aurora.touch.KidsMode.on) calloutOf(item)?.let { add(it.short) }
+    app.aurora.touch.Changed.left(item)?.let { add(if (it == 1) "1 episode left" else "$it episodes left") }
+    val p = app.aurora.touch.Changed.progress(item)
+    if (p != null) add("${(p * 100).toInt()}% watched") else if (done) add("Watched")
+    if (app.aurora.touch.Listed.of(item.detailTarget, item.userState?.inWatchlist)) add("On My List")
 }.joinToString(", ")
+
+/** The small mark in the middle of a picture that plays when it is tapped. A picture without it opens a page. */
+@Composable
+fun PlaysMark(modifier: Modifier) = Box(modifier.size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(18.dp), tint = Color.White) }
 
 // ---------------------------------------------------------------- ratings
 
@@ -409,7 +419,7 @@ fun Modifier.tap(label: String, onHold: (() -> Unit)?, onTap: () -> Unit): Modif
 /** What a finger does to a card. [does] is what a tap brings, in a word, for a screen reader. */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.tap(label: String, onHold: (() -> Unit)?, does: String, onTap: () -> Unit): Modifier =
-    combinedClickable(onClick = onTap, onLongClick = onHold, onClickLabel = does, onLongClickLabel = if (onHold != null) "More" else null)
+    combinedClickable(onClick = onTap, onLongClick = onHold, onClickLabel = does, onLongClickLabel = if (onHold != null) "Options" else null)
         .semantics { contentDescription = label; role = Role.Button }
 
 @Composable

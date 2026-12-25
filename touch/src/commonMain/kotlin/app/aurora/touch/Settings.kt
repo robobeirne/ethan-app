@@ -85,6 +85,8 @@ private const val LOUDER = "Louder voices"
 private const val DATA_HOUR = "Most data per hour"
 private const val GROWN_PIN = "Grown-ups’ PIN"
 private const val PLACE = "Place"
+private const val PLAYS_ON = "Where this profile plays"
+private const val SIGNED_IN = "Where this account is signed in"
 private const val DELETE_ALL = "Delete all downloads"
 private const val PASSWORD = "Password and sign-in methods"
 
@@ -93,20 +95,19 @@ object SettingsPages {
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping and the next episode."),
         SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Languages, size, colour and place of subtitles.", "subtitle-appearance"),
         SettingsPage("downloads", SettingsSection.Playback, "Downloads", "Quality, Wi-Fi and storage."),
-        SettingsPage("devices", SettingsSection.Playback, "Your devices", "Where this profile plays."),
         SettingsPage("look", SettingsSection.Appearance, "Look", "The sky, the letters and the colours of the app."),
-        SettingsPage("kids", SettingsSection.People, "Kids mode", "Pages for a child, and an age limit."),
-        SettingsPage("simple", SettingsSection.People, "Simple mode", "Large type and three choices."),
-        SettingsPage("interface", SettingsSection.Appearance, "Cards", "The scores on cards."),
-        SettingsPage("title-pages", SettingsSection.Appearance, "Title pages", "Title art, spoilers and plots."),
-        SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Next Up and watched titles."),
+        SettingsPage("kids", SettingsSection.People, "Kids and Simple mode", "Pages for a child with an age limit, or large type and three choices."),
+        SettingsPage("title-pages", SettingsSection.Appearance, "Cards and title pages", "Scores, title art, spoilers and plots."),
+        SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Next Up, watched titles and requests."),
         SettingsPage("libraries", SettingsSection.Home, "Libraries", "Hide libraries you never use."),
-        SettingsPage("personalize", SettingsSection.Home, "Personalize", "Requests from My List."),
         SettingsPage("notifications", SettingsSection.Account, "Notifications", "Alerts for this profile."),
         SettingsPage("account", SettingsSection.Account, "Account", "Server, profile and sign-in."),
-        SettingsPage("sessions", SettingsSection.Account, "Signed-in sessions", "Every place this account is signed in."),
+        SettingsPage("devices", SettingsSection.Account, "Devices", "Where this profile plays, and where this account is signed in."),
         SettingsPage("app", SettingsSection.App, "About", "This app's version."),
     )
+    /** Pages that joined a neighbour: a page kept open from before still finds its rows. */
+    private val joined = mapOf("simple" to "kids", "interface" to "title-pages", "personalize" to "home-screen", "sessions" to "devices")
+    fun idOf(id: String): String = joined[id] ?: id
     val byId = all.associateBy { it.id }
 
     /** Every setting by name, for the search field. A test opens each page and looks for them. */
@@ -116,7 +117,7 @@ object SettingsPages {
         SettingFind(SMALL_WINDOW, "playback", "picture in picture pip background"), SettingFind(LOUDER, "playback", "dialogue speech sound quiet volume boost"),
         SettingFind("Skip recaps", "playback", "previously on"), SettingFind("Skip credits", "playback", "end"),
         SettingFind("Rewind interval", "playback", "back seconds jump"), SettingFind("Fast-forward interval", "playback", "forward seconds jump"),
-        SettingFind("Play the next episode", "playback", "autoplay auto play"), SettingFind("Next Up opens", "playback", "next episode prompt"),
+        SettingFind("Autoplay", "playback", "play the next episode auto"), SettingFind("Next Up opens", "playback", "next episode prompt"),
         SettingFind("Next episode countdown", "playback", "autoplay seconds"), SettingFind("Go back on resume", "playback", "rewind continue"),
         SettingFind("Audio language", "language", "sound dub track voice"), SettingFind("Subtitles", "language", "captions cc on off"),
         SettingFind("Subtitle language", "language", "captions"), SettingFind("Forced subtitles", "language", "foreign signs"),
@@ -125,17 +126,17 @@ object SettingsPages {
         SettingFind("Subtitle height", "language", "captions position higher lower"),
         SettingFind("Download quality", "downloads", "smaller copy size"), SettingFind("Download on mobile data", "downloads", "wifi cellular 4g 5g roaming"),
         SettingFind("Delete after watching", "downloads", "storage space remove"), SettingFind(DELETE_ALL, "downloads", "storage space remove free"),
-        SettingFind("Your devices", "devices", "phone tv tablet forget"),
+        SettingFind(PLAYS_ON, "devices", "your devices phone tv tablet forget"),
         SettingFind("Kids mode", "kids", "child children parental control"), SettingFind(PLACE, "kids", "theme look night sea space jungle sweets pages"), SettingFind(GROWN_PIN, "kids", "door lock code sum parental control"), SettingFind("Age limit", "kids", "child children rating certificate pg parental control"),
-        SettingFind("Simple mode", "simple", "easy large grandparents pin"),
-        SettingFind("Score on cards", "interface", "imdb rotten tomatoes rating"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
+        SettingFind("Simple mode", "kids", "easy large grandparents pin"),
+        SettingFind("Score on cards", "title-pages", "imdb rotten tomatoes rating"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
         SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
         SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind("Libraries", "libraries", "hide show folders"),
-        SettingFind("Request titles saved to My List", "personalize", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
+        SettingFind("Request titles saved to My List", "home-screen", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
         SettingFind("Sign out", "account", "log out leave"), SettingFind("Server", "account", "address host silo url"), SettingFind(PASSWORD, "account", "change login link"), SettingFind("Switch profile", "account", "who is watching change"),
-        SettingFind("Signed-in sessions", "sessions", "devices sign out"), SettingFind("Version", "app", "about update"),
+        SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
     )
 
     /** What the typed words find: every word must begin a word of the name, its page or its other words. */
@@ -185,9 +186,8 @@ private fun keysOf(id: String): List<String> = when (id) {
         Roaming.SKIP_MODE, Roaming.SKIP_RECAP, Roaming.SKIP_CREDITS)
     "language" -> listOf(SettingKeys.AUDIO_LANG, SettingKeys.SUB_MODE, SettingKeys.SUB_LANG, SettingKeys.FORCED, SettingKeys.METADATA_LANG)
     "title-pages" -> listOf(SettingKeys.TITLE_ART, Roaming.HIDE_IMAGES, Roaming.HIDE_TEXT)
-    "home-screen" -> listOf(SettingKeys.NEW_FIRST, SettingKeys.HIDE_WATCHED, SettingKeys.NEXT_UP_MODE)
+    "home-screen" -> listOf(SettingKeys.NEW_FIRST, SettingKeys.HIDE_WATCHED, SettingKeys.NEXT_UP_MODE, SettingKeys.AUTO_REQUEST)
     "libraries" -> listOf(SettingKeys.HIDDEN_LIBRARIES)
-    "personalize" -> listOf(SettingKeys.AUTO_REQUEST)
     else -> emptyList()
 }
 
@@ -201,6 +201,7 @@ private class PageData(
 ) {
     /** The server gave no answer: the page says so, and claims nothing. */
     var lost = false
+    fun with(alerts: NotificationPrefs?) = PageData(devices, sessions, alerts, libraries, children).also { it.lost = lost }
 }
 
 private suspend fun loadPage(id: String, c: Catalog): PageData {
@@ -208,10 +209,9 @@ private suspend fun loadPage(id: String, c: Catalog): PageData {
     suspend fun <T> safe(v: T, f: suspend () -> T): T = runCatching { f() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (unreached(it)) lost = true; v }
     val page = when (id) {
         "kids" -> PageData(children = safe(emptyList()) { c.profiles().filter { it.isChild } })
-        "devices" -> PageData(devices = safe(emptyList()) { c.devices() })
+        "devices" -> PageData(devices = safe(emptyList()) { c.devices() }, sessions = safe(emptyList()) { c.loginSessions() })
         "libraries" -> PageData(libraries = safe(emptyList()) { c.allLibraries() })
         "notifications" -> PageData(alerts = safe(null) { c.notificationPrefs() })
-        "sessions" -> PageData(sessions = safe(emptyList()) { c.loginSessions() })
         else -> PageData()
     }
     return page.also { it.lost = lost }
@@ -306,7 +306,7 @@ private fun QuickSettings(onLook: () -> Unit) {
 /** One Settings page on its own, as a phone opens it. */
 @Composable
 fun SettingsPageScreen(id: String, at: String? = null) {
-    SkyBox { Headed(SettingsPages.byId[id]?.title.orEmpty(), column = COLUMN.dp) {
+    SkyBox { Headed(SettingsPages.byId[SettingsPages.idOf(id)]?.title.orEmpty(), column = COLUMN.dp) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { SettingsPageBody(id, inPane = false, at = at) }
     } }
 }
@@ -316,7 +316,8 @@ fun SettingsPageScreen(id: String, at: String? = null) {
  * other devices agree. What needs a browser names the web page that does it.
  */
 @Composable
-private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
+private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null) {
+    val id = SettingsPages.idOf(asked)
     val page = SettingsPages.byId[id] ?: return
     if (id == "look") {
         Column(Modifier.widthIn(max = COLUMN.dp).fillMaxSize()) {
@@ -337,7 +338,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
     var settingPin by remember { mutableStateOf(false) }
     var doorPin by remember { mutableStateOf(false) }
-    var goneDevice by remember { mutableStateOf<String?>(null) }
+    /** Devices and sign-ins taken away whose Undo is still open, by id. */
+    val gone = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     var actions by remember { mutableStateOf<Triple<String, List<Pair<String, String>>, (String) -> Unit>?>(null) }
     LaunchedEffect(id, reload, env.store.profile?.id, env.demo) {
         val told = askSettings(c, keysOf(id))
@@ -411,7 +413,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 remotePick(SettingKeys.SKIP_BACK, "Rewind interval", "How far the player's back button goes.", seconds)?.let(::add)
                 remotePick(SettingKeys.SKIP_FORWARD, "Fast-forward interval", "How far the player's forward button goes.", seconds)?.let(::add)
                 add(SRow.Head("Next episode"))
-                remotePick(SettingKeys.AUTO_NEXT, "Play the next episode", "Off waits for a tap at the end of each episode, on every device.", listOf(yes to "On", no to "Off"))?.let(::add)
+                remotePick(SettingKeys.AUTO_NEXT, "Autoplay", "The next episode starts by itself. Off waits for a tap at the end of each episode, on every device.", listOf(yes to "On", no to "Off"))?.let(::add)
                 remotePick(SettingKeys.NEXT_PROMPT, "Next Up opens", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
                     listOf(0 to "At the end", 10 to "10 seconds before", 20 to "20 seconds before", 30 to "30 seconds before", 45 to "45 seconds before", 60 to "1 minute before", 90 to "90 seconds before", 120 to "2 minutes before")
                         .map { JsonPrimitive(it.first) to it.second })?.let(::add)
@@ -419,7 +421,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds") + (if (Prefs.nextCountdown == 0) listOf("0" to "It waits for you") else emptyList()), Prefs.nextCountdown.toString()) { Prefs.chooseNextCountdown(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
-                // The first film shows these once. Here they stand for good.
+                // The first films show one each. Here they stand for good.
                 if (env.pictureTouches) { add(SRow.Head("Touches on the picture")); PictureTouches.all.forEach { add(SRow.Go(it.how, it.does)) } }
             }
             "downloads" -> {
@@ -467,8 +469,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                     Prefs.chooseKidsMode(v)
                     KidsMode.apply(env, true)
                     if (KidsMode.on != was) Notice.show(if (KidsMode.on) "Kids mode is on. Grown-ups, on Home, leads back here." else "Kids mode is off for $name")
-                    // A child who knows the times table passes the sum: the PIN is offered as the mode comes on.
-                    if (KidsMode.on && !was && Prefs.grownPin.isEmpty()) Ask.put(Ask.Question("Set a PIN for grown-ups?", "Without one a sum opens Settings, Switch profile and Sign out. A child who knows the times tables can answer it.", listOf(Ask.Choice("Set a PIN") { doorPin = true }), no = "Use the sum"))
+                    // A child who knows the times table passes the sum, so the PIN comes with the mode. Closing the pad leaves the sum.
+                    if (KidsMode.on && !was && Prefs.grownPin.isEmpty()) GrownUps.offerPin(env)
                 })
                 fun level(who: String, now: String, set: (String) -> Unit) = SRow.Pick("Age limit" + (if (who.isEmpty()) "" else " for $who"), Kids.level(now).note,
                     app.aurora.silo.discover.KidsLevel.entries.map { it.key to "${it.label}. ${it.note.substringBefore(". ").trimEnd('.')}" }, now, set)
@@ -486,14 +488,14 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 others.forEach { p -> add(level(p.name, Prefs.levelOf(p.id)) { v -> Prefs.chooseLevelFor(p.id, v); reload++ }) }
                 add(SRow.Go("What passes", "A title passes when its certificate and its advised age are under the limit. Horror never passes. A title with no certificate passes only when it is filed as Family or Kids. Requests are off."))
                 add(SRow.Go("Where the limit counts", "On this device only. Your server's own limit for the profile counts everywhere, and whoever runs the server sets it."))
-            }
-            "simple" -> {
-                add(SRow.Go("Simple mode", "Large type, large pictures and three choices: Carry on, Films and Series. A tap plays. No menus and no settings. A PIN of four digits leads back.", if (Prefs.simple) "On" else "Set up") { settingPin = true })
+                add(SRow.Head("For whoever finds the full app too much"))
+                add(SRow.Go("Simple mode", "Large type, large pictures and three choices: Continue, Films and Series. A tap plays. No menus and no settings. A PIN of four digits leads back.", if (Prefs.simple) "On" else "Set up") { settingPin = true })
             }
             "devices" -> {
+                add(SRow.Head(PLAYS_ON))
                 if (data.devices.isEmpty() && !loading && !lost) add(SRow.Go("No devices yet", "Devices show here once they play something on this profile."))
-                data.devices.filter { it.id != goneDevice }.forEach { d ->
-                    val bits = listOfNotNull(d.platform.takeIf { it.isNotBlank() }, d.lastSeenAt.takeIf { it.length >= 10 }?.let { "Last used ${it.take(10)}" },
+                data.devices.filter { it.id !in gone }.forEach { d ->
+                    val bits = listOfNotNull(d.platform.takeIf { it.isNotBlank() }, d.lastSeenAt.takeIf { it.length >= 10 }?.let { "Last used " + app.aurora.touch.library.dayWord(it) },
                         if (d.changedCount > 0) "${d.changedCount} setting${if (d.changedCount == 1) "" else "s"} of its own" else "Uses the profile's settings")
                     val opts = buildList {
                         if (d.changedCount > 0) add("reset" to "Use the profile's settings here")
@@ -502,22 +504,37 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                     add(SRow.Go(d.shownName, bits.joinToString(" · "), if (d.current) "This device" else "", onClick = if (opts.isEmpty()) null else {{
                         actions = Triple(d.shownName, opts) { v ->
                             // The server hears after the five seconds of Undo.
-                            if (v != "reset") goneDevice = d.id
-                            Notice.undoable(if (v == "reset") "${d.shownName} now uses the profile's settings" else "${d.shownName} forgotten", { goneDevice = null }) {
+                            if (v != "reset") gone[d.id] = true
+                            Notice.undoable(if (v == "reset") "${d.shownName} now uses the profile's settings" else "${d.shownName} forgotten", { gone -= d.id }) {
                                 runCatching { if (v == "reset") c.resetDeviceSettings(d.id) else c.removeDevice(d.id) }
                                     .onSuccess { reload++ }
-                                    .onFailure { goneDevice = null; Notice.show("Nothing changed. " + failureText(it)) }
+                                    .onFailure { gone -= d.id; Notice.show("Nothing changed. " + failureText(it)) }
+                            }
+                        }
+                    }}))
+                }
+                add(SRow.Head(SIGNED_IN))
+                if (data.sessions.isEmpty() && !loading && !lost) add(SRow.Go("No sign-ins", "This server lists none for this account."))
+                data.sessions.filter { it.id !in gone }.forEach { s ->
+                    val bits = listOfNotNull(s.platform?.takeIf { it.isNotBlank() }, s.lastSeenAt?.takeIf { it.length >= 10 }?.let { "Last used " + app.aurora.touch.library.dayWord(it) })
+                    val who = s.deviceName.ifBlank { "Unnamed device" }
+                    add(SRow.Go(who, bits.joinToString(" · "), if (s.current) "This device" else "", onClick = if (s.current) null else {{
+                        actions = Triple(who, listOf("end" to "Sign it out")) { _ ->
+                            // As with a device forgotten, the server hears after the five seconds of Undo.
+                            gone[s.id] = true
+                            Notice.undoable("$who signed out", { gone -= s.id }) {
+                                runCatching { c.endLoginSession(s.id) }.onSuccess { reload++ }.onFailure { gone -= s.id; Notice.show("Nothing changed. " + failureText(it)) }
                             }
                         }
                     }}))
                 }
             }
-            "interface" -> {
+            "title-pages" -> {
+                add(SRow.Head("Cards"))
                 add(SRow.Pick("Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), Prefs.cardScore) { Prefs.chooseCardScore(it) })
                 add(web("Menu and card buttons", "The web app's menu order and card buttons. This app keeps its own tabs."))
-            }
-            "title-pages" -> {
+                add(SRow.Head("Title pages"))
                 remotePick(SettingKeys.TITLE_ART, "Show title art", "The title's logo over its artwork. Off sets the name in type.", listOf(yes to "On", no to "Off"))?.let(::add)
                 remotePick(Roaming.HIDE_IMAGES, "Hide stills of unwatched episodes", "Blurs the pictures of episodes after the one you're on.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(Roaming.HIDE_TEXT, "Hide descriptions of unwatched episodes", "Keeps what happens in later episodes out of sight.", listOf(no to "Off", yes to "On"))?.let(::add)
@@ -528,7 +545,9 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                     listOf("combined" to "One row", "separate" to "Two rows").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.NEW_FIRST, "New episodes first in Next Up", "Episodes that just came out go ahead of ones you left waiting.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(SettingKeys.HIDE_WATCHED, "Hide watched titles in rows", "Finished films and series drop out of Home and genre rows. Continue watching stays.", listOf(no to "Off", yes to "On"))?.let(::add)
+                remotePick(SettingKeys.AUTO_REQUEST, "Request titles saved to My List", "A title you save that your server lacks is requested for you.", listOf(yes to "On", no to "Off"))?.let(::add)
                 add(web("Home rows", "Hide, add and order Home's rows."))
+                add(web("Taste and matches", "Your taste profile and how matches are worked out.", "personalize"))
             }
             "libraries" -> {
                 val hidden = SettingKeys.libraryIds(remote[SettingKeys.HIDDEN_LIBRARIES])
@@ -543,19 +562,20 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 }
                 if ((data.libraries.isEmpty() || SettingKeys.HIDDEN_LIBRARIES !in remote) && !loading && !lost) add(SRow.Go("Libraries", "This server keeps no library choices for profiles."))
             }
-            "personalize" -> {
-                remotePick(SettingKeys.AUTO_REQUEST, "Request titles saved to My List", "A title you save that your server lacks is requested for you.", listOf(yes to "On", no to "Off"))?.let(::add)
-                add(web("Taste and matches", "Your taste profile and how matches are worked out."))
-            }
             "notifications" -> {
                 val a = data.alerts
                 if (a == null) { if (!loading && !lost) add(SRow.Go("Notifications", "This server keeps no alerts for profiles.")) }
                 else {
+                    // The switch turns under the finger. A server that does not take it turns it back, with a word.
+                    fun put(want: NotificationPrefs, send: suspend () -> Unit) {
+                        data = data.with(want)
+                        scope.launch { runCatching { send() }.onFailure { data = data.with(a); Notice.show("Couldn't save that to Silo. Try again.") } }
+                    }
                     add(SRow.Pick("Alerts", "New episodes of series you watch, and requests that arrive, in Notifications.", onOff, b(a.enabled)) { v ->
-                        scope.launch { runCatching { c.setNotificationPrefs(enabled = v == "on") }.onSuccess { reload++ }.onFailure { Notice.show(failureText(it)) } }
+                        put(a.copy(enabled = v == "on")) { c.setNotificationPrefs(enabled = v == "on") }
                     })
                     add(SRow.Pick("New episodes", "An alert when a series you watch gets a new episode.", onOff, b(a.notifyNextUp)) { v ->
-                        scope.launch { runCatching { c.setNotificationPrefs(nextUp = v == "on") }.onSuccess { reload++ }.onFailure { Notice.show(failureText(it)) } }
+                        put(a.copy(notifyNextUp = v == "on")) { c.setNotificationPrefs(nextUp = v == "on") }
                     })
                 }
             }
@@ -566,17 +586,6 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                     signOut()
                 })
                 add(web(PASSWORD, "Change your password or link a sign-in method.", "account"))
-            }
-            "sessions" -> {
-                if (data.sessions.isEmpty() && !loading && !lost) add(SRow.Go("No sessions", "This server lists no sign-ins for this account."))
-                data.sessions.forEach { s ->
-                    val bits = listOfNotNull(s.platform?.takeIf { it.isNotBlank() }, s.lastSeenAt?.takeIf { it.length >= 10 }?.let { "Last used ${it.take(10)}" })
-                    add(SRow.Go(s.deviceName.ifBlank { "Unnamed device" }, bits.joinToString(" · "), if (s.current) "This device" else "", onClick = if (s.current) null else {{
-                        actions = Triple(s.deviceName.ifBlank { "This sign-in" }, listOf("end" to "Sign it out")) { _ ->
-                            scope.launch { runCatching { c.endLoginSession(s.id) }.onSuccess { Notice.show("Signed out"); reload++ }.onFailure { Notice.show(failureText(it)) } }
-                        }
-                    }}))
-                }
             }
             "app" -> {
                 add(SRow.Go("Version", "${env.brandName} ${env.version}"))
@@ -612,7 +621,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
         }
     }
     if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it) }
-    if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
+    if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
     actions?.let { (title, opts, run) -> ChoiceSheet(title, opts, null, { run(it) }) { actions = null } }
 }
@@ -629,7 +638,7 @@ val SUB_SIZES = listOf(75, 100, 125, 150, 200)
 fun subSizeWord(v: Int): String = when (v) { 75 -> "Small"; 100 -> "Normal"; 125 -> "Large"; 150 -> "Larger"; 200 -> "Largest"; else -> "$v%" }
 val SUB_COLOURS = listOf("white" to "White", "yellow" to "Yellow", "cyan" to "Light blue", "green" to "Green")
 val SUB_GROUNDS = listOf("shadow" to "Shadow", "outline" to "Outline", "box" to "Dark box")
-val SUB_HEIGHTS = listOf("low" to "Low", "middle" to "A little higher", "high" to "High")
+val SUB_HEIGHTS = listOf("low" to "Low", "middle" to "Middle", "high" to "High")
 fun subColour(key: String): Color = when (key) { "yellow" -> Color(0xFFFFE45C); "cyan" -> Color(0xFF8BE9FF); "green" -> Color(0xFF9CF29C); else -> Color.White }
 
 /** Two lines of subtitle over a night picture, drawn as the player will draw them. */
@@ -647,11 +656,11 @@ internal fun SubtitleSample(modifier: Modifier = Modifier) {
 
 /** A new PIN, typed twice. [onPin] gets its hash. */
 @Composable
-internal fun PinSetUp(title: String, line: String, onClose: () -> Unit, onPin: (String) -> Unit) {
+internal fun PinSetUp(title: String, line: String, onClose: () -> Unit, later: String? = null, onPin: (String) -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
     val f = first
     androidx.compose.runtime.key(f) {
-        if (f == null) PadSheet(title, line, SimpleLock.DIGITS, hide = true, onClose = onClose) { pin -> first = pin; null }
+        if (f == null) PadSheet(title, line, SimpleLock.DIGITS, hide = true, other = later?.let { it to {} }, onClose = onClose) { pin -> first = pin; null }
         else PadSheet("$title, once more", "Type the same PIN again.", SimpleLock.DIGITS, hide = true, onClose = onClose) { pin ->
             if (pin != f) { first = null; Notice.show("Those two PINs differ. Start again."); null }
             else { onClose(); onPin(SimpleLock.hash(pin)); null }

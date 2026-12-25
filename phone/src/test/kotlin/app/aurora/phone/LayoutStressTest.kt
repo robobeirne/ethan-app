@@ -80,8 +80,8 @@ abstract class StressBase(private val case: String) {
         rule.onNode(hasText("Titles, people, genres")).performTextInput("salt")
         rule.seek("Not on your server")
         snap("search")
-        press(hasContentDescription("Salt Flats, Getting 43%"))
-        waitFor("Downloading 43%")
+        press(hasContentDescription("Salt Flats, On its way to your server, 43%"))
+        waitFor("On its way to your server, 43%")
         snap("request")
     }
 }

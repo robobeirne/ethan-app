@@ -2,6 +2,16 @@ package app.aurora.touch
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -9,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.heading
 import app.aurora.touch.design.left
+import app.aurora.touch.design.notch
 import app.aurora.touch.design.melts
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.ChipRow
@@ -88,6 +99,31 @@ import kotlinx.coroutines.launch
 
 /** A page of titles that loads more as it is scrolled. */
 class Pager(private val fetch: suspend (cursor: String?) -> Pair<List<Item>, String?>) {
+    /** How many titles of the list stand before the first one here, for a list that was opened at a letter. */
+    var above by mutableStateOf(0)
+        private set
+    private var before: (suspend (from: Int, count: Int) -> List<Item>)? = null
+    private var climbing = false
+
+    /** Opens the list at its title number [at]. [before] reads [count] titles from number [from] on, for a scroll back up. */
+    fun from(at: Int, before: suspend (from: Int, count: Int) -> List<Item>): Pager = apply { if (items.isEmpty()) above = at; this.before = before }
+
+    /** Reads what stands above the first title here. A failed try is silent: the next scroll asks again. */
+    suspend fun up() {
+        val ask = before ?: return
+        if (climbing || above == 0 || items.isEmpty()) return
+        climbing = true
+        try {
+            val n = minOf(above, STEP_UP)
+            val got = ask(above - n, n)
+            val here = items.mapTo(HashSet()) { it.id }
+            Snapshot.withMutableSnapshot { items.addAll(0, got.filter { it.id !in here }); above -= n }
+        } catch (e: CancellationException) { throw e } catch (_: Throwable) {} finally { climbing = false }
+    }
+
+    /** Reads on until the list is whole or an answer fails: a sort or a choice made here needs every title. */
+    suspend fun all() { while (!done && error == null) { if (busy) kotlinx.coroutines.delay(50) else more() } }
+
     val items = mutableStateListOf<Item>()
     var error by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
@@ -101,7 +137,7 @@ class Pager(private val fetch: suspend (cursor: String?) -> Pair<List<Item>, Str
     /** Reads the first page again and puts it in place of the old titles in one step. A failed try leaves them. */
     suspend fun again() {
         round = Fresh.round
-        if (busy || fixed) return
+        if (busy || fixed || before != null) return
         busy = true; Fresh.busy++
         try {
             val (page, next) = fetch(null)
@@ -136,6 +172,9 @@ class Pager(private val fetch: suspend (cursor: String?) -> Pair<List<Item>, Str
     }
 }
 
+/** Titles read at a time on the way back up from a letter: whole lines for a grid of two to six. */
+private const val STEP_UP = 60
+
 /** A Home row in full. */
 @Composable
 fun RowScreen(sectionId: String, name: String, width: Int) {
@@ -163,7 +202,15 @@ class Cell(val across: Int, val gap: Dp, val draw: @Composable (Item) -> Unit)
 fun PagedGrid(
     pager: Pager, width: Int, state: LazyGridState, header: (@Composable () -> Unit)? = null,
     caption: ((Item) -> String?)? = null, empty: Pair<String, String> = "Nothing here" to "Silo returned no titles.",
-    actions: ((Item) -> List<Pair<String, () -> Unit>>)? = null, lead: String? = null, aside: (@Composable () -> Unit)? = null, dots: Boolean = false, cell: Cell? = null,
+    actions: ((Item) -> List<Pair<String, () -> Unit>>)? = null, lead: String? = null, aside: (@Composable () -> Unit)? = null, dots: Boolean = false,
+    /** Another cell than the poster, as a child's place has. */
+    cell: Cell? = null,
+    /** Titles begun: a tap plays, the cards say so, and their menu can take them out of Continue watching. */
+    resume: Boolean = false,
+    /** Puts what was read in another order, or shows a part of it. The page has then read all of it. */
+    arrange: ((List<Item>) -> List<Item>)? = null,
+    /** What still belongs here: a title taken off My List goes at once. */
+    keep: ((Item) -> Boolean)? = null,
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.more() }
@@ -173,9 +220,12 @@ fun PagedGrid(
             if (last >= state.layoutInfo.totalItemsCount - 12) pager.more()
         }
     }
+    // Opened at a letter, the list also grows upwards: what comes before stands there as the finger goes up.
+    LaunchedEffect(pager, state) { snapshotFlow { (pager.items.isNotEmpty() && state.firstVisibleItemIndex < 12) to pager.above }.collect { (near, above) -> if (near && above > 0) pager.up() } }
+    if (arrange != null) LaunchedEffect(pager, pager.done) { pager.all() }
     ToTop { state.animateScrollToItem(0) }
     val paned = width >= PANE
-    val shown = if (actions != null) pager.items else Changed.left(pager.items, false)
+    val shown = (if (actions != null) pager.items else Changed.left(pager.items, resume)).let { l -> if (keep == null) l else l.filter(keep) }.let { l -> if (arrange == null) l else if (pager.done || pager.error != null) arrange(l) else emptyList() }
     val first = shown.firstOrNull().takeIf { paned && lead != null }
     val side = first != null || (paned && aside != null)
     val pane = if (first != null && shown.size == 1) 560 else (width * 0.3f).toInt().coerceIn(280, 400)
@@ -184,14 +234,14 @@ fun PagedGrid(
             if (first != null) LeadTitle(lead!!, first, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
         }
         Grid(pager, shown.drop(if (first != null) 1 else 0), if (side) width - pane else width, state, if (side || aside == null) header else ({ Column(Modifier.fillMaxWidth()) { if (!paned) aside(); header?.invoke() } }),
-            caption, empty, actions, dots, first != null, cell) { scope.launch { pager.more() } }
+            caption, empty, actions, dots, first != null, cell, resume) { scope.launch { pager.more() } }
     }
 }
 
 @Composable
 private fun Grid(
     pager: Pager, shown: List<Item>, width: Int, state: LazyGridState, header: (@Composable () -> Unit)?, caption: ((Item) -> String?)?, empty: Pair<String, String>,
-    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, cell: Cell?, retry: () -> Unit,
+    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, cell: Cell?, resume: Boolean, retry: () -> Unit,
 ) {
     val env = LocalEnv.current
     val nav = LocalNav.current
@@ -219,6 +269,8 @@ private fun Grid(
             else -> base
         }
     }
+    // A narrow card's mark says it in one short word, and is never cut.
+    val narrow = (width.dp - G.gutter * 2 - G.cardGap * (columns - 1)) / columns < 112.dp
     LazyVerticalGrid(
         GridCells.Fixed(columns), state = state, modifier = Modifier.fillMaxSize().melts { state.left() },
         contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
@@ -229,7 +281,11 @@ private fun Grid(
         items(shown, key = { it.id }) { item ->
             if (cell != null) Box(Modifier.animateItem()) { cell.draw(item) }
             else CompositionLocalProvider(LocalDots provides dots) {
-                PosterCard(item, env.catalog, onHold = { CardMenu.open(item, extra = actions?.invoke(item).orEmpty()) }, modifier = Modifier.animateItem(), line = caption?.invoke(item)) { nav.open(Page.Title(item.detailTarget, item.title)) }
+                // A series no episode is known of opens its page; everything else that was begun plays on.
+                val plays = resume && !item.isSeries
+                PosterCard(item, env.catalog, onHold = { CardMenu.open(item, plays, actions?.invoke(item).orEmpty()) }, modifier = Modifier.animateItem(), small = narrow, line = caption?.invoke(item), plays = plays) {
+                    if (plays && !env.demo) env.play(item, app.aurora.silo.PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
+                }
             }
         }
         if (pager.busy) items(columns) { app.aurora.touch.design.BonePoster() }
@@ -258,7 +314,7 @@ private fun LeadTitle(head: String, item: Item, line: String?, actions: List<Pai
         Lifted(lift, Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(G.surface, RoundedCornerShape(G.rPanel)), RoundedCornerShape(G.rPanel)) {
             app.aurora.touch.design.HeroArt(env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl), name, Modifier.fillMaxSize(),
                 androidx.compose.ui.geometry.Rect(0.25f, 0.2f, 0.75f, 0.7f), app.aurora.touch.design.Melt(), grey = G.mono)
-            item.progress?.let { app.aurora.touch.design.ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) }
+            Changed.progress(item)?.let { app.aurora.touch.design.ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) }
         }
         Gap(h = 12.dp)
         T(name, Type.page, maxLines = 2)
@@ -270,7 +326,7 @@ private fun LeadTitle(head: String, item: Item, line: String?, actions: List<Pai
     }
     Gap(h = 16.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PillButton(if (item.progress != null) "Resume" else "Play", Icons.play, primary = true, onClick = { if (env.demo) open() else env.play(item, PlayRequest(item.playTarget)) })
+        PillButton(if (Changed.progress(item) != null) "Resume" else "Play", Icons.play, primary = true, onClick = { if (env.demo) open() else env.play(item, PlayRequest(item.playTarget)) })
         Box(Modifier.size(48.dp).tap("Options for $name", null, menu), contentAlignment = Alignment.Center) { Icon(Icons.more, null, Modifier.size(24.dp), tint = G.ink) }
     }
 }
@@ -283,7 +339,7 @@ fun EmptyNote(head: String, line: String, modifier: Modifier = Modifier, icon: a
 /** A list to pick one from, rising from the bottom, as the TV's option panel. What follows a line break in a name is its small print. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, icon: ((K) -> androidx.compose.ui.graphics.vector.ImageVector?)? = null, onClose: () -> Unit) {
+fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, off: Set<K> = emptySet(), icon: ((K) -> androidx.compose.ui.graphics.vector.ImageVector?)? = null, onClose: () -> Unit) {
     if (title == null) return
     LowSheet(onClose, androidx.compose.material3.rememberModalBottomSheetState()) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -292,13 +348,15 @@ fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?,
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 items(options, key = { it.second }) { (k, label) ->
                     val on = k == current
+                    // One that cannot be had stands dim, with the reason under it.
+                    val can = k !in off
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.padding(horizontal = 24.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(can, role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         icon?.invoke(k)?.let { Icon(it, null, Modifier.size(24.dp), tint = G.ink); app.aurora.touch.design.Gap(w = 16.dp) }
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                            T(label.substringBefore('\n'), Type.body, color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null)
+                            T(label.substringBefore('\n'), Type.body, color = if (on) G.ink else if (can) G.inkDim else G.muted, weight = if (on) FontWeight.SemiBold else null)
                             if ('\n' in label) T(label.substringAfter('\n'), Type.caption, color = G.muted)
                         }
                         if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.accent)
@@ -311,7 +369,7 @@ fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?,
 }
 
 /** A page's filters, kept in words, so a page come back to is filtered as it was. */
-private val FilterSaver = androidx.compose.runtime.saveable.Saver<BrowseFilter, String>({ kotlinx.serialization.json.Json.encodeToString(BrowseFilter.serializer(), it) }, { kotlinx.serialization.json.Json.decodeFromString(BrowseFilter.serializer(), it) })
+internal val FilterSaver = androidx.compose.runtime.saveable.Saver<BrowseFilter, String>({ kotlinx.serialization.json.Json.encodeToString(BrowseFilter.serializer(), it) }, { kotlinx.serialization.json.Json.decodeFromString(BrowseFilter.serializer(), it) })
 
 /**
  * A grid of titles under a filter, as the TV's browse page: its name, then Sort, Watched, Score,
@@ -321,32 +379,103 @@ private val FilterSaver = androidx.compose.runtime.saveable.Saver<BrowseFilter, 
 fun BrowseScreen(initial: BrowseFilter, width: Int) {
     val env = LocalEnv.current
     var f by rememberSaveable(initial, stateSaver = FilterSaver) { mutableStateOf(initial) }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    val facets = rememberLoad(f.type, env.demo) { env.catalog.facets(f.type?.takeIf { it != "video" }) }
     val asked = f
     val pager = rememberPager("browse", f, env.demo, env.store.profile?.id) { cursor ->
         val p = env.catalog.query(asked.toQuery(foreignApart = true).copy(cursor = cursor))
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
     }
-    val sortName = SORTS.firstOrNull { it.first == f.sort }?.second ?: "Added to server"
-    val watchedNames = listOf("all" to "Any", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched")
-    val genres = (facets.state as? Load.Done)?.value?.genres.orEmpty()
-    val scoreName = SCORE_RANGES.firstOrNull { it.first == f.minImdb && it.second == f.maxImdb }?.third ?: "Any score"
     SkyBox { Headed(app.aurora.silo.look.RowNames.plain(f.title ?: "Browse")) { Column(Modifier.fillMaxSize()) {
-        ChipRow(Modifier.padding(bottom = 8.dp)) {
-            Chip("Sort: $sortName", opens = true) { open = "sort" }
-            Chip(if (f.watched == "all") "Watched" else watchedNames.first { it.first == f.watched }.second, selected = f.watched != "all", opens = true) { open = "watched" }
-            Chip(if (f.minImdb == null && f.maxImdb == null) "IMDb score" else "IMDb $scoreName", selected = f.minImdb != null || f.maxImdb != null, opens = true) { open = "score" }
-            if (genres.isNotEmpty() && initial.genre == null) Chip(f.genre ?: "Genre", selected = f.genre != null, opens = true) { open = "genre" }
-            if (initial.decade == null) Chip(f.decade?.let { "${it}s" } ?: "Decade", selected = f.decade != null, opens = true) { open = "decade" }
-        }
+        FilterChips(f, SORTS, genre = initial.genre == null, decade = initial.decade == null) { f = it }
         PagedGrid(pager, width, rememberLazyGridState(), caption = { gridCaption(it, f.sort) },
             empty = "Nothing matches" to "No titles on your server fit these filters. Take one off to see more.")
     } } }
-    ChoiceSheet(if (open == "sort") "Sort by" else null, SORTS, f.sort, { f = f.copy(sort = it) }) { open = null }
-    ChoiceSheet(if (open == "watched") "Watched" else null, watchedNames, f.watched, { f = f.copy(watched = it) }) { open = null }
+}
+
+/** What Watched offers on a grid. */
+private val WATCHED_CHOICES = listOf("all" to "Any", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched")
+
+/**
+ * The filters over a grid: Sort, Watched, IMDb score, Genre and Decade as chips that each open a list.
+ * One that is on reads as what it holds, and with any on the last chip takes them all off.
+ */
+@Composable
+internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, genre: Boolean = true, decade: Boolean = true, onChange: (BrowseFilter) -> Unit) {
+    val env = LocalEnv.current
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val facets = rememberLoad(f.type, env.demo) { env.catalog.facets(f.type?.takeIf { it != "video" }) }
+    val genres = (facets.state as? Load.Done)?.value?.genres.orEmpty()
+    val scored = f.minImdb != null || f.maxImdb != null
+    ChipRow(Modifier.padding(bottom = 8.dp)) {
+        Chip("Sort: " + (sorts.firstOrNull { it.first == f.sort } ?: sorts.first()).second, opens = true) { open = "sort" }
+        Chip(if (f.watched == "all") "Watched" else WATCHED_CHOICES.first { it.first == f.watched }.second, selected = f.watched != "all", opens = true) { open = "watched" }
+        Chip(if (!scored) "IMDb score" else "IMDb " + (SCORE_RANGES.firstOrNull { it.first == f.minImdb && it.second == f.maxImdb }?.third ?: "Any score"), selected = scored, opens = true) { open = "score" }
+        if (genres.isNotEmpty() && genre) Chip(f.genre ?: "Genre", selected = f.genre != null, opens = true) { open = "genre" }
+        if (decade) Chip(f.decade?.let { "${it}s" } ?: "Decade", selected = f.decade != null, opens = true) { open = "decade" }
+        if (f.watched != "all" || scored || genre && f.genre != null || decade && f.decade != null) Chip("Clear filters") {
+            onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade))
+        }
+    }
+    ChoiceSheet(if (open == "sort") "Sort by" else null, sorts, f.sort, { onChange(f.copy(sort = it)) }) { open = null }
+    ChoiceSheet(if (open == "watched") "Watched" else null, WATCHED_CHOICES, f.watched, { onChange(f.copy(watched = it)) }) { open = null }
     ChoiceSheet(if (open == "score") "IMDb score" else null, SCORE_RANGES.map { (it.first to it.second) to it.third }, f.minImdb to f.maxImdb,
-        { (a, b) -> f = f.copy(minImdb = a, maxImdb = b) }) { open = null }
-    ChoiceSheet(if (open == "genre") "Genre" else null, listOf<String?>(null).map { it to "Every genre" } + genres.map { it to it }, f.genre, { f = f.copy(genre = it) }) { open = null }
-    ChoiceSheet(if (open == "decade") "Decade" else null, listOf<Int?>(null).map { it to "Every decade" } + (2020 downTo 1920 step 10).map { it to "${it}s" }, f.decade, { f = f.copy(decade = it) }) { open = null }
+        { (a, b) -> onChange(f.copy(minImdb = a, maxImdb = b)) }) { open = null }
+    ChoiceSheet(if (open == "genre") "Genre" else null, listOf<String?>(null).map { it to "Every genre" } + genres.map { it to it }, f.genre, { onChange(f.copy(genre = it)) }) { open = null }
+    ChoiceSheet(if (open == "decade") "Decade" else null, listOf<Int?>(null).map { it to "Every decade" } + (2020 downTo 1920 step 10).map { it to "${it}s" }, f.decade, { onChange(f.copy(decade = it)) }) { open = null }
+}
+
+/** The width of [LetterStrip], as wide as a thumb needs. */
+internal const val STRIP = 48
+
+/**
+ * The letters of a list sorted A to Z, down its right edge. A finger laid on it and drawn along it names the
+ * letter it is over, large beside it, and lets go of the list there. A screen reader moves it as a slider.
+ * In a low window every second or third letter is a dot, and the finger still finds them all.
+ */
+@Composable
+internal fun LetterStrip(letters: List<app.aurora.silo.Letter>, now: String?, onPick: (app.aurora.silo.Letter) -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var held by remember(letters) { mutableStateOf<Int?>(null) }
+    val at = letters.indexOfFirst { it.letter == now }.coerceAtLeast(0)
+    val pick by androidx.compose.runtime.rememberUpdatedState(onPick)
+    fun spoken(l: app.aurora.silo.Letter) = if (l.letter == "#") "Numbers and symbols" else l.letter
+    BoxWithConstraints(Modifier.width(STRIP.dp).fillMaxHeight().padding(top = 8.dp, bottom = foot(16)), contentAlignment = Alignment.Center) {
+        val room = maxHeight
+        val each = (room / letters.size).coerceAtMost(24.dp)
+        val step = kotlin.math.ceil(14f / each.value.coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+        Box(Modifier.width(STRIP.dp).height(each * letters.size).semantics {
+            contentDescription = "Jump to a letter"
+            stateDescription = spoken(letters[at])
+            progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(at.toFloat(), 0f..(letters.size - 1).coerceAtLeast(1).toFloat(), (letters.size - 2).coerceAtLeast(0))
+            setProgress { v -> pick(letters[v.toInt().coerceIn(0, letters.lastIndex)]); true }
+        }.pointerInput(letters) {
+            awaitEachGesture {
+                fun over(y: Float) = (y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                val down = awaitFirstDown()
+                down.consume(); held = over(down.position.y); haptic.notch()
+                while (true) {
+                    val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    c.consume()
+                    if (!c.pressed) { held?.let { pick(letters[it]) }; break }
+                    over(c.position.y).let { if (it != held) { held = it; haptic.notch() } }
+                }
+                held = null
+            }
+        }) {
+            // The letters are marks on a scale: they keep their size when the text grows, and the held one stands large.
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 1f)) {
+                Column(Modifier.clearAndSetSemantics {}) { letters.forEachIndexed { i, l ->
+                    val on = i == (held ?: at)
+                    Box(Modifier.width(STRIP.dp).height(each), contentAlignment = Alignment.Center) {
+                        if (i % step == 0 || on) T(l.letter, Type.caption, color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                        else if (i % step == step / 2) Box(Modifier.size(4.dp).clip(CircleShape).background(G.muted))
+                    }
+                } }
+                held?.let { i ->
+                    Box(Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(-72.dp.roundToPx(), (each * i + each / 2 - 32.dp).roundToPx()) }.requiredSize(64.dp).clip(CircleShape).background(G.surfaceHi).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                        T(letters[i].letter, Type.headline)
+                    }
+                }
+            }
+        }
+    }
 }

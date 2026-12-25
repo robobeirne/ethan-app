@@ -236,12 +236,13 @@ final class ScenarioTests: FakeSiloCase {
         waitSeen("the stream closed") { $0.open.isEmpty }
     }
 
-    /// Leaving mid-episode pauses it and gives the stream back to Silo at once; coming back opens a
-    /// fresh stream at the same second, paused. Ended mid-episode while out of sight, the app leaves
+    /// Leaving a paused episode gives the stream back to Silo at once; coming back opens a fresh stream
+    /// at the same second, still paused. One that plays goes on in the corner of the screen instead. Ended mid-episode while out of sight, the app leaves
     /// nothing open and starts again signed in.
     func testLeavingAndComingBackMidEpisode() {
         start(); signIn(); playFirstEpisode()
         wait("Recap skipped", timeout: 45)
+        pausePlayer()
         XCUIDevice.shared.press(.home)
         let left = waitSeen("the stream closed when the app left the screen") { $0.starts.count == 1 && $0.open.isEmpty }
         let at = left.stopPositions.last ?? -1
@@ -262,6 +263,7 @@ final class ScenarioTests: FakeSiloCase {
         // Out of sight mid-episode, then ended, as iOS does to make room: nothing stays open.
         tap("Play S1:E1")
         wait("Recap skipped", timeout: 45)
+        pausePlayer()
         XCUIDevice.shared.press(.home)
         waitSeen("the third stream closed when the app left the screen") { $0.starts.count == 3 && $0.open.isEmpty }
         app.terminate()

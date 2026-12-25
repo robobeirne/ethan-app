@@ -2,14 +2,38 @@
 
 package app.aurora.ios
 
+import kotlinx.cinterop.CValue
+import platform.AVFoundation.AVPlayerItem
+import platform.AVFoundation.AVPlayerItemLegibleOutput
+import platform.AVFoundation.AVPlayerItemLegibleOutputPushDelegateProtocol
+import platform.AVFoundation.AVPlayerItemOutput
+import platform.AVFoundation.AVTextStyleRule
+import platform.AVFoundation.addOutput
+import platform.AVFoundation.removeOutput
+import platform.AVFoundation.textStyleRules
+import platform.CoreFoundation.CFRetain
+import platform.CoreFoundation.CFStringRef
+import platform.CoreMedia.CMTime
+import platform.CoreMedia.CMTimeGetSeconds
+import platform.CoreMedia.kCMTextMarkupAttribute_CharacterBackgroundColorARGB
+import platform.CoreMedia.kCMTextMarkupAttribute_CharacterEdgeStyle
+import platform.CoreMedia.kCMTextMarkupAttribute_ForegroundColorARGB
+import platform.CoreMedia.kCMTextMarkupAttribute_OrthogonalLinePositionPercentageRelativeToWritingDirection
+import platform.CoreMedia.kCMTextMarkupAttribute_RelativeFontSize
+import platform.CoreMedia.kCMTextMarkupCharacterEdgeStyle_DropShadow
+import platform.CoreMedia.kCMTextMarkupCharacterEdgeStyle_None
+import platform.CoreMedia.kCMTextMarkupCharacterEdgeStyle_Uniform
+import platform.Foundation.CFBridgingRelease
+import platform.Foundation.NSAttributedString
+import platform.UIKit.UIControl
+import platform.UIKit.UIView
+import platform.darwin.dispatch_get_main_queue
 import app.aurora.silo.Cues
 import app.aurora.silo.languageName
 import app.aurora.silo.offline.LocalSubtitle
 import app.aurora.touch.Prefs
 import app.aurora.touch.subColour
 import platform.UIKit.NSLayoutConstraint
-import platform.UIKit.UILayoutConstraintAxisHorizontal
-import platform.UIKit.UIStackView
 import kotlinx.cinterop.ObjCAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,17 +70,21 @@ import platform.UIKit.popoverPresentationController
 import platform.darwin.NSObject
 
 /**
- * The subtitle files kept beside a download, drawn over the picture. Apple's player offers only the
- * tracks inside the film, so these get a button of their own, which comes and goes with a tap as
- * Apple's controls do. [chosen] hears what the viewer picked: a language, or null for none.
+ * What this app adds to Apple's player for subtitles, and its own buttons. The files kept beside a
+ * download are drawn here, for Apple's player offers only the tracks inside the film. A stream's own
+ * lines wear the look chosen in Settings too, and take the viewer's timing. The buttons come and go
+ * with Apple's controls. [chosen] hears what the viewer picked: a language, or null for none.
  */
 internal class SubtitleLayer(
     private val vc: AVPlayerViewController,
     private val scope: CoroutineScope,
     private val position: () -> Double,
-    private val button: UIButton,
-    /** The player's own button, beside this one and shown with it. */
+    /** True while the film rests: Apple's controls then stay up. */
+    private val resting: () -> Boolean,
+    /** Options, at the top. */
     private val more: UIButton,
+    /** Next, beside Apple's skip buttons. It shows only where [follows] says that something can come next. */
+    private val next: UIButton,
     private val chosen: (LocalSubtitle?) -> Unit,
 ) {
     private var files: List<LocalSubtitle> = emptyList()
@@ -66,7 +94,15 @@ internal class SubtitleLayer(
     private var hide: Job? = null
     /** How much later the lines show than their file says, in milliseconds. */
     var delayMs = 0
-    private val taps = Taps { peek() }
+    var follows = false
+    /** The download has files to choose from. */
+    val any: Boolean get() = files.isNotEmpty()
+    private var up = false
+    private val taps = Taps { onButton -> if (up && !onButton) fold() else peek() }
+    /** The lines of a stream, taken from Apple's player while they are to come sooner or later than it shows them. */
+    private var lines: StreamLines? = null
+    private var linesOf: AVPlayerItem? = null
+    private var linesClock: Job? = null
 
     private var low: NSLayoutConstraint? = null
     private val words = UILabel().apply {
@@ -85,13 +121,12 @@ internal class SubtitleLayer(
             words.widthAnchor.constraintLessThanOrEqualToAnchor(o.widthAnchor, multiplier = 0.86).active = true
         }
         dress()
-        button.hidden = true
         more.hidden = true
-        val row = UIStackView(arrangedSubviews = listOf(button, more)).apply { axis = UILayoutConstraintAxisHorizontal; spacing = 10.0; translatesAutoresizingMaskIntoConstraints = false }
-        vc.view.addSubview(row)
-        row.centerXAnchor.constraintEqualToAnchor(vc.view.centerXAnchor).active = true
-        row.topAnchor.constraintEqualToAnchor(vc.view.safeAreaLayoutGuide.topAnchor, constant = 12.0).active = true
-        val tap = UITapGestureRecognizer(taps, NSSelectorFromString("tapped"))
+        next.hidden = true
+        vc.view.addSubview(more)
+        more.centerXAnchor.constraintEqualToAnchor(vc.view.centerXAnchor).active = true
+        more.topAnchor.constraintEqualToAnchor(vc.view.safeAreaLayoutGuide.topAnchor, constant = 12.0).active = true
+        val tap = UITapGestureRecognizer(taps, NSSelectorFromString("tapped:"))
         tap.cancelsTouchesInView = false
         tap.delegate = taps
         vc.view.addGestureRecognizer(tap)
@@ -118,7 +153,6 @@ internal class SubtitleLayer(
     fun offer(list: List<LocalSubtitle>, first: LocalSubtitle?) {
         files = list
         show(first)
-        button.hidden = true
         peek()
     }
 
@@ -141,12 +175,56 @@ internal class SubtitleLayer(
         }
     }
 
-    /** Shows the buttons for a few seconds. */
+    /** Shows the buttons as Apple shows its own: for a few seconds after the last touch, and for as long as the film rests. */
     private fun peek() {
-        button.hidden = files.isEmpty()
+        up = true
         more.hidden = false
+        next.hidden = !follows
         hide?.cancel()
-        hide = scope.launch { delay(6_000); button.hidden = true; more.hidden = true }
+        hide = scope.launch { do { delay(HIDE_MS) } while (resting()); fold() }
+    }
+
+    private fun fold() { up = false; hide?.cancel(); more.hidden = true; next.hidden = true }
+
+    /**
+     * Dresses the lines that Apple's player draws from the stream as Settings says. With a timing of the
+     * viewer's own they are taken from it, and drawn here at their new time.
+     */
+    fun onStream(item: AVPlayerItem?) {
+        item?.textStyleRules = listOfNotNull(AVTextStyleRule.textStyleRuleWithTextMarkupAttributes(look()))
+        val wanted = item != null && delayMs != 0
+        if (!wanted || linesOf !== item) {
+            linesClock?.cancel(); linesClock = null
+            lines?.let { l -> linesOf?.removeOutput(l.output) }
+            lines = null; linesOf = null
+            if (on == null) words.hidden = true
+        }
+        if (!wanted || item == null) return
+        val l = lines ?: StreamLines().also { lines = it; linesOf = item; item.addOutput(it.output) }
+        // Lines that come sooner have to be read ahead by as much.
+        l.output.advanceIntervalForDelegateInvocation = maxOf(0, -delayMs) / 1000.0 + 1.0
+        if (linesClock == null) linesClock = scope.launch {
+            while (isActive) {
+                if (on == null) {
+                    val now = l.at(position() - delayMs / 1000.0)
+                    if (now != null && words.text != now) words.text = now
+                    words.hidden = now == null
+                }
+                delay(100)
+            }
+        }
+    }
+
+    /** The look of Settings in the terms of Apple's own subtitles. */
+    private fun look(): Map<Any?, Any?> = buildMap {
+        fun put(key: CFStringRef?, v: Any?) { CFBridgingRelease(CFRetain(key ?: return))?.let { put(it, v) } }
+        val ink = subColour(Prefs.subColor)
+        put(kCMTextMarkupAttribute_RelativeFontSize, Prefs.subSize)
+        put(kCMTextMarkupAttribute_ForegroundColorARGB, listOf(1.0, ink.red.toDouble(), ink.green.toDouble(), ink.blue.toDouble()))
+        put(kCMTextMarkupAttribute_CharacterBackgroundColorARGB, listOf(if (Prefs.subGround == "box") 0.8 else 0.0, 0.0, 0.0, 0.0))
+        put(kCMTextMarkupAttribute_CharacterEdgeStyle, (if (Prefs.subGround == "outline") kCMTextMarkupCharacterEdgeStyle_Uniform else if (Prefs.subGround == "box") kCMTextMarkupCharacterEdgeStyle_None else kCMTextMarkupCharacterEdgeStyle_DropShadow)?.let { CFBridgingRelease(CFRetain(it)) })
+        // Low is Apple's own place, at the foot of the picture.
+        when (Prefs.subHeight) { "high" -> 74.0; "middle" -> 82.0; else -> null }?.let { put(kCMTextMarkupAttribute_OrthogonalLinePositionPercentageRelativeToWritingDirection, it) }
     }
 
     fun ask() {
@@ -156,20 +234,50 @@ internal class SubtitleLayer(
         files.forEach { line(name(it), it) }
         sheet.addAction(UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel, null))
         // On an iPad the sheet hangs from the button.
-        sheet.popoverPresentationController?.let { it.sourceView = button; it.sourceRect = button.bounds }
+        sheet.popoverPresentationController?.let { it.sourceView = more; it.sourceRect = more.bounds }
         vc.presentViewController(sheet, animated = true, completion = null)
     }
 
-    private fun name(s: LocalSubtitle): String = s.about.let { a ->
+    fun name(s: LocalSubtitle): String = s.about.let { a ->
         val language = languageName(a.language).ifBlank { a.language }
         a.title?.takeIf { it.isNotBlank() } ?: (language.ifBlank { "Subtitles" } + (if (a.forced) " (forced)" else "") + if (a.hearingImpaired) " (SDH)" else "")
     }
 
-    fun close() { clock?.cancel(); hide?.cancel(); files = emptyList() }
+    fun close() { clock?.cancel(); hide?.cancel(); linesClock?.cancel(); lines = null; linesOf = null; files = emptyList() }
 
-    /** Hears each tap on the player and takes none away from Apple's own controls. */
-    private class Taps(private val heard: () -> Unit) : NSObject(), UIGestureRecognizerDelegateProtocol {
-        @ObjCAction fun tapped() = heard()
+    private companion object {
+        /** As long as Apple's own controls stay after a touch. */
+        const val HIDE_MS = 4_000L
+    }
+
+    /** Hears each tap on the player and takes none away from Apple's own controls. [heard] is told whether it fell on a button. */
+    private class Taps(private val heard: (Boolean) -> Unit) : NSObject(), UIGestureRecognizerDelegateProtocol {
+        @ObjCAction fun tapped(of: UITapGestureRecognizer) {
+            val root = of.view
+            var v: UIView? = root?.hitTest(of.locationInView(root), withEvent = null)
+            while (v != null && v !is UIControl) v = v.superview
+            heard(v != null)
+        }
         override fun gestureRecognizer(gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWithGestureRecognizer: UIGestureRecognizer): Boolean = true
     }
+}
+
+/** A stream's subtitle lines as Apple's player reads them, each with its second, in place of the ones it would draw. */
+private class StreamLines : NSObject(), AVPlayerItemLegibleOutputPushDelegateProtocol {
+    val output = AVPlayerItemLegibleOutput().also { it.suppressesPlayerRendering = true; it.setDelegate(this, queue = dispatch_get_main_queue()) }
+    private val read = ArrayList<Pair<Double, String?>>()
+
+    /** What stands on the screen at [second], or null for nothing. */
+    fun at(second: Double): String? = read.lastOrNull { it.first <= second }?.second
+
+    override fun legibleOutput(output: AVPlayerItemLegibleOutput, didOutputAttributedStrings: List<*>, nativeSampleBuffers: List<*>, forItemTime: CValue<CMTime>) {
+        val at = CMTimeGetSeconds(forItemTime)
+        if (at.isNaN()) return
+        val said = didOutputAttributedStrings.filterIsInstance<NSAttributedString>().joinToString("\n") { it.string }.trim().ifBlank { null }?.split('\n')?.joinToString("\n") { " ${it.trim()} " }
+        read.removeAll { it.first >= at }
+        read += at to said
+        while (read.size > 200) read.removeAt(0)
+    }
+
+    override fun outputSequenceWasFlushed(output: AVPlayerItemOutput) { read.clear() }
 }

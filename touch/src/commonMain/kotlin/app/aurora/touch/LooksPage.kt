@@ -97,7 +97,7 @@ fun LookChooser(kids: Boolean) {
         val wide = (maxWidth - G.gutter * 2 - 12.dp * (across - 1)) / across
         // Where a page is wide and low the cards are too, so all of them stand on the first screen.
         val lines = (looks.size + across - 1) / across
-        val high = if (maxHeight.value.isInfinite()) wide else ((maxHeight - foot(24).coerceAtLeast(24.dp) - 100.dp) / lines - 56.dp).coerceIn(minOf(150.dp, wide), maxOf(150.dp, minOf(wide * 1.04f, 320.dp)))
+        val high = if (maxHeight.value.isInfinite()) wide else ((maxHeight - foot(24).coerceAtLeast(24.dp) - 100.dp) / lines - 76.dp).coerceIn(minOf(150.dp, wide), maxOf(150.dp, minOf(wide * 1.04f, 320.dp)))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter)) {
             T(looks.first { it.id == worn }.said() + ".", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), maxLines = 2)
             looks.chunked(across).forEach { line ->

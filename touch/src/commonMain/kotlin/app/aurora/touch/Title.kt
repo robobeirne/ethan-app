@@ -236,7 +236,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     val next = data.next
     val wide = isWide(width)
     var listed by remember(item.id) { mutableStateOf(Listed.of(item.id, item.userState?.inWatchlist)) }
-    var watched by remember(item.id) { mutableStateOf(Changed.played(item)) }
+    val watched = Changed.played(item)
     var rating by remember(item.id) { mutableStateOf(item.userRating) }
     var notInterested by remember(item.id) { mutableStateOf(item.userState?.notInterested == true) }
     var rateOpen by remember { mutableStateOf(false) }
@@ -256,7 +256,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     val versions = if (item.isSeries) emptyList() else item.versions
     var picked by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     val target = next ?: item
-    val resumable = target.progress != null
+    val resumable = Changed.progress(target) != null
     val playLabel = when {
         item.isSeries && next != null -> (if (resumable) "Resume " else "Play ") + (next.episodeLabel ?: "")
         resumable -> "Resume"
@@ -264,6 +264,8 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     }.trim()
 
     fun play(it: Item, request: PlayRequest) = env.start(it, request)
+    /** What Play does. A mark set a moment ago has taken the place away, though the server hears of it later. */
+    fun begin(incognito: Boolean = false) = play(target, PlayRequest(target.id, startAt = if (!resumable && target.progress != null) 0.0 else null, fileId = picked, incognito = incognito))
 
     // A series here in part: the seasons Silo's request service could still fetch, as on the TV.
     val tmdb = item.tmdbId?.toLongOrNull()
@@ -272,7 +274,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         if (!item.isSeries || tmdb == null || !runCatching { env.catalog.requestStatus().usable }.getOrDefault(false)) false
         else runCatching { env.catalog.requestDetail("series", tmdb) }.getOrNull()?.let { it.request.requestable && it.missing.isNotEmpty() } == true
     }
-    fun markWatched() = Doing.watched(env, item, !watched) { watched = it }
+    fun markWatched() = Doing.watched(env, item, !watched)
 
     val sections = buildList {
         if (item.isSeries) add(Section.Episodes)
@@ -319,15 +321,24 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         TitleTop(item, width, { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 0f }) {
             FactsLine(item, watched = watched)
             Gap(h = 16.dp)
-            val left = remainingText(target)
+            val left = remainingText(target).takeIf { resumable }
             // On a wide page Play is the button of Home's picture: as large, and at the same edge.
             val span = if (wide) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth()
-            PlayPill(playLabel + (left?.let { ", $it" } ?: ""), if (wide) Modifier.widthIn(min = WIDE_PLAY) else span) { play(target, PlayRequest(target.id, fileId = picked)) }
+            val big = density.fontScale > 1.2f
+            val said = playLabel + (left?.let { ", $it" } ?: "")
+            // A trailer stands beside Play: who doubts looks at it first. Large letters give each a line.
+            val clip: (@Composable (Modifier) -> Unit)? = if (kids || item.bestTrailer() == null) null else ({ m -> PillButton("Trailer", Icons.film, { trailer() }, m) })
+            if (clip != null && !big && width >= 340) Row(if (wide) Modifier else span, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PlayPill(said, if (wide) Modifier.widthIn(min = WIDE_PLAY) else Modifier.weight(1f)) { begin() }
+                clip(Modifier.heightIn(min = 52.dp))
+            } else {
+                PlayPill(said, if (wide) Modifier.widthIn(min = WIDE_PLAY) else span) { begin() }
+                if (clip != null) { Gap(h = 8.dp); clip(Modifier) }
+            }
             Gap(h = 8.dp)
             // Each button keeps its place on every title: Watched is always the third, More always the last.
-            val big = density.fontScale > 1.2f
+            // With large letters they stand in even rows, two and two or three and two, and none is left alone.
             val many = 2 + (if (kids) 0 else 2) + (if (keeps) 1 else 0)
-            // Large letters take two even rows: two and two, or three and two.
             FlowRow(span, maxItemsInEachRow = if (big) (many + 1) / 2 else 5, horizontalArrangement = Arrangement.SpaceBetween) {
                 val cell = Modifier.weight(1f)
                 WordButton("My List", if (listed) Icons.check else Icons.plus, cell, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
@@ -335,11 +346,12 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 }
                 if (!kids) {
                     val t = thumbOf(rating)
-                    val said = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
-                    WordButton(said, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell, label = if (t == null) "Rate" else "Rate. Now: $said", active = t != null) { rateOpen = true }
+                    val word = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
+                    WordButton(word, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell, label = if (t == null) "Rate" else "Rate. Now: $word", active = t != null) { rateOpen = true }
                     WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, cell, label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
-                if (keeps) FilmDownload(item, picked, cell)
+                // "Downloading" is the longest word here, and touches none beside it.
+                if (keeps) FilmDownload(item, picked, if (big) cell else Modifier.weight(1.35f))
                 WordButton("More", Icons.more, cell) { moreOpen = true }
             }
             Gap(h = 16.dp)
@@ -424,25 +436,27 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     }
     }
 
-    ChoiceSheet(if (rateOpen) "Rate ${item.title}" else null, Thumb.entries.map { it to it.label }, thumbOf(rating), { chosen ->
+    ChoiceSheet(if (rateOpen) "Rate ${item.title}" else null, Thumb.entries.map<Thumb, Pair<Thumb?, String>> { it to it.label } + (if (rating != null) listOf(null to "Remove rating") else emptyList()), thumbOf(rating), { chosen ->
         val before = rating
-        // The same thumb again clears it.
-        val score = if (chosen == thumbOf(before)) null else chosen.score
-        rating = score
-        Notice.scope.launch {
-            runCatching { env.catalog.setRating(item.id, score); app.aurora.touch.library.Books.forget() }
-                .onSuccess { Notice.show(when (thumbOf(score)) { null -> "Rating removed"; Thumb.Down -> "Noted. Fewer like this."; else -> "Rating saved" }) }
-                .onFailure { rating = before; Notice.show(NO_REACH) }
+        fun put(score: Int?, tell: Boolean) {
+            val was = rating
+            rating = score
+            Notice.scope.launch {
+                runCatching { env.catalog.setRating(item.id, score); app.aurora.touch.library.Books.forget() }
+                    .onSuccess { if (tell) Notice.undoable(when (chosen) { null -> "Rating removed"; Thumb.Down -> "Noted. Fewer like this."; else -> "Rating saved" }, undo = { put(before, false) }, commit = null) }
+                    .onFailure { rating = was; Notice.show(NO_REACH) }
+            }
         }
+        if (chosen != thumbOf(before)) put(chosen?.score, true)
     }) { rateOpen = false }
 
     if (moreOpen) ActSheet(buildList {
-        if (resumable) add(Act("Play from the start", Icons.restart) { play(target, PlayRequest(target.id, startAt = 0.0, fileId = picked)) })
+        if (resumable) add(Act("Start again", Icons.restart) { play(target, PlayRequest(target.id, startAt = 0.0, fileId = picked)) })
         if (!kids) {
-            add(Act(if (item.bestTrailer() == null) "Look for a trailer" else "Trailer", Icons.film) { trailer() })
+            if (item.bestTrailer() == null) add(Act("Look for a trailer", Icons.film) { trailer() })
             add(Act("Add to a collection", Icons.folderPlus) { collect() })
             if (versions.size > 1) add(Act("Version", Icons.layers, versionLabel(versions.firstOrNull { it.fileId == picked } ?: versions.first(), short = true)) { versionsOpen = true })
-            add(Act("Play without saving to history", Icons.eyeOff) { play(target, PlayRequest(target.id, fileId = picked, incognito = true)) })
+            add(Act("Play without saving to history", Icons.eyeOff) { begin(incognito = true) })
             if ((canAskMissing.state as? Load.Done)?.value == true && tmdb != null) add(Act("Get missing seasons", Icons.download) {
                 askFor = app.aurora.silo.RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
             })
@@ -456,7 +470,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 put(!notInterested, true)
             })
         }
-        if (isEmpty()) add(Act("Play", Icons.play) { play(target, PlayRequest(target.id, fileId = picked)) })
+        if (isEmpty()) add(Act("Play", Icons.play) { begin() })
     }, { moreOpen = false }) { T(item.title, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
     own?.let { o ->
         ActSheet(o.map { c ->
@@ -588,7 +602,7 @@ internal fun seasonName(s: Season) = s.title.ifBlank { if (s.isSpecials) "Specia
 private const val BAR = app.aurora.touch.design.LOW
 
 /** What the episode list of a series page holds: its seasons, the one in view, and that season's episodes. */
-private class Episodes(val env: TouchEnv, val seasons: Loader<List<Season>>, val list: Loader<List<Item>>, val season: Int?, val choose: (Int) -> Unit, val again: () -> Unit, val hold: (Item) -> Unit)
+private class Episodes(val env: TouchEnv, val seasons: Loader<List<Season>>, val list: Loader<List<Item>>, val season: Int?, val choose: (Int) -> Unit, val hold: (Item) -> Unit)
 
 /** The seasons of [series], opened on the one the profile is up to. */
 @Composable
@@ -598,26 +612,53 @@ private fun rememberEpisodes(series: Item, next: Item?): Episodes {
     val list = (seasons.state as? Load.Done)?.value
     var season by rememberSaveable(series.id) { mutableStateOf(next?.seasonNumber ?: series.playSeasonNumber) }
     LaunchedEffect(list) { if (list != null && (season == null || list.none { it.number == season })) season = list.firstOrNull { !it.isSpecials }?.number ?: list.firstOrNull()?.number }
-    var tick by remember { mutableStateOf(0) }
-    val episodes = rememberLoad(series.id, season, tick) { season?.let { env.catalog.episodes(series.id, it) } ?: emptyList() }
+    val episodes = rememberLoad(series.id, season) { season?.let { env.catalog.episodes(series.id, it) } ?: emptyList() }
     fun hold(ep: Item) {
         val seen = Changed.played(ep)
+        val begun = Changed.progress(ep) != null
+        val ahead = covered(ep, next)
         CardMenu.episode(ep, buildList {
-            add(Act(if (ep.progress != null) "Resume" else "Play", Icons.play, remainingText(ep)) { env.start(ep, PlayRequest(ep.id)) })
-            if (ep.resumeSeconds > 0) add(Act("Play from the start", Icons.restart) { env.start(ep, PlayRequest(ep.id, startAt = 0.0)) })
-            add(Act(if (seen) "Mark as unwatched" else "Mark as watched", if (seen) Icons.circle else Icons.checkCircle) { Doing.watched(env, ep, !seen) })
-            // Someone who starts late has seen what comes before.
-            val before = (episodes.state as? Load.Done)?.value.orEmpty().filter { (it.episodeNumber ?: 0) < (ep.episodeNumber ?: 0) && !Changed.played(it) }
-            if (!seen && before.isNotEmpty()) add(Act("Mark all before this as watched", Icons.checkTwo) {
-                before.forEach { Changed.played[it.id] = true }
-                Notice.undoable("${before.size} episode${if (before.size == 1) "" else "s"} marked as watched", undo = { before.forEach { Changed.played -= it.id } }) {
-                    before.forEach { b -> runCatching { env.catalog.setWatched(b.id, true) }.onFailure { Changed.played -= b.id; Notice.show(NO_REACH) } }
-                }
-            })
-        })
+            add(Act(if (begun) "Resume" else "Play", Icons.play, remainingText(ep).takeIf { begun }) { env.start(ep, PlayRequest(ep.id, startAt = if (!begun && ep.progress != null) 0.0 else null)) })
+            if (begun) add(Act("Start again", Icons.restart) { env.start(ep, PlayRequest(ep.id, startAt = 0.0)) })
+            if (!KidsMode.on) {
+                add(Act(if (seen) "Mark as unwatched" else "Mark as watched", if (seen) Icons.circle else Icons.checkCircle) { Doing.watched(env, ep, !seen) })
+                // Someone who starts late has seen what comes before.
+                val before = (episodes.state as? Load.Done)?.value.orEmpty().filter { (it.episodeNumber ?: 0) < (ep.episodeNumber ?: 0) && !Changed.played(it) }
+                if (!seen && before.isNotEmpty()) add(Act("Mark all before this as watched", Icons.checkTwo) { Doing.watched(env, before, true) })
+            }
+        }) { beside -> EpisodeHead(ep, ahead, beside) }
     }
-    return Episodes(env, seasons, episodes, season, { season = it }, { tick++ }, ::hold)
+    return Episodes(env, seasons, episodes, season, { season = it }, ::hold)
 }
+
+/** After the episode you're on, Silo's spoiler settings cover the still and the story: true where [e] lies ahead of [next]. */
+private fun covered(e: Item, next: Item?): Boolean = !Changed.played(e) && e.progress == null && e.id != next?.id
+
+/** "48 min  ·  Aired 14 May 2024" */
+private fun episodeFacts(e: Item): String = listOfNotNull(runtimeText(e.runtime ?: (e.totalSeconds / 60).toInt()), e.airDate?.take(10)?.let { "Aired " + shortDay(it) }).joinToString("  ·  ")
+
+/** The top of an episode's menu: its picture, its name, when it aired and all of its story. [beside] its own still there is no second picture. A story the profile keeps covered waits for a tap. */
+@Composable
+private fun EpisodeHead(e: Item, ahead: Boolean, beside: Boolean) {
+    val env = LocalEnv.current
+    var read by remember(e.id) { mutableStateOf(!(ahead && Roaming.hideEpisodeText)) }
+    Column {
+        if (!beside) Box(Modifier.fillMaxWidth().aspectRatio(2.1f)) {
+            Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), "", if (ahead && Roaming.hideEpisodeImages) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.35f to Color(0x26000000), 1f to G.surface)))
+        }
+        Column(if (beside) Modifier.padding(horizontal = 12.dp).padding(top = 12.dp) else Modifier.padding(horizontal = 24.dp)) {
+            T(episodeLine(e), Type.lead, maxLines = 3)
+            episodeFacts(e).takeIf { it.isNotBlank() }?.let { T(it, Type.meta, Modifier.padding(top = 4.dp)) }
+            e.overview?.takeIf { it.isNotBlank() }?.let { story ->
+                if (read) T(story, Type.body, Modifier.padding(vertical = 8.dp), maxLines = 80)
+                else Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { read = true }, contentAlignment = Alignment.CenterStart) { T(STORY_HIDDEN, Type.body, color = G.inkDim) }
+            }
+        }
+    }
+}
+
+private const val STORY_HIDDEN = "Story hidden. Tap to read it."
 
 /**
  * A series' episodes: season chips, what can be done with the whole season, then its episodes, each
@@ -637,7 +678,7 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
     if (s != null) item(key = "season") {
         ChipRow(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
             if (here >= 2) PillButton("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown, onClick = { scope.launch { page.animateScrollToItem(first + here, -under) } })
-            PillButton("Mark season", Icons.checkTwo, label = "Mark all of ${seasonName(s)}", onClick = { askSeason(e.env, series, s, e.again) })
+            PillButton("Mark season", Icons.checkTwo, label = "Mark all of ${seasonName(s)}", onClick = { askSeason(e.env, series, s) })
             shown?.let { SeasonDownload(series, s, seasonName(s), it) }
         }
     }
@@ -645,62 +686,53 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
         Load.Waiting -> item(key = "wait") { Skeleton(Bones.Rows, Modifier.height(420.dp)) }
         is Load.Failed -> item(key = "fail") { Problem(state.message, Modifier.height(420.dp), onRetry = e.list::retry) }
         is Load.Done -> items(state.value, key = { "e:" + it.id }) { ep ->
-            // After the episode you're on, Silo's spoiler settings cover the still and the story.
-            val ahead = !ep.played && ep.progress == null && ep.id != next?.id
+            val ahead = covered(ep, next)
             EpisodeRow(series, ep, wide, now = ep.id == next?.id, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { e.hold(ep) }) { onPlay(ep, PlayRequest(ep.id)) }
         }
     }
 }
 
 /** The question behind "Mark season": both ways, and a way out. */
-private fun askSeason(env: TouchEnv, series: Item, s: Season, done: () -> Unit) {
-    fun mark(on: Boolean) {
-        Notice.scope.launch {
-            runCatching {
-                // What each episode was, so Undo gives that back and not merely the opposite.
-                val changed = env.catalog.episodes(series.id, s.number).filter { it.played != on }
-                val id = s.contentId
-                if (id != null) env.catalog.setWatched(id, on) else changed.forEach { env.catalog.setWatched(it.id, on) }
-                changed
-            }.onSuccess { changed ->
-                Changed.played.clear(); done()
-                Notice.undoable("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}", {
-                    Notice.scope.launch {
-                        runCatching { changed.forEach { env.catalog.setWatched(it.id, !on) } }
-                            .onSuccess { Changed.played.clear(); done(); Notice.show("${seasonName(s)} is as it was") }.onFailure { done(); Notice.show(NO_REACH) }
-                    }
-                }, null)
-            }.onFailure { Notice.show(NO_REACH) }
-        }
-    }
-    Ask.put(Ask.Question(
-        "Mark all of ${seasonName(s)}?",
-        (if (s.episodeCount > 0) "${s.episodeCount} episode${if (s.episodeCount == 1) "" else "s"} of ${series.title}. " else "Every episode of this season of ${series.title}. ") +
-            "Unwatched also clears their resume points. Your watch history stays.",
-        listOf(Ask.Choice("Mark as watched") { mark(true) }, Ask.Choice("Mark as unwatched") { mark(false) }),
-    ))
-}
+private fun askSeason(env: TouchEnv, series: Item, s: Season) = Ask.put(Ask.Question(
+    "Mark all of ${seasonName(s)}?",
+    (if (s.episodeCount > 0) "${s.episodeCount} episode${if (s.episodeCount == 1) "" else "s"} of ${series.title}. " else "Every episode of this season of ${series.title}. ") +
+        "Each one also loses the place where you stopped. Your watch history stays.",
+    listOf(Ask.Choice("Mark as watched") { Doing.season(env, series, s, true) }, Ask.Choice("Mark as unwatched") { Doing.season(env, series, s, false) }),
+))
+
+/** An episode for a screen reader: which one, how far it was watched, how long it is, when it aired, then its story. */
+internal fun spokenEpisode(e: Item, now: Boolean, story: String?): String = buildList {
+    val p = Changed.progress(e)
+    if (now) add(if (p != null) "Resume" else "Up next")
+    add(listOfNotNull(e.airDateLabel ?: e.episodeNumber?.let { "Episode $it" }, e.title.takeIf { it.isNotBlank() }).joinToString(", "))
+    if (p != null) add("${(p * 100).toInt()}% watched") else if (Changed.played(e)) add("Watched")
+    (e.runtime ?: (e.totalSeconds / 60).toInt()).takeIf { it > 0 }?.let { add(if (it == 1) "1 minute" else "$it minutes") }
+    e.airDate?.take(10)?.let { add("Aired " + shortDay(it)) }
+    story?.trim()?.trimEnd('.')?.takeIf { it.isNotBlank() }?.let(::add)
+}.joinToString(". ")
 
 @Composable
 private fun EpisodeRow(series: Item, e: Item, wide: Boolean, now: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
     val env = LocalEnv.current
     val seen = Changed.played(e)
+    val begun = Changed.progress(e)
+    val story = e.overview?.takeIf { it.isNotBlank() }
     // Its still is what stays bright beside its menu on a wide page.
     val lift = app.aurora.touch.design.rememberLift(e)
-    Row(Modifier.fillMaxWidth().lifts(lift).tap((if (now) "Up next. " else "") + "Play " + episodeLine(e), onHold, "Play", onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().lifts(lift).tap(spokenEpisode(e, now, story.takeIf { !hideText }), onHold, "Play", onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
         Lifted(lift, Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f), RoundedCornerShape(G.rCard)) {
             Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), e.title, if (blurStill) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.play, null, Modifier.size(18.dp), tint = Color.White)
-            }
-            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+            app.aurora.touch.design.PlaysMark(Modifier.align(Alignment.Center))
+            begun?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
             if (seen) app.aurora.touch.design.Tick(Modifier.align(Alignment.TopStart))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            if (now) T(if (e.progress != null) "Carry on here" else "Up next", Type.caption, color = G.accent, weight = FontWeight.Bold)
+            if (now) T(if (begun != null) "Resume" else "Up next", Type.caption, color = G.accent, weight = FontWeight.Bold)
             T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 2)
-            T(listOfNotNull(runtimeText(e.runtime ?: (e.totalSeconds / 60).toInt()), e.airDate?.take(10)?.let { "Aired " + shortDay(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
-            e.overview?.takeIf { it.isNotBlank() && !hideText }?.let { T(it, Type.caption, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = if (wide) 4 else 3) }
+            T(episodeFacts(e), Type.caption, maxLines = 1)
+            if (story != null && !hideText) T(story, Type.caption, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = if (wide) 4 else 3)
+            // Its menu holds the whole story, and uncovers it there.
+            else if (story != null) Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onHold), contentAlignment = Alignment.CenterStart) { T(STORY_HIDDEN, Type.caption, color = G.inkDim) }
         }
         // Its menu stands beside it: a hold alone is found by few.
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -836,7 +868,7 @@ private fun AboutSection(item: Item, wide: Boolean) {
             add("Video" to listOfNotNull(v.resolution, v.codecVideo?.uppercase(), if (v.hdr) "HDR" else null, v.container?.uppercase()).joinToString(" · "))
             add("Audio" to v.audioTracks.take(4).joinToString("\n") { a -> listOfNotNull(a.title ?: a.language?.uppercase(), a.codec?.uppercase(), a.layout ?: a.channels?.let { "${it}ch" }).joinToString(" · ") })
         }
-        item.upcomingEvent?.let { add("Coming up" to "${it.episodeTitle ?: "New episode"} on ${it.airDate.take(10)}") }
+        item.upcomingEvent?.let { add("Coming up" to "${it.episodeTitle ?: "New episode"}, ${app.aurora.touch.library.dayWord(it.airDate)}") }
     }
     if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter)) {
         // The story in lines the eye can follow, the facts beside it in two columns.

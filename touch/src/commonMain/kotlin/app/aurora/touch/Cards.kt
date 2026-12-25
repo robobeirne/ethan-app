@@ -80,7 +80,6 @@ import app.aurora.touch.design.Tick
 import app.aurora.touch.design.TopTenMark
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.calloutOf
-import app.aurora.touch.design.episodesLeft
 import app.aurora.touch.design.spokenTitle
 import app.aurora.touch.design.tap
 
@@ -118,26 +117,27 @@ private fun UnderLine(line: String, name: String, menu: () -> Unit) = Row(Modifi
  * name, so [line] under it is a fact. The picture lifts off to become the page it opens.
  */
 @Composable
-fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, named: Boolean = true, small: Boolean = false, line: String? = null, onTap: () -> Unit) {
+fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, named: Boolean = true, small: Boolean = false, line: String? = null, plays: Boolean = false, onTap: () -> Unit) {
     val rank = LocalTopTen.current[item.detailTarget]
     val resume = LocalResumeRow.current
     val lift = rememberLift(item)
     val menu = onHold ?: { CardMenu.open(item, resume) }
     // A hold opens the card's menu, on every card in the app.
-    Column(modifier.lifts(lift).tap(spokenTitle(item, rank), menu, onTap)) {
+    Column(modifier.lifts(lift).tap(spokenTitle(item, rank), menu, if (plays) "Play" else "Open", onTap)) {
         Box {
             Iced(6.dp)
             Lifted(lift, Modifier.fillMaxWidth().aspectRatio(2f / 3f), cardShape) {
                 Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(lift), grey = false)
-                item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (item.progress != null) 20.dp else 8.dp)) }
-                // For a child nothing is news: the picture alone.
+                item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (Changed.progress(item) != null) 20.dp else 8.dp)) }
+                // For a child nothing is news: the picture alone. Beside the dots there is no room for words.
                 val callout = calloutOf(item).takeUnless { KidsMode.on || LocalDots.current }
                 // One mark a card: what is new says more than what is left.
                 if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart), brief = small)
-                else if (rank != null && rank <= 3 && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
+                else if (rank != null && rank <= 3 && Changed.progress(item) == null) TopTenMark(Modifier.align(Alignment.TopStart))
                 else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopStart))
-                else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
-                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+                else Changed.left(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
+                Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+                if (plays) app.aurora.touch.design.PlaysMark(Modifier.align(Alignment.Center))
                 CardEdge()
             }
         }
@@ -169,14 +169,14 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
     val foot = G.artShade.copy(alpha = if (G.light) 0.62f else 0.78f)
     val dots = resume || LocalDots.current
     Column(modifier.lifts(lift).tap(spokenTitle(item, rank), onHold ?: menu, does = if (plays) "Play" else "Open", onTap = onTap)) { Lifted(lift, Modifier.fillMaxWidth().aspectRatio(16f / 9f), cardShape) {
-        val bottom = if (item.progress != null) 20.dp else 10.dp
+        val bottom = if (Changed.progress(item) != null) 20.dp else 10.dp
         val logo = item.logoUrl?.takeIf { Roaming.titleArt && !still }
         val url = catalog.imageUrl(img)
         var seen by remember(url) { mutableStateOf(seenOf(url)) }
         // What stands where is known a moment before the picture shows. The lettering waits for that, but not for ever.
         var late by remember(url) { mutableStateOf(false) }
         if (logo != null && seen == null) LaunchedEffect(url) { kotlinx.coroutines.delay(900); late = true }
-        val at = remember(seen, logo != null, item.progress != null) { if (logo == null) Subject.Letters() else Subject.letters(seen?.map, foot = if (item.progress != null) 0.88f else 0.93f) }
+        val at = remember(seen, logo != null, Changed.progress(item) != null) { if (logo == null) Subject.Letters() else Subject.letters(seen?.map, foot = if (Changed.progress(item) != null) 0.88f else 0.93f) }
         Art(url, name, Modifier.fillMaxSize().then(if (at.zoom == 1f) Modifier else Modifier.graphicsLayer { scaleX = at.zoom; scaleY = at.zoom; translationX = at.shift * size.width }).ink(lift), grey = false, onSeen = if (logo == null) null else ({ seen = it }))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (G.light) 0.56f else 0.42f) to Color.Transparent, 1f to foot)))
         val side = if (at.end) Alignment.BottomEnd else Alignment.BottomStart
@@ -191,13 +191,14 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
             T(it, Type.caption, Modifier.align(other).padding(horizontal = 12.dp).padding(bottom = bottom), color = G.onArt, shadow = true)
         }
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(other).padding(horizontal = 8.dp).padding(bottom = bottom)) }
-        val callout = calloutOf(item).takeIf { item.progress == null && !LocalDots.current }
+        val callout = calloutOf(item).takeIf { Changed.progress(item) == null && !LocalDots.current }
         if (resume) {}
         else if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
-        else if (rank != null && rank <= 3 && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
+        else if (rank != null && rank <= 3 && Changed.progress(item) == null) TopTenMark(Modifier.align(Alignment.TopStart))
         else if (Changed.played(item) && !item.isSeries) Tick(Modifier.align(Alignment.TopStart))
-        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
-        item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) }
+        else Changed.left(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
+        Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) }
+        if (plays) app.aurora.touch.design.PlaysMark(Modifier.align(Alignment.Center))
         CardEdge()
     }
         // A card in Continue Watching wears its menu, for a hold is found by few.

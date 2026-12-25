@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
+import app.aurora.silo.Season
 import app.aurora.silo.PlayRequest
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
@@ -62,17 +63,56 @@ object Changed {
     val hidden = mutableStateMapOf<String, Boolean>()
     /** Watched marks set by hand, by card id. */
     val played = mutableStateMapOf<String, Boolean>()
+    /** Marks set on many episodes at once: under a series' id, or a season's, as [seasonKey] writes it. */
+    private val whole = mutableStateMapOf<String, Boolean>()
+    /** The season of every episode marked by hand, so a later mark on all of it wins. */
+    private val within = HashMap<String, String>()
+
+    private fun seasonKey(series: String, season: Int?) = "$series/$season"
 
     /** Differs whenever one of the marks changed: a key for what is worked out from them. */
-    val mark: Int get() = (gone.toMap().hashCode() * 31 + hidden.toMap().hashCode()) * 31 + played.toMap().hashCode()
+    val mark: Int get() = ((gone.toMap().hashCode() * 31 + hidden.toMap().hashCode()) * 31 + played.toMap().hashCode()) * 31 + whole.toMap().hashCode()
 
-    fun played(item: Item): Boolean = played[item.id] ?: item.played
+    /** The mark set by hand on [item], or on the season or series it belongs to. Null when none was. */
+    private fun byHand(item: Item): Boolean? = played[item.id] ?: item.seriesId?.takeIf { item.isEpisode }?.let { whole[seasonKey(it, item.seasonNumber)] ?: whole[it] }
+    fun played(item: Item): Boolean = byHand(item) ?: item.played
+    /** How far [item] was watched. Every mark, watched or not, clears the place. */
+    fun progress(item: Item): Float? = if (byHand(item) != null) null else item.progress
+    /** Episodes still to see. A mark on the whole series says more than the count that came with the card. */
+    fun left(item: Item): Int? = if (byHand(item) != null) null else app.aurora.touch.design.episodesLeft(item)
+
     /** The rows' own view of [items]: what was taken out is out. */
     fun left(items: List<Item>, resume: Boolean): List<Item> =
-        if (gone.isEmpty() && hidden.isEmpty() && played.isEmpty()) items
-        else items.filter { !(resume && (gone[it.id] == true || played[it.id] == true)) && hidden[it.detailTarget] != true }
+        if (gone.isEmpty() && hidden.isEmpty() && played.isEmpty() && whole.isEmpty()) items
+        else items.filter { !(resume && (gone[it.id] == true || byHand(it) == true)) && hidden[it.detailTarget] != true }
 
-    fun clear() { gone.clear(); hidden.clear(); played.clear() }
+    /** Shows [items] as watched or not. The answer takes it back, to what stood on screen before. */
+    internal fun mark(items: List<Item>, on: Boolean): () -> Unit {
+        val was = items.map { it.id to played[it.id] }
+        items.forEach { i -> played[i.id] = on; i.seriesId?.let { within[i.id] = seasonKey(it, i.seasonNumber) } }
+        return { was.forEach { (id, b) -> if (b == null) played -= id else played[id] = b } }
+    }
+
+    /** The same for every episode of a series, or of one [season]: what was marked one by one in it gives way. */
+    internal fun markAll(series: String, season: Int?, on: Boolean): () -> Unit {
+        val key = if (season == null) series else seasonKey(series, season)
+        fun under(k: String) = k == key || season == null && k.startsWith("$series/")
+        val one = played.filter { (id, _) -> within[id]?.let(::under) == true }
+        val all = whole.filter { (k, _) -> under(k) }
+        val self = played[series]
+        one.keys.forEach { played -= it }; all.keys.forEach { whole -= it }
+        whole[key] = on
+        // The card of the series itself: finished only when all of it is.
+        if (season == null) played[series] = on
+        return {
+            whole -= key; whole.putAll(all); played.putAll(one)
+            if (season == null) { if (self == null) played -= series else played[series] = self }
+        }
+    }
+
+    /** What was watched since is right again on the server: nothing set by hand may stand over it. */
+    fun watchedAnew() { gone.clear(); played.clear(); whole.clear(); within.clear() }
+    fun clear() { hidden.clear(); watchedAnew() }
 }
 
 /** The kind of row a card stands in. Continue Watching adds Remove to the card's menu. */
@@ -83,7 +123,7 @@ class Act(val label: String, val icon: ImageVector, val sub: String? = null, val
 
 /** The menu of a card: held, or opened by its three dots. The app's root draws it over any page. */
 object CardMenu {
-    class Open(val item: Item, val resume: Boolean, val extra: List<Pair<String, () -> Unit>>, val lift: app.aurora.touch.design.Lift? = null, val own: List<Act>? = null)
+    class Open(val item: Item, val resume: Boolean, val extra: List<Pair<String, () -> Unit>>, val lift: app.aurora.touch.design.Lift? = null, val own: List<Act>? = null, val head: (@Composable (beside: Boolean) -> Unit)? = null)
 
     var open by mutableStateOf<Open?>(null)
         private set
@@ -93,8 +133,8 @@ object CardMenu {
         internal set
 
     fun open(item: Item, resume: Boolean = false, extra: List<Pair<String, () -> Unit>> = emptyList()) { open = Open(item, resume, extra, app.aurora.touch.design.Lift.of(item.id)) }
-    /** The menu of one episode in its list: the same menu, with what can be done to an episode there. */
-    fun episode(ep: Item, acts: List<Act>) { open = Open(ep, false, emptyList(), app.aurora.touch.design.Lift.of(ep.id), acts) }
+    /** The menu of one episode in its list: the same menu, with what can be done to an episode there. [head] tells what it is about. */
+    fun episode(ep: Item, acts: List<Act>, head: @Composable (beside: Boolean) -> Unit) { open = Open(ep, false, emptyList(), app.aurora.touch.design.Lift.of(ep.id), acts, head) }
     fun close() { open = null }
 
     @Composable
@@ -103,7 +143,7 @@ object CardMenu {
         val ask = DownloadAsk.item
         if (o != null) { when {
             besideCard(o) -> MenuBeside(o, o.own ?: actsOf(o))
-            o.own != null -> ActSheet(o.own, CardMenu::close) { T(listOfNotNull(o.item.episodeLabel, o.item.title).joinToString("  "), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
+            o.own != null -> ActSheet(o.own, CardMenu::close) { o.head?.invoke(false) }
             else -> MenuSheet(o)
         } }
         if (ask != null) DownloadAsk.Sheet(ask)
@@ -125,13 +165,13 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
     return buildList {
         val left = remainingText(item)
         if (!item.isSeries || item.playContentId != null) {
-            add(Act(if (item.progress != null) "Resume" else "Play", Icons.play, left) { play(PlayRequest(item.playTarget)) })
-            if (item.resumeSeconds > 0) add(Act("Start again", Icons.restart) { play(PlayRequest(item.playTarget, startAt = 0.0)) })
+            add(Act(if (Changed.progress(item) != null) "Resume" else "Play", Icons.play, left.takeIf { Changed.progress(item) != null }) { play(PlayRequest(item.playTarget)) })
+            if (item.resumeSeconds > 0 && Changed.progress(item) != null) add(Act("Start again", Icons.restart) { play(PlayRequest(item.playTarget, startAt = 0.0)) })
         }
         add(Act(if (listed) "Remove from My List" else "Add to My List", if (listed) Icons.check else Icons.plus) { Doing.list(env, target, !listed) })
         if (o.resume) add(Act("Remove from Continue watching", Icons.minusCircle) {
             Changed.gone[item.id] = true
-            Notice.undoable("Removed from Continue watching", undo = { Changed.gone -= item.id }) {
+            Notice.undoable("Removed from Continue watching", undo = { Changed.gone -= item.id }, many = "removed") {
                 // The row holds what was begun and what comes next; Silo keeps the two apart.
                 runCatching { env.catalog.dismiss(if (item.resumeSeconds <= 0 && item.isEpisode) "next_up" else "continue_watching", item) }
                     .onFailure { Changed.gone -= item.id; Notice.show(NO_REACH) }
@@ -145,7 +185,7 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
         o.extra.forEach { (label, run) -> add(Act(label, Icons.more, run = run)) }
         if (o.extra.isEmpty() && !KidsMode.on) add(Act("Not interested", Icons.block) {
             Changed.hidden[target] = true
-            Notice.undoable("Hidden from your recommendations", undo = { Changed.hidden -= target }) {
+            Notice.undoable("Hidden from your recommendations", undo = { Changed.hidden -= target }, many = "hidden") {
                 runCatching { env.catalog.setNotInterested(target, true); app.aurora.touch.library.Books.forget() }
                     .onFailure { Changed.hidden -= target; Notice.show(NO_REACH) }
             }
@@ -170,22 +210,47 @@ object Doing {
                 runCatching { env.catalog.setWatchlist(id, want) }
                     .onFailure { Listed.now[id] = !want; said(!want); Notice.show("Couldn't change My List. Try again.") }
             }
-            if (tell) Notice.undoable(if (want) "Added to My List" else "Removed from My List", undo = { put(!want, false) }, commit = null)
+            if (tell) Notice.undoable(if (want) "Added to My List" else "Removed from My List", undo = { put(!want, false) }, many = if (want) "added" else "removed", commit = null)
         }
         put(on, true)
     }
 
-    fun watched(env: TouchEnv, item: Item, on: Boolean, said: (Boolean) -> Unit = {}) {
-        fun put(want: Boolean, tell: Boolean) {
-            Changed.played[item.id] = want; said(want)
-            Notice.scope.launch {
-                runCatching { env.catalog.setWatched(item.id, want) }
-                    .onFailure { Changed.played[item.id] = !want; said(!want); Notice.show(NO_REACH) }
-            }
-            if (tell) Notice.undoable(if (want) "Marked as watched" else "Marked as unwatched", undo = { put(!want, false) }, commit = null)
-        }
-        put(on, true)
+    /**
+     * Marks a film, an episode or a whole series. The server hears of it when Undo is over, for a
+     * mark clears where each title was stopped and there is no taking that back: until then the
+     * change stands on this device alone, and Undo leaves every mark and place as it was.
+     */
+    fun watched(env: TouchEnv, item: Item, on: Boolean) = mark(
+        if (item.isSeries) Changed.markAll(item.id, null, on) else Changed.mark(listOf(item), on),
+        if (on) "Marked as watched" else "Marked as unwatched", on,
+    ) { env.catalog.setWatched(item.id, on); 0 }
+
+    /** The same for the [episodes] of one season. */
+    fun season(env: TouchEnv, series: Item, s: Season, on: Boolean) = mark(
+        Changed.markAll(series.id, s.number, on), "${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}", on,
+    ) {
+        val id = s.contentId
+        if (id != null) { env.catalog.setWatched(id, on); 0 } else each(env, env.catalog.episodes(series.id, s.number).filter { it.played != on || it.resumeSeconds > 0 }, on)
     }
+
+    /** The same for some episodes, one by one. */
+    fun watched(env: TouchEnv, items: List<Item>, on: Boolean) = mark(
+        Changed.mark(items, on), "${items.size} episode${if (items.size == 1) "" else "s"} marked as ${if (on) "watched" else "unwatched"}", on,
+    ) { each(env, items, on) }
+
+    private suspend fun each(env: TouchEnv, items: List<Item>, on: Boolean): Int = items.count { i ->
+        try { env.catalog.setWatched(i.id, on); false } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { true }
+    }
+
+    /** [send] answers how many titles the server did not take. */
+    private fun mark(back: () -> Unit, said: String, on: Boolean, send: suspend () -> Int) =
+        Notice.undoable(said, undo = back, many = if (on) "marked as watched" else "marked as unwatched") {
+            val missed = try { send() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { -1 }
+            if (missed != 0) back()
+            if (missed < 0) Notice.show(NO_REACH) else if (missed > 0) Notice.show("Couldn't change $missed of them. Try again.")
+            // What is next, and how much is left, is for the server to say.
+            Fresh.ask()
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -292,6 +357,6 @@ fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false
 /** Another person, another place: no question, menu, line or mark of the last one stays. What was still waiting for Undo is carried out first. */
 fun clearTheTable() {
     Notice.settle()
-    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.asking = false; PadGuard.clear()
+    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop(); PadGuard.clear()
     Changed.clear(); Listed.now.clear()
 }

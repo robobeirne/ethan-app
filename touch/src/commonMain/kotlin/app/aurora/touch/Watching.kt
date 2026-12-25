@@ -142,7 +142,27 @@ object WayBack {
     fun after(standing: Long?, from: Long, to: Long): Long? = (standing ?: from).takeIf { abs(to - it) >= LEAST_MS }
 }
 
-/** The touches the film's picture answers. The first film shows them once; Settings lists them for good. */
+/** Where the next episode begins, and the way back to the one it was left for. */
+object NextEpisode {
+    /** A pill leads back this long after Next. */
+    const val SECONDS = 5
+    /** Closer than this to its start or its end, an episode was not left half seen. */
+    private const val EDGE = 0.95
+
+    /** The second to begin [n] at: where it was left when half seen, else its start. */
+    fun start(n: Item): Double = n.resumeSeconds.takeIf { it > 0 && (n.totalSeconds <= 0 || it / n.totalSeconds < EDGE) } ?: 0.0
+
+    /** "Back to S1:E1, 20:34". */
+    fun back(from: Item?, clock: String): String = "Back to " + listOf(from?.episodeLabel ?: "the last one", clock).joinToString(", ")
+}
+
+/** Coming back to a film the app was left in. A look at a message stops nothing; after a longer absence the film waits. */
+object ComingBack {
+    const val AWAY_MS = 60_000L
+    fun playsOn(played: Boolean, awayMs: Long): Boolean = played && awayMs in 0 until AWAY_MS
+}
+
+/** The touches the film's picture answers. A film shows one of them at its first tap, until all were seen; Settings lists them for good. */
 object PictureTouches {
     class Touch(val icon: ImageVector, val how: String, val does: String)
 
@@ -155,8 +175,11 @@ object PictureTouches {
     )
 
     private const val SEEN = "player.touches.seen"
-    fun seen(keep: Keep): Boolean = keep[SEEN] != null
-    fun saw(keep: Keep) { keep[SEEN] = "yes" }
+    /** The next one to show, or null once each was shown. "yes" stands from the days when all came at once. */
+    fun hint(keep: Keep): Touch? {
+        val at = keep[SEEN]?.let { it.toIntOrNull() ?: return null } ?: 0
+        return all.getOrNull(at)?.also { keep[SEEN] = "${at + 1}" }
+    }
 }
 
 /**

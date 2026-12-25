@@ -410,13 +410,20 @@ abstract class PlayerControlsBase(private val device: String) {
         assertEquals("the panel makes room for the film", null, p)
     }
 
-    @Test fun theFirstFilmShowsItsTouches() {
-        var done = false
-        rule.setContent { TouchTheme { Film { Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) { TouchesCard(Modifier) { done = true } } } } }
-        rule.onNodeWithText("Tap twice at a side", substring = true).assertExists()
+    /** One touch at a time, over a film that goes on, and each of them once. */
+    @Test fun aFilmTellsOneOfItsTouches() {
+        val kept = HashMap<String, String>()
+        val keep = object : app.aurora.touch.Keep { override fun get(key: String) = kept[key]; override fun set(key: String, value: String?) { if (value == null) kept -= key else kept[key] = value } }
+        val all = app.aurora.touch.PictureTouches.all.map { it.how }
+        val first = app.aurora.touch.PictureTouches.hint(keep)!!
+        rule.setContent { TouchTheme { Film { TouchHint(first, Modifier.align(Alignment.TopCenter).padding(top = 80.dp)) } } }
+        rule.onNodeWithText("Tap twice at a side", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(all[1], substring = true).assertDoesNotExist()
         snap("touches")
-        rule.onNodeWithText("Got it").performClick()
-        assertTrue(done)
+        assertEquals("the films after it tell the others", all.drop(1), List(all.size - 1) { app.aurora.touch.PictureTouches.hint(keep)?.how })
+        assertEquals("then none", null, app.aurora.touch.PictureTouches.hint(keep))
+        kept.keys.toList().forEach { kept[it] = "yes" }
+        assertEquals("nor to anyone who was shown them all in the days of the card", null, app.aurora.touch.PictureTouches.hint(keep))
     }
 
     /** The next episode waits for whoever wants the credits, and says so. */
@@ -529,6 +536,10 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.onNodeWithContentDescription("Pause").performScrollTo().performClick(); assertEquals(1, paused)
         rule.onNodeWithContentDescription("Quality, now 1080p").performScrollTo().performClick(); assertEquals(ChromePanel.Quality, panel)
         rule.onNodeWithContentDescription("Lock the screen").assertIsDisplayed()
+        // Full screen stands at the end of the time bar, where a thumb reaches it.
+        val bar = rule.onNodeWithContentDescription("Time bar").performScrollTo().getUnclippedBoundsInRoot(); val full = rule.onNodeWithContentDescription("Full screen").getUnclippedBoundsInRoot()
+        assertTrue("$full ends the line of $bar", full.left >= bar.right - 1.dp && full.top < bar.bottom && full.bottom > bar.top)
+        for (w in listOf("Sound and subtitles", "Quality")) rule.onNodeWithText(w).assertExists()
         rule.onNodeWithContentDescription("Full screen").performClick(); assertTrue(lay)
         rule.onNodeWithContentDescription("Time bar").performScrollTo().performTouchInput { click(Offset(width * 0.5f, height * 0.5f)) }
         assertTrue("half way: $to", to in 1_500_000L..1_600_000L)
@@ -568,14 +579,14 @@ abstract class UprightPlayerBase(private val device: String) {
     @Test fun nextUpAndTheTouchesFit() {
         var touches by mutableStateOf(false)
         rule.setContent { TouchTheme(stage = true) { Page(state, over = {
-            if (touches) Box(Modifier.fillMaxSize().background(Color(0x99000000)).padding(16.dp), contentAlignment = Alignment.Center) { TouchesCard(Modifier) {} }
+            if (touches) Box(Modifier.padding(top = 80.dp).fillMaxWidth().height(230.dp)) { app.aurora.touch.PictureTouches.all.maxBy { it.does.length }.let { TouchHint(it, Modifier.align(Alignment.Center).padding(16.dp)) } }
             else NextUpCard("Night Signal  ·  S1:E2  ·  Low Tide", 9, false, {}, {}, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 560.dp).fillMaxWidth(), upright = true)
         }) } }
         rule.onNodeWithText("Watch the credits").assertIsDisplayed()
         snap("upright-next")
         touches = true
         snap("upright-touches")
-        rule.onNodeWithText("Got it").assertIsDisplayed()
+        rule.onNodeWithText(app.aurora.touch.PictureTouches.all.maxBy { it.does.length }.does).assertIsDisplayed()
     }
 }
 

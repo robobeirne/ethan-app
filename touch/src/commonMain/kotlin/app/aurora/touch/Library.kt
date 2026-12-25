@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +72,8 @@ import app.aurora.touch.design.LocalTopTen
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
+import app.aurora.silo.Item
+import app.aurora.touch.library.BrowseFilter
 import app.aurora.touch.library.Books
 import app.aurora.touch.library.Door
 import app.aurora.touch.library.GRID_PAGE
@@ -116,7 +119,12 @@ fun LibraryScreen(kind: String, width: Int) {
             else -> tab = t.id
         }
     }
-    val parts: @Composable () -> Unit = { ChipRow(gap = 4) { tabs.forEach { t -> SectionTab(t.label, t.id == tab) { choose(t) } } } }
+    val parts: @Composable () -> Unit = { ChipRow(gap = 4) { 
+        val (doors, own) = tabs.partition { it.opens == LibraryTabs.Opens.Page }
+        own.forEach { t -> SectionTab(t.label, t.id == tab) { choose(t) } }
+        // These open a page of their own, so they are no tabs: a button with an arrow.
+        doors.forEach { t -> Gap(w = 8.dp); Chip(t.label, leaves = true) { choose(t) } }
+    } }
     SystemBack(tab != LibraryTabs.HOME && nav.pages.isEmpty(), remember { BackDrag() }) { tab = LibraryTabs.HOME }
     SkyBox(follow = tab == LibraryTabs.HOME) {
         if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width) { OverHead(word, parts) }
@@ -213,26 +221,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: S
     if (more.isNotEmpty()) item(key = "more") { DoorStrip("More ways in", more, word, open) }
 }
 
-/** All: every title of the kind, in the order chosen. */
+/** All: every title of the kind, in the order chosen, with the same filters as every other grid. From A to Z the letters stand at its right. */
 @Composable
 private fun AllGrid(kind: String, width: Int) {
     val env = LocalEnv.current
     val sorts = remember(kind) { gridSorts(kind) }
-    var sort by rememberSaveable(kind) { mutableStateOf(sorts.first().first) }
-    var open by remember { mutableStateOf(false) }
-    val by = sort
-    val pager = rememberPager("all", kind, sort, env.demo, env.store.profile?.id) { cursor ->
-        val q = CatalogQuery(type = typeOf(kind), sort = by, desc = sortDescending(by), cursor = cursor, limit = GRID_PAGE, skipTotal = true).englishOnly()
-        val p = env.catalog.query(q)
+    var f by rememberSaveable(kind, stateSaver = FilterSaver) { mutableStateOf(BrowseFilter(type = typeOf(kind), sort = sorts.first().first)) }
+    var letter by rememberSaveable(kind) { mutableStateOf<String?>(null) }
+    val asked = f.toQuery(foreignApart = true).copy(skipTotal = true)
+    val letters by produceState(emptyList<app.aurora.silo.Letter>(), f, env.demo) { value = if (f.sort != "title") emptyList() else runCatching { env.catalog.letters(asked) }.getOrDefault(emptyList()) }
+    val start = letters.firstOrNull { it.letter == letter }?.position ?: 0
+    val pager = rememberPager("all", kind, f, start, env.demo, env.store.profile?.id) { cursor ->
+        val p = env.catalog.query(asked.copy(cursor = cursor, seek = start.takeIf { it > 0 && cursor == null }))
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
-    }
+    }.let { p -> if (start == 0) p else p.from(start) { from, count -> env.catalog.query(asked.copy(seek = from.takeIf { it > 0 }, limit = count)).items } }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-            Chip("Sort: " + (sorts.firstOrNull { it.first == sort }?.second ?: ""), opens = true) { open = true }
+        FilterChips(f, sorts) { if (it != f) letter = null; f = it }
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            val strip = letters.size > 1
+            Box(Modifier.weight(1f)) {
+                PagedGrid(pager, if (strip) width - STRIP else width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, caption = { gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
+                    empty = if (f.activeCount > 0) "Nothing matches" to "No ${if (kind == MOVIES) "films" else "series"} on your server fit these filters. Take one off to see more." else "Nothing here" to "Silo returned no titles.")
+            }
+            if (strip) LetterStrip(letters, letter ?: letters.first().letter) { letter = it.letter }
         }
-        PagedGrid(pager, width, rememberLazyGridState(), caption = { gridCaption(it, sort) })
     }
-    ChoiceSheet(if (open) "Sort ${if (kind == MOVIES) "films" else "series"} by" else null, sorts, sort, { sort = it }) { open = false }
 }
 
 private const val OTHER = "tmdb:"
@@ -245,7 +258,7 @@ private fun TabGrid(kind: String, id: String, width: Int) {
     val plays by env.playbacks.collectAsState()
     // Continue is asked again after each playback: what you watched last moves to the front.
     val pager = rememberPager("tab", kind, id, env.demo, env.store.profile?.id, if (id == LibraryTabs.CONTINUE) plays else 0) { cursor ->
-        if (id == LibraryTabs.CONTINUE) return@rememberPager Continue.titles(env.catalog, kind) to null
+        if (id == LibraryTabs.CONTINUE) return@rememberPager Continue.cards(env.catalog, kind) to null
         val q = CatalogQuery(type = typeOf(kind), rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE).let { if (ask.englishOnly) it.englishOnly() else it }
         // Best of with no IMDb scores on the server asks by TMDB score instead, as the TV does. Its cursors say which was asked.
         val b = LibraryTabs.bestByTmdb(kind)
@@ -255,7 +268,7 @@ private fun TabGrid(kind: String, id: String, width: Int) {
         if (cursor == null && p.items.isEmpty() && id == LibraryTabs.BEST) { swapped = true; p = env.catalog.query(other) }
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }?.let { if (swapped) OTHER + it else it }
     }
-    PagedGrid(pager, width, rememberLazyGridState(), caption = { tabCaption(it, id) }, empty = LibraryTabs.empty(kind, id))
+    PagedGrid(pager, width, rememberLazyGridState(), caption = { tabCaption(it, id) }, empty = LibraryTabs.empty(kind, id), resume = id == LibraryTabs.CONTINUE)
 }
 
 /** For you: the titles your taste ranks highest, foreign-language titles apart. */
@@ -284,6 +297,8 @@ fun MyListScreen(width: Int) {
     val env = LocalEnv.current
     var sort by rememberSaveable { mutableStateOf("added") }
     var shelf by rememberSaveable { mutableStateOf("saved") }
+    var type by rememberSaveable { mutableStateOf<String?>(null) }
+    var unseen by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     val plays by env.playbacks.collectAsState()
     var tick by remember { mutableStateOf(0) }
@@ -298,28 +313,39 @@ fun MyListScreen(width: Int) {
     val extra = (extras.state as? Load.Done)?.value
     val requests = rememberLoad(env.demo, tick, shelf == "requests") { if (shelf == "requests") env.catalog.myRequests() else emptyList() }
     val savedTitles = rememberLoad(env.demo, tick, shelf == "notonserver") { if (shelf == "notonserver") env.catalog.watchlistTitles() else emptyList() }
-    val load = rememberLoad(env.store.profile?.id, env.demo, plays) {
-        val home = env.catalog.home()
-        val s = home.firstOrNull { it.sectionType.contains("watchlist") || it.title.equals("My List", true) || it.title.equals("Watchlist", true) }
-        when {
-            s == null -> env.catalog.browse(app.aurora.silo.BrowseQuery(source = "watchlist", sort = null)).items
-            s.hasMore -> env.catalog.browse(app.aurora.silo.BrowseQuery(source = "section", sectionId = s.id, sort = null, limit = 200)).items
-            else -> s.items
-        }
+    // Page after page, however long the list is. A list a server keeps as a row of Home is read from that row.
+    val pager = rememberPager("mylist", env.store.profile?.id, env.demo, plays) { cursor ->
+        val (row, at) = if (cursor == null) null to null else cursor.substringBefore('|').ifEmpty { null } to cursor.substringAfter('|')
+        val s = if (cursor != null) null else env.catalog.home().firstOrNull { it.sectionType.contains("watchlist") || it.title.equals("My List", true) || it.title.equals("Watchlist", true) }
+        if (s != null && !s.hasMore) return@rememberPager s.items to null
+        val from = row ?: s?.id
+        val p = env.catalog.browse(app.aurora.silo.BrowseQuery(source = if (from == null) "watchlist" else "section", sectionId = from, sort = null, cursor = at, limit = 100))
+        p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }?.let { "${from.orEmpty()}|$it" }
     }
-    val sorts = listOf("added" to "Order added", "az" to "A to Z", "score" to "IMDb score", "tmdb" to "TMDB score", "unwatched" to "Not watched")
+    val sorts = listOf("added" to "Order added", "az" to "A to Z", "score" to "IMDb score", "tmdb" to "TMDB score")
     val parts = buildList {
-        add("saved" to "Saved")
+        add("saved" to "Titles")
         if (extra?.collections == true) add("collections" to "Collections")
         if (extra?.requests == true) add("requests" to "Requests")
         if (extra?.titles == true) add("notonserver" to "Not on server")
     }
     SkyBox { Headed("My List", back = false) { Column(Modifier.fillMaxSize()) {
         // What was watched and what was hidden live on History; this page holds only what was saved and asked for.
-        ChipRow(gap = 4) {
-            if (parts.size > 1) parts.forEach { (id, label) -> SectionTab(label, shelf == id) { shelf = id } }
+        val tabs: @Composable RowScope.() -> Unit = { if (parts.size > 1) parts.forEach { (id, label) -> SectionTab(label, shelf == id) { shelf = id } } }
+        val sift: @Composable RowScope.() -> Unit = {
+            Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
+            Chip("Films", selected = type == "movie") { type = if (type == "movie") null else "movie" }
+            Chip("Series", selected = type == "series") { type = if (type == "series") null else "series" }
+            Chip("Not watched", selected = unseen) { unseen = !unseen }
+        }
+        // One line where there is room. A phone's tabs fill theirs, and chips behind them would never be seen.
+        if (width >= 600 || parts.size <= 1) ChipRow(gap = 4) {
+            tabs()
             if (parts.size > 1) Gap(w = 8.dp)
-            if (shelf == "saved") Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
+            if (shelf == "saved") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { sift() }
+        } else {
+            ChipRow(gap = 4) { tabs() }
+            if (shelf == "saved") ChipRow(Modifier.padding(bottom = 8.dp)) { sift() }
         }
         if (shelf == "collections") CollectionsGrid(width)
         else if (shelf == "requests") when (val l = requests.state) {
@@ -332,29 +358,31 @@ fun MyListScreen(width: Int) {
             is Load.Failed -> Problem(l.message, onRetry = savedTitles::retry)
             is Load.Done -> SavedTitlesGrid(l.value, width) { asking = it.asRequest() }
         }
-        else when (val s = load.state) {
-            Load.Waiting -> Waiting()
-            is Load.Failed -> Problem(s.message, onRetry = load::retry)
-            is Load.Done -> {
-                val all = s.value.filter { Listed.of(it.detailTarget, true) }
-                val items = when (sort) {
-                    "az" -> all.sortedBy { it.title.removePrefix("The ").lowercase() }
-                    "score" -> all.sortedByDescending { it.ratingImdb ?: 0.0 }
-                    "tmdb" -> all.sortedByDescending { it.ratingTmdb ?: 0.0 }
-                    "unwatched" -> all.filter { !it.played }
-                    else -> all
-                }
-                val pager = remember(items) { Pager.of(items) }
-                PagedGrid(pager, width, rememberLazyGridState(),
-                    caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
-                    lead = "Next on your list",
-                    empty = if (all.isEmpty()) "Your list is empty" to "Hold any title, or open its page, and press My List to save it here."
-                        else "Everything here is watched" to "Choose Order added to see your whole list.")
-            }
+        else {
+            val chosen = type != null || unseen
+            val key = Triple(sort, type, unseen)
+            PagedGrid(pager, width, rememberLazyGridState(),
+                caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
+                lead = "Next on your list",
+                empty = if (!chosen) "Your list is empty" to "Hold any title, or open its page, and press My List to save it here."
+                    else "Nothing matches" to "No title on your list fits these choices. Take one off to see more.",
+                keep = { Listed.of(it.detailTarget, true) },
+                arrange = if (sort == "added" && !chosen) null else remember(key) { { l -> listOrder(l, sort, type, unseen) } })
         }
     } } }
     ChoiceSheet(if (open) "Sort My List by" else null, sorts, sort, { sort = it }) { open = false }
     RequestSheet(asking, onClose = { asking = null }, onChanged = { tick++ })
+}
+
+/** My List in the [sort] chosen, with only the [type] and only what is [unseen] where that is asked for. */
+internal fun listOrder(all: List<Item>, sort: String, type: String?, unseen: Boolean): List<Item> {
+    val some = all.filter { (type == null || (it.isSeries || it.isEpisode) == (type == "series")) && (!unseen || !Changed.played(it)) }
+    return when (sort) {
+        "az" -> some.sortedBy { it.title.removePrefix("The ").lowercase() }
+        "score" -> some.sortedByDescending { it.ratingImdb ?: 0.0 }
+        "tmdb" -> some.sortedByDescending { it.ratingTmdb ?: 0.0 }
+        else -> some
+    }
 }
 
 /** Which of My List's extra chips this server and profile have. */

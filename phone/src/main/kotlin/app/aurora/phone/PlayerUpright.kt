@@ -34,9 +34,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.aurora.touch.Art
 import app.aurora.touch.EpisodeEnd
@@ -72,7 +75,6 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
             RoundButton(Icons.close, "Close the player", 48.dp, onClick = actions.close)
             Spacer(Modifier.weight(1f))
             BarButton("Lock", Icons.lock, "Lock the screen", onClick = actions.lock)
-            BarButton("Full screen", Icons.grow) { actions.lay(true) }
         }
         BoxWithConstraints(Modifier.padding(top = foot).fillMaxSize().navigationBarsPadding()) {
             val high = maxHeight
@@ -82,9 +84,13 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    TimeBar(state, actions, Modifier.padding(horizontal = EDGE).fillMaxWidth()) {}
+                    // Full screen stands at the end of the time bar, where the thumb is.
+                    Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TimeBar(state, actions, Modifier.weight(1f)) {}
+                        RoundButton(Icons.grow, "Full screen", 48.dp) { actions.lay(true) }
+                    }
                     val clock = Type.label.copy(fontWeight = FontWeight.Medium)
-                    Row(Modifier.fillMaxWidth().padding(horizontal = EDGE), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE + 37.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Digits(clockText(state.positionMs), clock, G.ink)
                         Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
                     }
@@ -109,9 +115,9 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                 ) {
                     val each = Modifier.weight(1f)
                     val all = buildList<@Composable () -> Unit> {
-                        add { Tile("Subtitles", Icons.subtitles, each, label = "Sound and subtitles") { onPanel(ChromePanel.Tracks) } }
+                        add { Tile("Sound and subtitles", Icons.subtitles, each) { onPanel(ChromePanel.Tracks) } }
                         if (state.episode) add { Tile("Episodes", Icons.episodes, each) { onPanel(ChromePanel.Episodes) } }
-                        else if (state.others) add { Tile("More", Icons.episodes, each, label = "More to watch") { onPanel(ChromePanel.Others) } }
+                        else if (state.others) add { Tile("More to watch", Icons.episodes, each) { onPanel(ChromePanel.Others) } }
                         state.quality?.let { q -> add { Tile("Quality", Icons.layers, each, label = "Quality, now $q", now = q) { onPanel(ChromePanel.Quality) } } }
                         add { Tile("Speed", Icons.speed, each, label = "Speed: ${speedText(state.speed)}", now = speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) } }
                         if (state.chapters.size > 1) add { Tile("Chapters", Icons.chapters, each) { onPanel(ChromePanel.Chapters) } }
@@ -137,29 +143,20 @@ private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: Str
     Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
         if (now != null) T(now, Type.title, color = G.ink, maxLines = 1) else Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink)
     }
-    T(word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 1)
+    T(word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 2, align = TextAlign.Center)
 }
 
-/** Shown once, over the first film: what the picture answers to. The film waits behind it. */
+/** One of the picture's touches, told at the first tap on a film. It lies over the picture, stops nothing and goes by itself. */
 @Composable
-internal fun TouchesCard(modifier: Modifier, onDone: () -> Unit) {
-    Column(
-        modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(G.rPanel)).background(G.panel.copy(alpha = 1f)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            T("Your fingers on the picture", Type.lead, Modifier.weight(1f).semantics { heading() }, color = G.ink, maxLines = 2)
-            PillButton("Got it", primary = true, onClick = onDone)
-        }
-        Column(Modifier.weight(1f, fill = false).rolls().padding(top = 8.dp)) { PictureTouches.all.forEach { TouchRow(it.icon, it.how, it.does) } }
-    }
-}
+internal fun TouchHint(touch: PictureTouches.Touch, modifier: Modifier) =
+    Box(modifier.widthIn(max = 440.dp).clip(RoundedCornerShape(G.rPanel)).background(Color(0xE6101012)).padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) { TouchRow(touch.icon, touch.how, touch.does) }
 
 @Composable
 private fun TouchRow(icon: ImageVector, how: String, does: String) = Row(
-    Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    Modifier.padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
 ) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = G.ink) }
-    Column(Modifier.weight(1f)) { T(how, Type.label, color = G.ink); T(does, Type.caption, color = G.inkDim) }
+    Column(Modifier.weight(1f, fill = false)) { T(how, Type.label, color = G.ink); T(does, Type.caption, color = G.inkDim) }
 }
 
 /** The next episode, offered while the credits run and again at the very end. */

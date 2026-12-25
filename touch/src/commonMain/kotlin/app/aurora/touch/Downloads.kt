@@ -242,18 +242,39 @@ private fun itemOf(d: LocalDownload) = Item(d.itemId, type = if (d.isEpisode) "e
 private fun nameOf(d: LocalDownload): String =
     if (d.isEpisode) listOfNotNull(d.episodeLabel, d.title.takeIf { it.isNotBlank() }).joinToString("  ").ifBlank { d.seriesTitle ?: "Episode" } else d.title.ifBlank { "Film" }
 
-/** The qualities to choose from: a plain name, then what it is and its size in small print. */
-private fun choices(cap: DownloadCapability, original: Version?, seconds: Double, presets: List<String> = OfflineRules.offered(cap)): List<Pair<String, String>> = presets.map { p ->
+/** The bytes of each quality: the file's own, and about what a copy of [seconds] takes. Null where nobody knows. */
+internal fun sizesOf(cap: DownloadCapability, whole: Long?, seconds: Double, presets: List<String> = OfflineRules.offered(cap)): List<Pair<String, Long?>> = presets.map { p ->
     val kbps = cap.options.firstOrNull { it.preset == p }?.kbps
-    val whole = original?.fileSize?.takeIf { it > 0 }
-    val size = when {
-        p == DownloadCapability.ORIGINAL -> whole?.let { OfflineRules.size(it) }
+    p to when {
+        p == DownloadCapability.ORIGINAL -> whole
         // Never larger than the file it is made from.
-        kbps != null && seconds > 0 -> "about " + OfflineRules.size(OfflineRules.estimate(kbps, seconds).let { s -> whole?.let { minOf(it, s) } ?: s })
+        kbps != null && seconds > 0 -> OfflineRules.estimate(kbps, seconds).let { s -> whole?.let { minOf(it, s) } ?: s }
         else -> null
     }
-    val what = if (p == DownloadCapability.ORIGINAL) original?.resolution?.takeIf { it.isNotBlank() } else null
-    p to qualityWord(p, cap) + "\n" + listOfNotNull(size, OfflineRules.presetName(p, cap), what).joinToString(" · ")
+}
+
+/** The line of a quality: a plain name, then what it is and its size in small print, or how much room it lacks. */
+internal fun sizeWords(cap: DownloadCapability, preset: String, bytes: Long?, room: Long, resolution: String? = null): String {
+    val original = preset == DownloadCapability.ORIGINAL
+    val size = bytes?.let { (if (original) "" else "about ") + OfflineRules.size(it) }
+    val short = OfflineRules.short(bytes, room)?.let { "Needs ${OfflineRules.size(it)} more" }
+    return qualityWord(preset, cap) + "\n" + (if (short != null) listOfNotNull(short, size) else listOfNotNull(size, OfflineRules.presetName(preset, cap), resolution?.takeIf { original && it.isNotBlank() })).joinToString(" · ")
+}
+
+/**
+ * The sheet that asks for a quality. Its head says how much is free; a size that cannot fit is dim and says how
+ * much it lacks, and the tick stands on the size chosen in Settings, or on the best one that fits.
+ */
+@Composable
+private fun SizeSheet(title: String?, o: Offline, cap: DownloadCapability, sizes: List<Pair<String, Long?>>, resolution: String? = null, onPick: (String) -> Unit, onClose: () -> Unit) {
+    if (title == null) return
+    val room = remember(title) { o.library.room() }
+    val free = remember(title) { o.library.free() }
+    // Some room is kept clear for the device itself. Where that decides about a size, the line says so.
+    val tight = sizes.any { (_, b) -> b != null && b > room && b <= free }
+    val head = title.substringBefore('\n') + "\n" + listOfNotNull(title.substringAfter('\n', "").ifBlank { null }, OfflineRules.size(free) + " free" + if (tight) ", room for " + OfflineRules.size(room.coerceAtLeast(0)) else "").joinToString(" · ")
+    ChoiceSheet(head, sizes.map { (p, b) -> p to sizeWords(cap, p, b, room, resolution) }, OfflineRules.fitting(sizes, room, OfflineRules.preset(cap, o.book.settings.quality)), onPick,
+        off = sizes.filter { OfflineRules.short(it.second, room) != null }.mapTo(HashSet()) { it.first }, onClose = onClose)
 }
 
 /** The Download button on a film's page. It asks for the quality first, then shows how far the film is. */
@@ -270,14 +291,14 @@ fun FilmDownload(item: Item, picked: String?, modifier: Modifier = Modifier) {
     val version = item.versions.firstOrNull { it.fileId == picked } ?: item.versions.firstOrNull()
     if (d != null) {
         val live = o.live[d.key]
-        WordButton(when (d.stage) { Stage.Done -> "Saved"; Stage.Failed -> "Failed"; Stage.Paused -> "Paused"; else -> "Getting" }, modifier, label = spoken(d, live), onClick = { open = true }) { StageMark(d, live, 24.dp) }
+        WordButton(when (d.stage) { Stage.Done -> "Downloaded"; Stage.Failed -> "Failed"; Stage.Paused -> "Paused"; else -> "Downloading" }, modifier, label = spoken(d, live), onClick = { open = true }) { StageMark(d, live, 24.dp) }
         DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(item, PlayRequest(item.id)) }) { open = false }
         return
     }
     if (cap == null || !cap.usable || item.versions.isEmpty()) return
     WordButton("Download", Icons.download, modifier) { asking = true }
     // The size comes first: a film is anything from 2 to 60 GB.
-    ChoiceSheet(if (asking) "Download ${item.title}" else null, choices(cap, version, item.totalSeconds), OfflineRules.preset(cap, o.book.settings.quality), { preset ->
+    SizeSheet(if (asking) "Download ${item.title}" else null, o, cap, sizesOf(cap, version?.fileSize?.takeIf { it > 0 }, item.totalSeconds), version?.resolution, onPick = { preset ->
         val no = o.library.misfit(version, preset, cap)
         if (no != null) Notice.show(plainReason(no, o.device, item.isEpisode, cap.converts, item.versions.size > 1))
         else scope.launch {
@@ -327,29 +348,17 @@ object DownloadAsk {
         val name = f?.item?.title ?: of.seriesTitle?.takeIf { of.isEpisode } ?: of.title
         val s = season ?: f?.seasons?.singleOrNull()
         val version = f?.item?.versions?.firstOrNull()
-        // One sheet from first to last: what is in it changes, the sheet stays.
-        ChoiceSheet(
-            "Download $name" + when {
-                f == null -> "\n" + (problem ?: "Asking your server…")
-                f.item.isSeries -> "\n" + (s?.let { seasonName(it) } ?: "Which season?")
-                else -> ""
-            },
-            when {
-                f == null -> if (problem == null) emptyList() else listOf("again" to "Try again")
-                f.item.isSeries && s == null -> f.seasons.map { "s:${it.number}" to seasonName(it) + (if (it.episodeCount > 0) "\n${it.episodeCount} episode${if (it.episodeCount == 1) "" else "s"}" else "") }
-                f.item.isSeries -> choices(f.cap, null, 0.0, OfflineRules.offered(f.cap).filter { f.cap.bulkQuality || it == DownloadCapability.ORIGINAL })
-                else -> choices(f.cap, version, f.item.totalSeconds)
-            },
-            f?.let { OfflineRules.preset(it.cap, o.book.settings.quality) },
-            { pick ->
-                when {
-                    f == null -> { stay = true; round++ }
-                    f.item.isSeries && s == null -> { stay = true; season = f.seasons.firstOrNull { "s:${it.number}" == pick } }
-                    f.item.isSeries -> Notice.scope.launch {
-                        runCatching { o.library.addSeason(f.item, s!!.number, env.catalog.episodes(f.item.id, s.number), pick) }
+        // A season's size is that of its episodes, so they are read before the sizes are shown.
+        val eps = rememberLoad(f?.item?.id, s?.number) { if (f == null || s == null) null else runCatching { env.catalog.episodes(f.item.id, s.number) }.getOrDefault(emptyList()) }
+        val episodes = (eps.state as? Load.Done)?.value
+        if (f != null && (!f.item.isSeries || s != null && episodes != null)) {
+            val left = episodes.orEmpty().filter { o.find(it.id) == null }
+            SizeSheet("Download $name" + (if (s != null) "\n" + seasonName(s) + (if (left.isEmpty()) "" else ", " + countOf(left.size)) else ""), o, f.cap,
+                if (s == null) sizesOf(f.cap, version?.fileSize?.takeIf { it > 0 }, f.item.totalSeconds) else seasonSizes(f.cap, left), version?.resolution, onPick = { pick ->
+                    if (s != null) Notice.scope.launch {
+                        runCatching { o.library.addSeason(f.item, s.number, episodes.orEmpty().ifEmpty { env.catalog.episodes(f.item.id, s.number) }, pick) }
                             .onSuccess { Notice.show(it ?: started(o)) }.onFailure { e -> Notice.show(said(e)) }
-                    }
-                    else -> {
+                    } else {
                         val no = o.library.misfit(version, pick, f.cap)
                         if (no != null) Notice.show(plainReason(no, o.device, f.item.isEpisode, f.cap.converts, f.item.versions.size > 1))
                         else Notice.scope.launch {
@@ -357,10 +366,28 @@ object DownloadAsk {
                                 .onSuccess { Notice.show(started(o)) }.onFailure { e -> Notice.show(said(e)) }
                         }
                     }
-                }
-            },
+                }) { item = null }
+            return
+        }
+        // One sheet from first to last: what is in it changes, the sheet stays.
+        ChoiceSheet(
+            "Download $name\n" + if (f == null) problem ?: "Asking your server…" else if (s == null) "Which season?" else seasonName(s) + ". Asking your server…",
+            when {
+                f == null -> if (problem == null) emptyList() else listOf("again" to "Try again")
+                s == null -> f.seasons.map { "s:${it.number}" to seasonName(it) + (if (it.episodeCount > 0) "\n" + countOf(it.episodeCount) else "") }
+                else -> emptyList()
+            }, null,
+            { pick -> stay = true; if (f == null) round++ else season = f.seasons.firstOrNull { "s:${it.number}" == pick } },
         ) { if (stay) stay = false else item = null }
     }
+}
+
+private fun countOf(n: Int) = "$n episode${if (n == 1) "" else "s"}"
+
+/** What the [episodes] of a season take together, in each quality a whole season is offered in. */
+private fun seasonSizes(cap: DownloadCapability, episodes: List<Item>): List<Pair<String, Long?>> {
+    val whole = episodes.map { it.versions.firstOrNull()?.fileSize ?: 0 }.let { l -> if (l.isNotEmpty() && l.all { it > 0 }) l.sum() else null }
+    return sizesOf(cap, whole, episodes.sumOf { it.totalSeconds }, OfflineRules.offered(cap).filter { cap.bulkQuality || it == DownloadCapability.ORIGINAL })
 }
 
 /** The button at the end of an episode's line. It uses the quality chosen in Settings, so a tap is enough. */
@@ -371,20 +398,28 @@ fun EpisodeDownload(series: Item, e: Item) {
     val env = LocalEnv.current
     val d = o.find(e.id)
     var open by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     if (d == null && !o.usable) return
     val live = d?.let { o.live[it.key] }
+    fun fetch(cap: DownloadCapability, preset: String) {
+        val no = o.library.misfit(e.versions.firstOrNull(), preset, cap)
+        if (no != null) Notice.show(plainReason(no, o.device, true, cap.converts, e.versions.size > 1))
+        else scope.launch { runCatching { o.library.add(e, null, preset, series) }.onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) } }
+    }
     IconButton(onClick = {
         if (d != null) open = true
         else o.capability?.let { cap ->
             val preset = OfflineRules.preset(cap, o.book.settings.quality)
-            val no = o.library.misfit(e.versions.firstOrNull(), preset, cap)
-            if (no != null) Notice.show(plainReason(no, o.device, true, cap.converts, e.versions.size > 1))
-            else scope.launch { runCatching { o.library.add(e, null, preset, series) }.onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) } }
+            val size = seasonSizes(cap, listOf(e)).firstOrNull { it.first == preset }?.second
+            // The usual size starts at once. One that does not fit asks first, with the sizes that do.
+            if (OfflineRules.short(size, o.library.room()) != null) asking = true else fetch(cap, preset)
         }
     }, Modifier.semantics { contentDescription = if (d == null) "Download ${e.episodeLabel ?: e.title}" else "${e.episodeLabel ?: e.title}: ${spoken(d, live)}" }) {
         if (d == null) Icon(Icons.download, null, Modifier.size(22.dp), tint = G.inkDim) else StageMark(d, live, 22.dp)
     }
     DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(e, PlayRequest(e.id)) }) { open = false }
+    val cap = o.capability
+    if (asking && cap != null) SizeSheet("Download ${e.episodeLabel ?: e.title}", o, cap, seasonSizes(cap, listOf(e)), onPick = { fetch(cap, it) }) { asking = false }
 }
 
 /** "Download Season 1", under the season's name. Gone once every episode is here or on its way. */
@@ -398,11 +433,7 @@ fun SeasonDownload(series: Item, season: Season, name: String, episodes: List<It
     if (!o.usable || !cap.season || left.isEmpty()) return
     var asking by remember { mutableStateOf(false) }
     PillButton("Download season", Icons.download, label = "Download $name", onClick = { asking = true })
-    val presets = OfflineRules.offered(cap).filter { cap.bulkQuality || it == DownloadCapability.ORIGINAL }
-    val seconds = left.sumOf { it.totalSeconds }
-    val whole = left.map { it.versions.firstOrNull()?.fileSize ?: 0 }.let { l -> if (l.all { it > 0 }) l.sum() else 0L }
-    val many = "${left.size} episode${if (left.size == 1) "" else "s"}"
-    ChoiceSheet(if (asking) "Download $name\n$many" else null, choices(cap, Version("", fileSize = whole), seconds, presets), OfflineRules.preset(cap, o.book.settings.quality), { preset ->
+    SizeSheet(if (asking) "Download $name\n${countOf(left.size)}" else null, o, cap, seasonSizes(cap, left), onPick = { preset ->
         scope.launch {
             runCatching { o.library.addSeason(series, season.number, episodes, preset) }
                 .onSuccess { Notice.show(it ?: started(o)) }.onFailure { Notice.show(said(it)) }
@@ -448,21 +479,21 @@ fun DownloadsScreen(width: Int, series: String? = null) {
     })
     val every = here.map { it.key }
     val going = here.filter { it.key in chosen }
-    fun delete() {
+    /** One rule wherever it is asked for: one download goes at once, with Undo, and several are a decision, with the space they free. Undo follows both. */
+    fun delete(l: List<LocalDownload>, of: String? = null) {
         if (o == null) return
-        val keys = going.map { it.key }
-        val size = OfflineRules.size(o.library.used(going))
-        fun gone() { editing = false; chosen.clear(); away(o, keys, if (keys.size == 1) "Deleted from this ${o.device}" else "${keys.size} downloads deleted") }
-        // One is quickly undone. Many are a decision.
-        if (keys.size == 1) gone() else Ask.put(Ask.Question("Delete ${keys.size} downloads?", "This frees $size on this ${o.device}. The titles stay on your server.",
-            listOf(Ask.Choice("Delete ${keys.size} downloads", danger = true) { gone() })))
+        val n = l.size
+        val size = OfflineRules.size(o.library.used(l))
+        fun gone() { editing = false; chosen.clear(); away(o, l.map { it.key }, (if (n == 1) "Deleted from this ${o.device}" else "$n downloads deleted") + ", $size free again") }
+        if (n == 1) gone() else Ask.put(Ask.Question("Delete $n downloads" + (of?.let { " of $it" } ?: "") + "?", "This frees $size on this ${o.device}. The titles stay on your server.",
+            listOf(Ask.Choice("Delete $n downloads, $size", danger = true) { gone() })))
     }
     // The buttons stand a clear step over the phone's bar.
     val sole: (@Composable () -> Unit)? = if (!editing || o == null || here.isEmpty()) null else ({
         Row(Modifier.fillMaxWidth().background(G.surface).padding(start = G.gutter, end = G.gutter, top = 12.dp, bottom = 12.dp + LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PillButton(if (chosen.containsAll(every)) "Select none" else "Select all", onClick = { toggle(every) })
             Spacer(Modifier.weight(1f))
-            if (going.isNotEmpty()) PillButton("Delete ${going.size} · ${OfflineRules.size(o.library.used(going))}", primary = true, onClick = ::delete)
+            if (going.isNotEmpty()) PillButton("Delete ${going.size} · ${OfflineRules.size(o.library.used(going))}", primary = true, onClick = { delete(going) })
         }
     })
     SkyBox { Headed(name, back = series != null, end = edit, foot = sole) {
@@ -538,7 +569,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                     "open" -> nav.open(Page.Downloaded(open.items.first().contentId, open.title))
                     "pause" -> scope.launch { o.library.pause(run.map { it.key }) }
                     "resume" -> scope.launch { o.library.resume(rest.map { it.key }) }
-                    "delete" -> away(o, open.keys, "$n of ${open.title} deleted")
+                    "delete" -> delete(open.items, open.title)
                 }
             }, icon = { k -> downloadIcon(k) }) { pile = null }
         }
@@ -607,6 +638,7 @@ fun rememberSignOut(): () -> Unit {
     val o = rememberOffline()
     fun leave() {
         scope.launch {
+            RecentSearches.forget(env)
             if (env.demo) env.demo = false else { runCatching { env.offline?.removeAccount() }; runCatching { env.silo.logout() } }
             env.store.profile = null; nav.reset(Gate.SignIn)
         }

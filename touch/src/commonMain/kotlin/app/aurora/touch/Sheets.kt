@@ -170,7 +170,7 @@ internal fun MenuBeside(o: CardMenu.Open, acts: List<Act>) {
                 .semantics { paneTitle = "Options for ${o.item.title}" }.verticalScroll(rememberScrollState()).padding(8.dp),
         ) {
             val item = o.item
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+            if (o.head != null) o.head.invoke(true) else Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
                 T(item.seriesTitle?.takeIf { item.isEpisode } ?: item.title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
                 val line = if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title).joinToString("  ") else factsLine(item)
                 if (line.isNotBlank()) T(line, Type.meta, Modifier.padding(top = 4.dp), maxLines = 1)

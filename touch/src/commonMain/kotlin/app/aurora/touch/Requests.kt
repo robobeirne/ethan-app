@@ -78,15 +78,22 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
         }
         Gap(h = 8.dp)
         T(title, Type.caption, color = G.ink, maxLines = 2)
-        T(status ?: "Request", Type.caption, color = if (status == null) G.accent else G.muted, maxLines = 1)
+        T(status ?: "Request", Type.caption, color = if (status == null) G.accent else G.muted, maxLines = 3)
     }
 }
+
+/** What the server is fetching. "Downloading" is kept for what comes to this device. */
+private fun onItsWay(r: app.aurora.silo.MediaRequest): String? =
+    if (r.status == "downloading" && r.libraryContentId == null && r.outcome == "active") "On its way to your server" + (r.download?.percent?.let { ", $it%" } ?: "") else null
+
+/** A request's state for the foot of its card. */
+internal fun cardWord(r: app.aurora.silo.MediaRequest): String = onItsWay(r) ?: r.cardText
 
 /** The card for a title the request service offers: its state when someone asked for it, else Request. */
 @Composable
 fun RequestCard(m: RequestMedia, modifier: Modifier = Modifier, onTap: () -> Unit) {
     val r = m.active?.takeIf { it.outcome == "active" }
-    RequestCard(m.title, m.posterUrl, r?.cardText, r?.download?.percent?.let { it / 100f }, modifier, onTap)
+    RequestCard(m.title, m.posterUrl, r?.let(::cardWord), r?.download?.percent?.let { it / 100f }, modifier, onTap)
 }
 
 /** Why Search offers no request for a missing title, said so a viewer knows where the switch is. Null while requests work. */
@@ -185,7 +192,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                         }
                     }
                     r != null && r.outcome == "active" -> {
-                        T(r.statusText, Type.title)
+                        T(onItsWay(r) ?: r.statusText, Type.title)
                         r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(240.dp), onArt = false) }
                         detail?.seasons?.filter { it.requested }?.takeIf { it.isNotEmpty() && it.size < (detail?.seasons?.size ?: 0) }?.let { s ->
                             Gap(h = 8.dp)
@@ -282,11 +289,12 @@ private fun AskedGrid(head: String, many: String, all: List<Asked>, width: Int) 
     ToTop { state.animateScrollToItem(0) }
     val seen = windowHigh()
     // Two or three stand side by side at one size, as large as the window lets them, with one line over all of them.
-    if (paned && seen >= 600 && all.size <= 3) {
-        val high = (seen - 250).coerceIn(300, 620)
+    // On a phone on its side they are low panels, each poster whole beside its words.
+    val low = seen < 480 && width >= 600
+    if ((paned && seen >= 600 || low) && all.size <= 3) {
+        val high = if (low) (seen - 128).coerceIn(200, 300) else (seen - 250).coerceIn(300, 620)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24))) {
-            T(if (all.size == 1) head else many, Type.lead, Modifier.semantics { heading() })
-            Gap(h = 12.dp)
+            if (!low) { T(if (all.size == 1) head else many, Type.lead, Modifier.semantics { heading() }); Gap(h = 12.dp) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val w = (width - 48 - 16 * (all.size - 1)) / all.size
                 all.forEach { a -> AskedPanel(a, w, high, Modifier.weight(1f)) }
@@ -357,5 +365,5 @@ fun SavedTitlesGrid(titles: List<WatchlistTitle>, width: Int, onOpen: (Watchlist
 @Composable
 fun RequestsGrid(requests: List<MediaRequest>, width: Int, onOpen: (MediaRequest) -> Unit) {
     if (requests.isEmpty()) { EmptyNote("No requests yet", "Search for a title that isn't on your server, then tap Request."); return }
-    AskedGrid("Your newest request", "Your requests", requests.map { q -> Asked(q.id, q.title.orEmpty(), q.posterUrl, q.cardText, q.download?.percent?.let { it / 100f }) { onOpen(q) } }, width)
+    AskedGrid("Your newest request", "Your requests", requests.map { q -> Asked(q.id, q.title.orEmpty(), q.posterUrl, cardWord(q), q.download?.percent?.let { it / 100f }) { onOpen(q) } }, width)
 }

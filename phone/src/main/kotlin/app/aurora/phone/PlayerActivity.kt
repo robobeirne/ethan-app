@@ -18,6 +18,8 @@ import app.aurora.touch.design.Aura
 import app.aurora.touch.belongs
 import app.aurora.touch.WayBack
 import app.aurora.touch.SoundWish
+import app.aurora.touch.ComingBack
+import app.aurora.touch.NextEpisode
 import app.aurora.touch.PictureTouches
 import app.aurora.touch.PictureQuality
 import app.aurora.touch.EpisodeEnd
@@ -241,8 +243,11 @@ class PlayerActivity : ComponentActivity() {
     /** Asked for in this sitting: Back then stands the screen up again instead of leaving. */
     private var laidNow = false
     private var turning: android.view.OrientationEventListener? = null
-    /** The card that shows the picture's touches, once, over the first film. */
-    private var teaching by mutableStateOf(false)
+    /** One touch of the picture, told at the first tap on this film. */
+    private var hint by mutableStateOf<PictureTouches.Touch?>(null)
+    private var hinted = false
+    /** The episode that Next was tapped in, and the second it was left at, while the way back is offered. */
+    private var cameFrom by mutableStateOf<Pair<String, PlayRequest>?>(null)
     private var surface: PlayerView? = null
     /** Seconds the server cut off the front of this stream. */
     private var offsetMs = 0L
@@ -317,6 +322,9 @@ class PlayerActivity : ComponentActivity() {
     private var parked: PlayRequest? = null
     /** The viewer left the app. Not the same as "not started yet": a file on this phone is ready before [onStart]. */
     private var away = false
+    /** The film was meant to play when the viewer left, and when that was. */
+    private var playedAway = false
+    private var leftAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -371,7 +379,6 @@ class PlayerActivity : ComponentActivity() {
                     when {
                         locked -> show("Locked. Tap Unlock first")
                         leaving -> Unit
-                        teaching -> taught()
                         panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find -> panel = ChromePanel.Tracks
                         panel != null -> panel = null
                         laidNow -> lay(false)
@@ -405,7 +412,7 @@ class PlayerActivity : ComponentActivity() {
         if (req.contentId != request.contentId) { shown = false; if (watching != null) art = null; failedFiles.clear() }
         problem = null; loading = true; nextLost = false; triedOther = false; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
         skip = null; undo = null; marks = null; request = req; bufferingSince = 0L; slept = false
-        hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null; streaming = null; dropWayBack()
+        hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null; streaming = null; dropWayBack(); cameFrom = null
         lifecycleScope.launch {
             closeSession()
             val profile = graph.store.profile
@@ -478,6 +485,8 @@ class PlayerActivity : ComponentActivity() {
         around(st)
         player.prepare()
         player.playWhenReady = play && !away
+        // It came while the viewer was elsewhere: whether it plays is settled on the way back.
+        if (away) playedAway = play
         reports?.cancel()
         reports = lifecycleScope.launch {
             while (isActive) {
@@ -615,8 +624,8 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** The next episode from its start, kept out of the history when this one is. */
-    private fun nextRequest(n: Item) = PlayRequest(n.id, startAt = 0.0, incognito = request.incognito)
+    /** The next episode, from where it was left when half seen. It is kept out of the history when this one is. */
+    private fun nextRequest(n: Item) = PlayRequest(n.id, startAt = NextEpisode.start(n), incognito = request.incognito)
 
     /** The next episode: one on this phone first, so a train ride goes on; else the server's, when it is in reach. */
     private suspend fun findNext(): Item? {
@@ -687,20 +696,28 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         away = false
-        val r = parked ?: return
+        val plays = ComingBack.playsOn(playedAway, android.os.SystemClock.elapsedRealtime() - leftAt)
+        playedAway = false
+        val r = parked
         parked = null
-        open(r, play = false)
+        // The film's artwork stands there until its frame is back, as at the start.
+        if (r != null) { shown = false; open(r, play = plays) }
+        else if (plays && loaded != null && problem == null) player.play()
     }
 
     /**
      * Leaving the app pauses the film and gives its stream back to Silo, as the TV app does. Android
      * may end an app out of sight at any moment, without a word to it, and a stream left open counts
      * against the account's few streams at once until Silo times it out. Coming back opens a fresh
-     * stream at the same second, paused. Background sound comes in a later version.
+     * stream at the same second. It plays on after less than a minute, and waits after more. Background
+     * sound comes in a later version.
      */
     override fun onStop() {
         super.onStop()
         away = true
+        // Asked to play and not at its end. Playing in the small window counts, a sleep timer that ran out does not.
+        playedAway = player.playWhenReady && !over && problem == null
+        leftAt = android.os.SystemClock.elapsedRealtime()
         locked = false
         if (leaving) finish()
         player.pause()
@@ -868,14 +885,14 @@ class PlayerActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, enter, exit) else overridePendingTransition(enter, exit)
     }
 
-    /** The first film shows what the picture answers to, and waits. A screen reader has its own ways. */
-    private fun teach() {
-        if (teaching || PictureTouches.seen(graph.keep)) return
-        teaching = true; chrome = false; panel = null
-        player.pause()
+    /** The first tap on a film tells one thing the picture answers to. The film goes on. A screen reader has its own ways. */
+    private fun tell() {
+        if (hinted) return
+        hinted = true
+        val h = PictureTouches.hint(graph.keep) ?: return
+        hint = h
+        lifecycleScope.launch { delay(5_000); if (hint === h) hint = null }
     }
-
-    private fun taught() { teaching = false; PictureTouches.saw(graph.keep); chrome = true; touched++; player.play() }
 
     // ------------------------------------------------------------------ quality
 
@@ -1124,11 +1141,14 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** The Next episode button: the one after this, fetched now if the credits have not fetched it yet. */
+    /** Next, tapped. A slip of the thumb costs nothing: for a few seconds one tap leads back to the second it was left at. */
     private fun playNext() {
         lifecycleScope.launch {
             if (next == null) lookForNext()
             val n = next
-            if (n != null) open(nextRequest(n)) else show(if (nextLost) NO_NEXT else "This is the last episode", 2_500)
+            val at = player.currentPosition.takeIf { loaded == request && !over && it > 0 }
+            val back = at?.let { NextEpisode.back(watching, clockText(it)) to request.copy(startAt = it / 1000.0) }
+            if (n != null) { open(nextRequest(n)); cameFrom = back } else show(if (nextLost) NO_NEXT else "This is the last episode", 2_500)
         }
     }
 
@@ -1230,7 +1250,8 @@ class PlayerActivity : ComponentActivity() {
             if (leaving || small || !arrived) return@LaunchedEffect
             WindowInsetsControllerCompat(window, window.decorView).apply { if (upright == null) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars()) }
         }
-        LaunchedEffect(shown, arrived) { if (shown && arrived && !talkBack && problem == null) teach() }
+        // The way back to the episode Next was tapped in stands for five seconds of the new one.
+        LaunchedEffect(cameFrom, shown) { if (cameFrom != null && shown) { delay(NextEpisode.SECONDS * 1000L); cameFrom = null } }
 
         // The controls hide while the film plays and nobody touches them. A screen reader keeps them.
         LaunchedEffect(chrome, playing, panel, touched, upright == null) {
@@ -1306,7 +1327,7 @@ class PlayerActivity : ComponentActivity() {
                 .pictureGestures(
                     { fill && upright == null },
                     // Upright nothing hides, so a tap on the picture stops and starts it.
-                    toggle = { if (upright != null) actions.playPause() else { chrome = !chrome; touched++ } }, if (upright != null) uprightActions else actions,
+                    toggle = { if (!talkBack) tell(); if (upright != null) actions.playPause() else { chrome = !chrome; touched++ } }, if (upright != null) uprightActions else actions,
                 )
                 .semantics {
                     contentDescription = "Video"
@@ -1338,6 +1359,9 @@ class PlayerActivity : ComponentActivity() {
         val backPill: (@Composable (Modifier) -> Unit)? = wayBack?.let { ms ->
             { mod -> PillButton("Back to ${clockText(ms)}", app.aurora.touch.design.Icons.restart, onClick = { touched++; player.seekTo(ms); clock = clock.copy(first = ms); dropWayBack() }, modifier = mod.filmGlass(G.pill)) }
         }
+        val lastPill: (@Composable (Modifier) -> Unit)? = cameFrom?.let { (words, req) ->
+            { mod -> PillButton(words, app.aurora.touch.design.Icons.restart, onClick = { touched++; open(req) }, modifier = mod.filmGlass(G.pill)) }
+        }
         val stay: (@Composable (Modifier) -> Unit)? = sleepLeft?.takeIf { it < SleepTimer.FADE_SECONDS * 1000L }?.let { { mod -> PillButton("Keep watching", primary = true, onClick = { chooseSleep(null) }, modifier = mod) } }
         val say: @Composable (Modifier) -> Unit = { mod ->
             Column(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1347,14 +1371,14 @@ class PlayerActivity : ComponentActivity() {
         }
 
         if (upright != null) {
-            if (problem == null && !locked) UprightPlayer(state, actions, { p -> panel = p; touched++ }, upright.first, upright.second, Aura.color.takeIf { Aura.on && Aura.lit }, (stay ?: undoPill ?: skipPill ?: backPill ?: say.takeIf { waiting != null })?.let { one -> { one(Modifier) } })
+            if (problem == null && !locked) UprightPlayer(state, actions, { p -> panel = p; touched++ }, upright.first, upright.second, Aura.color.takeIf { Aura.on && Aura.lit }, (stay ?: lastPill ?: undoPill ?: skipPill ?: backPill ?: say.takeIf { waiting != null })?.let { one -> { one(Modifier) } })
         } else {
             if (problem == null) PlayerControls(state, chrome && !locked && (panel == null || bigScreen), actions) { p -> panel = p; touched++ }
             if ((loading || buffering) && !chrome && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
             if (waiting != null) say(Modifier.align(Alignment.Center).padding(top = if (bigScreen) 208.dp else 176.dp))
             stay?.invoke(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = clearOfBar))
             if (!locked) skipPill?.invoke(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar))
-            if (!locked) (undoPill ?: backPill)?.invoke(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = clearOfBar))
+            if (!locked) (lastPill ?: undoPill ?: backPill)?.invoke(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = clearOfBar))
         }
         Box(frame) {
             Flash(flash, Modifier.align(Alignment.Center).padding(bottom = if (upright != null) 0.dp else if (bigScreen) 196.dp else 140.dp))
@@ -1370,7 +1394,7 @@ class PlayerActivity : ComponentActivity() {
             )
         }
         PlayerPanels(panel, state, actions, { panel = it; touched++ }, sound, subtitles, desk, upright?.let { it.first + it.second })
-        if (teaching) Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.Center) { TouchesCard(Modifier) { taught() } }
+        Box(frame) { hint?.let { TouchHint(it, Modifier.align(if (upright != null) Alignment.Center else Alignment.TopCenter).then(if (upright != null) Modifier.padding(16.dp) else Modifier.safeDrawingPadding().padding(top = 80.dp))) } }
         if (locked) LockLayer { locked = false; chrome = true; touched++ }
         if (slept) Asleep()
         problem?.let { p ->

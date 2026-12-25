@@ -313,7 +313,7 @@ private fun RoadStop(stop: SagaStop, index: Int, at: RoadSize, tint: Color, isNe
     val item = stop.item
     Box(Modifier.width(at.cell).height(at.high)) {
         RoadPiece(index, at, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" })
-        if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = 12.dp), color = G.lit(tint), maxLines = 1)
+        if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = (at.cell - at.poster) / 2), color = G.lit(tint), maxLines = 1)
         val card = Modifier.offset(x = (at.cell - at.poster) / 2, y = at.top(index)).width(at.poster)
         if (item != null) {
             Box(card) { PosterCard(item, env.catalog, Modifier.width(at.poster), named = false, small = true) { nav.open(Page.Title(item.detailTarget, item.title)) } }

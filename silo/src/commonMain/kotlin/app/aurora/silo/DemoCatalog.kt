@@ -954,6 +954,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
 
     override suspend fun canClearProgress() = true
     override suspend fun clearProgress(id: String) = wait { pos -= id; Unit }
+    override suspend fun putProgress(places: List<ResumePlace>) = wait { places.forEach { pos[it.id] = it.seconds }; emptyList<String>() }
 
     /** Profile settings as Silo stores them. Tests flip these. */
     val demoSettings = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("playback.buffering_quality_mode" to kotlinx.serialization.json.JsonPrimitive("always"))

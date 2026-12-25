@@ -145,7 +145,7 @@ suspend fun kidsRows(catalog: Catalog): List<KidsRow> = coroutineScope {
     val asked = Kids.homeRows().map { r -> async { r to runCatching { catalog.query(r.query).items } } }
     val seen = HashSet<String>()
     val out = ArrayList<KidsRow>()
-    resume.await().takeIf { it.isNotEmpty() }?.let { out += KidsRow("resume", "Carry on watching", it.take(12), wide = true) }
+    resume.await().takeIf { it.isNotEmpty() }?.let { out += KidsRow("resume", "Continue watching", it.take(12), wide = true) }
     val answers = asked.awaitAll()
     // Not one answer: the page says so and offers Try again, and does not claim to be empty.
     if (out.isEmpty() && answers.all { it.second.isFailure }) answers.first().second.getOrThrow()
@@ -155,6 +155,9 @@ suspend fun kidsRows(catalog: Catalog): List<KidsRow> = coroutineScope {
     }
     out
 }
+
+/** How much larger a child's cards stand on a tablet. */
+private const val WIDE_CARD = 1.25f
 
 /** How a place sets out its Home: the shape of the cards in its rows and where the name of the big picture stands. */
 private class Room(val ratio: Float, val wide: Dp, val nameOver: Boolean)
@@ -207,7 +210,7 @@ fun KidsHomeScreen(width: Int) {
                                 }
                                 Gap(h = 12.dp)
                                 LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(if (app.aurora.touch.design.iced) 24.dp else 16.dp)) {
-                                    items(items, key = { it.id }) { item -> KidsCard(item, row.wide, if (wide) 1.25f else 1f, room) { open(item, row.wide) } }
+                                    items(items, key = { it.id }) { item -> KidsCard(item, row.wide, if (wide) WIDE_CARD else 1f, room) { open(item, row.wide) } }
                                 }
                             }
                         }
@@ -248,11 +251,13 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     val lift = rememberLift(item)
     val shape = rememberCut()
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
-    val line = if (resume) remainingText(item)?.let { l -> (item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " } ?: "") + l } ?: "Carry on" else if (item.isSeries) "Series" else "Film"
+    val line = if (resume) remainingText(item)?.let { l -> (item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " } ?: "") + l } ?: "Resume" else if (item.isSeries) "Series" else "Film"
     val art = env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl)
     // A pillow and a biscuit have no corner to put a button in. On a wide page the words stand beside the picture, on a phone under it.
     val beside = wide && !room.nameOver
-    val high = if (wide) (windowHigh() * (if (beside) 0.35f else 0.40f)).coerceIn(200f, 460f).dp else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
+    // The picture takes what a head, one row with its name and the bar leave, so that row stands whole on the first screen.
+    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp else 0.dp)
+    val high = if (wide) minOf(left, (windowHigh() * (if (beside) 0.35f else 0.40f)).dp).coerceIn(200.dp, 460.dp) else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
     val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
     val picture: @Composable (Modifier) -> Unit = { m ->
         Box(m.height(high).sway(true)) {
@@ -269,7 +274,7 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
                     T(name, Type.page, maxLines = 2, shadow = true); T(line, Type.fact, maxLines = 1, shadow = true)
                 } }
                 if (room.nameOver) HeroPlay(Modifier.align(Alignment.BottomEnd).padding(24.dp))
-                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
+                Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
                 KidsRim(shape)
             }
             // The moon, the fish, the rocket or the parrot sits on the picture's edge, most of it outside, whole and clear of every word.
@@ -321,12 +326,12 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap:
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0x99000000))))
                     Box(Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(28.dp), tint = G.onMain) }
                     // Clear of the corners, whatever the card's cut.
-                    item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
+                    Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
                 }
                 // A poster bears its name already.
                 if (!tall) OnArt {
                     if (!wide) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.44f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.88f))))
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (wide && item.progress != null) 24.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (wide && Changed.progress(item) != null) 24.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         T(listOfNotNull(name, under.takeIf { wide }).joinToString("  "), Type.title, maxLines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center, shadow = true)
                     }
                 }
@@ -422,6 +427,22 @@ internal object GrownUps {
     var asking by mutableStateOf(false)
     private var passed by mutableStateOf(false)
     private var newPin by mutableStateOf(false)
+    private const val PIN_ASKED = "kids.pin.asked"
+    /** What follows the PIN that Kids mode asks for when it is new, while that pad stands. */
+    private var offered by mutableStateOf<(() -> Unit)?>(null)
+
+    /** Kids mode is new here: a child who knows the times tables passes the sum, so a PIN is asked for, once. [then] follows either way. */
+    fun offerPin(env: TouchEnv, then: () -> Unit = {}) { env.keep[PIN_ASKED] = "1"; offered = then }
+    fun drop() { asking = false; passed = false; newPin = false; offered = null }
+
+    /** That pad, drawn by the app's root: the page that turned Kids mode on is gone by then. */
+    @Composable
+    fun Offer() {
+        val then = offered ?: return
+        PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { offered = null; then() }, later = "Use a sum for now") {
+            Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now")
+        }
+    }
     /** Tests set it, so the sum is known. */
     var seed: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
 
@@ -443,7 +464,8 @@ internal object GrownUps {
         val env = LocalEnv.current
         val nav = LocalNav.current
         val leave = rememberSignOut()
-        if (asking) Door({ asking = false }) { asking = false; passed = true }
+        // Kids mode comes by itself to a child's profile, so nobody was asked for a PIN there. The first grown-up through the door is, once.
+        if (asking) Door({ asking = false }) { asking = false; if (Prefs.grownPin.isEmpty() && env.keep[PIN_ASKED] == null) { offerPin(env) { passed = true } } else passed = true }
         if (passed) ActSheet(listOfNotNull(
             // A grown-up who turned it on by hand turns it off here; a child's own profile has it by right.
             Act("Turn off Kids mode", Icons.kids) {
@@ -491,7 +513,7 @@ object PadGuard {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, guard: String? = null, forgot: (() -> Unit)? = null, onClose: () -> Unit, onFull: suspend (String) -> String?) {
+fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, guard: String? = null, forgot: (() -> Unit)? = null, other: Pair<String, () -> Unit>? = null, onClose: () -> Unit, onFull: suspend (String) -> String?) {
     var typed by remember(title) { mutableStateOf("") }
     var wrong by remember(title) { mutableStateOf<String?>(null) }
     var busy by remember(title) { mutableStateOf(false) }
@@ -541,7 +563,7 @@ fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, g
                 }
             }
             Gap(h = 16.dp)
-            // While the pad rests its keys are all there, quieter, and cannot be pressed.
+            // While the pad rests its digits are all there, quieter, and cannot be pressed. Cancel stays as it was: it works.
             Column(Modifier.widthIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", if (digits == null) "Open" else "Cancel", "0", "<").chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -549,7 +571,7 @@ fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, g
                             val plain = k.length > 1 || k == "<"
                             val on = when (k) { "Cancel" -> true; "Open" -> !asleep && !busy && typed.isNotEmpty(); else -> !asleep }
                             Box(
-                                Modifier.weight(1f).height(56.dp).clickable(on, role = Role.Button) {
+                                Modifier.weight(1f).height(56.dp).graphicsLayer { alpha = if (asleep && k != "Cancel") 0.35f else 1f }.clickable(on, role = Role.Button) {
                                     when (k) { "<" -> { typed = typed.dropLast(1); wrong = null }; "Cancel" -> onClose(); "Open" -> send(); else -> press(k) }
                                 }.semantics { contentDescription = if (k == "<") "Delete" else k }.clip(G.pill).background(if (plain) Color.Transparent else G.fill(if (asleep) 0.06f else 0.12f)),
                                 contentAlignment = Alignment.Center,
@@ -561,6 +583,7 @@ fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, g
                     }
                 }
             }
+            if (other != null) { Gap(h = 8.dp); Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onClose(); other.second() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(other.first, Type.label, color = G.inkDim) } }
             if (forgot != null) { Gap(h = 8.dp); Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onClose(); forgot() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T("Forgot the PIN?", Type.label, color = G.inkDim) } }
         }
     }

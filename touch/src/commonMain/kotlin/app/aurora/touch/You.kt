@@ -92,9 +92,23 @@ import kotlinx.datetime.plus
 
 /** The unread count the You page and its tab show. Read again after a notification is opened. */
 object Inbox {
-    var unread by mutableStateOf(0)
+    private var told by mutableStateOf(0)
+    /** All of it was marked as read, and Undo may still take that back: the server has not heard yet. */
+    var hushed by mutableStateOf(false)
+        private set
+    val unread: Int get() = if (hushed) 0 else told
     suspend fun refresh(catalog: app.aurora.silo.Catalog) {
-        unread = runCatching { catalog.unreadNotifications() }.getOrDefault(unread)
+        told = runCatching { catalog.unreadNotifications() }.getOrDefault(told)
+    }
+
+    /** Marks everything up to [cutoff] as read, [many] of them. It shows at once; the server hears when Undo is over. */
+    fun readAll(catalog: app.aurora.silo.Catalog, many: Int, cutoff: String, after: () -> Unit) {
+        hushed = true
+        Notice.undoable("$many marked as read", undo = { hushed = false }) {
+            runCatching { catalog.markAllNotificationsRead(cutoff) }.onSuccess { refresh(catalog) }.onFailure { Notice.show(NO_REACH) }
+            hushed = false
+            after()
+        }
     }
 }
 
@@ -329,13 +343,9 @@ fun NotificationsScreen(width: Int) {
     val paned = width >= 840
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val page = (load.state as? Load.Done)?.value
-    val all: (@Composable RowScope.() -> Unit)? = if (page?.items?.any { it.unread } == true) ({
+    val all: (@Composable RowScope.() -> Unit)? = if (!Inbox.hushed && page?.items?.any { it.unread } == true) ({
         Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
-            scope.launch {
-                runCatching { env.catalog.markAllNotificationsRead(page.readCutoff) }
-                    .onSuccess { Inbox.refresh(env.catalog); tick++ }
-                    .onFailure { Notice.show(NO_REACH) }
-            }
+            Inbox.readAll(env.catalog, maxOf(Inbox.unread, page.items.count { it.unread }), page.readCutoff) { tick++ }
         }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { T("Mark all as read", Type.label, color = G.lit(G.accent)) }
     }) else null
     SkyBox { Headed("Notifications", end = all) {
@@ -345,7 +355,7 @@ fun NotificationsScreen(width: Int) {
             is Load.Done -> if (s.value.items.isEmpty()) {
                 EmptyNote("No notifications", "New episodes of shows you're watching and requests that are ready show here.", icon = Icons.bell)
             } else Row(Modifier.fillMaxSize()) {
-                val notes = s.value.items
+                val notes = if (Inbox.hushed) s.value.items.map { if (it.unread) it.copy(readAt = it.createdAt) else it } else s.value.items
                 val at = if (paned) notes.firstOrNull { it.id == chosen } ?: notes.first() else null
                 LazyColumn(if (paned) Modifier.width(440.dp).fillMaxHeight() else Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 4.dp, bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (Inbox.unread > 0) item(key = "unread") { T("${Inbox.unread} unread", Type.meta, Modifier.padding(bottom = 4.dp)) }
@@ -475,7 +485,8 @@ fun HiddenGrid(width: Int) {
         empty = "Nothing hidden" to "Titles you mark Not interested leave your suggestions and wait here, so you can bring them back.",
         actions = { item -> listOf("Show in recommendations again" to {
             val at = pager.items.indexOf(item).coerceAtLeast(0)
-            fun back() { if (item !in pager.items) pager.items.add(at.coerceAtMost(pager.items.size), item) }
+            // Undo hides it again everywhere, and not only here.
+            fun back() { if (item !in pager.items) pager.items.add(at.coerceAtMost(pager.items.size), item); Changed.hidden[item.detailTarget] = true }
             pager.items.remove(item)
             Changed.hidden -= item.detailTarget
             Notice.undoable("Back in your recommendations", undo = ::back) {

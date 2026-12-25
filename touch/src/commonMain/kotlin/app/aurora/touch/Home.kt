@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -125,7 +126,10 @@ fun HomeScreen(width: Int) {
                 val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
                 if (sections.isEmpty()) { EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here."); return@SkyBox }
                 // What was taken out of the rows leaves the big picture too, and comes back to it with Undo.
+                val carried = remember(sections, Changed.mark) { resumeLead(sections.map { it.copy(items = Changed.left(it.items, it.isResumeRow || it.isNextUpRow)) }) }
                 val featured = remember(sections, Changed.mark) { sections.map { it.copy(items = Changed.left(it.items, it.isResumeRow || it.isNextUpRow || it.id == CW_FILMS || it.id == CW_SERIES)) }.filter { it.items.isNotEmpty() }.let { resumeLead(it) ?: featuredOf(it) } }
+                // The title on the big picture is not its first card as well: the row begins with the next one.
+                val (begun, rest) = remember(sections, carried) { onceEach(sections, carried).partition { it.isResumeRow || it.isNextUpRow } }
                 val topTen = remember(sections) { topTenOf(sections) }
                 val shelf = remember(sections) { shelfRow(sections) }
                 val card = cardWidthDp(width).dp
@@ -133,15 +137,20 @@ fun HomeScreen(width: Int) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
                         if (featured != null) item(key = "billboard") { Box {
                             AnimatedContent(featured, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) }, contentKey = { it.id }, label = "billboard") { Billboard(it, width) }
-                            if (!isWide(width)) TopDoors(Modifier)
+                            // Beside a rail there is no need: it holds the profile and the downloads.
+                            if (!isWide(width) && LocalRail.current == 0) TopDoors(Modifier)
                         } }
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
                         // What was begun stands right under the picture; the way to everything comes after it.
-                        val (begun, rest) = sections.partition { it.isResumeRow || it.isNextUpRow }
                         // On a wide page two rows, one of them short, share a line: films at the left, series at the right.
                         if (begun.size == 2 && begun.any { it.items.size <= 2 } && width >= 840) item(key = "begun") {
+                            // The shorter one takes what its cards and its name need, and the other all the rest.
+                            val short = if (begun[0].items.size <= begun[1].items.size) 0 else 1
+                            val n = begun[short].items.size
                             val half = (width / 2).dp
-                            Row(Modifier.fillMaxWidth()) { begun.forEach { sec -> Box(Modifier.weight(1f)) { SectionRow(sec, false, card, half) } } }
+                            val each = (half - G.gutter * 2 - G.cardGap) / 2
+                            val own = minOf(half, G.gutter * 2 + maxOf(each * n + G.cardGap * (n - 1), each * 1.2f))
+                            Row(Modifier.fillMaxWidth()) { begun.forEachIndexed { i, sec -> Box(Modifier.width(if (i == short) own else width.dp - own)) { SectionRow(sec, false, card, half) } } }
                         } else items(begun, key = { it.id }) { sec -> SectionRow(sec, false, card) }
                         item(key = "pills") {
                             app.aurora.touch.design.ChipRow(Modifier.padding(top = 24.dp)) {
@@ -198,7 +207,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
     val name = item.seriesTitle?.takeIf { item.isEpisode } ?: item.title
     val play = { if (env.demo) nav.open(Page.Title(item.detailTarget, item.title)) else env.play(item, PlayRequest(item.playTarget)) }
     val info = { nav.open(Page.Title(item.detailTarget, item.title)) }
-    val word = if (item.progress != null) "Resume" else "Play"
+    val word = if (Changed.progress(item) != null) "Resume" else "Play"
     val lift = rememberLift(item)
     val take: (Seen) -> Unit = { s -> s.mood?.let(Aura::take) }
     val blind = G.scene == Scene.Blinds
