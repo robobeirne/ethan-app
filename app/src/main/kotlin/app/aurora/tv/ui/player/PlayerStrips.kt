@@ -132,7 +132,7 @@ internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Un
                         fun hides(ep: Item) = spoilerSafe && spoils(if (ep.seasonNumber == null) ep.copy(seasonNumber = season) else ep, w)
                         Column {
                             OnTheMargin {
-                                CardRow(Modifier.focusRestorer(fr), state = rememberLazyListState(current), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
+                                CardRow(Modifier.focusRestorer(fr), state = rememberLazyListState(current), contentPadding = PaddingValues(start = G.contentX, /* The last card too can come to the margin, where the story under the row tells of it. */ end = 960.dp - G.contentX - EPISODE_W, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
                                     itemsIndexed(episodes, key = { _, it -> it.id }) { i, ep ->
                                         Column(Modifier.width(EPISODE_W)) {
                                             Focusable({ onPick(ep.id, null) }, Modifier.width(EPISODE_W).height(EPISODE_W * 9 / 16), RoundedCornerShape(G.cardRadius), scale = 1f, focusRequester = if (i == current) fr else null, onFocus = { if (it) told = i }, onLongClick = { menu = ep },

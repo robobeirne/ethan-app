@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.player
 
+import androidx.compose.ui.layout.layout
 import android.view.KeyEvent as AKey
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -143,10 +144,13 @@ internal fun FilmButton(text: String, icon: androidx.compose.ui.graphics.vector.
             val fg = if (f) G.onFocus else G.onArt
             if (icon != null) { Icon(icon, 18.dp, fg); Gap(w = 8.dp) }
             T(text, Type.label, color = fg, maxLines = 1)
-            // The key that reaches it, drawn as a key. Its room is kept in focus, so the button never changes its width.
+            // The key that reaches it, drawn as a key. Once stood on it is spent, and the button closes softly round its words.
             if (up) {
-                Gap(w = 12.dp)
-                Box(Modifier.graphicsLayer { alpha = if (f) 0f else 1f }.size(24.dp).border(1.dp, G.onArtDim, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.chevronDown, 14.dp, G.onArt, Modifier.graphicsLayer { rotationZ = 180f }) }
+                val key = androidx.compose.animation.core.animateFloatAsState(if (f) 0f else 1f, if (Motion.reduced) androidx.compose.animation.core.snap() else Motion.soft(), label = "key")
+                Box(Modifier.layout { m, c ->
+                    val p = m.measure(c); val k = key.value.coerceIn(0f, 1f)
+                    layout((p.width * k).toInt(), p.height) { p.placeWithLayer(0, 0) { alpha = (k * 2f - 1f).coerceAtLeast(0f) } }
+                }.padding(start = 12.dp).size(24.dp).border(1.dp, G.onArtDim, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.chevronDown, 14.dp, G.onArt, Modifier.graphicsLayer { rotationZ = 180f }) }
             }
         }
     }

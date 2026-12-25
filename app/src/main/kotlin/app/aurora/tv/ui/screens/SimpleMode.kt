@@ -117,7 +117,8 @@ fun SimpleHome() {
     // Back never leaves the app from here: it returns to the top of the page.
     BackHandler(enabled = !asking && !forgot) { scope.launch { list.animateScrollToItem(0); first.focusSoon() } }
 
-    Box(Modifier.fillMaxSize().background(G.ground)) {
+    // The light of the film you stand on lies on the page, as on Home.
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(40.dp) }
             // The way back to the full app stands on every state of the page: an error here was a trap.
@@ -185,18 +186,21 @@ fun SimpleHome() {
 /** A card three across, with its name in large type under it and a thick border in focus. */
 @Composable
 private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
-    val w = 268.dp
+    // Three fill the page from margin to margin.
+    val w = (960.dp - G.titleX - G.safeX - 48.dp) / 3
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val under = when {
         item.isEpisode -> listOfNotNull(item.episodeLabel, item.title.takeIf { it != name }).joinToString(" · ")
         else -> listOfNotNull(item.year?.toString(), if (item.isSeries) "Series" else "Film").joinToString(" · ")
     }
     var focused by remember { mutableStateOf(false) }
+    var mood by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(focused, mood) { if (focused) mood?.let { delay(140); app.aurora.tv.ui.theme.Aura.take(it) } }
     Column(Modifier.width(w)) {
         val shape = RoundedCornerShape(G.rCard)
         Focusable(onClick, modifier.size(w, w * 9 / 16), shape = shape, scale = 1.04f, ring = false, onPlay = app.aurora.tv.ui.components.playKey(item),
             onFocus = { focused = it; onFocus(it) }, label = "Play $name" + if (under.isNotEmpty()) ", $under" else "") { f ->
-            Art((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl, Modifier.fillMaxSize())
+            Art((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl, Modifier.fillMaxSize(), onColor = { mood = it })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.7f))))
             if (f) Box(Modifier.align(Alignment.Center).size(54.dp).clip(CircleShape).background(G.focus), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, 24.dp, G.onFocus)

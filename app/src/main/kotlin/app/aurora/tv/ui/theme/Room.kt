@@ -1,5 +1,9 @@
 package app.aurora.tv.ui.theme
 
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -82,7 +86,10 @@ object Room {
         if (buttonsAbove()) return
         // The doughnut hangs from the awning by its strings, and stays there.
         val down = animateFloatAsState(if (low && scene != Scene.Sweets) 1f else 0f, Motion.soft(), label = "sign-low")
-        Box(Modifier.fillMaxSize().graphicsLayer { val z = k.value + (1.1f - k.value) * down.value; scaleX = z; scaleY = z; translationY = (if (scene == Scene.Jungle) 248.dp else LOWER).toPx() * down.value; transformOrigin = TransformOrigin(1f, 0f)
+        Box(Modifier.fillMaxSize().graphicsLayer { val z = k.value + (1.1f - k.value) * down.value; scaleX = z
+            // The sign hangs with the same bit of awning on either side: its two ribbons end level.
+            if (scene == Scene.Sweets) translationX = (4.8f - 13.6f * (z - 0.6f) / 0.8f).dp.toPx()
+            scaleY = z; translationY = (if (scene == Scene.Jungle) 248.dp else LOWER).toPx() * down.value; transformOrigin = TransformOrigin(1f, 0f)
             compositingStrategy = if (down.value > 0f) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.drawWithContent { drawContent(); if (down.value > 0f && scene != Scene.Jungle) loose() }) {
             if (scene != Scene.Jungle) Layer("sign:$scene:$late", crisp = HOME) { Rooms.sign(scene, late)!! }
             else {
@@ -112,12 +119,14 @@ object Room {
     /**
      * What a main page keeps of the room between its big picture and the words on it: the picture runs into the page's own
      * ground, and light marks where. No figure stands on a film. [risen] says how far the page is from its top, 1 at the top
-     * and 0 among the rows. A title's own page has none, and keeps nothing but the film.
+     * and 0 among the rows. A title's own page has none, and keeps nothing but the film. The aurora shows only where the page is
+     * [bare] of a picture: over a photograph its bands read as a fault. A child's page keeps the foot of its world, under the cards.
      */
     @Composable
-    fun Over(risen: (() -> Float)? = null) {
+    fun Over(risen: (() -> Float)? = null, bare: Boolean = false) {
         val scene = place
-        if (risen != null && scene == Scene.Aurora) { Crown(); return }
+        if (risen != null && scene == Scene.Aurora) { if (bare) Crown(); return }
+        if (risen != null && friends(scene) && !Look.now.framed) { Foot(scene); return }
         if (risen == null || scene != Scene.Velvet && scene != Scene.Horizon) return
         Layer("melt:$scene", fade = Rooms.MELT to Rooms.MELT + 130f) { Rooms.Sheet(0f, Rooms.MELT, Rooms.W, Rooms.H - Rooms.MELT, Rooms.melt(scene)!!) }
         if (scene == Scene.Velvet) { Hung(); return }
@@ -126,28 +135,21 @@ object Room {
     }
 
     /**
-     * The one quiet piece of its place a film's own page keeps, at an edge: the curtains drawn aside to a hem, the light of the
-     * aurora along the top, the road of Neon, a child's hill or sand low on the right. It fades before the words and stands
+     * The one quiet piece of its place a film's own page keeps, at an edge: the curtains drawn aside to a hem, the road of Neon,
+     * a child's hill or sand low on the right. It fades before the words and stands
      * behind every card. [folded] is 0 with the page at its top and 1 among its rows.
      */
     @Composable
     fun Edge(folded: () -> Float) {
         val scene = place
-        if (scene == Scene.Aurora) { Crown(); return }
         if (scene == Scene.Velvet) { Cloth(left = true, narrow = 0.24f) { 0f }; return }
-        // A child's film keeps one large, quiet thing of its place, up on the right where the picture is empty. It goes as the page folds.
-        if (scene == Scene.Jungle) { val late = remember { late() }
-            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = GUEST; scaleY = GUEST; transformOrigin = TransformOrigin(1f, 0f); alpha = 1f - folded() }) { Layer("sign:$scene:$late", crisp = HOME) { Rooms.sign(scene, late)!! } } }
-        else if (Rooms.guest(scene) != null) Layer("guest:$scene", Modifier.graphicsLayer { alpha = QUIET * (1f - folded()) }, /* What falls from it into the page ends in nothing. */ fade = 330f to 205f) { Rooms.guest(scene)!! }
+        // No figure of a child's place stands on the film: the picture is the film's alone, and the place is in the ground under it.
         // Neon's road runs under the tabs, in the empty band over the first row, and only on the right of them. It goes as the page folds.
         if (scene == Scene.Horizon) { Layer("skyline", Modifier.graphicsLayer { translationY = (UNDER_TABS - Rooms.SKYLINE).dp.toPx(); alpha = (1f - 2f * folded()).coerceIn(0f, 1f) }, fade = Rooms.SKYLINE - 130f to Rooms.SKYLINE - 40f, side = Rooms.W * 0.30f to Rooms.W * 0.72f) { Rooms.skyline }; return }
         if (Rooms.edge(scene) == null) return
         // Its ground lies on the foot of the screen, where ground is, and every card passes before it.
         Layer("edge:$scene", if (scene == Scene.Space || scene == Scene.Sea) Modifier.graphicsLayer { translationY = 14.dp.toPx() } else Modifier, side = 0.40f * Rooms.W to 0.76f * Rooms.W) { Rooms.edge(scene)!! }
     }
-    /** How large the jungle's branch stands on a film's own page, beside its own measure, and how strong the great quiet things are over a film. */
-    private const val GUEST = 1.3f
-    private const val QUIET = 0.82f
     private const val UNDER_TABS = 440f
 
     /** What stands along the foot of a child's place: a hill, the sand, the edge of a world. It stands on the ground, so every card passes before it. */
@@ -205,15 +207,35 @@ object Room {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = clear.value }) {
             when (val scene = place) {
                 // The nearest thing in the house: cards run on behind it. For a film it is gathered to the side.
-                Scene.Velvet -> { Cloth(left = false, narrow = { 1f - 0.38f * open.value }) { 0f }; Layer("swag") { Rooms.front(scene)!! } }
+                Scene.Velvet -> { Shade(right = CURTAIN.dp) { 1f - 0.38f * open.value }; Cloth(left = false, narrow = { 1f - 0.38f * open.value }) { 0f }; Layer("swag") { Rooms.front(scene)!! } }
                 else -> {}
             }
             when (Look.now.id) {
                 "daylight-stage" -> PrintEdge()
-                "sweets", "sweets-stage" -> Layer("awning") { Rooms.awning }
+                // Its shadow falls on what hangs from it: the ribbons of the sign run up into it and end nowhere.
+                "sweets", "sweets-stage" -> { Hem(); Layer("awning") { Rooms.awning } }
             }
         }
     }
+
+    /** What runs on behind the curtain goes into its shadow first: no card and no word is cut by the cloth. [wide] is how far it hangs in. */
+    @Composable
+    private fun Shade(right: Dp, wide: () -> Float) {
+        val dark = G.artShade
+        Box(Modifier.fillMaxSize().drawWithCache {
+            val cloth = right.toPx(); val soft = 64.dp.toPx()
+            val brush = Brush.horizontalGradient(0f to dark.copy(alpha = 0f), 0.5f to dark.copy(alpha = 0.42f), 1f to dark.copy(alpha = 0.94f), startX = size.width - cloth - soft, endX = size.width - cloth)
+            onDrawBehind { val x = size.width - cloth - soft; translate(left = cloth * (1f - wide())) { drawRect(brush, Offset(x, 0f), androidx.compose.ui.geometry.Size(cloth + soft, size.height)) } }
+        })
+    }
+    /** The curtain's own width where the rows pass behind it, under its tie. */
+    private const val CURTAIN = 24f
+
+    @Composable
+    private fun Hem() = Box(Modifier.fillMaxSize().drawWithCache {
+        val h = 40.dp.toPx(); val brush = Brush.verticalGradient(0f to Color(0x66A0355F), 0.4f to Color(0x4DA0355F), 1f to Color(0x00A0355F), endY = h)
+        onDrawBehind { drawRect(brush, size = androidx.compose.ui.geometry.Size(size.width, h)) }
+    })
 
     /** The white edge of a photograph, all round a page made of one: the light of the day stays in the room. */
     @Composable

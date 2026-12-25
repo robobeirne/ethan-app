@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.cutAbove
 import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -239,7 +240,7 @@ fun SearchTab() {
             when {
                 error != null -> app.aurora.tv.ui.components.ErrorPanel(error!!, { error = null; busy = true; attempt++; scope.launch { firstKey.focusSoon() } }, Modifier.align(Alignment.Center), grab = false)
                 shown == null && query.isNotBlank() -> Box(Modifier.padding(start = 32.dp, top = 8.dp)) { Spinner(28.dp) }
-                else -> KeepInSight(above = 72.dp, below = 56.dp) { LazyColumn(state = listState, contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.softly { listState.canScrollBackward }) {
+                else -> KeepInSight(above = 72.dp, below = 56.dp) { LazyColumn(state = listState, contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.softly(listState)) {
                     val titles = (if (query.isBlank()) suggestions else shown.orEmpty()).filter { "*|${it.detailTarget}" !in hidden }
                     fun spot(key: String): Modifier = (if (key == lastId) Modifier.focusRequester(back) else Modifier).onFocusChanged { if (it.hasFocus) lastId = key }
                     val bare = query.isNotBlank() && titles.isEmpty() && people.isEmpty() && boxSets.isEmpty() && genreHits.isEmpty() && !busy
@@ -436,11 +437,12 @@ private fun Modifier.whole(key: String, list: androidx.compose.foundation.lazy.L
     alpha = if (i == null) 1f else ((list.layoutInfo.viewportEndOffset - 44.dp.toPx() - (i.offset + i.size)) / 12.dp.toPx()).coerceIn(0f, 1f)
 }
 
-/** Lets a list run out softly at the screen's safe edge, and at its top once it has [moved], so no row and no heading is ever cut across. What has focus stays clear of both: see [KeepInSight]. */
-private fun Modifier.softly(moved: () -> Boolean): Modifier = padding(bottom = G.safeBottom).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+/** Lets a list run out softly at the screen's safe edge, and at its top by what has gone up past it, so no row and no heading is ever cut across. What has focus stays clear of both: see [KeepInSight]. */
+private fun Modifier.softly(list: androidx.compose.foundation.lazy.LazyListState): Modifier = padding(bottom = G.safeBottom).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
     drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - 40.dp.toPx(), endY = size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-    if (moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    val gone = list.cutAbove(28.dp.toPx())
+    if (gone > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = gone), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
 }
 
 /** How far over the soft foot of the list a small thing in focus comes to stand. */

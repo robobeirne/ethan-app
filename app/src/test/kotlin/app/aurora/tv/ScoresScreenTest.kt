@@ -186,7 +186,7 @@ class ScoresScreenTest {
         rule.onNodeWithText("Tomatometer 75% and up").performClick(); settle(3000)
         assertTrue("the row is named after the floor", has("with a Tomatometer of 75% and up"))
         snap("161-row-score-floor")
-        rule.onNodeWithText("Add this row to Home").performScrollTo().performClick(); settle(1500)
+        rule.onNodeWithText("Add this row to Home").performClick(); settle(1500)
         val saved = OwnRows.parse(graph.settings.ownRows).single()
         assertEquals("75-", saved.filter.critics)
         assertNull(saved.filter.minImdb)

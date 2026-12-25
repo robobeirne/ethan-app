@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.foundation.layout.widthIn
 import app.aurora.tv.ui.components.CardRow
 import kotlinx.datetime.toKotlinLocalDate
 
@@ -447,31 +448,36 @@ internal fun SagaMark(item: Item, modifier: Modifier = Modifier) {
     val (r, here) = rememberRoad(item) ?: return
     val shown = remember { androidx.compose.animation.core.Animatable(if (app.aurora.tv.ui.theme.Motion.reduced) 1f else 0f) }
     LaunchedEffect(r.saga.id) { shown.animateTo(1f, app.aurora.tv.ui.theme.Motion.soft()) }
-    val tint = r.saga.tint
+    // One colour for one film: the road is drawn in the light its progress line has. It stands on the page's own ground, in every look.
+    // On paper it takes some of the ink, or it would be too pale to see.
+    val tint = app.aurora.tv.ui.components.filmLine(item).let { if (app.aurora.tv.ui.theme.Look.now.spec.light) androidx.compose.ui.graphics.lerp(it, G.ink, 0.45f) else it }
     val place = "Number ${here + 1} of ${r.stops.size}"
-    Focusable({ nav.go(Route.Saga(r.saga.id)) }, modifier.width(256.dp).graphicsLayer { alpha = shown.value }, RoundedCornerShape(G.rCard), scale = 1.03f, label = "${r.saga.name}. $place. Open the road") { f ->
-        // In focus the picture stays in view: the same light the buttons beside it stand in at rest, and a road at full strength.
-        Column(Modifier.background(if (f) G.onArt.copy(alpha = 0.2f) else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            T(r.saga.name, Type.label, color = G.onArt, maxLines = 1, shadow = true)
-            T(place, Type.caption, color = if (f) G.onArt else G.onArtDim, maxLines = 1, shadow = true)
-            Canvas(Modifier.padding(top = 4.dp).fillMaxWidth().height(40.dp)) {
+    val framed = app.aurora.tv.ui.theme.Look.now.framed
+    Focusable({ nav.go(Route.Saga(r.saga.id)) }, modifier.graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }, G.pill, scale = 1f, ring = false, label = "${r.saga.name}. $place. Open the road") { f ->
+        val ink = if (f) G.onFocus else if (framed) G.ink else G.onArt
+        Row(Modifier.background(if (f) G.focus else Color.Transparent).height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.widthIn(max = 168.dp)) {
+                T(r.saga.name, Type.label, color = ink, maxLines = 1)
+                T(place, Type.caption, color = if (f) G.onFocusDim else if (framed) G.inkDim else G.onArtDim, maxLines = 1)
+            }
+            Gap(w = 16.dp)
+            Canvas(Modifier.size(112.dp, 32.dp)) {
                 // Long sagas show the stretch around this film.
-                val n = r.stops.size.coerceAtMost(9)
+                val n = r.stops.size.coerceAtMost(6)
                 val from = (here - n / 2).coerceIn(0, r.stops.size - n)
                 val pad = 9.dp.toPx(); val step = (size.width - pad * 2) / (n - 1).coerceAtLeast(1)
-                val mid = size.height / 2; val a = 8.dp.toPx()
+                val mid = size.height / 2; val a = 6.dp.toPx()
                 fun y(i: Int) = mid + if ((from + i) % 2 == 0) -a else a
                 val end = 1f + (n - 1) * shown.value
                 val path = Path()
                 for (i in 0 until n) { val x = pad + i * step; if (i == 0) path.moveTo(x, y(0)) else path.cubicTo(x - step / 2, y(i - 1), x - step / 2, y(i), x, y(i)) }
-                drawPath(path, Color(0x99000000), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(path, tint.copy(alpha = if (f) 1f else 0.55f).compositeOver(Color(0xFF26262A)), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, (if (f) ink else tint).copy(alpha = 0.6f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
                 for (i in 0 until n) {
                     if (i + 1 > end + 0.01f) break
                     val stop = r.stops[from + i]; val c = Offset(pad + i * step, y(i)); val at = from + i == here
-                    drawCircle(if (stop.watched) tint else G.ground, 5.dp.toPx(), c)
-                    drawCircle(Color.White.copy(alpha = if (stop.owned) 0.95f else 0.4f), 5.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
-                    if (at) { drawCircle(Color.White, 5.dp.toPx(), c); drawCircle(Color.White, 8.dp.toPx(), c, style = Stroke(1.5.dp.toPx())) }
+                    drawCircle(if (stop.watched) (if (f) ink else tint) else if (f) G.focus else G.ground, 5.dp.toPx(), c)
+                    drawCircle(ink.copy(alpha = if (stop.owned) 0.95f else 0.4f), 5.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
+                    if (at) { drawCircle(ink, 5.dp.toPx(), c); drawCircle(ink, 8.dp.toPx(), c, style = Stroke(1.5.dp.toPx())) }
                 }
             }
         }

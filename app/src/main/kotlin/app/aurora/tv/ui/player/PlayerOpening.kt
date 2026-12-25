@@ -140,22 +140,24 @@ internal fun Homeward(h: Lift.Home, main: Boolean) {
     val ink = remember { Animatable(if (h.inBar) 1f else 0f) }
     val own = remember { pictureOf(h.title) }
     fun place(): Rect? = (if (main) Lift.billed?.takeIf { own != null && Lift.behind == own } else Lift.landing)?.takeIf { it.width > 0f && it.height > 0f && it.top > 0f }
+    // From the first frame: the page's words never show before the title they belong to.
+    androidx.compose.runtime.DisposableEffect(Unit) { Lift.homing = true; onDispose { Lift.homing = false } }
     LaunchedEffect(Unit) {
         // The page lays itself out under the film first: a place from before may not be its place now.
         repeat(2) { androidx.compose.runtime.withFrameNanos { } }
         val at = place()
-        if (at == null) { done = true; return@LaunchedEffect }
+        if (at == null) { Lift.homing = false; done = true; return@LaunchedEffect }
         Lift.aloft = true; spot = at
         ink.animateTo(1f, tween(Lift.SEAM_MS))
         kotlinx.coroutines.withTimeoutOrNull(1_200L) { androidx.compose.runtime.snapshotFlow { stage.rests }.first { it == NameAt.Page } }
         // The page's own lettering takes over in the same place.
-        Lift.aloft = false; done = true
+        Lift.aloft = false; Lift.homing = false; done = true
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Lift.aloft = false } }
     if (done) return
     // Laid out in the bar first, and sent from there: it needs one frame where it starts.
     var off by remember { mutableStateOf(false) }
-    LaunchedEffect(spot != null, stage.letters != null) { if (spot != null && stage.letters != null) { androidx.compose.runtime.withFrameNanos { }; off = true } }
+    LaunchedEffect(spot != null, stage.letters != null) { if (spot != null && stage.letters != null) { androidx.compose.runtime.withFrameNanos { }; off = true; delay(LANDS_MS); Lift.homing = false } }
     if (spot != null) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().graphicsLayer { alpha = ink.value }.clearAndSetSemantics { }) {
         StageName(h.title, stage, if (off) NameAt.Page else NameAt.Bar, seen = true, from = place() ?: spot, home = true)
     }
@@ -166,6 +168,8 @@ private val SpotMove = TwoWayConverter<Spot, AnimationVector3D>({ AnimationVecto
 
 /** The curtain's own times: the name waits for the page to be there, goes to the middle, and from there to the bar. */
 internal const val NAME_HOLD_MS = 180
+/** By then the name on its way home is a hair from its place: the page's words may rise round it. Its spring takes as long again to come to rest. */
+private const val LANDS_MS = 300L
 /** A film which is there this soon needs no curtain: the name goes straight from the page to the bar. */
 internal const val NAME_STAY_MS = 420
 /** How long a logo which is not at hand is waited for before the name comes in type after all. */

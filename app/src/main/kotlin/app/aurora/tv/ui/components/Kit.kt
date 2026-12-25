@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.components
 
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.draw.drawWithCache
 import app.aurora.tv.Brand
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -461,7 +463,7 @@ object Toast {
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(G.fast)) + androidx.compose.animation.slideInVertically(app.aurora.tv.ui.theme.Motion.soft()) { with(rise) { 24.dp.roundToPx() } },
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(G.fast)),
         ) {
-            Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxSize().stepsBack(foot = true).padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
                 Box(
                     Modifier.widthIn(max = 720.dp).background(G.panel, RoundedCornerShape(G.rCard)).padding(horizontal = 24.dp, vertical = 8.dp)
                         .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
@@ -472,19 +474,55 @@ object Toast {
 }
 
 /**
+ * The page steps back under a message: its own ground comes up from the edge the message stands by, so no word of the page
+ * reads against it. Along the whole [foot], or out of the top right corner.
+ */
+internal fun Modifier.stepsBack(foot: Boolean): Modifier = drawWithCache {
+    val c = G.ground
+    if (foot) {
+        val h = 152.dp.toPx(); val from = size.height - h
+        val brush = androidx.compose.ui.graphics.Brush.verticalGradient(0f to c.copy(alpha = 0f), 0.3f to c.copy(alpha = 0.5f), 0.55f to c.copy(alpha = 0.92f), 1f to c.copy(alpha = 0.96f), startY = from, endY = size.height)
+        onDrawBehind { drawRect(brush, androidx.compose.ui.geometry.Offset(0f, from), androidx.compose.ui.geometry.Size(size.width, h)) }
+    } else {
+        val w = 640.dp.toPx(); val flat = 0.22f
+        val brush = androidx.compose.ui.graphics.Brush.radialGradient(0f to c.copy(alpha = 0.96f), 0.62f to c.copy(alpha = 0.9f), 1f to c.copy(alpha = 0f), center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = w)
+        onDrawBehind { scale(1f, flat, androidx.compose.ui.geometry.Offset(size.width, 0f)) { drawRect(brush, androidx.compose.ui.geometry.Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, w)) } }
+    }
+}
+
+/**
+ * How strong the first row of a list is with [gone] points of it above the edge and [left] still under it. A row at rest may have the
+ * air over its heading gone, and several strips can be one row: while a whole strip of it is left, it is all there.
+ */
+internal fun stillHere(gone: Float, left: Float): Float = maxOf(1f - (gone - 28f) / 32f, (left - 60f) / 40f).coerceIn(0f, 1f)
+
+/** How much of the first row on show has gone up past the list's edge, at most [most]. It grows with the distance and ends with the row, so what stands whole under it is never touched. */
+internal fun androidx.compose.foundation.lazy.LazyListState.cutAbove(most: Float): Float {
+    val at = layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size > layoutInfo.viewportStartOffset } ?: return 0f
+    val gone = layoutInfo.viewportStartOffset - at.offset
+    return minOf(most, gone.toFloat(), (at.size - gone).toFloat()).coerceAtLeast(0f)
+}
+
+/**
  * Fades a scrolling list into the page at its top and bottom, so a part-scrolled row never looks cut.
  * At rest at its start there is nothing above to fade: [moved] says whether the list has left it.
  */
-fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, start: Dp = 0.dp, startAt: Dp = 0.dp, moved: () -> Boolean = { true }): Modifier = this
+fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, start: Dp = 0.dp, startAt: Dp = 0.dp, /** A list whose top fades by what of its first row has gone: see [cutAbove]. */ list: androidx.compose.foundation.lazy.LazyListState? = null, /** A list of whole rows: one that goes up fades as one while it still stands clear of the words above, and is never seen sliced. */ leaving: androidx.compose.foundation.lazy.LazyListState? = null, moved: () -> Boolean = { true }): Modifier = this
     // The list lets go of its own picture at the edges, so whatever stands behind (a sky, a film) passes through
     // whole. That takes a sheet of its own to draw on. A TV that fell behind on earlier pages draws without it.
     .graphicsLayer { compositingStrategy = if (app.aurora.tv.ui.nav.Lift.strained) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         if (app.aurora.tv.ui.nav.Lift.strained) return@drawWithContent
-        val t = top.toPx(); val b = bottom.toPx(); val l = start.toPx(); val from = startAt.toPx()
+        val t = top.toPx().let { list?.cutAbove(it) ?: it }; val b = bottom.toPx(); val l = start.toPx(); val from = startAt.toPx()
         val mask = androidx.compose.ui.graphics.BlendMode.DstIn
         val none = Color.Transparent; val full = Color.Black
+        val out = leaving?.layoutInfo?.let { i -> i.visibleItemsInfo.firstOrNull { it.offset + it.size > i.viewportStartOffset } }
+        if (out != null) {
+            val gone = (leaving.layoutInfo.viewportStartOffset - out.offset).toFloat()
+            val a = stillHere(gone / density, (out.size - gone) / density)
+            if (a < 1f) drawRect(full.copy(alpha = a), size = androidx.compose.ui.geometry.Size(size.width, out.size - gone), blendMode = mask)
+        }
         if (size.height > t + b) {
             if (t > 0f && moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to none, 0.5f to full.copy(alpha = 0.42f), 1f to full, endY = t), size = androidx.compose.ui.geometry.Size(size.width, t), blendMode = mask)
             if (b > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to full, 1f to none, startY = size.height - b, endY = size.height),

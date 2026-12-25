@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.Brand
 import androidx.compose.foundation.background
@@ -238,6 +240,7 @@ fun withRowScore(f: BrowseFilter, key: String): BrowseFilter {
  * or not, when it was released, how good, in what order and as which cards. The preview
  * runs the rules as they change. Rows live on this Fire TV, with the profile's settings.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun RowMakerScreen(index: Int) {
     val graph = LocalGraph.current
@@ -248,6 +251,7 @@ fun RowMakerScreen(index: Int) {
     var posters by remember { mutableStateOf(existing?.posters ?: false) }
     var open by remember { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
+    val done = remember { FocusRequester() }
     val facets = rememberLoader(f.type to graph.demo) { runCatching { graph.catalog.facets(f.type) }.getOrNull() }
     val libraries = rememberLoader("libs" to graph.demo) { runCatching { graph.catalog.libraries() }.getOrDefault(emptyList()) }
     val libs = (libraries.load as? Load.Ready)?.value.orEmpty()
@@ -263,7 +267,8 @@ fun RowMakerScreen(index: Int) {
 
     app.aurora.tv.ui.theme.SkyBox {
         Row(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp, end = G.safeX)) {
-            Column(Modifier.width(436.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Right from any rule goes to the button that keeps the row.
+            Column(Modifier.width(436.dp).focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Right) done else FocusRequester.Default } }.focusGroup().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 T(if (existing == null) "Make your own row" else "Change your row", Type.page, Modifier.padding(start = 16.dp))
                 T("Pick the rules. The row fills itself and stays up to date.", Type.meta, Modifier.padding(start = 16.dp))
                 Gap(h = 8.dp)
@@ -277,13 +282,6 @@ fun RowMakerScreen(index: Int) {
                 SettingRow("Score", "", rowScoreLabel(f)) { open = "score" }
                 SettingRow("Order", "", orders.firstOrNull { it.first == f.sort }?.second ?: "Recently added") { open = "sort" }
                 SettingRow("Cards", "", if (posters) "Posters" else "Wide cards") { open = "cards" }
-                Gap(h = 8.dp)
-                // What the page is for, on a button of its own colour: it is no thirteenth rule.
-                PillButton(if (existing == null) "Add this row to Home" else "Save", Icons.check, modifier = Modifier.padding(start = 16.dp), only = true, onClick = {
-                    settings.ownRows = OwnRows.put(settings.ownRows, index, OwnRow(existing?.name.orEmpty(), f, posters))
-                    Toast.show(if (existing == null) "Added to Home: $name" else "Saved")
-                    nav.back()
-                })
                 if (existing != null) SettingRow("Delete this row", "", "") {
                     val before = settings.ownRows
                     settings.ownRows = OwnRows.remove(before, index)
@@ -296,7 +294,14 @@ fun RowMakerScreen(index: Int) {
                 T("On Home", Type.caption)
                 Gap(h = 8.dp)
                 T(name, Type.title, maxLines = 2)
-                Gap(h = 4.dp)
+                Gap(h = 12.dp)
+                // What the page is for stands with the row it makes, in one place whatever the rules bring: no thirteenth rule at the foot of the list.
+                PillButton(if (existing == null) "Add this row to Home" else "Save", Icons.check, focusRequester = done, onClick = {
+                    settings.ownRows = OwnRows.put(settings.ownRows, index, OwnRow(existing?.name.orEmpty(), f, posters))
+                    Toast.show(if (existing == null) "Added to Home: $name" else "Saved")
+                    nav.back()
+                })
+                Gap(h = 12.dp)
                 when (val l = preview.load) {
                     Load.Loading -> Spinner(22.dp, G.muted)
                     is Load.Failed -> T("Couldn’t reach your server to try these rules.", Type.meta)
@@ -311,7 +316,7 @@ fun RowMakerScreen(index: Int) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     line.forEach { item ->
                                         val shape = RoundedCornerShape(G.cardRadius)
-                                        if (posters) Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.size(G.posterW, G.posterH).clip(shape))
+                                        if (posters) Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.size(PREVIEW, PREVIEW * 3 / 2).clip(shape))
                                         else Box(Modifier.size(G.cardW, G.cardH).clip(shape)) {
                                             Art(item.backdropUrl ?: item.posterUrl, Modifier.fillMaxSize())
                                             T(item.title, Type.caption, Modifier.align(Alignment.BottomStart).padding(8.dp), color = G.ink, maxLines = 1, shadow = true)
@@ -351,3 +356,6 @@ fun RowMakerScreen(index: Int) {
     }
     LaunchedEffect(Unit) { first.focusSoon() }
 }
+
+/** How wide a poster stands in the row maker's preview: two lines of them end inside the safe edge. */
+private val PREVIEW = 84.dp

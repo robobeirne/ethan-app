@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.components
 
+import androidx.compose.ui.draw.drawWithCache
 import kotlinx.datetime.toKotlinLocalTime
 
 import androidx.compose.ui.unit.sp
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
@@ -67,14 +69,16 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
  * at the foot where the rows begin. [foot] is how far down the picture stays clear.
  */
 @Composable
-fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, /** A title page, which says itself where its frame ends: see [TitleFoot]. */ title: Boolean = false, frame: (() -> Dp)? = null) {
+fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, /** A title page, which says itself where its frame ends: see [TitleFoot]. */ title: Boolean = false, frame: (() -> Dp)? = null, /** The lettering which stands on it, so its light can be calmed just there. Empty while nothing is known. */ logo: String? = null) {
     val bleed = Look.now.framed && (title || frame != null)
     // The page behind a card shows the same picture: opening the title moves only its lettering.
     app.aurora.tv.ui.nav.Lift.behind = if (bleed) null else url
     // A framed look ends the picture at one clean edge, under the page's words and buttons. Any other fills the screen with it.
-    if (bleed) Bleed(frame ?: { TitleFoot.at }, whole = frame == null) { BackdropArt(url, Modifier, 1f) } else BackdropArt(url, modifier, foot)
+    // Only a page which says where its lettering stands can have the light behind it calmed.
+    @Suppress("NAME_SHADOWING") val logo = if (title || frame != null) logo else ""
+    if (bleed) Bleed(frame ?: { TitleFoot.at }, whole = frame == null) { BackdropArt(url, Modifier, 1f, page = title, logo) } else BackdropArt(url, modifier, foot, page = title, logo, rows = frame != null)
     // The room round it, in light and in what hangs before it: never a line.
-    app.aurora.tv.ui.theme.Room.Over(frame?.let { f -> { ((f() - ROWS_FOOT).value / BILL_RISE).coerceIn(0f, 1f) } })
+    app.aurora.tv.ui.theme.Room.Over(frame?.let { f -> { ((f() - ROWS_FOOT).value / BILL_RISE).coerceIn(0f, 1f) } }, bare = url == null)
 }
 
 /** How wide a story runs over a picture: its last word stands where the shade beside it is still deep. */
@@ -91,13 +95,14 @@ fun topWords(): Dp = G.safeTop + 8.dp
 val FRAME_X = 62.dp
 
 @Composable
-private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
+private fun BackdropArt(url: String?, modifier: Modifier, foot: Float, page: Boolean, logo: String?, /** Rows of cards stand on its foot: the picture is gone before the first of them. */ rows: Boolean = false) {
     var mood by remember { mutableStateOf(G.artShade) }
     val tint by animateColorAsState(mood, tween(700), label = "mood")
     // The artwork owns this page: its own ground, so the sky behind never shows a seam at the art's edge.
     Box(modifier.fillMaxSize().background(G.artShade)) {
         Crossfade(url, Modifier.fillMaxSize(), tween(G.slow), label = "backdrop") { u ->
             Art(u, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onColor = { mood = it; app.aurora.tv.ui.theme.Aura.take(it) })
+            Calm(u, page, logo)
         }
         // One pass for each side. The shade carries a little of the picture's own colour, so the dark belongs to it.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
@@ -105,9 +110,40 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
         val child = app.aurora.tv.ui.theme.Room.friends(Look.now.scene)
         if (child) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.86f), 0.28f to shade.copy(alpha = 0.72f), 0.44f to shade.copy(alpha = 0.54f), 0.55f to shade.copy(alpha = 0.26f), 0.66f to Color.Transparent)))
         else Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.80f), 0.46f to shade.copy(alpha = 0.66f), 0.57f to shade.copy(alpha = 0.52f), 0.68f to shade.copy(alpha = 0.22f), 0.84f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = if (child) 0f else 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) (if (child) 0.68f else 0.86f) else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
+        if (rows) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, 0.45f to shade.copy(alpha = if (child) 0f else 0.06f), 0.62f to shade.copy(alpha = if (child) 0.36f else 0.52f), 0.74f to shade.copy(alpha = 0.92f), 0.80f to shade, 1f to shade)))
+        else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = if (child) 0f else 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) (if (child) 0.68f else 0.86f) else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
     }
 }
+
+/** Where a picture has its brightest thing under a page's lettering, that spot is held back: a moon behind the words is still a moon, and the words keep their edge. */
+@Composable
+private fun Calm(url: String?, page: Boolean, logo: String?) {
+    if (logo?.isEmpty() == true) return
+    val graph = app.aurora.tv.LocalGraph.current; val ctx = androidx.compose.ui.platform.LocalContext.current
+    val resolved = remember(url) { graph.catalog.imageUrl(url) } ?: return
+    val spot by androidx.compose.runtime.produceState(LIGHTS[resolved], resolved) { if (value == null) value = artLight(ctx, resolved)?.also { LIGHTS[resolved] = it } }
+    val s = spot?.takeIf { it.veil > 0f } ?: return
+    val dark = G.artShade
+    val drawn = remember(logo) { graph.catalog.imageUrl(logo) }
+    // A framed picture starts further in: the words are measured on the screen, the light on the picture.
+    val from = remember { floatArrayOf(0f, 0f) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { it.positionInRoot().let { o -> from[0] = o.x; from[1] = o.y } }.drawWithCache {
+        // The picture is as wide as its frame and hangs from the top: its own shape says how high a spot in it stands.
+        val c = androidx.compose.ui.geometry.Offset(s.x * size.width, s.y * size.width * 9f / 16f)
+        // Wide and soft: the light round it goes down with it, so no dark ring is seen.
+        val brush = Brush.radialGradient(0f to dark.copy(alpha = s.veil), 0.3f to dark.copy(alpha = s.veil * 0.82f), 0.6f to dark.copy(alpha = s.veil * 0.36f), 0.82f to dark.copy(alpha = s.veil * 0.1f), 1f to dark.copy(alpha = 0f), center = c, radius = (s.wide + 0.18f) * size.width)
+        val disc = s.wide * size.width * 0.5f
+        onDrawBehind {
+            // Beside the lettering it is the picture's, and shines.
+            val words = (if (page) app.aurora.tv.ui.nav.Lift.landing else app.aurora.tv.ui.nav.Lift.billed) ?: return@onDrawBehind
+            val x = c.x + from[0]; val y = c.y + from[1]
+            // A logo rarely fills the box it is given.
+            val right = drawn?.let { Lettering.of(it) }?.let { words.left + minOf(words.width, it.width * minOf(words.width / it.width, words.height / it.height)) } ?: words.right
+            if (x - disc < right && y + disc > words.top && y - disc < words.bottom) drawRect(brush)
+        }
+    })
+}
+private val LIGHTS = java.util.concurrent.ConcurrentHashMap<String, ArtLight>()
 
 /** One line of facts, in one voice: year, length, rating, 4K, and one score. The rest waits under Details. */
 @Composable
@@ -241,7 +277,7 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
         if (it == null) return@AnimatedContent
         // Compact, so the first row sits well up the screen: logo, one line per fact, two lines of story at most.
         Column(Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TitleArt(it, maxWidth = 440.dp, height = 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() }
+            TitleArt(it, maxWidth = 440.dp, /* Under a cinema's red rule the lettering keeps twice the air. */ height = if (Look.now.spec.scope) 72.dp else 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() }
                 .graphicsLayer { alpha = if (app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f })
             // The lettering is on its way to another place and crosses these words: they are gone before it sets off, and come back once it has landed.
             val clear = androidx.compose.animation.core.animateFloatAsState(if (app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f, tween(if (app.aurora.tv.ui.nav.Lift.aloft) app.aurora.tv.ui.nav.Lift.CLEAR_MS else G.fast), label = "clear")
