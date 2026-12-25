@@ -115,15 +115,15 @@ class PhoneGraph(context: Context) : TouchEnv {
         if (calm) { a.startActivity(PlayerActivity.intent(a, item.title, request, art), android.app.ActivityOptions.makeCustomAnimation(a, android.R.anim.fade_in, 0).toBundle()); return }
         if (leaving) return
         leaving = true
-        FilmStage.set(a, item) { url ->
-            leaving = false
-            a.startActivity(PlayerActivity.intent(a, item.title, request, url ?: art), android.app.ActivityOptions.makeCustomAnimation(a, 0, 0).toBundle())
-        }
+        FilmStage.set(a, item) { url -> a.startActivity(PlayerActivity.intent(a, item.title, request, url ?: art), android.app.ActivityOptions.makeCustomAnimation(a, 0, 0).toBundle()) }
+        // The page hears of the next tap until the player lies over it: a second one opens no second film.
+        a.window.decorView.postDelayed({ leaving = false }, ONE_TAP_MS)
     }
 
     /** The page's screen while it is in front, and whether a film is on its way out of it: a second tap opens no second film. */
     internal var front: java.lang.ref.WeakReference<Activity>? = null
     private var leaving = false
+    private companion object { const val ONE_TAP_MS = 600L }
 
     private fun deviceName(): String {
         val m = Build.MODEL.orEmpty()

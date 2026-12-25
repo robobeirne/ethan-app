@@ -116,7 +116,7 @@ class RoundSevenTabletHomeTest : RoundSevenHomeBase("tablet") {
         assertTrue("no card ends within 12 dp of the window's edge: $ends of ${window.right}", ends.none { it > window.right - 11 * dp && it <= window.right })
     }
 
-    /** Classic's words stand beside its picture, on black. */
+    /** Classic's picture is one band over the whole width, and its words stand on black in it. */
     @Test fun classicsWordsStandOnBlack() {
         into(); wear("classic"); snap("classic")
         val play = box(hasContentDescription("My List", substring = true) or words("Add to My List"))

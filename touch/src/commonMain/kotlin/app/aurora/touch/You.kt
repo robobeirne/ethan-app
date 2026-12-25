@@ -199,37 +199,41 @@ fun YouScreen(width: Int) {
         }
     }
     SkyBox {
-        if (width >= 840) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(top = app.aurora.touch.design.topRoom())) { val page = maxHeight; Row(Modifier.fillMaxSize()) {
-            // Who is watching stands at the left; what is theirs and where to go fill the rest.
-            Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).heightIn(min = page).padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = foot(24)), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.tap("Switch profile", null, switch)) { app.aurora.touch.design.Face(profile?.name, 120.dp) }
-                Gap(h = 16.dp)
-                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, size = if (G.spec.names == app.aurora.silo.look.Face.Wide) app.aurora.touch.design.Scale.under(Type.page.fontSize) else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
-                T(account, Type.meta, maxLines = 1)
+        if (width >= 840) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(top = app.aurora.touch.design.topRoom())) { val page = maxHeight
+            // Who is watching stands over the page as its name does everywhere, with the two ways out at its right; what is theirs fills the width under it.
+            Column(Modifier.fillMaxSize().verticalScroll(list).heightIn(min = page).padding(start = G.gutter, end = G.gutter, top = 24.dp, bottom = foot(24))) {
+                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.tap("Switch profile", null, switch), verticalAlignment = Alignment.CenterVertically) {
+                        app.aurora.touch.design.Face(profile?.name, 88.dp)
+                        Gap(w = 16.dp)
+                        Column {
+                            T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 2)
+                            T(account, Type.meta, Modifier.padding(top = G.leading), maxLines = 1)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("Switch profile", Icons.person, onClick = switch)
+                        PillButton(if (env.demo) "Leave the demo" else "Sign out", onClick = out)
+                    }
+                }
                 Gap(h = 24.dp)
-                WideButton("Switch profile", Icons.person, onClick = switch)
-                Gap(h = 12.dp)
-                WideButton(if (env.demo) "Leave the demo" else "Sign out", onClick = out)
-                Gap(h = 24.dp)
-                Spacer(Modifier.weight(1f))
-                Column(Modifier.fillMaxWidth()) { about() }
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(list).heightIn(min = page).padding(end = G.gutter, top = 32.dp, bottom = foot(24))) {
-                T("Yours", Type.lead, Modifier.padding(bottom = 12.dp).semantics { heading() })
-                if (!plain) tiles(yours.take(2), 2, if (roomy) Modifier.weight(1f, fill = false) else Modifier)
-                // Everything else is a quiet line: two of them side by side where the page has room.
+                // Two or three doors with a picture behind them stand side by side, as many as leave an even number of quiet lines: those stand in pairs, and none is left alone.
+                val large = if (plain) emptyList() else yours.filter { it.key in LARGE }.let { if ((yours.size - it.size) % 2 == 0) it else it.dropLast(1) }
+                if (large.isNotEmpty()) tiles(large, large.size, if (roomy) Modifier.weight(1f, fill = false) else Modifier)
                 val lines: @Composable (List<YouDoor>) -> Unit = { doors ->
-                    val across = if (width - 340 >= 560 && scale < 1.3f) 2 else 1
+                    val across = if (width >= 840 && scale < 1.3f) 2 else 1
                     doors.chunked(across).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(COLUMNS)) {
                         line.forEach { d -> DoorRow(d, Modifier.weight(1f), short = across > 1) }
                         repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
                     } }
                 }
-                lines(if (plain) yours else yours.drop(2))
+                lines(yours - large.toSet())
                 T("Places", Type.lead, Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
                 lines(places)
+                Gap(h = 16.dp)
+                about()
             }
-        } } else Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter).padding(top = app.aurora.touch.design.topRoom() + 16.dp)) {
+        } else Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter).padding(top = app.aurora.touch.design.topRoom() + 16.dp)) {
             // The face is the way to the other profiles, and says so.
             Row(Modifier.fillMaxWidth().tap("Switch profile", null, switch), verticalAlignment = Alignment.CenterVertically) {
                 app.aurora.touch.design.Face(profile?.name, 72.dp)
@@ -237,8 +241,8 @@ fun YouScreen(width: Int) {
                 Column(Modifier.weight(1f)) {
                     // A wide face takes the next size down, so the greeting stays in one piece.
                     T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, size = if (G.spec.names == app.aurora.silo.look.Face.Wide) app.aurora.touch.design.Scale.under(Type.page.fontSize) else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 2)
-                    T(account, Type.meta, maxLines = 1)
-                    Row(verticalAlignment = Alignment.CenterVertically) { T("Switch profile", Type.label, color = G.ink, weight = FontWeight.Bold); Icon(Icons.chevronRight, null, Modifier.size(18.dp), tint = G.ink) }
+                    T(account, Type.meta, Modifier.padding(top = G.leading - 2.dp), maxLines = 1)
+                    Row(Modifier.padding(top = G.leading), verticalAlignment = Alignment.CenterVertically) { T("Switch profile", Type.label, color = G.ink, weight = FontWeight.Bold); Icon(Icons.chevronRight, null, Modifier.size(18.dp), tint = G.ink) }
                 }
             }
             Gap(h = 24.dp)
@@ -252,6 +256,9 @@ fun YouScreen(width: Int) {
         }
     }
 }
+
+/** The doors a tablet shows as pictures. */
+private val LARGE = setOf("list", "history", "coming")
 
 /** Between the two columns of a tablet's You page, whatever stands in them. */
 private val COLUMNS = 24.dp
@@ -354,7 +361,7 @@ private fun NextArrival(e: CalendarEvent, date: String, modifier: Modifier, onTa
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.24f to shade.copy(alpha = 0f), 0.62f to shade.copy(alpha = 0.78f), 1f to shade.copy(alpha = 0.96f))))
             app.aurora.touch.design.OnArt { Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (app.aurora.touch.design.LocalRoomy.current) 24.dp else 16.dp)) {
                 T(dayHeading(date), Type.label)
-                T(e.title, Type.page, Modifier.semantics { heading() }, maxLines = 2)
+                app.aurora.touch.design.FilmName(item?.value, e.title, env.catalog::imageUrl, Type.page, Modifier.padding(vertical = 4.dp), height = if (app.aurora.touch.design.LocalRoomy.current) 88.dp else 56.dp)
                 T(line, Type.meta, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = 2)
                 Gap(h = 12.dp)
                 PillButton("Details", Icons.arrowRight, primary = true, onClick = onTap)

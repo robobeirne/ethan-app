@@ -1,5 +1,9 @@
 package app.aurora.touch.design
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -105,6 +109,8 @@ fun DemoLogo(title: String, modifier: Modifier = Modifier, side: TextAlign = Tex
     val shadow = if (LocalPrint.current) null else Shadow(Color(0x99000000), Offset(0f, 2f), 6f)
     BoxWithConstraints(modifier, contentAlignment = when (side) { TextAlign.Start -> Alignment.BottomStart; TextAlign.End -> Alignment.BottomEnd; else -> Alignment.BottomCenter }) {
         val d = LocalDensity.current
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        var air by remember(title) { mutableStateOf(0f) }
         val boxH = with(d) { maxHeight.toPx() }
         val preH = if (pre != null) boxH * 0.2f else 0f
         val top = with(d) { ((boxH - preH) / lines.size * 0.92f).toSp() }
@@ -117,6 +123,9 @@ fun DemoLogo(title: String, modifier: Modifier = Modifier, side: TextAlign = Tex
             BasicText(
                 lines.joinToString("\n"), maxLines = lines.size,
                 style = TextStyle(color = colour, fontFamily = family, letterSpacing = t.spacing.em, lineHeight = 0.98.em, shadow = shadow, textAlign = side),
+                // What is seen of the letters begins on the margin, not the box a font draws round them.
+                modifier = Modifier.graphicsLayer { translationX = -air },
+                onTextLayout = { r -> val s = r.layoutInput.style; val z = s.fontSize.value * r.layoutInput.density.run { density * fontScale }; air = if (alignLeft) lines.minOf { Ink.of(it, s, measurer).left } * z else 0f },
                 autoSize = TextAutoSize.StepBased(6.sp, if (top.value < 6f) 6.sp else top, 0.5.sp),
             )
             if (t.rule) Box(Modifier.padding(top = 3.dp).fillMaxWidth(if (alignLeft) 0.3f else 0.4f).height(2.dp).background(colour))

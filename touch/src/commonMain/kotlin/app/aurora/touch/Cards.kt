@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +39,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.aurora.touch.design.Bones
 import app.aurora.touch.design.Lifted
 import app.aurora.touch.design.Scenelet
@@ -59,7 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.drawText
 import app.aurora.silo.Catalog
 import app.aurora.silo.Item
 import app.aurora.silo.cardScore
@@ -96,6 +98,25 @@ internal fun BoxScope.CardEdge(shape: androidx.compose.ui.graphics.Shape = cardS
 /** True where a card carries its three dots: the grids whose own actions live in the menu alone. */
 val LocalDots = androidx.compose.runtime.compositionLocalOf { false }
 
+/** True in a row whose titles are nearly all new here: its name says so, and the same words on every card say nothing. */
+private val LocalAllNew = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * The one mark a card wears at its top left, and only where it changes what one would do: what is new, then the Top 10, then
+ * that it was watched, then how much is left. The bar of a title begun and a score asked for in Settings are marks themselves.
+ */
+@Composable
+private fun BoxScope.CardMark(item: Item, rank: Int?, brief: Boolean = false) {
+    if (Changed.progress(item) != null || item.cardScore(LocalCardScore.current) != null) return
+    val at = Modifier.align(Alignment.TopStart)
+    // For a child nothing is news: the picture alone. Beside the dots there is no room for words.
+    val news = calloutOf(item).takeUnless { KidsMode.on || LocalDots.current || it == app.aurora.touch.design.Callout.Added && LocalAllNew.current }
+    if (news != null) CalloutStrip(news, at, brief)
+    else if (rank != null && rank <= 3) TopTenMark(at)
+    else if (Changed.played(item)) Tick(at)
+    else Changed.left(item)?.let { LeftMark(it, at) }
+}
+
 /** The one line under a poster. Its picture says the name already, so the line gives the facts to choose by; a poster without a picture gives its name. */
 internal fun posterLine(item: Item): String {
     if (item.posterUrl == null && item.seriesPosterUrl == null) return item.title
@@ -131,18 +152,12 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
     // A hold opens the card's menu, on every card in the app.
     Column(modifier.lifts(lift).tap(spokenTitle(item, rank), menu, if (plays) "Play" else "Open", onTap)) {
         Box {
-            Iced(6.dp)
             Lifted(lift, Modifier.fillMaxWidth().aspectRatio(2f / 3f), cardShape) {
                 Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(lift), grey = false)
                 item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (Changed.progress(item) != null) 20.dp else 8.dp)) }
-                // For a child nothing is news: the picture alone. Beside the dots there is no room for words.
-                val callout = calloutOf(item).takeUnless { KidsMode.on || LocalDots.current }
-                // One mark a card: what is new says more than what is left.
-                if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart), brief = small)
-                else if (rank != null && rank <= 3 && Changed.progress(item) == null) TopTenMark(Modifier.align(Alignment.TopStart))
-                else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopStart))
-                else Changed.left(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
+                CardMark(item, rank, brief = small)
                 Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+                Iced(12.dp)
                 CardEdge()
             }
         }
@@ -196,12 +211,7 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
             T(it, Type.caption, Modifier.align(other).padding(horizontal = 12.dp).padding(bottom = bottom), color = G.onArt, shadow = true)
         }
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(other).padding(horizontal = 8.dp).padding(bottom = bottom)) }
-        val callout = calloutOf(item).takeIf { Changed.progress(item) == null && !LocalDots.current }
-        if (resume) {}
-        else if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
-        else if (rank != null && rank <= 3 && Changed.progress(item) == null) TopTenMark(Modifier.align(Alignment.TopStart))
-        else if (Changed.played(item) && !item.isSeries) Tick(Modifier.align(Alignment.TopStart))
-        else Changed.left(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
+        if (!resume) CardMark(item, rank)
         Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) }
         CardEdge()
     }
@@ -220,20 +230,21 @@ fun WideCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold
 fun TopTenCard(rank: Int, item: Item, catalog: Catalog, posterWidth: Dp, onHold: (() -> Unit)? = null, onTap: () -> Unit) {
     val height = posterWidth * 1.5f
     val size = (height.value * 0.98f).sp
-    // The numeral is measured in its own letters: a tenth and no more of it goes under the poster.
-    val style = TextStyle(fontFamily = Type.display.fontFamily, fontWeight = Type.display.fontWeight, fontStyle = Type.display.fontStyle, fontSize = size, lineHeight = size, letterSpacing = (-size.value * 0.05f).sp)
+    // The figure is set by its own ink, slant and all: its measured box cut the lean of Neon's "1" off.
+    val style = TextStyle(fontFamily = Type.display.fontFamily, fontWeight = Type.display.fontWeight, fontStyle = Type.display.fontStyle, fontFeatureSettings = Type.display.fontFeatureSettings, fontSize = size, lineHeight = 1.em, letterSpacing = (-0.05f).em)
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
-    val still = androidx.compose.ui.platform.LocalDensity.current
     // A number is a picture here: it keeps its size when the text grows.
-    val plain = androidx.compose.ui.unit.Density(still.density, 1f)
-    val wide = androidx.compose.runtime.remember(rank, style) { with(plain) { measure.measure(rank.toString(), style, density = plain).size.width.toDp() } }
-    // Every number has the same room in every look, so the posters keep one step. A wider one is drawn narrower.
-    val room = posterWidth * (if (rank < 10) 0.62f else 0.92f)
-    val squeeze = (room / wide).coerceAtMost(1f)
-    Box(Modifier.width(room * 0.92f + posterWidth).height(height)) {
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides plain) {
-            BasicText(rank.toString(), Modifier.align(Alignment.BottomStart).offset(y = height * 0.13f).graphicsLayer { scaleX = squeeze; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }.offset(x = ((room - wide * squeeze) / 2f / squeeze)).clearAndSetSemantics {}, style = style.copy(brush = Brush.verticalGradient(listOf(G.ink, G.ink.copy(alpha = 0.62f)))), softWrap = false)
-        }
+    val plain = androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 1f)
+    val word = rank.toString()
+    val figure = remember(word, style, plain) { measure.measure(word, style, overflow = androidx.compose.ui.text.style.TextOverflow.Visible, softWrap = false, density = plain) }
+    val ink = remember(word, style) { app.aurora.touch.design.Ink.of(word, style, measure) }
+    // Every number has the same room in every look, so the posters keep one step.
+    val room = posterWidth * (if (rank < 10) 0.57f else 0.85f)
+    val top = G.ink
+    Box(Modifier.width(room + posterWidth).height(height).drawBehind {
+        val (narrow, at) = app.aurora.touch.design.besidePoster(ink, with(plain) { size.toPx() }, room.toPx(), this.size.height)
+        withTransform({ translate(at.x, at.y); scale(narrow, 1f, androidx.compose.ui.geometry.Offset.Zero) }) { drawText(figure, Brush.verticalGradient(listOf(top, top.copy(alpha = 0.62f)), startY = ink.top * figure.layoutInput.style.fontSize.value * plain.density, endY = ink.bottom * figure.layoutInput.style.fontSize.value * plain.density)) }
+    }) {
         CompositionLocalProvider(LocalTopTen provides emptyMap()) {
             PosterCard(item, catalog, Modifier.align(Alignment.BottomEnd).width(posterWidth), onHold, named = false, onTap = onTap)
         }
@@ -275,7 +286,8 @@ fun ShelfRow(
     val room = (windowWide() - LocalRail.current).dp - G.gutter * 2
     val cardWidth = (cardWidth * G.grown).let { if (kind == RowKind.Posters) roomyCard(it, items.size, room, G.cardGap).coerceAtMost(it * 1.15f) else it }
     val wideCard = if (kind == RowKind.Wide && windowHigh() < 480 && isWide(windowWide())) lowCard() else if (half != null) (half - G.gutter * 2 - G.cardGap) / 2 else roomyCard(cardWidth * 1.86f, items.size, room, G.cardGap)
-    Column(Modifier.padding(top = 24.dp)) {
+    val allNew = remember(items) { items.count { calloutOf(it) == app.aurora.touch.design.Callout.Added } * 2 > items.size }
+    CompositionLocalProvider(LocalAllNew provides allNew) { Column(Modifier.padding(top = 24.dp)) {
         RowHead(title, onSeeAll = onSeeAll)
         Spacer(Modifier.height(10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(if (kind == RowKind.TopTen) 16.dp else G.cardGap)) {
@@ -289,7 +301,7 @@ fun ShelfRow(
                 }
             }
         }
-    }
+    } }
 }
 
 /** What may be done but need not: words alone, with the room of a button round them. */

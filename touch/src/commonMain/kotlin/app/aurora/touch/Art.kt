@@ -95,6 +95,9 @@ fun Art(
     val up = remember(real) { Animatable(0f) }
     val held = done?.result?.dataSource?.let { it == coil3.decode.DataSource.MEMORY_CACHE } == true
     val tell by rememberUpdatedState(onSeen)
+    // Lettering often comes with empty air before its first letter: what is seen of it stands on the margin.
+    val edged = logo && alignment == Alignment.BottomStart
+    var air by remember(real) { mutableStateOf(if (edged) app.aurora.touch.design.Bearings.known(real) ?: 0f else 0f) }
     LaunchedEffect(done) {
         val image = done?.result?.image ?: return@LaunchedEffect
         if (tell != null) {
@@ -103,11 +106,16 @@ fun Art(
             else withContext(Dispatchers.Default) { runCatching { samplesOf(image, Subject.W, Subject.H) }.getOrNull()?.let { px -> Seen(meanOf(px), Subject.find(px), Subject.map(px)) } }
                 ?.let { Subject.keep(real, it); tell?.invoke(it) }
         }
+        if (edged) air = app.aurora.touch.design.Bearings.known(real) ?: withContext(Dispatchers.Default) { runCatching { samplesOf(image, 200, 40)?.let { app.aurora.touch.design.Bearings.keep(real, it, 200) } }.getOrNull() } ?: 0f
         if (held || still) up.snapTo(1f) else up.animateTo(1f, tween(FADE))
     }
     Box(modifier) {
         if (!held && up.value < 1f) stand()
-        AsyncImage(real, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (held && onSeen == null) 1f else up.value }, contentScale = scale, alignment = alignment, onSuccess = { done = it })
+        AsyncImage(real, null, Modifier.fillMaxSize().graphicsLayer {
+            alpha = if (held && onSeen == null) 1f else up.value
+            val image = done?.result?.image
+            if (air > 0f && image != null && image.height > 0) translationX = -air * minOf(size.width, size.height * image.width / image.height)
+        }, contentScale = scale, alignment = alignment, onSuccess = { done = it })
     }
 }
 

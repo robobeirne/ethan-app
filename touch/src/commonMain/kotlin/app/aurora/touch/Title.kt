@@ -1,5 +1,9 @@
 package app.aurora.touch
 
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import app.aurora.touch.design.twin
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxScope
@@ -155,6 +159,8 @@ fun thumbOf(rating: Int?): Thumb? = when {
     else -> Thumb.Love
 }
 
+private fun ratedWord(t: Thumb?): String = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
+
 /** The sections under a title's buttons, as the TV's tabs. */
 private enum class Section(val label: String) {
     Episodes("Episodes"), More("More like this"), Collection("Box set"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), About("Details"),
@@ -246,7 +252,7 @@ private fun BackDisc(modifier: Modifier = Modifier) {
 @Composable
 private fun titleMeasures(wide: Boolean): Pair<Int, Int> {
     val high = screenHigh()
-    return if (wide) (if (windowHigh() < 480) 72 to windowHigh() else (high * 0.17f).toInt().coerceIn(120, 220) to (high * 0.72f).toInt().coerceIn(420, 760))
+    return if (wide) (if (windowHigh() < 480) 48 to windowHigh() else (high * 0.17f).toInt().coerceIn(120, 220) to (high * 0.72f).toInt().coerceIn(420, 760))
     else (high * 0.35f).toInt() to (high * 0.50f).toInt()
 }
 
@@ -278,7 +284,7 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
         Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (!wide) 640.dp else if (windowHigh() < 480) 420.dp else 440.dp)) {
             // In a low window the lettering is smaller: the left third is its own, and what the picture shows begins beside it.
             val low = wide && windowHigh() < 480
-            TitleArt(item, env.catalog::imageUrl, height = if (low) 72.dp else if (wide) 96.dp else 84.dp, maxWidth = if (low) 248.dp else if (wide) 380.dp else 300.dp)
+            TitleArt(item, env.catalog::imageUrl, height = if (low) 60.dp else if (wide) 96.dp else 84.dp, maxWidth = if (low) 248.dp else if (wide) 380.dp else 300.dp)
             Gap(h = 12.dp)
             words()
         }
@@ -390,7 +396,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
 
     val head: @Composable () -> Unit = {
         TitleTop(item, width, { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 0f }) {
-            FactsLine(item, watched = watched)
+            FlyingFacts(item, watched)
             Gap(h = 16.dp)
             val left = remainingText(target).takeIf { resumable }
             // On a wide page Play is the button of Home's picture: as large, and at the same edge.
@@ -400,10 +406,10 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             // A trailer stands beside Play: who doubts looks at it first. Large letters give each a line.
             val clip: (@Composable (Modifier) -> Unit)? = if (kids || item.bestTrailer() == null) null else ({ m -> PillButton("Trailer", Icons.film, { trailer() }, m) })
             if (clip != null && !big && width >= 340) Row(if (wide) Modifier else span, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlayPill(said, if (wide) Modifier.widthIn(min = WIDE_PLAY) else Modifier.weight(1f)) { begin() }
+                PlayPill(said, if (wide) Modifier.widthIn(min = WIDE_PLAY) else Modifier.weight(1f), twin = true) { begin() }
                 clip(Modifier.heightIn(min = 52.dp))
             } else {
-                PlayPill(said, if (wide) Modifier.widthIn(min = WIDE_PLAY) else span) { begin() }
+                PlayPill(said, if (wide) Modifier.widthIn(min = WIDE_PLAY) else span, twin = true) { begin() }
                 if (clip != null) { Gap(h = 8.dp); clip(Modifier) }
             }
             // Picked by hand, so it is said: Play would else not tell which of them it plays. A tap picks another.
@@ -416,7 +422,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             } else Gap(h = 8.dp)
             // Each button keeps its place on every title: what marks it watched is always the third, More always the last.
             val t = thumbOf(rating)
-            val rated = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
+            val rated = ratedWord(t)
             val kept = if (keeps) downloadWord(o, item.id) else if (fetch != null) "Download" else null
             // An empty ring asks for something, a filled tick says that it is so.
             val seen = if (watched) "Watched" else "Mark watched"
@@ -435,14 +441,16 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 if (more) WordButton("More", Icons.more, cell.next()) { moreOpen = true }
             }
             Gap(h = 16.dp)
-            if (item.isSeries && next != null) {
-                T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label)
-                Gap(h = 4.dp)
-                Synopsis(next.overview ?: item.overview.orEmpty(), 3) { synopsis = true }
-            // A film not yet seen keeps its plot covered when the profile asks; a tap reads it.
-            } else if (Prefs.hidePlots && !item.isSeries && !watched && !item.overview.isNullOrBlank())
-                T("Plot hidden until you watch it. Tap to read it.", Type.body, Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Read the plot") { synopsis = true }, color = G.inkDim)
-            else Synopsis(item.overview ?: item.tagline.orEmpty(), 3) { synopsis = true }
+            WholeOrLater {
+                if (item.isSeries && next != null) {
+                    T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label)
+                    Gap(h = 4.dp)
+                    Synopsis(next.overview ?: item.overview.orEmpty(), 3) { synopsis = true }
+                // A film not yet seen keeps its plot covered when the profile asks; a tap reads it.
+                } else if (Prefs.hidePlots && !item.isSeries && !watched && !item.overview.isNullOrBlank())
+                    T("Plot hidden until you watch it. Tap to read it.", Type.body, Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Read the plot") { synopsis = true }, color = G.inkDim)
+                else Synopsis(item.overview ?: item.tagline.orEmpty(), 3) { synopsis = true }
+            }
             if (!kids) {
                 RatingsStrip(item, Modifier.padding(top = 16.dp), max = 5, wrap = true, said = "imdb")
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
@@ -634,7 +642,7 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
         }
     }
     Column(if (long) Modifier.clickable(role = Role.Button, onClickLabel = "Read all of it", onClick = onOpen) else Modifier) {
-        androidx.compose.foundation.text.BasicText(set, style = Type.body)
+        androidx.compose.foundation.text.BasicText(set, style = Type.story)
         if (long) Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) { T("Read more", Type.label, color = G.ink) }
     }
 }
@@ -841,33 +849,33 @@ private fun SeasonDots(env: TouchEnv, series: Item, s: Season, episodes: List<It
 }
 
 /**
- * Where the first edge of each of a row's words stands, in dp, for words [needs] wide in a row [room] wide: all at one step, the first
- * on the row's own edge. The step is what the widest word asks for, and more where there is room, up to [most]. Where one long word
- * makes that too much the air between them is even instead, and the last ends on the row's far edge. Null where they need two rows.
+ * Where each of a row's words begins, in dp, for words [needs] wide in a row [room] wide. What is even is the air one sees between
+ * them, not the step from one beginning to the next: the first stands on the row's own edge and the last ends on the other, but
+ * the air is never more than [most]. Null where that would be less than [air]: then they need two rows.
  */
-internal fun wordPlaces(needs: List<Float>, room: Float, most: Float = 116f, air: Float = 8f): List<Float>? {
+internal fun wordPlaces(needs: List<Float>, room: Float, most: Float = 72f, air: Float = 12f): List<Float>? {
     if (needs.size < 2) return needs.map { 0f }
-    val least = maxOf(needs.dropLast(1).max() + air, 60f)
-    val step = minOf((room - needs.last()) / (needs.size - 1), maxOf(most, least))
-    if (step >= least) return needs.indices.map { it * step }
-    val gap = (room - needs.sum()) / (needs.size - 1)
-    if (gap < air + 2f) return null
+    val gap = minOf((room - needs.sum()) / (needs.size - 1), most)
+    if (gap < air) return null
     var x = 0f
     return needs.map { n -> x.also { x += n + gap } }
 }
 
+/** How far a download has come grows by a figure on its way: it has the room of the longest from the start, or the row would shift under the finger. */
+private val PERCENT = Regex("\\d+%")
+
 /**
  * The buttons under Play, each an icon over its word, set out by [wordPlaces]. What does not fit one row stands in two, on the
- * same steps: two and two or three and two, so that none touches the next and none is left alone.
+ * same edges: two and two or three and two, so that none touches the next and none is left alone.
  */
 @Composable
 private fun WordRow(words: List<String>, modifier: Modifier, buttons: @Composable (List<Modifier>) -> Unit) = androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val density = LocalDensity.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val style = Type.meta
-    val needs = words.map { with(density) { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp().value } }
+    val needs = words.map { with(density) { measurer.measure(it.replace(PERCENT, "99%"), style, maxLines = 1, softWrap = false).size.width.toDp().value.coerceAtLeast(28f) } }
     val room = maxWidth.value
-    val places = wordPlaces(needs, room, if (app.aurora.touch.design.LocalRoomy.current) 136f else 116f)
+    val places = wordPlaces(needs, room)
     val inRow = if (places != null) words.size else (words.size + 1) / 2
     // Each button reaches as far as the next one begins. Whole pixels, rounded down, or the last one would fall to a row of its own.
     fun place(w: Float) = Modifier.width(with(density) { kotlin.math.floor(w.dp.toPx()).toDp() })
@@ -882,25 +890,54 @@ private fun WordRow(words: List<String>, modifier: Modifier, buttons: @Composabl
 @Composable
 private fun TitleBones(item: Item, wide: Boolean) {
     val kids = KidsMode.on
+    val env = LocalEnv.current
     val bar = @Composable { word: String, style: androidx.compose.ui.text.TextStyle, m: Modifier -> T(word, style, m.bone(), maxLines = 1) }
+    val span = if (wide) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth()
+    // What the card knew stands here in earnest: the facts, unless the card was an episode's, and Play, which works.
+    if (item.isEpisode) bar("2016    2 h 11 min    12", Type.fact, Modifier.testTag("bone-facts").breathes())
+    else FlyingFacts(item, Changed.played(item), Modifier.testTag("bone-facts"))
+    Gap(h = 16.dp)
+    val begun = Changed.progress(item) != null
+    val said = listOfNotNull((if (begun) "Resume" else "Play") + (item.episodeLabel?.takeIf { item.isEpisode }?.let { " $it" } ?: ""), remainingText(item).takeIf { begun }).joinToString(", ")
+    PlayPill(said, (if (wide) Modifier.widthIn(min = WIDE_PLAY) else span).testTag("bone-play"), twin = true) { if (!env.demo) env.play(item, PlayRequest(item.playTarget)) }
     Column(Modifier.breathes()) {
-        bar("2016    2 h 11 min    12", Type.fact, Modifier.testTag("bone-facts"))
-        Gap(h = 16.dp)
-        val span = if (wide) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth()
-        val pill = Modifier.bone(G.pill)
-        // Play alone: whether there is a trailer is known only when the page is here.
-        PlayPill("Play", (if (wide) Modifier.widthIn(min = WIDE_PLAY) else span).testTag("bone-play").then(pill)) {}
         Gap(h = 8.dp)
         val o = rememberOffline()
-        val words = if (kids) listOf("My List") else listOfNotNull("My List", "Rate", "Mark watched", if (o?.usable == true && (!item.isSeries || o.capability?.season == true)) "Download" else null, "More")
+        // The words it is known to have: the air between them is shared out, so one of another length would move them all.
+        val words = if (kids) listOf("My List") else listOfNotNull("My List", ratedWord(thumbOf(item.userRating)), if (Changed.played(item)) "Watched" else "Mark watched", if (o?.usable == true && (!item.isSeries || o.capability?.season == true)) "Download" else null, "More")
         WordRow(words, span) { cells ->
-            words.forEachIndexed { i, w -> WordShape(w, cells[i].testTag("bone-$w")) }
+            words.forEachIndexed { i, w -> WordShape(w, cells[i].testTag("bone-" + when (i) { 1 -> "Rate"; 2 -> "Mark watched"; else -> w })) }
         }
         Gap(h = 16.dp)
         if (item.isSeries) { bar("S1:E1  The first one", Type.label, Modifier); Gap(h = 4.dp) }
         repeat(3) { bar("", Type.body, if (it < 2) Modifier.fillMaxWidth().testTag("bone-story") else Modifier.fillMaxWidth(0.6f)) }
         if (!kids) bar("87% Critics    90% Audience", Type.label, Modifier.padding(top = 16.dp))
     }
+}
+
+/**
+ * A story in a low window: whole on the first screen or not on it at all. Where the window's foot would cut it, it begins under
+ * that foot, and the page is seen to end with its buttons. Any other window has room for it.
+ */
+@Composable
+private fun WholeOrLater(story: @Composable ColumnScope.() -> Unit) {
+    if (windowHigh() >= 480) return Column(content = story)
+    val page = LocalWindowInfo.current.containerSize.height
+    val air = with(LocalDensity.current) { 8.dp.roundToPx() }
+    // Where it would begin on a page that has not been scrolled: the first place seen counts, and a scroll changes nothing.
+    var top by remember(page) { mutableStateOf<Int?>(null) }
+    Column(Modifier.onGloballyPositioned { if (top == null) top = it.positionInRoot().y.toInt() }.layout { m, c ->
+        val p = m.measure(c); val at = top
+        val push = if (at != null && at < page && at + p.height > page - air) page - at else 0
+        layout(p.width, p.height + push) { p.place(0, push) }
+    }, content = story)
+}
+
+/** The facts under a title's name. They come from Home's big picture with it, where the page was opened from there. */
+@Composable
+private fun FlyingFacts(item: Item, watched: Boolean, modifier: Modifier = Modifier) {
+    val line: @Composable () -> Unit = { FactsLine(item, watched = watched) }
+    Box(modifier.twin(app.aurora.touch.design.Twin.Facts, face = line)) { line() }
 }
 
 /** The shape of a [WordButton]: a round mark over a bar as long as its word. */

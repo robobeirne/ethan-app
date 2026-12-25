@@ -1,5 +1,7 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -67,6 +69,13 @@ val LocalTopTen = compositionLocalOf<Map<String, Int>> { emptyMap() }
 /** Which score cards draw: "off", "imdb", "rt" or "best". */
 val LocalCardScore = compositionLocalOf { "off" }
 
+/** The ground of every quiet button in the app, with a word or an icon alone, in the shape [shape]. */
+@Composable
+fun Modifier.quiet(shape: androidx.compose.ui.graphics.Shape = G.pill, on: Boolean = false): Modifier {
+    val edge = G.quietEdge
+    return clip(shape).background(G.quiet(on)).then(if (edge == null) Modifier else Modifier.border(1.dp, edge, shape))
+}
+
 /** A button with a word or an icon, as the TV's: a soft fill that lights in the accent when it is the chosen one. */
 @Composable
 fun PillButton(
@@ -78,12 +87,11 @@ fun PillButton(
     primary: Boolean = false,
     label: String? = null,
 ) {
-    val bg = when { primary -> G.main; active -> G.fill(0.32f); else -> G.fill(0.14f) }
     val fg = if (primary) G.onMain else G.ink
     Row(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label ?: text)
             .semantics { (label ?: text)?.let { contentDescription = it } }
-            .clip(G.pill).background(bg)
+            .then(if (primary) Modifier.clip(G.pill).background(G.main) else Modifier.quiet(on = active))
             .heightIn(min = 48.dp).padding(horizontal = if (text == null) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -99,17 +107,18 @@ fun PillButton(
  * left, so no second line has to.
  */
 @Composable
-fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.play, onClick: () -> Unit) {
+fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.play, /** True for the one that Home's big picture and the film's page share. */ twin: Boolean = false, onClick: () -> Unit) {
     val ink = G.onMain
-    Row(
-        modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = text).semantics { contentDescription = text }
-            .clip(G.pill).background(G.main).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val says: @Composable () -> Unit = {
         Icon(icon, null, Modifier.size(22.dp), tint = ink)
         Gap(w = 8.dp)
         T(text, Type.title, color = ink, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
+    Row(
+        (if (twin) modifier.twin(Twin.Play, G.main) { Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { says() } } else modifier).combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = text).semantics { contentDescription = text }
+            .clip(G.pill).background(G.main).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) { says() }
 }
 
 /** An icon over its word, both from the left edge of the place it is given. A row of four stands under Play; no icon in the app has to be guessed. */
@@ -117,7 +126,7 @@ fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Ic
 fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit, mark: @Composable () -> Unit) {
     Column(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label).semantics { contentDescription = label }
-            .defaultMinSize(minWidth = 60.dp, minHeight = 60.dp).padding(vertical = 8.dp),
+            .defaultMinSize(minHeight = 60.dp).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         // An icon keeps some air in its own box: moved by that much, what is seen of it stands on the edge its word stands on.
@@ -129,7 +138,7 @@ fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word
 
 @Composable
 fun WordButton(word: String, icon: ImageVector, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit) =
-    WordButton(word, modifier, label, active, onClick) { Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink) }
+    WordButton(word, modifier, label, active, onClick) { Icon(icon, null, Modifier.size(26.dp), tint = G.ink) }
 
 /** One line of plain facts: "2016  2 h 11 min  12  7.7 IMDb". What does not fit is left off whole. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -201,12 +210,22 @@ fun calloutOf(item: Item, day: LocalDate = today()): Callout? {
 
 @Composable
 fun CalloutStrip(c: Callout, modifier: Modifier, brief: Boolean = false) {
-    Mark(modifier) { T(if (brief) c.brief else c.short, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
+    WordMark(if (brief) listOf(c.brief) else listOf(c.short, c.brief), modifier)
+}
+
+/** A mark of words: the first of [says] that stands whole on its card. Where none does there is no mark: half a word says nothing. */
+@Composable
+private fun WordMark(says: List<String>, modifier: Modifier) = androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val style = Type.caption.copy(fontWeight = FontWeight.SemiBold)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    // Its air inside and outside, on both sides.
+    val room = constraints.maxWidth - with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.roundToPx() }
+    says.firstOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room }?.let { word -> Mark(Modifier) { T(word, style, color = Color.White, maxLines = 1) } }
 }
 
 @Composable
 fun TopTenMark(modifier: Modifier) {
-    Mark(modifier) { T("Top 10", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
+    WordMark(listOf("Top 10"), modifier)
 }
 
 /** The colours a profile's face may wear, each deep enough for a white letter. */
@@ -246,7 +265,7 @@ fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatc
 @Composable
 fun LeftMark(left: Int, modifier: Modifier) {
     val label = (if (left > 999) "999+" else left.toString()) + " left"
-    Mark(modifier) { T(label, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
+    WordMark(listOf(label), modifier)
 }
 
 /** A card for screen readers: title, episode and rank, then what its marks show: how far it was watched, what is new, that it is on My List. */
@@ -410,10 +429,17 @@ private fun TitleLetters(item: Item, imageUrl: (String?) -> String?, modifier: M
         Box(modifier.widthIn(max = maxWidth + 80.dp).height(height), contentAlignment = if (center) Alignment.BottomCenter else Alignment.BottomStart) {
             // The largest step of the scale at which the name stands on two lines at most.
             val style = when { height < 60.dp -> Type.tile; name.length > 16 -> Type.page; else -> Type.display }
-            T(name, style, maxLines = if (name.length > 16) 2 else 1, shadow = true,
+            T(name, style, if (center) Modifier else Modifier.onEdge(name, style), maxLines = if (name.length > 16) 2 else 1, shadow = true,
                 align = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
         }
     }
+}
+
+/** The name of a film on its own large picture: its own lettering where the server has it, as on Home, else [name] in the app's face. A heading, read out by its name. */
+@Composable
+fun FilmName(item: Item?, name: String, imageUrl: (String?) -> String?, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, height: Dp = 72.dp, maxWidth: Dp = 280.dp, maxLines: Int = 2) {
+    if (item?.logoUrl.isNullOrBlank()) T(name, style, modifier.semantics { heading() }, maxLines = maxLines, shadow = true)
+    else Box(modifier.clearAndSetSemantics { heading(); text = androidx.compose.ui.text.AnnotatedString(name) }) { TitleArt(item!!, imageUrl, maxWidth = maxWidth, height = height) }
 }
 
 /** A header for a row: its name, and "See all" when it goes on. */

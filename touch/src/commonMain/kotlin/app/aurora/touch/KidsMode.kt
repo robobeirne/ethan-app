@@ -73,6 +73,7 @@ import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.G
 import app.aurora.touch.design.LocalRail
 import app.aurora.touch.design.Iced
+import app.aurora.touch.design.quiet
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.Icons
@@ -181,16 +182,16 @@ private const val BESIDE = 0.66f
 /** How much larger a child's cards stand on a tablet. */
 private const val WIDE_CARD = 1.25f
 
-/** How a place sets out its Home: the shape of the cards in its rows and where the name of the big picture stands. */
-private class Room(val ratio: Float, val wide: Dp, val nameOver: Boolean)
+/** How a place sets out its Home: the shape of the cards in its rows. The name of the big picture and its Play stand on the picture in all five, so a child finds them where they were in the last one. */
+private class Room(val ratio: Float, val wide: Dp)
 
 /** Five places, five rooms, one rule for what hangs in them: the film's clear picture with its name in the place's own round letters. Tall pillows at bedtime, round windows in the sea and in space, wide leaves in the jungle, square biscuits in the shop. */
 private fun roomOf(scene: app.aurora.silo.look.Scene): Room = when (scene) {
-    app.aurora.silo.look.Scene.Sea -> Room(1f, 156.dp, nameOver = true)
-    app.aurora.silo.look.Scene.Space -> Room(1f, 156.dp, nameOver = true)
-    app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 176.dp, nameOver = true)
-    app.aurora.silo.look.Scene.Sweets -> Room(4f / 5f, 144.dp, nameOver = false)
-    else -> Room(2f / 3f, 136.dp, nameOver = false)
+    app.aurora.silo.look.Scene.Sea -> Room(1f, 156.dp)
+    app.aurora.silo.look.Scene.Space -> Room(1f, 156.dp)
+    app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 176.dp)
+    app.aurora.silo.look.Scene.Sweets -> Room(4f / 5f, 144.dp)
+    else -> Room(2f / 3f, 136.dp)
 }
 
 /** The kids' Home: a hello, one big picture to tap first, then rows of cards cut to the shape of the place. */
@@ -237,7 +238,7 @@ fun KidsHomeScreen(width: Int) {
                             Column(Modifier.padding(top = 24.dp)) {
                                 KidsRowHead(row.title, G.marks[i % G.marks.size])
                                 Gap(h = 12.dp)
-                                LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(if (app.aurora.touch.design.iced) 28.dp else 16.dp)) {
+                                LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     items(items, key = { it.id }) { item -> KidsCard(item, row.wide, if (wide) WIDE_CARD else 1f, room) { open(item, row.wide) } }
                                 }
                             }
@@ -273,7 +274,7 @@ private fun KidsHeader(wide: Boolean) {
             T(name?.let { "Hi, $it!" } ?: "Hi!", Type.page, Modifier.weight(1f).semantics { heading() }, maxLines = 1)
             // The door to the five places: a child may change the room alone.
             Box(Modifier.size(48.dp).tap("Change the place", null) { nav.open(Page.Places) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(G.fill(0.18f)), contentAlignment = Alignment.Center) { Icon(Icons.brush, null, Modifier.size(22.dp), tint = G.ink) }
+                Box(Modifier.size(40.dp).quiet(CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.brush, null, Modifier.size(22.dp), tint = G.ink) }
             }
             Gap(w = 8.dp)
             GrownUpsButton()
@@ -293,9 +294,9 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val line = if (resume) remainingText(item)?.let { l -> (item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " } ?: "") + l } ?: "Resume" else if (item.isSeries) "Series" else "Film"
     val art = env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl)
-    // A pillow and a biscuit have no corner to put a button in. On a wide page the words stand beside the picture, on a phone under it.
+    // On a wide page the words stand beside the picture, on a phone on its foot: the same place in every world.
     val beside = wide
-    val over = room.nameOver && !beside
+    val over = !beside
     // The picture takes what a head and one row with its name leave, so that row stands whole on the first screen. A wide one is twice as wide as it is high and no flatter, so a pillow stays a pillow.
     val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp + SWEET_AIR else 0.dp)
     val high = if (wide) minOf(left, ((windowWide() - LocalRail.current - 64f) * BESIDE / 2f).dp).coerceIn(150.dp, 460.dp) else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
@@ -304,12 +305,11 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
         Box(m.height(high).sway(true)) {
             // The parrot is tall and a cupcake stands on the icing: both are smaller, so their heads stay clear of the Grown-ups button.
             val parrot = G.scene == app.aurora.silo.look.Scene.Jungle; val iced = app.aurora.touch.design.iced
-            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (iced) (if (wide) 0.78f else 0.58f) else if (wide) 0.92f else if (parrot) 0.56f else 0.70f, up = if (iced) 11.dp else 0.dp) }
+            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (iced) (if (wide) 0.78f else 0.58f) else if (wide) 0.92f else if (parrot) 0.56f else 0.70f, up = 0.dp) }
             // Sweets stand behind the icing, their sticks in it; whoever else sits here sits in front.
             if (app.aurora.touch.design.iced) sitter()
             // The picture lights what is round it in its own colours: itself once more behind, out of focus, over a lamp's light.
-            if (app.aurora.touch.design.iced) Iced(13.dp)
-            else {
+            if (!app.aurora.touch.design.iced) {
                 Box(Modifier.matchParentSize().glow(shape, G.halo, 0.8f))
                 if (app.aurora.touch.design.canFrost) Art(art, "", Modifier.matchParentSize().blur(22.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded).clip(shape).graphicsLayer { alpha = 0.7f }, grey = G.mono)
             }
@@ -321,6 +321,7 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
                 } }
                 if (over) HeroPlay(Modifier.align(Alignment.BottomEnd).padding(24.dp))
                 Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
+                Iced(24.dp)
                 KidsRim(shape, mood)
             }
             // The moon, the fish, the rocket or the parrot sits on the picture's edge, most of it outside, whole and clear of every word.
@@ -336,13 +337,7 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
             T(name, if (room >= 960 && name.length <= 24) Type.display else Type.page, maxLines = 3); T(line, Type.fact, Modifier.padding(top = 4.dp), maxLines = 1)
             Gap(h = 24.dp); HeroPlay(Modifier, large = true)
         }
-    } else Column(whole) {
-        picture(Modifier.fillMaxWidth())
-        if (!over) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
-            Gap(w = 16.dp); HeroPlay(Modifier)
-        }
-    }
+    } else Box(whole) { picture(Modifier.fillMaxWidth()) }
 }
 
 @Composable
@@ -363,7 +358,6 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap:
     Column(Modifier.width(w).lifts(lift).tap(listOfNotNull(name, under, "series".takeIf { item.isSeries }).joinToString(", "), { CardMenu.open(item, resume = wide) }, if (wide) "Play" else "Open", onTap)) {
         Box(Modifier.size(w, h).sway(lift.down)) {
             if (lift.down) Box(Modifier.matchParentSize().glow(shape, G.halo))
-            Iced(6.dp)
             Lifted(lift, Modifier.fillMaxSize(), shape) {
                 val art = env.catalog.imageUrl(scenic ?: item.posterUrl ?: item.seriesPosterUrl)
                 // Where the shape shows less than the whole picture it shows what the picture is of, with air over it and the name's foot free.
@@ -381,6 +375,7 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap:
                         T(listOfNotNull(name, under.takeIf { wide }).joinToString("  "), Type.title, maxLines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center, shadow = true)
                     }
                 }
+                Iced(16.dp)
                 KidsRim(shape, mood)
             }
         }
@@ -421,7 +416,7 @@ fun KidsTypeScreen(films: Boolean, width: Int) {
         }
         // The same cards as on the child's own Home, cut to the place, as many as stand side by side at their size.
         val room = roomOf(G.scene)
-        val gap = if (app.aurora.touch.design.iced) 28.dp else 16.dp
+        val gap = 16.dp
         val across = ((width.dp - G.gutter * 2 + gap) / (room.wide * (if (isWide(width)) 1.1f else 0.92f) + gap)).toInt().coerceAtLeast(2)
         val each = (width.dp - G.gutter * 2 - gap * (across - 1)) / across
         val nav = LocalNav.current

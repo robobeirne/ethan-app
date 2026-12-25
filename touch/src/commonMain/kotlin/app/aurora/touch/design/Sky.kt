@@ -228,7 +228,7 @@ private fun Modifier.overBar(): Modifier {
         val foot = size.height - under.toPx()
         // Over a new world it ends above that world's edge: no rim is ever seen through a card.
         val gone = if (space) WORLD.dp + 2.dp else 72.dp
-        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - (gone + 32.dp).toPx(), endY = foot - gone.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - (gone + 14.dp).toPx(), endY = foot - gone.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
     }
 }
 

@@ -80,6 +80,9 @@ class Lift(private val item: app.aurora.silo.Item? = null) {
         return lastName?.takeIf { nameFace != null && it.width > 0f && it.height > 0f }
     }
 
+    /** What else stands beside the picture and is on the page too: the line of facts, and the main button. */
+    internal val twins = Twin.entries.associateWith { TwinSide() }
+
     /** The picture itself, without what lies on it: which one it is, and where all of it would stand if the card did not cut it, from the card's corner. */
     internal var url: String? = null
     internal var pic: LayoutCoordinates? = null
@@ -102,7 +105,7 @@ class Lift(private val item: app.aurora.silo.Item? = null) {
         /** The card the finger last came down on. Every new touch clears it first. */
         private var next: Lift? = null
         fun clear() { next = null }
-        internal fun mark(l: Lift) { l.rect(); l.picture(); l.nameRect(); l.item?.let(Glance::keep); next = l }
+        internal fun mark(l: Lift) { l.rect(); l.picture(); l.nameRect(); l.twins.values.forEach { it.rect() }; l.item?.let(Glance::keep); next = l }
         /** The card under the finger, for the menu a hold opens beside it. */
         fun held(): Lift? = next
         /** Every card on the page that shows a title, for a menu which no finger opened: a screen reader's or a keyboard's. */
@@ -191,6 +194,40 @@ class Landing {
     internal var name by mutableStateOf<Rect?>(null)
     internal var nameOf: Any? = null
     internal var nameAloft: () -> Boolean by mutableStateOf({ false })
+    internal val twins = Twin.entries.associateWith { TwinSide() }
+}
+
+/** What Home's big picture and the film's own page both say: it goes from the one place to the other, so nothing that was read already is taken away and brought back. */
+internal enum class Twin { Facts, Play }
+
+/** One end of that way: where it stands, how it is drawn there, and the colour of its ground, if it has one. */
+@Stable
+internal class TwinSide {
+    var face: (@Composable () -> Unit)? by mutableStateOf(null)
+    var fill: Color = Color.Transparent
+    var of: Any? = null
+    var at: LayoutCoordinates? = null
+    var away: () -> Boolean by mutableStateOf({ false })
+    private var last: Rect? = null
+    fun rect(): Rect? {
+        at?.takeIf { it.isAttached }?.let { last = Rect(it.positionInRoot(), it.size.toSize()) }
+        return last?.takeIf { face != null && it.width > 0f && it.height > 0f }
+    }
+}
+
+/** On a line of facts or a main button: beside a big picture it leaves with it, on the film's own page it is where it lands. [face] draws what it says once more for the way, in the look of the place it is from. */
+@Composable
+internal fun Modifier.twin(which: Twin, fill: Color = Color.Transparent, face: @Composable () -> Unit): Modifier {
+    val side = LocalLetters.current?.twins?.get(which) ?: LocalLanding.current?.twins?.get(which) ?: return this
+    val me = remember { Any() }
+    val worn = G; val letters = Type
+    val now by rememberUpdatedState(face)
+    DisposableEffect(side, worn, letters) {
+        side.of = me; side.fill = fill
+        side.face = { CompositionLocalProvider(LocalPalette provides worn, LocalType provides letters) { now() } }
+        onDispose { if (side.of === me) { side.of = null; side.face = null } }
+    }
+    return onGloballyPositioned { if (side.of === me || side.of == null) side.at = it }.graphicsLayer { alpha = if (side.away()) 0f else 1f }
 }
 
 /** The picture whose lettering stands in here, so both leave for the page together. */

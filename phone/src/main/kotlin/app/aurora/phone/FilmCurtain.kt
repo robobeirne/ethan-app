@@ -26,15 +26,21 @@ import app.aurora.silo.Item
 import app.aurora.touch.Art
 import app.aurora.touch.FilmPicture
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * From the page to the film and back. The page's picture grows until it is the film's, stands there
  * as the curtain until the first frame is in, and on the way out the film shrinks back to the place
  * it came from. The player's window lies over the page's, so it carries a still of the page to grow from.
  */
-class FilmStage(val page: Bitmap?, val wide: Int, val high: Int, val from: Rect?) {
+class FilmStage(page: Bitmap?, val wide: Int, val high: Int, val from: Rect?) {
+    /** The still of the page. It may come a few frames after the film has begun to grow: nobody waits for it. */
+    var page: Bitmap? by androidx.compose.runtime.mutableStateOf(page)
+
     /** The page and the player are the same shape, so a place on the one is a place on the other. */
-    fun fits(w: Int, h: Int) = page != null && from != null && w == wide && h == high
+    fun fits(w: Int, h: Int) = from != null && w == wide && h == high
 
     /**
      * Where the film goes in a player of [w] by [h] when the device has been turned since: the page will be set anew there, so its
@@ -54,7 +60,7 @@ class FilmStage(val page: Bitmap?, val wide: Int, val high: Int, val from: Rect?
         private var next: FilmStage? = null
         fun take(): FilmStage? = next.also { next = null }
 
-        /** Takes the still of [a]'s window, then runs [go] with the address of the picture it grows from. Never holds a tap up for long. */
+        /** Runs [go] at once with the address of the picture the film grows from. The still of [a]'s window, asked for in the same moment, joins when it is there. */
         fun set(a: Activity, item: Item, go: (String?) -> Unit) {
             val v = a.window.decorView
             val spot = FilmPicture.of(item)
@@ -62,7 +68,10 @@ class FilmStage(val page: Bitmap?, val wide: Int, val high: Int, val from: Rect?
             val url = spot?.url
             // What of the picture is scrolled out of sight does not count: the film grows out of what is seen.
             val seen = at?.intersect(Rect(0f, 0f, v.width.toFloat(), v.height.toFloat()))?.takeIf { it.width > 8f && it.height > 8f }
-            still(a.window, v.width, v.height) { b -> next = FilmStage(b, v.width, v.height, seen); go(url) }
+            val stage = FilmStage(null, v.width, v.height, seen)
+            next = stage
+            still(a.window, v.width, v.height) { b -> stage.page = b }
+            go(url)
         }
 
         private const val LONGEST = 1600
@@ -107,13 +116,16 @@ private fun Modifier.at(r: () -> Rect): Modifier = layout { m, c ->
 internal fun FilmCurtain(stage: FilmStage?, grows: Boolean, art: String?, frame: Bitmap?, film: Rect, open: () -> Float, veil: () -> Float, toward: Rect? = null) {
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil() }) {
         val page = stage?.page
-        if (grows && page != null) Image(page.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        // A still that comes while the film is already on its way waits until the black covers all: a page that jumped in behind it would be a flash.
+        var joined by androidx.compose.runtime.remember(stage) { androidx.compose.runtime.mutableStateOf(page != null) }
+        androidx.compose.runtime.LaunchedEffect(page) { if (page != null && !joined) { androidx.compose.runtime.snapshotFlow { open() }.first { it < 0.05f || it > 0.8f }; joined = true } }
+        if (grows && joined && page != null) Image(page.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (grows) (open() * 1.25f).coerceIn(0f, 1f) else 1f }.background(Color.Black))
         val from = stage?.from
         Box(
             Modifier.at { val back = if (grows) from else toward; if (back != null) lerp(back, film, open().coerceIn(0f, 1.02f)) else film }.clipToBounds()
                 // It leaves the page out of the page's own picture: the still hands over to it in the first steps.
-                .graphicsLayer { val o = open().coerceIn(0f, 1f); if (grows) alpha = (o * 6f).coerceIn(0f, 1f) else if (toward != null) alpha = (o * 2.4f).coerceIn(0f, 1f) else { alpha = o; val s = 1.06f - 0.06f * o; scaleX = s; scaleY = s } },
+                .graphicsLayer { val o = open().coerceIn(0f, 1f); if (grows) alpha = if (!joined) 1f else (o * 6f).coerceIn(0f, 1f) else if (toward != null) alpha = (o * 2.4f).coerceIn(0f, 1f) else { alpha = o; val s = 1.06f - 0.06f * o; scaleX = s; scaleY = s } },
         ) {
             if (frame != null) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else if (art != null) Art(art, "", Modifier.fillMaxSize(), placeholder = Color.Black, onSeen = { s -> s.mood?.let(app.aurora.touch.design.Aura::take) })

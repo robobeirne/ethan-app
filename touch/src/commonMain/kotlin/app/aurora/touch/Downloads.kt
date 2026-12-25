@@ -184,7 +184,7 @@ private fun StageMark(d: LocalDownload, live: Live?, size: Dp) {
     val part = if (d.bytes > 0) ((live?.done ?: d.done).toFloat() / d.bytes).coerceIn(0f, 1f) else 0f
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         when (d.stage) {
-            Stage.Done -> Icon(Icons.downloaded, null, Modifier.size(size), tint = G.accent)
+            Stage.Done -> Icon(Icons.downloaded, null, Modifier.size(size), tint = G.ink)
             Stage.Failed -> Icon(Icons.alert, null, Modifier.size(size), tint = G.alert)
             // Still, not turning: a server can take an hour to make a file.
             Stage.Preparing, Stage.Queued, Stage.Transferring, Stage.Paused -> {
@@ -690,7 +690,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
 
     val name = if (series != null) here.firstOrNull()?.seriesTitle ?: "Series" else if (KidsMode.on) "Ready" else "Downloads"
     val edit: (@Composable RowScope.() -> Unit)? = if (here.isEmpty() || KidsMode.on) null else ({
-        Box(Modifier.heightIn(min = 48.dp).tap(if (editing) "Cancel" else "Edit", null, "Open") { editing = !editing; chosen.clear(); MakeRoom.drop() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T(if (editing) "Cancel" else "Edit", Type.label, color = G.lit(G.accent)) }
+        Box(Modifier.heightIn(min = 48.dp).tap(if (editing) "Cancel" else "Edit", null, "Open") { editing = !editing; chosen.clear(); MakeRoom.drop() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T(if (editing) "Cancel" else "Edit", Type.label, color = G.ink) }
     })
     // A child's page lists and plays. Nothing on it deletes, and nobody comes to it for room.
     val kids = KidsMode.on
@@ -743,7 +743,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
         val stopped = here.filter { it.stage == Stage.Paused }
         val sum = "${OfflineRules.size(o.library.used(here))} on this ${o.device} · ${OfflineRules.size(o.library.free())} free"
         val paned = width >= 840 && !kids
-        // The words and buttons over the list on a phone, beside it on a tablet.
+        // The words and buttons over the list.
         val top: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (offline) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.surfaceHi).padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -759,16 +759,11 @@ fun DownloadsScreen(width: Int, series: String? = null) {
         }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.weight(1f)) {
-                if (paned) Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    StorageBar(o)
-                    top()
-                }
-                val room = if (paned) width - 320 else width
-                // A few downloads fill a tablet's page with their pictures: one or two as wide ones, more as posters that share its height.
-                val cols = if (room >= 720 && !(paned && shelves.size <= 2)) 2 else 1
-                val tall = if (!paned || windowHigh() < 600 || series != null && cols > 1) null else ((windowHigh() - 150f) / ((shelves.size + cols - 1) / cols) - 20f).coerceAtMost(300f).takeIf { it > 160f }?.dp
+                // A tablet's page is filled with its pictures: one or two as wide ones, more as posters that share its height. The room they take is one line over them.
+                val cols = if (width >= 720 && !(paned && shelves.size <= 2)) 2 else 1
+                val tall = if (!paned || windowHigh() < 600 || series != null && cols > 1) null else ((windowHigh() - 290f) / ((shelves.size + cols - 1) / cols) - 20f).coerceAtMost(300f).takeIf { it > 160f }?.dp
                 LazyVerticalGrid(GridCells.Fixed(cols), Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(start = G.gutter - 8.dp, end = G.gutter - 8.dp, top = 4.dp, bottom = if (editing) 24.dp else foot(24)), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!paned) item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { top() } }
+                    item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { if (paned) StorageBar(o); top() } }
                     items(shelves, key = { it.id }) { s ->
                         DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(s.keys) else null, part = if (editing) s.keys.count { it in chosen } else 0, tall = tall, broad = cols == 1,
                             onMore = if (kids && (s.series || !s.items.single().theirs)) null else ({ if (s.series) pile = s.id else sheet = s.keys.single() }), onHold = if (kids) null else ({ choose(s.keys) })) {
@@ -829,7 +824,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
             .tap(label, onHold, onTap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (chosen != null) { Icon(if (chosen) Icons.checkCircle else if (some) Icons.minusCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen || some) G.accent else G.muted); Gap(w = 12.dp) }
+        if (chosen != null) { Icon(if (chosen) Icons.checkCircle else if (some) Icons.minusCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen || some) G.ink else G.muted); Gap(w = 12.dp) }
         // An episode shows its still, a film and a series their poster.
         val art = remember(d.key, d.assets, tall != null && broad) { if (inSeries || tall != null && broad) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
         Box((if (tall != null) Modifier.height(tall).aspectRatio(if (broad || inSeries) 16f / 9f else 2f / 3f) else if (inSeries) Modifier.width(128.dp).height(72.dp) else if (LocalRoomy.current) Modifier.width(96.dp).height(144.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {

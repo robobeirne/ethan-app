@@ -113,18 +113,41 @@ private fun RowScope.Arrow() {
     Gap(w = 4.dp)
 }
 
-/** How a page's name is set, how high its head stands, and what hangs beside it, if anything. Every page asks here, whether its head lies on a picture or on the sky, so nothing in it moves from one part of a page to the next. */
-private class HeadSize(val style: androidx.compose.ui.text.TextStyle, val high: Dp, val sign: Pair<Dp, Dp>?)
+/** How a page's name is set and on how many lines, how high its head stands, and what hangs beside it, if anything. Every page asks here, whether its head lies on a picture or on the sky, so nothing in it moves from one part of a page to the next. */
+private class HeadSize(val style: androidx.compose.ui.text.TextStyle, val lines: Int, val high: Dp, val sign: Pair<Dp, Dp>?)
 
+/**
+ * How much of the reader's own text size a page's name takes: up to 1.2 all of it, from there on half of what is added. It is twice as
+ * large as the name of a row to begin with, so it stays clearly the louder of the two at every size, and a long one has two lines at most.
+ */
+internal fun nameGrowth(font: Float): Float = if (font <= 1.2f) font else 1.2f + (font - 1.2f) * 0.5f
+
+/** Every page's name has one size. Where it is longer than its line it takes a second one, and only a single word longer than the line is set smaller. */
 @Composable
-private fun headSize(name: String, arrow: Boolean, end: Boolean): HeadSize {
+private fun headSize(name: String, arrow: Boolean, end: Boolean, column: Dp = Dp.Unspecified): HeadSize {
     val roomy = LocalRoomy.current
-    val short = lowWindow()
-    // A long name starts at the size of a page's, so it stays on one line.
-    val long = name.length > (if (roomy) 34 else if (arrow) 15 else 17) || LocalDensity.current.fontScale > 1.3f
-    // What hangs beside a name never takes the name's own room: a long one has the line to itself. The Sweet Shop's hangs on phones alone, for on a tablet the cards begin beside it.
-    val sign = signRoom()?.takeIf { !end && !short && !(roomy && G.scene == Scene.Sweets) && (roomy || name.length <= 15) }
-    return HeadSize(if (short) barStyle(name) else if (long) Type.page else Type.called(name), maxOf(if (short) LOW.dp else if (roomy) 96.dp else 72.dp, sign?.second ?: 0.dp), sign)
+    val d = LocalDensity.current
+    if (lowWindow()) return HeadSize(barStyle(name), if (d.fontScale > 1.3f) 2 else 1, LOW.dp, null)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val called = Type.called(name)
+    val page = with(d) { LocalWindowInfo.current.containerSize.width.toDp() } - LocalRail.current.dp
+    val wide = (if (column == Dp.Unspecified) page else minOf(page, column)) - (if (arrow) 56.dp else G.gutter) - (if (end) (112 * d.fontScale).dp else G.gutter)
+    val sign = signRoom()?.takeIf { !end && !(roomy && G.scene == Scene.Sweets) }
+    val gutter = G.gutter
+    return androidx.compose.runtime.remember(name, called, d, wide, sign, roomy) {
+        val k = nameGrowth(d.fontScale) / d.fontScale
+        val style = called.copy(fontSize = called.fontSize * k, lineHeight = called.lineHeight * k)
+        fun long(t: String) = with(d) { measurer.measure(t, style, maxLines = 1, softWrap = false).size.width.toDp() }
+        val word = name.split(' ').maxOfOrNull { long(it) } ?: 0.dp
+        val fit = if (word > wide) wide / word * 0.98f else 1f
+        val set = if (fit < 1f) style.copy(fontSize = style.fontSize * fit, lineHeight = style.lineHeight * fit) else style
+        val whole = long(name) * fit
+        val lines = if (whole > wide) 2 else 1
+        // What hangs beside a name never takes the name's own room: one that would run into it has the line to itself.
+        val hung = sign?.takeIf { lines == 1 && whole <= wide + gutter - it.first }
+        val line = with(d) { set.lineHeight.toDp() }
+        HeadSize(set, lines, maxOf(if (roomy) 96.dp else 72.dp, hung?.second ?: 0.dp, line * lines + 16.dp), hung)
+    }
 }
 
 /**
@@ -139,7 +162,7 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
     val arrow = back || LocalAsPage.current
     val d = LocalDensity.current
     val short = lowWindow()
-    val sized = headSize(name, arrow, end != null)
+    val sized = headSize(name, arrow, end != null, column)
     val style = sized.style; val sign = sized.sign; val showsSign = sign != null
     val low = with(d) { LOW.dp.toPx() }
     val high = with(d) { sized.high.toPx() }
@@ -182,7 +205,7 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
                     if (arrow) Arrow()
                     val small = Type.bar.fontSize.value / style.fontSize.value
                     // The letters keep their own height while the head closes over them, or their feet are cut off.
-                    T(name, style, (if (short && tabs != null) Modifier else Modifier.weight(1f)).wrapContentHeight(unbounded = true).semantics { heading() }.graphicsLayer { val z = 1f - (1f - small) * if (range <= 0f) 1f else shrunk(); scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0f, 0.5f) }, maxLines = if (d.fontScale > 1.3f) 2 else 1)
+                    T(name, style, (if (short && tabs != null) Modifier else Modifier.weight(1f)).wrapContentHeight(unbounded = true).semantics { heading() }.graphicsLayer { val z = 1f - (1f - small) * if (range <= 0f) 1f else shrunk(); scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0f, 0.5f) }, maxLines = sized.lines)
                     if (short && tabs != null) Box(Modifier.weight(1f)) { tabs() }
                     if (end != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = end)
                 }
@@ -255,7 +278,7 @@ fun OverHead(name: String, tabs: @Composable () -> Unit) {
     Column(Modifier.padding(top = topRoom())) {
         Row(Modifier.fillMaxWidth().height(size.high).padding(start = start, end = size.sign?.first ?: G.gutter), verticalAlignment = Alignment.CenterVertically) {
             if (arrow) Arrow()
-            T(name, size.style, Modifier.weight(1f).wrapContentHeight(unbounded = true).semantics { heading() }, maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1)
+            T(name, size.style, Modifier.weight(1f).wrapContentHeight(unbounded = true).onEdge(name, size.style).semantics { heading() }, maxLines = size.lines)
         }
         tabs()
     }

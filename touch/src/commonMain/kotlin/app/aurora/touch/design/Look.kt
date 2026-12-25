@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -128,6 +129,10 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     private val stone = lerp(surfaceHi, Color(spec.accentTo), 0.22f)
     /** A quiet fill over the ground or a picture: buttons at rest, chips, rows. */
     fun fill(alpha: Float): Color = if (light) (if (alpha <= 0.08f) surface else lerp(surfaceHi, stone, ((alpha - 0.1f) * 4f).coerceIn(0f, 1f))).copy(alpha = 0.96f) else if (busy) lerp(ground, ink, alpha).copy(alpha = 0.88f) else ink.copy(alpha = alpha)
+    /** What every button that is not the main one is made of, [on] when it is the chosen one. Neon's is clear violet glass with a lit edge: grey laid over violet turns to mud. */
+    fun quiet(on: Boolean = false): Color = if (neon) NEON_GLASS.copy(alpha = if (on) 0.62f else 0.36f) else fill(if (on) 0.32f else 0.14f)
+    /** The thin lit edge of that glass, in the one look that has it. */
+    val quietEdge: Brush? = if (neon) Brush.verticalGradient(listOf(Color(0xFFCDB8FF).copy(alpha = 0.72f), Color(0xFF9B7BFF).copy(alpha = 0.30f))) else null
     /** The ground of the row or the place that is chosen: an ember on paper, a light glass elsewhere. */
     val chosen: Color = if (light) lerp(surface, accent, 0.17f) else fill(0.18f)
     /** What floats over a page and lets it through: the bar, round buttons. */
@@ -161,7 +166,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     }
 
     /** The air between a name and the note under it: letters with long tails need more of it. */
-    val leading: Dp get() = if (spec.id == "house") 6.dp else 2.dp
+    val leading: Dp get() = if (spec.id == "house") 8.dp else 2.dp
 
     /** True in a look that holds every tint to a few colours of its own. */
     val ranged: Boolean get() = range != null
@@ -213,6 +218,8 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val gutter = 16.dp
     val cardGap = 12.dp
 }
+
+private val NEON_GLASS = Color(0xFF7B4DFF)
 
 /** The aurora's own colours: the green of its near curtain, the ice between, the violet of the far one. */
 object Lights {
@@ -320,14 +327,14 @@ private const val LINING = "lnum"
 
 /** The styles of one look. */
 class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = false) {
-    // A serif of thin strokes and long tails needs more air between its lines than the others do.
+    // A serif of thin strokes and long tails needs more air between its lines than the others do. Its small print does not: there the air belongs over and under the note ([Palette.leading]).
     private val air = if (p.spec.id == "house") 2 else 0
     private val base = TextStyle(fontFamily = f.of(p.spec.reading), color = p.ink, letterSpacing = 0.sp, fontFeatureSettings = if (p.spec.names == Face.Wide) LINING else null)
     // Each display face has one cut. Asking for it by its own weight keeps a system from thickening it.
     // The wide face is for a word or two set large ([wide]). Everything longer wears the narrower cut of the same family.
     private val broad = p.spec.names == Face.Wide
     private val cut = if (broad) f.syne else f.of(p.spec.names)
-    private val name = TextStyle(fontFamily = cut, fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = if (p.bare) (-0.035).em else 0.sp, fontFeatureSettings = if (broad) LINING else null, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
+    private val name = TextStyle(fontFamily = cut, fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, lineBreak = LineBreak.Heading, letterSpacing = if (p.bare) (-0.035).em else 0.sp, fontFeatureSettings = if (broad) LINING else null, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
         // A name in neon is a tube of light: it glows on the wall behind it.
         shadow = if (p.neon) androidx.compose.ui.graphics.Shadow(p.accent.copy(alpha = 0.75f), Offset.Zero, 22f) else null)
     /** The same without the glow: under 28 sp it fills the letters' own openings and blurs them. */
@@ -351,10 +358,12 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = f
     val lead = if (inSheet) sheet else base.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 25.sp, fontWeight = if (p.bare || broad) FontWeight.Bold else FontWeight.SemiBold, fontFamily = if (p.spec.headings == Face.Wide) f.syne else f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
     val title = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = ((if (roomy) 25 else 21) + air).sp, fontWeight = FontWeight.SemiBold)
     val body = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = ((if (roomy) 27 else 23) + air).sp, fontWeight = FontWeight.Normal, color = p.inkDim)
+    /** A few lines that stand for themselves, a story cut short or what an empty page says: all about as long, so that no word is left alone on the last. */
+    val story = body.copy(lineBreak = LineBreak.Heading)
     val fact = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = if (roomy) 25.sp else 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
     val label = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = ((if (roomy) 21 else 18) + air).sp, fontWeight = FontWeight.SemiBold)
-    val meta = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = ((if (roomy) 22 else 19) + air).sp, fontWeight = FontWeight.Medium, color = p.inkDim)
-    val caption = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = ((if (roomy) 21 else 18) + air).sp, fontWeight = FontWeight.Medium, color = p.muted)
+    val meta = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = (if (roomy) 22 else 19).sp, fontWeight = FontWeight.Medium, color = p.inkDim)
+    val caption = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = (if (roomy) 21 else 18).sp, fontWeight = FontWeight.Medium, lineBreak = LineBreak.Heading, color = p.muted)
 }
 
 val LocalType = staticCompositionLocalOf<TypeSet?> { null }
