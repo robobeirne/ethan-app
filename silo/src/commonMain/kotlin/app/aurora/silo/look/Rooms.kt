@@ -50,7 +50,7 @@ object Rooms {
         Scene.Plain, Scene.Aurora -> emptyList()
         Scene.Paper, Scene.Blinds -> Scenery.of(scene, W, H, Scenery.Part.Ground)
         Scene.Velvet -> velvet()
-        Scene.Horizon -> horizon(sun = true)
+        Scene.Horizon -> horizon(line = true)
         Scene.Night -> night(late)
         Scene.Sea -> sea()
         Scene.Space -> space()
@@ -84,12 +84,11 @@ object Rooms {
     const val HORIZON = 490f
     private const val SUN = 122f
 
-    /** Dusk over a road that runs into the dark. The last sun stands half set where they meet. */
-    private fun horizon(sun: Boolean) = buildList {
+    /** Dusk over a road that runs into the dark. With [line] a thread of light lies where they meet. */
+    private fun horizon(line: Boolean) = buildList {
         add(down(0f, H, 0f to 0xFF12092A, 0.45f to 0xFF160A33, 0.90f to 0xFF2A0F45, 0.907f to 0xFF150829, 1f to 0xFF0B051B))
         add(Mark.Glow(W * 0.84f, HORIZON, 330f, 0x33FF5CA8)); add(Mark.Glow(W * 0.30f, HORIZON, 260f, 0x145B3CFF))
-        if (sun) sun(W * 0.84f, HORIZON, 0.46f)
-        road(0.75f, line = sun)
+        road(0.75f, line = line)
     }
 
     /** The upper half of the sun: true circles cut by bars of dusk that widen towards the road. [a] is how strongly it burns. */
@@ -351,7 +350,7 @@ object Rooms {
      */
     fun melt(scene: Scene): List<Mark>? = when (scene) {
         Scene.Velvet -> velvet() + listOf(Mark.Glow(W * 0.60f, 330f, 330f, 0x24FFB45C))
-        Scene.Horizon -> horizon(sun = false)
+        Scene.Horizon -> horizon(line = false)
         else -> null
     }
     const val MELT = 236f
@@ -359,12 +358,14 @@ object Rooms {
     /** Where a big picture meets the road at the top of a main page. Among the rows the whole of it sinks to [HORIZON]. */
     const val SKYLINE = 384f
 
-    /** The road under a big picture, from one side of the page to the other, and the sun half set behind the picture's foot. */
+    /** The road under a big picture, from one side of the page to the other. The sun has set behind it: a film has one light, its own. */
     val skyline: Sheet by lazy { Sheet(0f, SKYLINE - 130f, W, H - SKYLINE + 130f, buildList {
-        sun(W * 0.84f, SKYLINE, 0.50f)
         add(down(SKYLINE, H, 0f to 0xFF1B0A33, 0.35f to 0xFF150829, 1f to 0xFF0B051B, path = box(0f, SKYLINE, W, H)))
         road(0.8f, SKYLINE)
     }) }
+
+    /** The sun half set on the road, for a page of words alone: over a row of cards it would show in slices. */
+    val sunset: Sheet by lazy { Sheet(W * 0.84f - SUN - 2f, HORIZON - SUN - 2f, 2 * SUN + 4f, SUN + 4f, buildList { sun(W * 0.84f, HORIZON, 0.46f) }) }
 
     // ------------------------------------------------ at the foot of a film's own page
 

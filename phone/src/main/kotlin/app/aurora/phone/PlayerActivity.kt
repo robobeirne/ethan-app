@@ -387,7 +387,7 @@ class PlayerActivity : ComponentActivity() {
             TouchTheme(stage = true) { androidx.compose.runtime.CompositionLocalProvider(LocalFilmLight provides rememberFilmLight(panel != null || nextUp != null || undo != null || wayBack != null || level != null) { surface?.videoSurfaceView as? android.view.SurfaceView }) {
                 BackHandler {
                     when {
-                        locked -> show("Locked. Tap Unlock first")
+                        locked -> show("Locked. Hold Unlock first")
                         leaving -> Unit
                         panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find -> panel = ChromePanel.Tracks
                         panel != null -> panel = null
@@ -847,6 +847,7 @@ class PlayerActivity : ComponentActivity() {
         lay = { on -> lay(on) },
         next = { touched++; playNext() },
         poke = { touched++ },
+        subtitles = { touched++; listSubtitles(); if (!LastSubtitles.turn(subtitles)) show("No subtitles in this file") },
         lock = { locked = true; chrome = false; panel = null },
         smallWindow = { goSmall() },
         level = { left, by -> setLevel(left, by) },
@@ -1456,7 +1457,7 @@ class PlayerActivity : ComponentActivity() {
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar).widthIn(max = 440.dp),
             )
         }
-        PlayerPanels(panel, state, actions, { panel = it; touched++ }, sound, subtitles, desk, upright?.let { it.first + it.second })
+        PlayerPanels(panel, state, actions, { panel = it; touched++ }, sound, subtitles, desk, upright?.let { it.first + it.second }, mood = Aura.color.takeIf { Aura.on && Aura.lit })
         Box(frame) { hint?.let { TouchHint(it, Modifier.align(if (upright != null) Alignment.Center else Alignment.TopCenter).then(if (upright != null) Modifier.padding(16.dp) else Modifier.safeDrawingPadding().padding(top = 80.dp))) } }
         if (locked) LockLayer { locked = false; chrome = true; touched++ }
         if (slept) Asleep()

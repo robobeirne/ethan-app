@@ -176,10 +176,11 @@ internal fun RoadPanel(r: app.aurora.silo.discover.SagaRoad, modifier: Modifier,
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.34f to Color.Transparent, 0.60f to shade.copy(alpha = 0.80f), 0.78f to shade)))
             OnArt { Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(24.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    owned.take(5).forEach { s -> Art(env.catalog.imageUrl(s.item!!.posterUrl ?: s.item!!.seriesPosterUrl), s.item!!.title, Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(G.rSmall))) }
+                    // Large enough to tell one film from another.
+                    owned.take(3).forEach { s -> Art(env.catalog.imageUrl(s.item!!.posterUrl ?: s.item!!.seriesPosterUrl), s.item!!.title, Modifier.size(80.dp, 120.dp).clip(RoundedCornerShape(G.rSmall))) }
                 }
                 Gap(h = 16.dp)
-                T(r.saga.name, Type.page, color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.55f), maxLines = 2)
+                T(r.saga.name, Type.page, maxLines = 2)
                 T(app.aurora.touch.library.roadLine(r), Type.meta, color = G.inkDim, maxLines = 1)
                 Gap(h = 12.dp)
                 app.aurora.touch.design.ProgressLine(r.progress, Modifier.fillMaxWidth())
@@ -198,7 +199,8 @@ internal fun fillingColumns(n: Int, width: Int, high: Int, most: Int, words: Int
         val w = (width - 48f - 16f * (c - 1)) / c
         if (w > 300f) continue
         val rows = (n + c - 1) / c
-        if (rows * (w * 1.5f + words) <= high) return c
+        // The last row needs no room under its words.
+        if (rows * (w * 1.5f + words) - 32f <= high) return c
     }
     return most
 }

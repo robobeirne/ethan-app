@@ -107,7 +107,7 @@ abstract class WalkBase {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Mark all as read").fetchSemanticsNodes().isEmpty() }
         rule.onNode(hasContentDescription("Back")).performClick()
         waitFor("Nothing new.")
-        rule.onAllNodesWithText("History").onFirst().performClick()
+        rule.onAllNodesWithText("History and hidden").onFirst().performClick()
         waitFor("Dec")
         rule.onNodeWithText("Not interested").performClick()
         waitFor("Nothing marked Not interested")
@@ -159,7 +159,7 @@ abstract class WalkBase {
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("More ways in"))
         rule.onAllNodesWithText("Categories").onFirst().performClick()
         waitFor("Libraries")
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Awards"))
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Awards", substring = true))
         waitFor("Awards")
     }
 

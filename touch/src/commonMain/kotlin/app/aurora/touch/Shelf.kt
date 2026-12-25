@@ -213,6 +213,8 @@ fun PagedGrid(
     arrange: ((List<Item>) -> List<Item>)? = null,
     /** What still belongs here: a title taken off My List goes at once. */
     keep: ((Item) -> Boolean)? = null,
+    /** Room at the right edge for the letters, which then lie beside the posters and not on them. */
+    lane: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.more() }
@@ -240,14 +242,14 @@ fun PagedGrid(
             if (first != null) LeadTitle(lead!!, first, shape, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
         }
         Grid(pager, shown.drop(if (first != null) 1 else 0), if (side) width - pane else width, state, if (side || aside == null) header else ({ Column(Modifier.fillMaxWidth()) { if (!paned) aside(); header?.invoke() } }),
-            caption, empty, actions, dots, first != null, cell, resume) { scope.launch { pager.more() } }
+            caption, empty, actions, dots, first != null, cell, resume, lane) { scope.launch { pager.more() } }
     }
 }
 
 @Composable
 private fun Grid(
     pager: Pager, shown: List<Item>, width: Int, state: LazyGridState, header: (@Composable () -> Unit)?, caption: ((Item) -> String?)?, empty: Pair<String, String>,
-    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, cell: Cell?, resume: Boolean, retry: () -> Unit,
+    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, cell: Cell?, resume: Boolean, lane: androidx.compose.ui.unit.Dp, retry: () -> Unit,
 ) {
     val env = LocalEnv.current
     val nav = LocalNav.current
@@ -276,10 +278,10 @@ private fun Grid(
         }
     }
     // A narrow card's mark says it in one short word, and is never cut.
-    val narrow = (width.dp - G.gutter * 2 - G.cardGap * (columns - 1)) / columns < 112.dp
+    val narrow = (width.dp - G.gutter * 2 - lane - G.cardGap * (columns - 1)) / columns < 112.dp
     LazyVerticalGrid(
         GridCells.Fixed(columns), state = state, modifier = Modifier.fillMaxSize().melts { state.left() },
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter + lane, top = 8.dp, bottom = foot(24)),
         horizontalArrangement = Arrangement.spacedBy(cell?.gap ?: G.cardGap), verticalArrangement = Arrangement.spacedBy(cell?.gap ?: 16.dp),
     ) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
@@ -348,6 +350,7 @@ fun EmptyNote(head: String, line: String, modifier: Modifier = Modifier, icon: a
 fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, off: Set<K> = emptySet(), icon: ((K) -> androidx.compose.ui.graphics.vector.ImageVector?)? = null, onClose: () -> Unit) {
     if (title == null) return
     LowSheet(onClose, androidx.compose.material3.rememberModalBottomSheetState(), beside = true) {
+        val leave = LocalLeave.current ?: { then -> then() }
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
             T(title.substringBefore('\n'), Type.sheet, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if ('\n' in title) 0.dp else 8.dp).semantics { heading() }, maxLines = 3)
             if ('\n' in title) T(title.substringAfter('\n'), Type.meta, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
@@ -357,7 +360,7 @@ fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?,
                     // One that cannot be had stands dim, with the reason under it.
                     val can = k !in off
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(can, role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.padding(horizontal = 24.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(can, role = Role.Button) { leave { onPick(k); onClose() } }.semantics { selected = on }.padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         icon?.invoke(k)?.let { Icon(it, null, Modifier.size(24.dp), tint = G.ink); app.aurora.touch.design.Gap(w = 16.dp) }
@@ -391,7 +394,7 @@ fun BrowseScreen(initial: BrowseFilter, width: Int) {
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
     }
     SkyBox { Headed(app.aurora.silo.look.RowNames.plain(f.title ?: "Browse")) { Column(Modifier.fillMaxSize()) {
-        FilterChips(f, SORTS, genre = initial.genre == null, decade = initial.decade == null) { f = it }
+        FilterChips(f, SORTS, genre = initial.genre == null, decade = initial.decade == null, language = initial.language == null) { f = it }
         PagedGrid(pager, width, rememberLazyGridState(), caption = { gridCaption(it, f.sort) },
             empty = "Nothing matches" to "No titles on your server fit these filters. Take one off to see more.")
     } } }
@@ -406,11 +409,14 @@ private val WATCHED_CHOICES = listOf("all" to "Any", "unwatched" to "Not watched
  * it the number of titles that are left. With room a list opens at its chip, not at the foot of the page.
  */
 @Composable
-internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, genre: Boolean = true, decade: Boolean = true, onChange: (BrowseFilter) -> Unit) {
+internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, genre: Boolean = true, decade: Boolean = true, language: Boolean = true, onChange: (BrowseFilter) -> Unit) {
     val env = LocalEnv.current
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val facets = rememberLoad(f.type, env.demo) { env.catalog.facets(f.type?.takeIf { it != "video" }) }
     val genres = (facets.state as? Load.Done)?.value?.genres.orEmpty()
+    val tongues = (facets.state as? Load.Done)?.value?.originalLanguages.orEmpty().filter { it.isNotBlank() }
+    // English titles alone stand here until another language is named. The rest are in International.
+    val apart = f.copy(language = null).englishAlone && tongues.any { it != "en" }
     val scored = f.minImdb != null || f.maxImdb != null
     val parts = buildList<FilterPart<*>> {
         add(FilterPart("watched", "Watched", if (f.watched == "all") "Watched" else WATCHED_CHOICES.first { it.first == f.watched }.second, f.watched != "all", WATCHED_CHOICES, f.watched, "all") { onChange(f.copy(watched = it)) })
@@ -418,16 +424,20 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
             SCORE_RANGES.map { (it.first to it.second) to it.third }, f.minImdb to f.maxImdb, null to null) { (a, b) -> onChange(f.copy(minImdb = a, maxImdb = b)) })
         if (genres.isNotEmpty() && genre) add(FilterPart<String?>("genre", "Genre", f.genre ?: "Genre", f.genre != null, listOf<String?>(null).map { it to "Every genre" } + genres.map { it to it }, f.genre, null) { onChange(f.copy(genre = it)) })
         if (decade) add(FilterPart<Int?>("decade", "Decade", f.decade?.let { "${it}s" } ?: "Decade", f.decade != null, listOf<Int?>(null).map { it to "Every decade" } + (2020 downTo 1920 step 10).map { it to "${it}s" }, f.decade, null) { onChange(f.copy(decade = it)) })
+        if (language && (f.language != null || tongues.size > 1)) add(FilterPart<String?>("language", "Language", when (f.language) { null -> if (apart) "English" else "Language"; app.aurora.touch.library.EVERY_LANGUAGE -> "All languages"; else -> tongue(f.language) }, f.language != null, tonguesOffered(tongues, apart), f.language, null) { onChange(f.copy(language = it)) })
     }
     val held = parts.filter { it.held }
     val sort = FilterPart("sort", "Sort by", "Sort: " + (sorts.firstOrNull { it.first == f.sort } ?: sorts.first()).second, false, sorts, f.sort, f.sort) { onChange(f.copy(sort = it)) }
     // How many are left, asked apart: the list itself comes page by page and does not wait for a count.
-    val count by produceState<Int?>(null, f, env.demo, held.isEmpty()) {
+    val alone = apart && f.englishAlone && !KidsMode.on
+    val count by produceState<Int?>(null, f, env.demo, held.isEmpty(), alone) {
         value = null
-        if (held.isNotEmpty()) value = try { env.catalog.query(f.toQuery(foreignApart = true).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (held.isNotEmpty() || alone) value = try { env.catalog.query(f.toQuery(foreignApart = true).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }
-    val clear = { onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade)) }
-    if (windowWide() < 600) { PhoneFilters(sort, parts, held, count?.let { countWords(it, f.type) }, open, { open = it }, clear); return }
+    val clear = { onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade, language = if (language) null else f.language)) }
+    val nav = LocalNav.current
+    val rest = { nav.open(Page.Browse(BrowseFilter(type = f.type, title = "International" + when (f.type) { "movie" -> " films"; "series" -> " series"; else -> "" }, preset = app.aurora.touch.library.INTERNATIONAL, sort = f.sort))) }.takeIf { alone }
+    if (windowWide() < 600) { PhoneFilters(sort, parts, held, count?.let { countWords(it, f.type) }, open, { open = it }, clear, rest); return }
     Column(Modifier.padding(bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChipRow(Modifier.weight(1f)) { (held + sort + (parts - held.toSet())).forEach { p -> androidx.compose.runtime.key(p.id) { FilterChip(p, open == p.id) { open = if (it) p.id else null } } } }
@@ -437,11 +447,30 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
                 }.semantics { contentDescription = "Clear filters" }.padding(start = 12.dp, end = G.gutter), contentAlignment = Alignment.Center,
             ) { T("Clear", Type.label, color = G.ink, weight = FontWeight.Bold, maxLines = 1) }
         }
-        if (held.isNotEmpty()) Box(Modifier.heightIn(min = 24.dp).padding(horizontal = G.gutter).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
-            count?.let { n -> T(countWords(n, f.type), Type.meta, maxLines = 1) }
+        if (held.isNotEmpty() || rest != null) CountLine(count?.let { countWords(it, f.type) }, rest, Modifier.padding(horizontal = G.gutter))
+    }
+}
+
+/** How many titles the grid holds. Where it holds English ones alone it says so, and the words after that lead to the rest. */
+@Composable
+private fun CountLine(count: String?, rest: (() -> Unit)?, modifier: Modifier = Modifier) {
+    if (rest == null) { Box(modifier.heightIn(min = 24.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) { count?.let { T(it, Type.meta, maxLines = 1) } }; return }
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        T(if (count == null) "In English." else "$count in English.", Type.meta, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, maxLines = 1)
+        Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = rest).semantics(mergeDescendants = true) { contentDescription = "International holds the rest" }, verticalAlignment = Alignment.CenterVertically) {
+            T("International holds the rest", Type.meta, color = G.ink, weight = FontWeight.Medium, maxLines = 1)
+            Icon(Icons.chevronRight, null, Modifier.padding(start = 2.dp).size(16.dp), tint = G.inkDim)
         }
     }
 }
+
+/** A language by its name; a code the device does not know stands as it is. */
+private fun tongue(code: String?): String = code?.let { app.aurora.silo.languageName(it).ifBlank { it.uppercase() } }.orEmpty()
+
+/** What the language filter offers: where foreign titles stand [apart], English first, then all of them, then each by name. */
+internal fun tonguesOffered(codes: List<String>, apart: Boolean): List<Pair<String?, String>> =
+    (if (apart) listOf(null to "English", app.aurora.touch.library.EVERY_LANGUAGE to "All languages") else listOf(null to "All languages")) +
+        codes.filter { !apart || it != "en" }.distinct().map { it to tongue(it) }.distinctBy { it.second }.sortedBy { it.second }
 
 /**
  * The same on a phone, where five chips never fitted: the order, and one door to all filters with how many are in force.
@@ -449,7 +478,7 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PhoneFilters(sort: FilterPart<*>, parts: List<FilterPart<*>>, held: List<FilterPart<*>>, count: String?, open: String?, onOpen: (String?) -> Unit, onClear: () -> Unit) {
+private fun PhoneFilters(sort: FilterPart<*>, parts: List<FilterPart<*>>, held: List<FilterPart<*>>, count: String?, open: String?, onOpen: (String?) -> Unit, onClear: () -> Unit, rest: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(start = G.gutter, end = G.gutter, bottom = 8.dp)) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(sort, open == sort.id) { onOpen(if (it) sort.id else null) }
@@ -461,16 +490,18 @@ private fun PhoneFilters(sort: FilterPart<*>, parts: List<FilterPart<*>>, held: 
                 T("Clear", Type.label, color = G.ink, weight = FontWeight.Bold, maxLines = 1)
             }
         }
-        if (held.isNotEmpty()) Box(Modifier.heightIn(min = 24.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) { count?.let { T(it, Type.meta, maxLines = 1) } }
+        if (held.isNotEmpty() || rest != null) CountLine(count, rest)
     }
     if (open == "all") LowSheet({ onOpen(null) }) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-            T("Filters", Type.sheet, Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 4.dp).semantics { heading() })
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) { parts.forEach { p -> FilterGroup(p) } }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                app.aurora.touch.design.PillButton(if (held.isNotEmpty() && count != null) "Show $count" else "Show titles", primary = true, onClick = { onOpen(null) })
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, top = 16.dp, end = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                T("Filters", Type.sheet, Modifier.weight(1f).semantics { heading() })
                 if (held.isNotEmpty()) PlainButton("Clear all") { onClear() }
             }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) { parts.forEach { p -> FilterGroup(p) } }
+            // The one filled button of the sheet, always in view: what is chosen above it has an outline and a light fill.
+            Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
+            WideButton(if (count != null) "Show $count" else "Show titles", primary = true, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) { onOpen(null) }
         }
     }
 }
@@ -504,7 +535,7 @@ private fun <K> ChoiceMenu(open: Boolean, title: String, options: List<Pair<K, S
     val rows = ((windowHigh() - 240) / 48).coerceIn(4, 9)
     val columns = ((options.size + rows - 1) / rows).coerceIn(1, 3)
     val deep = (options.size + columns - 1) / columns
-    androidx.compose.material3.DropdownMenu(open, onClose, containerColor = G.surface, shape = RoundedCornerShape(G.rPanel)) {
+    androidx.compose.material3.DropdownMenu(open, onClose, containerColor = sheetPaper(), border = androidx.compose.foundation.BorderStroke(1.dp, G.line), shape = RoundedCornerShape(G.rPanel)) {
         T(title, Type.sheet, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() })
         Row(Modifier.padding(horizontal = 8.dp)) {
             options.chunked(deep).forEach { line -> Column(Modifier.width(if (columns == 1) 264.dp else 200.dp)) {
@@ -520,7 +551,10 @@ private fun <K> ChoiceMenu(open: Boolean, title: String, options: List<Pair<K, S
     }
 }
 
-/** How far in from the page's edge a finger finds [LetterStrip]: its margin, where the letters stand, and as much again of the posters' edge. */
+/** The lane the letters have to themselves at the right edge. The posters give up what it takes beyond the page's margin. */
+internal val LANE = 28.dp
+
+/** How far in from the page's edge a finger finds [LetterStrip]: its lane, and a little of the posters' edge. */
 internal const val STRIP = 32
 
 /**
@@ -562,7 +596,7 @@ internal fun LetterStrip(letters: List<app.aurora.silo.Letter>, now: String?, on
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 1f)) {
                 Column(Modifier.clearAndSetSemantics {}) { letters.forEachIndexed { i, l ->
                     val on = i == (held ?: at)
-                    Box(Modifier.padding(start = STRIP.dp - G.gutter).width(G.gutter).height(each), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(start = STRIP.dp - LANE).width(LANE).height(each), contentAlignment = Alignment.Center) {
                         if (i % step == 0 || on) T(l.letter, Type.caption, color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                         else if (i % step == step / 2) Box(Modifier.size(4.dp).clip(CircleShape).background(G.muted))
                     }

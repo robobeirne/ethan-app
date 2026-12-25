@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
+import app.aurora.touch.design.Arrive
 import app.aurora.touch.design.Bones
 import app.aurora.touch.design.Frosted
 import app.aurora.touch.design.Glance
@@ -171,7 +172,7 @@ fun TitleScreen(id: String, width: Int) {
         TitleData(item, next, box, more)
     }
     SkyBox(follow = true) {
-        when (val s = load.state) {
+        Arrive(load.state, { it::class }) { s -> Box(Modifier.fillMaxSize()) { when (s) {
             Load.Waiting -> {
                 val glance = Glance.of(id)
                 if (glance == null) Headed("") { Waiting(bones = Bones.Home) }
@@ -181,7 +182,7 @@ fun TitleScreen(id: String, width: Int) {
             }
             is Load.Failed -> KeptTitle(id, s.message, width, load::retry)
             is Load.Done -> TitleBody(s.value, width, onOpen = { nav.open(Page.Title(it.detailTarget, it.title)) })
-        }
+        } } }
     }
 }
 
@@ -257,13 +258,14 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
     val art = env.catalog.imageUrl(if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl ?: item.seriesBackdropUrl ?: item.posterUrl)
     val grey = G.mono
     val rail = LocalRail.current
+    val framed = G.framed
     Box(Modifier.fillMaxWidth()) {
-        Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
-            HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 480) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled, words = if (wide) wordsTo(if (windowHigh() < 480) 420 else 480, name / tall.toFloat()) else null, blind = G.scene == app.aurora.silo.look.Scene.Blinds) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
+        Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = if (framed) 0f else (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
+            HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 440) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled, words = if (wide) wordsTo(if (windowHigh() < 480) 420 else 440, name / tall.toFloat()) else null, blind = G.scene == app.aurora.silo.look.Scene.Blinds, plate = true) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
         }
         // The clock and the arrow read on a bright picture.
-        if (!wide) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
-        Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (!wide) 640.dp else if (windowHigh() < 480) 420.dp else 480.dp)) {
+        if (!wide && !framed) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
+        Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (!wide) 640.dp else if (windowHigh() < 480) 420.dp else 440.dp)) {
             TitleArt(item, env.catalog::imageUrl, height = if (wide) 96.dp else 84.dp, maxWidth = if (wide) 380.dp else 300.dp)
             Gap(h = 12.dp)
             words()
@@ -385,19 +387,20 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 if (clip != null) { Gap(h = 8.dp); clip(Modifier) }
             }
             Gap(h = 8.dp)
-            // Each button keeps its place on every title: Watched is always the third, More always the last.
+            // Each button keeps its place on every title: what marks it watched is always the third, More always the last.
             val t = thumbOf(rating)
             val rated = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
             val kept = if (keeps) downloadWord(o, item.id) else null
-            WordRow(listOfNotNull("My List", rated.takeIf { !kids }, "Watched".takeIf { !kids }, kept, "More"), span) { cells ->
+            // An empty ring asks for something, a filled tick says that it is so.
+            val seen = if (watched) "Watched" else "Mark watched"
+            WordRow(listOfNotNull("My List", rated.takeIf { !kids }, seen.takeIf { !kids }, kept, "More"), span) { cells ->
                 val cell = cells.iterator()
                 WordButton("My List", if (listed) Icons.check else Icons.plus, cell.next(), label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
                 }
                 if (!kids) {
                     WordButton(rated, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell.next(), label = if (t == null) "Rate" else "Rate. Now: $rated", active = t != null) { rateOpen = true }
-                    // One word both ways: the filled tick says that it is so, and what is read out says what a tap does.
-                    WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, cell.next(), label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
+                    WordButton(seen, if (watched) Icons.checkCircle else Icons.circle, cell.next(), label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
                 if (kept != null) FilmDownload(item, picked, cell.next())
                 WordButton("More", Icons.more, cell.next()) { moreOpen = true }
@@ -899,10 +902,11 @@ private fun BoxSetSection(box: BoxSet, current: Item, onOpen: (Item) -> Unit) {
 private fun CastSection(item: Item) {
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
+    val face = castFace(people.size, windowWide())
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
-            PersonTap(p, Modifier.width(96.dp)) { lift -> Column(Modifier.fillMaxWidth()) {
-                Lifted(lift, Modifier.size(80.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80) }
+            PersonTap(p, Modifier.width((face + 16).dp)) { lift -> Column(Modifier.fillMaxWidth()) {
+                Lifted(lift, Modifier.size(face.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, face) }
                 Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2)
                 if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2)

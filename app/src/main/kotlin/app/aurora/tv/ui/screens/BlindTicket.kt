@@ -126,7 +126,7 @@ private fun Stub(ticket: BlindTicket, revealed: Boolean) {
             drawLine(Color(0x662A2018), Offset(size.width / 2, 8f), Offset(size.width / 2, size.height - 8f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 9f)))
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            T(if (revealed) "TONIGHT'S FILM IS" else "TONIGHT'S FILM", Type.label, color = StubRed)
+            T(if (revealed) "Tonight’s film is" else "Tonight’s film", Type.label, color = StubRed)
             MarqueeText(if (revealed) ticket.item.title else "? ? ?", 40.sp, color = PaperInk, maxLines = 2)
             Gap(h = 2.dp)
             // Whole lines or none: a clue the ticket has no room for is left off.

@@ -27,14 +27,17 @@ class Palette(val spec: LookSpec, /** Stronger contrast: quiet words come up to 
     val ink = Color(spec.ink)
     val inkDim = lit(Color(spec.inkDim), 10f)
     val muted = lit(Color(spec.muted), 7f)
-    val accent = Color(spec.accent)
-    val onAccent = Color(spec.onAccent)
+    /** The wide screen of Classic wears its red on what you press and what is on: Noir, the other black room, stays without a colour. */
+    val accent = if (spec.scope) CLASSIC_RED else Color(spec.accent)
+    val onAccent = if (spec.scope) Color.White else Color(spec.onAccent)
     val accentTo = Color(spec.accentTo)
     val focus = Color(spec.focus)
     val onFocus = Color(spec.onFocus)
     val onArt = Color(spec.onArt)
     val artShade = Color(spec.artShade)
-    val corner: Dp = spec.corner.dp
+    val corner: Dp = if (spec.scope) 6.dp else spec.corner.dp
+    /** The corner of a button, or none for the round ends of a pill. */
+    val control: Int? = if (spec.scope) 6 else spec.control
     /** The look's own light round what you stand on, and whether it keeps that light or takes the artwork's. */
     val halo = Color(spec.halo)
     val haloOwn: Boolean = spec.haloOwn
@@ -56,6 +59,9 @@ class Palette(val spec: LookSpec, /** Stronger contrast: quiet words come up to 
         return (0..10).map { androidx.compose.ui.graphics.lerp(quiet, ink, it / 10f) }.firstOrNull { c -> grounds.all { contrast(c, it) >= least } } ?: ink
     }
 }
+
+/** Classic's one colour: the red of a cinema's seats, deep enough for white letters on it. */
+val CLASSIC_RED = Color(0xFFCF3228)
 
 /** How far two colours stand apart, 1 to 21, as the web's accessibility rules count it. */
 internal fun contrast(a: Color, b: Color): Float { val x = a.luminance() + 0.05f; val y = b.luminance() + 0.05f; return if (x > y) x / y else y / x }

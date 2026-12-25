@@ -60,6 +60,15 @@ fun oneRow(begun: List<HomeSection>): HomeSection {
     return HomeSection(CW_ALL, "Continue Watching", "continue_watching", items = Continue.recentFirst(started) + next)
 }
 
+/**
+ * How Home shows what was begun. A phone has one row, the title watched last first, whatever it is: a series is as near as a
+ * film. A [wide] page has room for two, and joins them when one is short.
+ */
+fun begunRows(begun: List<HomeSection>, wide: Boolean): List<HomeSection> = when {
+    begun.size < 2 || wide && begun.none { it.items.size <= 2 } -> begun
+    else -> listOf(oneRow(begun))
+}
+
 /** Silo's For You rows after the rows that resume and the first row after them, skipping names Home already shows. */
 fun withServerRows(sections: List<HomeSection>, rows: List<RecommendationRow>): List<HomeSection> {
     if (rows.isEmpty()) return sections

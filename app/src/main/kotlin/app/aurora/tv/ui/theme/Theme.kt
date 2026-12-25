@@ -84,7 +84,9 @@ object G {
     const val SCOPE = 2.35f
     val posterW get() = Look.now.spec.poster.dp
     /** How far a word or a line on a card keeps from the card's edge: further where the look sweeps the corners round. */
-    val cardInset get() = when (Look.now.spec.cut) { app.aurora.silo.look.Cut.Pillow, app.aurora.silo.look.Cut.Bubble -> 16.dp; else -> 8.dp }
+    val cardInset get() = when (Look.now.spec.cut) { app.aurora.silo.look.Cut.Round -> 8.dp; app.aurora.silo.look.Cut.Scallop -> 12.dp; else -> 16.dp }
+    /** The same from its top and its foot. */
+    val cardRise get() = when (Look.now.spec.cut) { app.aurora.silo.look.Cut.Round, app.aurora.silo.look.Cut.Scallop -> 8.dp; else -> 12.dp }
     val posterH get() = posterW * 1.5f // 2:3
     val cardGap = 16.dp
     // Three corners and the pill: small marks and thumbnails, cards and rows, panels.
@@ -93,7 +95,7 @@ object G {
     val rPanel get() = (Look.now.corner * 1.75f).coerceAtMost(32.dp)
     val cardRadius get() = rCard
     /** The outline of a button, a chip and a small label: round ends, or the look's own small corner. */
-    val pill: androidx.compose.ui.graphics.Shape get() = Look.now.spec.control?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) } ?: androidx.compose.foundation.shape.CircleShape
+    val pill: androidx.compose.ui.graphics.Shape get() = Look.now.control?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) } ?: androidx.compose.foundation.shape.CircleShape
     val focusScale = 1.06f
     /** Twice as thick with stronger contrast: where you stand shows from the far end of the room. */
     val focusRing get() = if (Look.now.strong) 4.dp else 2.dp

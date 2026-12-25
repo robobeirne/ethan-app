@@ -266,9 +266,12 @@ abstract class DownloadsScreenBase(private val device: String) {
         waitFor("Genres")
         press("More info")
         waitFor("Rate")
+        fun more() = rule.onAllNodes(hasContentDescription("More") and hasClickAction()).onFirst().getUnclippedBoundsInRoot()
+        rule.waitForIdle(); val was = more()
         press(hasContentDescription("Download"))
         waitFor("Original file")
         snap("quality")
+        assertEquals("nothing on the page moves under the open list", was, more())
         press(hasText("5 Mbps", substring = true))
         rule.waitUntil(5_000) { asked != null }
         assertEquals("5mbps", asked!!.quality)
@@ -301,7 +304,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     /** The words under the buttons, as they are drawn: none touches the next, and none leaves the screen. */
     private fun wordsStandApart(fifth: String) {
         rule.waitForIdle()
-        val all = listOf("My List", "Rate", "Watched", fifth, "More").map { w -> rule.onAllNodesWithText(w, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot() to w }
+        val all = listOf("My List", "Rate", "Mark watched", fifth, "More").map { w -> rule.onAllNodesWithText(w, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot() to w }
         for ((a, x) in all) for ((b, y) in all) if (x != y && a.top < b.bottom && b.top < a.bottom) assertTrue("$x and $y stand apart: $a $b", a.right + 7.dp <= b.left || b.right + 7.dp <= a.left)
         val wide = rule.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot().right
         for ((a, x) in all) assertTrue("$x is on the screen", a.left >= 0.dp && a.right <= wide)

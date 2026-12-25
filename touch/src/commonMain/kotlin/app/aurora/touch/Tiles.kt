@@ -68,7 +68,7 @@ internal val tileShape: RoundedCornerShape
 
 /** A strip of tiles under a heading with its count, as the TV draws its strips. */
 @Composable
-fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp to 90.dp, onAll: (() -> Unit)? = null, /** Words at the end of the name's line, and where they lead. */ end: Pair<String, () -> Unit>? = null, tile: @Composable (T) -> Unit) {
+fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp * grown() to 90.dp * grown(), onAll: (() -> Unit)? = null, /** Words at the end of the name's line, and where they lead. */ end: Pair<String, () -> Unit>? = null, tile: @Composable (T) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
         Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f)) {
@@ -82,12 +82,19 @@ fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: Stri
             }
         }
         Spacer(Modifier.height(8.dp))
+        val roomy = app.aurora.touch.design.LocalRoomy.current
         LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-            items(items, key = key) { tile(it) }
+            // One tile alone on a phone takes the whole line: half a line with nothing in it looks like a fault.
+            if (items.size == 1 && onAll == null && !roomy) item(key = key(items[0])) { Box(Modifier.fillParentMaxWidth(), propagateMinConstraints = true) { tile(items[0]) } }
+            else items(items, key = key) { tile(it) }
             if (onAll != null && allLabel != null) item(key = "all:$title") { AllTile(allLabel, Modifier.size(allSize.first, allSize.second), onAll) }
         }
     }
 }
+
+/** How much a tile grows with the letters in use: a name of two lines stands in it whole. */
+@Composable
+internal fun grown(): Float = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
 
 /** The last tile of a strip: the whole page. */
 @Composable
@@ -104,7 +111,7 @@ fun AllTile(label: String, modifier: Modifier, onClick: () -> Unit) {
 /** Doors as a strip: each wears the picture of its best title under its own colour. */
 @Composable
 fun DoorStrip(title: String, doors: List<Door>, word: String, onOpen: (Door) -> Unit) =
-    TileStrip(title, doors, { it.key }) { d -> DoorTile(d, word, Modifier.size(172.dp, 84.dp)) { onOpen(d) } }
+    TileStrip(title, doors, { it.key }) { d -> DoorTile(d, word, Modifier.size(172.dp * grown(), 84.dp * grown())) { onOpen(d) } }
 
 /** A door: its word on a clear plate of colour at the left, its picture whole at the right, one running into the other. */
 @Composable
@@ -131,7 +138,7 @@ fun DoorTile(d: Door, word: String, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 fun MakerStrip(title: String, tiles: List<NetworkTile>, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) {
     val top = remember(tiles) { topTiles(tiles) }
-    TileStrip(title, top, { it.name }, "All ${title.lowercase()}", onAll = onAll) { t -> NetworkCard(t, Modifier.size(160.dp, 90.dp)) { onOpen(t) } }
+    TileStrip(title, top, { it.name }, "All ${title.lowercase()}", onAll = onAll) { t -> NetworkCard(t, Modifier.size(160.dp * grown(), 90.dp * grown())) { onOpen(t) } }
 }
 
 /** One network or studio: its colour, its logo or its name, and how many titles it has here. */
@@ -163,7 +170,7 @@ fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spo
             AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), contentScale = ContentScale.Fit,
                 onError = { failed = true })
         }
-        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 4.dp, bottom = 12.dp)) {
             T(name, Type.tile, color = Color.White, maxLines = 2, shadow = true)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -176,46 +183,44 @@ fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spo
 /** Sagas or directors as a strip of road cards. */
 @Composable
 fun SagaStrip(title: String, roads: List<SagaRoad>, onAll: () -> Unit, onOpen: (SagaRoad) -> Unit) =
-    TileStrip(title, roads.take(18), { it.saga.id }, "All ${title.lowercase()}", 150.dp to 112.dp, onAll) { r -> SagaCard(r, Modifier.width(300.dp)) { onOpen(r) } }
+    TileStrip(title, roads.take(18), { it.saga.id }, "All ${title.lowercase()}", 150.dp to roadHigh(), onAll) { r -> SagaCard(r, Modifier.width(300.dp)) { onOpen(r) } }
+
+/** How high a road's card stands: its three lines of words and its progress, at the size of letters in use. */
+@Composable
+internal fun roadHigh(): Dp = 144.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.8f)
 
 /**
- * A road as a card: a fan of its posters with the next stop in front, its name in its own
- * colour, how far along the profile is, and what comes next.
+ * A road as a card: one wide picture of its next stop at the right, which runs into the road's own
+ * ground at the left, where its name, how far along the profile is and what comes next stand in ink.
+ * The colour is in the ground alone, so every name on the page is of one ink.
  */
 @Composable
-fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), tall: Boolean = false, onClick: () -> Unit) {
+fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), tall: Boolean = false, high: Dp = roadHigh(), onClick: () -> Unit) {
     val env = LocalEnv.current
     val tint = Color(r.saga.accent)
-    val owned = r.stops.filter { it.owned }
-    val fan = (listOfNotNull(r.next) + owned).distinctBy { it.item!!.id }.take(3)
     val countdown = remember(r.saga.id) { finaleLine(r.saga, app.aurora.silo.today()) }
     val lift = rememberLift()
     if (tall) { TallSaga(r, tint, countdown, lift, modifier, onClick); return }
-    Box(modifier.heightIn(min = 112.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min).lifts(lift).clip(tileShape).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick)) {
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(G.wash(tint, 0.3f), G.surface))))
-        Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Lifted(lift, Modifier.width(56.dp + 22.dp * (fan.size - 1).coerceAtLeast(0)).height(96.dp), RoundedCornerShape(G.rSmall)) {
-                fan.reversed().forEachIndexed { i, s ->
-                    val at = fan.size - 1 - i
-                    val item = s.item!!
-                    // What shows behind the front poster is a strip of a picture without lettering: a poster there would show half a name.
-                    Art(env.catalog.imageUrl(if (at == 0) item.posterUrl ?: item.seriesPosterUrl else item.backdropUrl ?: item.seriesBackdropUrl ?: item.posterUrl), item.title,
-                        Modifier.align(Alignment.CenterStart).offset(x = 22.dp * at).size(56.dp, 84.dp).clip(RoundedCornerShape(G.rSmall)))
-                }
-            }
-            Gap(w = 12.dp)
-            Column(Modifier.weight(1f)) {
-                T(r.saga.name, Type.tile, color = G.lit(tint), maxLines = 1)
-                T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 2)
-                Gap(h = 8.dp)
-                ProgressLine(r.progress, Modifier.fillMaxWidth(0.9f), onArt = false)
-                Gap(h = 8.dp)
-                // One line of news: the film still to come, else where to go on.
-                T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.lit(tint) else G.muted, maxLines = 2)
-            }
+    val item = (r.next ?: r.stops.firstOrNull { it.owned })?.item
+    val plate = G.wash(tint, 0.26f)
+    Box(modifier.height(high).lifts(lift).clip(tileShape).background(plate).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick)) {
+        if (item != null) Lifted(lift, Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.68f), androidx.compose.ui.graphics.RectangleShape) {
+            app.aurora.touch.design.HeroArt(env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl)?.takeIf { it.isNotBlank() } ?: item.posterUrl), item.title, Modifier.fillMaxSize(),
+                androidx.compose.ui.geometry.Rect(0.52f, 0.16f, 0.94f, 0.8f), app.aurora.touch.design.Melt(), grey = G.mono)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to plate, 0.26f to plate.copy(alpha = 0.86f), 0.62f to plate.copy(alpha = 0.12f), 1f to plate.copy(alpha = 0f))))
         }
-        if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(tint, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.check, null, Modifier.size(12.dp), tint = Color.Black)
+        // The foot is the road's ground again: the progress lies on it from edge to edge.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.62f to plate.copy(alpha = 0f), 1f to plate.copy(alpha = 0.92f))))
+        Column(Modifier.fillMaxHeight().fillMaxWidth(0.62f).padding(start = 16.dp, top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.Center) {
+            T(r.saga.name, Type.tile, maxLines = 2)
+            Gap(h = 4.dp)
+            T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 2)
+            // One line of news: the film still to come, else where to go on.
+            T(countdown ?: roadNext(r), Type.caption, color = G.ink, maxLines = 2)
+        }
+        ProgressLine(r.progress, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth(), onArt = false)
+        if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(G.ink, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.check, null, Modifier.size(16.dp), tint = G.ground)
         }
     }
 }
@@ -240,14 +245,14 @@ private fun TallSaga(r: SagaRoad, tint: Color, countdown: String?, lift: app.aur
         }
         Gap(h = 12.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T(r.saga.name, Type.tile, Modifier.weight(1f), color = G.lit(tint), maxLines = 1)
-            if (r.complete) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.lit(tint))
+            T(r.saga.name, Type.tile, Modifier.weight(1f), maxLines = 1)
+            if (r.complete) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.ink)
         }
         T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 1)
         Gap(h = 12.dp)
         ProgressLine(r.progress, Modifier.fillMaxWidth(), onArt = false)
         Gap(h = 8.dp)
-        T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.lit(tint) else G.muted, maxLines = 2, minLines = 2)
+        T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.ink else G.inkDim, maxLines = 2, minLines = 2)
     }
 }
 

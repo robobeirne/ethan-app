@@ -90,7 +90,7 @@ fun InternationalTab() {
         val fresh = remember(pages, hidden) { val l = pages.orEmpty().map { it?.items.orEmpty() }; (0 until 12).flatMap { i -> l.mapNotNull { it.getOrNull(i) } }.distinctBy { it.id }.filter { "*|${it.detailTarget}" !in hidden } }
         if (fresh.isNotEmpty()) {
             Gap(h = 24.dp)
-            T("New on your server", Type.title, Modifier.padding(start = G.contentX))
+            T("New on your server", Type.heading, Modifier.padding(start = G.contentX))
             CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 12.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 items(fresh.size, key = { fresh[it].id }) { i ->
                     val item = fresh[i]

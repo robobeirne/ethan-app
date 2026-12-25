@@ -73,14 +73,22 @@ internal class OpenedFrom(val picture: String?, val name: Rect?) {
  * What the app knows of [id] before the server is asked, for the first frame. A title page holds its own title and the
  * episode it offers next. For any other episode started there, the series lends its name and its picture.
  */
-internal fun knownNow(graph: Graph, nav: Navigator, id: String): Item? {
+internal fun knownNow(graph: Graph, nav: Navigator, id: String, /** Off for a title chosen inside the player: the page behind it tells of another. */ opened: Boolean = true): Item? {
     knownTitle(graph, id)?.let { return it }
+    if (!opened) return null
     val page = (nav.stack.getOrNull(nav.stack.lastIndex - 1) as? Route.Details)?.id ?: return null
     val held = DetailsMemo["$page|${graph.demo}|${graph.store.profile?.id}"] ?: return null
     held.second?.takeIf { it.id == id }?.let { return it }
     val series = held.first.takeIf { it.isSeries } ?: return null
     return Item(id, type = "episode", seriesId = series.id, seriesTitle = series.title, logoUrl = series.logoUrl, seriesBackdropUrl = series.backdropUrl)
 }
+
+/**
+ * The title the player names while it opens [id]: what the server said of it, what was read for it, or what a page already knew.
+ * [early] counts only when it was read for this very film ([earlyFor]). With nothing known the curtain names nothing: a wrong name is worse.
+ */
+internal fun titledFor(id: String, watch: Item?, early: Item?, earlyFor: String, next: Item?, known: (String) -> Item?): Item? =
+    watch?.takeIf { it.id == id } ?: early?.takeIf { earlyFor == id } ?: next?.takeIf { it.id == id } ?: if (earlyFor == id) null else known(id)
 
 /** The one colour the player draws with: the film's own, or white where none is known yet. The app's accent stays on the app's pages. */
 internal fun filmLight(): Color = if (Aura.on && Aura.lit) Aura.color else G.onArt

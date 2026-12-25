@@ -89,12 +89,12 @@ fun LooksScreen(kids: Boolean) {
     }.load.let { (it as? app.aurora.tv.ui.components.Load.Ready)?.value }.orEmpty()
     // One row, edge to edge, whatever their number: no hole at the end and none left over.
     val gap = 16.dp
-    val wide = (864.dp - gap * (looks.size - 1)) / looks.size
+    val wide = (ROOM - gap * (looks.size - 1)) / looks.size
     Box(Modifier.fillMaxSize()) {
         Sky(follow = false)
         // Each place's floor shows in its own door. Under the names the page is quiet, so none stands on a drawing.
         if (kids) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(148.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to G.ground, 1f to G.ground)))
-        Column(Modifier.padding(start = G.safeX, top = G.safeTop + 8.dp)) {
+        Column(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp)) {
             T(if (kids) "Where shall we go?" else "Look", Type.page)
             Gap(h = 4.dp)
             T(on?.note ?: looks.first { it.id == worn || worn !in looks.map { l -> l.id } }.note, Type.body, maxLines = 1)
@@ -168,7 +168,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SmallHome(p: Palette, ar
         val wide = s.names == app.aurora.silo.look.Face.Wide
         T("Tonight", (if (wide) Type.caption else Type.title).copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight, fontStyle = p.styles.display.fontStyle), modifier = Modifier.paddingFromBaseline(top = 24.dp), color = p.onArt, maxLines = 1)
         Gap(h = 8.dp)
-        Box(Modifier.size(44.dp, 16.dp).background(p.focus, s.control?.let { RoundedCornerShape((it * 0.5f).dp) } ?: CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, 8.dp, p.onFocus) }
+        Box(Modifier.size(44.dp, 16.dp).background(if (s.scope) p.accent else p.focus, p.control?.let { RoundedCornerShape((it * 0.5f).dp) } ?: CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, 8.dp, if (s.scope) p.onAccent else p.onFocus) }
     }
     Column(Modifier.padding(start = 12.dp, top = PICTURE + 12.dp)) {
         Box(Modifier.size(48.dp, 4.dp).background(p.ink.copy(alpha = 0.8f), RoundedCornerShape((s.corner * 0.2f).dp)))
@@ -204,3 +204,6 @@ private fun Hung(p: Palette, film: String, modifier: Modifier, shape: androidx.c
         else if (rim == 0.dp) Box(Modifier.fillMaxSize().border(1.dp, p.ink.copy(alpha = 0.25f), shape))
     }
 }
+
+/** From the margin every page starts at to the screen's safe edge. */
+private val ROOM = 960.dp - G.titleX - G.safeX

@@ -84,7 +84,7 @@ import kotlinx.coroutines.CancellationException
 @Composable
 private fun OnboardingFrame(heading: String, help: String, right: @Composable () -> Unit) {
     app.aurora.tv.ui.theme.SkyBox(drift = true) {
-        Row(Modifier.fillMaxSize().padding(horizontal = G.safeX, vertical = G.safeTop + 16.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = G.titleX, end = G.safeX, top = G.safeTop + 16.dp, bottom = G.safeTop + 16.dp)) {
             Column(Modifier.weight(0.42f).fillMaxHeight().padding(end = 32.dp), verticalArrangement = Arrangement.Center) {
                 BrandMark(size = 40.dp)
                 Gap(h = 32.dp)

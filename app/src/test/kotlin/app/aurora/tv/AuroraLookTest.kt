@@ -189,9 +189,10 @@ class AuroraLookTest {
         val aurora = G.accent
         Look.id = "classic"
         assertNotEquals(aurora, G.accent)
-        assertEquals("the red stands on the line of progress alone", androidx.compose.ui.graphics.Color(0xFFE8473B), G.progress)
-        assertEquals("everything else that is lit is white", androidx.compose.ui.graphics.Color.White, G.accent)
-        assertEquals(androidx.compose.ui.graphics.Color.Black, G.onAccent)
+        assertEquals("the old red on the line of progress", androidx.compose.ui.graphics.Color(0xFFE8473B), G.progress)
+        assertEquals("its deeper brother on what is on and what starts the film", app.aurora.tv.ui.theme.CLASSIC_RED, G.accent)
+        assertEquals("what you stand on is white", androidx.compose.ui.graphics.Color.White, G.focus)
+        assertEquals(androidx.compose.ui.graphics.Color.White, G.onAccent)
         assertEquals("on true black", androidx.compose.ui.graphics.Color.Black, G.ground)
     }
 

@@ -227,7 +227,7 @@ fun SearchTab() {
             when {
                 error != null -> app.aurora.tv.ui.components.ErrorPanel(error!!, { error = null; busy = true; attempt++; scope.launch { firstKey.focusSoon() } }, Modifier.align(Alignment.Center), grab = false)
                 shown == null && query.isNotBlank() -> Box(Modifier.padding(start = 32.dp, top = 8.dp)) { Spinner(28.dp) }
-                else -> LazyColumn(state = listState, contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.footFade()) {
+                else -> KeepInSight(above = 72.dp, below = 56.dp) { LazyColumn(state = listState, contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.softly { listState.canScrollBackward }) {
                     val titles = (if (query.isBlank()) suggestions else shown.orEmpty()).filter { "*|${it.detailTarget}" !in hidden }
                     fun spot(key: String): Modifier = (if (key == lastId) Modifier.focusRequester(back) else Modifier).onFocusChanged { if (it.hasFocus) lastId = key }
                     val nothing = query.isNotBlank() && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && !busy
@@ -261,7 +261,7 @@ fun SearchTab() {
                     val recent = searched.lines().filter { it.isNotBlank() }
                     if (query.isBlank() && recent.isNotEmpty()) item {
                         Column {
-                            T("Recent searches", Type.title)
+                            T("Recent searches", Type.heading)
                             Gap(h = 8.dp)
                             Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 recent.take(4).forEach { r ->
@@ -336,7 +336,7 @@ fun SearchTab() {
                     if (query.isBlank() && discover.isNotEmpty()) {
                         item(key = head("Not on your server yet")) {
                             Column(Modifier.whole(head("Not on your server yet"), listState)) {
-                                T("Not on your server yet", Type.title)
+                                T("Not on your server yet", Type.heading)
                                 Gap(h = 4.dp)
                                 T("Press one to ask your server for it.", Type.meta)
                             }
@@ -355,7 +355,7 @@ fun SearchTab() {
                             }
                         }
                     }
-                }
+                } }
             }
             if (busy && shown != null) Box(Modifier.align(Alignment.TopEnd).padding(end = G.safeX)) { Spinner(20.dp, G.muted) }
         }
@@ -393,7 +393,7 @@ private fun head(text: String) = "head|$text"
 
 /** The name of a part of the page. */
 @Composable
-private fun Heading(text: String, list: androidx.compose.foundation.lazy.LazyListState) = T(text, Type.title, Modifier.whole(head(text), list).semantics { heading() })
+private fun Heading(text: String, list: androidx.compose.foundation.lazy.LazyListState) = T(text, Type.heading, Modifier.whole(head(text), list).semantics { heading() })
 
 /** A heading shows whole or not at all: one that comes to rest in the soft foot of the list waits for the next row. */
 private fun Modifier.whole(key: String, list: androidx.compose.foundation.lazy.LazyListState): Modifier = graphicsLayer {
@@ -401,10 +401,11 @@ private fun Modifier.whole(key: String, list: androidx.compose.foundation.lazy.L
     alpha = if (i == null) 1f else ((list.layoutInfo.viewportEndOffset - 44.dp.toPx() - (i.offset + i.size)) / 12.dp.toPx()).coerceIn(0f, 1f)
 }
 
-/** Lets a list run out softly at the screen's safe edge, so no row is ever cut across. */
-private fun Modifier.footFade(): Modifier = padding(bottom = G.safeBottom).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+/** Lets a list run out softly at the screen's safe edge, and at its top once it has [moved], so no row and no heading is ever cut across. What has focus stays clear of both: see [KeepInSight]. */
+private fun Modifier.softly(moved: () -> Boolean): Modifier = padding(bottom = G.safeBottom).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
     drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - 40.dp.toPx(), endY = size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    if (moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
 }
 
 /** How far over the soft foot of the list a small thing in focus comes to stand. */

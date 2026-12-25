@@ -107,7 +107,7 @@ class HabitsScreenTest {
         keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertTrue("the row is on Home", has("Your next film"))
         assertTrue("under Continue Watching comes the next film: ${focusedLabel()}", focusedLabel().contains("Undercurrent"))
-        assertTrue("the billboard says why it is offered", has("Your next film on the Tideline road. You have watched 1 of"))
+        assertTrue("beside it stands the road it is on", has("Tideline") && has("You have watched 1 of"))
         snap("140-your-next-film")
         keys(listOf(Key.Menu))
         assertTrue(has("See the Tideline road"))

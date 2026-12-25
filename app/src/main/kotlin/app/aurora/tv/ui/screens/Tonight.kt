@@ -61,7 +61,9 @@ import java.util.Locale
  * One line of tonight's programme on Home: what is on, in a few words, and where it leads.
  * [kicker] is the small line over the name ("ON AIR · CHANNEL 3"), [line] the one under it.
  */
-class Bill(val key: String, val kicker: String, val name: String, val line: String, val tint: Long, val icon: ImageVector, val art: String?, val route: Route)
+class Bill(val key: String, val kicker: String, val name: String, val line: String, val tint: Long, val icon: ImageVector, val art: String?, val route: Route,
+    /** The one film it leads to, where it leads to one. */
+    val film: Item? = null)
 
 /** What the programme is drawn from. Each part may be missing: its line then stays off the bill. */
 class TonightFacts(
@@ -86,12 +88,12 @@ fun programmeDay(day: LocalDate): String =
  */
 fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill> = buildList {
     facts.onAir?.let { t ->
-        add(Bill("channel", "On air · Channel ${t.channel.number}", t.now.item.title, "${t.channel.name}, until ${wallClock(t.now.end)}", 0xFFEB5757, Icons.tv, t.now.item.backdropUrl, Route.Channels))
+        add(Bill("channel", "On air · Channel ${t.channel.number}", t.now.item.title, "${t.channel.name}, until ${wallClock(t.now.end)}", 0xFFEB5757, Icons.tv, t.now.item.backdropUrl, Route.Channels, t.now.item))
     }
     facts.film?.let { f ->
         val ends = if (f.totalSeconds > 0) ShowTimes.endsAt(now.toKotlinLocalTime(), f.totalSeconds).replaceFirstChar { it.lowercase() } else null
         val length = app.aurora.tv.ui.components.runtimeText(f.totalSeconds)
-        add(Bill("film", "Tonight’s film", f.title, listOfNotNull(length.takeIf { it.isNotEmpty() }, ends).joinToString(", ").ifEmpty { "Picked for this evening" }, 0xFF2D9CDB, Icons.film, f.backdropUrl, Route.Details(f.detailTarget)))
+        add(Bill("film", "Tonight’s film", f.title, listOfNotNull(length.takeIf { it.isNotEmpty() }, ends).joinToString(", ").ifEmpty { "Picked for this evening" }, 0xFF2D9CDB, Icons.film, f.backdropUrl, Route.Details(f.detailTarget), f))
     }
     if (Advent.inSeason(day.toKotlinLocalDate())) {
         val door = Advent.openUpTo(day.toKotlinLocalDate())
@@ -99,7 +101,7 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
     }
     facts.roads.firstOrNull { it.started && !it.complete }?.let { r ->
         val next = r.next?.item
-        add(Bill("saga", "Your road", r.saga.name, next?.let { "Next: ${it.title}" } ?: "${r.watched} of ${r.owned} watched", 0xFF2D9CDB, Icons.road, next?.backdropUrl, Route.Saga(r.saga.id)))
+        add(Bill("saga", "Your road", r.saga.name, next?.let { "Next: ${it.title}" } ?: "${r.watched} of ${r.owned} watched", 0xFF2D9CDB, Icons.road, next?.backdropUrl, Route.Saga(r.saga.id), next))
     }
     // The calendar and the Lounge left the side rail: this strip is their door on Home.
     facts.coming?.let { (what, whenSaid) ->
@@ -152,7 +154,7 @@ fun TonightStrip(plain: List<Bill>, day: LocalDate, restore: String?, onTile: (S
     // Every tile hangs a picture of the library: its own film, or one the page does not show yet. The Advent door is drawn.
     val bill = remember(plain, pool) {
         val hung = shareArt(plain.map { it.art }, pool)
-        plain.mapIndexed { i, b -> if (b.key == "advent" || b.art != null) b else Bill(b.key, b.kicker, b.name, b.line, b.tint, b.icon, hung[i], b.route) }
+        plain.mapIndexed { i, b -> if (b.key == "advent" || b.art != null) b else Bill(b.key, b.kicker, b.name, b.line, b.tint, b.icon, hung[i], b.route, b.film) }
     }
     val back = remember { FocusRequester() }
     val at = remember(bill) { bill.indexOfFirst { it.key == restore }.coerceAtLeast(0) }

@@ -54,7 +54,7 @@ import app.aurora.tv.ui.theme.Today
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.delay
 
-private val QuizTint = Color(0xFF2D9CDB)
+private val QuizTint: Color get() = G.accent
 
 /**
  * Quiz Night: ten questions about the films on the server, twenty seconds each. A right
@@ -129,7 +129,7 @@ fun QuizScreen() {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     MarqueeText("Quiz Night", 40.sp)
-                                    T("QUESTION ${index + 1} OF ${qs.size}", Type.label, color = QuizTint)
+                                    T("Question ${index + 1} of ${qs.size}", Type.label, color = QuizTint)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     MarqueeText(score.toString(), 40.sp)

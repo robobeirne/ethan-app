@@ -189,10 +189,13 @@ private fun Plain(modifier: Modifier, follow: Boolean, look: Palette) {
 /** The foot of the aurora's curtain along the top edge of a page that is all film: it lights the edge, and the film goes on under it. */
 @Composable
 internal fun Crown() {
-    val near = G.aurora; val far = G.auroraFar
+    // It is the film's own light up there, never a green of ours laid over a red desert. Until the film has given its colour there is none.
+    if (!Aura.on || !Aura.lit) return
+    val c by animateColorAsState(Aura.color, tween(Motion.ms(900)), label = "crown")
+    val near = androidx.compose.ui.graphics.lerp(c, Color.White, 0.30f); val far = androidx.compose.ui.graphics.lerp(c, Color.White, 0.12f)
     Canvas(Modifier.fillMaxWidth().height(CROWN).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
         val whole = 540.dp.toPx()
-        for ((mask, c, a) in listOf(Triple(Aurora.far, far, 0.60f), Triple(Aurora.near, near, 0.95f))) drawImage(mask, IntOffset.Zero, IntSize(mask.width, mask.height),
+        for ((mask, c, a) in listOf(Triple(Aurora.far, far, 0.34f), Triple(Aurora.near, near, 0.46f))) drawImage(mask, IntOffset.Zero, IntSize(mask.width, mask.height),
             IntOffset((size.width * 0.10f).toInt(), 0), IntSize((size.width * 1.1f).toInt(), whole.toInt()), alpha = a, colorFilter = ColorFilter.tint(c), filterQuality = FilterQuality.Low)
         drawRect(Brush.verticalGradient(0f to Color.Black, 0.35f to Color.Black.copy(alpha = 0.55f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         drawRect(Brush.horizontalGradient(0.30f to Color.Transparent, 0.62f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)

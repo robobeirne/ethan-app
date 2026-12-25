@@ -101,8 +101,11 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
         }
         // One pass for each side. The shade carries a little of the picture's own colour, so the dark belongs to it.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.80f), 0.46f to shade.copy(alpha = 0.66f), 0.57f to shade.copy(alpha = 0.52f), 0.68f to shade.copy(alpha = 0.22f), 0.84f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) 0.86f else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
+        // A child's film keeps its colours: the dark stands under the words and lets go sooner.
+        val child = app.aurora.tv.ui.theme.Room.friends(Look.now.scene)
+        if (child) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.86f), 0.28f to shade.copy(alpha = 0.72f), 0.44f to shade.copy(alpha = 0.54f), 0.55f to shade.copy(alpha = 0.26f), 0.66f to Color.Transparent)))
+        else Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.80f), 0.46f to shade.copy(alpha = 0.66f), 0.57f to shade.copy(alpha = 0.52f), 0.68f to shade.copy(alpha = 0.22f), 0.84f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = if (child) 0f else 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) (if (child) 0.68f else 0.86f) else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
     }
 }
 

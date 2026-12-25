@@ -37,10 +37,10 @@ class RoundFiveRulesTest {
         }
     }
 
-    /** Red in Classic is for Play and for how far a film has got. Where you are is said in white. */
+    /** Classic has one red: its rule under the place you are in, Play, and how far a film has got. What is new is white. */
     @Test fun classicKeepsItsRed() {
         val p = Palette(Looks.classic)
-        assertEquals(androidx.compose.ui.graphics.SolidColor(p.ink), p.accentLine)
+        assertEquals(androidx.compose.ui.graphics.SolidColor(p.red), p.accentLine)
         assertTrue(p.main.red > p.main.green * 2)
     }
 

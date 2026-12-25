@@ -339,12 +339,16 @@ fun FilmDownload(item: Item, picked: String?, modifier: Modifier = Modifier) {
     val version = item.versions.firstOrNull { it.fileId == picked } ?: item.versions.firstOrNull()
     if (d != null) {
         val live = o.live[d.key]
-        WordButton(downloadWord(o, item.id), modifier, label = spoken(d, live), onClick = { open = true }) { StageMark(d, live, 24.dp) }
-        DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(item, PlayRequest(item.id)) }) { open = false }
+        // One box for the button and its list: a list counts as a child of the row it opens in, and would push the next button to a line of its own.
+        Box(modifier) {
+            WordButton(downloadWord(o, item.id), Modifier.fillMaxWidth(), label = spoken(d, live), onClick = { open = true }) { StageMark(d, live, 24.dp) }
+            DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(item, PlayRequest(item.id)) }) { open = false }
+        }
         return
     }
     if (cap == null || !cap.usable || item.versions.isEmpty()) return
-    WordButton("Download", Icons.download, modifier) { asking = true }
+    Box(modifier) {
+    WordButton("Download", Icons.download, Modifier.fillMaxWidth()) { asking = true }
     // The size comes first: a film is anything from 2 to 60 GB.
     SizeSheet(if (asking) "Download ${item.title}" else null, o, cap, sizesOf(cap, version?.fileSize?.takeIf { it > 0 }, item.totalSeconds), version?.resolution, onPick = { preset ->
         val no = o.library.misfit(version, preset, cap)
@@ -355,6 +359,7 @@ fun FilmDownload(item: Item, picked: String?, modifier: Modifier = Modifier) {
                 .onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) }
         }
     }, room = item.id) { asking = false }
+    }
 }
 
 /** What a tap on Download says: that it began, or what it waits for. */

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import app.aurora.touch.design.Aura
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.LocalStill
@@ -68,12 +70,34 @@ import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.canFrost
 import app.aurora.touch.design.choice
+import app.aurora.touch.design.hsv
+import app.aurora.touch.design.hsvColor
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** The short bar at the top of a sheet: it follows the finger. */
 @Composable
 internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(G.rSmall)).background(G.ink.copy(alpha = 0.5f)))
+
+/**
+ * The paper of every sheet, menu and list, in the app and under the upright player: the look's own, turned to the
+ * hue of the art behind it and as light or dark as before, so the words on it read as well.
+ */
+@Composable
+fun sheetPaper(mood: Color? = Aura.color.takeIf { Aura.on && Aura.lit }): Color {
+    val own = G.surface
+    if (mood == null || G.mono) return own
+    val (hue, full, _) = mood.hsv()
+    val (_, had, bright) = own.hsv()
+    return lerp(own, hsvColor(hue, if (G.light) 0.08f else maxOf(had, full * 0.62f), if (G.light) bright else maxOf(bright, 0.15f)), 0.72f)
+}
+
+/** The same paper as it lies over a page: a little of what is behind comes through. */
+@Composable
+internal fun sheetGround(): Color = sheetPaper().copy(alpha = 0.97f)
+
+/** How a list at the finger leaves: back to where it came from, and then what was picked is done. Null in a sheet, which slides away by itself. */
+internal val LocalLeave = androidx.compose.runtime.staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }
 
 /** Every sheet that rises from the foot of the window: one paper, one corner, one grip at one height. What is in it leaves 24 dp free at the top. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,13 +107,16 @@ internal fun LowSheet(onClose: () -> Unit, state: SheetState = rememberModalBott
     // Opened by a key or a screen reader there was no finger: then it stands in the middle, not at the far edge.
     val at = remember { Touched.at ?: Offset(middle.width / 2f, middle.height / 3f) }
     if (beside && isWide(windowWide()) && windowHigh() >= 600) BesideTouch(at, onClose) { app.aurora.touch.design.SheetWords { content() } }
-    else ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
-        Box(Modifier.fillMaxWidth()) {
+    else ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = sheetGround(), dragHandle = null, shape = lowShape()) {
+        Box(Modifier.fillMaxWidth().border(1.dp, G.line, lowShape())) {
             Column { app.aurora.touch.design.SheetWords { content() } }
             SheetGrip(Modifier.align(Alignment.TopCenter))
         }
     }
 }
+
+@Composable
+private fun lowShape() = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)
 
 /** Where a finger last came down in the app's window. */
 internal object Touched { var at: Offset? = null }
@@ -100,6 +127,18 @@ private fun BesideTouch(at: Offset, onClose: () -> Unit, content: @Composable Co
     val still = LocalStill.current
     val come = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { come.animateTo(1f, Motion.soft(still)) }
+    val scope = rememberCoroutineScope()
+    val going = remember { booleanArrayOf(false) }
+    val leave: (() -> Unit) -> Unit = remember(still) { { then ->
+        if (!going[0]) {
+            going[0] = true
+            scope.launch { come.animateTo(0f, if (still) tween(0) else androidx.compose.animation.core.spring(stiffness = 1600f, visibilityThreshold = 0.02f)) }.invokeOnCompletion {
+                then()
+                // The same list may stand here for a next question: then it comes back.
+                going[0] = false; scope.launch { come.animateTo(1f, Motion.soft(still)) }
+            }
+        }
+    } }
     var below by remember { mutableStateOf(true) }
     val d = androidx.compose.ui.platform.LocalDensity.current
     val place = remember(at, d) { object : androidx.compose.ui.window.PopupPositionProvider {
@@ -112,13 +151,12 @@ private fun BesideTouch(at: Offset, onClose: () -> Unit, content: @Composable Co
             return IntOffset(x, if (below) minOf(under, last) else over)
         }
     } }
-    androidx.compose.ui.window.Popup(place, onClose, androidx.compose.ui.window.PopupProperties(focusable = true)) {
+    androidx.compose.ui.window.Popup(place, { leave(onClose) }, androidx.compose.ui.window.PopupProperties(focusable = true)) {
         val shape = RoundedCornerShape(G.rPanel)
         Column(
             Modifier.width(400.dp).heightIn(max = (windowHigh() * 0.8f).dp).graphicsLayer { val k = come.value; alpha = k.coerceIn(0f, 1f); scaleX = 0.92f + 0.08f * k; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, if (below) 0f else 1f) }
-                .dropShadow(shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = if (G.light) 0.24f else 0.55f))).clip(shape).background(G.surface).border(1.dp, G.line, shape),
-            content = content,
-        )
+                .dropShadow(shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = if (G.light) 0.24f else 0.55f))).clip(shape).background(sheetGround()).border(1.dp, G.line, shape),
+        ) { androidx.compose.runtime.CompositionLocalProvider(LocalLeave provides leave) { content() } }
     }
 }
 
@@ -183,7 +221,7 @@ internal fun MenuBeside(o: CardMenu.Open, acts: List<Act>) {
             }.clearAndSetSemantics {}.graphicsLayer { val s = 1f + 0.04f * come.value; scaleX = s; scaleY = s }
                 .dropShadow(lift.shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = 0.5f))).clip(lift.shape)) { face() }
         }
-        val ground = G.surface
+        val ground = sheetGround()
         Column(
             Modifier.layout { m, c ->
                 val gap = 20.dp.roundToPx(); val edge = 16.dp.roundToPx()

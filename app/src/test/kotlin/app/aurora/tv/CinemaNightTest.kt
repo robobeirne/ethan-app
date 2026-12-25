@@ -179,12 +179,12 @@ class CinemaNightTest {
         val round = read { graph.lounge.quiz(Today.date.toEpochDay()) }
         assertEquals(10, round.size)
         assertTrue(has("QUIZ NIGHT"))
-        assertTrue(has("QUESTION 1 OF 10"))
+        assertTrue(has("Question 1 of 10"))
         assertTrue(has(round[0].prompt))
         assertTrue("focus starts on answer A: ${focusedLabel()}", focusedLabel().startsWith("A. "))
         snap("124-quiz")
         round.forEachIndexed { i, q ->
-            assertTrue("question ${i + 1} is up", has("QUESTION ${i + 1} OF 10"))
+            assertTrue("question ${i + 1} is up", has("Question ${i + 1} of 10"))
             // Every answer right but the third, which takes a wrong one.
             val pick = if (i == 2) (q.answer + 1) % 4 else q.answer
             keys(List(pick) { Key.DirectionDown } + Key.Enter, after = 300)
@@ -199,7 +199,7 @@ class CinemaNightTest {
         assertTrue("focus is on New round: ${focusedLabel()}", focusedLabel().contains("New round"))
         snap("126-quiz-score")
         keys(listOf(Key.Enter))
-        assertTrue("a new round starts at question 1", has("QUESTION 1 OF 10"))
+        assertTrue("a new round starts at question 1", has("Question 1 of 10"))
     }
 
     // ---- Blind Ticket

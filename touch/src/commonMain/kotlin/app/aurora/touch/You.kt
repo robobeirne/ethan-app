@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.semantics.heading
 import app.aurora.touch.design.left
+import app.aurora.touch.design.Arrive
+import app.aurora.touch.design.rise
+import androidx.compose.foundation.lazy.itemsIndexed
 import app.aurora.touch.design.melts
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.ChipRow
@@ -41,7 +44,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -113,6 +114,9 @@ object Inbox {
     }
 }
 
+/** What was watched and what was marked Not interested stand on one page: its name says both, on You and at its head. */
+const val HISTORY = "History and hidden"
+
 /** One door on the You page, as on the TV's profile page: a name, where the profile stands, where it leads. */
 class YouDoor(val key: String, val name: String, val line: String, val icon: ImageVector, val group: Int, val art: String? = null, val go: () -> Unit)
 
@@ -154,7 +158,7 @@ fun YouScreen(width: Int) {
     val family = (rememberLoad(who, memo = "you-kids:$who") { runCatching { env.catalog.query(app.aurora.silo.CatalogQuery(type = "movie", sort = "rating_imdb", desc = true, limit = 6, skipTotal = true, kidsShelf = true, rules = listOf(app.aurora.silo.Rules.genre("Animation")))).items.firstNotNullOfOrNull { face(it) } }.getOrNull() }.state as? Load.Done)?.value
     val o = rememberOffline()
     fun place(t: Tab) = nav.open(Page.Place(t))
-    val history = YouDoor("history", "History", "What you watched, and titles you hid.", Icons.history, 0, face(seenLast)) { nav.open(Page.History) }
+    val history = YouDoor("history", HISTORY, "What you watched, and titles you hid.", Icons.history, 0, face(seenLast)) { nav.open(Page.History) }
     val soon = YouDoor("coming", "Coming up", next?.let { "Next: $it." } ?: "New episodes and releases over the next 30 days.", Icons.calendar, 0, soonArt) { nav.open(Page.ComingUp) }
     val mine = YouDoor("list", "My List", "Films and series you saved.", Icons.bookmark, 0, face(saved)) { place(Tab.MyList) }
     val kept = if (o?.shown == true) YouDoor("downloads", "Downloads", when {
@@ -162,7 +166,7 @@ fun YouScreen(width: Int) {
         o.mine.isEmpty() -> "Watch without a connection."
         else -> (if (o.mine.size == 1) "1 title" else "${o.mine.size} titles") + " on this ${o.device}."
     }, Icons.download, 0) { place(Tab.Downloads) } else null
-    // What is yours first, then the places to go, then the app itself: a tint for each.
+    // What is yours first, then the places to go, then the app itself.
     val yours = listOfNotNull(mine, history, kept, soon,
         if (notes) YouDoor("inbox", "Notifications", when (Inbox.unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "${Inbox.unread} unread." }, Icons.bell, 0) { nav.open(Page.Notifications) } else null)
     val places = listOf(
@@ -174,6 +178,8 @@ fun YouScreen(width: Int) {
     val switch = { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
     val out = rememberSignOut()
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // With large letters two tiles would take the first screen: every door is then a line, and Settings stands among the first.
+    val plain = scale >= PLAIN
     val list = rememberScrollState()
     ToTop { list.animateScrollTo(0) }
     val account = if (env.demo) "Demo library" else env.store.account?.username?.takeIf { it.isNotBlank() } ?: "Signed in"
@@ -184,7 +190,7 @@ fun YouScreen(width: Int) {
     }
     val tiles: @Composable (List<YouDoor>, Int) -> Unit = { doors, across ->
         doors.chunked(across).forEach { line ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height((if (width >= 840 && windowHigh() >= 700) (windowHigh() * 0.36f).toInt().coerceAtMost(360) else if (width >= 840) 176 else 148).dp * scale), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height((if (width >= 840 && windowHigh() >= 700) (windowHigh() * 0.42f).toInt().coerceAtMost(420) else if (width >= 840) 176 else 148).dp * scale), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 line.forEach { d -> DoorTile(d, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -207,7 +213,7 @@ fun YouScreen(width: Int) {
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(list).padding(end = G.gutter, top = 32.dp, bottom = foot(24))) {
                 T("Yours", Type.lead, Modifier.padding(bottom = 12.dp).semantics { heading() })
-                tiles(yours.take(2), 2)
+                if (!plain) tiles(yours.take(2), 2)
                 // Everything else is a quiet line: two of them side by side where the page has room.
                 val lines: @Composable (List<YouDoor>) -> Unit = { doors ->
                     val across = if (width - 340 >= 560 && scale < 1.3f) 2 else 1
@@ -216,7 +222,7 @@ fun YouScreen(width: Int) {
                         repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
                     } }
                 }
-                lines(yours.drop(2))
+                lines(if (plain) yours else yours.drop(2))
                 T("Places", Type.lead, Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
                 lines(places)
             }
@@ -226,15 +232,15 @@ fun YouScreen(width: Int) {
                 app.aurora.touch.design.Face(profile?.name, 72.dp)
                 Gap(w = 16.dp)
                 Column(Modifier.weight(1f)) {
-                    T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 2)
+                    // A wide face takes the next size down, so the greeting stays in one piece.
+                    T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, size = if (G.spec.names == app.aurora.silo.look.Face.Wide) app.aurora.touch.design.Scale.under(Type.page.fontSize) else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 2)
                     T(account, Type.meta, maxLines = 1)
                     Row(verticalAlignment = Alignment.CenterVertically) { T("Switch profile", Type.label, color = G.ink, weight = FontWeight.Bold); Icon(Icons.chevronRight, null, Modifier.size(18.dp), tint = G.ink) }
                 }
             }
             Gap(h = 24.dp)
-            tiles(yours.take(2), if (width / scale < 300) 1 else 2)
-            Gap(h = 4.dp)
-            (yours.drop(2) + places).forEach { d -> DoorRow(d, Modifier.fillMaxWidth()) }
+            if (!plain) { tiles(yours.take(2), if (width / scale < 300) 1 else 2); Gap(h = 4.dp) }
+            (if (plain) plainDoors(yours, places) else yours.drop(2) + places).forEach { d -> DoorRow(d, Modifier.fillMaxWidth()) }
             Gap(h = 24.dp)
             WideButton(if (env.demo) "Leave the demo" else "Sign out", onClick = out)
             Gap(h = 24.dp)
@@ -244,20 +250,21 @@ fun YouScreen(width: Int) {
     }
 }
 
-/** What a door's tint says: yours, a place, or the app itself, which has none. */
-@Composable
-private fun YouDoor.tint(): Color = if (group < 2) G.tints[group] else G.inkDim
+/** From this size of letters on the You page is a plain list. */
+internal const val PLAIN = 1.3f
 
-/** One place of the You page: its mark in its tint, its name, and where the profile stands. */
+/** The order of the plain list: what is yours, then Settings, which whoever asks for large letters needs most, then the places to go. */
+internal fun plainDoors(yours: List<YouDoor>, places: List<YouDoor>): List<YouDoor> = yours + places.filter { it.key == "settings" } + places.filter { it.key != "settings" }
+
+/** One place of the You page: its mark, in the one quiet tone all of them have, its name, and where the profile stands. */
 @Composable
 private fun DoorRow(d: YouDoor, modifier: Modifier) {
-    val tint = d.tint()
     Row(modifier.tap("${d.name}. ${d.line}", null, d.go).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // One kind of mark for all of them: the two pictures above are the only ones on the page.
-        DoorMark(d.icon, tint, null)
+        DoorMark(d.icon, G.inkDim, null)
         Gap(w = 16.dp)
         Column(Modifier.weight(1f)) {
-            T(d.name, Type.title, maxLines = 1)
+            T(d.name, Type.title, maxLines = 2)
             T(d.line, Type.meta, Modifier.padding(top = G.leading - 2.dp), color = G.muted, maxLines = 2)
         }
         Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
@@ -266,11 +273,21 @@ private fun DoorRow(d: YouDoor, modifier: Modifier) {
 
 /** A door as a tile, with the picture of what is behind it. */
 @Composable
-private fun DoorTile(d: YouDoor, modifier: Modifier) = PictureDoor(d.name, d.line, d.icon, d.tint(), Behind(listOfNotNull(d.art)), modifier, d.go)
+private fun DoorTile(d: YouDoor, modifier: Modifier) = PictureDoor(d.name, d.line, d.icon, G.inkDim, Behind(listOfNotNull(d.art)), modifier, d.go)
+
+/** The month ahead in two parts: the next arrival with its day, which opens the page, and what follows it, a list for each day. Null when the month holds nothing. */
+internal fun nextAndRest(days: List<CalendarDay>): Triple<String, CalendarEvent, List<CalendarDay>>? {
+    val full = days.filter { it.items.isNotEmpty() }.sortedBy { it.date }
+    // One already seen opens no page while another is still to come.
+    val day = full.firstOrNull { d -> d.items.any { !it.watched } } ?: full.firstOrNull() ?: return null
+    val next = day.items.firstOrNull { !it.watched } ?: day.items.first()
+    return Triple(day.date, next, full.mapNotNull { d -> CalendarDay(d.date, d.items.filter { it !== next }).takeIf { it.items.isNotEmpty() } })
+}
 
 /**
  * Coming Up: the next month of new episodes for shows this profile follows, and films that
- * reach digital or disc release, a row per day.
+ * reach digital or disc release. The next one stands large with its picture; the rest follow
+ * as an agenda, the day at the left.
  */
 @Composable
 fun ComingUpScreen(width: Int) {
@@ -278,41 +295,81 @@ fun ComingUpScreen(width: Int) {
     val nav = LocalNav.current
     var filter by remember { mutableStateOf("following") }
     val load = rememberLoad(env.demo, env.store.profile?.id, filter) { monthAhead(env.catalog, filter) }
-    val across = if (width >= 840) 2 else 1
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    fun open(e: CalendarEvent) = nav.open(Page.Title(e.target, e.title))
     SkyBox { Headed("Coming up") { Column(Modifier.fillMaxSize()) {
-        T("New episodes and home releases over the next 30 days.", Type.meta, Modifier.padding(horizontal = G.gutter))
-        ChipRow(Modifier.padding(vertical = 8.dp), gap = 4) {
+        ChipRow(Modifier.padding(bottom = 8.dp), gap = 4) {
             listOf("following" to "Shows you watch", "watchlist" to "My List", "all" to "Everything").forEach { (k, label) ->
                 SectionTab(label, filter == k) { filter = k }
             }
         }
-        when (val s = load.state) {
+        Arrive(load.state, { it::class }) { s -> when (s) {
             Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Rows)
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
-            is Load.Done -> if (s.value.all { it.items.isEmpty() }) EmptyNote("Nothing coming up", when (filter) {
-                "following" -> "New episodes of shows you're part way through show here. Try Everything for the whole library."
-                "watchlist" -> "Add a series or an upcoming film to My List to see its dates here."
-                else -> "Silo has no air dates or release dates in the next 30 days."
-            }) else LazyColumn(Modifier.melts { list.left() }, list, contentPadding = PaddingValues(bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // On a tablet two days stand side by side, so a quiet month does not leave half the page bare.
-                s.value.filter { it.items.isNotEmpty() }.chunked(across).forEach { days ->
-                    item(key = days.first().date) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            days.forEach { day ->
-                                Column(Modifier.weight(1f)) {
-                                    T(dayHeading(day.date), Type.lead)
-                                    Gap(h = 8.dp)
-                                    day.items.forEach { e -> EventRow(e, Modifier.fillMaxWidth()) { nav.open(Page.Title(e.target, e.title)) } }
-                                }
-                            }
-                            repeat(across - days.size) { Spacer(Modifier.weight(1f)) }
+            is Load.Done -> {
+                val parts = remember(s.value) { nextAndRest(s.value) }
+                if (parts == null) EmptyNote("Nothing coming up", when (filter) {
+                    "following" -> "New episodes of shows you're part way through show here. Try Everything for the whole library."
+                    "watchlist" -> "Add a series or an upcoming film to My List to see its dates here."
+                    else -> "Silo has no air dates or release dates in the next 30 days."
+                }) else {
+                    val (date, next, rest) = parts
+                    // Each tab starts at its own top: a longer list does not open where the shorter one stood.
+                    val list = androidx.compose.runtime.saveable.rememberSaveable(s.value, saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
+                    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+                    // On a tablet, and on a phone on its side, the next one is the left half of the page and the agenda the right.
+                    val paned = width >= 840 || width >= 640 && windowHigh() < 480
+                    Row(Modifier.fillMaxSize()) {
+                        if (paned) NextArrival(next, date, Modifier.weight(if (rest.isEmpty()) 1f else 0.54f).fillMaxHeight().padding(start = G.gutter, end = if (rest.isEmpty()) G.gutter else 0.dp, bottom = foot(16) + app.aurora.touch.design.LocalSpill.current)) { open(next) }
+                        if (!paned || rest.isNotEmpty()) LazyColumn(Modifier.weight(if (paned) 0.46f else 1f).fillMaxHeight().melts { list.left() }, list, contentPadding = PaddingValues(start = if (paned) 24.dp else G.gutter, end = G.gutter, bottom = foot(32))) {
+                            if (!paned) item(key = "next") { NextArrival(next, date, Modifier.fillMaxWidth().height((windowHigh() * 0.36f).coerceIn(248f, 400f).dp * scale).rise(0)) { open(next) }; Gap(h = 16.dp) }
+                            itemsIndexed(rest, key = { _, d -> d.date }) { i, d -> AgendaDay(d, Modifier.rise(i + 1), ::open) }
                         }
                     }
                 }
             }
-        }
+        } }
     } } }
+}
+
+/** The next arrival, as large as its place: its picture, the day, its name and the way to its page. */
+@Composable
+private fun NextArrival(e: CalendarEvent, date: String, modifier: Modifier, onTap: () -> Unit) {
+    val env = LocalEnv.current
+    // The calendar has posters alone: the title is asked for its wide picture, and the poster stands in where there is none.
+    val item = (rememberLoad(e.target, env.demo, memo = "coming:${env.demo}:${e.target}") { runCatching { env.catalog.item(e.target) }.getOrNull() }.state as? Load.Done)
+    val lift = app.aurora.touch.design.rememberLift(item?.value)
+    val shape = RoundedCornerShape(G.rPanel)
+    val line = listOfNotNull(e.episodeTitle, eventFlag(e), eventLine(e)).joinToString(" · ")
+    Box(modifier.lifts(lift).tap("Next: ${e.title}, ${dayHeading(date)}, $line", null, onTap)) {
+        Lifted(lift, Modifier.fillMaxSize(), shape) {
+            Box(Modifier.fillMaxSize().background(G.surface))
+            if (item != null) app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.value?.backdropUrl?.takeIf { it.isNotBlank() } ?: e.posterUrl), e.title, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.24f, 0.08f, 0.84f, 0.48f), app.aurora.touch.design.Melt(), grey = G.mono)
+            val shade = G.artShade
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.24f to shade.copy(alpha = 0f), 0.62f to shade.copy(alpha = 0.78f), 1f to shade.copy(alpha = 0.96f))))
+            app.aurora.touch.design.OnArt { Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (app.aurora.touch.design.LocalRoomy.current) 24.dp else 16.dp)) {
+                T(dayHeading(date), Type.label)
+                T(e.title, Type.page, Modifier.semantics { heading() }, maxLines = 2)
+                T(line, Type.meta, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = 2)
+                Gap(h = 12.dp)
+                PillButton("Details", Icons.arrowRight, primary = true, onClick = onTap)
+            } }
+        }
+    }
+}
+
+/** One day of the agenda: the day at the left as a calendar has it, what comes at the right. */
+@Composable
+private fun AgendaDay(day: CalendarDay, modifier: Modifier, onOpen: (CalendarEvent) -> Unit) {
+    val d = remember(day.date) { runCatching { kotlinx.datetime.LocalDate.parse(day.date) }.getOrNull() }
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.8f)
+    Row(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.width(56.dp * scale).padding(top = 12.dp).semantics(mergeDescendants = true) { heading(); contentDescription = dayHeading(day.date) }) {
+            T(d?.dayOfWeek?.name?.take(3)?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "", Type.caption, color = G.inkDim, maxLines = 1)
+            T(d?.day?.toString() ?: day.date, Type.page, maxLines = 1)
+            T(d?.month?.name?.take(3)?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "", Type.caption, color = G.muted, maxLines = 1)
+        }
+        Column(Modifier.weight(1f)) { day.items.forEach { e -> EventRow(e, Modifier.fillMaxWidth()) { onOpen(e) } } }
+    }
 }
 
 /** One arrival: its poster, its name, what comes and when, and in a word what is special about it. */
@@ -323,7 +380,7 @@ private fun EventRow(e: CalendarEvent, modifier: Modifier, onTap: () -> Unit) {
     val flag = eventFlag(e)
     val spoken = listOfNotNull(e.title, e.episodeTitle, line, flag, if (e.watched) "Watched" else null).joinToString(", ")
     Row(modifier.tap(spoken, null, onTap).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Art(env.catalog.imageUrl(e.posterUrl), e.title, Modifier.size(64.dp, 96.dp).clip(RoundedCornerShape(G.rCard)))
+        Art(env.catalog.imageUrl(e.posterUrl), e.title, Modifier.size(56.dp, 84.dp).clip(RoundedCornerShape(G.rSmall)))
         Gap(w = 16.dp)
         Column(Modifier.weight(1f)) {
             T(e.title, Type.title, color = G.ink, maxLines = 2)
@@ -356,8 +413,8 @@ fun NotificationsScreen(width: Int) {
             Inbox.readAll(env.catalog, maxOf(Inbox.unread, page.items.count { it.unread }), page.readCutoff) { tick++ }
         }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { T("Mark all as read", Type.label, color = G.ink, weight = FontWeight.Bold) }
     }) else null
-    SkyBox { Headed("Notifications", end = all) {
-        when (val s = load.state) {
+    SkyBox { Headed("Notifications", end = all) { Arrive(load.state, { it::class }) { s ->
+        when (s) {
             Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Rows)
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> if (s.value.items.isEmpty()) {
@@ -367,12 +424,12 @@ fun NotificationsScreen(width: Int) {
                 val at = if (paned) notes.firstOrNull { it.id == chosen } ?: notes.first() else null
                 LazyColumn(if (paned) Modifier.width(440.dp).fillMaxHeight() else Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 4.dp, bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (Inbox.unread > 0) item(key = "unread") { T("${Inbox.unread} unread", Type.meta, Modifier.padding(bottom = 4.dp)) }
-                    items(notes, key = { it.id }) { n ->
+                    itemsIndexed(notes, key = { _, n -> n.id }) { i, n ->
                         val sid = n.seriesId?.takeIf { canMute && n.type == "episode.available" }
                         fun read() { if (n.unread) scope.launch { runCatching { env.catalog.markNotificationRead(n.id) }; Inbox.refresh(env.catalog); tick++ } }
                         // One with no title behind it can only be read, not opened.
                         val tap: (() -> Unit)? = if (paned) ({ chosen = n.id; read() }) else n.seriesId?.let { id -> { read(); nav.open(Page.Title(id, n.seriesTitle ?: "")) } } ?: if (n.unread) ({ read() }) else null
-                        NotificationRow(n, chosen = at?.id == n.id, mute = sid?.let { id -> (id in muted) to {
+                        NotificationRow(n, Modifier.rise(i), chosen = at?.id == n.id, mute = sid?.let { id -> (id in muted) to {
                             val on = id !in muted
                             muted = if (on) muted + id else muted - id
                             scope.launch {
@@ -392,7 +449,7 @@ fun NotificationsScreen(width: Int) {
                 }
             }
         }
-    } }
+    } } }
 }
 
 /** A title beside a list on a tablet: its picture, its facts, its story and the way to its page. */
@@ -416,13 +473,13 @@ internal fun TitleGlance(item: app.aurora.silo.Item) {
 }
 
 @Composable
-private fun NotificationRow(n: NotificationItem, chosen: Boolean, mute: Pair<Boolean, () -> Unit>?, onTap: (() -> Unit)?) {
+private fun NotificationRow(n: NotificationItem, modifier: Modifier, chosen: Boolean, mute: Pair<Boolean, () -> Unit>?, onTap: (() -> Unit)?) {
     val env = LocalEnv.current
     val (head, sub) = notificationText(n)
     val whenSaid = watchedWhen(n.createdAt)
     val spoken = listOfNotNull(if (n.unread) "Unread" else null, head, sub, whenSaid).joinToString(", ")
     val shape = RoundedCornerShape(G.rCard)
-    Column(Modifier.fillMaxWidth().clip(shape).background(G.fill(if (chosen) 0.14f else 0.06f))) {
+    Column(modifier.fillMaxWidth().clip(shape).background(G.fill(if (chosen) 0.14f else 0.06f))) {
         Row(Modifier.fillMaxWidth().then(if (onTap != null) Modifier.tap(spoken, null, onTap) else Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(64.dp, 96.dp).clip(RoundedCornerShape(G.rSmall))) { Art(env.catalog.imageUrl(n.posterUrl), n.seriesTitle ?: "", Modifier.fillMaxSize()) }
             Gap(w = 16.dp)
@@ -452,7 +509,7 @@ private fun NotificationRow(n: NotificationItem, chosen: Boolean, mute: Pair<Boo
 @Composable
 fun HistoryScreen(width: Int) {
     var hidden by rememberSaveable { mutableStateOf(false) }
-    SkyBox { Headed("History") { Column(Modifier.fillMaxSize()) {
+    SkyBox { Headed(HISTORY) { Column(Modifier.fillMaxSize()) {
         ChipRow(gap = 4) {
             SectionTab("Watched", !hidden) { hidden = false }
             SectionTab("Not interested", hidden) { hidden = true }

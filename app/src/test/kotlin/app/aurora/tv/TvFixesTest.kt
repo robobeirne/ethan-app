@@ -140,12 +140,16 @@ class TvFixesTest {
         Lift.judge(turns = 40, percent = null)
         assertFalse(Lift.strained)
         assertEquals(Lift.Turn.Open(card), Lift.turn("main", "details:m1", live))
-        // What the Fire TV showed: 65.4% over a session's moves.
+        // What the Fire TV showed: 65.4% over a session's moves. The move gets lighter first, and goes only if that is too much as well.
+        Lift.strained = false
         Lift.judge(turns = Lift.STRAIN_TURNS, percent = 65.4)
+        assertEquals(1, Lift.step); assertFalse(Lift.strained)
+        Lift.judge(turns = Lift.STRAIN_TURNS * 2, percent = 65.4)
         assertTrue(Lift.strained)
         assertEquals("pages fade from here on", Lift.Turn.Fade, Lift.turn("main", "details:m1", live))
-        Lift.judge(turns = 60, percent = 99.5)
-        assertTrue("and it stays so for this run", Lift.strained)
+        // Nothing more is counted, nothing changes.
+        Lift.judge(turns = Lift.STRAIN_TURNS * 2, percent = 65.4)
+        assertTrue(Lift.strained)
         val line = Pulse.lines(Pulse.Report(700, 2900, 20, 60, 100, 89.2, 4000, null, 83, turnPercent = 65.4, turns = 14, turnFrames = 300)).first { it.title == "Page turns" }
         assertTrue(line.help, "pages change with a short fade" in line.help)
     }

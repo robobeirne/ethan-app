@@ -19,11 +19,14 @@ object RowNames {
         val stop = before.firstOrNull { lower.startsWith(it) && !lower.startsWith("more like this") && !lower.startsWith("from your") }?.length ?: title.length
         // "Because you enjoy" is followed by a kind of story, never by a name.
         if (lower.startsWith("because you enjoy ")) return title.take(1) + lower.drop(1)
-        var first = true
+        var first = true; var name = false
         val head = Regex("[\\p{L}\\p{N}'’-]+").replace(title.take(stop)) { m ->
             val w = m.value
             // Capitals throughout ("TV", "HBO") are a name of their own.
-            val out = if (first || w.lowercase() !in small || (w.length > 1 && w == w.uppercase())) w else w.replaceFirstChar { it.lowercase() }
+            // "Harbour Pictures" is a studio: after a name the word belongs to it.
+            val whole = first || w.lowercase() !in small || (w.length > 1 && w == w.uppercase()) || (name && w.lowercase() == "pictures")
+            val out = if (whole) w else w.replaceFirstChar { it.lowercase() }
+            name = w.lowercase() !in small && w.first().isUpperCase()
             first = false
             out
         }

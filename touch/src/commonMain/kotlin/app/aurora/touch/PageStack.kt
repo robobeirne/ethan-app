@@ -92,7 +92,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
         val same = held.zip(open).takeWhile { (s, p) -> s.page == p }.size
         val away = held.drop(same)
         val fresh = open.drop(same)
-        fun drop(s: Sheet) { s.lift?.away = { false }; sheets.remove(s); if (sheets.none { it.depth == s.depth && it.page == s.page }) saved.removeState("${s.depth}:${s.page}") }
+        fun drop(s: Sheet) { s.lift?.away = { false }; s.lift?.nameAway = { false }; sheets.remove(s); if (sheets.none { it.depth == s.depth && it.page == s.page }) saved.removeState("${s.depth}:${s.page}") }
         val pull = nav.drag.at
         nav.drag.at = 0f
         away.dropLast(1).forEach(::drop)
@@ -152,9 +152,14 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                 // so the first tap after Back is taken by what is seen coming.
                 val shot = rememberGraphicsLayer()
                 val parting = if (s.leaving) Modifier.zIndex(-1f).drawWithContent { outOf(s); shot.record { this@drawWithContent.drawContent() } } else Modifier
-                Wear(if (s.page.dark) Look.stage else Look.now) { Layer(i + 1, s.leaving, parting) {
+                Wear(s.page.palette) { Layer(i + 1, s.leaving, parting) {
                     val aloft = remember(s) { derivedStateOf { flies(s) } }
-                    if (s.lift != null) LaunchedEffect(s) { s.landing.aloft = { aloft.value }; s.lift.away = { aloft.value } }
+                    if (s.lift != null) LaunchedEffect(s) {
+                        s.landing.aloft = { aloft.value }; s.lift.away = { aloft.value }
+                        // The lettering flies where both ends have it: beside Home's big picture and on the film's page.
+                        val both = { aloft.value && s.landing.name != null && s.lift.nameRect() != null }
+                        s.landing.nameAloft = both; s.lift.nameAway = both
+                    }
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             val o = outOf(s)
@@ -177,6 +182,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (aloft.value) wordsAt(1f - outOf(s)) else 1f }) {
                             CompositionLocalProvider(LocalLanding provides s.landing) { saved.SaveableStateProvider("${s.depth}:${s.page}") { page(s.page) } }
                         }
+                        if (s.lift != null && aloft.value) FlyingName(s.lift, s.landing, { root }) { 1f - outOf(s) }
                     }
                 } }
                 if (s.leaving) Spacer(Modifier.fillMaxSize().drawBehind { outOf(s); drawLayer(shot) })
@@ -210,6 +216,28 @@ private data class Morph(val from: Shape, val to: Shape, val k: Float) : Shape {
             }
         }
     }
+}
+
+/** The film's lettering between the big picture it stood on and the page, [k] of the way there: one drawing, which moves and grows with the picture. */
+@Composable
+private fun FlyingName(lift: Lift, land: Landing, root: () -> Offset, k: () -> Float) {
+    val face = lift.nameFace ?: return
+    if (land.name == null) return
+    Box(Modifier.clearAndSetSemantics {}.layout { m, c ->
+        val a = lift.nameRect(); val b = land.name
+        if (a == null || b == null) return@layout layout(c.maxWidth, c.maxHeight) {}
+        val p = m.measure(Constraints(maxWidth = a.width.roundToInt().coerceAtLeast(1), maxHeight = a.height.roundToInt().coerceAtLeast(1)))
+        layout(c.maxWidth, c.maxHeight) {
+            val r = letteringAt(a, b, k()).translate(-root())
+            p.placeWithLayer(r.left.roundToInt(), r.top.roundToInt()) { val z = r.height / a.height; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = z; scaleY = z }
+        }
+    }) { face() }
+}
+
+/** Where a film's lettering stands [k] of the way from [a] to [b]. It keeps its own proportions, and grows by its height. */
+internal fun letteringAt(a: Rect, b: Rect, k: Float): Rect {
+    val t = k.coerceIn(0f, 1f); val high = a.height + (b.height - a.height) * t
+    return Rect(Offset(a.left + (b.left - a.left) * t, a.top + (b.top - a.top) * t), Size(a.width * high / a.height, high))
 }
 
 /** The picture between its card and its page, [k] of the way there: first the card's own face, then the page's picture in its place. */

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import app.aurora.touch.clearTheTable
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,7 +82,8 @@ abstract class RoundFiveBase(protected val device: String) {
         into(); tap("Films"); waitFor("Genres"); tap("All films"); waitFor("Sort: Added to server"); waitFor(card)
         val before = box(card).width
         tap("Sort: Added to server"); waitFor("Sort by"); tap(words("A to Z")); waitFor(hasContentDescription("Jump to a letter")); waitFor(card)
-        assertEquals("one size with the letters and without", before, box(card).width, 1f)
+        // The letters have a lane of 28 dp: beyond the margin that is 12 dp, which the posters of a line give up together.
+        assertEquals("one size with the letters and without", before, box(card).width, with(rule.density) { 4.dp.toPx() } + 1f)
         snap("letters")
     }
 
@@ -107,12 +109,12 @@ abstract class RoundFiveBase(protected val device: String) {
         into(); lounge("Your 20"); waitFor("so far"); snap("year")
         val year = java.time.LocalDate.now().year.toString()
         assertTrue("the year stands once", rule.onAllNodes(hasText(year)).fetchSemanticsNodes().size <= 1)
-        tap("Next"); waitFor("The numbers"); snap("year-numbers")
+        tap("Next"); waitFor("watched"); snap("year-numbers")
     }
 
     @Test fun youHasTwoPicturesAndQuietLines() {
         into(); rule.place("You", "Switch profile"); waitFor("History"); snap("you")
-        val list = box(hasContentDescription("My List.", substring = true) and hasClickAction()); val history = box(hasContentDescription("History.", substring = true) and hasClickAction()); val lounge = box(hasContentDescription("The Lounge.", substring = true) and hasClickAction())
+        val list = box(hasContentDescription("My List.", substring = true) and hasClickAction()); val history = box(hasContentDescription("History and hidden.", substring = true) and hasClickAction()); val lounge = box(hasContentDescription("The Lounge.", substring = true) and hasClickAction())
         assertEquals(list.top, history.top, 1f); assertTrue("the two are the largest", list.height > lounge.height * 1.5f)
     }
 }

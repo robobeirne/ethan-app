@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.BoxSet
@@ -165,6 +168,8 @@ fun SearchScreen(width: Int) {
     val nav = LocalNav.current
     var text by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<Load<List<Item>>?>(null) }
+    /** The words [results] are the answer to. Other words in the field have no answer yet. */
+    var answered by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf<List<Item>>(emptyList()) }
     var genres by remember { mutableStateOf<List<String>>(emptyList()) }
     var tiles by remember { mutableStateOf<List<Door>>(emptyList()) }
@@ -210,10 +215,11 @@ fun SearchScreen(width: Int) {
     LaunchedEffect(text, env.demo, again, letter) {
         val q = text.trim()
         if (short(q)) { results = null; return@LaunchedEffect }
-        SearchMemo.get(env, q)?.let { results = Load.Done(it); return@LaunchedEffect }
+        SearchMemo.get(env, q)?.let { results = Load.Done(it); answered = q; return@LaunchedEffect }
         delay(SEARCH_PAUSE_MS)
         if (results !is Load.Done) results = Load.Waiting
         results = try { Load.Done(exactFirst(env.catalog.search(q), q).also { SearchMemo.put(env, q, it) }) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
+        answered = q
     }
     // Box sets and Silo's own people search, a little after the titles. One that gets no answer says so in its place.
     LaunchedEffect(text, env.demo, again, letter) {
@@ -250,7 +256,9 @@ fun SearchScreen(width: Int) {
             .filter { it.personId != null }.distinctBy { it.personId }.take(12)
     }
     val genreHits = if (q.isEmpty()) genres else genres.filter { it.lowercase().contains(q) }
-    val cols = posterColumns(width)
+    // Beside large words a poster in a narrow column cuts its facts short: results are then rows, one to a line.
+    val rows = !short(q) && androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
+    val cols = if (rows) (if (isWide(width)) 2 else 1) else posterColumns(width)
     val cardWidth = if (isWide(width)) 140.dp else 112.dp
 
     // The tiles arrive after the first rows. A list keeps its place when something comes in above, which
@@ -288,15 +296,18 @@ fun SearchScreen(width: Int) {
                     Only.People.takeIf { people.isNotEmpty() })
                 val only = only.takeIf { it in kinds && kinds.size > 1 }
                 if (kinds.size > 1) ChipRow(Modifier.padding(bottom = 4.dp)) { kinds.forEach { k -> Chip(k.word, selected = only == k) { choose(if (only == k) null else k) } } }
-                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot(32))) {
+                // What was found for the words before stands on, quieter, until the answer to these is here.
+                val late = typed && answered != text.trim()
+                val quiet by androidx.compose.animation.core.animateFloatAsState(if (late) 0.55f else 1f, androidx.compose.animation.core.tween(app.aurora.touch.design.Motion.QUICK), label = "late")
+                LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = quiet }, list, contentPadding = PaddingValues(bottom = foot(32))) {
                 val titles = if (!typed) suggestions else found.orEmpty().filter { only == null || only == Only.Films && !it.isSeries && !it.isEpisode || only == Only.Series && (it.isSeries || it.isEpisode) }
-                if (typed && only == null && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
+                if (typed && only == null && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) if (late) item(key = "wait") { app.aurora.touch.design.Skeleton(app.aurora.touch.design.Bones.Grid, Modifier.height(420.dp)) } else item(key = "none") {
                     Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
                         T("“${text.trim()}” isn't on your server", Type.lead)
                         Gap(h = 8.dp)
                         T(when {
                             !requestsOn -> "Try another spelling, an actor, or a genre."
-                            requestable.isNotEmpty() -> "Your server can fetch these. Tap one to ask for it."
+                            requestable.isNotEmpty() && asked == true -> "Your server can fetch these. Tap one to ask for it."
                             asked == null -> "Asking what your server can fetch…"
                             asked == false -> "Couldn't ask what your server can fetch."
                             else -> "Your server can't fetch it either. Try another spelling, an actor, or a genre."
@@ -364,7 +375,7 @@ fun SearchScreen(width: Int) {
                     titles.chunked(cols).forEachIndexed { i, row ->
                         item(key = "titles-$i") {
                             Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { item -> if (typed) Found(item, q, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } else PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
+                                row.forEach { item -> if (typed) Found(item, q, Modifier.weight(1f), rows) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } else PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
                                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
@@ -468,16 +479,29 @@ internal fun typedIn(name: String, typed: String, ink: Color): androidx.compose.
 
 /** A find: its picture, its name in type with the typed letters bold, and one quiet line, why it is here or else its year. */
 @Composable
-private fun Found(item: Item, typed: String, modifier: Modifier, onTap: () -> Unit) {
+private fun Found(item: Item, typed: String, modifier: Modifier, row: Boolean, onTap: () -> Unit) {
     val env = LocalEnv.current
     val why = remember(item, typed) { whyFound(item, typed) }
     val quiet = why ?: posterLine(item).takeIf { it != item.title && !KidsMode.on }
-    Column(modifier) {
-        if (LocalDots.current) { PosterCard(item, env.catalog, line = quiet ?: "", onTap = onTap) }
+    val dots = LocalDots.current
+    val ink = G.ink
+    // The words belong to the poster: a finger on them opens the title too.
+    val opens = Modifier.pointerInput(item.id) { detectTapGestures { onTap() } }
+    val words: @Composable (Modifier) -> Unit = { m ->
+        Column(m.then(opens)) {
+            androidx.compose.foundation.text.BasicText(remember(item.title, typed, ink) { typedIn(item.title, typed, ink) }, Modifier.padding(top = if (dots || row) 0.dp else 8.dp),
+                style = Type.meta.copy(color = G.inkDim), maxLines = if (row) 3 else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (!dots || row) quiet?.let { T(it, Type.caption, color = G.inkDim, maxLines = if (row) 3 else if (why != null) 2 else 1) }
+        }
+    }
+    if (row) Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        PosterCard(item, env.catalog, Modifier.width(96.dp), named = false, onTap = onTap)
+        Gap(w = 16.dp)
+        words(Modifier.weight(1f))
+    }
+    else Column(modifier) {
+        if (dots) PosterCard(item, env.catalog, line = quiet ?: "", onTap = onTap)
         else PosterCard(item, env.catalog, named = false, onTap = onTap)
-        val ink = G.ink
-        androidx.compose.foundation.text.BasicText(remember(item.title, typed, ink) { typedIn(item.title, typed, ink) }, Modifier.padding(top = if (LocalDots.current) 0.dp else 8.dp),
-            style = Type.meta.copy(color = G.inkDim), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        if (!LocalDots.current) quiet?.let { T(it, Type.caption, color = G.inkDim, maxLines = if (why != null) 2 else 1) }
+        words(Modifier.fillMaxWidth())
     }
 }
