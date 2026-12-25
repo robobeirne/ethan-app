@@ -24,7 +24,10 @@ Television
 - Back lands on the card you left, on every page.
 - Search forgives a slip: a misspelled name offers "Did you mean". It says a name is not there only after films, people and box sets have all answered.
 - Settings has its own search, and the first page holds what people change.
-- After a jump of a minute or more, "Back to" the place you left waits one press Up for eight seconds Start over offers the same.
+- After a jump of a minute or more, "Back to" the place you left waits one press Up for eight seconds. Start over offers the same.
+- A film opens over the page you were on, also from Daylight, and Back brings the page up under the same picture. On a slower Fire TV the film fades out over the page.
+- Cards at rest carry a small dot in place of a badge. The words come with the focus.
+- A row which leaves the top of the screen fades before it meets the words of the hero.
 - "Ask who's watching" at the door: at every start, after a break, or never. A profile's PIN is asked again after each cold start.
 - A child no longer leaves Kids mode by any way we know of: Switch profile, Sign out, a failed page, an ended sign-in, the choice of servers, update prompts and links all wait behind the grown-ups' PIN or sum. The television offers a PIN once, when a child's profile first opens.
 
@@ -33,6 +36,7 @@ Phone and tablet
 - A menu on every card, Undo after every removal, pages that follow your finger, and Back to where you were.
 - Play stands after three lines on a title page, and Continue Watching shows on the first screen of Home.
 - The player holds the episode list, chapters, a sleep timer, subtitle size and timing, and quality. Held upright, a phone shows a second row of tools where it has the height, and keeps them behind More where it has not. A quality you pick holds for that film or series, or for all of them if you say so.
+- The picture, the facts and Play travel from Home's big picture to the title page. In Movie Night a quick second tap brings the next pair at once.
 - On Android a film which lost its connection waits and goes on by itself once the network is back.
 - Ready to watch: downloads which play on the spot stand in a row on Home, in Kids mode and Simple mode too.
 - Mark or download a season or a whole series in one step. The series page has a Download button with the word on it. "All before this" marks the earlier seasons too.
