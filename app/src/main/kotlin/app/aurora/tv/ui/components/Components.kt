@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.drawWithContent
@@ -262,7 +263,7 @@ fun Art(
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
                 colorFilter = if (mono || grey) MONO else null,
                 // A picture cut to fit a card is drawn a hair past its edges: rounded to whole points it left a pale line of ground at the foot.
-                modifier = if (scale == ContentScale.Crop && !obscure) Modifier.fillMaxSize().drawWithContent { scale(1f + 2f / size.minDimension.coerceAtLeast(200f)) { this@drawWithContent.drawContent() } }
+                modifier = if (scale == ContentScale.Crop && !obscure) Modifier.fillMaxSize().drawWithContent { clipRect { scale(1f + 2f / size.minDimension.coerceAtLeast(200f)) { this@drawWithContent.drawContent() } } }
                 else if (!ink || alignment == Alignment.BottomCenter) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
                     // The letters stand on the line. Their shadow or glow may reach past it.
                     val m = InkOnly.margins[resolved] ?: return@graphicsLayer

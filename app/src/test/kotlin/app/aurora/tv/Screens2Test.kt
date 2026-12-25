@@ -12,6 +12,7 @@ import app.aurora.tv.ui.nav.Tab
 import org.junit.Test
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 
@@ -298,7 +299,7 @@ class Screens2Test : ScreensBase() {
     @Test fun browseTomatometer() {
         graph.settings.foreignApart = false // all eight, the French and Korean films too
         show(Route.Browse(BrowseFilter(type = "movie", sort = "rating_rt_critic")))
-        rule.onNodeWithText("Any Tomatometer").performClick(); settle(1500)
+        rule.onNodeWithText("Any Tomatometer").performScrollTo().performClick(); settle(1500)
         rule.onNodeWithText("Fresh: 60% and up").assertExists()
         rule.onNodeWithText("90% and up").performClick(); settle()
         rule.onNodeWithText("Tomatometer 90% and up").assertExists()

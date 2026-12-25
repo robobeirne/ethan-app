@@ -147,7 +147,7 @@ fun TasteSeedScreen() {
                 Column(Modifier.weight(1f)) {
                     T("What do you love?", Type.headline)
                     Gap(h = 4.dp)
-                    T("OK ticks a title. ${Taste.earns(picked.size)}", Type.meta, maxLines = 1)
+                    T((if (picked.isEmpty()) "OK ticks a title. " else "") + Taste.earns(picked.size), Type.meta, maxLines = 1)
                 }
                 TasteMeter(picked.size)
                 Gap(w = 16.dp)
