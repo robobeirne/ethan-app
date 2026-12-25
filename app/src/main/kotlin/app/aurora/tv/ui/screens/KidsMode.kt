@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -142,6 +144,10 @@ fun KidsHome() {
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
     val list = rememberLazyListState()
+    // Before the page moves its friend stands beside the greeting in full. Among the rows it is smaller, and clear of every card.
+    val atTop by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
+    LaunchedEffect(atTop) { app.aurora.tv.ui.theme.Room.large = atTop }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.aurora.tv.ui.theme.Room.large = false } }
     // Hold OK, or Menu, on any card. What a menu takes away leaves the row at once.
     var menu by remember { mutableStateOf<Pair<KidsRow, Item>?>(null) }
     var hidden by remember { mutableStateOf(setOf<String>()) }
@@ -222,42 +228,74 @@ private fun KidsHeader(name: String?) {
 /** A big card cut to the shape of the place it hangs in. In focus it wears a sunny border and moves the way its place moves. */
 @Composable
 private fun KidsCard(item: Item, wide: Boolean, dough: Color, modifier: Modifier, onFocus: (Boolean) -> Unit, onMenu: () -> Unit, onClick: () -> Unit) {
-    val w = if (wide) 248.dp else 136.dp
-    val h = if (wide) 140.dp else 204.dp
+    // Six posters or three stills stand whole on a page. Of the next one only its edge shows, never half a name.
+    val w = if (wide) 272.dp else 128.dp
+    val h = if (wide) 153.dp else 192.dp
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val under = if (item.isEpisode) item.episodeLabel else null
     var focused by remember { mutableStateOf(false) }
     val shape = rememberCut()
     // A biscuit holds its picture inside its rim: the scallops stay whole at rest, and no word meets one.
-    val rim = if (app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Scallop) 10.dp else 0.dp
+    val place = app.aurora.tv.ui.theme.Look.now
+    val tray = place.spec.cut == app.aurora.silo.look.Cut.Scallop
+    val rim = if (tray) 12.dp else 0.dp
+    val inside = RoundedCornerShape(if (tray) G.rSmall else 0.dp)
     Column(Modifier.width(w)) {
         Box(Modifier.sway(focused)) {
             // The place's own light falls round the card, outside its border.
             if (focused) Box(Modifier.matchParentSize().glow(shape, G.haloOf(KidsLook.sun)))
+            // A tray's ring stands outside its scallops alone: drawn first, twice as wide, with the tray laid over its inner half.
+            if (focused && tray) Box(Modifier.matchParentSize().graphicsLayer { scaleX = 1.07f; scaleY = 1.07f }.drawBehind {
+                drawOutline(shape.createOutline(size, layoutDirection, this), Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            })
+            if (focused && place.scene == app.aurora.silo.look.Scene.Sea) Bubbles(item.id)
             Focusable(onClick, modifier.size(w, h), shape = shape, scale = 1.07f, ring = false, onLongClick = onMenu, onPlay = app.aurora.tv.ui.components.playKey(item),
                 onFocus = { focused = it; onFocus(it) }, label = name + (under?.let { ", $it" } ?: "") + if (item.isSeries) ", series" else "") { f ->
                 val art = if (wide) (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl else item.posterUrl ?: item.seriesPosterUrl
-                if (rim > 0.dp) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.lerp(dough, Color.White, 0.42f)))
-                Art(art, Modifier.fillMaxSize().padding(rim).clip(RoundedCornerShape(if (rim > 0.dp) 8.dp else 0.dp)), placeholder = G.surface)
+                if (rim > 0.dp) Box(Modifier.fillMaxSize().background(if (f) KidsLook.sun else androidx.compose.ui.graphics.lerp(dough, Color.White, 0.42f)))
+                Art(art, Modifier.fillMaxSize().padding(rim).clip(inside), placeholder = G.surface)
+                // By day a dark poster is lifted a little, so it belongs to the bright room. In focus it has its own depth back.
+                if (place.spec.light && !f) Box(Modifier.fillMaxSize().padding(rim).clip(inside).background(Color.White.copy(alpha = 0.10f)))
                 if (art == null) T(name, KidsLook.name, Modifier.align(Alignment.Center).padding(12.dp), maxLines = 4)
                 if (wide) {
-                    Box(Modifier.fillMaxSize().padding(rim).clip(RoundedCornerShape(if (rim > 0.dp) 8.dp else 0.dp)).background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.7f))))
+                    Box(Modifier.fillMaxSize().padding(rim).clip(inside).background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.7f))))
                     if (f) Box(Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(KidsLook.sun), contentAlignment = Alignment.Center) { Icon(Icons.play, 22.dp, KidsLook.onSun) }
                     // Clear of the corners, whatever the card's cut.
                     item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth().height(5.dp)) }
                 }
                 // The edge is drawn at rest too, thin: the shape reads before the hand is on it.
-                Box(Modifier.fillMaxSize().border(if (f) 4.dp else 1.5.dp, if (f) KidsLook.sun else G.ink.copy(alpha = if (rim > 0.dp) 0.12f else 0.3f), shape))
+                if (!tray || !f) Box(Modifier.fillMaxSize().border(if (f) 4.dp else 1.5.dp, if (f) KidsLook.sun else G.ink.copy(alpha = if (rim > 0.dp) 0.12f else 0.3f), shape))
             }
         }
         // A poster carries its own name. A still does not: its name stands under it, on the line of the place's own border.
         if (wide) {
             Gap(h = 12.dp)
-            T(name, KidsLook.name, color = if (focused) G.ink else G.inkDim, maxLines = 1)
-            T(under.orEmpty(), Type.meta, color = G.muted, maxLines = 1)
+            // In from the card's edge, under its flat part: the card that only peeks in shows no letter of its name.
+            T(name, KidsLook.name, Modifier.padding(horizontal = 16.dp), color = if (focused) G.ink else G.inkDim, maxLines = 1)
+            T(under.orEmpty(), Type.meta, Modifier.padding(horizontal = 16.dp), color = G.muted, maxLines = 1)
         }
     }
 }
+
+/** Three bubbles that rise from a card as it takes focus, once. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.Bubbles(of: String) {
+    if (app.aurora.tv.ui.theme.Motion.reduced) return
+    val up = remember(of) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(of) { up.animateTo(1f, androidx.compose.animation.core.tween(1900, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+        val t = up.value
+        if (t >= 1f) return@Canvas
+        for ((x, r, late) in BUBBLES) {
+            val k = ((t - late) / (1f - late)).coerceIn(0f, 1f)
+            if (k <= 0f) continue
+            val a = (1f - k) * 0.9f; val at = androidx.compose.ui.geometry.Offset(size.width * x + kotlin.math.sin(k * 9f + x * 6) * 3.dp.toPx(), 8.dp.toPx() - k * 58.dp.toPx())
+            drawCircle(Color.White.copy(alpha = a), r.dp.toPx(), at, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = a), r.dp.toPx() * 0.26f, at - androidx.compose.ui.geometry.Offset(r.dp.toPx() * 0.3f, r.dp.toPx() * 0.35f))
+        }
+    }
+}
+private val BUBBLES = listOf(Triple(0.30f, 5f, 0f), Triple(0.62f, 3.4f, 0.14f), Triple(0.48f, 6.4f, 0.28f))
 
 /** A sum only a grown-up answers at a glance. The same two numbers for a whole visit, so a wrong guess teaches nothing new. */
 class GrownUpSum(val a: Int, val b: Int) {
@@ -432,7 +470,7 @@ private fun PlacePicture(p: app.aurora.tv.ui.theme.Palette, name: String, faces:
 /** Hides what has gone up past the top of a [moved] list, before it meets what the place has hanging there. */
 private fun Modifier.topFade(moved: () -> Boolean): Modifier = graphicsLayer { compositingStrategy = if (moved()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.drawWithContent {
     drawContent()
-    if (moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0.72f to Color.Transparent, 1f to Color.Black, endY = 60.dp.toPx()), size = size.copy(height = 60.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    if (moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0.8f to Color.Transparent, 1f to Color.Black, endY = 60.dp.toPx()), size = size.copy(height = 60.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
 }
 
 /** Asks for a new PIN twice. Two that differ start again, and say so on the pad itself. */

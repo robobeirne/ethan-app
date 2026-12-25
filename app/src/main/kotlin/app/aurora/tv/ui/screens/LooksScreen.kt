@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
@@ -77,11 +80,13 @@ fun LooksScreen(kids: Boolean) {
     LaunchedEffect(on) { on?.let { delay(140); wear(it.id) } }
     // Whatever was tried on comes off with the page. What was chosen is in the settings by then.
     DisposableEffect(Unit) { onDispose { graph.dress() } }
-    // One film of yours hangs in every door, so what differs is the place.
+    // The same film of yours, with the same posters under it, stands in every door, so what differs is the place.
     val film = rememberLoader("look-film" to kids) {
-        if (kids) kidsFaces(graph).firstOrNull()?.posterUrl
-        else (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home()).flatMap { it.items }.firstNotNullOfOrNull { it.seriesBackdropUrl ?: it.backdropUrl }
-    }.load.let { (it as? app.aurora.tv.ui.components.Load.Ready)?.value }
+        if (kids) kidsFaces(graph).mapNotNull { it.posterUrl }.take(1)
+        else (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home()).flatMap { it.items }.let { all ->
+            listOfNotNull(all.firstNotNullOfOrNull { it.seriesBackdropUrl ?: it.backdropUrl }) + all.mapNotNull { it.seriesPosterUrl ?: it.posterUrl }.distinct().take(3)
+        }
+    }.load.let { (it as? app.aurora.tv.ui.components.Load.Ready)?.value }.orEmpty()
     // One row, edge to edge, whatever their number: no hole at the end and none left over.
     val gap = 16.dp
     val wide = (864.dp - gap * (looks.size - 1)) / looks.size
@@ -122,33 +127,69 @@ fun LooksScreen(kids: Boolean) {
 }
 
 /**
- * A look seen through a doorway: its scene from top to foot, and [film] hanging in it in the place's own cut and light.
- * A grown-up look also shows its letters, its button and its line of progress.
+ * A look seen through a doorway: its scene from top to foot. In a child's place one poster hangs in the place's own cut.
+ * A grown-up look shows a small Home: the first of [art] as the big picture, a name and a button on it, and the others as posters in a row.
  */
 @Composable
-fun LookDoor(p: Palette, modifier: Modifier, film: String? = null) {
+fun LookDoor(p: Palette, modifier: Modifier, art: List<String> = emptyList()) {
     val density = LocalDensity.current.density
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val art by produceState<ImageBitmap?>(null, p.id, size) {
+    val scene by produceState<ImageBitmap?>(null, p.id, size) {
         if (size.width > 0 && p.scene != Scene.Plain && p.scene != Scene.Aurora) value = SceneArt.door(p.scene, size.width / density, size.height / density, density)
     }
     Box(modifier.clip(RoundedCornerShape(G.rCard)).onSizeChanged { size = it }.drawBehind {
         drawRect(p.ground)
-        art?.let { drawImage(it) }
+        scene?.let { drawImage(it) }
     }) {
         if (p.scene == Scene.Aurora) Sky(look = p, strength = 1.5f)
-        if (p.spec in Looks.children && film != null) Hung(p, film, Modifier.align(Alignment.Center).size(84.dp, 126.dp), remember(p.id) { CutShape(p.spec.cut, p.spec.corner * 0.6f) })
-        if (p.spec in Looks.adults) Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-            if (film != null) { Hung(p, film, Modifier.fillMaxWidth().height(56.dp), RoundedCornerShape((p.spec.corner * 0.6f).dp)); Gap(h = 12.dp) }
-            T("Aa", p.styles.headline.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight, fontStyle = p.styles.display.fontStyle), color = p.ink)
-            Gap(h = 12.dp)
-            Box(Modifier.size(48.dp, 16.dp).background(p.focus, CircleShape))
-            Gap(h = 12.dp)
-            Box(Modifier.size(80.dp, 4.dp).clip(CircleShape).background(p.ink.copy(alpha = 0.2f))) { Box(Modifier.size(48.dp, 4.dp).background(Brush.horizontalGradient(listOf(p.accent, p.accentTo)), CircleShape)) }
-        }
+        if (p.spec in Looks.children) art.firstOrNull()?.let { Hung(p, it, Modifier.align(Alignment.Center).size(84.dp, 126.dp), remember(p.id) { CutShape(p.spec.cut, p.spec.corner * 0.6f) }) }
+        else SmallHome(p, art)
         Box(Modifier.fillMaxSize().border(1.dp, G.ink.copy(alpha = 0.14f), RoundedCornerShape(G.rCard)))
     }
 }
+
+/** Home in small: everything stands at the same height in every look, so two doors side by side show only what the look changes. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.SmallHome(p: Palette, art: List<String>) {
+    val s = p.spec
+    val round = RoundedCornerShape((s.corner * 0.5f).dp)
+    // The picture fills the top and goes into the page at its foot.
+    art.firstOrNull()?.let { film ->
+        Box(Modifier.fillMaxWidth().height(PICTURE).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0f to p.artShade.copy(alpha = 0f), 0.45f to p.artShade.copy(alpha = 0.35f), 0.75f to p.artShade.copy(alpha = 0.75f), 1f to p.artShade.copy(alpha = 0.85f)))
+            drawRect(Brush.verticalGradient(0.72f to Color.Black, 0.86f to Color.Black.copy(alpha = 0.72f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalLit provides false) { Art(film, Modifier.fillMaxSize(), placeholder = p.surface, mono = s.mono) }
+        }
+    }
+    Column(Modifier.padding(start = 12.dp, top = 72.dp)) {
+        // Wide letters are set smaller, so the word is whole in every door.
+        val wide = s.names == app.aurora.silo.look.Face.Wide
+        T("Tonight", (if (wide) Type.caption else Type.title).copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight, fontStyle = p.styles.display.fontStyle), modifier = Modifier.paddingFromBaseline(top = 24.dp), color = p.onArt, maxLines = 1)
+        Gap(h = 8.dp)
+        Box(Modifier.size(44.dp, 16.dp).background(p.focus, s.control?.let { RoundedCornerShape((it * 0.5f).dp) } ?: CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, 8.dp, p.onFocus) }
+    }
+    Column(Modifier.padding(start = 12.dp, top = PICTURE + 12.dp)) {
+        Box(Modifier.size(48.dp, 4.dp).background(p.ink.copy(alpha = 0.8f), RoundedCornerShape((s.corner * 0.2f).dp)))
+        Gap(h = 8.dp)
+        // The row runs past the door, as a row runs past the screen.
+        Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            art.drop(1).forEachIndexed { i, poster ->
+                Column {
+                    Box(Modifier.size(56.dp, 84.dp).clip(round).background(p.surface)) { Art(poster, Modifier.fillMaxSize(), placeholder = p.surface, mono = s.mono && i > 0) }
+                    if (i == 0) {
+                        Gap(h = 8.dp)
+                        Box(Modifier.size(56.dp, 4.dp).clip(CircleShape).background(p.ink.copy(alpha = 0.2f))) {
+                            Box(Modifier.size(32.dp, 4.dp).background(s.line?.let { androidx.compose.ui.graphics.SolidColor(Color(it)) } ?: Brush.horizontalGradient(listOf(p.accent, p.accentTo)), CircleShape))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+private val PICTURE = 148.dp
 
 /** One film as it hangs in the look [p], whatever look the page itself wears: its cut, its line, its colours or none. */
 @Composable

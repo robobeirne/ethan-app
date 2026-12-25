@@ -21,12 +21,8 @@ class LookSpec(
     val onArt: Long = ink, val artShade: Long = ground,
     val corner: Int = 12, val reading: Face = Face.Letters, val names: Face = Face.Narrow,
     val scene: Scene = Scene.Plain,
-    /** The big picture on Home stands in a frame instead of filling the screen. */
-    val framed: Boolean = false,
-    /** The line round that frame, run from one colour to the other. None for a bare edge. */
+    /** The line round a picture a hand-held screen hangs on the page, run from one colour to the other. None for a bare edge. A television hangs none. */
     val frameLine: List<Long> = emptyList(),
-    /** How far the frame keeps from the top and the right edge, so the scene shows round it. */
-    val frameTop: Int = 16, val frameEnd: Int = 24,
     /** The face of the names above rows. */
     val headings: Face = reading,
     /** Names lean, like lettering on a car. */
@@ -37,14 +33,20 @@ class LookSpec(
     val stage: String? = null,
     /** One colour per row, in turn: the marks beside the names of a child's rows. */
     val marks: List<Long> = emptyList(),
-    /** The big picture runs off the top and the right edge and keeps clean edges to the page beside and under it. A screen that can't draw it so frames it instead: see [framed]. */
+    /** The big picture runs off the top and the right edge, and the bright page stands plain beside and under it. */
     val bleed: Boolean = false,
-    /** Where that picture starts, when something hangs along the top of the page. */
-    val bleedTop: Int = 0,
     /** The light round what you stand on is this look's own [halo]. Else it takes the colour of the artwork. */
     val haloOwn: Boolean = false, val halo: Long = focus,
     /** The outline of a child's cards, and how the card in focus moves. */
     val cut: Cut = Cut.Round, val sway: Sway = Sway.Still,
+    /** The corner of a button, a chip and a small label. None for the round ends of a pill. */
+    val control: Int? = null,
+    /** The one line that carries this look's colour, on a film's progress and beside the page you are on. None for the usual ones. */
+    val line: Long? = null,
+    /** How wide a film's own card stands on a television, in dp. A poster is as much larger or smaller. */
+    val wide: Int = 164,
+    /** The names above rows: their size, and the air between their letters as a share of it. */
+    val headingSize: Int = 16, val headingAir: Float = 0f,
 )
 
 /**
@@ -83,7 +85,7 @@ enum class Cut {
             }
             Hatch -> {
                 // Eight sides. Each corner is planed, and each new corner eased by a short curve.
-                val c = short * 0.17f; val e = short * 0.05f; val k = e * 0.7071f
+                val c = minOf(corner, short * 0.17f); val e = c * 0.3f; val k = e * 0.7071f
                 "M${n(c + e)},0 L${n(w - c - e)},0 Q${n(w - c)},0 ${n(w - c + k)},${n(k)} L${n(w - k)},${n(c - k)} Q${n(w)},${n(c)} ${n(w)},${n(c + e)} L${n(w)},${n(h - c - e)} Q${n(w)},${n(h - c)} ${n(w - k)},${n(h - c + k)} " +
                     "L${n(w - c + k)},${n(h - k)} Q${n(w - c)},${n(h)} ${n(w - c - e)},${n(h)} L${n(c + e)},${n(h)} Q${n(c)},${n(h)} ${n(c - k)},${n(h - k)} L${n(k)},${n(h - c + k)} Q0,${n(h - c)} 0,${n(h - c - e)} " +
                     "L0,${n(c + e)} Q0,${n(c)} ${n(k)},${n(c - k)} L${n(c - k)},${n(k)} Q${n(c)},0 ${n(c + e)},0 Z"
@@ -113,7 +115,10 @@ enum class Cut {
 }
 
 /** Where a card in focus stands at one moment: moved by [dx] and [dy] dp, leaned by [turn] degrees, stretched. [hang] is where it hangs from, down its height. */
-class Pose(val dx: Float = 0f, val dy: Float = 0f, val turn: Float = 0f, val wide: Float = 1f, val tall: Float = 1f, val hang: Float = 0.5f)
+class Pose(val dx: Float = 0f, val dy: Float = 0f, val turn: Float = 0f, val wide: Float = 1f, val tall: Float = 1f, val hang: Float = 0.5f) {
+    /** [share] of this pose, on the way to rest. */
+    fun part(share: Float) = Pose(dx * share, dy * share, turn * share, 1f + (wide - 1f) * share, 1f + (tall - 1f) * share, hang)
+}
 
 /** How the card a child stands on moves, each place in its own way. Small, slow, and back at rest at the start and the end of each [LOOP]. */
 enum class Sway {
@@ -142,6 +147,13 @@ enum class Sway {
         }
     }
 
+    /** The pose after [turns] loops of [all]. The last of them dies away, so the card comes to rest and never just stops. */
+    fun fading(turns: Float, all: Int): Pose {
+        if (turns >= all) return Pose()
+        val left = (all - turns).coerceIn(0f, 1f)
+        return at(turns % 1f).part(left * left * (3f - 2f * left))
+    }
+
     companion object { /** One loop, in milliseconds. */ const val LOOP = 4_200 }
 }
 
@@ -163,7 +175,7 @@ object Looks {
         ink = 0xFF1D1A16, inkDim = 0xFF4A443B, muted = 0xFF6B6459,
         accent = 0xFFB93A12, onAccent = 0xFFFFFFFF, accentTo = 0xFFE08A1E,
         focus = 0xFFC93F14, onFocus = 0xFFFFFFFF, onArt = 0xFFFBF7EF, artShade = 0xFF1C1712,
-        corner = 14, scene = Scene.Paper, framed = true, bleed = true, light = true, stage = "daylight-stage", haloOwn = true,
+        corner = 14, scene = Scene.Paper, bleed = true, light = true, stage = "daylight-stage", haloOwn = true,
     )
     /** Daylight with the lights down: what a title page and the player wear in it. */
     private val daylightStage = LookSpec(
@@ -180,7 +192,7 @@ object Looks {
         accent = 0xFFE9B949, onAccent = 0xFF2A1803, accentTo = 0xFFF6DD94,
         focus = 0xFFF3CC6B, onFocus = 0xFF2A1206,
         corner = 6, reading = Face.Book, names = Face.Serif, headings = Face.Serif, scene = Scene.Velvet, haloOwn = true, halo = 0xFFFFB45C,
-        framed = true, frameLine = listOf(0xFFF6DD94, 0xFFB57B1E), frameTop = 32, frameEnd = 68,
+        frameLine = listOf(0xFFF6DD94, 0xFFB57B1E),
     )
     val noir = LookSpec(
         "noir", "Noir", "Black and white, until you stand on a picture",
@@ -188,21 +200,22 @@ object Looks {
         ink = 0xFFFFFFFF, inkDim = 0xFFC8C8C8, muted = 0xFF9A9A9A,
         accent = 0xFFFFFFFF, onAccent = 0xFF000000,
         corner = 2, names = Face.Wide, headings = Face.Wide, scene = Scene.Blinds, mono = true, haloOwn = true,
+        control = 2, headingSize = 14, headingAir = 0.02f,
     )
     val neon = LookSpec(
         "neon", "Neon", "A sign of a pink sun over an open road",
         ground = 0xFF0F0722, surface = 0xFF221440, surfaceHi = 0xFF35205E, panel = 0xFA180C33,
         ink = 0xFFFDF5FF, inkDim = 0xFFD6C6EE, muted = 0xFFAD9BD0,
-        accent = 0xFFFF5CA8, onAccent = 0xFF2E0218, accentTo = 0xFF3FE0FF,
+        accent = 0xFFFF5CA8, onAccent = 0xFF2E0218, accentTo = 0xFFFFA3CF,
         focus = 0xFF5CEBFF, onFocus = 0xFF07202E,
-        corner = 18, reading = Face.Grid, scene = Scene.Horizon, slant = true, haloOwn = true,
-        framed = true, frameLine = listOf(0xFFFF5CA8, 0xFF3FE0FF), frameTop = 16, frameEnd = 24,
+        corner = 18, reading = Face.Grid, scene = Scene.Horizon, slant = true, haloOwn = true, halo = 0xFFFF5CA8,
+        frameLine = listOf(0xFFFF5CA8, 0xFF3FE0FF),
     )
     val classic = LookSpec(
-        "classic", "Classic", "The plain ground and red accent of the first releases",
-        ground = 0xFF0F0F10, surface = 0xFF1C1C1E, surfaceHi = 0xFF2A2A2D, panel = 0xFA18181A,
-        ink = 0xFFF5F5F2, inkDim = 0xFFCACAC5, muted = 0xFFA2A2A7,
-        accent = 0xFFE8473B, onAccent = 0xFF000000,
+        "classic", "Classic", "Black, large pictures and one red line",
+        ground = 0xFF000000, surface = 0xFF1A1A1A, surfaceHi = 0xFF2B2B2B, panel = 0xFA141414,
+        ink = 0xFFFFFFFF, inkDim = 0xFFCCCCCC, muted = 0xFFA0A0A0,
+        accent = 0xFFFFFFFF, onAccent = 0xFF000000, line = 0xFFE8473B, corner = 4, control = 4, wide = 184,
     )
 
     val night = LookSpec(
@@ -225,8 +238,8 @@ object Looks {
         "space", "Outer Space", "A ringed planet, a rocket and the edge of a new world",
         ground = 0xFF070B14, surface = 0xFF1A2438, surfaceHi = 0xFF2B3A57, panel = 0xFA0F1626,
         ink = 0xFFFFFFFF, inkDim = 0xFFD5E2F5, muted = 0xFF9FB4D3,
-        accent = 0xFF6CF0C2, onAccent = 0xFF04291D, focus = 0xFFFF7A59, onFocus = 0xFF2A0B02,
-        corner = 20, reading = Face.Round, names = Face.Round, scene = Scene.Space, haloOwn = true, cut = Cut.Hatch, sway = Sway.Drift,
+        accent = 0xFFFF9A78, onAccent = 0xFF2A0B02, focus = 0xFF7BF0C8, onFocus = 0xFF04291D,
+        corner = 14, reading = Face.Round, names = Face.Round, scene = Scene.Space, haloOwn = true, cut = Cut.Hatch, sway = Sway.Drift,
         marks = listOf(0xFF6CF0C2, 0xFFFF7A59, 0xFFFFD166, 0xFFB79CFF, 0xFF6EC6FF, 0xFFFF9ACB),
     )
     val jungle = LookSpec(
@@ -242,7 +255,7 @@ object Looks {
         ground = 0xFFFFE9F0, surface = 0xFFFFFFFF, surfaceHi = 0xFFFFD3E2, panel = 0xFCFFF6F9,
         ink = 0xFF4A2116, inkDim = 0xFF6A3A2B, muted = 0xFF7E4E3E,
         accent = 0xFFC2256B, onAccent = 0xFFFFFFFF, focus = 0xFFD62B73, onFocus = 0xFFFFFFFF, onArt = 0xFFFFF6FA, artShade = 0xFF3B0D2A,
-        corner = 26, reading = Face.Round, names = Face.Round, scene = Scene.Sweets, framed = true, bleed = true, bleedTop = 26, light = true, stage = "sweets-stage", haloOwn = true, cut = Cut.Scallop, sway = Sway.Jelly,
+        corner = 26, reading = Face.Round, names = Face.Round, scene = Scene.Sweets, bleed = true, light = true, stage = "sweets-stage", haloOwn = true, cut = Cut.Scallop, sway = Sway.Jelly,
         marks = listOf(0xFFE9437F, 0xFFF0932B, 0xFF21A38B, 0xFF7E57C2, 0xFF2E86DE, 0xFFE056A0),
     )
     /** Sweet Shop after closing time, for a title page and the player. */

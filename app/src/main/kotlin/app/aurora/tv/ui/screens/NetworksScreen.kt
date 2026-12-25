@@ -165,12 +165,12 @@ private fun ShelfHeading(shelf: NetworkShelf, size: Int) {
 
 /** One network: its colour, its name in the marquee face, and how many series it has here. */
 @Composable
-fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 20, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 20, among: List<String> = emptyList(), onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     // A picture from one of its own titles stands behind the name.
     val top = (rememberTileArt(tile.filter()) as? Load.Ready)?.value?.item
     BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
         modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(),
-        art = top?.backdropUrl ?: top?.seriesBackdropUrl, onFocus = onFocus, onClick = onClick)
+        art = top?.backdropUrl ?: top?.seriesBackdropUrl, among = among, onFocus = onFocus, onClick = onClick)
 }
 
 /** Where a brand's logo loads from, or null when its tile keeps the name in type: no logo known, logos off, or the demo. */
@@ -186,12 +186,12 @@ fun brandLogo(name: String): String? {
  * logo, with [tally], a bare count, beside the name where the page counts titles: the name
  * gets the width, and a screen reader still hears "41 series" from the tile's label. A brand with no logo keeps
  * its name in the marquee face over [caption], and so does a tile whose logo does not load:
- * the name stands in once the wait gets long, and stays if the load fails.
+ * the name stands in once the wait gets long, and stays if the load fails. Names that stand in one row, [among], share one size.
  */
 @Composable
 fun BrandCard(
     name: String, tint: Long, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, fr: FocusRequester? = null,
-    nameSize: Int = 20, spoken: String = name, tally: String? = null, art: String? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
+    nameSize: Int = 20, spoken: String = name, tally: String? = null, art: String? = null, among: List<String> = emptyList(), onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
 ) {
     val colour = G.tint(Color(tint))
     val logo = brandLogo(name)
@@ -219,7 +219,7 @@ fun BrandCard(
             AsyncImage(request, null, box.testTag("logo:$name"), contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
         }
         if (typed) Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
+            app.aurora.tv.ui.components.FitWords(name, listOf(nameSize.sp, 20.sp, 16.sp).distinct(), with = among)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             // A logo names the brand to those who know it. The name in type names it to everyone else.
@@ -242,14 +242,14 @@ fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: 
     Column {
         T(if (studios) STUDIO_ROW else NETWORK_ROW, Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
         CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(TILE_W, TILE_H), if (i == 0) head else null, nameSize = 20) { onOpen(t) } } }
+            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(TILE_W, TILE_H), if (i == 0) head else null, nameSize = 20, among = top.map { it.name }) { onOpen(t) } } }
             item(key = "all-networks") {
                 app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(TILE_W, TILE_H), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
                     Box(Modifier.fillMaxSize().background(G.surface))
                     Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(if (studios) "All studios" else "All networks", 20.sp, maxLines = 1)
+                        app.aurora.tv.ui.components.FitLine(if (studios) "All studios" else "All networks", Type.marquee, listOf(20.sp, 16.sp), plain = Type.title)
                         T("${tiles.size} on shelves", Type.caption, maxLines = 1)
                     }
                 } }

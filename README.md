@@ -40,7 +40,7 @@ Getting around
 - Seven places in the side menu: Search, Home, Films, Series, Kids, International, My List. Settings sits below.
 - Your profile's row at the top opens a page of your own: Switch profile, Notifications, Coming Up, the Lounge. The row shows your unread count.
 - Back returns focus to the card, chip or door you came from.
-- Settings, Interface, Look switches to Classic: a flat ground and a red accent. Classic stays in every later release.
+- Settings, Interface, Look switches to Classic: a black ground, larger pictures and one red line. Classic stays in every later release.
 
 Home
 - Opens on the title you are part-way through, with Resume in focus, the time left and the time the title would end. One press continues.

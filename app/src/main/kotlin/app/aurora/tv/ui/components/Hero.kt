@@ -38,11 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import app.aurora.tv.ui.theme.Look
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,34 +68,23 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
  */
 @Composable
 fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, frame: (() -> Dp)? = null) {
-    // A bright look lets the picture run off the top and the right, and melt into the paper.
+    val bleed = frame != null && Look.now.spec.bleed
     // The page behind a card shows the same picture: opening the title moves only its lettering.
-    app.aurora.tv.ui.nav.Lift.behind = if (frame != null && Look.now.spec.framed) null else url
-    if (frame != null && Look.now.spec.bleed) return Bleed(frame, Look.now.spec.bleedTop.dp) { BackdropArt(url, Modifier, 1f) }
-    // Some looks hang the picture on the page in a frame, as high as [frame] says. The page's own ground stays round it.
-    if (frame != null && Look.now.spec.framed) {
-        Box(modifier.fillMaxSize()) {
-            val look = Look.now
-            val shape = RoundedCornerShape(G.rPanel)
-            val line = look.spec.frameLine.map { Color(it) }
-            Box(Modifier.padding(start = FRAME_X, top = look.spec.frameTop.dp, end = look.spec.frameEnd.dp).fillMaxWidth().layout { m, c ->
-                // Every frame ends on the same line, however far its look keeps it from the top.
-                val h = (frame() + 22.dp - look.spec.frameTop.dp).roundToPx()
-                val p = m.measure(c.copy(minHeight = h, maxHeight = h)); layout(p.width, h) { p.place(0, 0) }
-            }.clip(shape).then(if (line.size > 1) Modifier.border(2.dp, Brush.linearGradient(line), shape) else Modifier)) { BackdropArt(url, Modifier, 1f) }
-        }
-        return
-    }
-    BackdropArt(url, modifier, foot)
+    app.aurora.tv.ui.nav.Lift.behind = if (bleed) null else url
+    // A bright look lets the picture run off the top and the right, and melt into the paper. Any other fills the screen with it.
+    if (bleed) Bleed(frame!!) { BackdropArt(url, Modifier, 1f) } else BackdropArt(url, modifier, foot)
+    // The room round it, in light and in what hangs before it: never a line.
+    app.aurora.tv.ui.theme.Room.Over(frame?.let { f -> { ((f() - ROWS_FOOT).value / BILL_RISE).coerceIn(0f, 1f) } })
 }
 
-/** Where words along the top of a page may start: clear of the picture's frame, in a look that hangs one. */
-fun topWords(): Dp = Look.now.spec.let { s ->
-    val edge = if (s.bleed) s.bleedTop else if (s.framed) s.frameTop else 0
-    maxOf(G.safeTop + 2.dp, if (edge == 0) 0.dp else (edge + 14).dp)
-}
+/** How low the big picture of a main page ends among the rows, and how much lower at the top of the page, in dp. */
+private val ROWS_FOOT = 234.dp
+private const val BILL_RISE = 113f
 
-/** Where a framed picture starts: a little left of the page's words. */
+/** Where words along the top of a page may start: clear of the swag or the awning in a look that hangs one. */
+fun topWords(): Dp = if (Look.now.scene == app.aurora.silo.look.Scene.Velvet || Look.now.scene == app.aurora.silo.look.Scene.Sweets) 32.dp else G.safeTop + 2.dp
+
+/** Where a picture on paper starts: a little left of the page's words, and clear of the side rail with its badge. */
 val FRAME_X = 68.dp
 
 @Composable
@@ -115,19 +100,19 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.72f), 0.52f to shade.copy(alpha = 0.28f), 0.74f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) 0.86f else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
-        if (Look.now.scene == app.aurora.silo.look.Scene.Blinds) BlindShadow()
+        if (Look.now.scene == app.aurora.silo.look.Scene.Blinds) BlindShadow(if (foot < 1f) 0.55f else 1f)
     }
 }
 
 /** The shadow of a venetian blind across the bright side of a picture: the Noir look's own light. */
 @Composable
-private fun BlindShadow() = androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+private fun BlindShadow(strength: Float) = androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
     val slat = 17.dp.toPx(); val thick = slat * 0.42f; val from = size.width * 0.46f; val rise = size.width * 0.07f
     val ink = Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color(0x33000000), 1f to Color(0x47000000), startX = from, endX = size.width)
     val p = androidx.compose.ui.graphics.Path()
     var y = -rise
     while (y < size.height * 0.62f) { p.moveTo(from, y + rise); p.lineTo(size.width, y); p.lineTo(size.width, y + thick); p.lineTo(from, y + rise + thick); p.close(); y += slat }
-    clipRect { drawPath(p, ink) }
+    clipRect { drawPath(p, ink, alpha = strength) }
 }
 
 /** One line of facts, in one voice: year, length, rating, 4K, and one score. The rest waits under Details. */

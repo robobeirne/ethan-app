@@ -414,6 +414,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         Backdrop(item.backdropUrl, foot = 0.55f)
         // As the page moves up its words cross the bright part of the picture: the picture steps back to let them read.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (page.value / 200.dp.toPx()).coerceIn(0f, 1f) * 0.9f }.background(G.ground))
+        app.aurora.tv.ui.theme.Room.Kept { page.value / 400f }
         // Down among the rows the page folds: its words go, and the title stands small at the top.
         if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((page.value - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp) }
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {

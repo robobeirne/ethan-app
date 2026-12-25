@@ -138,6 +138,7 @@ import app.aurora.tv.ui.nav.Navigator
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.nav.Tab
 import app.aurora.tv.ui.theme.haloOf
+import app.aurora.tv.ui.theme.markOf
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
@@ -449,7 +450,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
 
     // The menu stands in the dark side of the page's own picture: the page has stepped aside (see MainScreen), and this
     // takes the rest of its light away under the names and lets go just past them.
-    val dark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), app.aurora.tv.ui.theme.Motion.soft(), label = "rail-dark")
+    val dark by androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), app.aurora.tv.ui.theme.Motion.soft(), label = "rail-dark")
     val under = androidx.compose.ui.graphics.lerp(G.ground, dark, 0.07f)
     Box(Modifier.fillMaxHeight().width(320.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to under.copy(alpha = 0.94f), 0.5f to under.copy(alpha = 0.88f), 0.72f to under.copy(alpha = 0.5f), 0.88f to under.copy(alpha = 0.14f), 1f to Color.Transparent)))
     Column(
@@ -492,7 +493,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         }
         Focusable({ if (you) onSelect(Tab.You) else asking = Route.Profiles }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
             focusRequester = focus[Tab.You]!!, label = listOfNotNull(p?.name ?: "Profile", under).joinToString(". ")) { f ->
-            val mark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-you")
+            val mark by androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-you")
             // The face wears a ring where the other destinations carry a dot.
             if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = 4.dp).size(36.dp).border(2.dp, mark, CircleShape))
             Row(Modifier.fillMaxWidth().height(44.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -542,7 +543,7 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
             T(name, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
         }
         // The marker wears the colour of the artwork in focus, when the profile lets it.
-        val mark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-mark")
+        val mark by androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-mark")
         if (selected && !f) Box(Modifier.align(Alignment.BottomStart).offset(x = 19.dp, y = (-2).dp).size(6.dp).background(mark, CircleShape))
     }
 }
@@ -1886,7 +1887,7 @@ fun ChipRule() {
 /** A small pill used for sorts and filters. */
 @Composable
 fun Chip(label: String, selected: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focusRequester: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
-    Focusable(onClick, shape = CircleShape, scale = 1.04f, ring = false, onLongClick = onLong, focusRequester = focusRequester, onFocus = onFocus, label = if (selected) "$label, selected" else null) { f ->
+    Focusable(onClick, shape = G.pill, scale = 1.04f, ring = false, onLongClick = onLong, focusRequester = focusRequester, onFocus = onFocus, label = if (selected) "$label, selected" else null) { f ->
         Row(
             // A white ring means focus, on cards. The chosen chip says so with a tick and a brighter fill instead.
             Modifier.background(when { f -> G.focus; selected -> fillHere(0.38f); else -> fillHere(0.08f) })
