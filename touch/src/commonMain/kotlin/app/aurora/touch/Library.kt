@@ -152,10 +152,12 @@ private fun FittingTabs(tabs: List<LibraryTabs.Tab>, tab: String, choose: (Libra
     val (doors, own) = remember(tabs) { tabs.partition { it.opens == LibraryTabs.Opens.Page } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val say = androidx.compose.ui.text.rememberTextMeasurer(); val d = androidx.compose.ui.platform.LocalDensity.current; val style = Type.title
+        // Large words leave room for one or two: the line then scrolls, and no part of the page hides behind More.
+        val scrolls = d.fontScale >= PLAIN
         val room = with(d) { maxWidth.toPx() - G.gutter.toPx() * 2 }
         val all = own + doors
         fun wide(s: String, extra: Int) = say.measure(s, style, maxLines = 1).size.width + with(d) { extra.dp.toPx() }
-        val n = remember(all, room, style, d) { fitting(all.map { wide(it.label, if (it in doors) 36 else 8) }, with(d) { 4.dp.toPx() }, room, wide(own.maxBy { it.label.length }.label, 32)) }
+        val n = remember(all, room, style, d) { if (scrolls) all.size else fitting(all.map { wide(it.label, if (it in doors) 36 else 8) }, with(d) { 4.dp.toPx() }, room, wide(own.maxBy { it.label.length }.label, 32)) }
         var open by remember { mutableStateOf(false) }
         val rest = all.drop(n)
         ChipRow(gap = 4) {

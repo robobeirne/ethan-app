@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -254,7 +256,9 @@ fun SearchScreen(width: Int) {
             .filter { it.personId != null }.distinctBy { it.personId }.take(12)
     }
     val genreHits = if (q.isEmpty()) genres else genres.filter { it.lowercase().contains(q) }
-    val cols = posterColumns(width)
+    // Beside large words a poster in a narrow column cuts its facts short: results are then rows, one to a line.
+    val rows = !short(q) && androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
+    val cols = if (rows) (if (isWide(width)) 2 else 1) else posterColumns(width)
     val cardWidth = if (isWide(width)) 140.dp else 112.dp
 
     // The tiles arrive after the first rows. A list keeps its place when something comes in above, which
@@ -371,7 +375,7 @@ fun SearchScreen(width: Int) {
                     titles.chunked(cols).forEachIndexed { i, row ->
                         item(key = "titles-$i") {
                             Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { item -> if (typed) Found(item, q, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } else PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
+                                row.forEach { item -> if (typed) Found(item, q, Modifier.weight(1f), rows) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } else PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
                                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
@@ -475,16 +479,29 @@ internal fun typedIn(name: String, typed: String, ink: Color): androidx.compose.
 
 /** A find: its picture, its name in type with the typed letters bold, and one quiet line, why it is here or else its year. */
 @Composable
-private fun Found(item: Item, typed: String, modifier: Modifier, onTap: () -> Unit) {
+private fun Found(item: Item, typed: String, modifier: Modifier, row: Boolean, onTap: () -> Unit) {
     val env = LocalEnv.current
     val why = remember(item, typed) { whyFound(item, typed) }
     val quiet = why ?: posterLine(item).takeIf { it != item.title && !KidsMode.on }
-    Column(modifier) {
-        if (LocalDots.current) { PosterCard(item, env.catalog, line = quiet ?: "", onTap = onTap) }
+    val dots = LocalDots.current
+    val ink = G.ink
+    // The words belong to the poster: a finger on them opens the title too.
+    val opens = Modifier.pointerInput(item.id) { detectTapGestures { onTap() } }
+    val words: @Composable (Modifier) -> Unit = { m ->
+        Column(m.then(opens)) {
+            androidx.compose.foundation.text.BasicText(remember(item.title, typed, ink) { typedIn(item.title, typed, ink) }, Modifier.padding(top = if (dots || row) 0.dp else 8.dp),
+                style = Type.meta.copy(color = G.inkDim), maxLines = if (row) 3 else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (!dots || row) quiet?.let { T(it, Type.caption, color = G.inkDim, maxLines = if (row) 3 else if (why != null) 2 else 1) }
+        }
+    }
+    if (row) Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        PosterCard(item, env.catalog, Modifier.width(96.dp), named = false, onTap = onTap)
+        Gap(w = 16.dp)
+        words(Modifier.weight(1f))
+    }
+    else Column(modifier) {
+        if (dots) PosterCard(item, env.catalog, line = quiet ?: "", onTap = onTap)
         else PosterCard(item, env.catalog, named = false, onTap = onTap)
-        val ink = G.ink
-        androidx.compose.foundation.text.BasicText(remember(item.title, typed, ink) { typedIn(item.title, typed, ink) }, Modifier.padding(top = if (LocalDots.current) 0.dp else 8.dp),
-            style = Type.meta.copy(color = G.inkDim), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        if (!LocalDots.current) quiet?.let { T(it, Type.caption, color = G.inkDim, maxLines = if (why != null) 2 else 1) }
+        words(Modifier.fillMaxWidth())
     }
 }

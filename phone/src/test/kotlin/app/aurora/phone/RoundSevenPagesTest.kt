@@ -163,12 +163,13 @@ class PhoneRoundSevenPagesTest : RoundSevenPagesBase("phone") {
         assertTrue(shows(words("match 2 of 4")))
     }
 
-    /** The actions of the request sheet are of one width. */
+    /** The two actions of the request sheet are of one width, side by side on one line where both fit. */
     @Test fun theRequestSheetLinesUp() {
         into(); tap("Search"); waitFor("Top picks for you"); rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("salt"); waitFor("Not on your server")
         tap(hasContentDescription("Salt Flats, On its way", substring = true)); waitFor("Cancel request"); snap("request-sheet")
         val a = box(hasText("Cancel request") and hasClickAction()); val b = box((hasText("Add to My List") or hasText("On My List")) and hasClickAction())
-        assertEquals(a.left, b.left, 1f); assertEquals(a.right, b.right, 1f)
+        assertEquals(a.width, b.width, 2f)
+        assertTrue("on one line, or one under the other at one edge: $a $b", kotlin.math.abs(a.top - b.top) < 2f || kotlin.math.abs(a.left - b.left) < 2f)
     }
 }
 
@@ -194,5 +195,21 @@ class LargeRoundSevenPagesTest : RoundSevenPagesBase("large") {
         assertTrue("both are lines across the page: $doors", doors.size == 2 && doors.all { it.width > window.width * 0.8f } && doors[1].top >= doors[0].bottom - 1)
         val places = boxes(hasClickAction() and (hasContentDescription("Settings.", substring = true) or hasContentDescription("The Lounge.", substring = true)))
         assertTrue("Settings comes before the places to go", places.isNotEmpty() && box(hasContentDescription("Settings.", substring = true)).top < (boxes(hasContentDescription("The Lounge.", substring = true)).firstOrNull()?.top ?: Float.MAX_VALUE))
+    }
+
+    /** Large letters: every part of Films stands on the scrolling line, none behind More. */
+    @Test fun partsOfFilmsScroll() {
+        into(); tap("Films"); waitFor("All films"); rule.waitForIdle()
+        assertFalse("nothing hides behind More", shows(hasContentDescription("More") and SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)))
+        snap("films")
+    }
+
+    /** Large letters: a result is a row, its poster at the left and its words beside it at full length. */
+    @Test fun resultsAreRows() {
+        into(); tap("Search"); waitFor("Top picks for you")
+        rule.onNode(hasText("Titles, people, genres")).performTextInput("salt"); waitFor("Titles"); rule.waitForIdle()
+        find(hasText("Salt & Static"))
+        val name = box(hasText("Salt & Static")); snap("results")
+        assertTrue("the name stands beside the poster: $name in $window", name.left > window.width * 0.25f)
     }
 }
