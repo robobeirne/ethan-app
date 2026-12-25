@@ -196,7 +196,7 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(w)) {
         val shape = RoundedCornerShape(G.rCard)
-        Focusable(onClick, modifier.size(w, w * 9 / 16), shape = shape, scale = 1.04f, ring = false,
+        Focusable(onClick, modifier.size(w, w * 9 / 16), shape = shape, scale = 1.04f, ring = false, onPlay = app.aurora.tv.ui.components.playKey(item),
             onFocus = { focused = it; onFocus(it) }, label = "Play $name" + if (under.isNotEmpty()) ", $under" else "") { f ->
             Art((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.7f))))

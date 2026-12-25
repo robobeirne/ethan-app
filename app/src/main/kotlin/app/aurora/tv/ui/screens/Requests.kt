@@ -263,7 +263,8 @@ private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange
 @Composable
 fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Unit) {
     if (titles.isEmpty()) {
-        T("Nothing saved yet. Search for a title that isn’t on your server, then press Add to My List.", Type.body, Modifier.padding(start = G.contentX, top = 32.dp))
+        val nav = app.aurora.tv.ui.nav.LocalNav.current
+        app.aurora.tv.ui.components.EmptySpot("Nothing saved yet", "Search for a title that isn’t on your server, then press Add to My List. It waits here until it arrives.", app.aurora.tv.ui.components.Icons.bookmark, "Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
         return
     }
     LazyVerticalGrid(
@@ -287,7 +288,8 @@ fun RequestsGrid(requests: List<MediaRequest>, topPad: Dp, onOpen: (MediaRequest
             Row(Modifier.padding(start = G.contentX, bottom = 8.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
         }
         if (requests.isEmpty()) {
-            T("No requests yet. Search for a title that isn’t on your server, then press Request.", Type.body, Modifier.padding(start = G.contentX, top = 32.dp))
+            val nav = app.aurora.tv.ui.nav.LocalNav.current
+            app.aurora.tv.ui.components.EmptySpot("No requests yet", "Search for a title that isn’t on your server, then press Request. You see here how far it is.", app.aurora.tv.ui.components.Icons.film, "Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
             return
         }
         LazyVerticalGrid(

@@ -199,11 +199,28 @@ class Navigator(start: Route) {
     val stack = mutableStateListOf(start)
     val current: Route get() = stack.last()
 
+    /**
+     * The name of each page on the stack, for its saved state and its way in. A title met a second time on
+     * the way (a film, its actor, the same film) stands there twice, and each has a state of its own.
+     */
+    val ids: List<String> get() {
+        val met = HashMap<String, Int>()
+        return stack.map { r -> val n = (met[r.key] ?: 0) + 1; met[r.key] = n; if (n == 1) r.key else "${r.key}#$n" }
+    }
+    /** The name of the page on top. */
+    val here: String get() = ids.last()
+
+    /** True for pages people wander through: Back goes over them step by step, in the order they were opened. */
+    private fun wanders(r: Route) = r is Route.Details || r is Route.Person || r is Route.Saga || r is Route.Collection || r is Route.BoxSet || r is Route.Lists || r is Route.Brand || r is Route.Browse
+
     fun go(route: Route) {
-        // Re-entering a page already on the stack returns to it instead of stacking a copy.
-        val at = stack.indexOfFirst { it.key == route.key }
+        // Settings, tabs and the like stand on the stack once: asking again returns to them.
+        // A title or a person met again is a new step, so Back retraces every one. Out of the player the page under it is meant.
+        val last = stack.indexOfLast { it.key == route.key }
+        val step = last in 0 until stack.lastIndex && wanders(route) && stack.size < STEPS && stack.subList(last + 1, stack.size).none { it is Route.Player || it is Route.Trailer }
+        val at = if (step) -1 else last
         // A new page opens from the card, tile or button in focus. A film starts at once, from nowhere.
-        if (at < 0 && route !is Route.Player && route !is Route.Trailer) Lift.opened(route.key)
+        if (at < 0 && route !is Route.Player && route !is Route.Trailer) Lift.opened(if (last < 0) route.key else "${route.key}#${stack.count { it.key == route.key } + 1}")
         if (at >= 0) { while (stack.size > at + 1) stack.removeAt(stack.lastIndex); stack[at] = route } else stack += route
         settling = false
     }
@@ -274,6 +291,9 @@ class Navigator(start: Route) {
      */
     var settling by androidx.compose.runtime.mutableStateOf(false)
 }
+
+/** How many pages Back retraces one by one. Past that, a page met again is returned to. */
+private const val STEPS = 24
 
 val LocalNav = staticCompositionLocalOf<Navigator> { error("Navigator not provided") }
 
@@ -422,7 +442,8 @@ object Lift {
     @Synchronized fun of(key: String): TransformOrigin? = origins[key]
     @Synchronized fun flight(key: String): Flight? = flights[key]
     /** The wide picture that travelled to the title page of [id], for the page to show until its own words are there. */
-    fun pictureOf(id: String, kind: String = "details:"): String? = flight("$kind$id")?.large
+    @Synchronized fun pictureOf(id: String, kind: String = "details:"): String? =
+        (flights.keys.filter { it.startsWith("$kind$id#") }.maxByOrNull { it.substringAfterLast('#').toIntOrNull() ?: 0 } ?: "$kind$id").let { flights[it]?.large }
     /** Pages that open on the very picture their tile carries. */
     private val CARRIED = listOf("details:", "saga:", "channels")
     @Synchronized fun put(key: String, f: Flight) { flights[key] = f }
@@ -507,15 +528,16 @@ fun Modifier.liftSource(small: String? = null, large: String? = null, logo: Stri
  */
 @Composable
 private fun Travel(nav: Navigator) {
-    val was = remember { arrayOf(nav.current.key) }
-    val turn = remember(nav.current.key) {
-        val from = was[0]; was[0] = nav.current.key
-        Lift.turn(from, nav.current.key, nav.stack.mapTo(HashSet()) { it.key })
+    val here = nav.here
+    val was = remember { arrayOf(here) }
+    val turn = remember(here) {
+        val from = was[0]; was[0] = here
+        Lift.turn(from, here, nav.ids.toHashSet())
     }
     val open = (turn as? Lift.Turn.Open)?.fly
     val fly = open ?: (turn as? Lift.Turn.Fold)?.fly ?: return
     val out = open != null
-    androidx.compose.runtime.key(nav.current.key, out) { Flying(fly, out) }
+    androidx.compose.runtime.key(here, out) { Flying(fly, out) }
 }
 
 @Composable
@@ -602,16 +624,16 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     val seen = remember { intArrayOf(nav.resets) }
     if (seen[0] != nav.resets) {
         seen[0] = nav.resets
-        (keys - nav.current.key).forEach { holder.removeState(it) }
+        (keys - nav.here).forEach { holder.removeState(it) }
         keys.clear()
     }
     AnimatedContent(
-        targetState = nav.current,
-        contentKey = { it.key },
-        transitionSpec = { Lift.spec(Lift.turn(initialState.key, targetState.key, nav.stack.mapTo(HashSet()) { it.key }), depth = nav.stack.size) },
+        targetState = nav.here to nav.current,
+        contentKey = { it.first },
+        transitionSpec = { Lift.spec(Lift.turn(initialState.first, targetState.first, nav.ids.toHashSet()), depth = nav.stack.size) },
         label = "nav",
-    ) { route ->
-        holder.SaveableStateProvider(route.key) {
+    ) { (id, route) ->
+        holder.SaveableStateProvider(id) {
             val name = paneName(route)
             // Each page brings its own ground. A page beneath another is then hidden whole, and one page can move over another without either fading.
             androidx.compose.foundation.layout.Box(
@@ -623,20 +645,21 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     // The speed page counts the frames of every move between pages on their own.
     // Every move but the first showing of the first page. Back to that page is a move too: it went uncounted before.
     val shown = remember { booleanArrayOf(false) }
-    LaunchedEffect(nav.current.key) {
+    val here = nav.here
+    LaunchedEffect(here) {
         if (shown[0]) {
             // The moves so far are judged before this one is counted: a device that cannot keep them on the beat gets a short fade.
             app.aurora.tv.Pulse.report().let { Lift.judge(it.turns, it.turnPercent) }
-            app.aurora.tv.Pulse.pageTurn(if (Lift.flight(nav.current.key) != null) Lift.FLY_MS + Lift.FLY_SEAM_MS.toLong() else Lift.OPEN_MS + 60L)
+            app.aurora.tv.Pulse.pageTurn(if (Lift.flight(here) != null) Lift.FLY_MS + Lift.FLY_SEAM_MS.toLong() else Lift.OPEN_MS + 60L)
         }
         shown[0] = true
         // The move has its opening point by now: pages off the stack give theirs up.
-        Lift.keep(nav.stack.mapTo(HashSet()) { it.key })
+        Lift.keep(nav.ids.toHashSet())
         // A page come back to settles over a few frames. Until then a second Back does not open the side menu.
         if (nav.settling) { repeat(SETTLE_FRAMES) { androidx.compose.runtime.withFrameNanos { } }; nav.settling = false }
     }
     // Drop saved state for pages that left the stack, so memory stays flat on long sessions.
-    val live = nav.stack.map { it.key }.toSet()
+    val live = nav.ids.toSet()
     (keys - live).forEach { holder.removeState(it) }
     keys.clear(); keys += live
 }

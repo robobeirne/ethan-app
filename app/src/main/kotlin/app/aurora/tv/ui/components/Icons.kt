@@ -35,6 +35,7 @@ object Icons {
     val sparkle = icon("sparkle", stroke = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z", width = 1.7f)
     val restart = icon("restart", stroke = "M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5")
     val forward = icon("forward", stroke = "M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5")
+    val previous = icon("previous", fill = "M19 5.2v13.6a1 1 0 0 1-1.5.86L7 13.2V19H5V5h2v5.8l10.5-6.46a1 1 0 0 1 1.5.86z")
     val next = icon("next", fill = "M5 5.2v13.6a1 1 0 0 0 1.5.86L17 13.2V19h2V5h-2v5.8L6.5 4.34A1 1 0 0 0 5 5.2z")
     val subtitles = icon("subtitles", stroke = "M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM7 13h4M13 13h4M7 16h7")
     val episodes = icon("episodes", stroke = "M4 6h12M4 11h12M4 16h8M19 14v6l3-3z", width = 2f)

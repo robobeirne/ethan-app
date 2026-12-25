@@ -90,6 +90,8 @@ class Settings(private val prefs: SharedPreferences) {
     var kidsLook by Pref("night")
     /** A page opens out of the card that was pressed. Off: pages fade. */
     var pageLift by Pref(true)
+    /** How often the side menu has shown its names by itself, on the first few openings of the app. */
+    var railShown by Pref(0)
     /** Networks, studios and kids' makers show their logo, and directors their face. Off: names in type. */
     var brandLogos by Pref(true)
     /** Snow in December, and other touches that follow the calendar. */

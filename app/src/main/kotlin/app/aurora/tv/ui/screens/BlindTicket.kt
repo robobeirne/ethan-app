@@ -129,7 +129,21 @@ private fun Stub(ticket: BlindTicket, revealed: Boolean) {
             T(if (revealed) "TONIGHT'S FILM IS" else "TONIGHT'S FILM", Type.label, color = StubRed)
             MarqueeText(if (revealed) ticket.item.title else "? ? ?", 40.sp, color = PaperInk, maxLines = 2)
             Gap(h = 2.dp)
-            ticket.clues.forEach { T(it, Type.title, color = PaperInk, maxLines = 2, size = 16.sp) }
+            // Whole lines or none: a clue the ticket has no room for is left off.
+            Whole(4.dp) { ticket.clues.forEach { T(it, Type.title, color = PaperInk, maxLines = 2, size = 16.sp) } }
         }
     }
+}
+
+/** Lines under one another, [gap] apart, as many as fit whole. */
+@Composable
+private fun Whole(gap: androidx.compose.ui.unit.Dp, lines: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(lines) { found, c ->
+    val g = gap.roundToPx(); var y = 0
+    val put = ArrayList<Pair<androidx.compose.ui.layout.Placeable, Int>>()
+    for (m in found) {
+        val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        if (y + p.height > c.maxHeight) break
+        put += p to y; y += p.height + g
+    }
+    layout(c.maxWidth, (y - g).coerceAtLeast(0)) { put.forEach { (p, at) -> p.place(0, at) } }
 }

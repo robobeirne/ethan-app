@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.focusSoon
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
@@ -121,7 +124,10 @@ fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val films = kind == app.aurora.silo.discover.MOVIES
-    var filter by remember { mutableStateOf(if (films) "all" else "following") }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable(kind) { mutableStateOf(if (films) "all" else "following") }
+    val spot = app.aurora.tv.ui.components.rememberSpot(kind, filter)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var menu by remember { mutableStateOf<app.aurora.silo.Item?>(null) }
     val zone = remember { ZoneId.systemDefault().id }
     val today = remember { LocalDate.now() }
     val loader = rememberLoader(listOf(graph.store.profile?.id, graph.demo, filter)) {
@@ -154,9 +160,17 @@ fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
                         if (filter != "all") filter = "all" else nav.home(if (films) app.aurora.tv.ui.nav.Tab.Films else app.aurora.tv.ui.nav.Tab.Series)
                     }
                 }
-            } else DayRows(l.value, today) { e -> nav.go(Route.Details(e.target)) }
+            } else {
+                DayRows(l.value, today, spot, onMenu = { e ->
+                    // A date holds a title's name and picture. Its menu needs the title itself.
+                    scope.launch { runCatching { graph.catalog.item(e.target) }.onSuccess { menu = it }.onFailure { app.aurora.tv.ui.components.Toast.show("Couldn’t reach Silo. Try again.") } }
+                }) { e -> nav.go(Route.Details(e.target)) }
+                // Only on the way back: on a first visit the page's own chips come first.
+                if (spot.returning) LaunchedEffect(Unit) { spot.focus.focusSoon() }
+            }
         }
     }
+    app.aurora.tv.ui.components.ActionPanel(menu, menu?.let { app.aurora.tv.ui.components.cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = loader::retry, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
 }
 
 /** The hero's own words: "Tonight at 20:00", "Tomorrow", "Saturday 2 January". */
@@ -178,10 +192,11 @@ internal fun episodeName(e: CalendarEvent): String? {
  * what it is. Days with one or two things share a row, each card under its own date; a full day gets its own.
  */
 @Composable
-private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (CalendarEvent) -> Unit) {
+private fun DayRows(days: List<CalendarDay>, today: LocalDate, spot: app.aurora.tv.ui.components.Spot, onMenu: (CalendarEvent) -> Unit, onOpen: (CalendarEvent) -> Unit) {
     val full = days.filter { it.items.isNotEmpty() }
     val hero = full.first().takeIf { it.items.size == 1 }
     val rest = if (hero != null) full.drop(1) else full
+    spot.open(full.flatMap { d -> d.items.map { d.date + it.contentId } })
     // Neighbouring thin days run together.
     val rows = remember(rest) {
         val out = ArrayList<MutableList<CalendarDay>>()
@@ -189,7 +204,7 @@ private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (Calendar
         out
     }
     app.aurora.tv.ui.components.RowPages(head = { 80.dp }) { inRow -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (hero != null) item(key = "hero") { EventHero(hero.date, hero.items.first(), today) { onOpen(hero.items.first()) } }
+        if (hero != null) item(key = "hero") { EventHero(hero.date, hero.items.first(), today, spot.here(hero.date + hero.items.first().contentId), { onMenu(hero.items.first()) }) { onOpen(hero.items.first()) } }
         rows.forEachIndexed { at, run ->
             item(key = run.first().date) {
                 Column {
@@ -198,7 +213,7 @@ private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (Calendar
                     T(if (run.size > 1) (if (hero != null) "After that" else "Coming days") else dayHeading(run.first().date, today), Type.title, Modifier.padding(start = G.contentX))
                     Gap(h = 8.dp)
                     inRow { CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-                        run.forEach { day -> items(day.items, key = { day.date + it.contentId }) { e -> EventCard(e, dayShort(day.date, today).takeIf { run.size > 1 }) { onOpen(e) } } }
+                        run.forEach { day -> items(day.items, key = { day.date + it.contentId }) { e -> EventCard(e, dayShort(day.date, today).takeIf { run.size > 1 }, spot.here(day.date + e.contentId), { onMenu(e) }) { onOpen(e) } } }
                     } }
                 }
             }
@@ -208,13 +223,13 @@ private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (Calendar
 
 /** One premiere, across the page: the title's own picture at the right, its day in large letters at the left. */
 @Composable
-private fun EventHero(day: String, e: CalendarEvent, today: LocalDate, onClick: () -> Unit) {
+private fun EventHero(day: String, e: CalendarEvent, today: LocalDate, spot: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     val graph = LocalGraph.current
     val item by androidx.compose.runtime.produceState<app.aurora.silo.Item?>(null, e.target) { value = runCatching { graph.catalog.item(e.target) }.getOrNull() }
     val flag = eventFlag(e)
     val said = heroWhen(day, e, today)
     val line = listOfNotNull(eventLine(e).substringBefore(" · ").takeIf { airTime(e) != null || e.type == "movie" } ?: eventLine(e), episodeName(e)).joinToString("  ")
-    Focusable(onClick, Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(256.dp), shape = RoundedCornerShape(G.rPanel), scale = 1.01f, aura = item?.backdropUrl,
+    Focusable(onClick, spot.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(256.dp), onLongClick = onMenu, shape = RoundedCornerShape(G.rPanel), scale = 1.01f, aura = item?.backdropUrl,
         label = listOfNotNull(e.title, said, flag, line).joinToString(", ")) { f ->
         Box(Modifier.fillMaxSize().background(G.artShade))
         Art(item?.backdropUrl ?: e.posterUrl, Modifier.fillMaxSize(), placeholder = Color.Transparent)
@@ -233,14 +248,14 @@ private fun EventHero(day: String, e: CalendarEvent, today: LocalDate, onClick: 
 }
 
 @Composable
-private fun EventCard(e: CalendarEvent, day: String?, onClick: () -> Unit) {
+private fun EventCard(e: CalendarEvent, day: String?, spot: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     val line = eventLine(e)
     val flag = eventFlag(e)
     val name = episodeName(e)
     val spoken = listOfNotNull(e.title, day, name, line, flag, if (e.watched) "Watched" else null).joinToString(", ")
     Column(Modifier.width(150.dp)) {
         if (day != null) { T(day, Type.meta, color = G.inkDim, maxLines = 1); Gap(h = 12.dp) }  // clear of the poster at its largest
-        Focusable(onClick, Modifier.size(144.dp, 216.dp), label = spoken) { _ ->
+        Focusable(onClick, spot.size(144.dp, 216.dp), onLongClick = onMenu, label = spoken) { _ ->
             Art(e.posterUrl, Modifier.size(144.dp, 216.dp))
             flag?.let {
                 T(it, Type.caption, color = G.onArt, maxLines = 1,

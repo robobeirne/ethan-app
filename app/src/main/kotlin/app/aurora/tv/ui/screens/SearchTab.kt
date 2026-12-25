@@ -377,6 +377,8 @@ private fun GenreChips(names: List<String>, spot: (String) -> Modifier, onPick: 
  */
 @Composable
 internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: () -> Unit, first: FocusRequester) {
+    // The keys are come back to where they were left: on the letter pressed last, not at the top left.
+    var last by rememberSaveable { mutableStateOf("a") }
     val rows = remember { (('a'..'z').map { "$it" } + ('1'..'9').map { "$it" } + "0").chunked(6) }
     val foot = remember { List(6) { FocusRequester() } }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -384,14 +386,14 @@ internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: 
             rows.forEachIndexed { r, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEachIndexed { c, k ->
-                        SearchKey(k, null, k, Modifier.size(34.dp, 40.dp).then(if (r == 0) Modifier.focusProperties { up = foot[c] } else Modifier), when { k == "a" -> first; r == rows.lastIndex -> foot[c]; else -> null }) { onKey(k) }
+                        SearchKey(k, null, k, Modifier.size(34.dp, 40.dp).then(if (r == 0) Modifier.focusProperties { up = foot[c] } else Modifier).then(if (r == rows.lastIndex) Modifier.focusRequester(foot[c]) else Modifier), if (k == last) first else null) { last = k; onKey(k) }
                     }
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SearchKey(null, Icons.backspace, "Delete", Modifier.size(32.dp, 128.dp), null, onLong = onClear, onClick = onDelete)
-            SearchKey(null, Icons.space, "Space", Modifier.size(32.dp, 128.dp), null) { onKey(" ") }
+            SearchKey(null, Icons.backspace, "Delete", Modifier.size(32.dp, 128.dp), if (last == "del") first else null, onLong = { last = "del"; onClear() }, onClick = { last = "del"; onDelete() })
+            SearchKey(null, Icons.space, "Space", Modifier.size(32.dp, 128.dp), if (last == " ") first else null) { last = " "; onKey(" ") }
         }
     }
 }

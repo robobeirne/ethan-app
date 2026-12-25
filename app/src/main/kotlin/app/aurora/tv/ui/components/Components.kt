@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
@@ -197,6 +198,12 @@ private fun remoteKeys(e: KeyEvent, onLong: (() -> Unit)?, onPlay: (() -> Unit)?
     }
 }
 
+/** The remote's Play key, for a whole page or row about one title: [play] runs wherever focus is, unless what has focus plays something of its own. */
+fun Modifier.playsWith(play: (() -> Unit)?): Modifier = if (play == null) this else onKeyEvent { e ->
+    if (e.key != Key.MediaPlay && e.key != Key.MediaPlayPause || FocusTrail.panels > 0) false
+    else { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) play(); true }
+}
+
 /** Black and white, for a portrait that has to sit in any tile's colour. */
 private val MONO = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
 
@@ -335,11 +342,13 @@ fun PillButton(
     label: String? = null,
     /** The page's main button: a step larger and a stronger fill at rest. */
     lead: Boolean = false,
+    /** What the remote's Play key does here. On a page about one title the page itself answers it. */
+    onPlay: (() -> Unit)? = null,
 ) {
     val h = if (lead) 44.dp else 40.dp
     var on by remember { mutableStateOf(false) }
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
-        Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
+        Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
             val bg = if (f) G.focus else fillHere(if (active || lead) 0.42f else 0.16f)
             val fg = if (f) G.onFocus else inkHere()

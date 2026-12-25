@@ -253,6 +253,22 @@ fun friendly(t: Throwable): String = when {
     else -> t.message?.takeIf { it.length < 160 } ?: "Something went wrong."
 }
 
+/** What helps after a failure, and how it is headed. */
+internal enum class Mend(val head: String) {
+    Again("Can’t load this"), Server("Can’t reach your server"), Back("This title is gone"), SignIn("You are signed out"), Update("The app needs an update")
+}
+
+internal fun mendOf(t: Throwable): Mend = when {
+    t is SiloException && t.isInsecure -> Mend.Again
+    t is SiloException && t.isOffline -> Mend.Server
+    t is SiloException && t.isAuth && !t.needsNewPassword -> Mend.SignIn
+    t is SiloException && t.status == 404 -> Mend.Back
+    t is SiloException && (t.status == 422 || t.isUnreadable) -> Mend.Update
+    t is SiloException -> Mend.Again
+    t is java.net.SocketTimeoutException || t is java.io.IOException -> Mend.Server
+    else -> Mend.Again
+}
+
 /**
  * [grab] false is for a part of a page which has its own first button: an error in
  * one section must not pull focus away from Play.
@@ -260,10 +276,24 @@ fun friendly(t: Throwable): String = when {
 @Composable
 fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier, retryFocus: FocusRequester? = null, grab: Boolean = true) {
     val fr = retryFocus ?: remember { FocusRequester() }
+    val nav = app.aurora.tv.ui.nav.LocalNav.current
+    val server = app.aurora.tv.LocalGraph.current.store.server
+    val mend = mendOf(error).let { if (it == Mend.Back && nav.stack.size < 2 || it == Mend.SignIn && server == null) Mend.Again else it }
     Column(modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        T("Can’t load this", Type.headline, align = TextAlign.Center)
+        T(mend.head, Type.headline, align = TextAlign.Center)
         T(friendly(error), Type.body, align = TextAlign.Center)
-        PillButton("Try again", onClick = onRetry, focusRequester = fr)
+        // The button does what can help. Where a second try can too, it stands beside it.
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (mend) {
+                Mend.Again, Mend.Server -> PillButton("Try again", onClick = onRetry, focusRequester = fr)
+                Mend.Back -> PillButton("Go back", onClick = { nav.back() }, focusRequester = fr)
+                Mend.SignIn -> PillButton("Sign in", onClick = { nav.reset(app.aurora.tv.ui.nav.Route.SignIn(server!!)) }, focusRequester = fr)
+                Mend.Update -> {
+                    PillButton("Check for updates", onClick = { nav.go(app.aurora.tv.ui.nav.Route.SettingsPage("about")) }, focusRequester = fr)
+                    PillButton("Try again", onClick = onRetry)
+                }
+            }
+        }
     }
     if (grab) LaunchedEffect(Unit) { fr.focusSoon() }
 }

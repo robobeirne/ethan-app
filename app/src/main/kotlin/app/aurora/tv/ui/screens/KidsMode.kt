@@ -234,7 +234,7 @@ private fun KidsCard(item: Item, wide: Boolean, dough: Color, modifier: Modifier
         Box(Modifier.sway(focused)) {
             // The place's own light falls round the card, outside its border.
             if (focused) Box(Modifier.matchParentSize().glow(shape, G.haloOf(KidsLook.sun)))
-            Focusable(onClick, modifier.size(w, h), shape = shape, scale = 1.07f, ring = false, onLongClick = onMenu,
+            Focusable(onClick, modifier.size(w, h), shape = shape, scale = 1.07f, ring = false, onLongClick = onMenu, onPlay = app.aurora.tv.ui.components.playKey(item),
                 onFocus = { focused = it; onFocus(it) }, label = name + (under?.let { ", $it" } ?: "") + if (item.isSeries) ", series" else "") { f ->
                 val art = if (wide) (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl else item.posterUrl ?: item.seriesPosterUrl
                 if (rim > 0.dp) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.lerp(dough, Color.White, 0.42f)))
