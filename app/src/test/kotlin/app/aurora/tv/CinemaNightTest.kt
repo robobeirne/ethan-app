@@ -142,10 +142,14 @@ class CinemaNightTest {
         val film = if (Channels.joinAt(on) != null) on.now.item else on.next.item
         val before = read { graph.demoCatalog.watch(film.id) }.resumeSeconds
         keys(listOf(Key.Enter), after = 3500)
-        assertTrue("the controls name the channel", has("CHANNEL 1 · ${ch.name.uppercase()}"))
+        assertTrue("the banner names the channel", has(ch.name.uppercase()))
         assertTrue("and the film on air", has(film.title))
         keys(listOf(Key.Enter), after = 1000) // pause: the controls come back
+        assertTrue("the controls name the channel", has("CHANNEL 1 · ${ch.name.uppercase()}"))
         assertTrue(has("Next channel"))
+        val edge = rule.activity.resources.displayMetrics.let { it.widthPixels - 48 * it.density }
+        val last = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback")).fetchSemanticsNodes().first().boundsInRoot.right
+        assertTrue("no button on the row is cut: $last of $edge", last < edge - 1f)
         snap("123-channel-on-air")
         back(600); back(2000)
         assertTrue("Back returns to the guide", has("COMING UP"))
@@ -156,7 +160,7 @@ class CinemaNightTest {
         show(Route.Channels); settle(1500)
         val channels = read { graph.lounge.channels() }
         keys(listOf(Key.Enter), after = 3500)
-        assertTrue(has("CHANNEL 1"))
+        assertTrue(has(channels[0].name.uppercase()))
         keys(listOf(Key.PageUp), after = 3500)
         // The controls name the channel on one line, the banner that follows them on two: either says where the dial stands.
         assertTrue("channel up tunes to channel 2", has(channels[1].name.uppercase()))
@@ -240,7 +244,10 @@ class CinemaNightTest {
         show(Route.Player(PlayRequest("m0", startAt = 600.0)))
         keys(listOf(Key.Enter), after = 1000)
         assertTrue("when the film ends", has("Ends "))
-        assertTrue("what the stream carries", has("Direct play") && has("4K"))
+        assertFalse("formats stay out of the picture", has("Direct play") || has("4K"))
+        rule.onNodeWithContentDescription("Playback").performClick(); settle(1500)
+        rule.onNodeWithText("Stream").performClick(); settle(1200)
+        assertTrue("they are in the Playback sheet", has("4K · Dolby Vision · Dolby Digital+ · Direct play"))
     }
 
     @Test fun aFilmEndsOnItsOwnPage() {

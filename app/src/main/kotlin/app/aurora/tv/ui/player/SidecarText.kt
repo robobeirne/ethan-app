@@ -118,6 +118,15 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         }
     }
 
+    /** How much later than their file the lines show, in milliseconds: a delay being tried, seen on the film before it is saved. */
+    @Volatile var shiftMs = 0; private set
+    /** Moves the lines now. False for picture subtitles, whose stretches come from the server already timed. */
+    fun shift(ms: Int): Boolean {
+        if (wanted == null || pictureUrl != null) return false
+        shiftMs = ms
+        return true
+    }
+
     /** Where the lines are drawn. Set when the picture's view exists. */
     var view: SubtitleView? = null
         set(v) { field = v; v?.setCues(placed(shown)) }
@@ -162,7 +171,7 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     private val beat = object : Runnable {
         override fun run() {
             if (released || wanted == null) return
-            val us = positionMs() * 1000
+            val us = (positionMs() - shiftMs) * 1000
             val pictures = pictureUrl
             if (pictures != null) {
                 val wait = if (failures == 0) 0L else Sup.waitAfter(failures) ?: Long.MAX_VALUE

@@ -1,0 +1,180 @@
+package app.aurora.tv.ui.player
+
+import app.aurora.silo.Catalog
+import app.aurora.silo.Item
+import app.aurora.silo.SettingKeys
+import app.aurora.silo.SubtitleTrack
+import app.aurora.tv.Graph
+import app.aurora.tv.ServerFeatures
+import app.aurora.tv.Settings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Why a stream ended, in words for the sofa. The player's own code goes to the log and never to the screen. */
+internal object StreamFault {
+    const val DROPPED = "The connection to your server dropped."
+    const val FILE = "This Fire TV can't play this file."
+    const val SOUND = "This Fire TV can't play the sound of this file."
+    const val DAMAGED = "This file is damaged, or it is in a form this Fire TV can't read."
+    const val STOPPED = "The film stopped and the Fire TV gave no reason."
+
+    /** For a server which answered [status] when asked for the stream. */
+    fun refused(status: Int?): String = when (status) {
+        401, 403 -> "Your server would not hand over this stream. Try again, and it asks for a new one."
+        404, 410 -> "Your server has closed this stream. Try again to open a new one."
+        429 -> "Your server is busy. Try again in a moment."
+        in 500..599 -> "Your server had a problem sending this file."
+        else -> "Your server would not send this stream."
+    }
+}
+
+/** The wait before a stream opens: silent for a moment, then said, then with a way out. */
+internal object OpeningWait {
+    const val SAY_MS = 5_000L
+    const val OFFER_MS = 15_000L
+    const val PREPARING = "Your server is preparing this"
+    const val LONG = "This takes longer than usual.\nYour server may be busy, or making a version this Fire TV can play."
+    fun line(waitedMs: Long): String? = when { waitedMs >= OFFER_MS -> LONG; waitedMs >= SAY_MS -> PREPARING; else -> null }
+}
+
+/**
+ * Whether the next episode starts by itself, and after how long. Settings and the player read and write the same
+ * two values: on or off, kept with the profile on the server, and the seconds, kept on this Fire TV. Off leaves the
+ * seconds alone, so On in Settings brings back the wait there was.
+ */
+internal object AutoNext {
+    /**
+     * Seconds of countdown. 0: the next episode waits for a press. The profile's own "auto_play_next_preview" has no
+     * say: no page of the app shows it, so with it a viewer could read On in Settings and still have to press.
+     */
+    fun seconds(settings: Settings, features: ServerFeatures): Int = settings.nextCountdown.takeIf { it > 0 && features.autoPlayNext } ?: 0
+
+    /** What is true once [seconds] has been chosen. */
+    fun words(seconds: Int): String = if (seconds == 0) "The next episode waits for you" else "The next episode starts by itself after $seconds seconds"
+
+    /** Takes the choice at once, tells the server, and puts everything back when the server refuses. True when it held. */
+    suspend fun choose(graph: Graph, seconds: Int): Boolean {
+        val on = seconds > 0
+        val before = graph.settings.nextCountdown
+        if (on) graph.settings.nextCountdown = seconds
+        if (graph.features.autoPlayNext == on) return true
+        graph.features = graph.features.copy(autoPlayNext = on)
+        return try { graph.catalog.saveProfileSetting(SettingKeys.AUTO_NEXT, JsonPrimitive(on)); true }
+        catch (c: CancellationException) { throw c }
+        catch (e: Exception) {
+            graph.settings.nextCountdown = before
+            graph.features = graph.features.copy(autoPlayNext = !on)
+            false
+        }
+    }
+}
+
+/** What a look for the next episode found. A look which failed is not the same as a series which is over. */
+internal sealed interface NextLook {
+    data class Found(val item: Item) : NextLook
+    data object None : NextLook
+    data object Failed : NextLook
+
+    companion object {
+        /** Quiet tries after a failed look, and then once a minute. */
+        private val WAITS = listOf(4_000L, 15_000L, 30_000L)
+        fun waitBefore(attempt: Int): Long = WAITS.getOrElse(attempt) { 60_000L }
+
+        suspend fun after(catalog: Catalog, w: Item): NextLook {
+            val series = w.seriesId; val season = w.seasonNumber
+            if (!w.isEpisode || series == null || season == null) return None
+            return try {
+                val last = w.episodeNumberEnd ?: w.episodeNumber ?: 0
+                val next = catalog.episodes(series, season).firstOrNull { (it.episodeNumber ?: 0) > last }
+                    ?: catalog.seasons(series).filter { !it.isSpecials }.map { it.number }.filter { it > season }.minOrNull()?.let { catalog.episodes(series, it).firstOrNull() }
+                if (next == null) None else Found(next)
+            } catch (c: CancellationException) { throw c } catch (e: Exception) { Failed }
+        }
+    }
+}
+
+/** An episode whose picture and plot would tell what is to come: anything not seen which stands after the one playing, in any season. */
+internal fun spoils(ep: Item, playing: Item): Boolean {
+    if (ep.played || ep.id == playing.id) return false
+    val s = ep.seasonNumber; val now = playing.seasonNumber
+    // Specials have no place in the order, so an unseen one is held back.
+    if (s == null || now == null || s == 0 || now == 0) return s != now || (ep.episodeNumber ?: 0) > (playing.episodeNumber ?: 0)
+    return s > now || (s == now && (ep.episodeNumber ?: 0) > (playing.episodeNumberEnd ?: playing.episodeNumber ?: 0))
+}
+
+/** Which subtitle to offer first when none is on: the language used last on this Fire TV, else the profile's, else the first with every line. */
+internal fun likelySubtitle(list: List<SubtitleTrack>, last: String?, mine: String?): SubtitleTrack? {
+    fun of(lang: String?) = lang?.takeIf { it.isNotBlank() }?.let { l -> list.filter { t -> t.language?.let { sameLang(it, l) } == true } }.orEmpty().let { same ->
+        same.firstOrNull { !it.forced && !it.hearingImpaired } ?: same.firstOrNull { !it.forced } ?: same.firstOrNull()
+    }
+    return of(last) ?: of(mine) ?: list.firstOrNull { !it.forced } ?: list.firstOrNull()
+}
+
+/** The second line of a subtitle row, in plain words, and only where there is something to know. */
+internal fun subtitlePlainly(t: SubtitleTrack): String = listOfNotNull(
+    "Only the lines in another language".takeIf { t.forced },
+    "Sounds are described too".takeIf { t.hearingImpaired },
+    "Pictures: their look can't be changed".takeIf { app.aurora.silo.lounge.TrackNames.subtitleFormat(t.codec)?.contains("picture") == true },
+).joinToString(". ")
+
+/** The language and what else tells the track apart. What its second line says in words is left out of its name. */
+internal fun plainNames(list: List<SubtitleTrack>): List<String> {
+    val codes = Regex("""(?i)[\[(]?\b(sdh|cc|hi|forced|hearing impaired)\b[\])]?""")
+    val names = list.map { t -> subtitleName(t.copy(forced = false, hearingImpaired = false, label = t.label?.let { l -> if (t.forced || t.hearingImpaired) codes.replace(l, "").trim(' ', '-', '·') else l })) }
+    val rows = names.zip(list.map(::subtitlePlainly))
+    // Two rows alike in every word get a number.
+    return rows.mapIndexed { i, r -> if (rows.count { it == r } < 2) r.first else "${r.first} ${rows.take(i + 1).count { it == r }}" }
+}
+
+/** What a sound track is, for the ear and the box it goes to: "Dolby Digital+ · 5.1", or "Stereo". A name only an engineer knows is left out. */
+internal fun audioPlainly(a: app.aurora.silo.AudioTrack): String = listOfNotNull(
+    app.aurora.silo.lounge.TrackNames.audioCodec(a.codec)?.takeIf { it.startsWith("Dolby") || it.startsWith("DTS") },
+    app.aurora.silo.lounge.TrackNames.channels(a),
+).joinToString(" · ")
+
+/** The subtitle language picked last on this Fire TV, for each profile. */
+internal object SubtitleMemory {
+    private fun prefs(c: android.content.Context) = c.applicationContext.getSharedPreferences(app.aurora.tv.Brand.KEY + "-subtitles", android.content.Context.MODE_PRIVATE)
+    fun last(c: android.content.Context, profile: String?): String? = prefs(c).getString("last:${profile.orEmpty()}", null)
+    fun keep(c: android.content.Context, profile: String?, language: String) = prefs(c).edit().putString("last:${profile.orEmpty()}", language).apply()
+}
+
+/** What the app already knows of a title, from its page or from Home: enough for a curtain while the server is asked. */
+internal fun knownTitle(graph: Graph, id: String): Item? =
+    app.aurora.tv.ui.screens.DetailsMemo["$id|${graph.demo}|${graph.store.profile?.id}"]?.first
+        ?: graph.memoryHome().orEmpty().asSequence().flatMap { it.items }.firstOrNull { it.id == id }
+
+/** The series' own people, for an episode the server lists without any. Empty when the episode has its own. */
+internal suspend fun borrowedCast(catalog: Catalog, w: Item): List<app.aurora.silo.CastMember> {
+    val series = w.seriesId?.takeIf { w.isEpisode && w.cast.none { p -> p.personId != null } } ?: return emptyList()
+    return try { catalog.item(series).cast } catch (c: CancellationException) { throw c } catch (e: Exception) { emptyList() }
+}
+
+/**
+ * How subtitles look, as the viewer steps through sizes and colours: each step shows at once, and only the one
+ * they stop on is saved. When the server refuses it, the look it still [held] comes back and [failed] says so.
+ */
+internal class StyleKeeper(
+    private val scope: kotlinx.coroutines.CoroutineScope, private val save: suspend (app.aurora.silo.SubtitleStyle) -> Unit,
+    private val show: (app.aurora.silo.SubtitleStyle) -> Unit, private val failed: () -> Unit,
+) {
+    var held: app.aurora.silo.SubtitleStyle? = null
+    private var job: kotlinx.coroutines.Job? = null
+
+    fun change(to: app.aurora.silo.SubtitleStyle) {
+        show(to)
+        job?.cancel()
+        // It outlives the player: a look picked just before Back is saved too.
+        job = scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            delay(WAIT_MS)
+            try { save(to); held = to } catch (c: CancellationException) { throw c } catch (e: Exception) { show(held ?: app.aurora.silo.SubtitleStyle()); failed() }
+        }
+    }
+
+    companion object {
+        const val WAIT_MS = 500L
+        const val LOST = "Couldn't save how subtitles look. They are back as they were."
+    }
+}

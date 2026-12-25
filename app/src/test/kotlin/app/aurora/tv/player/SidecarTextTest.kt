@@ -10,6 +10,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -104,6 +105,19 @@ class SidecarTextTest {
         position = 720_000; until("a clear screen") { lines().isEmpty() }
         text.hide()
         assertTrue(lines().isEmpty())
+    }
+
+    @Test fun aDelayMovesTheLinesOnTheFilmAtOnce() {
+        assertFalse("no subtitle on, nothing to move", text.shift(500))
+        server.enqueue(MockResponse.Builder().body(served).build())
+        text.show(track, server.url("/stream/s1/subtitles/3.vtt?file_id=42").toString())
+        position = 710_500
+        until("the second line") { lines() == listOf("Bring the boat.") }
+        assertTrue(text.shift(2_000))
+        until("two seconds later the first line is still up") { lines() == listOf("The tide is in.") }
+        assertTrue(text.shift(0))
+        until("and back") { lines() == listOf("Bring the boat.") }
+        assertEquals("the file was fetched once", 1, server.requestCount)
     }
 
     @Test fun aSlowServerNeverHoldsTheCallAndGetsALine() {

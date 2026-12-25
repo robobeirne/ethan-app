@@ -294,25 +294,24 @@ class TrackBTest {
     @Test fun thePanelListsItsPartsAndOpensOneAtATime() {
         show(Route.Player(app.aurora.silo.PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info), 1500)
-        listOf("Playback speed", "Picture", "Sleep timer", "Sound", "Stream").forEach { assertTrue("$it is a part", exact(it) == 1) }
+        listOf("Speed", "Voices", "Picture", "Sleep timer", "Stream").forEach { assertTrue("$it is a part", exact(it) == 1) }
         assertTrue("focus starts on the speed in use: ${focusedLabel()}", focusedLabel() == "Normal")
         assertFalse("another part's choices wait until it is opened", has("End of film"))
-        // Normal is the third speed: Left walks the two slower ones, then reaches the list.
         keys(listOf(Key.DirectionLeft), 600)
-        assertEquals("Left moves along the speeds first", "0.75×", focusedLabel())
-        keys(listOf(Key.DirectionLeft, Key.DirectionLeft), 600)
-        assertTrue("Left reaches the list, on the open part: ${focusedLabel()}", focusedLabel().startsWith("Playback speed"))
-        keys(listOf(Key.DirectionDown), 800)
-        assertTrue("Down moves to the next part: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
-        assertTrue("and its choices show", has("The whole picture"))
+        assertEquals("Left moves along the speeds", "0.75×", focusedLabel())
+        keys(listOf(Key.DirectionUp), 600)
+        assertTrue("Up reaches the parts, on the open one: ${focusedLabel()}", focusedLabel().startsWith("Speed"))
+        keys(listOf(Key.DirectionRight, Key.DirectionRight), 800)
+        assertTrue("Right moves along the parts: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
+        assertTrue("and their choices show", has("The whole picture"))
         assertFalse("the speeds made way", has("2.5×"))
         snap("226-playback-parts")
-        keys(listOf(Key.DirectionRight), 600)
-        assertEquals("Right lands on the choice in use", "Fit", focusedLabel())
+        keys(listOf(Key.DirectionDown), 600)
+        assertEquals("Down lands on the choice in use", "Fit", focusedLabel())
         keys(listOf(Key.DirectionDown), 600)
         assertEquals("Down from a choice goes nowhere: no other part opens by accident", "Fit", focusedLabel())
-        keys(listOf(Key.DirectionLeft), 600)
-        assertTrue("Left returns to the part's name: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
+        keys(listOf(Key.DirectionUp), 600)
+        assertTrue("Up returns to the part's name: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
     }
 
     // ---- The rail ----

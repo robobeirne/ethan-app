@@ -127,6 +127,8 @@ interface Engine {
     fun applySubtitleStyle(style: SubtitleStyle) {}
     /** Raises subtitles above the controls while they show, so a line is never hidden behind the timeline. */
     fun liftSubtitles(covered: Float) {}
+    /** Shows the chosen subtitle [ms] later than its file says, at once. False when this kind of subtitle can't move until it is served again. */
+    fun shiftSubtitles(ms: Int): Boolean = false
     /** The video's frame rate and size once known, for matching the TV's display mode. */
     val videoFrameRate: Float? get() = null
     val videoHeight: Int? get() = null
@@ -266,7 +268,7 @@ class ExoEngine(
     private val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
     private val capBytes = BufferBudget.cap(Runtime.getRuntime().maxMemory())
     override val full: Boolean get() = allocator.totalBytesAllocated >= capBytes * 9 / 10
-    override var begun = false; private set
+    override var begun by mutableStateOf(false); private set
     // A sign of life from the player's own thread, asked for on every tick. See PlayerThread.
     private var pulse: android.os.Handler? = null
     @Volatile private var askedAt = 0L
@@ -336,6 +338,7 @@ class ExoEngine(
     private val audio = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val text = SidecarText(http, main) { player.currentPosition + offsetMs }.also { it.onNote = { n -> subtitleNote = n } }
+    override fun shiftSubtitles(ms: Int): Boolean = text.shift(ms)
     private fun halt(why: String) { if (player.playWhenReady) { Trace.say("halt: $why"); player.pause(); halted = why } }
     private val tvCheck = Runnable {
         val present = runCatching { audio?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.map { it.type } }.getOrNull() ?: return@Runnable
@@ -466,14 +469,17 @@ class ExoEngine(
                     in 4000..4999 -> "decoder_error"
                     else -> if (e.errorCode in 2000..2999) null else "decoder_error"
                 }
+                val status = (e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+                if (status != null) Trace.say("error: the server answered $status")
                 error = when (e.errorCode) {
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                        "The connection to your server dropped."
-                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Your server refused the stream" +
-                        ((e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.let { " (${it.responseCode})." } ?: ".")
-                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ->
-                        "This Fire TV can't decode this file."
-                    else -> "Playback stopped (${e.errorCodeName})."
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> StreamFault.refused(status)
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> StreamFault.FILE
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> StreamFault.SOUND
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FAILED -> StreamFault.DAMAGED
+                    in 2000..2999 -> StreamFault.DROPPED
+                    else -> StreamFault.STOPPED
                 }
             }
         })
@@ -760,6 +766,8 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override var buffering by mutableStateOf(false); private set
     override val ended get() = positionMs >= duration
     override val error: String? = null
+    override var begun by mutableStateOf(false); private set
+    override fun shiftSubtitles(ms: Int) = true
     override var speed by mutableFloatStateOf(1f); private set
     private var job: Job? = null
 
@@ -768,7 +776,7 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     private fun run() {
         job?.cancel()
         job = scope.launch {
-            buffering = true; delay(400); buffering = false
+            buffering = true; delay(400); buffering = false; begun = true
             while (isActive) {
                 delay(250)
                 if (playing) positionMs = (positionMs + (250 * speed).toLong()).coerceAtMost(duration)

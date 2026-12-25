@@ -294,6 +294,8 @@ class HabitsScreenTest {
 
     @Test fun foreignSoundTurnsSubtitlesOn() {
         // Ice Road is Norwegian. The profile reads English.
+        // Step by step: left to itself the test clock runs past the few seconds the line stands.
+        rule.mainClock.autoAdvance = false
         show(Route.Player(PlayRequest("s5e1x1")), 1500)
         assertTrue("says why subtitles came on: ${app.aurora.tv.ui.components.Toast.message}", app.aurora.tv.ui.components.Toast.message?.startsWith("Subtitles on: this is in Norwegian") == true)
     }
@@ -310,8 +312,10 @@ class HabitsScreenTest {
     }
 
     @Test fun incognitoLeavesNoResumePoint() {
+        rule.mainClock.autoAdvance = false
         show(Route.Player(PlayRequest("m3", startAt = 600.0, incognito = true)), 1200)
         assertTrue(app.aurora.tv.ui.components.Toast.message?.startsWith("Incognito") == true)
+        rule.mainClock.autoAdvance = true
         settle(4000)
         keys(listOf(Key.DirectionCenter), after = 1000)
         assertTrue("the badge shows with the controls", has("Incognito: not saved to your history"))
