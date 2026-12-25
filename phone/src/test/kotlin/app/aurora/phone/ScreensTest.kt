@@ -1,6 +1,7 @@
 package app.aurora.phone
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -27,64 +31,76 @@ abstract class ScreensBase(private val device: String) {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
-    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
+    @org.junit.Before fun freshNight() { app.aurora.touch.clearTheTable(); app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
+    private fun waitFor(text: String) = try {
+        rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000)
+    } catch (e: Throwable) {
+        // What the screen showed instead says more than the words that did not come.
+        runCatching { rule.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().captureRoboImage("build/outputs/roborazzi/$device-0-missing.png") }
+        throw e
+    }
+    /** Scrolls the thing into view and, where the floating bar lies over it, a little further, as a thumb does. */
+    private fun androidx.compose.ui.test.SemanticsNodeInteraction.reach(): androidx.compose.ui.test.SemanticsNodeInteraction = rule.reach(this)
+
     private fun snap(name: String) {
         rule.waitForIdle()
+        // The demo's pictures are drawn on another thread: let them arrive and fade in.
+        repeat(if (name.endsWith("home")) 12 else 4) { Thread.sleep(150); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$device-$name.png")
     }
 
     @Test fun walk() {
         waitFor("Try the demo library")
         snap("1-sign-in")
-        rule.onNodeWithText("Try the demo library").performClick()
+        rule.onNodeWithText("Try the demo library").performScrollTo().performClick()
         waitFor("Alex")
         snap("2-profiles")
         rule.onNodeWithText("Alex").performClick()
-        waitFor("Continue Watching")
+        waitFor("Continue watching")
         rule.mainClock.advanceTimeBy(1_000)
         snap("3-home")
-        rule.onAllNodesWithText("More info").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("More info").onFirst().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Resume", substring = true) or androidx.compose.ui.test.hasText("Play"), 10_000)
         snap("4-title")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
         rule.onAllNodesWithText("Films").onFirst().performClick()
-        waitFor("All films")
+        waitFor("Genres")
         rule.mainClock.advanceTimeBy(1_000)
         snap("5-films")
         rule.onAllNodesWithText("Series").onFirst().performClick()
-        waitFor("All series")
+        waitFor("Genres")
         rule.mainClock.advanceTimeBy(1_000)
         snap("6-series")
         rule.onAllNodesWithText("Films").onFirst().performClick()
-        waitFor("All films")
-        rule.onNodeWithText("Best of").performClick()
+        waitFor("Genres")
+        rule.onNodeWithText("Best of").performScrollTo().performClick()
         waitFor("IMDb")
         rule.mainClock.advanceTimeBy(1_000)
         snap("7-best-of")
-        rule.onNodeWithText("Sagas").performClick()
+        rule.onNodeWithText("Sagas").performScrollTo().performClick()
         waitFor("on your server")
         snap("8-sagas")
         rule.onAllNodes(androidx.compose.ui.test.hasText("watched", substring = true)).onFirst().performClick()
-        waitFor("SAGA")
+        waitFor("Saga ·")
         rule.mainClock.advanceTimeBy(1_000)
         snap("9-road")
         rule.onAllNodesWithText("You").onFirst().performClick()
         waitFor("Switch profile")
-        rule.onAllNodesWithText("Kids").onFirst().performClick()
-        waitFor("All Kids Films")
+        rule.onAllNodesWithText("Kids").onFirst().reach().performClick()
+        waitFor("Animated")
         rule.mainClock.advanceTimeBy(1_000)
         snap("10-kids")
-        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Studios and Channels"))
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Studios and channels"))
         rule.mainClock.advanceTimeBy(1_000)
         snap("11-kids-makers")
         // The Kids page has a Films chip of its own: Home first, then the Films tab, twice, back to its Home tab.
         rule.onAllNodesWithText("Home").onFirst().performClick()
-        waitFor("Continue Watching")
+        waitFor("Continue watching")
         rule.onAllNodesWithText("Films").onFirst().performClick()
         waitFor("Best of")
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Films") and androidx.compose.ui.test.hasClickAction()).onFirst().performClick()
-        waitFor("All films")
+        waitFor("Genres")
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("More ways in"))
         rule.onAllNodesWithText("Categories").onFirst().performClick()
         waitFor("Libraries")
@@ -95,11 +111,11 @@ abstract class ScreensBase(private val device: String) {
         snap("13-categories-awards")
         // The You page and the doors on it.
         rule.onAllNodesWithText("You").onFirst().performClick()
-        waitFor("Coming Up")
+        waitFor("Coming up")
         rule.waitUntilAtLeastOneExists(hasText("unread", substring = true), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("14-you")
-        rule.onAllNodesWithText("Coming Up").onFirst().performClick()
+        rule.onAllNodesWithText("Coming up").onFirst().performClick()
         waitFor("Shows you watch")
         rule.onNodeWithText("Everything").performClick()
         waitFor("Today")
@@ -117,15 +133,15 @@ abstract class ScreensBase(private val device: String) {
         snap("17-history")
         // A title page's sections, then a person.
         rule.onAllNodesWithText("Home").onFirst().performClick()
-        waitFor("Continue Watching")
-        rule.onAllNodesWithText("More info").onFirst().performClick()
-        waitFor("Trailer")
-        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Details"))
-        rule.mainClock.advanceTimeBy(1_000)
-        snap("18-title")
-        rule.onNodeWithText("Cast & Crew").performClick()
-        rule.mainClock.advanceTimeBy(1_000)
-        snap("19-title-cast")
+        waitFor("Continue watching")
+        rule.onAllNodesWithContentDescription("More info").onFirst().performClick()
+        waitFor("Rate")
+        fun scrollTo(t: String) { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText(t)); rule.mainClock.advanceTimeBy(1_000) }
+        scrollTo("Cast and crew")
+        snap("18-title-cast")
+        scrollTo("Details")
+        snap("19-title-details")
+        scrollTo("Cast and crew")
         rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasContentDescription(" as ", substring = true)).onFirst().performClick()
         waitFor("On your server")
         rule.mainClock.advanceTimeBy(1_000)
@@ -136,53 +152,85 @@ abstract class ScreensBase(private val device: String) {
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("21-lounge")
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).reach().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("VS"), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("22-movie-night")
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true)).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true)).reach().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("earned", substring = true), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("23-badges")
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Your " + java.time.LocalDate.now().year + ".", substring = true)).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Your " + java.time.LocalDate.now().year + ".", substring = true)).reach().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Next"), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("24-your-year")
+        repeat(2) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle() }
         // Settings: the sections, then Playback.
         rule.onAllNodesWithText("You").onFirst().performClick()
         rule.onNodeWithText("Settings").performScrollTo().performClick()
-        waitFor("Navigation & Cards")
+        waitFor("Search settings")
         rule.mainClock.advanceTimeBy(1_000)
         snap("28-settings")
-        rule.onNode(androidx.compose.ui.test.hasText("Playback") and androidx.compose.ui.test.hasClickAction()).performClick()
+        rule.onNode(androidx.compose.ui.test.hasText("Playback") and androidx.compose.ui.test.hasClickAction()).reach().performClick()
         waitFor("Preferred quality")
         rule.mainClock.advanceTimeBy(1_000)
         snap("29-settings-playback")
         // My List's requests, then Search and a title the server can fetch.
         rule.onAllNodesWithText("You").onFirst().performClick()
-        rule.onAllNodesWithText("My List").onFirst().performClick()
+        rule.onAllNodesWithText("My List").onFirst().reach().performClick()
         waitFor("Requests")
         rule.onNodeWithText("Requests").performScrollTo().performClick()
         waitFor("Getting 43%")
         rule.mainClock.advanceTimeBy(1_000)
         snap("25-my-list-requests")
-        rule.onAllNodesWithText("Search").onFirst().performClick()
-        waitFor("Top picks for you")
+        // The rail of a phone on its side scrolls; the bar of an upright one does not.
+        rule.onAllNodesWithText("Search").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.seek("Top picks for you")
         rule.mainClock.advanceTimeBy(1_000)
         snap("26-search")
         rule.onNode(androidx.compose.ui.test.hasText("Titles, people, genres")).performTextInput("salt")
-        waitFor("Not on your server")
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Salt Flats, Getting 43%")).performClick()
+        rule.seek("Not on your server")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Salt Flats, Getting 43%")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         waitFor("Downloading 43%")
         rule.mainClock.advanceTimeBy(1_000)
         snap("27-request")
     }
 }
 
+/** Waits for [text]; on a low screen it stands below the fold, so the page is pushed up until it is drawn. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.seek(text: String) {
+    fun here() = onAllNodes(androidx.compose.ui.test.hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    repeat(20) {
+        if (here()) return
+        Thread.sleep(150); mainClock.advanceTimeBy(400); waitForIdle()
+        if (it > 4 && !here()) onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(centerX, height * 0.75f), androidx.compose.ui.geometry.Offset(centerX, height * 0.45f), 400) }
+    }
+    if (!here()) onRoot().captureRoboImage("build/outputs/roborazzi/zz-seek.png")
+    check(here()) { "no \"$text\" on the page" }
+}
+
+/** Scrolls [node] into view and clear of the floating bar at the foot. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.reach(node: androidx.compose.ui.test.SemanticsNodeInteraction): androidx.compose.ui.test.SemanticsNodeInteraction {
+    node.performScrollTo()
+    val root = onRoot().fetchSemanticsNode().boundsInRoot
+    val low = node.fetchSemanticsNode().boundsInRoot.bottom
+    val line = root.bottom - 110 * density.density
+    if (low > line) onRoot().performTouchInput {
+        val far = (low - line).coerceAtLeast(60f) + viewConfiguration.touchSlop
+        swipe(androidx.compose.ui.geometry.Offset(centerX, centerY), androidx.compose.ui.geometry.Offset(centerX, centerY - far), 600)
+    }
+    waitForIdle()
+    return node
+}
+
 @Config(qualifiers = "w411dp-h891dp-port-xxhdpi", sdk = [34])
 class PhoneScreensTest : ScreensBase("phone")
+
+/** A phone on its side: the bar is a rail there, and the pictures lie low. */
+@Config(qualifiers = "w891dp-h411dp-land-xhdpi", sdk = [34])
+class PhoneOnItsSideScreensTest : ScreensBase("phone-land")
 
 @Config(qualifiers = "w1280dp-h800dp-land-xhdpi", sdk = [34])
 class TabletScreensTest : ScreensBase("tablet")

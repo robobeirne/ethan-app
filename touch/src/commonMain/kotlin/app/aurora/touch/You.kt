@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,18 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChildCare
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Weekend
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,9 +97,8 @@ private suspend fun monthAhead(catalog: app.aurora.silo.Catalog, filter: String)
 }
 
 /**
- * The profile's page, as the TV's: a greeting, then doors to switch profile, the notifications,
- * Coming Up and the watch history, each saying where the profile stands. Below them the places
- * the phone's bar has no room for, then the account and the version.
+ * The profile's page. What is used most stands first and large: Downloads and My List. Under them
+ * every other place in one list, each saying where the profile stands, then the account.
  */
 @Composable
 fun YouScreen(width: Int) {
@@ -122,78 +111,98 @@ fun YouScreen(width: Int) {
         runCatching { monthAhead(env.catalog, "following") }.getOrDefault(emptyList())
     }
     val next = (coming.state as? Load.Done)?.value?.let { nextUpLine(it) }
+    val o = rememberOffline()
+    fun place(t: Tab) = nav.open(Page.Place(t))
+    val history = YouDoor("history", "History", "What you watched, and titles you hid.", Icons.history, 0xFF9B51E0) { nav.open(Page.History) }
+    val soon = YouDoor("coming", "Coming up", next?.let { "Next: $it." } ?: "New episodes and releases over the next 30 days.", Icons.calendar, 0xFF2D9CDB) { nav.open(Page.ComingUp) }
+    val mine = YouDoor("list", "My List", "Films and series you saved.", Icons.bookmark, 0xFF2D9CDB) { place(Tab.MyList) }
+    val kept = if (o?.shown == true) YouDoor("downloads", "Downloads", when {
+        o.mine.any { it.active } -> "${o.mine.count { it.active }} on the way."
+        o.mine.isEmpty() -> "Watch without a connection."
+        else -> (if (o.mine.size == 1) "1 title" else "${o.mine.size} titles") + " on this ${o.device}."
+    }, Icons.download, 0xFF27AE60) { place(Tab.Downloads) } else null
     val doors = buildList {
-        add(YouDoor("profile", "Switch profile", "Change who is watching.", Icons.Filled.Person, 0xFF27AE60) {
+        if (kept == null) add(soon)
+        if (notes) add(YouDoor("inbox", "Notifications", when (Inbox.unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "${Inbox.unread} unread." }, Icons.bell, 0xFFF2994A) { nav.open(Page.Notifications) })
+        if (kept != null) add(soon)
+        add(history)
+        add(YouDoor("lounge", "The Lounge", "Channels, film nights, a quiz and your year.", Icons.sofa, 0xFFF2C94C) { place(Tab.Lounge) })
+        add(YouDoor("world", "International", "Films and series in other languages.", Icons.globe, 0xFF45C8F2) { place(Tab.World) })
+        add(YouDoor("kids", "Kids", "Family films and cartoons.", Icons.kids, 0xFFFFD23F) { place(Tab.Kids) })
+        add(YouDoor("settings", "Settings", "Playback, subtitles, the look.", Icons.gear, 0xFFA2A2A7) { nav.open(Page.Settings()) })
+        add(YouDoor("profile", "Switch profile", "Change who is watching.", Icons.person, 0xFF27AE60) {
             env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles)
         })
-        if (notes) add(YouDoor("inbox", "Notifications", when (Inbox.unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "${Inbox.unread} unread." }, Icons.Filled.Notifications, 0xFFF2994A) { nav.open(Page.Notifications) })
-        add(YouDoor("coming", "Coming Up", next?.let { "Next: $it." } ?: "New episodes and releases over the next 30 days.", Icons.Filled.CalendarMonth, 0xFF2D9CDB) { nav.open(Page.ComingUp) })
-        add(YouDoor("history", "History", "What you watched, and titles you hid.", Icons.Filled.History, 0xFF9B51E0) { nav.open(Page.History) })
     }
     val wide = width >= 600
-    // A door's name sits on one line in display type: each tile needs about 170dp, more at large text.
-    val across = (width / (170 * LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 4)
+    val across = if (width / LocalDensity.current.fontScale.coerceAtLeast(1f) < 300) 1 else 2
     SkyBox { Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = G.gutter, vertical = 12.dp),
+            .padding(horizontal = G.gutter, vertical = 16.dp),
     ) {
-        T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, maxLines = 2)
-        Gap(h = 4.dp)
-        T("Your notifications, your calendar and your history.", Type.body)
-        Gap(h = 16.dp)
-        // Four doors in a row on a tablet, as the TV sets them; two by two on a phone; fewer when the names would not fit.
-        doors.chunked(across).forEach { line ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                line.forEach { d -> DoorTile(d, Modifier.weight(1f), if (wide) 168 else 148) }
-                repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            app.aurora.touch.design.Face(profile?.name, 56.dp)
+            Gap(w = 16.dp)
+            Column(Modifier.weight(1f)) {
+                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, maxLines = 2)
+                T(if (env.demo) "Demo library" else env.store.account?.username?.takeIf { it.isNotBlank() } ?: "Signed in", Type.meta, maxLines = 1)
             }
         }
-        Gap(h = 10.dp)
-        // The phone's bar holds five places: the rest open from here, all in view.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("The Lounge", Icons.Filled.Weekend, onClick = { nav.pages.clear(); nav.tab = Tab.Lounge })
-            if (rememberOffline()?.shown == true) PillButton("Downloads", Icons.Filled.FileDownload, onClick = { nav.pages.clear(); nav.tab = Tab.Downloads })
-            PillButton("My List", Icons.Filled.Bookmark, onClick = { nav.pages.clear(); nav.tab = Tab.MyList })
-            PillButton("International", Icons.Filled.Public, onClick = { nav.pages.clear(); nav.tab = Tab.World })
-            PillButton("Kids", Icons.Filled.ChildCare, onClick = { nav.pages.clear(); nav.tab = Tab.Kids })
-            PillButton("Settings", Icons.Filled.Settings, onClick = { nav.open(Page.Settings()) })
+        Gap(h = 24.dp)
+        listOf(kept, mine).filterNotNull().let { if (it.size == 1) it + history else it }.chunked(across).forEach { line ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                line.forEach { d -> DoorTile(d, Modifier.weight(1f).fillMaxHeight(), if (wide) 148 else 128) }
+            }
+        }
+        Gap(h = 8.dp)
+        val rows = if (kept == null) doors - history else doors
+        rows.chunked(if (width >= 840) 2 else 1).forEach { line ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                line.forEach { d -> DoorRow(d, Modifier.weight(1f)) }
+                if (width >= 840 && line.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
         Gap(h = 24.dp)
         Column(Modifier.widthIn(max = 560.dp)) {
-            T(profile?.name ?: "No profile", Type.title)
-            T(
-                if (env.demo) "Demo library" else listOfNotNull(env.store.account?.username?.takeIf { it.isNotBlank() }, env.store.server?.substringAfter("://")).joinToString(" on "),
-                Type.meta,
-            )
-            Gap(h = 12.dp)
-            PillButton(if (env.demo) "Leave the demo" else "Sign out", onClick = rememberSignOut())
+            WideButton(if (env.demo) "Leave the demo" else "Sign out", onClick = rememberSignOut())
             Gap(h = 24.dp)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
-            Gap(h = 12.dp)
+            if (!env.demo) env.store.server?.let { T("Server: ${it.substringAfter("://")}", Type.meta) }
             T("${env.brandName} ${env.version}", Type.meta)
             T("${env.brandName} is an independent app for Silo servers. It is not made by the Silo project.", Type.caption, Modifier.padding(top = 4.dp))
-            Gap(h = 24.dp)
+            Gap(h = foot(24))
         }
     } }
 }
 
-/** A door as the TV's Lounge tiles draw them: a wash of its colour, a large faint icon, the name and a line. */
+/** One place of the You page: its mark in its colour, its name, and where the profile stands. */
+@Composable
+private fun DoorRow(d: YouDoor, modifier: Modifier) {
+    val tint = G.tone(Color(d.tint))
+    Row(modifier.tap("${d.name}. ${d.line}", null, d.go).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(G.rCard)).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) { Icon(d.icon, null, Modifier.size(24.dp), tint = G.lit(tint)) }
+        Gap(w = 16.dp)
+        Column(Modifier.weight(1f)) {
+            T(d.name, Type.title, maxLines = 1)
+            T(d.line, Type.meta, color = G.muted, maxLines = 1)
+        }
+        Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
+    }
+}
+
+/** A door as the TV's Lounge tiles draw them: a wash of its colour, its icon, the name and a line. */
 @Composable
 private fun DoorTile(d: YouDoor, modifier: Modifier, height: Int) {
-    val tint = Color(d.tint)
-    val shape = RoundedCornerShape(10.dp)
+    val tint = G.tone(Color(d.tint))
+    val shape = RoundedCornerShape(G.rCard)
     Box(
         modifier.heightIn(min = height.dp).clip(shape)
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.6f).compositeOver(G.surface), tint.copy(alpha = 0.12f).compositeOver(G.surface))))
+            .background(Brush.linearGradient(listOf(G.wash(tint, 0.55f), G.wash(tint, 0.16f))))
             .tap("${d.name}. ${d.line}", null, d.go),
     ) {
-        Icon(d.icon, null, Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp).size(76.dp), tint = Color.White.copy(alpha = 0.1f))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-            Icon(d.icon, null, Modifier.size(18.dp), tint = Color.White)
-            Gap(h = 4.dp)
-            T(d.name, Type.marquee, size = 22.sp, maxLines = 1, shadow = true)
-            T(d.line, Type.caption, color = G.ink, maxLines = 2, shadow = true)
+        Icon(d.icon, null, Modifier.align(Alignment.TopStart).padding(12.dp).size(28.dp), tint = G.ink)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp)) {
+            T(d.name, Type.tile, maxLines = 1, shadow = true)
+            T(d.line, Type.caption, color = G.inkDim, maxLines = 2, shadow = true)
         }
     }
 }
@@ -208,11 +217,11 @@ fun ComingUpScreen(width: Int) {
     val nav = LocalNav.current
     var filter by remember { mutableStateOf("following") }
     val load = rememberLoad(env.demo, env.store.profile?.id, filter) { monthAhead(env.catalog, filter) }
-    val card = if (width >= 600) 150 else 116
+    val across = if (width >= 840) 2 else 1
     SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar("Coming Up")
+        BackBar("Coming up")
         T("New episodes and home releases over the next 30 days.", Type.meta, Modifier.padding(horizontal = G.gutter))
-        Gap(h = 10.dp)
+        Gap(h = 8.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("following" to "Shows you watch", "watchlist" to "My List", "all" to "Everything").forEach { (k, label) ->
                 Chip(label, selected = filter == k) { filter = k }
@@ -226,15 +235,19 @@ fun ComingUpScreen(width: Int) {
                 "following" -> "New episodes of shows you're part way through show here. Try Everything for the whole library."
                 "watchlist" -> "Add a series or an upcoming film to My List to see its dates here."
                 else -> "Silo has no air dates or release dates in the next 30 days."
-            }) else LazyColumn(contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                s.value.filter { it.items.isNotEmpty() }.forEach { day ->
-                    item(key = day.date) {
-                        Column {
-                            T(dayHeading(day.date), Type.title, Modifier.padding(start = G.gutter))
-                            Gap(h = 8.dp)
-                            LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-                                items(day.items, key = { it.contentId + it.localAirDate }) { e -> EventCard(e, card) { nav.open(Page.Title(e.target, e.title)) } }
+            }) else LazyColumn(contentPadding = PaddingValues(bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // On a tablet two days stand side by side, so a quiet month does not leave half the page bare.
+                s.value.filter { it.items.isNotEmpty() }.chunked(across).forEach { days ->
+                    item(key = days.first().date) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            days.forEach { day ->
+                                Column(Modifier.weight(1f)) {
+                                    T(dayHeading(day.date), Type.lead)
+                                    Gap(h = 8.dp)
+                                    day.items.forEach { e -> EventRow(e, Modifier.fillMaxWidth()) { nav.open(Page.Title(e.target, e.title)) } }
+                                }
                             }
+                            repeat(across - days.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -243,27 +256,22 @@ fun ComingUpScreen(width: Int) {
     } }
 }
 
+/** One arrival: its poster, its name, what comes and when, and in a word what is special about it. */
 @Composable
-private fun EventCard(e: CalendarEvent, width: Int, onTap: () -> Unit) {
+private fun EventRow(e: CalendarEvent, modifier: Modifier, onTap: () -> Unit) {
     val env = LocalEnv.current
     val line = eventLine(e)
     val flag = eventFlag(e)
     val spoken = listOfNotNull(e.title, e.episodeTitle, line, flag, if (e.watched) "Watched" else null).joinToString(", ")
-    Column(Modifier.width(width.dp)) {
-        Box(Modifier.size(width.dp, (width * 1.5f).dp).clip(RoundedCornerShape(G.cardRadius)).tap(spoken, null, onTap)) {
-            Art(env.catalog.imageUrl(e.posterUrl), e.title, Modifier.fillMaxSize())
-            flag?.let {
-                T(it.uppercase(), Type.caption, color = Color.Black, maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Color(0xFFFFC83D), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-            }
-            if (e.watched) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xCC000000), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint = G.ink)
-            }
+    Row(modifier.tap(spoken, null, onTap).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Art(env.catalog.imageUrl(e.posterUrl), e.title, Modifier.size(64.dp, 96.dp).clip(RoundedCornerShape(G.rCard)))
+        Gap(w = 16.dp)
+        Column(Modifier.weight(1f)) {
+            T(e.title, Type.title, color = G.ink, maxLines = 1)
+            e.episodeTitle?.let { T(it, Type.meta, color = G.inkDim, maxLines = 1) }
+            T(listOfNotNull(flag, line).joinToString(" · "), Type.meta, color = if (flag != null) G.lit(G.accent) else G.muted, maxLines = 1)
         }
-        Gap(h = 6.dp)
-        T(e.title, Type.label, color = G.ink, maxLines = 1)
-        T(line, Type.caption, color = G.inkDim, maxLines = 1)
-        e.episodeTitle?.let { T(it, Type.caption, maxLines = 1) }
+        if (e.watched) Icon(Icons.check, null, Modifier.size(22.dp), tint = G.muted)
     }
 }
 
@@ -299,7 +307,7 @@ fun NotificationsScreen() {
                         }
                     }
                 }
-                LazyColumn(contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 4.dp, bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(page.items, key = { it.id }) { n ->
                         val sid = n.seriesId?.takeIf { canMute && n.type == "episode.available" }
                         NotificationRow(n, mute = sid?.let { id -> (id in muted) to {
@@ -327,11 +335,11 @@ private fun NotificationRow(n: NotificationItem, mute: Pair<Boolean, () -> Unit>
     val (head, sub) = notificationText(n)
     val whenSaid = watchedWhen(n.createdAt)
     val spoken = listOfNotNull(if (n.unread) "Unread" else null, head, sub, whenSaid).joinToString(", ")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x0FFFFFFF))) {
-        Row(Modifier.fillMaxWidth().tap(spoken, null, onTap).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.fill(0.06f))) {
+        Row(Modifier.fillMaxWidth().tap(spoken, null, onTap).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).background(if (n.unread) G.accent else Color.Transparent, CircleShape))
-            Gap(w = 10.dp)
-            Box(Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(4.dp))) { Art(env.catalog.imageUrl(n.posterUrl), n.seriesTitle ?: "", Modifier.fillMaxSize()) }
+            Gap(w = 8.dp)
+            Box(Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(G.rSmall))) { Art(env.catalog.imageUrl(n.posterUrl), n.seriesTitle ?: "", Modifier.fillMaxSize()) }
             Gap(w = 12.dp)
             Column(Modifier.weight(1f)) {
                 T(head, Type.label, color = G.ink, maxLines = 2)
@@ -340,12 +348,12 @@ private fun NotificationRow(n: NotificationItem, mute: Pair<Boolean, () -> Unit>
             }
         }
         mute?.let { (isMuted, toggle) ->
-            Row(Modifier.padding(start = 31.dp, bottom = 10.dp)) {
+            Row(Modifier.padding(start = 32.dp, bottom = 8.dp)) {
                 Box(
-                    Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x14F5F5F2))
+                    Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(G.rPanel)).background(G.fill(0.08f))
                         .clickable(role = Role.Button, onClick = toggle)
                         .semantics { contentDescription = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}" }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) { T(if (isMuted) "Alerts off" else "Stop alerts", Type.caption, color = G.inkDim, maxLines = 1) }
             }
@@ -381,11 +389,11 @@ fun WatchedGrid(width: Int) {
         caption = { it.watch?.let { w -> watchedWhen(w.watchedAt) } },
         empty = "Nothing watched yet" to "Titles you play show here, newest first.",
         actions = { item -> listOf((if (item.isSeries) "Remove series from history" else "Remove from history") to {
+            val at = pager.items.indexOf(item).coerceAtLeast(0)
+            fun back() { if (item !in pager.items) pager.items.add(at.coerceAtMost(pager.items.size), item) }
             pager.items.remove(item)
-            scope.launch {
-                runCatching { env.catalog.removeFromHistory(item.id) }
-                    .onSuccess { Notice.show("Removed from your history") }
-                    .onFailure { pager.items.add(0, item); Notice.show(NO_REACH) }
+            Notice.undoable("Removed from your history", undo = ::back) {
+                runCatching { env.catalog.removeFromHistory(item.id) }.onFailure { back(); Notice.show(NO_REACH) }
             }
         }) })
 }
@@ -398,13 +406,14 @@ fun HiddenGrid(width: Int) {
         Pager { cursor -> env.catalog.notInterestedTitles(cursor, 60).let { p -> p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true } } }
     }
     PagedGrid(pager, width, rememberLazyGridState(),
-        empty = "Nothing hidden" to "Press Not interested on a title page and it leaves your recommendations. It shows here, to bring back.",
+        empty = "Nothing hidden" to "Titles you mark Not interested leave your suggestions and wait here, so you can bring them back.",
         actions = { item -> listOf("Show in recommendations again" to {
+            val at = pager.items.indexOf(item).coerceAtLeast(0)
+            fun back() { if (item !in pager.items) pager.items.add(at.coerceAtMost(pager.items.size), item) }
             pager.items.remove(item)
-            scope.launch {
-                runCatching { env.catalog.setNotInterested(item.id, false); app.aurora.touch.library.Books.forget() }
-                    .onSuccess { Notice.show("Back in your recommendations") }
-                    .onFailure { pager.items.add(0, item); Notice.show(NO_REACH) }
+            Changed.hidden -= item.detailTarget
+            Notice.undoable("Back in your recommendations", undo = ::back) {
+                runCatching { env.catalog.setNotInterested(item.id, false); app.aurora.touch.library.Books.forget() }.onFailure { back(); Notice.show(NO_REACH) }
             }
         }) })
 }

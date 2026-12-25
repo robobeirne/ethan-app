@@ -5,6 +5,11 @@ package app.aurora.ios
 import app.aurora.silo.Cues
 import app.aurora.silo.languageName
 import app.aurora.silo.offline.LocalSubtitle
+import app.aurora.touch.Prefs
+import app.aurora.touch.subColour
+import platform.UIKit.NSLayoutConstraint
+import platform.UIKit.UILayoutConstraintAxisHorizontal
+import platform.UIKit.UIStackView
 import kotlinx.cinterop.ObjCAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +55,8 @@ internal class SubtitleLayer(
     private val scope: CoroutineScope,
     private val position: () -> Double,
     private val button: UIButton,
+    /** The player's own button, beside this one and shown with it. */
+    private val more: UIButton,
     private val chosen: (LocalSubtitle?) -> Unit,
 ) {
     private var files: List<LocalSubtitle> = emptyList()
@@ -57,17 +64,14 @@ internal class SubtitleLayer(
     var on: LocalSubtitle? = null; private set
     private var clock: Job? = null
     private var hide: Job? = null
+    /** How much later the lines show than their file says, in milliseconds. */
+    var delayMs = 0
     private val taps = Taps { peek() }
 
+    private var low: NSLayoutConstraint? = null
     private val words = UILabel().apply {
-        val pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad
-        font = UIFont.systemFontOfSize(if (pad) 30.0 else 20.0, UIFontWeightSemibold)
-        textColor = UIColor.whiteColor
         textAlignment = NSTextAlignmentCenter
         numberOfLines = 0
-        shadowColor = UIColor.blackColor
-        shadowOffset = CGSizeMake(1.0, 1.0)
-        backgroundColor = UIColor.colorWithWhite(0.0, alpha = 0.45)
         translatesAutoresizingMaskIntoConstraints = false
         hidden = true
     }
@@ -77,24 +81,45 @@ internal class SubtitleLayer(
         vc.contentOverlayView?.let { o ->
             o.addSubview(words)
             words.centerXAnchor.constraintEqualToAnchor(o.centerXAnchor).active = true
-            words.bottomAnchor.constraintEqualToAnchor(o.safeAreaLayoutGuide.bottomAnchor, constant = -28.0).active = true
+            low = words.bottomAnchor.constraintEqualToAnchor(o.safeAreaLayoutGuide.bottomAnchor, constant = -28.0).apply { active = true }
             words.widthAnchor.constraintLessThanOrEqualToAnchor(o.widthAnchor, multiplier = 0.86).active = true
         }
+        dress()
         button.hidden = true
-        vc.view.addSubview(button)
-        button.centerXAnchor.constraintEqualToAnchor(vc.view.centerXAnchor).active = true
-        button.topAnchor.constraintEqualToAnchor(vc.view.safeAreaLayoutGuide.topAnchor, constant = 12.0).active = true
+        more.hidden = true
+        val row = UIStackView(arrangedSubviews = listOf(button, more)).apply { axis = UILayoutConstraintAxisHorizontal; spacing = 10.0; translatesAutoresizingMaskIntoConstraints = false }
+        vc.view.addSubview(row)
+        row.centerXAnchor.constraintEqualToAnchor(vc.view.centerXAnchor).active = true
+        row.topAnchor.constraintEqualToAnchor(vc.view.safeAreaLayoutGuide.topAnchor, constant = 12.0).active = true
         val tap = UITapGestureRecognizer(taps, NSSelectorFromString("tapped"))
         tap.cancelsTouchesInView = false
         tap.delegate = taps
         vc.view.addGestureRecognizer(tap)
     }
 
+    /** Size, colour, ground and height as chosen in Settings or in the player. */
+    fun dress() {
+        val pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad
+        words.font = UIFont.systemFontOfSize((if (pad) 30.0 else 20.0) * Prefs.subSize / 100.0, UIFontWeightSemibold)
+        val ink = subColour(Prefs.subColor)
+        words.textColor = UIColor.colorWithRed(ink.red.toDouble(), green = ink.green.toDouble(), blue = ink.blue.toDouble(), alpha = 1.0)
+        val box = Prefs.subGround == "box"
+        words.backgroundColor = if (box) UIColor.colorWithWhite(0.0, alpha = 0.8) else UIColor.clearColor
+        // A label has no outline of its own; a tight, dark glow all round stands in for one.
+        words.shadowColor = null
+        words.layer.shadowColor = UIColor.blackColor.CGColor
+        words.layer.shadowOffset = if (Prefs.subGround == "outline") CGSizeMake(0.0, 0.0) else CGSizeMake(1.5, 1.5)
+        words.layer.shadowRadius = if (Prefs.subGround == "outline") 1.5 else 2.5
+        words.layer.shadowOpacity = if (box) 0f else 1f
+        low?.constant = when (Prefs.subHeight) { "high" -> -110.0; "middle" -> -68.0; else -> -28.0 }
+    }
+
     /** The files of the title that starts, with the one to show first. Empty for a stream. */
     fun offer(list: List<LocalSubtitle>, first: LocalSubtitle?) {
         files = list
         show(first)
-        if (list.isEmpty()) { hide?.cancel(); button.hidden = true } else peek()
+        button.hidden = true
+        peek()
     }
 
     fun off() = show(null)
@@ -108,7 +133,7 @@ internal class SubtitleLayer(
             val read = withContext(Dispatchers.IO) { runCatching { Cues.read(SystemFileSystem.source(Path(s.path)).buffered().use { it.readByteArray() }.decodeToString()) }.getOrNull() } ?: return@launch
             cues = read
             while (isActive) {
-                val now = read.at(position())
+                val now = read.at(position() - delayMs / 1000.0)
                 if (now != null) { val t = now.split('\n').joinToString("\n") { " $it " }; if (words.text != t) words.text = t }
                 words.hidden = now == null
                 delay(100)
@@ -116,12 +141,12 @@ internal class SubtitleLayer(
         }
     }
 
-    /** Shows the button for a few seconds. */
+    /** Shows the buttons for a few seconds. */
     private fun peek() {
-        if (files.isEmpty()) return
-        button.hidden = false
+        button.hidden = files.isEmpty()
+        more.hidden = false
         hide?.cancel()
-        hide = scope.launch { delay(6_000); button.hidden = true }
+        hide = scope.launch { delay(6_000); button.hidden = true; more.hidden = true }
     }
 
     fun ask() {

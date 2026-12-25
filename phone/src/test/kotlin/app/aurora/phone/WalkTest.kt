@@ -1,6 +1,7 @@
 package app.aurora.phone
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performScrollToNode
@@ -29,54 +30,54 @@ abstract class WalkBase {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
-    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
+    @org.junit.Before fun freshNight() { app.aurora.touch.clearTheTable(); app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
+    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000)
 
     protected fun intoDemo() {
         waitFor("Try the demo library")
         rule.onNodeWithText("Try the demo library").performClick()
         waitFor("Alex")
         rule.onNodeWithText("Alex").performClick()
-        waitFor("Continue Watching")
+        waitFor("Continue watching")
     }
 
     @Test fun signInAsksForTheServerWhenNoneIsBuiltIn() {
         waitFor("Server address")
         rule.onNodeWithText("Sign in").performClick()
-        waitFor("Type your server's address.")
+        waitFor("Type your server’s address.")
     }
 
     @Test fun demoOpensHomeAndATitlePage() {
         intoDemo()
-        rule.onAllNodesWithText("More info").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("More info").onFirst().performClick()
         // The billboard opens on the title in progress, so its page offers to carry on.
         rule.waitUntilAtLeastOneExists(hasText("Resume", substring = true) or hasText("Play"), 10_000)
         rule.onNode(hasContentDescription("Back")).performClick()
-        waitFor("Continue Watching")
+        waitFor("Continue watching")
     }
 
     @Test fun filmsAndSeriesOpenOnTheirRowsAndTabs() {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()
-        waitFor("All films")
+        waitFor("Genres")
         // The tab strip: All lists every film with a sort to change.
-        rule.onNodeWithText("All").performClick()
+        rule.onNodeWithText("All films").performClick()
         waitFor("Sort: Added to server")
-        rule.onNodeWithText("Best of").performClick()
+        rule.onNodeWithText("Best of").performScrollTo().performClick()
         waitFor("IMDb")
         rule.onAllNodesWithText("Series").onFirst().performClick()
-        waitFor("All series")
+        waitFor("Genres")
     }
 
     @Test fun sagasOpenAsRoads() {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()
-        waitFor("All films")
-        rule.onNodeWithText("Sagas").performClick()
+        waitFor("Genres")
+        rule.onNodeWithText("Sagas").performScrollTo().performClick()
         waitFor("on your server")
         rule.onAllNodes(hasText("watched", substring = true)).onFirst().performClick()
-        waitFor("SAGA")
+        waitFor("Saga ·")
     }
 
     @Test fun kidsOpensFromYou() {
@@ -85,16 +86,16 @@ abstract class WalkBase {
         rule.onAllNodesWithText("You").onFirst().performClick()
         waitFor("Switch profile")
         rule.onAllNodesWithText("Kids").onFirst().performClick()
-        waitFor("All Kids Films")
+        waitFor("All kids films")
         rule.onAllNodesWithText("Animated").onFirst().performClick()
-        waitFor("All Animated Kids Films")
+        waitFor("All animated kids films")
     }
 
     @Test fun youLeadsToComingUpNotificationsAndHistory() {
         intoDemo()
         rule.onAllNodesWithText("You").onFirst().performClick()
-        waitFor("Coming Up")
-        rule.onAllNodesWithText("Coming Up").onFirst().performClick()
+        waitFor("Coming up")
+        rule.onAllNodesWithText("Coming up").onFirst().performClick()
         waitFor("Shows you watch")
         rule.onNodeWithText("Everything").performClick()
         waitFor("Today")
@@ -114,18 +115,17 @@ abstract class WalkBase {
 
     @Test fun titlePageRatesAndOpensItsSections() {
         intoDemo()
-        rule.onAllNodesWithText("More info").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("More info").onFirst().performClick()
         // Home's billboard has a Play of its own: wait for a button only the title page has.
-        waitFor("Trailer")
+        waitFor("Rate")
         // Rate opens the thumbs; a pick closes it.
         rule.onNode(hasContentDescription("Rate")).performClick()
         waitFor("I like this")
         rule.onNodeWithText("I like this").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("I like this").fetchSemanticsNodes().isEmpty() }
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Details"))
-        rule.onNodeWithText("Details").performClick()
         waitFor("Genres")
-        rule.onNodeWithText("Cast & Crew").performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cast and crew"))
         rule.waitUntilAtLeastOneExists(hasClickAction() and hasContentDescription(" as ", substring = true), 10_000)
         rule.onAllNodes(hasClickAction() and hasContentDescription(" as ", substring = true)).onFirst().performClick()
         waitFor("On your server")
@@ -137,25 +137,25 @@ abstract class WalkBase {
         rule.onAllNodesWithText("You").onFirst().performClick()
         rule.onNodeWithText("The Lounge").performScrollTo().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true), 10_000)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performScrollTo().performClick()
         waitFor("VS")
         // Seven matches settle eight films: always pick the first.
         repeat(7) {
             rule.waitUntilAtLeastOneExists(hasContentDescription("Pick as the winner", substring = true), 10_000)
             rule.onAllNodes(hasContentDescription("Pick as the winner", substring = true)).onFirst().performClick()
         }
-        waitFor("Tonight's winner".uppercase())
+        waitFor("Tonight’s winner")
         rule.onNode(hasContentDescription("Back")).performClick()
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Blind Ticket.", substring = true)).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Blind Ticket.", substring = true)).performScrollTo().performClick()
         waitFor("? ? ?")
         rule.onNodeWithText("Reveal").performClick()
-        waitFor("TONIGHT'S FILM IS")
+        waitFor("Tonight’s film is")
     }
 
     @Test fun categoriesOpenFromMoreWaysIn() {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()
-        waitFor("All films")
+        waitFor("Genres")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("More ways in"))
         rule.onAllNodesWithText("Categories").onFirst().performClick()
         waitFor("Libraries")
@@ -180,21 +180,32 @@ abstract class WalkBase {
         rule.onNode(hasContentDescription("Salt Flats, Getting 43%")).performClick()
         waitFor("Downloading 43%")
         rule.onNodeWithText("Cancel request").performClick()
-        val ask = hasContentDescription("Request") and hasClickAction()
-        rule.waitUntilAtLeastOneExists(ask, 10_000)
-        rule.onNode(ask).performClick()
+        // The sheet goes and Undo stands for five seconds: the server hears nothing until then.
+        rule.waitUntilAtLeastOneExists(hasText("Undo"), 10_000)
+        rule.onNodeWithText("Undo").performClick()
+        rule.onNode(hasContentDescription("Salt Flats, Getting 43%")).performClick()
         waitFor("Cancel request")
+        rule.onNodeWithText("Cancel request").performClick()
+        app.aurora.touch.Notice.settle()
+        val ask = hasContentDescription("Salt Flats, Request") and hasClickAction()
+        rule.waitUntilAtLeastOneExists(ask, 10_000)
     }
 
     @Test fun settingsChangeTheLookOnThisDevice() {
         intoDemo()
         rule.onAllNodesWithText("You").onFirst().performClick()
         rule.onNodeWithText("Settings").performScrollTo().performClick()
-        waitFor("Navigation & Cards")
-        rule.onNode(hasText("Navigation & Cards") and hasClickAction()).performClick()
+        waitFor("Search settings")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cards"))
+        rule.reach(rule.onNode(hasText("Cards") and hasClickAction())).performClick()
         waitFor("Score on cards")
-        rule.onNodeWithText("Look").performClick()
-        rule.onNodeWithText("Classic").performClick()
+        // A phone goes back to the list; a tablet has it beside the page.
+        if (rule.onAllNodes(hasText("Children and easy use") or hasText("Appearance") or hasText("Playback")).fetchSemanticsNodes().isEmpty()) rule.onNode(hasContentDescription("Back")).performClick()
+        rule.waitUntilAtLeastOneExists(hasScrollToNodeAction(), 10_000)
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Look") and hasClickAction())
+        rule.onAllNodes(hasText("Look") and hasClickAction()).onFirst().performClick()
+        waitFor("Picture House")
+        rule.reach(rule.onNode(hasContentDescription("Classic", substring = true) and hasClickAction())).performClick()
         rule.waitUntil(10_000) { app.aurora.touch.Prefs.look == "classic" }
     }
 

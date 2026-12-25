@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,12 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,14 +54,15 @@ import app.aurora.touch.library.roadNext
 import app.aurora.touch.library.topTiles
 import coil3.compose.AsyncImage
 
-internal val tileShape = RoundedCornerShape(10.dp)
+internal val tileShape: RoundedCornerShape
+    @Composable get() = RoundedCornerShape(G.rCard)
 
 /** A strip of tiles under a heading with its count, as the TV draws its strips. */
 @Composable
 fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp to 90.dp, onAll: (() -> Unit)? = null, tile: @Composable (T) -> Unit) {
-    Column(Modifier.padding(top = 20.dp)) {
+    Column(Modifier.padding(top = 24.dp)) {
         Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.Bottom) {
-            T(title, Type.title)
+            T(title, Type.lead)
             Gap(w = 8.dp)
             T("${items.size}", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
         }
@@ -82,10 +78,10 @@ fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: Stri
 @Composable
 fun AllTile(label: String, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.clip(tileShape).background(G.surface).tap(label, null, onClick)) {
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
-            Icon(Icons.Filled.GridView, null, Modifier.size(18.dp), tint = G.ink)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 8.dp, bottom = 8.dp)) {
+            Icon(Icons.grid, null, Modifier.size(18.dp), tint = G.ink)
             Gap(h = 4.dp)
-            T(label, Type.marquee, size = 20.sp, maxLines = 1)
+            T(label, Type.tile, maxLines = 1)
         }
     }
 }
@@ -98,14 +94,14 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, onOpen: (Door) -> 
 @Composable
 fun DoorTile(d: Door, word: String, modifier: Modifier, onClick: () -> Unit) {
     val env = LocalEnv.current
-    val colour = Color(d.tint)
+    val colour = G.tone(Color(d.tint))
     Box(modifier.clip(tileShape).tap("${d.name}, $word", null, onClick)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.Black), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
         if (d.art != null) {
-            Art(env.catalog.imageUrl(d.art) ?: d.art, d.name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+            Art(env.catalog.imageUrl(d.art) ?: d.art, d.name, Modifier.fillMaxSize().then(if (G.mono) Modifier.grey() else Modifier), placeholder = Color.Transparent)
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.72f)))))
         }
-        T(d.name, Type.marquee, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 6.dp), color = Color.White, size = 21.sp, maxLines = 2, shadow = true)
+        T(d.name, Type.tile, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 8.dp), color = Color.White, maxLines = 2, shadow = true)
     }
 }
 
@@ -119,33 +115,31 @@ fun MakerStrip(title: String, tiles: List<NetworkTile>, onAll: () -> Unit, onOpe
 /** One network or studio: its colour, its logo or its name, and how many titles it has here. */
 @Composable
 fun NetworkCard(tile: NetworkTile, modifier: Modifier, onClick: () -> Unit) =
-    BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.Filled.Movie else if (tile.shelf == NetworkShelf.Streaming) Icons.Filled.PlayArrow else Icons.Filled.Tv,
-        modifier, if (tile.count == null) tile.name else "${tile.name}, ${tile.holds()}", tile.count?.toString(), onClick)
+    BrandCard(tile.name, tile.tint, tile.holds(), modifier, if (tile.count == null) tile.name else "${tile.name}, ${tile.holds()}", tile.count?.toString(), onClick)
 
 /**
  * A maker's tile: its colour, its logo in white with its name in small type under it, or, with no
  * logo or one that fails to load, its name in the marquee face over [caption]. The demo has no logos.
  */
 @Composable
-fun BrandCard(name: String, tint: Long, caption: String, icon: ImageVector, modifier: Modifier, spoken: String = name, tally: String? = null, onClick: () -> Unit) {
+fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spoken: String = name, tally: String? = null, onClick: () -> Unit) {
     val env = LocalEnv.current
-    val colour = Color(tint)
+    val colour = G.tone(Color(tint))
     val logo = remember(name, env.demo) { if (env.demo) null else BrandArt.logo(name) }
     var failed by remember(logo) { mutableStateOf(false) }
     val typed = logo == null || failed
     Box(modifier.clip(tileShape).tap(spoken, null, onClick)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        if (typed) Icon(icon, null, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp).size(54.dp), tint = Color.White.copy(alpha = 0.09f))
         if (logo != null && !failed) {
-            AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 11.dp, bottom = 28.dp), contentScale = ContentScale.Fit,
+            AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), contentScale = ContentScale.Fit,
                 onError = { failed = true })
         }
-        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 7.dp)) {
-            T(name, Type.marquee, color = Color.White, size = 20.sp, maxLines = 2, shadow = true)
+        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+            T(name, Type.tile, color = Color.White, maxLines = 2, shadow = true)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
-        } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 10.dp, end = 8.dp, bottom = 7.dp), verticalAlignment = Alignment.Bottom) {
+        } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T(name, Type.caption, Modifier.weight(1f), color = Color.White, maxLines = 1)
-            if (tally != null) { Gap(w = 6.dp); T(tally, Type.caption, color = Color(0xB3FFFFFF), maxLines = 1) }
+            if (tally != null) { Gap(w = 8.dp); T(tally, Type.caption, color = Color(0xB3FFFFFF), maxLines = 1) }
         }
     }
 }
@@ -167,29 +161,29 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
     val fan = (listOfNotNull(r.next) + owned).distinctBy { it.item!!.id }.take(3)
     val countdown = remember(r.saga.id) { finaleLine(r.saga, app.aurora.silo.today()) }
     Box(modifier.height(112.dp).clip(tileShape).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick)) {
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.3f).compositeOver(G.surface), G.surface))))
-        Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(G.wash(tint, 0.3f), G.surface))))
+        Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(56.dp + 22.dp * (fan.size - 1).coerceAtLeast(0)).fillMaxHeight()) {
                 fan.reversed().forEachIndexed { i, s ->
                     val at = fan.size - 1 - i
                     val item = s.item!!
                     Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title,
-                        Modifier.align(Alignment.CenterStart).offset(x = 22.dp * at).size(56.dp, 84.dp).clip(RoundedCornerShape(4.dp)))
+                        Modifier.align(Alignment.CenterStart).offset(x = 22.dp * at).size(56.dp, 84.dp).clip(RoundedCornerShape(G.rSmall)))
                 }
             }
             Gap(w = 12.dp)
             Column(Modifier.weight(1f)) {
-                T(r.saga.name, Type.marquee, color = tint.copy(alpha = 0.55f).compositeOver(Color.White), size = 21.sp, maxLines = 1)
+                T(r.saga.name, Type.tile, color = G.lit(tint), maxLines = 1)
                 T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 1)
-                Gap(h = 6.dp)
-                ProgressLine(r.progress, Modifier.fillMaxWidth(0.9f), height = 4.dp)
-                Gap(h = 6.dp)
-                T(roadNext(r), Type.caption, color = G.muted, maxLines = 1)
-                if (countdown != null) T(countdown, Type.caption, color = tint.copy(alpha = 0.6f).compositeOver(Color.White), maxLines = 1)
+                Gap(h = 8.dp)
+                ProgressLine(r.progress, Modifier.fillMaxWidth(0.9f), onArt = false)
+                Gap(h = 8.dp)
+                // One line of news: the film still to come, else where to go on.
+                T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.lit(tint) else G.muted, maxLines = 1)
             }
         }
-        if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Check, null, Modifier.size(12.dp), tint = Color.Black)
+        if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(tint, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.check, null, Modifier.size(12.dp), tint = Color.Black)
         }
     }
 }
@@ -197,8 +191,8 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
 /** A shelf heading with its count. */
 @Composable
 fun ShelfHeading(title: String, size: Int, modifier: Modifier = Modifier) {
-    Row(modifier.padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-        T(title, Type.title)
+    Row(modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+        T(title, Type.lead)
         Gap(w = 8.dp)
         T("$size", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
     }

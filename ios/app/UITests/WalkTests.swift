@@ -89,11 +89,11 @@ final class WalkTests: XCTestCase {
             snap("sign-in")
             tap("Try the demo library")
         }
-        if arrives(el("Alex", part: true), timeout: 20) && !el("Continue Watching", part: true).exists {
+        if arrives(el("Alex", part: true), timeout: 20) && !el("Continue watching", part: true).exists {
             snap("profiles")
             tap("Alex")
         }
-        wait("Continue Watching", timeout: 30)
+        wait("Continue watching", timeout: 30)
         snap("home")
 
         tap("More info")
@@ -120,7 +120,7 @@ final class WalkTests: XCTestCase {
         if el("Back").exists { back() } else { tap("You") }
 
         tap("Settings")
-        wait("Navigation & Cards")
+        wait("Autoplay")
         snap("settings")
         tap("Playback")
         wait("Preferred quality")

@@ -144,6 +144,13 @@ class Driver(private val name: String, scenario: String = "basic") {
     /** A tap on the picture, clear of the play button in the middle and the bars: shows or hides the controls. */
     fun tapPicture() = device.click(device.displayWidth / 2, device.displayHeight / 4)
 
+    /** Pauses the film and presses Home. A film that still plays goes on in a small window instead, with its stream open. */
+    fun leavePaused() {
+        device.pressKeyCode(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+        Thread.sleep(500)
+        device.pressHome()
+    }
+
     /**
      * Taps the player's button [name] until [opens] shows. While a film plays the controls hide 4 s after
      * the last touch, so a button on screen at one look can be gone at the next: a tap on the picture

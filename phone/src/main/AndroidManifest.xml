@@ -37,6 +37,7 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Touch" />
 
         <!-- Android 14 and later: the transfer the viewer started, as the system's own kind of job. -->

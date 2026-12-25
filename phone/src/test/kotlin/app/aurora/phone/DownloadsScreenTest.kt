@@ -1,11 +1,9 @@
 package app.aurora.phone
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import app.aurora.touch.design.DemoScenes
 import android.graphics.ImageDecoder
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -126,11 +124,10 @@ abstract class DownloadsScreenBase(private val device: String) {
         LocalDownload("ep$n", "e-ep$n", owner, contentId = "show", episodeId = "show-$n", title = listOf("First Light", "Second Wind", "Third Rail")[n - 1], seriesTitle = "Lowtide", season = 1, episode = n, stage = stage,
             bytes = 1_100_000_000, done = 1_100_000_000, media = "media.mp4", assets = true, addedAt = 5, watched = watched, duration = 3_000.0)
 
-    private fun poster(key: String, kind: String, w: Int, h: Int, a: Int, b: Int) {
+    /** Artwork as the download job leaves it on disk, drawn from the demo's scenes. */
+    private fun artwork(key: String, kind: String, scene: String, seed: Int) {
         val f = File(tmp.root, "$key/artwork/$kind").apply { parentFile!!.mkdirs() }
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        Canvas(bmp).drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), a, b, Shader.TileMode.CLAMP) })
-        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        f.outputStream().use { DemoScenes.draw(scene, seed).asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** Starts the app with [items] on the device. */
@@ -139,10 +136,9 @@ abstract class DownloadsScreenBase(private val device: String) {
         items.forEachIndexed { i, d ->
             File(tmp.root, d.key).mkdirs()
             if (d.stage == Stage.Done) File(tmp.root, "${d.key}/${d.media}").writeText("film")
-            val colours = listOf(0xFF2B3A55.toInt() to 0xFF7A4E3A.toInt(), 0xFF1D4A46.toInt() to 0xFFB98A4A.toInt(), 0xFF4A2340.toInt() to 0xFF2E5E8A.toInt())[i % 3]
-            poster(d.key, "poster", 200, 300, colours.first, colours.second)
-            poster(d.key, "series_poster", 200, 300, colours.first, colours.second)
-            poster(d.key, "backdrop", 320, 180, colours.second, colours.first)
+            artwork(d.key, "poster", "poster", i + 11)
+            artwork(d.key, "series_poster", "poster", 4)
+            artwork(d.key, "backdrop", "still", i + 11)
         }
         library = OfflineLibrary(api, session, Path(tmp.root.path), host)
         val graph = RuntimeEnvironment.getApplication().graph
@@ -176,7 +172,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-downloads-$name.png")
     }
 
-    @Before fun fresh() { played = null; asked = null; readOnePicture() }
+    @Before fun fresh() { app.aurora.touch.clearTheTable(); played = null; asked = null; readOnePicture() }
 
     /**
      * Robolectric 4.18 crashes when two pictures are the first it reads from files, at the same moment:
@@ -195,7 +191,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         env.asked.value = Tab.Downloads
         waitFor("Long Shadows")
         snap("page")
-        for (line in listOf("Your server is making this file: 42%", "Waiting for Wi-Fi", "This device cannot play AV1 video")) waitFor(line)
+        for (line in listOf("Your server is making this file: 42%", "Waiting for Wi-Fi", "cannot play this film’s picture format")) waitFor(line)
         press(hasContentDescription("Play Long Shadows", substring = true))
         assertEquals("m-e", played!!.contentId)
         assertNull("it goes on where it was", played!!.startAt)
@@ -215,13 +211,23 @@ abstract class DownloadsScreenBase(private val device: String) {
         waitFor("Third Rail")
         snap("series")
         press("Edit")
+        waitFor("First Light")
+        rule.waitForIdle()
         press(hasContentDescription("First Light", substring = true))
         press(hasContentDescription("Second Wind", substring = true))
         waitFor("Delete 2")
         snap("edit")
         press(hasText("Delete 2", substring = true))
-        rule.waitUntil(5_000) { library.mine().count { it.isEpisode } == 1 }
-        rule.waitUntil(5_000) { !File(tmp.root, "ep1").exists() && !File(tmp.root, "ep2").exists() }
+        // Two at once are a question first, with the room they free.
+        waitFor("Delete 2 downloads?")
+        assertEquals("nothing goes before the answer", 3, library.mine().count { it.isEpisode })
+        press(hasText("Delete 2 downloads") and hasClickAction())
+        // Five seconds to think again, then the files go.
+        waitFor("Undo")
+        assertTrue("the files wait for the five seconds", File(tmp.root, "ep1").exists())
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.waitUntil(5_000) { rule.waitForIdle(); library.mine().count { it.isEpisode } == 1 }
+        rule.waitUntil(5_000) { rule.waitForIdle(); !File(tmp.root, "ep1").exists() && !File(tmp.root, "ep2").exists() }
         assertTrue("the third one stays", File(tmp.root, "ep3").exists())
     }
 
@@ -241,9 +247,9 @@ abstract class DownloadsScreenBase(private val device: String) {
         start(emptyList())
         waitFor("More info")
         press("Films")
-        waitFor("All films")
+        waitFor("Genres")
         press("More info")
-        waitFor("Trailer")
+        waitFor("Rate")
         press(hasContentDescription("Download"))
         waitFor("Original file")
         snap("quality")
@@ -259,7 +265,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         refuse = "You have reached your limit of 10 downloads."
         start(emptyList())
         waitFor("More info")
-        press("Films"); waitFor("All films"); press("More info"); waitFor("Trailer")
+        press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
         press(hasContentDescription("Download"))
         press(hasText("Original file", substring = true))
         waitFor("You have reached your limit of 10 downloads.")
@@ -269,7 +275,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     @Test fun aSeasonHasOneButtonAndEachEpisodeItsOwn() {
         start(emptyList())
         waitFor("More info")
-        press("Series"); waitFor("All series"); press("More info")
+        press("Series"); waitFor("Genres"); press("More info")
         waitFor("Mark all of")
         waitFor("Download S1:E1")
         snap("episodes")
@@ -285,7 +291,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         capability = DownloadCapability("available")
         start(emptyList())
         waitFor("More info")
-        press("Films"); waitFor("All films"); press("More info"); waitFor("Trailer")
+        press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
         assertTrue(rule.onAllNodes(hasContentDescription("Download")).fetchSemanticsNodes().isEmpty())
     }
 
@@ -296,11 +302,11 @@ abstract class DownloadsScreenBase(private val device: String) {
         waitFor("Sign out")
         snap("you")
         press("Settings"); waitFor("Playback")
-        // A tablet shows the list and a page side by side: the list is the one headed "Settings".
-        val list = hasScrollToNodeAction() and hasAnyDescendant(hasText("Settings"))
+        // A tablet shows the list and a page side by side: the list is the one with the search field.
+        val list = hasScrollToNodeAction() and hasAnyDescendant(hasText("Search settings"))
         rule.onAllNodes(list).onLast().performScrollToNode(hasText("Downloads"))
         press(hasText("Downloads") and hasAnyAncestor(hasScrollToNodeAction()))
-        waitFor("Download on Wi-Fi only")
+        waitFor("Download on mobile data")
         snap("settings")
     }
 

@@ -404,14 +404,15 @@ class PlaybackSession(
 }
 
 /** The episode after [w]: the next of its season, else the first of the season after. Null for a film, or at the end. */
-suspend fun Catalog.episodeAfter(w: Item): Item? {
+suspend fun Catalog.episodeAfter(w: Item): Item? = runCatching { findEpisodeAfter(w) }.getOrNull()
+
+/** As [episodeAfter], but a server that does not answer throws: "no answer" is not "the last episode". */
+suspend fun Catalog.findEpisodeAfter(w: Item): Item? {
     if (!w.isEpisode || w.seriesId == null || w.seasonNumber == null) return null
-    return runCatching {
-        val last = w.episodeNumberEnd ?: w.episodeNumber ?: 0
-        episodes(w.seriesId, w.seasonNumber).firstOrNull { (it.episodeNumber ?: 0) > last }
-            ?: seasons(w.seriesId).map { it.number }.filter { it > w.seasonNumber }.minOrNull()
-                ?.let { episodes(w.seriesId, it).firstOrNull() }
-    }.getOrNull()
+    val last = w.episodeNumberEnd ?: w.episodeNumber ?: 0
+    return episodes(w.seriesId, w.seasonNumber).firstOrNull { (it.episodeNumber ?: 0) > last }
+        ?: seasons(w.seriesId).map { it.number }.filter { it > w.seasonNumber }.minOrNull()
+            ?.let { episodes(w.seriesId, it).firstOrNull() }
 }
 
 /** What a quality change came to. A changed plan means the player reloads [StartedPlayback]. */

@@ -63,6 +63,7 @@ fun SignInScreen() {
     var server by remember { mutableStateOf(env.store.server?.removePrefix("https://")?.removePrefix("http://").orEmpty()) }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var plain by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -89,10 +90,10 @@ fun SignInScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             app.aurora.touch.design.BrandMark(60.dp)
-            Spacer(Modifier.height(14.dp))
-            app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.marquee, size = 46.sp)
+            Spacer(Modifier.height(16.dp))
+            app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.display)
             app.aurora.touch.design.T("for your Silo server", app.aurora.touch.design.Type.meta)
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(32.dp))
             if (!fixed) {
                 OutlinedTextField(
                     server, { server = it }, label = { Text("Server address") }, singleLine = true,
@@ -100,27 +101,26 @@ fun SignInScreen() {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
             }
             OutlinedTextField(
                 user, { user = it }, label = { Text("Username") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 password, { password = it }, label = { Text("Password") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (plain) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) app.aurora.touch.design.Icons.eyeOff else app.aurora.touch.design.Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { go() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = ::go, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(if (busy) "Signing in…" else "Sign in") }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = { env.demo = true; nav.reset(Gate.Profiles) }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text("Try the demo library") }
+            error?.let { Text(app.aurora.touch.design.curled(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
+            Spacer(Modifier.height(24.dp))
+            WideButton(if (busy) "Signing in" else "Sign in", primary = true) { go() }
+            Spacer(Modifier.height(12.dp))
+            WideButton("Try the demo library") { if (!busy) { env.demo = true; nav.reset(Gate.Profiles) } }
         }
     } }
 }
@@ -131,8 +131,6 @@ suspend fun afterSignIn(env: TouchEnv): Gate {
     if (only != null && !only.hasPin) { env.store.profileToken = null; env.store.profile = only; return Gate.Library }
     return Gate.Profiles
 }
-
-private val avatarColours = listOf(0xFFE4572E, 0xFF17BEBB, 0xFFF3A712, 0xFF7D5BA6, 0xFF43AA8B, 0xFF5BC0EB).map { Color(it) }
 
 @Composable
 fun ProfilesScreen() {
@@ -150,13 +148,13 @@ fun ProfilesScreen() {
 
     app.aurora.touch.design.SkyBox(drift = true) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
-        app.aurora.touch.design.T("Who's watching?", app.aurora.touch.design.Type.page, size = 36.sp)
-        Spacer(Modifier.height(28.dp))
+        app.aurora.touch.design.T("Who's watching?", app.aurora.touch.design.Type.display)
+        Spacer(Modifier.height(32.dp))
         when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> LazyVerticalGrid(
-                GridCells.Adaptive(110.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+                GridCells.Adaptive(110.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.widthIn(max = 640.dp).weight(1f),
             ) {
                 items(s.value, key = { it.id }) { p ->
@@ -164,12 +162,9 @@ fun ProfilesScreen() {
                         Modifier.clickable { if (p.hasPin && !env.demo) pinFor = p else choose(p, null) }.semantics { contentDescription = p.name },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        val colour = avatarColours[(p.name.hashCode() and 0x7fffffff) % avatarColours.size]
-                        Box(Modifier.size(88.dp).clip(CircleShape).background(colour), contentAlignment = Alignment.Center) {
-                            Text(p.name.take(1).uppercase(), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                        Text(p.name, modifier = Modifier.padding(top = 8.dp), maxLines = 1)
-                        if (p.hasPin) Text("PIN", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        app.aurora.touch.design.Face(p.name, 88.dp)
+                        app.aurora.touch.design.T(p.name, app.aurora.touch.design.Type.title, Modifier.padding(top = 8.dp), maxLines = 1)
+                        if (p.hasPin) app.aurora.touch.design.T("PIN", app.aurora.touch.design.Type.caption)
                     }
                 }
             }
@@ -192,7 +187,7 @@ fun ProfilesScreen() {
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     )
-                    wrong?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+                    wrong?.let { Text(app.aurora.touch.design.curled(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
                 }
             },
             confirmButton = {

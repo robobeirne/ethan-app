@@ -21,7 +21,18 @@ fun failureText(e: Throwable): String = when {
     e is SiloException && e.isOffline -> "Can't reach your server. Check your connection and try again."
     e is SiloException && e.isAuth -> "Your sign-in has ended. Sign in again."
     e is SiloException -> e.message?.takeIf { it.isNotBlank() } ?: "The server refused this (${e.status})."
-    else -> e.message?.takeIf { it.isNotBlank() } ?: "Something went wrong."
+    // The words of the machine help nobody.
+    else -> "Something went wrong. Try again."
+}
+
+/**
+ * An empty answer is only "nothing here yet" when the server says so. Many lists swallow a failed
+ * call on the way, so one that comes back empty asks the server a plain question; a server that is
+ * away fails here, and the page says that instead of blaming the library.
+ */
+internal suspend fun <L> L.sure(catalog: app.aurora.silo.Catalog, empty: (L) -> Boolean): L {
+    if (empty(this)) catalog.libraries()
+    return this
 }
 
 /** Runs [block] when a key changes; [retry] runs it again. */

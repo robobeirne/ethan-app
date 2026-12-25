@@ -21,7 +21,7 @@ class ProcessRestartTest {
         device.executeShellCommand("pm clear $pkg")
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
-        device.pressHome()
+        leavePaused()
         val left = waitState("the stream closed when the app left the screen") { it.starts.size == 1 && it.open.isEmpty() }
         val at = left.stopPositions.last()
         val before = pid()

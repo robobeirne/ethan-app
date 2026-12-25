@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,10 +19,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -65,9 +62,8 @@ fun KidsScreen(width: Int) {
     val load = rememberLoad(type, cut, env.demo, profile, memo = "kids:$type:$cut:${env.demo}:$profile") { kidsPage(env.catalog, profile, type, cut) }
     val open: (Door) -> Unit = { d -> d.way?.let(nav::go) ?: d.filter?.let { nav.open(Page.Browse(it)) } }
     val header: @Composable () -> Unit = {
-        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, bottom = 6.dp)) {
-            T("Kids", Type.page, Modifier.padding(horizontal = G.gutter), shadow = true)
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.padding(bottom = 8.dp)) {
+            PlaceHead("Kids")
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip("Films", selected = films) { films = true }
                 Chip("Series", selected = !films) { films = false }
@@ -104,23 +100,23 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
     }
     val featured = remember(rows) { featuredOf(rows) }
     val card = cardWidthDp(width).dp
-    val allTitle = "All ${cut.word}Kids $word"
+    val allTitle = "All ${cut.word.lowercase()}kids ${word.lowercase()}"
     CompositionLocalProvider(LocalTopTen provides emptyMap()) {
         LazyColumn(Modifier.fillMaxSize()) {
             item(key = "billboard") {
                 Box {
-                    if (featured != null) Billboard(featured, width) else Spacer(Modifier.height(140.dp))
+                    if (featured != null) Billboard(featured, width, head = 152.dp) else Spacer(Modifier.height(140.dp))
                     header()
                 }
             }
             item(key = "all") {
                 Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-                    PillButton(allTitle, Icons.Filled.GridView, onClick = { nav.open(Page.Browse(BrowseFilter(type = type, title = allTitle, preset = page.makers.base.encode()))) })
+                    PillButton(allTitle, Icons.grid, onClick = { nav.open(Page.Browse(BrowseFilter(type = type, title = allTitle, preset = page.makers.base.encode()))) })
                 }
             }
             if (tiles.isNotEmpty()) item(key = "makers") {
-                TileStrip("Studios and Channels", tiles, { it.name }) { t ->
-                    BrandCard(t.name, t.tint, word, if (type == "movie") Icons.Filled.Movie else Icons.Filled.Tv, Modifier.size(160.dp, 90.dp), "${t.name}, $word") {
+                TileStrip("Studios and channels", tiles, { it.name }) { t ->
+                    BrandCard(t.name, t.tint, word, Modifier.size(160.dp, 90.dp), "${t.name}, $word") {
                         nav.open(Page.Browse(makerFilter(type, page.makers, t)))
                     }
                 }
@@ -133,7 +129,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
                 page.languages.takeIf { it.isNotEmpty() }?.let { Triple(6, "Languages", it) },
             )
             kidsRows(rows, mids, word, card, open)
-            item(key = "end") { Spacer(Modifier.height(32.dp)) }
+            item(key = "end") { Spacer(Modifier.height(foot(32))) }
         }
     }
 }

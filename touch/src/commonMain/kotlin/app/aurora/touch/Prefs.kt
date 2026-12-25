@@ -24,6 +24,8 @@ object Prefs {
     private var keep: Keep = Keep.Memory
 
     /** "aurora" or "classic". */
+    /** The place a child's pages stand in. */
+    var kidsLook by mutableStateOf("night"); private set
     var look by mutableStateOf("aurora"); private set
     /** off, imdb, rt or best. */
     var cardScore by mutableStateOf("off"); private set
@@ -36,26 +38,73 @@ object Prefs {
     /** The player's picture: "fit" shows all of it, "fill" covers the screen and trims the edges. The TV's key. */
     var pictureFit by mutableStateOf("fit"); private set
 
+    /** Kids mode for this profile on this device: "auto" (on for a child's profile), "on" or "off". */
+    var kidsMode by mutableStateOf("auto"); private set
+    /** The age band Kids mode keeps to: a [app.aurora.silo.discover.KidsLevel] key. */
+    var kidsLevel by mutableStateOf("kids"); private set
+    /** Simple mode: large cards and three places. [simplePin] is the hash of the PIN that leaves it. */
+    var simple by mutableStateOf(false); private set
+    var simplePin = ""; private set
+    /** The hash of the PIN that opens the grown-ups' door on this device; empty, a sum does. */
+    var grownPin by mutableStateOf(""); private set
+
+    /** How the player draws subtitles on this device: size in percent, colour, ground, height. */
+    var subSize by mutableStateOf(100); private set
+    var subColor by mutableStateOf("white"); private set
+    var subGround by mutableStateOf("shadow"); private set
+    var subHeight by mutableStateOf("low"); private set
+    /** Lifts quiet speech and holds down loud effects. */
+    var louderVoices by mutableStateOf(false); private set
+    /** Leaving the app while a film plays keeps it going in a small window. */
+    var smallWindow by mutableStateOf(true); private set
+
     fun load(env: TouchEnv) {
         keep = env.keep
         profile = env.store.profile?.id ?: "none"
-        look = read("look") ?: "aurora"
+        look = app.aurora.silo.look.Looks.adult(read("look")).id
+        kidsLook = app.aurora.silo.look.Looks.child(read("kidsLook")).id
         cardScore = read("cardScore") ?: "off"
         hidePlots = read("hidePlots") == "true"
         nextCountdown = read("nextCountdown")?.toIntOrNull() ?: 10
         resumeRewind = read("resumeRewind")?.toIntOrNull() ?: 5
         pictureFit = read("pictureFit")?.takeIf { it == "fill" } ?: "fit"
-        Look.classic = look == "classic"
+        kidsMode = read("kidsMode") ?: "auto"
+        kidsLevel = read("kidsLevel") ?: "kids"
+        simplePin = read("simplePin").orEmpty()
+        grownPin = keep["prefs.grownPin"].orEmpty()
+        simple = read("simple") == "true" && simplePin.isNotEmpty()
+        subSize = read("subSize")?.toIntOrNull() ?: 100
+        subColor = read("subColor") ?: "white"
+        subGround = read("subGround") ?: "shadow"
+        subHeight = read("subHeight") ?: "low"
+        louderVoices = read("louderVoices") == "true"
+        smallWindow = read("smallWindow") != "false"
+        Look.id = look
     }
 
     private fun read(name: String): String? = keep["prefs.$profile.$name"]
     private fun write(name: String, v: String) { keep["prefs.$profile.$name"] = v }
 
-    fun chooseLook(v: String) { look = v; write("look", v); Look.classic = v == "classic" }
+    fun chooseLook(v: String) { look = v; write("look", v); Look.id = v }
+    fun chooseKidsLook(v: String) { kidsLook = v; write("kidsLook", v); if (KidsMode.on) Look.child(v) }
     fun chooseCardScore(v: String) { cardScore = v; write("cardScore", v) }
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }
     fun chooseResumeRewind(v: Int) { resumeRewind = v; write("resumeRewind", v.toString()) }
+    fun chooseKidsMode(v: String) { kidsMode = v; write("kidsMode", v) }
+    fun chooseKidsLevel(v: String) { kidsLevel = v; write("kidsLevel", v) }
+    /** The age band of another profile on this device, for a grown-up who sets it from their own. */
+    fun levelOf(id: String): String = keep["prefs.$id.kidsLevel"] ?: "kids"
+    fun chooseLevelFor(id: String, v: String) { if (id == profile) chooseKidsLevel(v) else keep["prefs.$id.kidsLevel"] = v }
+    fun chooseSimple(on: Boolean, pin: String = simplePin) { simplePin = pin; simple = on; write("simplePin", pin); write("simple", on.toString()) }
+    fun chooseGrownPin(hash: String) { grownPin = hash; keep["prefs.grownPin"] = hash }
+    fun clearPins() { chooseGrownPin(""); chooseSimple(false, "") }
+    fun chooseSubSize(v: Int) { subSize = v; write("subSize", v.toString()) }
+    fun chooseSubColor(v: String) { subColor = v; write("subColor", v) }
+    fun chooseSubGround(v: String) { subGround = v; write("subGround", v) }
+    fun chooseSubHeight(v: String) { subHeight = v; write("subHeight", v) }
+    fun chooseSmallWindow(v: Boolean) { smallWindow = v; write("smallWindow", v.toString()) }
+    fun chooseLouderVoices(v: Boolean) { louderVoices = v; write("louderVoices", v.toString()) }
     fun choosePictureFit(v: String) { pictureFit = v; write("pictureFit", v) }
 }
 
@@ -113,9 +162,17 @@ object Roaming {
 }
 
 /** Reads [keys] in one call; an older server refuses a batch with a key it doesn't know, so then one at a time. */
-suspend fun readSettings(c: Catalog, keys: List<String>): Map<String, JsonElement> {
+suspend fun readSettings(c: Catalog, keys: List<String>): Map<String, JsonElement> = askSettings(c, keys).orEmpty()
+
+/** True when the server gave no answer at all, which is not the same as an answer that it keeps no such thing. */
+fun unreached(e: Throwable): Boolean = e !is app.aurora.silo.SiloException || e.isOffline || e.status >= 500
+
+/** As [readSettings], but null when the server could not be reached. */
+suspend fun askSettings(c: Catalog, keys: List<String>): Map<String, JsonElement>? {
     if (keys.isEmpty()) return emptyMap()
-    return runCatching { c.profileSettings(keys) }.getOrElse {
+    return runCatching { c.profileSettings(keys) }.getOrElse { e ->
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        if (unreached(e)) return null
         keys.mapNotNull { k -> runCatching { c.profileSettings(listOf(k))[k] }.getOrNull()?.let { k to it } }.toMap()
     }
 }

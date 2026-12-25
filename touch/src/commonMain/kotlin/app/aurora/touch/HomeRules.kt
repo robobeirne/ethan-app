@@ -104,5 +104,5 @@ fun topTenOf(sections: List<HomeSection>): Map<String, Int> =
 fun cardWidthDp(widthDp: Int): Int = when {
     widthDp >= 840 -> 150
     widthDp >= 600 -> 136
-    else -> ((widthDp - 32) / 3.4f).toInt().coerceIn(96, 130)
+    else -> ((widthDp - 40) / 3.1f).toInt().coerceIn(96, 130)
 }

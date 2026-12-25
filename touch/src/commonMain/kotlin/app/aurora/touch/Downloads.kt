@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.WordButton
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,17 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileDownloadDone
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,12 +79,50 @@ class Offline(val library: OfflineLibrary, val book: Book, val live: Map<String,
     val capability: DownloadCapability? get() = book.capability
     /** The server lets this account download. No button shows without it. */
     val usable: Boolean get() = capability?.usable == true
-    val mine: List<LocalDownload> get() = library.mine(book)
+    val mine: List<LocalDownload> get() = library.mine(book).filter { Leaving[it.key] != true }
     /** Downloads have a place in the menus: there is something to get, or something here. */
     val shown: Boolean get() = usable || mine.isNotEmpty()
-    fun find(id: String): LocalDownload? = library.find(id, book)
+    fun find(id: String): LocalDownload? = library.find(id, book)?.takeIf { Leaving[it.key] != true }
     /** What the viewer holds, for sentences. */
     val device: String get() = if (tablet) "tablet" else "phone"
+}
+
+/** Downloads taken off the screen while Undo is still offered. The files go when it ends. */
+private val Leaving = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+/** Takes downloads off this device, with five seconds to think again. */
+private fun away(o: Offline, keys: List<String>, said: String) {
+    keys.forEach { Leaving[it] = true }
+    Notice.undoable(said, undo = { keys.forEach { Leaving -= it } }) {
+        runCatching { o.library.remove(keys) }.onFailure { Notice.show("Couldn't delete that. Try again.") }
+        keys.forEach { Leaving -= it }
+    }
+}
+
+/**
+ * Why a file does not play here, in words anyone knows. The shared core names the codec ("AV1
+ * video"), which helps nobody hold a phone. [ways] are what the person can do about it.
+ */
+internal fun plainReason(text: String, device: String, episode: Boolean, smaller: Boolean, others: Boolean): String {
+    val it = if (episode) "this episode's" else "this film's"
+    val why = when {
+        "sound" in text -> "This $device cannot play $it sound format."
+        "cannot open" in text -> "This $device cannot open this kind of file."
+        "cannot play" in text -> "This $device cannot play $it picture format."
+        else -> return text
+    }
+    return why + " " + when {
+        smaller && others -> "Pick a smaller size or another version."
+        smaller -> "Pick a smaller size."
+        others -> "Pick another version."
+        else -> "Your server has no other copy of it."
+    }
+}
+
+/** A download's line on the page, with a failure in plain words. */
+private fun lineOf(d: LocalDownload, o: Offline): String {
+    val line = OfflineRules.line(d, o.live[d.key])
+    return if (d.stage == Stage.Failed && "This device cannot" in line) plainReason(line, o.device, d.isEpisode, o.capability?.converts == true, false) else line
 }
 
 /** The downloads of this app, or null in the demo library and where the app has none. */
@@ -127,12 +156,12 @@ private fun StageMark(d: LocalDownload, live: Live?, size: Dp) {
     val part = if (d.bytes > 0) ((live?.done ?: d.done).toFloat() / d.bytes).coerceIn(0f, 1f) else 0f
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         when (d.stage) {
-            Stage.Done -> Icon(Icons.Filled.FileDownloadDone, null, Modifier.size(size), tint = G.accent)
-            Stage.Failed -> Icon(Icons.Filled.ErrorOutline, null, Modifier.size(size), tint = G.alert)
+            Stage.Done -> Icon(Icons.downloaded, null, Modifier.size(size), tint = G.accent)
+            Stage.Failed -> Icon(Icons.alert, null, Modifier.size(size), tint = G.alert)
             // Still, not turning: a server can take an hour to make a file.
             Stage.Preparing, Stage.Queued, Stage.Transferring, Stage.Paused -> {
                 CircularProgressIndicator({ if (d.stage == Stage.Preparing) d.made?.toFloat() ?: 0f else part }, Modifier.size(size), color = G.accent, strokeWidth = 2.5.dp, trackColor = Color(0x4DFFFFFF))
-                Icon(if (d.stage == Stage.Paused) Icons.Filled.Pause else Icons.Filled.FileDownload, null, Modifier.size(size * 0.55f), tint = G.ink)
+                Icon(if (d.stage == Stage.Paused) Icons.pause else Icons.download, null, Modifier.size(size * 0.55f), tint = G.ink)
             }
         }
     }
@@ -155,12 +184,12 @@ fun DownloadSheet(d: LocalDownload?, o: Offline, onPlay: ((LocalDownload) -> Uni
         if (d.stage == Stage.Failed || d.active && d.why != app.aurora.silo.offline.Why.None) add("resume" to "Try again")
         add("delete" to if (d.stage == Stage.Done) "Delete from this ${o.device}  ·  ${OfflineRules.size(d.bytes)}" else "Cancel the download")
     }
-    ChoiceSheet(nameOf(d) + "\n" + OfflineRules.line(d, o.live[d.key]), options, null, { pick ->
+    ChoiceSheet(nameOf(d) + "\n" + lineOf(d, o), options, null, { pick ->
         when (pick) {
             "play" -> onPlay?.invoke(d)
             "pause" -> scope.launch { o.library.pause(listOf(d.key)) }
             "resume" -> scope.launch { o.library.resume(listOf(d.key)) }
-            "delete" -> scope.launch { o.library.remove(listOf(d.key)); Notice.show(if (d.stage == Stage.Done) "Deleted from this ${o.device}" else "Download cancelled") }
+            "delete" -> away(o, listOf(d.key), if (d.stage == Stage.Done) "Deleted from this ${o.device}" else "Download cancelled")
         }
     }, onClose)
 }
@@ -195,16 +224,16 @@ fun FilmDownload(item: Item, picked: String?) {
     val version = item.versions.firstOrNull { it.fileId == picked } ?: item.versions.firstOrNull()
     if (d != null) {
         val live = o.live[d.key]
-        RingButton(spoken(d, live), d.stage == Stage.Done, { open = true }) { StageMark(d, live, 22.dp) }
+        WordButton(when (d.stage) { Stage.Done -> "Downloaded"; Stage.Failed -> "Failed"; Stage.Paused -> "Paused"; else -> "On its way" }, label = spoken(d, live), onClick = { open = true }) { StageMark(d, live, 24.dp) }
         DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(item, PlayRequest(item.id)) }) { open = false }
         return
     }
     if (cap == null || !cap.usable || item.versions.isEmpty()) return
-    PillButton(null, Icons.Filled.FileDownload, label = "Download", onClick = { asking = true })
+    WordButton("Download", Icons.download) { asking = true }
     // The size comes first: a film is anything from 2 to 60 GB.
     ChoiceSheet(if (asking) "Download ${item.title}" else null, choices(cap, version, item.totalSeconds), OfflineRules.preset(cap, o.book.settings.quality), { preset ->
         val no = o.library.misfit(version, preset, cap)
-        if (no != null) Notice.show("$no, and your server makes no smaller copy of it.")
+        if (no != null) Notice.show(plainReason(no, o.device, item.isEpisode, cap.converts, item.versions.size > 1))
         else scope.launch {
             // The version picked by hand, or the one this page lists first; a smaller copy is made from whichever the server likes.
             runCatching { o.library.add(item, version?.fileId.takeIf { picked != null || preset == DownloadCapability.ORIGINAL }, preset) }
@@ -221,13 +250,31 @@ private fun started(o: Offline): String = when {
     else -> "Downloading. It goes on when you leave the app."
 }
 
-@Composable
-private fun RingButton(label: String, on: Boolean, onClick: () -> Unit, mark: @Composable () -> Unit) {
-    Box(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Color(0x80F3EFE9) else Color(0x33F3EFE9)).clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }.height(44.dp).padding(horizontal = 11.dp),
-        contentAlignment = Alignment.Center,
-    ) { mark() }
+/** The Download line of a card's menu: the title is read first, for its files, then the size is asked. */
+object DownloadAsk {
+    var item by mutableStateOf<Item?>(null)
+
+    @Composable
+    fun Sheet(of: Item) {
+        val env = LocalEnv.current
+        val o = rememberOffline() ?: return
+        var full by remember(of.id) { mutableStateOf<Item?>(null) }
+        LaunchedEffect(of.id) {
+            o.library.capability()
+            runCatching { env.catalog.item(of.id) }.onSuccess { full = it }.onFailure { item = null; Notice.show(said(it)) }
+        }
+        val it = full ?: return
+        val cap = o.capability ?: return
+        val version = it.versions.firstOrNull()
+        ChoiceSheet("Download ${it.title}", choices(cap, version, it.totalSeconds), OfflineRules.preset(cap, o.book.settings.quality), { preset ->
+            val no = o.library.misfit(version, preset, cap)
+            if (no != null) Notice.show(plainReason(no, o.device, it.isEpisode, cap.converts, it.versions.size > 1))
+            else Notice.scope.launch {
+                runCatching { o.library.add(it, version?.fileId.takeIf { preset == DownloadCapability.ORIGINAL }, preset) }
+                    .onSuccess { Notice.show(started(o)) }.onFailure { e -> Notice.show(said(e)) }
+            }
+        }) { item = null }
+    }
 }
 
 /** The button at the end of an episode's line. It uses the quality chosen in Settings, so a tap is enough. */
@@ -245,11 +292,11 @@ fun EpisodeDownload(series: Item, e: Item) {
         else o.capability?.let { cap ->
             val preset = OfflineRules.preset(cap, o.book.settings.quality)
             val no = o.library.misfit(e.versions.firstOrNull(), preset, cap)
-            if (no != null) Notice.show("$no, and your server makes no smaller copy of it.")
+            if (no != null) Notice.show(plainReason(no, o.device, true, cap.converts, e.versions.size > 1))
             else scope.launch { runCatching { o.library.add(e, null, preset, series) }.onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) } }
         }
     }, Modifier.semantics { contentDescription = if (d == null) "Download ${e.episodeLabel ?: e.title}" else "${e.episodeLabel ?: e.title}: ${spoken(d, live)}" }) {
-        if (d == null) Icon(Icons.Filled.FileDownload, null, Modifier.size(22.dp), tint = G.inkDim) else StageMark(d, live, 22.dp)
+        if (d == null) Icon(Icons.download, null, Modifier.size(22.dp), tint = G.inkDim) else StageMark(d, live, 22.dp)
     }
     DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(e, PlayRequest(e.id)) }) { open = false }
 }
@@ -308,7 +355,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
     fun toggle(keys: List<String>) { if (chosen.containsAll(keys)) chosen.removeAll(keys) else keys.filter { it !in chosen }.forEach { chosen += it } }
 
     SkyBox { Column(Modifier.fillMaxSize()) {
-        if (series != null) BackBar("") else Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp))
+        if (series != null || LocalAsPage.current) BackBar("") else Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T(if (series != null) here.firstOrNull()?.seriesTitle ?: "Series" else "Downloads", Type.page, maxLines = 2)
@@ -318,10 +365,10 @@ fun DownloadsScreen(width: Int, series: String? = null) {
         }
         Gap(h = 12.dp)
         if (o != null && here.isNotEmpty() && rememberNet(o.library) == Net.None) {
-            Box(Modifier.padding(horizontal = G.gutter).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(G.surfaceHi).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Box(Modifier.padding(horizontal = G.gutter).fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.surfaceHi).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 T("You are offline. These play without a connection.", Type.label, color = G.ink)
             }
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
         }
         if (o == null || here.isEmpty()) {
             EmptyNote("No downloads yet", when {
@@ -336,7 +383,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
             .map { (id, l) -> Shelf(id, if (l.first().isEpisode) l.first().seriesTitle ?: "Series" else nameOf(l.first()), l.sortedWith(OfflineLibrary.ORDER), l.first().isEpisode) }
             // What is on its way or needs a hand first, then the newest.
             .sortedWith(compareBy<Shelf> { s -> if (s.items.any { it.stage != Stage.Done }) 0 else 1 }.thenByDescending { s -> s.items.maxOf { it.addedAt } })
-        LazyColumn(Modifier.weight(1f).widthIn(max = 840.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f).widthIn(max = 840.dp), contentPadding = PaddingValues(bottom = if (editing) 24.dp else foot())) {
             items(shelves, key = { it.id }) { s ->
                 val keys = s.items.map { it.key }
                 DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(keys) else null,
@@ -351,16 +398,18 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                 }
             }
         }
-        if (editing) Row(Modifier.fillMaxWidth().background(Color(0xF20B0C10)).padding(horizontal = G.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (editing) Row(Modifier.fillMaxWidth().background(G.surface).padding(horizontal = G.gutter, vertical = 8.dp).padding(bottom = LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val every = here.map { it.key }
             PillButton(if (chosen.containsAll(every)) "Select none" else "Select all", onClick = { toggle(every) })
             Spacer(Modifier.weight(1f))
             val going = here.filter { it.key in chosen }
             if (going.isNotEmpty()) PillButton("Delete ${going.size}  ·  ${OfflineRules.size(o.library.used(going))}", primary = true, onClick = {
-                editing = false
                 val keys = going.map { it.key }
-                chosen.clear()
-                scope.launch { o.library.remove(keys); Notice.show("Deleted from this ${o.device}") }
+                val size = OfflineRules.size(o.library.used(going))
+                fun gone() { editing = false; chosen.clear(); away(o, keys, if (keys.size == 1) "Deleted from this ${o.device}" else "${keys.size} downloads deleted") }
+                // One is quickly undone. Many are a decision.
+                if (keys.size == 1) gone() else Ask.put(Ask.Question("Delete ${keys.size} downloads?", "This frees $size on this ${o.device}. The titles stay on your server.",
+                    listOf(Ask.Choice("Delete ${keys.size} downloads", danger = true) { gone() })))
             })
         }
     } }
@@ -372,7 +421,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
     val d = items.first()
     val live = o.live[d.key]
     val busy = items.count { it.stage != Stage.Done }
-    val line = if (!series) OfflineRules.line(d, live) else listOfNotNull(
+    val line = if (!series) lineOf(d, o) else listOfNotNull(
         "${items.size} episode${if (items.size == 1) "" else "s"}", OfflineRules.size(o.library.used(items)), if (busy > 0) "$busy on the way" else null,
     ).joinToString(" · ")
     val label = (if (series) "Open $title" else if (d.stage == Stage.Done) "Play $title" else title) + ". " + line
@@ -380,23 +429,23 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
         Modifier.fillMaxWidth().tap(label, null, onTap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier).padding(horizontal = G.gutter, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (chosen != null) { Icon(if (chosen) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, Modifier.size(24.dp), tint = if (chosen) G.accent else G.muted); Gap(w = 12.dp) }
+        if (chosen != null) { Icon(if (chosen) Icons.checkCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen) G.accent else G.muted); Gap(w = 12.dp) }
         // An episode shows its still, a film and a series their poster.
         val art = remember(d.key, d.assets) { if (inSeries) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
-        Box((if (inSeries) Modifier.width(112.dp).height(63.dp) else Modifier.width(60.dp).height(90.dp)).clip(RoundedCornerShape(6.dp))) {
+        Box((if (inSeries) Modifier.width(112.dp).height(63.dp) else Modifier.width(60.dp).height(90.dp)).clip(RoundedCornerShape(G.rSmall))) {
             Art(art?.let { "file://$it" }, title, Modifier.fillMaxSize())
             if (chosen == null && !series && d.stage == Stage.Done) Box(Modifier.align(Alignment.Center).size(28.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp), tint = Color.White)
+                Icon(Icons.play, null, Modifier.size(16.dp), tint = Color.White)
             }
-            if (!series && d.stage == Stage.Done) d.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(4.dp)) }
+            if (!series && d.stage == Stage.Done) d.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
         }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
             T(title, Type.label, color = G.ink, maxLines = 2)
             T(line, Type.caption, color = if (!series && d.stage == Stage.Failed) G.alert else G.inkDim, maxLines = 3)
-            if (!series && d.watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Check, null, Modifier.size(12.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.caption, color = G.inkDim) }
-            if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 6.dp).fillMaxWidth())
+            if (!series && d.watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(12.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.caption, color = G.inkDim) }
+            if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 8.dp).fillMaxWidth(), onArt = false)
         }
-        if (chosen == null && !series) IconButton(onClick = onMore, Modifier.semantics { contentDescription = "Options for $title" }) { Icon(Icons.Filled.MoreVert, null, tint = G.inkDim) }
+        if (chosen == null && !series) IconButton(onClick = onMore, Modifier.semantics { contentDescription = "Options for $title" }) { Icon(Icons.moreUp, null, tint = G.inkDim) }
     }
 }
 
@@ -405,11 +454,11 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
 fun StorageBar(o: Offline) {
     val used = o.library.used(o.book.items)
     val free = remember(o.book.items.size) { o.library.free() }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x0DF5F5F2)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.fill(0.05f)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         T("Storage", Type.label, color = G.ink)
         Gap(h = 8.dp)
-        ProgressLine(if (used + free > 0) (used.toFloat() / (used + free)) else 0f, Modifier.fillMaxWidth(), height = 6.dp)
-        Gap(h = 6.dp)
+        ProgressLine(if (used + free > 0) (used.toFloat() / (used + free)) else 0f, Modifier.fillMaxWidth(), height = 8.dp, onArt = false)
+        Gap(h = 8.dp)
         T("Downloads take ${OfflineRules.size(used)}. ${OfflineRules.size(free)} is free on this ${o.device}. 1 GB always stays free.", Type.caption, color = G.muted)
     }
 }
@@ -420,7 +469,6 @@ fun rememberSignOut(): () -> Unit {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    var asking by remember { mutableStateOf(false) }
     val o = rememberOffline()
     fun leave() {
         scope.launch {
@@ -428,16 +476,12 @@ fun rememberSignOut(): () -> Unit {
             env.store.profile = null; nav.reset(Gate.SignIn)
         }
     }
-    if (asking && o != null) AlertDialog(
-        onDismissRequest = { asking = false },
-        title = { T("Sign out and delete the downloads?", Type.title) },
-        text = {
+    return {
+        if (!env.demo && o != null && o.book.items.isNotEmpty()) {
             val n = o.book.items.size
-            T("$n download${if (n == 1) "" else "s"} on this ${o.device}, ${OfflineRules.size(o.library.used(o.book.items))} in all, ${if (n == 1) "belongs" else "belong"} to this account and ${if (n == 1) "goes" else "go"} with it.", Type.body)
-        },
-        confirmButton = { TextButton(onClick = { asking = false; leave() }) { T("Sign out", Type.label, color = G.accent) } },
-        dismissButton = { TextButton(onClick = { asking = false }) { T("Cancel", Type.label) } },
-        containerColor = G.surface,
-    )
-    return { if (!env.demo && o != null && o.book.items.isNotEmpty()) asking = true else leave() }
+            Ask.put(Ask.Question("Sign out and delete the downloads?",
+                "$n download${if (n == 1) "" else "s"} on this ${o.device}, ${OfflineRules.size(o.library.used(o.book.items))} in all, ${if (n == 1) "belongs" else "belong"} to this account and ${if (n == 1) "goes" else "go"} with it.",
+                listOf(Ask.Choice("Sign out", danger = true) { leave() })))
+        } else leave()
+    }
 }

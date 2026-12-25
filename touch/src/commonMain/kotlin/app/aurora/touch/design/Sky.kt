@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import app.aurora.silo.look.Scene
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -104,28 +106,45 @@ object Aurora {
 /**
  * The ground every page stands on: near-black, with the aurora along the top, as on the TV.
  * With [follow] it takes the colour of the artwork in view. [drift] lets it sway, for the
- * first-run screens. The Classic look draws the plain ground.
+ * first-run screens. Another look paints its own scene here, or none.
  */
 @Composable
-fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null) {
-    if (Look.classic) { Canvas(modifier) { drawRect(G.ground) }; return }
+fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = G, low: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f)) {
+    when (look.scene) {
+        Scene.Aurora -> {}
+        Scene.Plain -> { Canvas(modifier) { drawRect(look.ground) }; return }
+        else -> { SceneGround(look, modifier, low); return }
+    }
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
-    val lead by animateColorAsState(lit ?: G.aurora, tween(900), label = "sky-lead")
-    val back by animateColorAsState(tint ?: lit?.let(Aurora::cousin) ?: G.auroraFar, tween(900), label = "sky-back")
-    val t = if (!drift) remember { mutableFloatStateOf(0f) }
+    // The near curtain is always the app's own green. The far one takes the artwork's colour when that is a
+    // cold one: red or brown light over green turns to mud.
+    val cold = lit?.takeIf { it.hsv().first in 150f..310f }
+    val back by animateColorAsState(tint ?: cold ?: Lights.far, tween(900), label = "sky-back")
+    val t = if (!drift || LocalStill.current) remember { mutableFloatStateOf(0f) }
     else rememberInfiniteTransition(label = "sky").animateFloat(-1f, 1f, infiniteRepeatable(tween(38_000, easing = LinearEasing), RepeatMode.Reverse), label = "sway")
     val dots = remember {
         val r = kotlin.random.Random(7)
         List(54) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, 0.5f + r.nextFloat() * 1.1f, 0.18f + r.nextFloat() * 0.42f) }
     }
     Canvas(modifier.graphicsLayer()) {
-        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to G.ground, 1f to G.ground), size = size)
+        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to look.ground, 1f to look.ground), size = size)
         if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
         val p = t.value
         // A phone stands tall: the curtains cover the top of the screen, not all of it.
         val h = min(size.height, size.width * 0.9f)
         curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p, stretch = 1.12f, height = h)
-        curtain(Aurora.near, lead, 0.42f * strength, shift = 0.035f * p, stretch = 1.10f, height = h)
+        curtain(Aurora.near, Lights.green, 0.42f * strength, shift = 0.035f * p, stretch = 1.10f, height = h)
+    }
+}
+
+/** The northern light over the top of a picture, as if it were taken under it: the app's own mark on Home. */
+@Composable
+fun LightOver(modifier: Modifier = Modifier) {
+    if (G.spec.scene != Scene.Aurora) return
+    Canvas(modifier.fillMaxSize().graphicsLayer()) {
+        val h = min(size.height, size.width * 0.62f)
+        curtain(Aurora.far, Lights.ice, 0.34f, 0f, 1.12f, h)
+        curtain(Aurora.near, Lights.green, 0.46f, 0f, 1.10f, h)
     }
 }
 
@@ -141,6 +160,8 @@ private fun DrawScope.curtain(mask: ImageBitmap, color: Color, alpha: Float, shi
 
 /** A page on the sky: the ground first, then [content]. */
 @Composable
-fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.fillMaxSize()) { Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint); content() }
+fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, low: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f), content: @Composable BoxScope.() -> Unit) {
+    // Under a page of words the road stands back; under pictures it shows in full.
+    val hush = if (follow || drift) null else when (G.scene) { Scene.Horizon -> G.ground.copy(alpha = 0.76f); Scene.Blinds -> G.ground.copy(alpha = 0.45f); else -> null }
+    Box(modifier.fillMaxSize()) { Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint, low = low); if (hush != null) Box(Modifier.matchParentSize().background(hush)); content() }
 }

@@ -1,12 +1,11 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,7 +38,7 @@ fun PersonScreen(id: String, name: String, width: Int) {
         BackBar("")
         PagedGrid(pager, width, rememberLazyGridState(),
             header = {
-                Column(Modifier.padding(bottom = 10.dp)) {
+                Column(Modifier.padding(bottom = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Avatar(shown, p?.photoUrl?.let { env.catalog.imageUrl(it) }, 84)
                         Gap(w = 16.dp)
@@ -49,13 +48,13 @@ fun PersonScreen(id: String, name: String, width: Int) {
                             if (life.isNotEmpty()) T(life, Type.meta, maxLines = 2)
                         }
                     }
-                    p?.bio?.takeIf { it.isNotBlank() }?.let { Gap(h = 10.dp); T(it, Type.body, maxLines = 4) }
+                    p?.bio?.takeIf { it.isNotBlank() }?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 4) }
                     curated?.let { d ->
-                        Gap(h = 10.dp)
-                        PillButton(if (d.actor) "${d.name}: their films in order" else "${d.name}: every film in order", Icons.Filled.Movie, onClick = { nav.open(Page.Saga(d.id)) })
+                        Gap(h = 8.dp)
+                        PillButton(if (d.actor) "${d.name}: their films in order" else "${d.name}: every film in order", Icons.film, onClick = { nav.open(Page.Saga(d.id)) })
                     }
-                    Gap(h = 10.dp)
-                    T("On your server", Type.title)
+                    Gap(h = 8.dp)
+                    T("On your server", Type.lead)
                 }
             },
             caption = { it.year?.toString() },
@@ -96,7 +95,7 @@ fun BoxSetScreen(id: String, libraryId: String?, name: String, width: Int) {
                     val line = listOfNotNull(s.value?.movieCount?.takeIf { it > 0 }?.let { "$it films" }, years.takeIf { it.isNotEmpty() }, s.value?.playedCount?.takeIf { it > 0 }?.let { "$it watched" }).joinToString(" · ")
                     Column(Modifier.padding(bottom = 8.dp)) {
                         if (line.isNotEmpty()) T(line, Type.meta)
-                        s.value?.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 4) }
+                        s.value?.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 4) }
                     }
                 },
                 caption = { it.year?.toString() },

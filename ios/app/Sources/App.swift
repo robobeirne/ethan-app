@@ -10,7 +10,6 @@ struct TouchApp: App {
         WindowGroup {
             Root()
                 .ignoresSafeArea()
-                .preferredColorScheme(.dark)
         }
     }
 }
