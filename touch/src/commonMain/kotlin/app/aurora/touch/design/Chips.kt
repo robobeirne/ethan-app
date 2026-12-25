@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 
 /** A filter: ringed when chosen, a faint fill otherwise, with a chevron when it opens a list. The mark is small, the target is not. */
 @Composable
-fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, leaves: Boolean = false, onClick: () -> Unit) {
     val shape = G.pill
     Box(Modifier.seenWhen(selected).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected; contentDescription = label }, contentAlignment = Alignment.Center) {
         Row(
@@ -65,6 +65,8 @@ fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, onCli
         ) {
             T(label, Type.meta, color = G.ink, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             if (opens) { Gap(w = 4.dp); Icon(Icons.chevronDown, null, Modifier.size(16.dp), tint = G.ink) }
+            // An arrow to the right: this one opens another page.
+            else if (leaves) { Gap(w = 4.dp); Icon(Icons.chevronRight, null, Modifier.size(16.dp), tint = G.ink) }
         }
     }
 }

@@ -72,11 +72,25 @@ class PlayerStartTest {
         assertTrue("the film stands paused", player.playWhenReady)
     }
 
-    @Test fun aViewerWhoLeftInTheMeantimeComesBackToAPausedFilm() {
+    /** A moment away, for a message or a call turned down: the film goes on. Longer than a minute, and it waits. */
+    @Test fun aMomentAwayPlaysOnAndALongTimeWaits() {
         screen.create().start().stop(); untilLoaded()
         assertFalse("it plays out of sight", player.playWhenReady)
-        screen.start()
-        assertFalse("coming back is paused, as for a stream", player.playWhenReady)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(20, java.util.concurrent.TimeUnit.SECONDS)
+        screen.restart()
+        assertTrue("twenty seconds away: it plays on", player.playWhenReady)
+        screen.stop()
+        assertFalse("it plays out of sight", player.playWhenReady)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(70, java.util.concurrent.TimeUnit.SECONDS)
+        screen.restart()
+        assertFalse("over a minute away: it waits", player.playWhenReady)
+    }
+
+    @Test fun aFilmPausedByHandStaysPaused() {
+        screen.create().start(); untilLoaded()
+        player.playWhenReady = false
+        screen.stop(); org.robolectric.shadows.ShadowSystemClock.advanceBy(5, java.util.concurrent.TimeUnit.SECONDS); screen.restart()
+        assertFalse(player.playWhenReady)
     }
 
     private fun set(name: String, v: Any?) = PlayerActivity::class.java.getDeclaredMethod("set" + name.replaceFirstChar(Char::uppercase), v?.javaClass?.let { if (it == java.lang.Boolean::class.java) Boolean::class.java else it } ?: Any::class.java).apply { isAccessible = true }.invoke(screen.get(), v)

@@ -249,6 +249,7 @@ fun finaleLine(saga: app.aurora.silo.discover.Saga, today: kotlinx.datetime.Loca
 /** The line under a poster in a tab's grid: what the tab is about. */
 fun tabCaption(item: Item, id: String): String? = when (id) {
     app.aurora.silo.discover.LibraryTabs.CONTINUE -> if (item.isSeries) app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)?.let { if (it == 1) "1 episode to go" else "$it episodes to go" }
+        else if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title.takeIf { it.isNotBlank() }).joinToString("  ")
         else if (item.resumeSeconds > 0 && item.totalSeconds > 0) "${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched" else null
     app.aurora.silo.discover.LibraryTabs.BEST -> listOfNotNull(item.ratingRtCritic?.takeIf { !item.isSeries }?.let { "$it%" }, item.ratingImdb?.let { "IMDb $it" }).joinToString("  ·  ")
         .ifEmpty { item.ratingTmdb?.let { "TMDB " + (kotlin.math.round(it * 10) / 10.0) } }

@@ -111,11 +111,27 @@ class WatchingTest {
         assertNull("back where it was: nothing to go back to", WayBack.after(1_234_000, 2_000_000, 1_235_000))
     }
 
-    @Test fun theTouchesAreShownOnce() {
-        val kept = HashMap<String, String?>()
-        val keep = object : Keep { override fun get(key: String) = kept[key]; override fun set(key: String, value: String?) { kept[key] = value } }
-        assertFalse(PictureTouches.seen(keep)); PictureTouches.saw(keep); assertTrue(PictureTouches.seen(keep))
-        assertEquals(5, PictureTouches.all.size)
+    private fun keep(vararg first: Pair<String, String>) = object : Keep { val kept = HashMap<String, String?>(first.toMap()); override fun get(key: String) = kept[key]; override fun set(key: String, value: String?) { kept[key] = value } }
+
+    @Test fun eachTouchIsShownOnceOneToAFilm() {
+        val k = keep()
+        assertEquals(PictureTouches.all.map { it.how }, List(PictureTouches.all.size) { PictureTouches.hint(k)!!.how })
+        assertNull(PictureTouches.hint(k))
+    }
+
+    private fun episode(n: Int, at: Double, of: Double = 2_000.0) = app.aurora.silo.Item("e$n", "episode", "Part $n", seasonNumber = 1, episodeNumber = n, positionSeconds = at, durationSeconds = of)
+
+    @Test fun theNextEpisodeGoesOnWhereItWasLeft() {
+        assertEquals("half seen: it resumes", 900.0, app.aurora.touch.NextEpisode.start(episode(2, 900.0)), 0.0)
+        assertEquals("never seen: from the start", 0.0, app.aurora.touch.NextEpisode.start(episode(2, 0.0)), 0.0)
+        assertEquals("left in its credits: from the start", 0.0, app.aurora.touch.NextEpisode.start(episode(2, 1_960.0)), 0.0)
+        assertEquals("Back to S1:E1, 20:34", app.aurora.touch.NextEpisode.back(episode(1, 0.0), "20:34"))
+    }
+
+    @Test fun aShortAbsencePlaysOnALongOneWaits() {
+        assertTrue(app.aurora.touch.ComingBack.playsOn(played = true, awayMs = 20_000))
+        assertFalse("it was paused before", app.aurora.touch.ComingBack.playsOn(played = false, awayMs = 20_000))
+        assertFalse(app.aurora.touch.ComingBack.playsOn(played = true, awayMs = 61_000))
     }
 
     @Test fun anUprightScreenPutsThePictureOnTop() {
