@@ -520,7 +520,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
-                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                         T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = G.ground, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
@@ -678,17 +678,20 @@ fun RowsPage(
     // Long rows stop at a "See all" tile. The tile opens the whole row, so each row here holds only the cards it shows.
     val more = remember(sections) { sections.mapNotNull { s -> seeAllOf(s)?.let { s.id to (it to s) } }.toMap() }
     val rows = remember(sections, hidden, settings.hideWatched) {
+        // The two Continue Watching rows may stand as one: a card taken off there is gone from whichever it came from.
+        val resumes = sections.filter { it.isResumeRow }.map { it.id }
         sections.map { s ->
+            val from = if (s.isResumeRow) resumes else listOf(s.id)
             // A row someone made with its own watched rule keeps what the rule asked for.
             val keepWatched = s.isResumeRow || app.aurora.tv.OwnRows.indexOf(s.id) != null
-            val shown = s.items.filter { "${s.id}|${it.id}" !in hidden && "*|${it.detailTarget}" !in hidden && (!settings.hideWatched || keepWatched || !it.played) }
+            val shown = s.items.filter { from.none { row -> "$row|${it.id}" in hidden } && "*|${it.detailTarget}" !in hidden && (!settings.hideWatched || keepWatched || !it.played) }
             s.copy(items = if (s.id in more) shown.take(SEE_ALL_AFTER) else shown)
         }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }.let(::joinLonely)
     }
 
     // The film the billboard leads with. Taken out of Continue Watching here, the next one steps up.
     val leadRow = remember(sections) { sections.firstOrNull { it.isResumeRow } ?: featured?.takeIf { it.progress != null }?.let { HomeSection("continue_watching", "Continue Watching", sectionType = "continue_watching") } }
-    val lead = if (featured != null && (leadRow?.let { "${it.id}|${featured.id}" in hidden } == true || "*|${featured.detailTarget}" in hidden))
+    val lead = if (featured != null && (leadRow != null && (sections.filter { it.isResumeRow } + leadRow).any { "${it.id}|${featured.id}" in hidden } || "*|${featured.detailTarget}" in hidden))
         rows.firstOrNull { it.isResumeRow && it.items.isNotEmpty() }?.items?.first() ?: rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.id != featured.id } } else featured
     val leadNow by androidx.compose.runtime.rememberUpdatedState(lead)
     // A quarter-second dwell before the billboard follows focus: holding Right skims cards without loading every backdrop.

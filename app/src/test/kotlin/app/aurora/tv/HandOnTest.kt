@@ -43,9 +43,12 @@ class HandOnTest : ScreensBase() {
         assertFalse("focus stayed or fell: ${focusedLabel()}", focusedLabel() == first || focusedLabel().startsWith("Saved") || focusedLabel() == "Sort")
     }
 
-    @Test fun downFromTheTabsLandsOnTheSeasonThatShows() {
+    /** Down goes to the episode due. The seasons stand right over it, and the one that shows takes focus. */
+    @Test fun upFromAnEpisodeLandsOnTheSeasonThatShows() {
         show(Route.Details("s0")); settle(1500)
-        repeat(6) { if (!focusedLabel().contains("Season")) keys(listOf(Key.DirectionDown), 500) }
-        assertTrue("landed on ${focusedLabel()}", says("selected"))
+        repeat(6) { if (!focusedLabel().startsWith("Episode")) keys(listOf(Key.DirectionDown), 500) }
+        assertTrue("landed on ${focusedLabel()}", focusedLabel().startsWith("Episode"))
+        keys(listOf(Key.DirectionUp), 500)
+        assertTrue("landed on ${focusedLabel()}", says("Season") && says("selected"))
     }
 }
