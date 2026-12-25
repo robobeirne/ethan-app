@@ -144,7 +144,7 @@ fun YouScreen(width: Int) {
             app.aurora.touch.design.Face(profile?.name, 56.dp)
             Gap(w = 16.dp)
             Column(Modifier.weight(1f)) {
-                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.headline, maxLines = 2)
+                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, maxLines = 2)
                 T(if (env.demo) "Demo library" else env.store.account?.username?.takeIf { it.isNotBlank() } ?: "Signed in", Type.meta, maxLines = 1)
             }
         }

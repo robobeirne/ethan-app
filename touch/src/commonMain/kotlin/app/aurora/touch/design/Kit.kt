@@ -289,7 +289,8 @@ private fun RatingMark(r: ExternalRating, label: String) {
     val value = r.display.ifBlank { r.score.toInt().toString() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         when (r.source) {
-            "metacritic" -> Box(Modifier.size(20.dp).clip(RoundedCornerShape(G.rSmall)).background(c), contentAlignment = Alignment.Center) {
+            // The box grows with the letters: at a large text size a fixed one left the number out.
+            "metacritic" -> Box(Modifier.clip(RoundedCornerShape(G.rSmall)).background(c).defaultMinSize(20.dp, 20.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                 T(value, Type.caption, color = Color.Black, weight = FontWeight.Black)
             }
             "imdb" -> Box(Modifier.clip(RoundedCornerShape(G.rSmall)).border(1.dp, c, RoundedCornerShape(G.rSmall)).padding(horizontal = 4.dp, vertical = 0.dp)) {

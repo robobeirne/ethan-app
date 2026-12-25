@@ -136,7 +136,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                 SheetGrip(Modifier.align(Alignment.TopCenter))
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
-                T(m.title, Type.headline, maxLines = 2)
+                T(m.title, Type.page, maxLines = 2)
                 Gap(h = 4.dp)
                 val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB " + oneDecimal(it) })
                 T(meta.joinToString("  ·  "), Type.meta)

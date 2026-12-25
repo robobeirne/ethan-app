@@ -144,10 +144,11 @@ fun KidsHomeScreen(width: Int) {
     val band = if (width < 600 && G.scene != app.aurora.silo.look.Scene.Sweets) 56.dp else 0.dp
     SkyBox(low = band) {
         when (val s = load.state) {
-            Load.Waiting -> Column { KidsHeader(); Waiting() }
-            is Load.Failed -> Column { KidsHeader(); Problem(s.message, onRetry = load::retry) }
+            Load.Waiting -> Column { KidsHeader(wide = width >= 600); Waiting() }
+            is Load.Failed -> Column { KidsHeader(wide = width >= 600); Problem(s.message, onRetry = load::retry) }
             is Load.Done -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = foot(24))) {
-                item(key = "head") { KidsHeader(); Gap(h = band) }
+                // On a wide screen the figures stand beside the doors, and the first row starts under their feet.
+                item(key = "head") { KidsHeader(wide = width >= 600); Gap(h = if (width >= 600 && G.scene != app.aurora.silo.look.Scene.Sweets) 32.dp else band) }
                 if (s.value.isEmpty()) item(key = "empty") {
                     EmptyNote("Nothing here yet", "These pages show films and series for ${Kids.level(Prefs.kidsLevel).label.lowercase()}. A grown-up can change the age under Grown-ups.", Modifier.height(360.dp))
                 }
@@ -179,14 +180,14 @@ fun KidsHomeScreen(width: Int) {
 
 /** Who this is for, and the door for grown-ups. */
 @Composable
-private fun KidsHeader() {
+private fun KidsHeader(wide: Boolean) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val name = env.store.profile?.name
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()), verticalAlignment = Alignment.CenterVertically) {
         app.aurora.touch.design.Face(name, 52.dp)
         Gap(w = 12.dp)
-        Column(Modifier.weight(1f)) {
+        Column(if (wide) Modifier.weight(1f, fill = false).padding(end = 24.dp) else Modifier.weight(1f)) {
             T(name?.let { "Hi, $it!" } ?: "Hi!", Type.page, maxLines = 1)
         }
         // The door to the five places: a child may change the room alone.
