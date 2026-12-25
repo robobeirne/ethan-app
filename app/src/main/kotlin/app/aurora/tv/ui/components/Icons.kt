@@ -45,6 +45,7 @@ object Icons {
     val thumbsTwo = icon("thumbsTwo", stroke = "M5 12v8H2.5v-8zM5 12l3.4-6a1.7 1.7 0 0 1 2.2 2L9.7 11.5h4.6a1.7 1.7 0 0 1 1.7 2l-1 5A1.7 1.7 0 0 1 13.3 20H5M13 8.5l2.4-4.2a1.7 1.7 0 0 1 2.2 2l-.9 3.2h3.6a1.7 1.7 0 0 1 1.7 2l-1 5A1.7 1.7 0 0 1 19.3 18H18", width = 1.7f)
     val lock = icon("lock", stroke = "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", width = 2.2f)
     val back = icon("back", stroke = "M15 5l-7 7 7 7", width = 2.4f)
+    val toStart = icon("toStart", stroke = "M6 5.5v13M19 5.5v13L9.500 12z")
     val backspace = icon("backspace", stroke = "M8 5h12v14H8l-6-7zM12 9.5l5 5M17 9.5l-5 5")
     val space = icon("space", stroke = "M4 10v4h16v-4")
     val home = icon("home", stroke = "M4 11l8-7 8 7v9h-5v-6H9v6H4z", width = 2f)

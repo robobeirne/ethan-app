@@ -69,14 +69,14 @@ object G {
     val railW = 64.dp
     val contentX = 84.dp
     /** The left edge of a title page, which has no side bar. */
-    val titleX = 64.dp
+    val titleX = 84.dp
 
     // Cards: five and a half landscape tiles per row at rest, the density people asked for.
     val cardW = 164.dp
     val cardH = 92.dp // 16:9
     val posterW = 104.dp
     val posterH = 156.dp // 2:3
-    val cardGap = 12.dp
+    val cardGap = 16.dp
     // Three corners and the pill: small marks and thumbnails, cards and rows, panels.
     val rSmall get() = Look.now.corner * 0.5f
     val rCard get() = Look.now.corner

@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,7 +76,8 @@ object Undo {
         offer = null
         o.timer?.cancel()
         o.back()
-        Toast.show("Undone")
+        // What waited was never sent, so it is undone here and now. A change sent back to the server speaks for itself once the server agrees.
+        if (o.due != null) Toast.show("Undone")
         return true
     }
 
@@ -94,19 +97,20 @@ object Undo {
         var last by remember { mutableStateOf("") }
         if (now != null) last = now.text
         AnimatedVisibility(now != null, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {
-            Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom, end = G.safeX), contentAlignment = Alignment.BottomEnd) {
                 Row(
-                    Modifier.background(G.surfaceHi.copy(alpha = 0.97f), RoundedCornerShape(50)).padding(start = 24.dp, end = 12.dp).height(48.dp)
+                    Modifier.background(G.surface.copy(alpha = 0.94f), RoundedCornerShape(50)).padding(horizontal = 16.dp).height(40.dp)
                         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "$last. Press Menu to undo." },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    T(last, Type.label, maxLines = 1)
-                    Gap(w = 24.dp)
-                    Row(Modifier.background(G.focus, RoundedCornerShape(50)).padding(horizontal = 16.dp).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.menuKey, 18.dp, androidx.compose.ui.graphics.Color.Black)
-                        Gap(w = 8.dp)
-                        T("Undo", Type.label, color = androidx.compose.ui.graphics.Color.Black)
-                    }
+                    T(last, Type.meta, color = G.ink, maxLines = 1)
+                    Gap(w = 16.dp)
+                    T("Press", Type.meta, color = G.inkDim)
+                    Gap(w = 8.dp)
+                    // The key itself, drawn as it is on the remote. An outline, never the white of a thing in focus: OK does not work it.
+                    Box(Modifier.size(26.dp).border(1.dp, G.inkDim, RoundedCornerShape(G.rSmall)), contentAlignment = Alignment.Center) { Icon(Icons.menuKey, 16.dp, G.ink) }
+                    Gap(w = 8.dp)
+                    T("to undo", Type.meta, color = G.inkDim)
                 }
             }
         }

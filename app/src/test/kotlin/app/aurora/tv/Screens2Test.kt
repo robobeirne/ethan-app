@@ -121,9 +121,9 @@ class Screens2Test : ScreensBase() {
         show(Route.Main())
         fun page() = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
             androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))[0]
-        page().performScrollToNode(androidx.compose.ui.test.hasText("Because You Enjoy Slow-Burn Mysteries")); settle(1500)
-        rule.onNodeWithText("Because You Enjoy Slow-Burn Mysteries").assertExists()
-        page().performScrollToNode(androidx.compose.ui.test.hasText("Award Collections")); settle(1500)
+        page().performScrollToNode(androidx.compose.ui.test.hasText("Because you enjoy slow-burn mysteries")); settle(1500)
+        rule.onNodeWithText("Because you enjoy slow-burn mysteries").assertExists()
+        page().performScrollToNode(androidx.compose.ui.test.hasText("Award Collections", ignoreCase = true)); settle(1500)
         rule.onNodeWithText("Oscar Winners").assertExists()
         snap("54-home-collections")
         rule.onNodeWithText("Oscar Winners").performClick(); settle()

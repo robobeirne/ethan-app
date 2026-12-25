@@ -42,6 +42,9 @@ abstract class ScreensBase {
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
+        // What the test before left standing: an offer to undo would take this test's first Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
+        app.aurora.tv.ui.components.Listed.now.clear()
     }
 
     protected fun show(route: Route) {

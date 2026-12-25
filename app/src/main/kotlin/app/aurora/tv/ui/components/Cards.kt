@@ -52,7 +52,7 @@ val LocalCardScore = compositionLocalOf { "off" }
 /** A title's score on its artwork: "8.3" or "93%" in a dark tab, read at a glance from the sofa. */
 @Composable
 fun ScoreMark(text: String, modifier: Modifier) {
-    Box(modifier.clip(CircleShape).background(Color(0xE6101012)).padding(horizontal = 4.dp, vertical = 1.dp)) {
+    Box(modifier.clip(CircleShape).background(MARK).padding(horizontal = 8.dp, vertical = 2.dp)) {
         T(text, Type.caption, color = Color.White, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -99,7 +99,7 @@ fun TitleCard(
         item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
         else -> item.backdropUrl ?: item.posterUrl
     }
-    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank), aura = img) { f ->
+    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank), aura = img, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl) { f ->
         Art(img, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val logo = item.logoUrl
@@ -119,12 +119,12 @@ fun TitleCard(
         // One mark along the top of a card. What is new about a title says more than its rank.
         val callout = calloutOf(item).takeIf { item.progress == null }
         if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
-        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
+        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
         else if (item.played && !item.isSeries) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
         val p = item.progress
         if (showProgress && p != null) {
-            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), height = 3.dp)
+            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp))
         }
     }
 }
@@ -158,16 +158,16 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null,
                focusRequester: FocusRequester? = null, score: Boolean = true, news: Boolean = true) {
     Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null),
-        aura = item.posterUrl ?: item.seriesPosterUrl) {
+        aura = item.posterUrl ?: item.seriesPosterUrl, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl) {
         Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), color = if (item.seriesPosterUrl == null) G.ink else G.onArt, maxLines = 3, shadow = true)
         // Top left is free on a poster: marks sit top right, the callout and progress along the bottom.
         val mark = if (score) item.cardScore(LocalCardScore.current) else null
-        if (mark != null) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(4.dp))
+        if (mark != null) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
         // One short word on a poster, over the sky of the picture and never over the title at its foot.
         else if (news) calloutOf(item)?.let { CalloutStrip(it, Modifier.align(Alignment.TopStart), if (it == Callout.Finale) it.short else "New") }
-        if (LocalTopTen.current[item.detailTarget] != null && item.progress == null && calloutOf(item) == null) TopTenMark(Modifier.align(Alignment.TopEnd))
-        else if (item.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
+        if (mark == null && LocalTopTen.current[item.detailTarget] != null && item.progress == null && calloutOf(item) == null) TopTenMark(Modifier.align(Alignment.TopStart))
+        if (item.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
     }
@@ -204,27 +204,26 @@ private fun Numeral(text: String, modifier: Modifier) {
 }
 
 @Composable
-fun TopTenMark(modifier: Modifier) {
-    Column(
-        modifier.padding(4.dp).size(26.dp, 32.dp).clip(CircleShape).background(G.accent),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        T("TOP", Type.caption.copy(lineHeight = 11.sp), color = G.onAccent, size = 9.sp, weight = FontWeight.Black)
-        T("10", Type.caption.copy(lineHeight = 16.sp), color = G.onAccent, size = 16.sp, weight = FontWeight.Black)
+fun TopTenMark(modifier: Modifier) = Mark("Top 10", modifier)
+
+@Composable
+fun CalloutStrip(c: Callout, modifier: Modifier, word: String = c.short) = Mark(word, modifier)
+
+/** The one mark a card carries: a quiet dark pill with white words, top left, the same on every shelf. */
+@Composable
+fun Mark(word: String, modifier: Modifier = Modifier) {
+    Box(modifier.padding(8.dp).clip(CircleShape).background(MARK).padding(horizontal = 8.dp, vertical = 2.dp)) {
+        T(word, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-@Composable
-fun CalloutStrip(c: Callout, modifier: Modifier, word: String = c.short) {
-    Box(modifier.padding(4.dp).clip(CircleShape).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        T(word, Type.caption, color = if (c == Callout.Added) Color.Black else G.onAccent, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
-    }
-}
+/** The ground of every mark that stands on a picture: dark enough to read on snow, clear enough to belong to the picture. */
+private val MARK = Color(0xB8101012)
 
 @Composable
 fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     // A quiet dark disc: the accent red is for what is new and for progress, and a red tick reads as a fault.
-    Box(modifier.padding(8.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape), contentAlignment = Alignment.Center, content = content)
+    Box(modifier.padding(8.dp).size(22.dp).clip(CircleShape).background(MARK), contentAlignment = Alignment.Center, content = content)
 }
 
 /**
@@ -237,8 +236,7 @@ fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatc
 @Composable
 fun LeftMark(left: Int, modifier: Modifier) {
     val label = if (left > 999) "999+" else left.toString()
-    Box(modifier.padding(8.dp).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clip(CircleShape).background(Color(0xD90F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape)
-        .padding(horizontal = if (label.length > 2) 8.dp else 4.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.padding(8.dp).defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape).background(MARK).padding(horizontal = if (label.length > 1) 8.dp else 4.dp), contentAlignment = Alignment.Center) {
         T(label, Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
     }
 }

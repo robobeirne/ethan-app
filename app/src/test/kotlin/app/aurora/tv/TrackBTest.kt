@@ -200,7 +200,7 @@ class TrackBTest {
         val at = Lift.of(key)!!
         assertEquals("the page opens from the card's middle, across", focused.center.x / root.width, at.pivotFractionX, 0.03f)
         assertEquals("and down", focused.center.y / root.height, at.pivotFractionY, 0.03f)
-        assertTrue("to the right of the screen's first third: $at", at.pivotFractionX > 0.3f)
+        assertTrue("a card's place, not the screen's middle: $at", at.pivotFractionX < 0.45f)
         back()
         assertTrue("Back lands on Home: ${panes()}", "Home" in panes() && "Title page" !in panes())
         assertNull("the card's page is forgotten once it left", Lift.of(key))
@@ -259,7 +259,7 @@ class TrackBTest {
         show(Route.Main())
         // Down the page until focus stands in New on Your Server: right under its heading.
         fun onShelf(): androidx.compose.ui.geometry.Rect? {
-            val head = rule.onAllNodesWithText("New on Your Server").fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: return null
+            val head = rule.onAllNodesWithText("New on your server").fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: return null
             val card = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: return null
             return card.takeIf { it.top >= head.top && it.top - head.bottom < 80f }
         }

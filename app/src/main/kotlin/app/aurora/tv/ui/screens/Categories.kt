@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +45,7 @@ import app.aurora.silo.discover.SERIES
 import app.aurora.silo.discover.TitleList
 import app.aurora.silo.discover.newDate
 import app.aurora.tv.LocalGraph
+import app.aurora.tv.ui.components.fadeEdges
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Centered
 import app.aurora.tv.ui.components.ErrorPanel
@@ -295,10 +295,10 @@ private fun LibrariesRow(kind: String) {
     val word = if (kind == MOVIES) "Films" else "Series"
     val tiles = buildList {
         (libs.load as? Load.Ready)?.value?.forEach { l ->
-            add(Tile(l.name, if (matchesKind(l.type, MOVIES)) "Film library" else "Series library", BrowseFilter(title = l.name, libraryId = l.id)))
+            add(Tile(l.name, "", BrowseFilter(title = l.name, libraryId = l.id)))
         }
-        add(Tile("All films", "Every film", BrowseFilter(type = "movie", title = "All films")))
-        add(Tile("All series", "Every series", BrowseFilter(type = "series", title = "All series")))
+        add(Tile("All films", "", BrowseFilter(type = "movie", title = "All films")))
+        add(Tile("All series", "", BrowseFilter(type = "series", title = "All series")))
         add(Tile("Kids and family", word, BrowseFilter(type = type, genre = "Family", title = "Kids and family")))
         add(Tile("Animation", word, BrowseFilter(type = type, genre = "Animation", title = "Animation")))
     }
@@ -314,6 +314,8 @@ private fun LibrariesRow(kind: String) {
  * without this, every scroll back up asked Silo again, and a fast scroll fired dozens at once.
  */
 object TileArt {
+    /** Pictures some tile shows already. */
+    val shown: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     class Found(val item: Item?)
     private val map = java.util.concurrent.ConcurrentHashMap<String, Found>()
     /** At most four artwork queries in flight, so tiles never crowd out the page's own requests. */
@@ -333,7 +335,10 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: Foc
             // Tiles skimmed past at speed never ask: the wait is cancelled when the tile leaves the screen.
             kotlinx.coroutines.delay(150)
             TileArt.gate.withPermit {
-                TileArt.Found(runCatching { graph.catalog.query(filter.toQuery(graph.settings.foreignApart).copy(limit = 1, skipTotal = true)).items.firstOrNull() }.getOrNull())
+                // The first title no other tile of the page shows yet: three libraries of the same films stand under three pictures.
+                val few = runCatching { graph.catalog.query(filter.toQuery(graph.settings.foreignApart).copy(limit = 6, skipTotal = true)).items }.getOrNull().orEmpty()
+                val used = TileArt.shown
+                TileArt.Found((few.firstOrNull { (it.backdropUrl ?: it.posterUrl) !in used } ?: few.firstOrNull())?.also { (it.backdropUrl ?: it.posterUrl)?.let(used::add) })
             }
         }.also { TileArt[key] = it }
     }
@@ -347,7 +352,8 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: Foc
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             T(name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
-            T(if (empty) "None on your server yet" else tag, Type.caption, color = Color(0xCCFFFFFF))
+            val line = if (empty) "None on your server yet" else tag
+            if (line.isNotEmpty()) T(line, Type.caption, color = Color(0xCCFFFFFF))
         }
     }
 }
@@ -457,10 +463,7 @@ private fun listCaption(item: Item, sort: String, taste: app.aurora.silo.discove
 }
 
 /** Rows scrolled up under the chips fade into the page. A drawn scrim, not an offscreen layer: cheap on a Stick Lite. */
-private fun Modifier.fadeTop(): Modifier = drawWithContent {
-    drawContent()
-    drawRect(Brush.verticalGradient(0f to G.ground, 1f to Color.Transparent, endY = 22.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 22.dp.toPx()))
-}
+private fun Modifier.fadeTop(): Modifier = fadeEdges(top = 28.dp, bottom = 0.dp, start = 18.dp, startAt = 60.dp)
 
 /** One requester per row, kept in a remembered map so a row keeps its own across recompositions. */
 private fun MutableMap<Int, FocusRequester>.head(i: Int): FocusRequester = getOrPut(i) { FocusRequester() }

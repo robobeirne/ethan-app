@@ -329,14 +329,15 @@ class HabitsScreenTest {
 
     @Test fun markingAWholeSeriesAsksFirst() {
         show(Route.Details("s3"))
-        // 0.46: a series has its own Mark watched button in place of the More item.
-        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(1500)
+        // Under More, with the rest of what is done once in a while.
+        fun ask() { rule.onNodeWithText("More").performClick(); settle(1500); rule.onNodeWithText("Mark every episode watched").performClick(); settle(1500) }
+        ask()
         assertTrue(has("Mark all of Signal Fires as watched?"))
         assertEquals("Cancel has focus, so a second press of OK is safe", "Cancel", focusedLabel())
         snap("151-confirm-series-mark")
         keys(listOf(Key.Enter), after = 1500)
         assertFalse("Cancel changes nothing", read { graph.demoCatalog.item("s3") }.played)
-        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(1500)
+        ask()
         rule.onNodeWithText("Mark every episode watched").performClick(); settle(2500)
         assertTrue(read { graph.demoCatalog.item("s3") }.played)
     }

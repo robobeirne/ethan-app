@@ -84,35 +84,35 @@ fun programmeDay(day: LocalDate): String =
  */
 fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill> = buildList {
     facts.onAir?.let { t ->
-        add(Bill("channel", "On air · Channel ${t.channel.number}", t.now.item.title, "${t.channel.name}. Ends ${wallClock(t.now.end)}, then ${t.next.item.title}.", 0xFFEB5757, Icons.tv, t.now.item.backdropUrl, Route.Channels))
+        add(Bill("channel", "On air · Channel ${t.channel.number}", t.now.item.title, "${t.channel.name}, until ${wallClock(t.now.end)}", 0xFFEB5757, Icons.tv, t.now.item.backdropUrl, Route.Channels))
     }
     facts.film?.let { f ->
         val ends = if (f.totalSeconds > 0) ShowTimes.endsAt(now.toKotlinLocalTime(), f.totalSeconds).replaceFirstChar { it.lowercase() } else null
         val length = app.aurora.tv.ui.components.runtimeText(f.totalSeconds)
-        add(Bill("film", "Tonight's film", f.title, listOfNotNull(length.takeIf { it.isNotEmpty() }, ends?.let { "Start now, $it" }).joinToString(". ").ifEmpty { "Picked for this evening" } + ".", 0xFF2D9CDB, Icons.film, f.backdropUrl, Route.Details(f.detailTarget)))
+        add(Bill("film", "Tonight's film", f.title, listOfNotNull(length.takeIf { it.isNotEmpty() }, ends).joinToString(", ").ifEmpty { "Picked for this evening" }, 0xFF2D9CDB, Icons.film, f.backdropUrl, Route.Details(f.detailTarget)))
     }
     if (Advent.inSeason(day.toKotlinLocalDate())) {
         val door = Advent.openUpTo(day.toKotlinLocalDate())
-        if (door !in facts.adventOpened) add(Bill("advent", "Advent · ${day.dayOfMonth} December", "Door $door", "Today's door is ready to open.", 0xFFC62828, Icons.gift, null, Route.Advent))
+        if (door !in facts.adventOpened) add(Bill("advent", "Advent · ${day.dayOfMonth} December", "Door $door", "Today\u2019s door is ready to open", 0xFFC62828, Icons.gift, null, Route.Advent))
     }
     facts.roads.firstOrNull { it.started && !it.complete }?.let { r ->
         val next = r.next?.item
-        add(Bill("saga", "Your road", r.saga.name, "${r.watched} of ${r.owned} watched." + (next?.let { " Next: ${it.title}." } ?: ""), 0xFF2D9CDB, Icons.road, next?.backdropUrl, Route.Saga(r.saga.id)))
+        add(Bill("saga", "Your road", r.saga.name, next?.let { "Next: ${it.title}" } ?: "${r.watched} of ${r.owned} watched", 0xFF2D9CDB, Icons.road, next?.backdropUrl, Route.Saga(r.saga.id)))
     }
     // The calendar and the Lounge left the side rail: this strip is their door on Home.
     facts.coming?.let { (what, whenSaid) ->
-        add(Bill("coming", "Coming up · ${whenSaid.replaceFirstChar { it.uppercase() }}", what, "See the next 30 days.", 0xFF2D9CDB, Icons.calendar, null, Route.Coming))
+        add(Bill("coming", "Coming up · ${whenSaid.replaceFirstChar { it.uppercase() }}", what, "See the next 30 days", 0xFF2D9CDB, Icons.calendar, null, Route.Coming))
     }
-    add(Bill("ticket", "Blind ticket", "Admit one", "A film picked for you, its name kept back.", 0xFFB3261E, Icons.ticket, null, Route.BlindTicket))
-    add(Bill("night", "Film night", "Movie Night", "Eight films. Seven matches. One winner.", 0xFFF2994A, Icons.trophy, null, Route.MovieNight))
-    add(Bill("quiz", "Quiz night", "Ten questions", if (facts.quizBest > 0) "About your own films. Your best: ${facts.quizBest}." else "About your own films.", 0xFF8E6BE8, Icons.bolt, null, Route.Quiz))
+    add(Bill("ticket", "Blind ticket", "Admit one", "A film picked for you, its name kept back", 0xFFB3261E, Icons.ticket, null, Route.BlindTicket))
+    add(Bill("night", "Film night", "Movie Night", "Eight films, one winner", 0xFFF2994A, Icons.trophy, null, Route.MovieNight))
+    add(Bill("quiz", "Quiz night", "Ten questions", if (facts.quizBest > 0) "About your own films. Best: ${facts.quizBest}" else "About your own films", 0xFF8E6BE8, Icons.bolt, null, Route.Quiz))
     // The year in review belongs to the year's last weeks and its first.
     if (day.monthValue == 12 || (day.monthValue == 1 && day.dayOfMonth <= 14)) {
         val year = if (day.monthValue == 1) day.year - 1 else day.year
         val count = facts.watchedThisYear
-        add(Bill("year", "Looking back", "Your $year", if (count != null && count > 0) "$count titles watched. See the year in review." else "The year in review.", 0xFF9B51E0, Icons.star, null, Route.YearReview))
+        add(Bill("year", "Looking back", "Your $year", if (count != null && count > 0) "$count titles watched" else "The year in review", 0xFF9B51E0, Icons.star, null, Route.YearReview))
     }
-    add(Bill("lounge", "More to do", "The Lounge", "Sagas, channels, badges and the rest.", 0xFF9B51E0, Icons.ticket, null, Route.Lounge))
+    add(Bill("lounge", "More to do", "The Lounge", "Sagas, channels, badges and more", 0xFF9B51E0, Icons.ticket, null, Route.Lounge))
 }
 
 /** Reads what the programme needs. Each part is asked apart, so one that fails costs only its own line. */
@@ -149,12 +149,13 @@ fun TonightStrip(bill: List<Bill>, day: LocalDate, restore: String?, onTile: (St
         LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(bill, key = { it.key }) { b ->
                 val tint = Color(b.tint)
-                Focusable({ onOpen(b) }, Modifier.size(232.dp, 104.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = if (b.key == restore) back else null,
+                Focusable({ onOpen(b) }, Modifier.size(248.dp, 124.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = if (b.key == restore) back else null,
                     onFocus = { if (it) onTile(b.key) }, label = "${b.kicker}. ${b.name}. ${b.line}", aura = b.art) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.62f).compositeOver(G.surface), tint.copy(alpha = 0.14f).compositeOver(G.surface)))))
                     if (b.art != null) {
                         Art(b.art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
-                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.78f).compositeOver(Color.Black), 0.6f to Color(0xA6000000), 1f to Color(0x40000000))))
+                        // The film itself, whole. Its own dark side carries the words: no colour of ours laid over it.
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x59000000), 0.4f to Color(0x73000000), 1f to Color(0xD9000000))))
                     } else {
                         Icon(b.icon, 78.dp, Color.White.copy(alpha = 0.1f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
                     }

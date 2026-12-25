@@ -23,6 +23,9 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
@@ -335,9 +338,21 @@ object Lift {
     @Volatile var on = true
     /** The focused target, as the layout reports it. Read only when a page is asked for. */
     @Volatile var focus: LayoutCoordinates? = null
+    /** What the focused target shows, and the wide picture its page opens on: that picture can travel. */
+    @Volatile var art: Pair<String, String>? = null
     private val origins = HashMap<String, TransformOrigin>()
+    private val flights = HashMap<String, Flight>()
+
+    /**
+     * A card that becomes its page: where it stood, the picture it showed and the page's own wide picture.
+     * One picture travels over two still pages, so a turn costs less to draw than moving a whole page did.
+     */
+    data class Flight(val from: androidx.compose.ui.geometry.Rect, val small: String, val large: String)
 
     const val OPEN_MS = 340
+    /** The travelling picture: its journey, and the blend at either end where the page's words come and go. */
+    const val FLY_MS = 380
+    const val FLY_SEAM_MS = 120
     const val FOLD_MS = 300
     /** How long a page blends as it arrives or leaves. The rest of its move it is drawn as it is. */
     const val SEAM_MS = 100
@@ -370,28 +385,35 @@ object Lift {
             }
         }.getOrNull()
         if (o != null) origins[key] = o else origins.remove(key)
+        val a = art
+        val f = if (o == null || a == null || !key.startsWith("details:")) null else runCatching { focus?.boundsInRoot() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }?.let { Flight(it, a.first, a.second) }
+        if (f != null) flights[key] = f else flights.remove(key)
     }
 
     /** A test, or a caller that knows the place, says where the page under [key] opens from. */
     @Synchronized fun put(key: String, o: TransformOrigin) { origins[key] = o }
     @Synchronized fun of(key: String): TransformOrigin? = origins[key]
+    @Synchronized fun flight(key: String): Flight? = flights[key]
+    /** The wide picture that travelled to the title page of [id], for the page to show until its own words are there. */
+    fun pictureOf(id: String): String? = flight("details:$id")?.large
+    @Synchronized fun put(key: String, f: Flight) { flights[key] = f }
     @Synchronized fun keys(): Set<String> = origins.keys.toSet()
     /** Pages that left the stack are forgotten. */
-    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live) }
+    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live); flights.keys.retainAll(live) }
 
     /** What a move from [from] to [to] is, with [live] the pages on the stack once it is made. */
     sealed interface Turn {
         data object Fade : Turn
-        data class Open(val at: TransformOrigin) : Turn
-        data class Fold(val at: TransformOrigin) : Turn
+        data class Open(val at: TransformOrigin, val fly: Flight? = null) : Turn
+        data class Fold(val at: TransformOrigin, val fly: Flight? = null) : Turn
     }
 
     fun turn(from: String, to: String, live: Set<String>, moving: Boolean = on && !Motion.reduced && !strained): Turn {
         if (!moving || from == to) return Turn.Fade
         // Forward: the page left behind is still on the stack and the new one knows its card.
-        if (from in live) return of(to)?.let { Turn.Open(it) } ?: Turn.Fade
+        if (from in live) return of(to)?.let { Turn.Open(it, flight(to)) } ?: Turn.Fade
         // Back: the page being left is gone from the stack and folds into the card it came from.
-        return of(from)?.let { Turn.Fold(it) } ?: Turn.Fade
+        return of(from)?.let { Turn.Fold(it, flight(from)) } ?: Turn.Fade
     }
 
     /**
@@ -405,44 +427,108 @@ object Lift {
      * stack. A deeper page draws above: forward it covers the page it opens from, and back it is
      * uncovered by the page that folds away.
      */
-    fun spec(t: Turn, depth: Int = 0): ContentTransform = when (t) {
+    fun spec(t: Turn, depth: Int = 0): ContentTransform = when {
+        // The picture travels above both pages (see Travel). The new page waits unseen until it has arrived.
+        t is Turn.Open && t.fly != null -> fadeIn(tween(FLY_SEAM_MS, delayMillis = FLY_MS - FLY_SEAM_MS)) togetherWith held(FLY_MS)
+        // Back: the words go first, then the page is let go and only its picture returns to the card.
+        t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith held(FLY_SEAM_MS)
+        else -> plain(t)
+    }.apply { targetContentZIndex = depth.toFloat() }
+
+    private fun plain(t: Turn): ContentTransform = when (t) {
         Turn.Fade -> (if (strained) G.fast else G.normal).let { ms -> fadeIn(tween(ms)) togetherWith held(ms) }
         is Turn.Open ->
             (fadeIn(tween(SEAM_MS)) + scaleIn(tween(OPEN_MS, easing = FastOutSlowInEasing), initialScale = 0.92f, transformOrigin = t.at)) togetherWith held(OPEN_MS)
         is Turn.Fold ->
             EnterTransition.None togetherWith
                 (scaleOut(tween(FOLD_MS, easing = FastOutSlowInEasing), targetScale = 0.92f, transformOrigin = t.at) + fadeOut(tween(SEAM_MS, delayMillis = FOLD_MS - SEAM_MS)))
-    }.apply { targetContentZIndex = depth.toFloat() }
+    }
 
     /** The page beneath for [ms]: drawn as it is, then gone once the page above covers it. */
     private fun held(ms: Int): ExitTransition = fadeOut(snap(delayMillis = ms))
 }
 
 /** Tells [Lift] where the target in focus sits. One small node: it measures and draws nothing. */
-private class LiftSourceNode : Modifier.Node(), FocusEventModifierNode {
+private class LiftSourceNode(var art: Pair<String, String>?) : Modifier.Node(), FocusEventModifierNode {
     private var mine: LayoutCoordinates? = null
     override fun onFocusEvent(focusState: FocusState) {
         if (focusState.isFocused) {
             mine = runCatching { requireLayoutCoordinates() }.getOrNull()
-            Lift.focus = mine
+            Lift.focus = mine; Lift.art = art
         } else drop()
     }
     override fun onDetach() { drop() }
     private fun drop() {
-        if (mine != null && Lift.focus === mine) Lift.focus = null
+        if (mine != null && Lift.focus === mine) { Lift.focus = null; Lift.art = null }
         mine = null
     }
 }
 
-private object LiftSourceElement : ModifierNodeElement<LiftSourceNode>() {
-    override fun create() = LiftSourceNode()
-    override fun update(node: LiftSourceNode) {}
-    override fun hashCode() = 37
-    override fun equals(other: Any?) = other === this
+private data class LiftSourceElement(val art: Pair<String, String>?) : ModifierNodeElement<LiftSourceNode>() {
+    override fun create() = LiftSourceNode(art)
+    override fun update(node: LiftSourceNode) { node.art = art }
 }
 
-/** Put on a focus target: a page asked for while it holds focus opens from it. */
-fun Modifier.liftSource(): Modifier = this then LiftSourceElement
+/** [small] is the picture this target shows, [large] the wide one its page opens on. With both, the picture travels. */
+fun Modifier.liftSource(small: String? = null, large: String? = null): Modifier = this then LiftSourceElement(if (small != null && large != null) small to large else null)
+
+/**
+ * The picture that travels between a card and its page. Forward it grows out of the card to fill the
+ * screen, sharpens into the page's own picture and lets the words come up. Back it returns to the card.
+ */
+@Composable
+private fun Travel(nav: Navigator) {
+    val was = remember { arrayOf(nav.current.key) }
+    val turn = remember(nav.current.key) {
+        val from = was[0]; was[0] = nav.current.key
+        Lift.turn(from, nav.current.key, nav.stack.mapTo(HashSet()) { it.key })
+    }
+    val open = (turn as? Lift.Turn.Open)?.fly
+    val fly = open ?: (turn as? Lift.Turn.Fold)?.fly ?: return
+    val out = open != null
+    androidx.compose.runtime.key(nav.current.key, out) { Flying(fly, out) }
+}
+
+@Composable
+private fun Flying(fly: Lift.Flight, out: Boolean) {
+    val there = remember { androidx.compose.runtime.mutableStateOf(false) }
+    // 0 on the card, 1 across the whole screen.
+    val way = remember { androidx.compose.animation.core.Animatable(if (out) 0f else 1f) }
+    val seen = remember { androidx.compose.animation.core.Animatable(if (out) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (out) {
+            way.animateTo(1f, tween(Lift.FLY_MS, easing = FastOutSlowInEasing))
+            seen.animateTo(0f, tween(Lift.FLY_SEAM_MS * 2))
+        } else {
+            seen.animateTo(1f, tween(Lift.FLY_SEAM_MS))
+            way.animateTo(0f, tween(Lift.FLY_MS - 60, easing = FastOutSlowInEasing))
+            seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
+        }
+        there.value = true
+    }
+    if (there.value) return
+    val round = G.cardRadius
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
+            val p = way.value; val r = androidx.compose.ui.geometry.lerp(fly.from, androidx.compose.ui.geometry.Rect(0f, 0f, c.maxWidth.toFloat(), c.maxHeight.toFloat()), p)
+            val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
+            layout(c.maxWidth, c.maxHeight) {
+                b.placeWithLayer(r.left.toInt(), r.top.toInt()) {
+                    alpha = seen.value; clip = true
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value))
+                }
+            }
+        }.clearAndSetSemantics { },
+    ) {
+        app.aurora.tv.ui.components.Art(fly.small, androidx.compose.ui.Modifier.fillMaxSize())
+        // A poster turns into the wide picture on its way.
+        if (fly.large != fly.small) app.aurora.tv.ui.components.Art(fly.large, androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = (way.value * 2f - 0.3f).coerceIn(0f, 1f) },
+            alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent)
+        // The dark side of the page's picture arrives with it, so the words come up on their own ground.
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.9f), 0.5f to G.artShade.copy(alpha = 0.28f), 0.74f to androidx.compose.ui.graphics.Color.Transparent)))
+    }
+}
 
 /** Frames a page come back to takes to settle: about 0.4 s on a TV that keeps its beat, longer on one that does not. */
 const val SETTLE_FRAMES = 24
@@ -473,6 +559,7 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
             ) { content(route) }
         }
     }
+    Travel(nav)
     // The speed page counts the frames of every move between pages on their own.
     // Every move but the first showing of the first page. Back to that page is a move too: it went uncounted before.
     val shown = remember { booleanArrayOf(false) }
@@ -480,7 +567,7 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
         if (shown[0]) {
             // The moves so far are judged before this one is counted: a device that cannot keep them on the beat gets a short fade.
             app.aurora.tv.Pulse.report().let { Lift.judge(it.turns, it.turnPercent) }
-            app.aurora.tv.Pulse.pageTurn(Lift.OPEN_MS + 60L)
+            app.aurora.tv.Pulse.pageTurn(if (Lift.flight(nav.current.key) != null) Lift.FLY_MS + Lift.FLY_SEAM_MS.toLong() else Lift.OPEN_MS + 60L)
         }
         shown[0] = true
         // The move has its opening point by now: pages off the stack give theirs up.

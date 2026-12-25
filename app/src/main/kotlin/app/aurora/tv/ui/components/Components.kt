@@ -59,6 +59,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.tv.LocalGraph
@@ -74,6 +77,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.transformations
 import coil3.request.allowHardware
 import coil3.toBitmap
 
@@ -96,6 +100,8 @@ fun Focusable(
     label: String? = null,
     /** Artwork this target shows. In focus its colour lights a halo round the ring. */
     aura: String? = null,
+    /** The wide picture this target's page opens on: the card's own picture then travels there. */
+    land: String? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -111,6 +117,8 @@ fun Focusable(
     // Only the card that glows follows the colour. Read by every card, a change of colour recomposed the whole screen on each move of focus.
     val halo by androidx.compose.animation.animateColorAsState(if (glow) app.aurora.tv.ui.theme.Aura.color else G.focus, tween(Motion.ms(G.slow)), label = "halo")
     var longFired by remember { mutableStateOf(false) }
+    // The light comes up with the size, on one spring: nothing about focus switches on in a single frame.
+    val lit = animateFloatAsState(if (focused) 1f else 0f, Motion.brisk(), label = "focus-light")
     // Reduced motion keeps the ring and drops the zoom.
     val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, Motion.brisk(), label = "focus-scale")
     val src = remember { MutableInteractionSource() }
@@ -118,7 +126,7 @@ fun Focusable(
     Box(
         modifier
             .focusRequester(own)
-            .liftSource()
+            .liftSource(aura, land)
             .onFocusChanged {
                 if (it.isFocused) { if (FocusTrail.last !== own) { FocusTrail.before = FocusTrail.last; FocusTrail.last = own } } else if (focused) longFired = false
                 focused = it.isFocused; onFocus(it.isFocused)
@@ -132,17 +140,17 @@ fun Focusable(
                 if (onLongClick != null) customActions = listOf(CustomAccessibilityAction("More actions") { onLongClick(); true })
             }
             .graphicsLayer { scaleX = s; scaleY = s }
-            // Two soft bands outside the ring, in the artwork's colour: a glow without a blur.
-            .then(if (glow) Modifier.drawBehind {
-                val r = G.cardRadius.toPx()
-                fun band(inner: Float, w: Float, alpha: Float) {
-                    val o = inner + w / 2
-                    drawRoundRect(halo.copy(alpha = alpha), androidx.compose.ui.geometry.Offset(-o, -o), androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-                        androidx.compose.ui.geometry.CornerRadius(r + o), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+            // Light falls from the ring onto what lies around it, in the artwork's colour, and fades to nothing.
+            .then(if (glow) Modifier.drawBehind { Glow.draw(this, halo, lit.value * 0.5f, G.cardRadius) } else Modifier)
+            .then(if (ring) Modifier.drawWithContent {
+                drawContent()
+                val a = lit.value
+                if (a > 0.01f) {
+                    val w = G.focusRing.toPx()
+                    val o = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - w, size.height - w), layoutDirection, this)
+                    translate(w / 2, w / 2) { drawOutline(o, G.focus.copy(alpha = a.coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
                 }
-                band(0f, 3.dp.toPx(), 0.6f); band(3.dp.toPx(), 4.dp.toPx(), 0.22f)
             } else Modifier)
-            .then(if (focused && ring) Modifier.border(G.focusRing, G.focus, shape) else Modifier)
             .clip(shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
     ) { if (Look.now.spec.mono) androidx.compose.runtime.CompositionLocalProvider(LocalLit provides focused) { content(focused) } else content(focused) }
@@ -200,6 +208,8 @@ fun Art(
     obscure: Boolean = false,
     mono: Boolean = false,
     onColor: ((Color) -> Unit)? = null,
+    /** Cut away the clear margin round a logo, so its first letter stands on the line the text below it keeps. */
+    ink: Boolean = false,
 ) {
     val graph = LocalGraph.current
     val resolved = remember(url) { graph.catalog.imageUrl(url) }
@@ -210,7 +220,8 @@ fun Art(
             val request = remember(resolved, obscure) {
                 ImageRequest.Builder(ctx).data(resolved).crossfade(G.normal)
                     .apply { if (obscure) size(24, 14) }
-                    .memoryCacheKey(if (obscure) "$resolved#obscure" else resolved)
+                    .memoryCacheKey(if (obscure) "$resolved#obscure" else if (ink) "$resolved#ink" else resolved)
+                    .apply { if (ink) transformations(InkOnly) }
                     .build()
             }
             if (onColor != null) LaunchedEffect(resolved) { artMood(ctx, resolved)?.let(onColor) }
@@ -226,6 +237,28 @@ fun Art(
         }
     }
 }
+
+/** Cuts a logo to the letters it holds. Logos come with a clear margin of any size, and one hung on it never lines up. */
+private object InkOnly : coil3.transform.Transformation() {
+    override val cacheKey = "ink"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil3.size.Size): android.graphics.Bitmap {
+        val w = input.width; val h = input.height
+        if (!input.hasAlpha() || w < 8 || h < 8) return input
+        val row = IntArray(w)
+        var l = w; var r = -1; var t = -1; var b = -1
+        for (y in 0 until h) {
+            input.getPixels(row, 0, w, 0, y, w, 1)
+            val a = row.indexOfFirst { it ushr 24 > INK }
+            if (a < 0) continue
+            val z = row.indexOfLast { it ushr 24 > INK }
+            if (a < l) l = a; if (z > r) r = z; if (t < 0) t = y; b = y
+        }
+        if (r < l || b < t || (l == 0 && t == 0 && r == w - 1 && b == h - 1)) return input
+        return android.graphics.Bitmap.createBitmap(input, l, t, r - l + 1, b - t + 1)
+    }
+}
+/** Below this a pixel is glow or dust, not a letter. */
+private const val INK = 40
 
 /**
  * The mood colour of the picture at [resolved], from its own 24 px copy read off the main thread.
@@ -274,7 +307,7 @@ fun PillButton(
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
         Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
-            val bg = if (f) G.focus else fillHere(if (active) 0.42f else if (lead) 0.30f else 0.16f)
+            val bg = if (f) G.focus else fillHere(if (active || lead) 0.42f else 0.16f)
             val fg = if (f) G.onFocus else inkHere()
             Column(Modifier.background(bg)) {
                 Row(
@@ -286,7 +319,7 @@ fun PillButton(
                     else if (active) Icon(Icons.check, 16.dp, fg)
                     if (text != null) T(text, Type.label, color = fg, maxLines = 1)
                 }
-                if (progress != null) ProgressLine(progress, Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), track = if (f) G.onFocus.copy(alpha = 0.2f) else fillHere(0.2f))
+                if (progress != null) ProgressLine(progress, Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), track = if (f) G.onFocus.copy(alpha = 0.2f) else fillHere(0.2f), color = if (f) G.onFocus else inkHere())
             }
         }
         if (on && text == null && label != null) UnderWord(label, h)
@@ -308,9 +341,9 @@ private fun UnderWord(text: String, under: Dp) {
 }
 
 @Composable
-fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 3.dp, track: Color = Color(0x4DFFFFFF)) {
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, track: Color = Color(0x59FFFFFF), color: Color = Color.White) {
     Box(modifier.height(height).clip(RoundedCornerShape(height)).background(track)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(G.accentLine))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(CircleShape).background(color))
     }
 }
 

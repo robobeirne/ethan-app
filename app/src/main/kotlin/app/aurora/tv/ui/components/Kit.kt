@@ -382,16 +382,22 @@ object Toast {
 }
 
 /** Fades a scrolling list into the page at its top and bottom, so a part-scrolled row never looks cut. */
-fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, ground: Color = G.ground): Modifier = this
-    // Drawn over the list in the page colour. A DstIn mask would need an offscreen layer,
-    // which redraws the whole list into a buffer on every scroll frame on a Fire TV stick.
+fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, start: Dp = 0.dp, startAt: Dp = 0.dp): Modifier = this
+    // The list lets go of its own picture at the edges, so whatever stands behind (a sky, a film) passes through
+    // whole. That takes a sheet of its own to draw on. A TV that fell behind on earlier pages draws without it.
+    .graphicsLayer { compositingStrategy = if (app.aurora.tv.ui.nav.Lift.strained) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        val t = top.toPx(); val b = bottom.toPx()
-        if (size.height <= t + b) return@drawWithContent
-        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground, 1f to ground.copy(alpha = 0f), endY = t), size = androidx.compose.ui.geometry.Size(size.width, t))
-        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to ground.copy(alpha = 0f), 1f to ground, startY = size.height - b, endY = size.height),
-            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - b), size = androidx.compose.ui.geometry.Size(size.width, b))
+        if (app.aurora.tv.ui.nav.Lift.strained) return@drawWithContent
+        val t = top.toPx(); val b = bottom.toPx(); val l = start.toPx(); val from = startAt.toPx()
+        val mask = androidx.compose.ui.graphics.BlendMode.DstIn
+        val none = Color.Transparent; val full = Color.Black
+        if (size.height > t + b) {
+            if (t > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to none, 0.5f to full.copy(alpha = 0.42f), 1f to full, endY = t), size = androidx.compose.ui.geometry.Size(size.width, t), blendMode = mask)
+            if (b > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to full, 1f to none, startY = size.height - b, endY = size.height),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - b), size = androidx.compose.ui.geometry.Size(size.width, b), blendMode = mask)
+        }
+        if (l > 0f) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to none, 1f to full, startX = from, endX = from + l), size = androidx.compose.ui.geometry.Size(from + l, size.height), blendMode = mask)
     }
 
 

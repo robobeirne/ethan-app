@@ -108,11 +108,11 @@ object Aurora {
         return Bitmap.createBitmap(px, W, H, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    /** A second colour for the far curtain: the same light, a third of the way round the wheel. */
+    /** A second colour for the far curtain: the same light, a short step round the wheel, so the two always belong together. */
     fun cousin(c: Color): Color {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()), hsv)
-        hsv[0] = (hsv[0] + 96f) % 360f; hsv[1] = hsv[1].coerceIn(0.45f, 0.75f); hsv[2] = 1f
+        hsv[0] = (hsv[0] + 38f) % 360f; hsv[1] = hsv[1].coerceIn(0.45f, 0.75f); hsv[2] = 1f
         return Color(android.graphics.Color.HSVToColor(hsv))
     }
 }

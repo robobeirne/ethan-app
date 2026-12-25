@@ -54,7 +54,31 @@ import kotlinx.coroutines.launch
 /** The id of the row that joins Continue Watching and Next Up. */
 const val MERGED_ROW = Brand.KEY + "-merged-continue"
 
-class MenuAction(val label: String, val icon: ImageVector?, val run: () -> Unit)
+class MenuAction(
+    val label: String, val icon: ImageVector?,
+    /** Starts a new group: a little air stands above it. */
+    val apart: Boolean = false,
+    val run: () -> Unit,
+)
+
+/** My List, changed from any page: the same words, and the same way back, wherever it is pressed. */
+object MyList {
+    fun set(catalog: Catalog, scope: CoroutineScope, id: String, on: Boolean, then: () -> Unit = {}) {
+        scope.launch {
+            val was = Listed.now[id] ?: !on
+            Listed.now[id] = on
+            runCatching { catalog.setWatchlist(id, on) }.onSuccess {
+                if (on) Toast.show("Added to My List") else Undo.after("Removed from My List") {
+                    scope.launch {
+                        runCatching { catalog.setWatchlist(id, true) }.onSuccess { Listed.now[id] = true; Toast.show("Back on My List"); then() }
+                            .onFailure { Toast.show("Couldn\u2019t reach Silo. It is still off My List.") }
+                    }
+                }
+            }.onFailure { Listed.now[id] = was; Toast.show("Couldn\u2019t reach Silo. My List has not changed.") }
+            then()
+        }
+    }
+}
 
 /**
  * A side panel of actions for one title, opened by holding OK or pressing
@@ -90,6 +114,7 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
                 FactLine(it, Modifier.padding(start = 16.dp))
                 Gap(h = 8.dp)
                 actions.forEachIndexed { i, a ->
+                    if (a.apart) Gap(h = 8.dp)
                     Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                         focusRequester = if (i == 0) first else null) { f ->
                         Row(
@@ -133,14 +158,7 @@ fun cardActions(
     val resumable = item.progress != null
     val ep = item.episodeLabel?.let { " $it" } ?: ""
     add(MenuAction((if (resumable) "Resume" else "Play") + ep, Icons.play) { nav.go(Route.Player(PlayRequest(item.playTarget))) })
-    if (resumable) add(MenuAction("Start from the beginning", Icons.restart) { nav.go(Route.Player(PlayRequest(item.playTarget, startAt = 0.0))) })
-    // No resume point, no watched mark, nothing in the history: for a peek at someone else's series, or a present to check.
-    add(MenuAction("Play without saving to history", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
-    add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
-    val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
-    add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) {
-        send(if (inList) "Removed from My List" else "Added to My List") { catalog.setWatchlist(item.detailTarget, !inList); Listed.now[item.detailTarget] = !inList }
-    })
+    // What people open this menu for stands next: taking a title out of a row it is done with, or keeping one.
     if (row != null && (row.isResumeRow || row.isNextUpRow)) {
         // A merged row holds both kinds: a card with no progress came from Next Up.
         val nextUp = row.isNextUpRow || (row.id == MERGED_ROW && item.resumeSeconds <= 0.0)
@@ -151,19 +169,25 @@ fun cardActions(
             Undo.later(if (nextUp) "Removed from Next Up" else "Removed from Continue Watching", back = { unhide(key) }, done = refresh) { catalog.dismiss(surface, item) }
         })
     }
-    if (resumable && !item.isSeries && canClearProgress) add(MenuAction("Clear progress", Icons.restart) {
+    val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
+    add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) { MyList.set(catalog, scope, item.detailTarget, !inList, refresh) })
+    add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
+    if (resumable) add(MenuAction("Start from the beginning", Icons.toStart) { nav.go(Route.Player(PlayRequest(item.playTarget, startAt = 0.0))) })
+    // No resume point, no watched mark, nothing in the history: for a peek at someone else's series, or a present to check.
+    add(MenuAction("Play without saving to history", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
+    if (resumable && !item.isSeries && canClearProgress) add(MenuAction("Clear progress", Icons.backspace, apart = true) {
         // Keeps watched state and history: only the resume point goes, and the card leaves Continue Watching.
         val key = row?.takeIf { it.isResumeRow }?.let { "${it.id}|${item.id}" }
         key?.let(hide)
         Undo.later("Progress cleared", back = { key?.let(unhide) }, done = refresh) { catalog.clearProgress(item.id) }
     })
     val watched = item.played
-    add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check) {
+    add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check, apart = !(resumable && !item.isSeries && canClearProgress)) {
         fun set(on: Boolean, then: () -> Unit) = scope.launch {
             runCatching { catalog.setWatched(item.id, on) }.onSuccess { then() }.onFailure { Toast.show("Couldn't reach Silo. Try again.") }
             refresh()
         }
-        val mark = { set(!watched) { Undo.after(if (watched) "Marked as unwatched" else "Marked as watched") { set(watched) {} } }; Unit }
+        val mark = { set(!watched) { Undo.after(if (watched) "Marked as unwatched" else "Marked as watched") { set(watched) { Toast.show("Undone") } } }; Unit }
         // A whole series changes many episodes in one press: ask first.
         if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
     })

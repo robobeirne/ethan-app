@@ -278,11 +278,11 @@ fun SagaScreen(id: String) {
                             if (face != null) { Portrait(face, tint, Modifier.size(66.dp, 99.dp)); Gap(w = 16.dp) }
                             Column {
                                 T(when {
-                                    saga.actor -> "ACTOR · ${road.stops.size} FILMS"
-                                    saga.director -> "DIRECTOR · ${road.stops.size} FILMS"
-                                    saga.award -> "AWARD · ${saga.titles.size} WINNERS"
-                                    saga.best -> "THE CRITICS' CHOICE · ${saga.titles.size} ${if (saga.titles.all { it.series }) "SERIES" else "FILMS"}"
-                                    else -> "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else ""
+                                    saga.actor -> "Actor · ${road.stops.size} films"
+                                    saga.director -> "Director · ${road.stops.size} films"
+                                    saga.award -> "Award · ${saga.titles.size} winners"
+                                    saga.best -> "The critics’ choice · ${saga.titles.size} ${if (saga.titles.all { it.series }) "series" else "films"}"
+                                    else -> "Saga · ${saga.titles.size} titles" + if (road.byStory) ", in story order" else ""
                                 }, Type.caption, color = lit)
                                 MarqueeText(saga.name, 40.sp, shadow = true)
                                 T(roadLine(road), Type.meta, shadow = true)
@@ -329,13 +329,16 @@ fun SagaScreen(id: String) {
                     val state = rememberLazyListState(initialFirstVisibleItemIndex = (nextAt - 1).coerceAtLeast(0))
                     val density = LocalDensity.current
                     val pivot = remember(density) { PivotSpec(with(density) { 130.dp.toPx() }) }
-                    CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
+                    // Few stops: the road still crosses the screen.
+                    val count = stops.size + if (saga.finale != null) 1 else 0
+                    val cell = maxOf(CELL_W, minOf(188.dp, (960.dp - G.contentX - G.safeX + 12.dp) / count.coerceAtLeast(1)))
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides pivot, LocalCell provides cell) {
                         LazyRow(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = G.safeBottom - 8.dp).height(ROAD_H), state = state,
                             contentPadding = PaddingValues(start = G.contentX - 12.dp, end = G.safeX)) {
                             itemsIndexed(stops, key = { _, s -> s.title.title }) { i, s ->
                                 // In release order each chapter is named where it begins.
                                 val chapter = s.title.chapter.takeIf { !road.byStory && it.isNotEmpty() && stops.getOrNull(i - 1)?.title?.chapter != it }
-                                RoadStop(s, i, tint, s == next, chapter, if (i == nextAt) nextFocus else null, onFocus = { if (it) focusedStop = s },
+                                RoadStop(s, i, tint, s == next, chapter, i == stops.lastIndex && saga.finale == null, if (i == nextAt) nextFocus else null, onFocus = { if (it) focusedStop = s },
                                     onMissing = { graph.pendingSearch = s.title.title; nav.home(Tab.Search) })
                             }
                             saga.finale?.let { f -> item("finale") { RoadEnd(f.title, f.date, stops.size, tint) } }
@@ -348,8 +351,12 @@ fun SagaScreen(id: String) {
     }
 }
 
-private val ROAD_H = 284.dp
-private val CELL_W = 118.dp
+private val ROAD_H = 296.dp
+/** A stop is at least this wide. A short road spreads its stops over the whole screen. */
+private val CELL_W = 124.dp
+private val LocalCell = androidx.compose.runtime.compositionLocalOf { CELL_W }
+/** Clear air between a poster and the road under it. */
+private val ROAD_GAP = 24.dp
 private val POSTER_W = 96.dp
 private val POSTER_H = 144.dp
 /** How far the road swings above and below its middle. */
@@ -357,27 +364,28 @@ private val SWING = 16.dp
 private val LABEL_H = 22.dp
 
 /** Where the road passes a cell's sign: high for even stops, low for odd ones, so the road winds. */
-private fun nodeY(index: Int) = LABEL_H + POSTER_H + 12.dp + if (index % 2 == 0) 0.dp else SWING * 2
+private fun nodeY(index: Int) = LABEL_H + POSTER_H + ROAD_GAP + if (index % 2 == 0) 0.dp else SWING * 2
 
 /**
  * The road through one cell: half a wave, rising to the sign in an even cell and dipping to it
  * in an odd one. Neighbouring halves meet at the same height and slope, so the cells draw one road.
  */
 @Composable
-private fun RoadPiece(index: Int, tint: Color, lit: Boolean, node: String, ends: Boolean = false) {
+private fun RoadPiece(index: Int, tint: Color, lit: Boolean, node: String, ends: Boolean = false, begins: Boolean = index == 0) {
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
-        val mid = (LABEL_H + POSTER_H + 12.dp + SWING).toPx()
+        val mid = (LABEL_H + POSTER_H + ROAD_GAP + SWING).toPx()
         val a = SWING.toPx() * if (index % 2 == 0) -1 else 1
         val path = Path()
         val to = if (ends) w / 2 else w
-        var x = 0f
+        val from = if (begins) w / 2 else 0f
+        var x = from
         while (x <= to + 0.5f) {
             val y = mid + a * sin(PI * x / w).toFloat()
-            if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+            if (x == from) path.moveTo(x, y) else path.lineTo(x, y)
             x += w / 24
         }
-        drawPath(path, if (lit) tint.copy(alpha = 0.55f).compositeOver(Color(0xFF26262A)) else Color(0xFF2C2C31), style = Stroke(11.dp.toPx(), cap = if (ends) StrokeCap.Round else StrokeCap.Butt))
+        drawPath(path, if (lit) tint.copy(alpha = 0.55f).compositeOver(Color(0xFF26262A)) else Color(0xFF2C2C31), style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
         drawPath(path, Color.White.copy(alpha = if (lit) 0.55f else 0.28f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 7.dp.toPx()))))
         val c = Offset(w / 2, mid + a)
         val r = 7.5.dp.toPx()
@@ -446,38 +454,32 @@ internal fun SagaMark(item: Item, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, chapter: String?, fr: FocusRequester?, onFocus: (Boolean) -> Unit, onMissing: () -> Unit) {
+private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, chapter: String?, last: Boolean, fr: FocusRequester?, onFocus: (Boolean) -> Unit, onMissing: () -> Unit) {
     val nav = LocalNav.current
     val graph = LocalGraph.current
     val item = stop.item
-    Box(Modifier.width(CELL_W).height(ROAD_H)) {
-        RoadPiece(index, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" })
+    val cell = LocalCell.current
+    Box(Modifier.width(cell).height(ROAD_H)) {
+        RoadPiece(index, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" }, ends = last)
         if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = 12.dp).wrapContentWidth(Alignment.Start, unbounded = true),
             color = tint.copy(alpha = 0.6f).compositeOver(Color.White), size = 14.sp, maxLines = 1)
-        val top = nodeY(index) - 12.dp - POSTER_H
-        val card = Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).width(POSTER_W)
+        val top = nodeY(index) - ROAD_GAP - POSTER_H
+        val card = Modifier.offset(x = (cell - POSTER_W) / 2, y = top).width(POSTER_W)
         if (item != null) {
             Box(card) {
                 PosterCard(item, { openItem(nav, item, graph.settings.okAction == "play") }, Modifier.width(POSTER_W), onFocus = onFocus, focusRequester = fr, news = false)
             }
         } else {
             Focusable(onMissing, card.height(POSTER_H), focusRequester = fr, onFocus = onFocus, label = "${stop.title.title}, ${stop.title.year}. Not on your server. Search for it") { f ->
-                Box(Modifier.fillMaxSize().background(Color(0xFF151518)).drawBehind {
-                    drawRoundRect(Color.White.copy(alpha = 0.25f), cornerRadius = CornerRadius(G.cardRadius.toPx()),
-                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
-                })
-                Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Gap(h = 8.dp)
-                    Icon(Icons.lock, 18.dp, G.muted)
-                    Gap(h = 8.dp)
-                    T(stop.title.title, Type.caption, color = G.inkDim, align = TextAlign.Center, maxLines = 4, size = 14.sp)
+                // The film you do not have, as the ghost of a poster in the road's colour. Its name stands under the road, as every name does.
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = if (f) 0.34f else 0.2f), tint.copy(alpha = 0.06f)))), contentAlignment = Alignment.Center) {
+                    Icon(Icons.search, 24.dp, if (f) G.ink else G.inkDim)
                 }
-                T(if (f) "OK to search" else "Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = if (f) G.ink else G.muted, size = 14.sp, maxLines = 1)
             }
         }
-        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).padding(horizontal = 8.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.offset(y = LABEL_H + POSTER_H + ROAD_GAP + SWING * 2 + 12.dp).padding(horizontal = 8.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 14.sp)
-            T("${stop.title.year}" + if (stop.title.series) " · Series" else "", Type.caption, size = 14.sp, maxLines = 1)
+            T(if (stop.owned) "${stop.title.year}" + (if (stop.title.series) " · Series" else "") else "Not here yet", Type.caption, size = 14.sp, maxLines = 1)
         }
     }
 }
@@ -489,23 +491,24 @@ private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
     val days = Sagas.daysUntil(date, Today.date.toKotlinLocalDate())
     val whenText = day?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)) ?: date
     val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
-    Box(Modifier.width(CELL_W + 20.dp).height(ROAD_H)) {
-        Box(Modifier.width(CELL_W).height(ROAD_H)) { RoadPiece(index, tint, false, "finale", ends = true) }
-        val top = nodeY(index) - 12.dp - POSTER_H
+    val cell = LocalCell.current
+    Box(Modifier.width(cell + 20.dp).height(ROAD_H)) {
+        Box(Modifier.width(cell).height(ROAD_H)) { RoadPiece(index, tint, false, "finale", ends = true) }
+        val top = nodeY(index) - ROAD_GAP - POSTER_H
         Focusable({ Toast.show(if ((days ?: 1) > 0) "$title opens in cinemas on $whenText." else "$title opened in cinemas on $whenText.") },
-            Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).size(POSTER_W, POSTER_H), label = "$title. In cinemas $whenText") {
+            Modifier.offset(x = (cell - POSTER_W) / 2, y = top).size(POSTER_W, POSTER_H), label = "$title. In cinemas $whenText") {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.5f).compositeOver(Color(0xFF151518)), Color(0xFF151518)))))
             Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.flag, 18.dp, lit)
                 Gap(h = 4.dp)
-                T(if ((days ?: 1) > 0) "TO COME" else "OUT NOW", Type.caption, color = lit, size = 14.sp, maxLines = 1)
+                T(if ((days ?: 1) > 0) "To come" else "Out now", Type.caption, color = lit, size = 14.sp, maxLines = 1)
                 Gap(h = 4.dp)
                 // The reading face: three lines of a long title fit above the count of days.
                 T(title, Type.label, align = TextAlign.Center, maxLines = 3, size = 16.sp)
             }
             if (days != null && days > 0) MarqueeText(if (days == 1L) "1 day" else "$days days", 28.sp, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = lit)
         }
-        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).width(CELL_W).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.offset(y = LABEL_H + POSTER_H + ROAD_GAP + SWING * 2 + 12.dp).width(cell).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T("In cinemas", Type.label, align = TextAlign.Center, maxLines = 1, size = 14.sp)
             T(day?.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)) ?: date, Type.caption, size = 14.sp, maxLines = 1)
         }

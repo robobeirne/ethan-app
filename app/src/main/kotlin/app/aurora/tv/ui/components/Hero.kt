@@ -220,7 +220,7 @@ fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Mo
     val logo = item.logoUrl?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     if (logo != null) {
-        Art(logo, modifier.width(maxWidth).height(height).semantics { contentDescription = name }, scale = ContentScale.Fit, alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent)
+        Art(logo, modifier.width(maxWidth).height(height).semantics { contentDescription = name }, ink = true, scale = ContentScale.Fit, alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent)
     } else {
         Box(modifier.widthIn(max = maxWidth + 120.dp).height(height), contentAlignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart) {
             // Sized to the box: a short name fills one line, a long one gets two lines that both fit.
