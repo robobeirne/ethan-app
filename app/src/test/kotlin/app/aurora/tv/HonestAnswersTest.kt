@@ -270,6 +270,8 @@ class KidsGateTest : HonestBase() {
     @Test fun theSetUpPageSaysWhatItIsAndIsNot() {
         show(Route.KidsSetup); settle(1200)
         snap("s-kids-setup")
-        assertTrue("${texts()}", has("It is a filter, not a lock") && has("Grown-ups’ door") && has("Place"))
+        val seen = texts()
+        // A tile speaks as one thing, so its words are read as they are drawn.
+        listOf("It is a filter, not a lock", "Grown-ups’ door", "Place").forEach { word -> assertTrue("$word is not in $seen", seen.any { it.contains(word) }) }
     }
 }

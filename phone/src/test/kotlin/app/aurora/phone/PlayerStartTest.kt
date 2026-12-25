@@ -45,11 +45,21 @@ class PlayerStartTest {
         File(dir, "film").mkdirs()
         File(dir, "book.json").writeText(SiloJson.encodeToString(Book.serializer(), Book(listOf(film))))
         File(dir, "film/manifest.json").writeText(SiloJson.encodeToString(OfflineManifest.serializer(), OfflineManifest(downloadId = "e1", contentId = "m1", title = "Night Signal", durationSeconds = 60.0)))
-        File(dir, "film/media.mp4").writeBytes(ByteArray(64))
+        File(dir, "film/media.mp4").writeBytes(silence(60))
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setDefaultNetworkActive(false)
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         app.graph.store.apply { server = owner.server; accessToken = "t"; account = Account(id = "a1", username = "sam"); profile = Profile("p1", "Sam") }
         screen = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, "Night Signal", PlayRequest("m1")))
+    }
+
+    /** A file the player reads for real: [seconds] of silence. An empty one fails on the player's own thread, sooner or later, and a film that failed is not played on. */
+    private fun silence(seconds: Int): ByteArray {
+        val rate = 8000; val size = rate * 2 * seconds
+        return java.nio.ByteBuffer.allocate(44 + size).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray()); putInt(36 + size); put("WAVEfmt ".toByteArray()); putInt(16)
+            putShort(1); putShort(1); putInt(rate); putInt(rate * 2); putShort(2); putShort(16)
+            put("data".toByteArray()); putInt(size)
+        }.array()
     }
 
     private val player: Player get() = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }.get(screen.get()) as Player
