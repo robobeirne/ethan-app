@@ -70,7 +70,7 @@ abstract class StressBase(private val case: String) {
         waitFor("Leave the demo")
         snap("you")
         press("Settings")
-        waitFor("Navigation & Cards")
+        waitFor("Autoplay")
         snap("settings")
         press("Playback")
         waitFor("Preferred quality")

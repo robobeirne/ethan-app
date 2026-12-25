@@ -52,13 +52,13 @@ abstract class WaysBase(private val device: String) {
     private fun tap(m: SemanticsMatcher) { rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
     private fun tap(t: String) = tap(hasText(t) or hasContentDescription(t))
     /** Brings [t] into the page's list. */
-    private fun find(t: String) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(words(t)); rule.waitForIdle() }
+    private fun find(t: String) { if (!shows(hasText(t))) rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(words(t)); rule.waitForIdle() }
     private fun snap(name: String) {
         rule.waitForIdle()
         repeat(3) { Thread.sleep(120); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-ways-$name.png")
     }
-    private fun into(who: String = "Alex", then: String = "Continue Watching") {
+    private fun into(who: String = "Alex", then: String = "Continue watching") {
         waitFor("Try the demo library"); tap("Try the demo library")
         waitFor(who); tap(who); waitFor(then)
     }
@@ -88,12 +88,12 @@ abstract class WaysBase(private val device: String) {
         val name = rule.onAllNodes(dots).onFirst().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
         fun left() = shows(hasContentDescription(name))
         tap(hasContentDescription(name))
-        waitFor("Remove from Continue Watching")
-        tap(hasText("Remove from Continue Watching"))
+        waitFor("Remove from Continue watching")
+        tap(hasText("Remove from Continue watching"))
         waitFor("Undo")
         rule.waitUntil(5_000) { rule.waitForIdle(); !left() }
         snap("undo")
-        tap("Undo")
+        waitFor("Undo"); tap("Undo")
         rule.waitUntil(5_000) { rule.waitForIdle(); left() }
     }
 
@@ -123,9 +123,9 @@ abstract class WaysBase(private val device: String) {
         field.performTextClearance()
         waitFor("Recent searches")
         snap("search-recent")
-        tap("Clear recent searches"); waitGone("Recent searches")
-        tap("Undo"); waitFor("Recent searches")
-        tap("Clear recent searches"); waitGone("Recent searches")
+        tap("Clear recent searches"); waitGone("Clear recent searches")
+        waitFor("Undo"); tap("Undo"); waitFor("Recent searches")
+        tap("Clear recent searches"); waitGone("Clear recent searches")
     }
 
     @Test fun everySettingIsFoundByItsNameAndStandsOnItsPage() {
@@ -137,7 +137,7 @@ abstract class WaysBase(private val device: String) {
         // Pages the demo has nothing for, and words that differ there.
         val missing = ArrayList<String>()
         for (f in SettingsPages.finds) {
-            if (f.page == "downloads" || f.title == "Sign out") continue
+            if (f.page == "downloads" || f.title in listOf("Sign out", "Small window when you leave")) continue
             field().performTextClearance(); field().performTextInput(f.title); rule.waitForIdle()
             val line = hasText(f.title) and hasClickAction() and !hasSetTextAction()
             if (!shows(line)) { missing += "${f.title}: not found"; continue }
@@ -145,7 +145,7 @@ abstract class WaysBase(private val device: String) {
             rule.waitForIdle(); rule.mainClock.advanceTimeBy(700)
             val there = runCatching { rule.waitUntil(4_000) { rule.waitForIdle(); rule.onAllNodes(hasText(f.title, substring = true) and !hasSetTextAction()).fetchSemanticsNodes().size >= (if (device == "tablet") 2 else 1) } }.isSuccess
             if (!there) missing += "${f.title}: not on ${f.page}"
-            if (device != "tablet") { tap("Back"); waitFor("Search settings") }
+            if (device != "tablet") { tap("Back"); rule.waitUntilAtLeastOneExists(hasSetTextAction(), 10_000) }
         }
         assertEquals("settings the search promises and the pages lack", emptyList<String>(), missing)
     }
@@ -170,21 +170,21 @@ abstract class WaysBase(private val device: String) {
         snap("kids-grown-ups")
         tap(hasText("Switch profile"))
         waitFor("Alex")
-        tap("Alex"); waitFor("Continue Watching")
+        tap("Alex"); waitFor("Continue watching")
         assertFalse("a grown-up's profile leaves Kids mode", KidsMode.on)
     }
 
     @Test fun aGrownUpSetsTheLimitOfAChild() {
-        into(); settings("Kids Mode")
+        into(); settings("Kids mode")
         waitFor("Age limit")
         snap("kids-settings")
         find("Kids"); assertTrue(shows(words("Age limit")))
     }
 
     @Test fun simpleModeAsksForAPinAndOpensOnThreeChoices() {
-        into(); settings("Simple Mode")
+        into(); settings("Simple mode")
         rule.waitUntilAtLeastOneExists(hasText("Simple mode") and hasClickAction(), 10_000)
-        tap(hasText("Simple mode"))
+        rule.onAllNodes(hasText("Simple mode") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Choose a PIN"); digits("2468")
         waitFor("once more"); digits("2468")
         waitFor("Tap a picture to watch it.")
@@ -193,7 +193,7 @@ abstract class WaysBase(private val device: String) {
         for (t in listOf("Carry on", "Films", "Series")) assertTrue(t, shows(hasContentDescription(t) and hasClickAction()))
         find("Grown-ups"); tap("Grown-ups")
         waitFor("Enter the PIN"); digits("1111"); waitFor("Wrong PIN")
-        digits("2468"); waitFor("Search settings")
+        digits("2468"); waitFor("Simple mode is off")
     }
 
     @Test fun aSeasonsQuestionHasACancelAndAnEpisodeAMenu() {

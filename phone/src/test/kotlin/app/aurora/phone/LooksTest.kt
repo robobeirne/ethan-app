@@ -1,0 +1,129 @@
+package app.aurora.phone
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import app.aurora.silo.look.Looks
+import app.aurora.touch.KidsMode
+import app.aurora.touch.Prefs
+import app.aurora.touch.design.Look
+import app.aurora.touch.design.Palette
+import app.aurora.touch.design.Worn
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The six looks and the five places for children, on every main screen. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class LooksBase(private val device: String) {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Before fun fresh() { app.aurora.touch.clearTheTable(); wear("aurora") }
+    @After fun away() { wear("aurora"); app.aurora.touch.clearTheTable() }
+
+    private fun words(t: String) = hasText(t, substring = true) or hasContentDescription(t, substring = true)
+    private fun waitFor(t: String) = rule.waitUntilAtLeastOneExists(words(t), 10_000)
+    private fun shows(m: SemanticsMatcher) = rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
+    private fun tap(m: SemanticsMatcher) { rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
+    private fun tap(t: String) = tap(hasText(t) or hasContentDescription(t))
+    private val tall = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+    private fun find(t: String) { if (!shows(hasText(t))) rule.onAllNodes(tall).onLast().performScrollToNode(words(t)); rule.waitForIdle() }
+    private fun wear(id: String) = rule.runOnUiThread { Prefs.chooseLook(id) }
+    private fun into(who: String, then: String) {
+        waitFor("Try the demo library"); tap("Try the demo library")
+        waitFor(who); tap(who); waitFor(then)
+    }
+    private fun snap(name: String) {
+        rule.waitForIdle()
+        repeat(3) { Thread.sleep(120); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/looks/$device-$name.png")
+    }
+    private fun everyLook(page: String) = Looks.adults.forEach { wear(it.id); snap("$page-${it.id}") }
+
+    @Test fun homeAndTitlePage() {
+        into("Alex", "Continue watching")
+        everyLook("home")
+        rule.onAllNodes(tall).onFirst().performScrollToNode(hasText("All films"))
+        everyLook("rows")
+        tap("Films"); waitFor("All films"); everyLook("films"); tap("Home")
+        rule.onAllNodes(hasContentDescription("Meridian", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
+        if (!shows(words("Trailer")) && shows(words("Details"))) tap(hasText("Details"))
+        everyLook("title")
+    }
+
+    @Test fun searchYouAndSettings() {
+        into("Alex", "Continue watching")
+        tap("Search"); waitFor("Browse by genre"); everyLook("search")
+        tap("You"); waitFor("Switch profile"); everyLook("you")
+        find("Settings"); tap(hasText("Settings")); waitFor("Search settings"); everyLook("settings")
+        rule.onAllNodes(tall).onFirst().performScrollToNode(hasText("Look") and hasClickAction()); tap(hasText("Look"))
+        waitFor("Picture House"); everyLook("chooser")
+        wear("aurora")
+        rule.onAllNodes(hasContentDescription("Daylight", substring = true) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals("a tap wears it at once", "daylight", Look.now.spec.id)
+        assertTrue("the film's page keeps its lights down", !Look.stage.light)
+    }
+
+    @Test fun childrensPlaces() {
+        into("Kids", "Hi, Kids!")
+        for (p in Looks.children) { rule.runOnUiThread { Prefs.chooseKidsLook(p.id) }; snap("kids-${p.id}") }
+        tap("Films"); waitFor("Cartoons")
+        for (p in Looks.children) { rule.runOnUiThread { Prefs.chooseKidsLook(p.id) }; snap("kids-films-${p.id}") }
+        tap("Home"); waitFor("Hi, Kids!")
+        tap("Change the place"); waitFor("Where shall we go?")
+        snap("kids-places")
+        tap(hasContentDescription("Under the sea", substring = true) or hasContentDescription(Looks.children[1].name, substring = true))
+        assertEquals("a tap takes the child there", Looks.children[1].id, Look.now.spec.id)
+        assertTrue(KidsMode.on)
+        rule.runOnUiThread { Prefs.chooseKidsLook("night") }
+    }
+}
+
+@Config(qualifiers = "w411dp-h914dp-xhdpi", sdk = [34])
+class PhoneLooksTest : LooksBase("phone")
+
+@Config(qualifiers = "w1280dp-h800dp-land-xhdpi", sdk = [34])
+class TabletLooksTest : LooksBase("tablet")
+
+/** Every look reads: its words stand out from its grounds as the accessibility rules ask. */
+class LookContrastTest {
+    private fun ratio(a: Color, b: Color): Float { val x = a.luminance(); val y = b.luminance(); return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f) }
+    private val worn: List<Palette> = (Looks.adults + Looks.children).flatMap { listOf(Look.of(it), Look.of(Looks.onStage(it), Worn.Stage)) }
+
+    @Test fun wordsReadOnEveryGround() {
+        val bad = ArrayList<String>()
+        for (p in worn) for ((name, ground) in listOf("ground" to p.ground, "surface" to p.surface)) for ((what, ink) in listOf("ink" to p.ink, "inkDim" to p.inkDim, "muted" to p.muted)) {
+            val r = ratio(ink, ground); if (r < 4.5f) bad += "${p.spec.id} $what on $name: $r"
+        }
+        for (p in worn) { val r = ratio(p.onMain, p.main); if (r < 4.5f) bad += "${p.spec.id} the button's word: $r" }
+        for (p in worn) { val r = ratio(p.onAccent, p.accent); if (r < 4.5f) bad += "${p.spec.id} the word on the accent: $r" }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test fun filmsAreNeverWatchedInDaylight() { for (s in Looks.adults + Looks.children) assertFalse(s.id, Looks.onStage(s).light) }
+}

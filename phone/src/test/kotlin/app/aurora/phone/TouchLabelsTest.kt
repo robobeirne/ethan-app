@@ -100,7 +100,7 @@ class TouchLabelsTest {
         waitFor("Leave the demo")
         check("you")
         press("Settings")
-        waitFor("Navigation & Cards")
+        waitFor("Autoplay")
         check("settings")
         press("Search")
         waitFor("Top picks for you")

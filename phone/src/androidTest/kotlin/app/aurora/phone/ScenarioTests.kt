@@ -218,7 +218,7 @@ class ScenarioTests {
     @Test fun leavingAndComingBackMidEpisode(): Unit = with(Driver("restart")) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
-        device.pressHome()
+        leavePaused()
         val left = waitState("the stream closed when the app left the screen") { it.starts.size == 1 && it.open.isEmpty() }
         val at = left.stopPositions.last()
         assertTrue("the stream stopped past the recap, at $at s", at >= 15)
@@ -241,7 +241,7 @@ class ScenarioTests {
         // runs the same path; the stream is closed already, and nothing reopens it.
         tap("Play S1:E1")
         find("Recap skipped", 45_000)
-        device.pressHome()
+        leavePaused()
         waitState("the third stream closed when the app left the screen") { it.starts.size == 3 && it.open.isEmpty() }
         endEveryScreen()
         relaunch()

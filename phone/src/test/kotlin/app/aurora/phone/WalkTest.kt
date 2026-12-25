@@ -39,7 +39,7 @@ abstract class WalkBase {
         rule.onNodeWithText("Try the demo library").performClick()
         waitFor("Alex")
         rule.onNodeWithText("Alex").performClick()
-        waitFor("Continue Watching")
+        waitFor("Continue watching")
     }
 
     @Test fun signInAsksForTheServerWhenNoneIsBuiltIn() {
@@ -54,7 +54,7 @@ abstract class WalkBase {
         // The billboard opens on the title in progress, so its page offers to carry on.
         rule.waitUntilAtLeastOneExists(hasText("Resume", substring = true) or hasText("Play"), 10_000)
         rule.onNode(hasContentDescription("Back")).performClick()
-        waitFor("Continue Watching")
+        waitFor("Continue watching")
     }
 
     @Test fun filmsAndSeriesOpenOnTheirRowsAndTabs() {
@@ -94,8 +94,8 @@ abstract class WalkBase {
     @Test fun youLeadsToComingUpNotificationsAndHistory() {
         intoDemo()
         rule.onAllNodesWithText("You").onFirst().performClick()
-        waitFor("Coming Up")
-        rule.onAllNodesWithText("Coming Up").onFirst().performClick()
+        waitFor("Coming up")
+        rule.onAllNodesWithText("Coming up").onFirst().performClick()
         waitFor("Shows you watch")
         rule.onNodeWithText("Everything").performClick()
         waitFor("Today")
@@ -125,7 +125,7 @@ abstract class WalkBase {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("I like this").fetchSemanticsNodes().isEmpty() }
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Details"))
         waitFor("Genres")
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cast & Crew"))
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cast and crew"))
         rule.waitUntilAtLeastOneExists(hasClickAction() and hasContentDescription(" as ", substring = true), 10_000)
         rule.onAllNodes(hasClickAction() and hasContentDescription(" as ", substring = true)).onFirst().performClick()
         waitFor("On your server")
@@ -144,12 +144,12 @@ abstract class WalkBase {
             rule.waitUntilAtLeastOneExists(hasContentDescription("Pick as the winner", substring = true), 10_000)
             rule.onAllNodes(hasContentDescription("Pick as the winner", substring = true)).onFirst().performClick()
         }
-        waitFor("Tonight's winner".uppercase())
+        waitFor("Tonight's winner")
         rule.onNode(hasContentDescription("Back")).performClick()
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Blind Ticket.", substring = true)).performScrollTo().performClick()
         waitFor("? ? ?")
         rule.onNodeWithText("Reveal").performClick()
-        waitFor("TONIGHT'S FILM IS")
+        waitFor("Tonight's film is")
     }
 
     @Test fun categoriesOpenFromMoreWaysIn() {
@@ -191,11 +191,16 @@ abstract class WalkBase {
         rule.onAllNodesWithText("You").onFirst().performClick()
         rule.onNodeWithText("Settings").performScrollTo().performClick()
         waitFor("Search settings")
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Navigation & Cards"))
-        rule.reach(rule.onNode(hasText("Navigation & Cards") and hasClickAction())).performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cards"))
+        rule.reach(rule.onNode(hasText("Cards") and hasClickAction())).performClick()
         waitFor("Score on cards")
-        rule.onNodeWithText("Theme").performClick()
-        rule.onNodeWithText("Classic").performClick()
+        // A phone goes back to the list; a tablet has it beside the page.
+        if (rule.onAllNodes(hasText("Children and easy use") or hasText("Appearance") or hasText("Playback")).fetchSemanticsNodes().isEmpty()) rule.onNode(hasContentDescription("Back")).performClick()
+        rule.waitUntilAtLeastOneExists(hasScrollToNodeAction(), 10_000)
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Look") and hasClickAction())
+        rule.onAllNodes(hasText("Look") and hasClickAction()).onFirst().performClick()
+        waitFor("Picture House")
+        rule.reach(rule.onNode(hasContentDescription("Classic", substring = true) and hasClickAction())).performClick()
         rule.waitUntil(10_000) { app.aurora.touch.Prefs.look == "classic" }
     }
 
