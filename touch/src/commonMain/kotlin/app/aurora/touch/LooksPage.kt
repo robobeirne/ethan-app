@@ -123,7 +123,8 @@ fun LookChooser(kids: Boolean) {
 private fun LookCard(l: LookSpec, worn: Boolean, shown: Shown, wide: Dp, high: Dp, modifier: Modifier, onTap: () -> Unit) {
     val shape = RoundedCornerShape(G.rCard)
     val ink = if (worn) G.ink else G.inkDim
-    val mark = G.main; val on = G.onMain
+    // Classic keeps its red for Play and progress: what is chosen is marked in white.
+    val mark = if (G.bare) G.ink else G.main; val on = if (G.bare) Color.Black else G.onMain
     Column(modifier.tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }) {
         Box(Modifier.fillMaxWidth().height(high).clip(shape).border(if (worn) 2.dp else 1.dp, if (worn) mark else G.line, shape)) {
             Wear(Look.of(l)) {
