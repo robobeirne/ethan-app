@@ -172,14 +172,14 @@ abstract class WaysBase(private val device: String) {
             val line = hasText(f.title) and !hasSetTextAction()
             if (!shows(line)) { missing += "${f.title}: not found"; continue }
             // What is found is the setting itself; the page it lives on opens from its name above it.
-            val page = hasText(SettingsPages.byId[f.page]!!.title) and hasClickAction()
+            val page = hasText(SettingsPages.byId[f.page]!!.title) and hasClickAction() and !hasSetTextAction()
             if (!shows(page)) { missing += "${f.title}: no way to ${f.page}"; continue }
             // Kids mode and Simple mode carry the name of their page: the way to it is the first of the two, the setting stands under it.
-            rule.onAllNodes(page).let { if (SettingsPages.byId[f.page]!!.title == f.title) it.onFirst() else it.onLast() }.performSemanticsAction(SemanticsActions.OnClick)
+            rule.onAllNodes(page).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             rule.waitForIdle(); rule.mainClock.advanceTimeBy(700)
             val there = runCatching { rule.waitUntil(4_000) { rule.waitForIdle(); rule.onAllNodes(hasText(f.title, substring = true) and !hasSetTextAction()).fetchSemanticsNodes().size >= (if (device == "tablet") 2 else 1) } }.isSuccess
             if (!there) missing += "${f.title}: not on ${f.page}"
-            if (device != "tablet") { tap("Back"); rule.waitUntilAtLeastOneExists(hasSetTextAction(), 10_000) }
+            if (device != "tablet") { tap("Back"); try { rule.waitUntilAtLeastOneExists(hasSetTextAction(), 10_000) } catch (e: Throwable) { throw AssertionError("no way back from ${f.page}, opened for ${f.title}", e) } }
         }
         assertEquals("settings the search promises and the pages lack", emptyList<String>(), missing)
     }
