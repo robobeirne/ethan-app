@@ -98,7 +98,7 @@ class PlayerWaysTest : UseBase() {
 
     @Test fun aChildFetchesNoSubtitles() {
         kids(true)
-        play("m0", 3000.0); keys(listOf(Key.Menu), 1000); snap("ways-kids-sheet")
+        play("kf0", 3000.0); keys(listOf(Key.Menu), 1000); snap("ways-kids-sheet")
         assertTrue("${all()}", has("Subtitles"))
         assertFalse("${all()}", has("Find subtitles online"))
         kids(false)
