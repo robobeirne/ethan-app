@@ -68,11 +68,12 @@ class ScenarioTests {
         tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        // A choice closes the sheet, whatever it chooses.
+        // The sheet stays while languages are tried, until Done.
+        tap("Done")
         tapControl("Sound and subtitles", opens = "Sound: English")
         find("Sound: French")
         snap("sound-menu")
-        tap("Sound: French")
+        tap("Sound: French"); tap("Done")
         Thread.sleep(1_500)
         val across = acrossTheScreen()
         // The picture switches between Fit and Fill, and the button then offers the way back.

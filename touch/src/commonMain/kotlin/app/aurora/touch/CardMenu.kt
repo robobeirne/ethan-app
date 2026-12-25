@@ -150,6 +150,9 @@ object CardMenu {
     }
 }
 
+/** Said after Not interested, with the place it can be brought back from. */
+internal const val HIDDEN_KEPT = "Not interested. History keeps it under Hidden"
+
 /** The actions of a card, in the TV's order. */
 @Composable
 private fun actsOf(o: CardMenu.Open): List<Act> {
@@ -185,7 +188,7 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
         o.extra.forEach { (label, run) -> add(Act(label, Icons.more, run = run)) }
         if (o.extra.isEmpty() && !KidsMode.on) add(Act("Not interested", Icons.block) {
             Changed.hidden[target] = true
-            Notice.undoable("Hidden from your recommendations", undo = { Changed.hidden -= target }, many = "hidden") {
+            Notice.undoable(HIDDEN_KEPT, undo = { Changed.hidden -= target }, many = "hidden") {
                 runCatching { env.catalog.setNotInterested(target, true); app.aurora.touch.library.Books.forget() }
                     .onFailure { Changed.hidden -= target; Notice.show(NO_REACH) }
             }
@@ -203,13 +206,25 @@ fun seriesWatched(item: Item, on: Boolean, yes: () -> Unit) = Ask.Question(
 
 /** The changes more than one screen makes, with their words, their Undo and what happens when the server does not answer. */
 object Doing {
+    /** The calls about one title on My List: what the server holds, what is wanted now, and the last call sent. */
+    private class Turn(var held: Boolean) { var want = !held; var last: kotlinx.coroutines.Job? = null }
+    private val turns = HashMap<String, Turn>()
+
     fun list(env: TouchEnv, id: String, on: Boolean, said: (Boolean) -> Unit = {}) {
         fun put(want: Boolean, tell: Boolean) {
             Listed.now[id] = want; said(want)
-            Notice.scope.launch {
+            // One call at a time for a title: an Undo faster than the server waits for the call before it, or the two could land the wrong way round.
+            val turn = turns.getOrPut(id) { Turn(!want) }
+            turn.want = want
+            val before = turn.last
+            turn.last = Notice.scope.launch {
+                before?.join()
+                // Asked for something else since: that call is on its way, and this one has nothing to say.
+                if (turn.want != want) return@launch
                 runCatching { env.catalog.setWatchlist(id, want) }
-                    .onFailure { Listed.now[id] = !want; said(!want); Notice.show("Couldn't change My List. Try again.") }
-            }
+                    .onSuccess { turn.held = want }
+                    .onFailure { if (turn.want == want) { val was = turn.held; turn.want = was; Listed.now[id] = was; said(was); Notice.show("Couldn't change My List. Try again.") } }
+            }.also { job -> job.invokeOnCompletion { if (turns[id]?.last === job) turns -= id } }
             if (tell) Notice.undoable(if (want) "Added to My List" else "Removed from My List", undo = { put(!want, false) }, many = if (want) "added" else "removed", commit = null)
         }
         put(on, true)

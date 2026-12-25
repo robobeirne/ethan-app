@@ -73,7 +73,10 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
         // A small phone: everything a size smaller and the name up beside Close, so that no tool falls below the edge.
         val tight = maxHeight - foot < 440.dp
         // The film's own light falls on the page under it.
-        if (mood != null) Box(Modifier.padding(top = foot).fillMaxWidth().height(320.dp).background(Brush.verticalGradient(listOf(mood.copy(alpha = 0.34f), Color.Transparent))))
+        // A tablet has a hand's height more under it: there the light reaches the foot, and no black field is left.
+        val broad = maxWidth >= 600.dp
+        if (broad) Box(Modifier.padding(top = foot).fillMaxSize().background(G.ground).background(Brush.verticalGradient(listOf((mood ?: G.ink).copy(alpha = if (mood != null) 0.42f else 0.14f), (mood ?: G.ink).copy(alpha = if (mood != null) 0.14f else 0.04f)))))
+        else if (mood != null) Box(Modifier.padding(top = foot).fillMaxWidth().height(320.dp).background(Brush.verticalGradient(listOf(mood.copy(alpha = 0.34f), Color.Transparent))))
         Row(Modifier.padding(top = top - UPRIGHT_TOP).fillMaxWidth().height(UPRIGHT_TOP).padding(start = EDGE - 11.dp, end = EDGE - 10.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.close, "Close the player", 48.dp, onClick = actions.close)
             if (tight) Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -85,41 +88,43 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
         BoxWithConstraints(Modifier.padding(top = foot).fillMaxSize().navigationBarsPadding()) {
             val high = maxHeight
             val roomy = high >= 460.dp
+            val edge = if (broad) 32.dp else EDGE
             Column(
-                Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxWidth().rolls().heightIn(min = high).padding(bottom = 8.dp),
+                Modifier.align(Alignment.TopCenter).then(if (broad) Modifier else Modifier.widthIn(max = 640.dp)).fillMaxWidth().rolls().heightIn(min = high).padding(bottom = if (broad) 32.dp else 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.fillMaxWidth()) {
                     // Full screen stands at the end of the time bar, where the thumb is.
-                    Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(start = edge, end = edge - 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         TimeBar(state, actions, Modifier.weight(1f)) {}
                         RoundButton(Icons.grow, "Full screen", 48.dp) { actions.lay(true) }
                     }
-                    val clock = Type.label.copy(fontWeight = FontWeight.Medium)
-                    Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE + 37.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    val clock = (if (broad) Type.title else Type.label).copy(fontWeight = FontWeight.Medium)
+                    Row(Modifier.fillMaxWidth().padding(start = edge, end = edge + 37.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Digits(clockText(state.positionMs), clock, G.ink)
                         Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
                     }
-                    if (!tight) Column(Modifier.padding(start = EDGE, end = EDGE, top = if (roomy) 16.dp else 8.dp)) {
+                    if (!tight) Column(Modifier.padding(start = edge, end = edge, top = if (broad) 24.dp else if (roomy) 16.dp else 8.dp)) {
                         // With room, the film carries its own lettering, playing or not: nothing moves when it stops.
                         if (roomy && state.logo != null) Art(
-                            state.logo, state.title, Modifier.widthIn(max = 260.dp).fillMaxWidth().height(56.dp).semantics { contentDescription = state.title; heading() },
+                            state.logo, state.title, Modifier.widthIn(max = if (broad) 440.dp else 260.dp).fillMaxWidth().height(if (broad) 96.dp else 56.dp).semantics { contentDescription = state.title; heading() },
                             scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true,
-                        ) else T(state.title, Type.lead, Modifier.semantics { heading() }, color = G.ink, maxLines = 1)
-                        state.detail?.let { T(it, Type.meta, Modifier.padding(top = if (roomy && state.logo != null) 8.dp else 2.dp), color = G.inkDim, maxLines = 1) }
+                        ) else T(state.title, if (broad) Type.headline else Type.lead, Modifier.semantics { heading() }, color = G.ink, maxLines = 1)
+                        state.detail?.let { T(it, if (broad) Type.title else Type.meta, Modifier.padding(top = if (roomy && state.logo != null) 8.dp else 2.dp), color = G.inkDim, maxLines = 1) }
                     }
                 }
                 // One place for all that comes and goes, always as high: the play button never moves under the thumb.
                 Box(Modifier.fillMaxWidth().heightIn(min = if (tight) 56.dp else 64.dp), contentAlignment = Alignment.Center) {
-                    if (slot != null) Box(Modifier.padding(horizontal = EDGE)) { slot() }
-                    else if (!state.playing && !state.loading && state.faces.isNotEmpty()) FacesLine(state, Modifier.align(Alignment.CenterStart).padding(start = EDGE - 8.dp), onPanel)
+                    if (slot != null) Box(Modifier.padding(horizontal = edge)) { slot() }
+                    else if (!state.playing && !state.loading && state.faces.isNotEmpty()) FacesLine(state, Modifier.align(Alignment.CenterStart).padding(start = edge - 8.dp), onPanel)
                 }
-                Transport(state, actions, play = if (tight) 68.dp else 88.dp, jump = if (tight) 60.dp else 72.dp, arrow = if (tight) 42.dp else 50.dp, gap = 32.dp, Modifier)
+                Transport(state, actions, play = if (broad) 128.dp else if (tight) 68.dp else 88.dp, jump = if (broad) 112.dp else if (tight) 60.dp else 72.dp, arrow = if (broad) 76.dp else if (tight) 42.dp else 50.dp, gap = if (broad) 72.dp else 32.dp, Modifier)
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = if (roomy) 16.dp else if (tight) 0.dp else 4.dp), maxItemsInEachRow = 4,
-                    horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else 0.dp),
+                    Modifier.fillMaxWidth().padding(start = if (broad) edge else 8.dp, end = if (broad) edge else 8.dp, top = if (roomy) 16.dp else if (tight) 0.dp else 4.dp), maxItemsInEachRow = 4,
+                    horizontalArrangement = if (broad) Arrangement.spacedBy(12.dp) else Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(if (broad) 12.dp else if (roomy) 8.dp else 0.dp),
                 ) {
-                    val each = Modifier.weight(1f).heightIn(min = if (tight) 52.dp else 60.dp)
+                    val room = Modifier.weight(1f).heightIn(min = if (broad) 96.dp else if (tight) 52.dp else 60.dp)
+                    val each = if (broad) room.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.10f)) else room
                     val all = buildList<@Composable () -> Unit> {
                         add { Tile("Sound and subtitles", Icons.subtitles, each) { onPanel(ChromePanel.Tracks) } }
                         if (state.episode) add { Tile("Episodes", Icons.episodes, each) { onPanel(ChromePanel.Episodes) } }
@@ -133,7 +138,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                     }
                     all.forEach { it() }
                     // The last row keeps the columns of the ones above it.
-                    repeat((4 - all.size % 4) % 4) { Spacer(each) }
+                    repeat((4 - all.size % 4) % 4) { Spacer(room) }
                 }
             }
         }
@@ -168,8 +173,8 @@ private fun TouchRow(icon: ImageVector, how: String, does: String) = Row(
 /** Upright the next episode is one line in the place for all that comes and goes: it covers no button and not the film. */
 @Composable
 internal fun NextLine(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit) = Row(
-    Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(Color(0x1FFFFFFF)).padding(start = 12.dp, end = 4.dp),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(G.rPanel)).background(Color(0x1FFFFFFF)).padding(start = 16.dp, end = 8.dp).heightIn(min = 56.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Next episode: $name" }) {
         T(countLeft?.let { "Next in $it" } ?: "Up next", Type.label, color = G.ink, maxLines = 1)

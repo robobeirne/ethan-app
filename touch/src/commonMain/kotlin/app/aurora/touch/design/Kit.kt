@@ -118,7 +118,7 @@ fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { mark() }
-        // A long word, "Downloading", runs a little over its place, where nothing stands: it is never cut.
+        // Who sets a row of these measures the words first and takes a second row when they need one: none is cut, and none touches the next.
         T(word, Type.meta, Modifier.wrapContentWidth(unbounded = true), color = if (active) G.ink else G.inkDim, maxLines = 1)
     }
 }

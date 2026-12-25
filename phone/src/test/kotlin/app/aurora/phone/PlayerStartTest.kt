@@ -96,6 +96,14 @@ class PlayerStartTest {
         assertFalse("over a minute away: it waits", player.playWhenReady)
     }
 
+    /** Locked for a child, then a look at a message: it is locked when the film is back. */
+    @Test fun aLockOutlivesALeave() {
+        screen.create().start(); untilLoaded()
+        set("locked", true)
+        screen.stop(); org.robolectric.shadows.ShadowSystemClock.advanceBy(5, java.util.concurrent.TimeUnit.SECONDS); screen.restart()
+        assertTrue("still locked", get("locked") == true)
+    }
+
     @Test fun aFilmPausedByHandStaysPaused() {
         screen.create().start(); untilLoaded()
         player.playWhenReady = false

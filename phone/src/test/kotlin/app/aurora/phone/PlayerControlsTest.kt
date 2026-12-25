@@ -129,10 +129,21 @@ abstract class PlayerControlsBase(private val device: String) {
         assertEquals(ChromePanel.Quality, panel)
     }
 
-    /** A narrow window has no room for words at the top: the same buttons stand in the row below. */
+    /** A narrow window shows the most used buttons whole, Next among them, and the rest stand behind More, each with its words. */
     @Test fun aNarrowWindowKeepsEveryButton() {
-        rule.setContent { TouchTheme { Box(Modifier.size(480.dp, 400.dp)) { PlayerControls(state, true, ChromeActions()) {} } } }
-        for (n in listOf("Lock the screen", "Small window", "Sleep timer", "Quality, now 1080p")) rule.onNodeWithContentDescription(n).performScrollTo().assertIsDisplayed()
+        var p by mutableStateOf<ChromePanel?>(null); var locked = 0
+        val st = state.copy(chapters = listOf("Cold open", "Low tide").mapIndexed { i, t -> Chapter(i, t, i * 600.0, (i + 1) * 600.0) })
+        val acts = ChromeActions(lock = { locked++ })
+        rule.setContent { TouchTheme { Box(Modifier.size(640.dp, 360.dp)) { Film { PlayerControls(st, p == null, acts) { p = it }; PlayerPanels(p, st, acts, { p = it }, sound, subs, PlayerDesk()) } } } }
+        snap("narrow")
+        for (n in listOf("Sound and subtitles", "Episodes", "Next episode", "More buttons", "Fill screen")) {
+            val b = rule.onNodeWithContentDescription(n).assertIsDisplayed().getUnclippedBoundsInRoot(); assertTrue("$n is whole without a scroll: $b", b.left >= 0.dp && b.right <= 640.dp)
+        }
+        rule.onNodeWithContentDescription("More buttons").performClick(); rule.waitForIdle(); snap("narrow-more")
+        for (n in listOf("Chapters", "Lock the screen", "Small window", "Sleep timer")) rule.onNodeWithContentDescription(n).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Chapters").performScrollTo().performClick(); assertEquals("a page of its own in the same place", ChromePanel.Chapters, p)
+        p = null; rule.waitForIdle(); rule.onNodeWithContentDescription("More buttons").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Lock the screen").performScrollTo().performClick(); assertEquals(1, locked); assertEquals("what acts at once leaves the film to itself", null, p)
     }
 
     /** Hidden, nothing is left to press; shown again, all is back. */
@@ -180,6 +191,10 @@ abstract class PlayerControlsBase(private val device: String) {
 
     /** White icons on a white scene: the controls must still read. */
     @Test fun controlsOnABrightScene() {
+        // White on what a white film leaves under the round behind each mark: 4.5 to 1 and more, before the shades add theirs.
+        fun light(c: Float) = if (c <= 0.03928f) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        val under = light(1f - MARK_BACK.alpha); val ink = light(0.93f)
+        assertTrue("${(ink + 0.05) / (under + 0.05)}", (ink + 0.05) / (under + 0.05) >= 4.5)
         rule.setContent { TouchTheme { Box(Modifier.fillMaxSize().background(Color.White)) { PlayerControls(state.copy(fill = true, playing = false), true, ChromeActions()) {} } } }
         snap("bright")
     }
@@ -218,19 +233,21 @@ abstract class PlayerControlsBase(private val device: String) {
         snap("tracks")
     }
 
-    /** One rule: a choice closes the panel, whatever it chooses. A switch does not. */
-    @Test fun aChoiceClosesThePanel() {
+    /** Sound and subtitles are tried by ear and eye: a pick applies at once, the tick moves, and the panel stays until Done. */
+    @Test fun aPickKeepsTheSoundPanelOpen() {
         var picked = ""
         var closed = 0
-        val s = listOf(TrackChoice("English", true) { picked = "en" }, TrackChoice("French", false) { picked = "fr" })
+        var on by mutableStateOf("en")
         val t = listOf(TrackChoice("Off", true) { picked = "off" }, TrackChoice("German", false) { picked = "de" })
-        rule.setContent { TouchTheme { Film { PlayerPanel(ChromePanel.Tracks, state, ChromeActions(), { if (it == null) closed++ }, s, t, PlayerDesk(louder = false)) } } }
+        rule.setContent {
+            val s = listOf(TrackChoice("English", on == "en") { picked = "en"; on = "en" }, TrackChoice("French", on == "fr") { picked = "fr"; on = "fr" }); TouchTheme { Film { PlayerPanel(ChromePanel.Tracks, state, ChromeActions(), { if (it == null) closed++ }, s, t, PlayerDesk(louder = false)) } } }
         rule.onNodeWithContentDescription("Sound: French").performClick()
-        assertEquals("fr" to 1, picked to closed)
+        assertEquals("fr" to 0, picked to closed); rule.onNodeWithContentDescription("Sound: French").assertIsSelected()
         rule.onNodeWithContentDescription("Subtitles: German").performScrollTo().performClick()
-        assertEquals("de" to 2, picked to closed)
+        assertEquals("de" to 0, picked to closed)
         rule.onNodeWithText("Louder voices").performScrollTo().performClick()
-        assertEquals("a switch stays open", 2, closed)
+        assertEquals("a switch stays open", 0, closed)
+        rule.onNodeWithText("Done").performClick(); assertEquals(1, closed)
     }
 
     /** What plays now, the sizes with what they cost, and the film's own files. */
@@ -569,11 +586,13 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.waitForIdle()
         snap("upright-tracks")
         val picture = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
-        assertTrue(rule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
+        assertTrue(rule.onNodeWithText("Done").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
         rule.onNodeWithContentDescription("Subtitles: French").performScrollTo().performClick()
         rule.waitForIdle()
+        assertEquals("a pick leaves it open", ChromePanel.Tracks, p)
+        rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
         assertEquals(null, p)
-        rule.onNodeWithContentDescription("Close").assertDoesNotExist()
+        rule.onNodeWithText("Done").assertDoesNotExist()
     }
 
     @Test fun theLastEpisodeHasNoNext() {
@@ -583,12 +602,19 @@ abstract class UprightPlayerBase(private val device: String) {
 
     @Test fun theEndOfAFilmGoesSomewhere() {
         val next = app.aurora.silo.Item("m2", "movie", "Harbour Lights II", year = 2021, backdropUrl = "demo:backdrop/8/Harbour Lights II"); val like = (1..3).map { app.aurora.silo.Item("l$it", "movie", "Low Tide $it", year = 2010 + it, backdropUrl = "demo:backdrop/$it/Low Tide") }
-        var played: String? = null; var rated: app.aurora.touch.Thumb? = null; var closed = 0
-        rule.setContent { TouchTheme(stage = true) { EndPage(Finale("Harbour Lights", null, next = next, more = like), { it }, { played = it.id }, { rated = it }) { closed++ } } }
+        var played: String? = null; var rated: app.aurora.touch.Thumb? = null; var closed = 0; var opened: String? = null; val saved = androidx.compose.runtime.mutableStateListOf<String>()
+        rule.setContent { TouchTheme(stage = true) { EndPage(Finale("Harbour Lights", null, next = next, more = like, picture = "demo:backdrop/5/Harbour Lights"), { it },
+            EndPicks({ played = it.id }, { opened = it.id }, { it.id in saved }, { i, on -> if (on) saved += i.id else saved -= i.id }), { rated = it }) { closed++ } } }
         snap("end")
         rule.onNodeWithContentDescription(app.aurora.touch.Thumb.Love.label).assertIsDisplayed().performClick(); assertEquals(app.aurora.touch.Thumb.Love, rated)
-        rule.onNodeWithContentDescription("Next in the series of films, Harbour Lights II, 2021").performScrollTo().performClick(); assertEquals("m2", played)
-        rule.onNodeWithContentDescription("Low Tide 3, 2013").performScrollTo().performClick(); assertEquals("l3", played)
+        for (w in listOf("Not for me", "Like", "Love")) rule.onNodeWithText(w, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Play the next film").performScrollTo().performClick(); assertEquals("m2", played); played = null
+        rule.onNodeWithContentDescription("Play Next in the series of films, Harbour Lights II, 2021").performScrollTo().performClick(); assertEquals("m2", played)
+        rule.onNodeWithContentDescription("Play Low Tide 3, 2013").performScrollTo().performClick(); assertEquals("l3", played)
+        // The words open its page, the plus keeps it.
+        rule.onNodeWithText("Low Tide 2").performScrollTo().performClick(); assertEquals("l2", opened); assertEquals("l3", played)
+        rule.onNodeWithContentDescription("Add Low Tide 1 to My List").performScrollTo().performClick(); assertEquals(listOf("l1"), saved.toList())
+        rule.onNodeWithContentDescription("Remove Low Tide 1 from My List").assertExists()
         rule.onNodeWithContentDescription("Close").performScrollTo().performClick(); assertEquals(1, closed)
     }
 

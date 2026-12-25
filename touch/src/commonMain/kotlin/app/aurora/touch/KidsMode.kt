@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -443,13 +444,18 @@ internal object GrownUps {
 
     /** Kids mode is new here: a child who knows the times tables passes the sum, so a PIN is asked for, once. [then] follows either way. */
     fun offerPin(env: TouchEnv, then: () -> Unit = {}) { env.keep[PIN_ASKED] = "1"; offered = then }
-    fun drop() { asking = false; passed = false; newPin = false; offered = null }
+    private var handOver by mutableStateOf(false)
+    fun drop() { asking = false; passed = false; newPin = false; offered = null; handOver = false }
 
     /** That pad, drawn by the app's root: the page that turned Kids mode on is gone by then. */
     @Composable
     fun Offer() {
+        // A child's own profile opens here for the first time: the grown-up still holds the device, and is asked before the child does. The demo is nobody's child.
+        val env = LocalEnv.current
+        val own = KidsMode.on && Prefs.kidsMode == "auto" && env.store.profile?.isChild == true
+        LaunchedEffect(own) { if (own && !env.demo && Prefs.grownPin.isEmpty() && env.keep[PIN_ASKED] == null) { handOver = true; offerPin(env) } }
         val then = offered ?: return
-        PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { offered = null; then() }, later = "Use a sum for now") {
+        PinSetUp(if (handOver) "Set a PIN before you hand it over" else "A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { offered = null; handOver = false; then() }, later = "Use a sum for now") {
             Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now")
         }
     }
@@ -480,9 +486,9 @@ internal object GrownUps {
             // A grown-up who turned it on by hand turns it off here; a child's own profile has it by right.
             Act("Turn off Kids mode", Icons.kids) {
                 val name = env.store.profile?.name ?: "this profile"
-                val was = Prefs.kidsMode
+                val was = Prefs.kidsMode; val whose = env.store.profile?.id
                 Prefs.chooseKidsMode("off"); KidsMode.apply(env, true); nav.to(Tab.Home)
-                Notice.undoable("Kids mode is off for $name", undo = { Prefs.chooseKidsMode(was); KidsMode.apply(env, true); nav.to(Tab.Home) }, commit = null)
+                Notice.undoable("Kids mode is off for $name", undo = { if (env.store.profile?.id == whose) { Prefs.chooseKidsMode(was); KidsMode.apply(env, true); nav.to(Tab.Home) } }, commit = null)
             }.takeIf { Prefs.kidsMode == "on" || env.store.profile?.isChild == true },
             Act("Switch profile", Icons.person) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) },
             Act("Settings", Icons.gear) { nav.open(Page.Settings()) },

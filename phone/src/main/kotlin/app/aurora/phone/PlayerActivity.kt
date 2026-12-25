@@ -231,7 +231,10 @@ class PlayerActivity : ComponentActivity() {
     /** The new stream's tracks are not read yet: the wish is still to be put on them. */
     private var soundWaits = false
     /** The size picked by hand, for as long as the player is open. */
-    private var qualityWish: String? = null
+    /** The size picked by hand. It holds for this device from title to title, until Auto is picked or the setting it stood over is changed. */
+    private var qualityWish: String?
+        get() = QualityKept.read(graph.keep, graph.store.profile)
+        set(v) = QualityKept.write(graph.keep, graph.store.profile, v)
     /** The stream in the player, for the Quality panel. Null for a title kept on this device. */
     private var streaming by mutableStateOf<StartedPlayback?>(null)
     /** Where the film stood before the last jump along the time bar, while "Back to" is offered. */
@@ -707,7 +710,7 @@ class PlayerActivity : ComponentActivity() {
         chrome = false; panel = null; locked = false
         surface?.keepScreenOn = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val end = Finale(w.seriesTitle?.takeIf { w.isEpisode } ?: w.title, w.userRating.takeIf { !w.isEpisode }, rates = online && !request.leavesNoTrace && !app.aurora.touch.KidsMode.on)
+        val end = Finale(w.seriesTitle?.takeIf { w.isEpisode } ?: w.title, w.userRating.takeIf { !w.isEpisode }, rates = online && !request.leavesNoTrace && !app.aurora.touch.KidsMode.on, picture = art)
         finale = end
         if (!online) return
         val next = if (w.isEpisode) null else withTimeoutOrNull(5_000) { runCatching { graph.catalog.boxSet(w.id) }.getOrNull() }?.after(w.id)
@@ -762,7 +765,8 @@ class PlayerActivity : ComponentActivity() {
         // Asked to play and not at its end. Playing in the small window counts, a sleep timer that ran out does not.
         playedAway = player.playWhenReady && !over && problem == null
         leftAt = android.os.SystemClock.elapsedRealtime()
-        locked = false
+        // A lock outlives a look at another app: who locked it for a child finds it locked. The small window has no lock to undo.
+        if (small || leaving) locked = false
         if (leaving) finish()
         player.pause()
         // A file on this phone holds no stream: it stays in the player, and only its place is written down.
@@ -1203,15 +1207,13 @@ class PlayerActivity : ComponentActivity() {
     private fun readTracks(t: Tracks) {
         fun choices(type: Int): List<TrackChoice> {
             val out = mutableListOf<TrackChoice>()
-            val seen = mutableMapOf<String, Int>()
+            val all = t.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it, true) }.map { g.getTrackFormat(it) } }
+            val names = TrackWords.apart(all.map { f -> trackName(f, type) }, all.map { f -> trackMore(f, type) }).iterator()
             t.groups.filter { it.type == type }.forEach { g ->
                 for (i in 0 until g.length) {
                     if (!g.isTrackSupported(i, true)) continue
                     val described = type == C.TRACK_TYPE_AUDIO && Described.says(g.getTrackFormat(i))
-                    var name = trackName(g.getTrackFormat(i), type)
-                    val n = (seen[name] ?: 0) + 1
-                    seen[name] = n
-                    if (n > 1) name = "$name ($n)"
+                    val name = names.next()
                     val said = name
                     out += TrackChoice(name, g.isTrackSelected(i), described) { show((if (type == C.TRACK_TYPE_AUDIO) "Sound: " else "Subtitles: ") + said); pickTrack(g, i) }
                 }
@@ -1458,7 +1460,12 @@ class PlayerActivity : ComponentActivity() {
         Box(frame) { hint?.let { TouchHint(it, Modifier.align(if (upright != null) Alignment.Center else Alignment.TopCenter).then(if (upright != null) Modifier.padding(16.dp) else Modifier.safeDrawingPadding().padding(top = 80.dp))) } }
         if (locked) LockLayer { locked = false; chrome = true; touched++ }
         if (slept) Asleep()
-        finale?.takeIf { problem == null }?.let { end -> EndPage(end, { graph.catalog.imageUrl(it) }, { i -> open(PlayRequest(i.playTarget, incognito = request.incognito)) }, ::rate) { leave() } }
+        finale?.takeIf { problem == null }?.let { end -> EndPage(end, { graph.catalog.imageUrl(it) }, EndPicks(
+            play = { i -> open(PlayRequest(i.playTarget, incognito = request.incognito)) },
+            open = { i -> app.aurora.touch.TitleAsked.open(i); leave() },
+            listed = desk.listed,
+            list = { i, on -> lifecycleScope.launch { runCatching { desk.list(i, on) }.onSuccess { show(if (on) "Added to My List" else "Removed from My List") }.onFailure { show("Couldn’t change My List. Try again.", 2_500) } } },
+        ), ::rate) { leave() } }
         problem?.let { p ->
             Column(
                 Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 480.dp)
@@ -1508,6 +1515,19 @@ class PlayerActivity : ComponentActivity() {
 
     private fun resize(fill: Boolean) = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
 
+    /** What else is known of a track, told when two would read the same: "Dolby Digital Plus", "commentary", its place in the file's own numbering. */
+    private fun trackMore(f: Format, type: Int): List<String> = listOfNotNull(
+        when {
+            f.roleFlags and C.ROLE_FLAG_COMMENTARY != 0 -> "commentary"
+            Described.says(f) -> "describes the picture"
+            type == C.TRACK_TYPE_AUDIO && f.roleFlags and C.ROLE_FLAG_DUB != 0 -> "dubbed"
+            else -> null
+        },
+        if (type == C.TRACK_TYPE_AUDIO) TrackWords.codec(f.sampleMimeType) else null,
+        f.averageBitrate.takeIf { type == C.TRACK_TYPE_AUDIO && it > 0 }?.let { "${it / 1000} kbps" },
+        f.metadata?.let { m -> (0 until m.length()).map { m[it] }.filterIsInstance<androidx.media3.extractor.metadata.id3.TextInformationFrame>().firstOrNull { it.id == "TIT2" }?.values?.firstOrNull() }?.takeIf { it.isNotBlank() },
+    )
+
     /** A sound or subtitle line: "French · Stereo", "English · SDH". */
     private fun trackName(f: Format, type: Int): String {
         val lang = f.language?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED }
@@ -1527,3 +1547,41 @@ class PlayerActivity : ComponentActivity() {
 
 /** Across the screen, whichever way the hand holds it. */
 private const val SIDEWAYS = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+
+/** Tells tracks apart that would read the same. */
+internal object TrackWords {
+    /** [more] is what else is known of each, the most telling first. A fact is added where it differs within the group; a number only when nothing does. */
+    fun apart(names: List<String>, more: List<List<String>>): List<String> {
+        val out = names.toMutableList()
+        names.indices.groupBy { names[it] }.values.filter { it.size > 1 }.forEach { same ->
+            // Fact by fact, until every one of them reads differently.
+            val most = same.maxOf { more[it].size }
+            for (k in 0 until most) {
+                if (same.map { out[it] }.toSet().size == same.size) break
+                val facts = same.associateWith { i -> more[i].firstOrNull { f -> same.any { o -> o != i && f !in more[o] } && f !in out[i] } }
+                facts.forEach { (i, f) -> if (f != null) out[i] = out[i] + " · " + f }
+            }
+        }
+        val seen = HashMap<String, Int>()
+        return out.map { n -> val c = (seen[n] ?: 0) + 1; seen[n] = c; if (c > 1) "$n ($c)" else n }
+    }
+
+    fun codec(mime: String?): String? = when (mime) {
+        "audio/eac3-joc" -> "Dolby Atmos"; "audio/eac3" -> "Dolby Digital Plus"; "audio/ac3" -> "Dolby Digital"; "audio/true-hd" -> "TrueHD"
+        "audio/vnd.dts" -> "DTS"; "audio/vnd.dts.hd", "audio/vnd.dts.hd;profile=lbr" -> "DTS-HD"
+        "audio/mp4a-latm" -> "AAC"; "audio/flac" -> "FLAC"; "audio/opus" -> "Opus"; "audio/mpeg" -> "MP3"; "audio/raw" -> "PCM"
+        else -> null
+    }
+}
+
+/** The size picked in the player, kept on this device for a profile together with the setting it stood over. */
+internal object QualityKept {
+    private fun key(p: app.aurora.silo.Profile) = "player.quality.${p.id}"
+    fun read(keep: app.aurora.touch.Keep, p: app.aurora.silo.Profile?): String? {
+        val (label, over) = p?.let { keep[key(it)] }?.split('|', limit = 2)?.takeIf { it.size == 2 } ?: return null
+        return label.takeIf { it.isNotEmpty() && over == p.qualityPreference }
+    }
+    fun write(keep: app.aurora.touch.Keep, p: app.aurora.silo.Profile?, label: String?) {
+        if (p != null) keep[key(p)] = if (label == null || label == "auto") "" else "$label|${p.qualityPreference}"
+    }
+}

@@ -133,6 +133,12 @@ import app.aurora.touch.design.remainingEnds
 import app.aurora.touch.design.tap
 import kotlinx.coroutines.launch
 
+/** A title's page asked for from outside the app's own pages: from the end of a film. It opens when the app is in front again. */
+object TitleAsked {
+    internal var page by mutableStateOf<Page?>(null)
+    fun open(item: Item) { page = Page.Title(item.detailTarget, item.title) }
+}
+
 /** Thumbs as Silo's 1 to 10 scale, as on the TV: not for me, I like this, love this. */
 enum class Thumb(val label: String, val score: Int) { Down("Not for me", 2), Up("I like this", 7), Love("Love this!", 10) }
 
@@ -380,22 +386,21 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             }
             Gap(h = 8.dp)
             // Each button keeps its place on every title: Watched is always the third, More always the last.
-            // With large letters they stand in even rows, two and two or three and two, and none is left alone.
-            val many = 2 + (if (kids) 0 else 2) + (if (keeps) 1 else 0)
-            FlowRow(span, maxItemsInEachRow = if (big) (many + 1) / 2 else 5, horizontalArrangement = Arrangement.SpaceBetween) {
-                val cell = Modifier.weight(1f)
-                WordButton("My List", if (listed) Icons.check else Icons.plus, cell, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
+            val t = thumbOf(rating)
+            val rated = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
+            val kept = if (keeps) downloadWord(o, item.id) else null
+            WordRow(listOfNotNull("My List", rated.takeIf { !kids }, "Watched".takeIf { !kids }, kept, "More"), span) { cells ->
+                val cell = cells.iterator()
+                WordButton("My List", if (listed) Icons.check else Icons.plus, cell.next(), label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
                 }
                 if (!kids) {
-                    val t = thumbOf(rating)
-                    val word = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
-                    WordButton(word, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell, label = if (t == null) "Rate" else "Rate. Now: $word", active = t != null) { rateOpen = true }
-                    WordButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.checkCircle else Icons.circle, cell, label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
+                    WordButton(rated, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell.next(), label = if (t == null) "Rate" else "Rate. Now: $rated", active = t != null) { rateOpen = true }
+                    // One word both ways: the filled tick says that it is so, and what is read out says what a tap does.
+                    WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, cell.next(), label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
-                // "Downloading" is the longest word here, and touches none beside it.
-                if (keeps) FilmDownload(item, picked, if (big) cell else Modifier.weight(1.35f))
-                WordButton("More", Icons.more, cell) { moreOpen = true }
+                if (kept != null) FilmDownload(item, picked, cell.next())
+                WordButton("More", Icons.more, cell.next()) { moreOpen = true }
             }
             Gap(h = 16.dp)
             if (item.isSeries && next != null) {
@@ -410,7 +415,8 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 RatingsStrip(item, Modifier.padding(top = 16.dp), max = 5, wrap = true, said = "imdb")
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
             }
-            Gap(h = 16.dp)
+            // Over a series' tabs one step is enough: its next episode belongs on the first screen.
+            if (!item.isSeries) Gap(h = 16.dp)
         }
         if (!kids) {
             val stars = if (item.isSeries) emptyList() else item.cast.take(4)
@@ -418,7 +424,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             val faces = stars + listOfNotNull(maker?.let { CastMember(it.name, if (it.job.equals("Creator", true)) "Creator" else "Director", it.photoUrl, it.personId) })
             if (faces.isNotEmpty()) FaceLine(faces)
         }
-        Gap(h = 24.dp)
+        Gap(h = if (item.isSeries) 8.dp else 24.dp)
     }
 
     // The arrow stays in reach while the page scrolls under it, on a bar of its own that names the film.
@@ -429,7 +435,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             // Many episodes push the rest far down, so a series keeps its parts side by side.
             item(key = "tabs") {
                 ChipRow { sections.forEach { s -> SectionTab(s.label, section == s.name) { section = s.name } } }
-                Gap(h = 12.dp)
+                Gap(h = 4.dp)
             }
             when (sections.firstOrNull { it.name == section } ?: sections.first()) {
                 Section.Episodes -> episodes(eps!!, item, next, wide, listState, scope, with(density) { (roof + BAR.dp.roundToPx()) }) { e, req -> play(e, req) }
@@ -508,7 +514,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     notInterested = on
                     if (on) Changed.hidden[item.id] = true else Changed.hidden -= item.id
                     Notice.scope.launch { runCatching { env.catalog.setNotInterested(item.id, on); app.aurora.touch.library.Books.forget() }.onFailure { notInterested = !on; Changed.hidden -= item.id; Notice.show(NO_REACH) } }
-                    if (tell) Notice.undoable(if (on) "Hidden from your recommendations" else "Back in your recommendations", undo = { put(!on, false) }, commit = null)
+                    if (tell) Notice.undoable(if (on) HIDDEN_KEPT else "Back in your recommendations", undo = { put(!on, false) }, commit = null)
                 }
                 put(!notInterested, true)
             })
@@ -725,20 +731,21 @@ private const val STORY_HIDDEN = "Story hidden. Tap to read it."
 private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide: Boolean, page: LazyListState, scope: kotlinx.coroutines.CoroutineScope, under: Int, onPlay: (Item, PlayRequest) -> Unit) {
     val list = (e.seasons.state as? Load.Done)?.value
     val shown = (e.list.state as? Load.Done)?.value
-    // The strip opens on the season in hand, however far along it is.
-    if (list != null && list.size > 1) item(key = "seasons") {
-        ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season) { e.choose(s.number) } } }
-    }
     val s = list?.firstOrNull { it.number == e.season }
     val here = shown?.indexOfFirst { it.id == next?.id } ?: -1
-    val first = 2 + (if (list != null && list.size > 1) 1 else 0) + (if (s != null) 1 else 0)
-    if (s != null) item(key = "season") {
-        ChipRow(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-            if (here >= 2 && e.whole && !wide) PillButton("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown, onClick = { scope.launch { page.animateScrollToItem(first + here, -under) } })
-            PillButton("Mark season", Icons.checkTwo, label = "Mark all of ${seasonName(s)}", onClick = { askSeason(e.env, series, s) })
-            shown?.let { SeasonDownload(series, s, seasonName(s), it) }
+    val back = here >= 2 && e.whole && !wide
+    val first = 2 + (if (s != null) 1 else 0) + (if (back) 1 else 0)
+    // The strip opens on the season in hand, however far along it is. What is done with a whole season is behind the dots at its end.
+    if (s != null) item(key = "seasons") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                if (list.size > 1) ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season) { e.choose(s.number) } } }
+                else T(listOfNotNull(seasonName(s), s.episodeCount.takeIf { it > 0 }?.let { if (it == 1) "1 episode" else "$it episodes" }).joinToString("  ·  "), Type.label, Modifier.padding(start = G.gutter), color = G.inkDim, maxLines = 1)
+            }
+            SeasonDots(e.env, series, s, shown.orEmpty())
         }
     }
+    if (back) item(key = "ahead") { SlimLine("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown) { scope.launch { page.animateScrollToItem(first + here, -under) } } }
     when (val state = e.list.state) {
         Load.Waiting -> item(key = "wait") { Skeleton(Bones.Rows, Modifier.height(420.dp)) }
         is Load.Failed -> item(key = "fail") { Problem(state.message, Modifier.height(420.dp), onRetry = e.list::retry) }
@@ -746,7 +753,7 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
             val fold = if (here >= 2 && !e.whole) here else 0
             if (fold > 0) item(key = "before") {
                 val from = state.value.first().episodeNumber ?: 1; val to = state.value[fold - 1].episodeNumber ?: fold
-                Box(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) { PillButton("Show episodes $from to $to", Icons.chevronUp, onClick = e.unfold) }
+                SlimLine("Show episodes $from to $to", Icons.chevronUp, e.unfold)
             }
             val row: @Composable (Item, Modifier, Boolean) -> Unit = { ep, at, broad ->
                 val ahead = covered(ep, next)
@@ -760,6 +767,51 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
             } }
         }
     }
+}
+
+/** What a list leaves out, in one line of words. */
+@Composable
+private fun SlimLine(words: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onTap: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onTap).padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(16.dp), tint = G.inkDim)
+        Gap(w = 8.dp)
+        T(words, Type.label, color = G.inkDim, maxLines = 1)
+    }
+}
+
+/** The dots at the end of the seasons: mark the one that is open, or fetch it. */
+@Composable
+private fun SeasonDots(env: TouchEnv, series: Item, s: Season, episodes: List<Item>) {
+    var open by remember(s.number) { mutableStateOf(false) }
+    val name = seasonName(s)
+    val fetch = rememberSeasonDownload(series, s, name, episodes)
+    Box(Modifier.size(56.dp, 48.dp).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Options for $name" }, contentAlignment = Alignment.Center) { Icon(Icons.more, null, Modifier.size(24.dp), tint = G.ink) }
+    if (open) ActSheet(listOfNotNull(
+        Act("Mark season", Icons.checkTwo) { askSeason(env, series, s) },
+        fetch?.let { Act("Download season", Icons.download, run = it) },
+    ), { open = false }) { T(name, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
+}
+
+/**
+ * The buttons under Play. The words are measured first. They stand in even places while each fits its
+ * own with a step beside it, then in places as wide as each needs, and when even that is too much in
+ * two even rows, two and two or three and two, so that none touches the next and none is left alone.
+ */
+@Composable
+private fun WordRow(words: List<String>, modifier: Modifier, buttons: @Composable (List<Modifier>) -> Unit) = androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val density = LocalDensity.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = Type.meta
+    val needs = words.map { with(density) { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp() } + 8.dp }
+    val even = maxWidth / words.size
+    val fits = needs.all { it <= even }
+    val snug = !fits && needs.fold(0.dp) { a, n -> a + maxOf(n, 60.dp) } <= maxWidth
+    val inRow = if (fits || snug) words.size else (words.size + 1) / 2
+    // Whole pixels, rounded down, or the last one would fall to a row of its own.
+    fun place(w: androidx.compose.ui.unit.Dp) = Modifier.width(with(density) { kotlin.math.floor(w.toPx()).toDp() })
+    val all = needs.fold(0.dp) { a, n -> a + maxOf(n, 60.dp) }
+    val cells = needs.map { n -> place(if (snug) maxWidth * (maxOf(n, 60.dp) / all) else maxWidth / inRow) }
+    FlowRow(maxItemsInEachRow = inRow) { buttons(cells) }
 }
 
 /** The question behind "Mark season": both ways, and a way out. */

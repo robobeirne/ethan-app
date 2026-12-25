@@ -103,6 +103,8 @@ internal object PanelFrom {
         private set
     var high = false
         private set
+    /** The words of the buttons that stand behind More. */
+    var rest: List<String> = emptyList()
     fun take(x: Float, high: Boolean) { this.x = x; this.high = high }
     fun clear() { x = null; high = false }
 }
@@ -249,7 +251,9 @@ private fun PanelFrame(
                 val back = panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find
                 if (back) RoundButton(Icons.back, "Back to sound and subtitles", 48.dp) { onPanel(ChromePanel.Tracks) }
                 T(panel.title, Type.lead, color = G.ink, modifier = Modifier.weight(1f).padding(start = if (back) 2.dp else 8.dp).semantics { heading() }, maxLines = 1)
-                RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
+                // Picks here are tried by ear and eye, so the panel stays until it is told to go, by a word and not a cross.
+                if (panel == ChromePanel.Tracks) app.aurora.touch.design.PillButton("Done", onClick = { onPanel(null) }, primary = true)
+                else RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
             }
             Spacer(Modifier.height(4.dp))
             AnimatedContent(panel, Modifier.weight(1f, fill = false), transitionSpec = { (fadeIn(tween(Motion.QUICK, delayMillis = 60)) togetherWith fadeOut(tween(90))) using null }, label = "page") { p ->
@@ -283,10 +287,10 @@ private fun PanelBody(
             }
         }
         ChromePanel.Tracks -> if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f).rolls()) { SoundSide(sound, desk, done) }
+            Column(Modifier.weight(1f).rolls()) { SoundSide(sound, desk) }
             Column(Modifier.weight(1f).rolls()) { SubtitleSide(subtitles, desk, onPanel) }
         } else Column(Modifier.rolls()) {
-            SoundSide(sound, desk, done)
+            SoundSide(sound, desk)
             Spacer(Modifier.height(12.dp))
             SubtitleSide(subtitles, desk, onPanel)
         }
@@ -298,18 +302,34 @@ private fun PanelBody(
         ChromePanel.Timing -> TimingPanel(desk)
         ChromePanel.Find -> FindPanel(desk, done)
         ChromePanel.Cast -> CastPanel(state.faces, desk, done)
+        ChromePanel.More -> Column(Modifier.rolls()) {
+            barTools(state, actions, onPanel, extras = true).filter { it.text in PanelFrom.rest }.forEach { t -> MoreRow(t) { t.run(); if (t.text in STRAIGHT) done() } }
+        }
     }
 }
 
+/** What acts at once from behind More; the others open a page of their own in the same place. */
+private val STRAIGHT = setOf("Next", "Small window", "Lock", "Upright")
+
 @Composable
-private fun SoundSide(sound: List<TrackChoice>, desk: PlayerDesk, done: () -> Unit) {
-    TrackList("Sound", sound, done)
+private fun MoreRow(t: Tool, onTap: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClick = onTap).semantics(mergeDescendants = true) { contentDescription = t.label ?: t.text }.padding(horizontal = 8.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    Icon(t.icon, null, Modifier.size(24.dp), tint = if (t.lit) G.accent else G.ink)
+    T(t.text, Type.title, Modifier.weight(1f), color = G.ink, maxLines = 1)
+    t.now?.let { T(it, Type.meta, color = G.inkDim, maxLines = 1) }
+}
+
+@Composable
+private fun SoundSide(sound: List<TrackChoice>, desk: PlayerDesk) {
+    TrackList("Sound", sound)
     desk.louder?.let { on -> SwitchRow("Louder voices", "Lifts speech over music and noise.", on, desk.setLouder) }
 }
 
 @Composable
 private fun SubtitleSide(subtitles: List<TrackChoice>, desk: PlayerDesk, onPanel: (ChromePanel?) -> Unit) {
-    TrackList("Subtitles", subtitles) { onPanel(null) }
+    TrackList("Subtitles", subtitles)
     Spacer(Modifier.height(6.dp))
     if (desk.canFind) LeadRow("Find subtitles", "Search for a language this file lacks.") { onPanel(ChromePanel.Find) }
     LeadRow("How subtitles look", "Size, colour and height.") { onPanel(ChromePanel.Look) }
@@ -317,10 +337,10 @@ private fun SubtitleSide(subtitles: List<TrackChoice>, desk: PlayerDesk, onPanel
 }
 
 @Composable
-private fun TrackList(heading: String, choices: List<TrackChoice>, done: () -> Unit) {
+private fun TrackList(heading: String, choices: List<TrackChoice>) {
     Head(heading, first = true)
     if (choices.isEmpty()) T("None in this file", Type.body, color = G.inkDim, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
-    choices.forEach { c -> ChoiceRow(c.label, c.chosen, heading, c.described) { c.pick(); done() } }
+    choices.forEach { c -> ChoiceRow(c.label, c.chosen, heading, c.described) { if (!c.chosen) c.pick() } }
 }
 
 /** What plays now, in plain words and small numbers, and what it could be instead. */
@@ -350,7 +370,7 @@ internal fun QualityPanel(q: QualityDesk?, wide: Boolean, done: () -> Unit) {
         if (q.choices.isEmpty()) T("Your server sends this title in one size only.", Type.body, Modifier.padding(8.dp), color = G.inkDim)
     }
     val files: @Composable () -> Unit = { q.files.forEach { f -> ChoiceRow(f.name, f.chosen, "Version") { if (!f.chosen) f.play(); done() } } }
-    val holds: @Composable () -> Unit = { if (q.choices.isNotEmpty()) T("Holds until you close the player.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted) }
+    val holds: @Composable () -> Unit = { if (q.choices.isNotEmpty()) T("Kept on this device for what you play next, until you pick Auto or change the quality in Settings.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted) }
     if (wide) Column {
         now()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

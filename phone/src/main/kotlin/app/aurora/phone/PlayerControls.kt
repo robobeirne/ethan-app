@@ -165,7 +165,7 @@ data class TrackChoice(val label: String, val chosen: Boolean, val described: Bo
 
 enum class ChromePanel(val title: String) {
     Tracks("Sound and subtitles"), Quality("Quality"), Chapters("Chapters"), Speed("Speed"), Episodes("Episodes"), Others("More to watch"), Sleep("Sleep timer"),
-    Look("How subtitles look"), Timing("Subtitle timing"), Find("Find subtitles"), Cast("Who is in it"),
+    Look("How subtitles look"), Timing("Subtitle timing"), Find("Find subtitles"), Cast("Who is in it"), More("More"),
 }
 
 /** The player's buttons, as callbacks. */
@@ -296,7 +296,7 @@ private fun DrawScope.shades(rests: Boolean) {
     val from = size.height * 0.52f
     drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0x73000000), 1f to Color(0xD9000000), startY = from, endY = size.height), topLeft = Offset(0f, from), size = Size(size.width, size.height - from))
     val r = size.width * 0.34f
-    scale(1f, 0.62f, center) { drawCircle(Brush.radialGradient(0f to Color(0x7A000000), 0.4f to Color(0x66000000), 0.65f to Color(0x38000000), 0.85f to Color(0x12000000), 1f to Color.Transparent, center = center, radius = r), r) }
+    scale(1f, 0.62f, center) { drawCircle(Brush.radialGradient(0f to Color(0x40000000), 0.4f to Color(0x33000000), 0.65f to Color(0x1C000000), 0.85f to Color(0x09000000), 1f to Color.Transparent, center = center, radius = r), r) }
 }
 
 /** The bars over the picture. The panel is apart, so cards such as Next Up sit between the two. */
@@ -373,42 +373,46 @@ internal fun FacesLine(state: ChromeState, modifier: Modifier, onPanel: (ChromeP
 
 /** The timer, the small window and the lock, each with its word. The timer says how long it has left. */
 @Composable
-private fun Extras(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, high: Boolean = true) {
-    BarButton(state.sleep ?: "Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), reach, lit = state.sleep != null, high = high) { onPanel(ChromePanel.Sleep) }
+private fun Extras(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach) {
+    BarButton(state.sleep ?: "Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), reach, lit = state.sleep != null, high = true) { onPanel(ChromePanel.Sleep) }
     if (state.smallWindow) BarButton("Small window", Icons.pip, reach = reach, onClick = actions.smallWindow)
     BarButton("Lock", Icons.lock, "Lock the screen", reach, onClick = actions.lock)
 }
 
 @Composable
 private fun Middle(state: ChromeState, actions: ChromeActions, reach: Reach, tight: Boolean, modifier: Modifier) =
-    Transport(state, actions, reach.play, reach.jump, reach.arrow, if (tight) 24.dp else reach.gap, modifier)
+    Transport(state, actions, reach.play, reach.jump, reach.arrow, if (tight) 24.dp else reach.gap, modifier, onFilm = true)
 
-/** Play between the two jumps. */
+/** Behind a mark that lies on the film: white on it reads at 4.5 to 1 on snow, and on a dark scene nobody sees it. */
+internal val MARK_BACK = Color(0x99000000)
+
+/** Play between the two jumps. [onFilm] gives each a dark round of its own. */
 @Composable
-internal fun Transport(state: ChromeState, actions: ChromeActions, play: Dp, jump: Dp, arrow: Dp, gap: Dp, modifier: Modifier) {
+internal fun Transport(state: ChromeState, actions: ChromeActions, play: Dp, jump: Dp, arrow: Dp, gap: Dp, modifier: Modifier, onFilm: Boolean = false) {
+    val back = if (onFilm) Modifier.background(MARK_BACK) else Modifier
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-        JumpButton(state.backSeconds, forward = false, jump, arrow, onClick = actions.back)
+        JumpButton(state.backSeconds, forward = false, jump, arrow, back, onClick = actions.back)
         // While the stream loads, a ring takes the icon's place. The buttons stay: a second tap on a jump must count.
         val name = if (state.playing || state.loading) "Pause" else "Play"
         Box(
-            Modifier.size(play).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name) { actions.playPause() }
+            Modifier.size(play).clip(CircleShape).then(back).clickable(role = Role.Button, onClickLabel = name) { actions.playPause() }
                 .semantics { contentDescription = name; if (state.loading) stateDescription = "Loading" },
             contentAlignment = Alignment.Center,
         ) {
             if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = Color.White, strokeWidth = 3.dp)
-            else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * 0.85f), tint = G.ink)
+            else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * if (onFilm) 0.6f else 0.85f), tint = G.ink)
         }
-        JumpButton(state.forwardSeconds, forward = true, jump, arrow, onClick = actions.forward)
+        JumpButton(state.forwardSeconds, forward = true, jump, arrow, back, onClick = actions.forward)
     }
 }
 
 /** A thin round arrow with the seconds inside, mirrored for back. */
 @Composable
-private fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, onClick: () -> Unit) {
+private fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, back: Modifier, onClick: () -> Unit) {
     val name = if (forward) "Forward $seconds seconds" else "Back $seconds seconds"
     val ink = G.ink
     Box(
-        Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
+        Modifier.size(size).clip(CircleShape).then(back).clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
@@ -462,23 +466,49 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
             TimeBar(state, actions, Modifier.weight(1f), onScrub)
             Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = reach.edge - BUTTON_PAD), verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = reach.edge - BUTTON_PAD)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val scroll = rememberScrollState()
-            Row(Modifier.weight(1f).goesOn(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(if (reach.big) 8.dp else 0.dp)) {
-                BarButton("Sound and subtitles", Icons.subtitles, reach = reach) { onPanel(ChromePanel.Tracks) }
-                if (state.episode) BarButton("Episodes", Icons.episodes, reach = reach) { onPanel(ChromePanel.Episodes) }
-                else if (state.others) BarButton("More to watch", Icons.episodes, reach = reach) { onPanel(ChromePanel.Others) }
-                state.quality?.let { q -> BarButton("Quality", Icons.layers, "Quality, now $q", reach, now = q) { onPanel(ChromePanel.Quality) } }
-                BarButton("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", reach, now = speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) }
-                if (state.chapters.size > 1) BarButton("Chapters", Icons.chapters, reach = reach) { onPanel(ChromePanel.Chapters) }
-                if (state.episode && state.hasNext) BarButton("Next", Icons.next, "Next episode", reach, onClick = actions.next)
-                if (!room) Extras(state, actions, onPanel, reach, high = false)
-                if (state.laid) BarButton("Upright", Icons.phone, "Hold upright", reach) { actions.lay(false) }
+            val gap = if (reach.big) 8.dp else 0.dp
+            val tools = barTools(state, actions, onPanel, extras = !room)
+            // What does not fit whole stands behind More, with its words. The first ones always show, Next among them.
+            val measurer = rememberTextMeasurer(); val density = LocalDensity.current
+            val word = (if (reach.big) Type.title else Type.label).copy(fontWeight = FontWeight.Medium); val small = if (reach.big) Type.meta else Type.caption
+            fun wide(t: String, now: String? = null): Dp = with(density) { measurer.measure(t, word, maxLines = 1).size.width.toDp() + (now?.let { measurer.measure(it, small, maxLines = 1).size.width.toDp() + 8.dp } ?: 0.dp) } + reach.icon + 8.dp + BUTTON_PAD * 2 + gap
+            val left = this@BoxWithConstraints.maxWidth - wide("Fill screen")
+            val needs = tools.map { wide(it.text, it.now) }
+            val shown = if (needs.fold(0.dp) { x, n -> x + n } <= left) tools.size else {
+                var sum = wide("More"); var n = 0
+                for (w in needs) { if (sum + w > left) break; sum += w; n++ }
+                n.coerceAtLeast(minOf(3, tools.size))
+            }
+            Row(Modifier.weight(1f).goesOn(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                tools.take(shown).forEach { t -> BarButton(t.text, t.icon, t.label, reach, now = t.now, lit = t.lit, onClick = t.run) }
+                if (shown < tools.size) BarButton("More", Icons.more, "More buttons", reach) { PanelFrom.rest = tools.drop(shown).map { it.text }; onPanel(ChromePanel.More) }
             }
             // The picture's size keeps the corner where phone players put it, and says what a tap does.
             BarButton(if (state.fill) "Fit screen" else "Fill screen", if (state.fill) Icons.shrink else Icons.grow, reach = reach) { actions.setFill(!state.fill) }
-        }
+        } }
     }
+}
+
+/** One button of the lower bar, or one line behind More. */
+internal class Tool(val text: String, val icon: ImageVector, val label: String? = null, val now: String? = null, val lit: Boolean = false, val run: () -> Unit)
+
+/** The lower bar's buttons, the most used first. [extras] are the timer, the small window and the lock, which stand at the top where there is room. */
+internal fun barTools(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, extras: Boolean): List<Tool> = buildList {
+    add(Tool("Sound and subtitles", Icons.subtitles) { onPanel(ChromePanel.Tracks) })
+    if (state.episode) add(Tool("Episodes", Icons.episodes) { onPanel(ChromePanel.Episodes) })
+    else if (state.others) add(Tool("More to watch", Icons.episodes) { onPanel(ChromePanel.Others) })
+    if (state.episode && state.hasNext) add(Tool("Next", Icons.next, "Next episode", run = actions.next))
+    state.quality?.let { q -> add(Tool("Quality", Icons.layers, "Quality, now $q", q) { onPanel(ChromePanel.Quality) }) }
+    add(Tool("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) })
+    if (state.chapters.size > 1) add(Tool("Chapters", Icons.chapters) { onPanel(ChromePanel.Chapters) })
+    if (extras) {
+        add(Tool("Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), state.sleep, lit = state.sleep != null) { onPanel(ChromePanel.Sleep) })
+        if (state.smallWindow) add(Tool("Small window", Icons.pip, run = actions.smallWindow))
+        add(Tool("Lock", Icons.lock, "Lock the screen", run = actions.lock))
+    }
+    if (state.laid) add(Tool("Upright", Icons.phone, "Hold upright") { actions.lay(false) })
 }
 
 /** A row that goes on past its edge melts there, so nobody takes it for whole. */

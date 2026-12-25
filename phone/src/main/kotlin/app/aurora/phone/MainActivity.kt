@@ -29,6 +29,8 @@ class MainActivity : ComponentActivity() {
                 if (wanted && Build.VERSION.SDK_INT >= 33 && graph.keep[ASKED] == null) { graph.keep[ASKED] = "yes"; ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
             }
         }
+        // "Make room" with nothing of this app's to delete.
+        app.aurora.touch.MakeRoom.settings = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } }
         setContent { TouchApp(graph) }
     }
 
