@@ -64,7 +64,7 @@ fun ScoreMark(text: String, modifier: Modifier) {
 
 /** What a card shouts about, in the order that matters most. */
 enum class Callout(val short: String) {
-    NewSeries("New series"), NewSeason("New season"), NewEpisode("New episode"), Finale("Finale"), Added("Just added"),
+    NewSeries("New series"), NewSeason("New season"), NewEpisode("New episode"), Finale("Finale"), Added("Just in"),
 }
 
 fun calloutOf(item: Item, today: LocalDate = LocalDate.now()): Callout? {

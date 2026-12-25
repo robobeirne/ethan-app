@@ -98,7 +98,7 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
         }
         // One pass for each side. The shade carries a little of the picture's own colour, so the dark belongs to it.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.72f), 0.52f to shade.copy(alpha = 0.28f), 0.74f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.74f), 0.46f to shade.copy(alpha = 0.52f), 0.57f to shade.copy(alpha = 0.36f), 0.8f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) 0.86f else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
         if (Look.now.scene == app.aurora.silo.look.Scene.Blinds) BlindShadow(if (foot < 1f) 0.55f else 1f)
     }
