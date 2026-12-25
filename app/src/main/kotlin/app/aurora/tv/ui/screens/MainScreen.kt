@@ -31,6 +31,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -114,6 +115,7 @@ import app.aurora.tv.ui.components.Load
 import app.aurora.tv.ui.components.LocalTopTen
 import androidx.compose.foundation.relocation.bringIntoViewResponder
 import app.aurora.tv.ui.components.PillButton
+import app.aurora.tv.ui.components.playsWith
 import app.aurora.tv.ui.components.LocalOnArt
 import app.aurora.tv.ui.components.fillHere
 import app.aurora.tv.ui.components.inkHere
@@ -162,7 +164,11 @@ const val UPDATE_EVERY_MS = 4 * 3_600_000L
 /** True when [found] has not been offered yet: each version asks once, however often the app looks. */
 fun shouldPrompt(found: String, prompted: String): Boolean = found.isNotBlank() && found.removePrefix("v") != prompted.removePrefix("v")
 
-private val ROWS_TOP = 262.dp
+/** How far a page steps aside for the open menu, and how much of that it has done. */
+private val ASIDE = 168.dp
+private object Aside { var by by androidx.compose.runtime.mutableFloatStateOf(0f) }
+
+private val ROWS_TOP = 286.dp
 /** Whatever inside asks to be seen, the top of the whole block is what comes to the row pivot's [head]. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private class ToTop(private val head: Float) : androidx.compose.foundation.relocation.BringIntoViewResponder {
@@ -171,7 +177,7 @@ private class ToTop(private val head: Float) : androidx.compose.foundation.reloc
 }
 
 /** With Play in focus the words and buttons stand this much lower, so the picture has the page and one row looks in. */
-private val BILL_DROP = 45.dp
+private val BILL_DROP = 21.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
 private val ROW_HEAD = 38.dp
 
@@ -258,7 +264,18 @@ fun MainScreen(start: Tab) {
     val shown = if (graph.kids && tab !in KIDS_TABS && !(tab == Tab.Settings && graph.grownUp)) Tab.Home else tab
     val turn = rememberTabTurn(shown)
     val aside = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(railOpen) { aside.animateTo(if (railOpen) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft()) }
+    // Seven pictures down the side say little to someone new. The first few times the app opens they show their names
+    // for a moment by themselves, then step back. Focus stays on the page, and any key ends it.
+    var naming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (RailNames.shown || graph.settings.railShown >= RailNames.TIMES) return@LaunchedEffect
+        RailNames.shown = true
+        delay(RailNames.AFTER_MS)
+        if (railOpen || tab != Tab.Home || nav.stack.size > 1 || FocusTrail.panels > 0 || FocusTrail.last == null) return@LaunchedEffect
+        graph.settings.railShown++
+        naming = true; delay(RailNames.STAND_MS); naming = false
+    }
+    LaunchedEffect(railOpen || naming) { aside.animateTo(if (railOpen || naming) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft()) }
 
     CompositionLocalProvider(LocalRail provides focusRail) {
         app.aurora.tv.ui.theme.SkyBox(Modifier.semantics { paneTitle = tab.label }, follow = true) {
@@ -266,10 +283,13 @@ fun MainScreen(start: Tab) {
             Box(Modifier.fillMaxSize().graphicsLayer {
                 // With the menu open the page steps aside and into the dark. With a page on its way in, it rises.
                 val a = aside.value.coerceIn(0f, 1f)
-                alpha = 1f - 0.55f * a
-                translationX = 168.dp.toPx() * a
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-            }.then(endAsk).onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
+                translationX = ASIDE.toPx() * a; Aside.by = a
+            }.drawWithContent {
+                drawContent()
+                // A shade over the page, and never a page made thin: through thin cards the picture and the sky behind would show.
+                val a = aside.value.coerceIn(0f, 1f)
+                if (a > 0f) drawRect(G.ground, androidx.compose.ui.geometry.Offset(-ASIDE.toPx() * a, 0f), androidx.compose.ui.geometry.Size(size.width + ASIDE.toPx(), size.height), alpha = 0.55f * a)
+            }.onPreviewKeyEvent { naming = false; false }.then(endAsk).onFocusChanged { contentFocused = it.hasFocus }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(focusRail)) {
                 // Kids mode: its own Home, the library pages through the Kids catalog, and nothing else until a grown-up opens Settings.
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     alpha = turn.alpha; translationY = 18.dp.toPx() * turn.below
@@ -291,7 +311,7 @@ fun MainScreen(start: Tab) {
                 } }
                 turn.old?.let { p -> androidx.compose.foundation.Image(p, null, Modifier.fillMaxSize().graphicsLayer { alpha = turn.oldAlpha }) }
             }
-            SideRail(tab, railFocus, railGate, onOpen = { if (it && !railOpen) leftFrom = FocusTrail.lastOutside(railFocus.values); railOpen = it }, onRight = { toPage() }) { t ->
+            SideRail(tab, railFocus, railGate, naming, onOpen = { if (it && !railOpen) leftFrom = FocusTrail.lastOutside(railFocus.values); railOpen = it }, onRight = { toPage() }) { t ->
                 // Another tab chosen here: the pages put aside for the profile's page are not coming back.
                 if (t != Tab.You) nav.forgetAside()
                 tab = t; leftFrom = null
@@ -308,6 +328,19 @@ fun MainScreen(start: Tab) {
             if (PendingUpdate.prompt && PendingUpdate.offer != null) UpdatePanel(PendingUpdate.offer) { PendingUpdate.prompt = false }
         }
     }
+}
+
+/**
+ * Continue Watching stands as two rows, films and series. When one of the two holds a single title the page would open
+ * on a row with a hole in it: the two then stand as one, last watched first.
+ */
+internal fun joinLonely(rows: List<HomeSection>): List<HomeSection> {
+    val at = rows.indexOfFirst { it.isResumeRow }
+    val a = rows.getOrNull(at) ?: return rows
+    val b = rows.getOrNull(at + 1)?.takeIf { it.isResumeRow } ?: return rows
+    if (minOf(a.items.size, b.items.size) != 1) return rows
+    val one = b.copy(title = "Continue watching", items = app.aurora.silo.discover.Continue.recentFirst(a.items + b.items))
+    return rows.take(at) + one + rows.drop(at + 2)
 }
 
 /** What a card alone in its row is: the time left or its facts, then its story in two lines. */
@@ -418,7 +451,7 @@ fun RailPage(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalRail provides openRail) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(openRail)) { content() }
-            if (summoned) SideRail(tab, railFocus, railGate, onOpen = { open ->
+            if (summoned) SideRail(tab, railFocus, railGate, false, onOpen = { open ->
                 if (open) { if (!railOpen) leftFrom = FocusTrail.lastOutside(railFocus.values); railOpen = true } else if (railOpen) { railOpen = false; summoned = false }
             }, onRight = { toPage() }) { t -> nav.home(t) }
         }
@@ -426,10 +459,11 @@ fun RailPage(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGate, onOpen: (Boolean) -> Unit, onRight: () -> Boolean, onSelect: (Tab) -> Unit) {
+private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGate, naming: Boolean, onOpen: (Boolean) -> Unit, onRight: () -> Boolean, onSelect: (Tab) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    var open by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    val open = held || naming
     val width by animateDpAsState(if (open) 236.dp else G.railW, app.aurora.tv.ui.theme.Motion.soft(), label = "rail")
     val labels by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-labels")
     val shade by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-shade")
@@ -442,7 +476,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
     Column(
         Modifier.fillMaxHeight().width(width)
             .padding(start = 12.dp, top = G.safeTop, bottom = G.safeBottom)
-            .onFocusChanged { open = it.hasFocus; onOpen(it.hasFocus) }
+            .onFocusChanged { held = it.hasFocus; onOpen(it.hasFocus) }
             // Right always returns to the page. The open rail covers the page's first column, and the
             // TV's own search for "the nearest thing to the right" can find nothing, as on Categories.
             .onPreviewKeyEvent { e ->
@@ -482,12 +516,12 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
             val mark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-you")
             // The face wears a ring where the other destinations carry a dot.
             if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = 4.dp).size(36.dp).border(2.dp, mark, CircleShape))
-            Row(Modifier.fillMaxWidth().height(44.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(44.dp).background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
-                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-8).dp).size(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape), contentAlignment = Alignment.Center) {
-                        T(if (unread > 9) "9+" else "$unread", Type.caption, color = G.ground, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
+                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                        T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = G.ground, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Gap(w = 12.dp)
@@ -516,11 +550,10 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
 private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
     val spoken = (if (badge > 0) "$name, $badge unread" else name) + if (selected) ", selected" else ""
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().height(40.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(40.dp).background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> G.onFocus; selected -> G.ink; else -> G.ink.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.spec.light) 0.78f else 0.66f) }
             Box {
-                // The gear fills its square to the corners: drawn a little smaller, it weighs the same as the rest.
-                Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Icon(icon, if (icon === Icons.gear) 18.dp else 20.dp, c) }
+                Icon(icon, 20.dp, c)
                 if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp).defaultMinSize(minWidth = 18.dp).height(18.dp).background(G.accent, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                     T(if (badge > 9) "9+" else "$badge", Type.caption, color = G.onAccent, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
                 }
@@ -548,6 +581,15 @@ class RailGate {
         open = true
         try { return focus() } finally { open = false }
     }
+}
+
+/** The side menu's names, shown by themselves on the first openings of the app. */
+object RailNames {
+    /** Once for each run of the app. */
+    @Volatile var shown = false
+    const val TIMES = 3
+    const val AFTER_MS = 2_500L
+    const val STAND_MS = 3_000L
 }
 
 /** The pages Kids mode keeps in the side bar. */
@@ -641,7 +683,7 @@ fun RowsPage(
             val keepWatched = s.isResumeRow || app.aurora.tv.OwnRows.indexOf(s.id) != null
             val shown = s.items.filter { "${s.id}|${it.id}" !in hidden && "*|${it.detailTarget}" !in hidden && (!settings.hideWatched || keepWatched || !it.played) }
             s.copy(items = if (s.id in more) shown.take(SEE_ALL_AFTER) else shown)
-        }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }
+        }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }.let(::joinLonely)
     }
 
     // The film the billboard leads with. Taken out of Continue Watching here, the next one steps up.
@@ -694,7 +736,8 @@ fun RowsPage(
     CompositionLocalProvider(LocalTopTen provides topTen) {
         Box(Modifier.fillMaxSize()) {
             val drop by androidx.compose.animation.core.animateFloatAsState(if (atTop) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "bill-drop")
-            Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop })
+            // With the menu open the words step aside. The picture stays where it is, edge to edge: moved with them it left a seam.
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ASIDE.toPx() * Aside.by }) { Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop }) }
             Box(Modifier.fillMaxWidth().height(ROWS_TOP - 24.dp).graphicsLayer { translationY = BILL_DROP.toPx() * drop }.padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
                 HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true && !graph.kids, carryOn = featured?.id?.takeIf { featured.progress != null }) { item ->
                     // The focused row's heading has scrolled away: say why this film is offered.
@@ -714,12 +757,12 @@ fun RowsPage(
             val pivotCards = remember(density) { PivotSpec(with(density) { G.contentX.toPx() }) }
             CompositionLocalProvider(LocalBringIntoViewSpec provides pivotRows) {
                 // Cards gone by on the left leave before the rail’s icons, and rows gone by above leave before the film’s words.
-                LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP).fadeEdges(top = 5.dp, bottom = 0.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(bottom = 260.dp)) {
+                LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP).fadeEdges(top = 5.dp, bottom = 28.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(bottom = 260.dp)) {
                     item(key = "billboard") { CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) {
                         Row(Modifier.onPreviewKeyEvent { e ->
                             // The film on the billboard has the menu its card would have: it can leave Continue Watching from here too.
                             if (e.key == androidx.compose.ui.input.key.Key.Menu && lead != null) { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) menu = leadRow to lead; true } else false
-                        }.bringIntoViewResponder(wholeBill).padding(start = G.contentX, bottom = 32.dp, top = BILL_DROP + 4.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        }.playsWith(lead?.takeIf { f -> f.playTarget.isNotEmpty() }?.let { f -> { nav.go(Route.Player(PlayRequest(f.playTarget))) } }).bringIntoViewResponder(wholeBill).padding(start = G.contentX, bottom = 32.dp, top = BILL_DROP + 4.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val f = lead
                             if (f != null) {
                                 PillButton(if (f.progress != null) "Resume" else "Play", Icons.play, lead = true, onClick = { nav.go(Route.Player(PlayRequest(f.playTarget))) },
@@ -758,7 +801,11 @@ fun RowsPage(
                                     // A row of collections an admin set up in Silo: Pixar, Christmas, Oscar winners.
                                     CardRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                                         items(s.collections, key = { it.id }) { c ->
-                                            CollectionCard(c, onFocus = { if (it) { focused = null; focusKey = null } }) {
+                                            val key = "${s.id}|col:${c.id}"
+                                            val fr = remember { FocusRequester() }
+                                            DisposableEffect(key) { cardFocus[key] = fr; onDispose { if (cardFocus[key] === fr) cardFocus.remove(key) } }
+                                            if (restorePending && key == focusKey) LaunchedEffect(Unit) { if (fr.focusSoon()) restorePending = false }
+                                            CollectionCard(c, Modifier.focusRequester(fr), onFocus = { if (it) { restorePending = false; focused = null; focusKey = key; focusAt = null } }) {
                                                 nav.go(Route.Collection(c.id, c.title, server = c.source != "user"))
                                             }
                                         }
@@ -1042,7 +1089,7 @@ private fun HomeTab() {
 @Composable
 fun WordDoor(text: String, modifier: Modifier = Modifier, on: Boolean = false, fr: FocusRequester? = null, spoken: String? = null, trail: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     Focusable(onClick, modifier, shape = CircleShape, scale = 1.04f, ring = false, focusRequester = fr, label = spoken ?: text) { f ->
-        Row(Modifier.background(if (f) G.focus else Color.Transparent).height(34.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value).height(34.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> G.onFocus; on -> inkHere(); else -> inkDimHere() }
             T(text, if (on) Type.label else Type.meta, color = c, maxLines = 1, shadow = !f && (LocalOnArt.current || !app.aurora.tv.ui.theme.Look.now.spec.light))
             trail?.invoke(c)
@@ -1365,7 +1412,7 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
     val type = if (kind == "movies") "movie" else "series"
     val scores = rememberScoreSorts(type)
     val sorts = withScores(gridSorts(kind), scores)
-    var sort by remember { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> gridSorts(kind).any { it.first == v } } ?: sorts.first().first) }
+    var sort by rememberSaveable(kind) { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> gridSorts(kind).any { it.first == v } } ?: sorts.first().first) }
     var flip by rememberSaveable(kind) { mutableStateOf(false) }
     // A score sort the server turns out to lack falls back to the first sort.
     // Only once the check is done, so a saved Tomatometer sort isn't lost while it runs.
@@ -1374,9 +1421,13 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
     androidx.activity.compose.BackHandler(onBack = onBack)
     // A to Z: Silo's letter index gives where each letter starts, and the grid restarts there.
     var jump by rememberSaveable(kind) { mutableStateOf<Letter?>(null) }
+    // The order the list stood in before a letter turned it to A to Z. It comes back when the jump is taken back, and the saved order never changes for a letter.
+    var wasSort by rememberSaveable(kind) { mutableStateOf<String?>(null) }
+    var wasFlip by rememberSaveable(kind) { mutableStateOf(false) }
+    val lettersIn = remember { FocusRequester() }
     val gridFirst = remember { FocusRequester() }
     // Back after a jump returns to the start of the list before it leaves the grid.
-    androidx.activity.compose.BackHandler(enabled = jump != null && FocusTrail.panels == 0) { jump = null }
+    androidx.activity.compose.BackHandler(enabled = (jump != null || wasSort != null) && FocusTrail.panels == 0) { jump = null; wasSort?.let { sort = it; flip = wasFlip; wasSort = null } }
     // The letters stand beside every order. In another order a letter also turns the list to A to Z: nobody has to sort first to jump.
     val byTitle = sort == "title"
     val lettersFlip = byTitle && flip
@@ -1410,6 +1461,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
             // Eight sort chips in a row ran off the right edge.
             Chip("Sort: " + sortName(sort, sorts), icon = Icons.chevronDown, focusRequester = fr) { sortOpen = true }
             if (sort != "random") directionLabels(sort).let { (usual, other) -> Chip(if (flip) other else usual, icon = Icons.sort) { flip = !flip; jump = null } }
+            // The letters stand at the far edge of the posters. This chip goes there from here.
+            if (!letters.isNullOrEmpty() && loader.load is Load.Ready) Chip("Go to a letter", icon = Icons.sort) { scope.launch { lettersIn.focusSoon() } }
             // Under the tab strip the count moves here, beside the sorts.
             if (header != null) count?.let { Box(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp)) { T(it, Type.meta) } }
         }
@@ -1421,8 +1474,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
                     val paged = rememberPaged("grid|$kind|$sort|$flip|${graph.settings.foreignApart}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip, graph.settings.foreignApart).copy(cursor = c)) }
                     PosterGrid(null, paged.items, loader::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = { gridCaption(it, sort) }, onNearEnd = paged::more, more = paged,
                         total = (l.value.total ?: 0), before = jump?.position ?: 0)
-                    if (!letters.isNullOrEmpty()) LetterRail(letters, if (byTitle) jump?.letter ?: letters.first().letter else null) { picked ->
-                        if (!byTitle) { sort = "title"; flip = false; if (kind == "movies") s.filmsSort = "title" else s.seriesSort = "title" }
+                    if (!letters.isNullOrEmpty()) LetterRail(letters, enter = lettersIn, current = if (byTitle) jump?.letter ?: letters.first().letter else null) { picked ->
+                        if (!byTitle) { wasSort = sort; wasFlip = flip; sort = "title"; flip = false }
                         jump = picked.takeIf { it.position > 0 }
                     }
                     if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }
@@ -1434,7 +1487,7 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
         startShuffle(graph.catalog, nav, scope, "library", id)
     }, ticks = false) { pickLibrary = false }
     OptionPanel(if (sortOpen) "Sort All $word by" else null, sorts.map { (k, label) -> k to if (k == "title") "Title" else label }, sort, { k ->
-        if (k != sort) { sort = k; flip = false; jump = null; if (kind == "movies") s.filmsSort = k else s.seriesSort = k }
+        if (k != sort) { sort = k; flip = false; jump = null; wasSort = null; if (kind == "movies") s.filmsSort = k else s.seriesSort = k }
     }) { sortOpen = false }
     }
     // Under the tab strip, focus stays on the tab that opened the grid.
@@ -1446,10 +1499,10 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
  * from the grid's last column and goes back with Left; the grid keeps first focus.
  */
 @Composable
-internal fun LetterRail(letters: List<Letter>, current: String?, onPick: (Letter) -> Unit) {
+internal fun LetterRail(letters: List<Letter>, current: String?, enter: FocusRequester? = null, onPick: (Letter) -> Unit) {
     val state = rememberLazyListState()
     androidx.compose.foundation.lazy.LazyColumn(
-        Modifier.width(40.dp).fillMaxHeight().padding(end = 8.dp).focusRestorer(),
+        Modifier.width(40.dp).fillMaxHeight().padding(end = 8.dp).then(if (enter != null) Modifier.focusRequester(enter) else Modifier).focusRestorer(),
         state = state, contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1459,7 +1512,7 @@ internal fun LetterRail(letters: List<Letter>, current: String?, onPick: (Letter
             val on = l.letter == current
             Focusable({ onPick(l) }, Modifier.size(32.dp, 26.dp), shape = RoundedCornerShape(G.rSmall), scale = 1.15f, ring = false,
                 label = "Jump to ${if (l.letter == "#") "numbers and symbols" else l.letter}, ${titlesLabel(l.count)}") { f ->
-                Box(Modifier.fillMaxSize().background(if (f) G.focus else Color.Transparent), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value), contentAlignment = Alignment.Center) {
                     T(l.letter, Type.label, color = when { f -> G.onFocus; on -> G.ink; else -> G.inkDim }, weight = if (on) FontWeight.Bold else null)
                 }
             }
@@ -1561,6 +1614,8 @@ private fun MyListTab() {
     var sort by rememberSaveable { mutableStateOf("added") }
     // The order the saved titles were last in: the Saved chip comes back to it from Watched or Collections.
     var listSort by rememberSaveable { mutableStateOf("added") }
+    // Only what is still to watch, in whatever order is chosen.
+    var unseen by rememberSaveable { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<app.aurora.silo.RequestMedia?>(null) }
@@ -1587,7 +1642,7 @@ private fun MyListTab() {
     val have = (loader.load as? Load.Ready)?.value
     val rated = have?.any { it.ratingImdb != null } != false
     val tmdb = have?.any { it.ratingTmdb != null } != false
-    val listSorts = listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, ("tmdb" to "TMDB score").takeIf { tmdb }, "unwatched" to "Not watched")
+    val listSorts = listOfNotNull("added" to "Order added", "az" to "A to Z", ("score" to "IMDb score").takeIf { rated }, ("tmdb" to "TMDB score").takeIf { tmdb })
     val inList = sort !in setOf("collections", "watched", "hidden", "requests", "saved")
     val chips: @Composable () -> Unit = {
         Chip("Saved", selected = inList) { sort = listSort }
@@ -1596,6 +1651,7 @@ private fun MyListTab() {
         if (graph.features.hiddenList) Chip("Hidden", selected = sort == "hidden") { sort = "hidden" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
         if ((titlesOn.load as? Load.Ready)?.value == true) Chip("Not on server", selected = showSaved) { sort = "saved" }
+        if (inList) Chip("Not watched", selected = unseen) { unseen = !unseen }
         // The sort is small: its name shows only when it is not the usual one.
         if (inList) Chip(if (sort == "added") "Sort" else listSorts.firstOrNull { it.first == sort }?.second?.let { "Sort: $it" } ?: "Sort", icon = Icons.chevronDown) { sortOpen = true }
     }
@@ -1631,16 +1687,15 @@ private fun MyListTab() {
                             "az" -> l.value.sortedBy { it.title.removePrefix("The ").lowercase() }
                             "score" -> l.value.sortedByDescending { it.ratingImdb ?: 0.0 }
                             "tmdb" -> l.value.sortedByDescending { it.ratingTmdb ?: 0.0 }
-                            "unwatched" -> l.value.filter { !it.played }
                             else -> l.value
-                        }
+                        }.filter { !unseen || !it.played }
                         val offers by androidx.compose.runtime.produceState(remember(l.value) { worthSaving(graph.memoryHome().orEmpty(), l.value) }, l.value) {
                             // Opened before Home was: the rows kept on disk answer, or the server does.
                             if (value.isEmpty() && l.value.size <= SHORT_LIST) runCatching {
                                 worthSaving(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home(), l.value)
                             }.onSuccess { value = it }
                         }
-                        if (items.isEmpty()) app.aurora.tv.ui.components.EmptySpot("Everything here is watched", "Your whole list still holds every title.", app.aurora.tv.ui.components.Icons.check, "Show the whole list", grab = false) { sort = "added" }
+                        if (items.isEmpty()) app.aurora.tv.ui.components.EmptySpot("Everything here is watched", "Your whole list still holds every title.", app.aurora.tv.ui.components.Icons.check, "Show the whole list", grab = false) { unseen = false }
                         else PosterGrid(null, items, loader::retry, topPad = 0.dp, caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
                             after = if (items.size <= SHORT_LIST) offers.takeIf { it.isNotEmpty() }?.let { "You might add" to it } else null)
                     }
@@ -1675,7 +1730,7 @@ fun PosterGrid(
     items: List<Item>,
     refresh: () -> Unit,
     modifier: Modifier = Modifier,
-    topPad: Dp = G.safeTop + 6.dp,
+    topPad: Dp = G.safeTop + 8.dp,
     firstFocus: FocusRequester? = null,
     subtitle: String? = null,
     chips: (@Composable () -> Unit)? = null,
@@ -1710,7 +1765,14 @@ fun PosterGrid(
     val restoreAt = remember {
         lastId?.let { id -> shown.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: lastAt.takeIf { it >= 0 && shown.isNotEmpty() }?.coerceAtMost(shown.lastIndex) } ?: -1
     }
+    // The same for the shelf under a short list: its heading takes one place in the grid.
+    val restoreAfter = remember { lastId?.takeIf { id -> after?.second.orEmpty().any { "after-${it.id}" == id } } }
     LaunchedEffect(Unit) {
+        if (restoreAfter != null) {
+            val at = shown.size + 1 + after!!.second.indexOfFirst { "after-${it.id}" == restoreAfter }
+            if (gridState.layoutInfo.visibleItemsInfo.none { it.index == at }) gridState.scrollToItem(at)
+            delay(80); back.focusSoon(); return@LaunchedEffect
+        }
         if (restoreAt < 0) return@LaunchedEffect
         if (gridState.layoutInfo.visibleItemsInfo.none { it.index == restoreAt }) gridState.scrollToItem(restoreAt)
         delay(80) // after the page's own first focus
@@ -1785,8 +1847,9 @@ fun PosterGrid(
                 }
                 after?.takeIf { it.second.isNotEmpty() }?.let { (name, list) ->
                     item(key = "after", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { T(name, Type.heading, Modifier.layout { m, c -> val t = m.measure(c); val up = 8.dp.roundToPx(); layout(t.width, t.height - up) { t.place(0, 0) } }) }
-                    itemsIndexed(list, key = { _, it -> "after-${it.id}" }) { _, item ->
-                        PosterCard(item, onClick = { openItem(nav, item, false) }, modifier = Modifier.fillMaxWidth(), onMenu = { menu = item })
+                    itemsIndexed(list, key = { _, it -> "after-${it.id}" }) { i, item ->
+                        val key = "after-${item.id}"
+                        PosterCard(item, onClick = { openItem(nav, item, false) }, modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) { lastId = key; lastAt = -1 } }.then(if (key == restoreAfter) Modifier.focusRequester(back) else Modifier), onMenu = { menu = item })
                     }
                 }
                 if (more?.failed == true) item(key = "more-failed", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -1814,7 +1877,7 @@ fun PosterGrid(
 
 /** A grid of landscape cards for search results and More Like This. */
 @Composable
-fun CardGrid(title: String?, items: List<Item>, modifier: Modifier = Modifier, columns: Int = 4, topPad: Dp = G.safeTop + 6.dp,
+fun CardGrid(title: String?, items: List<Item>, modifier: Modifier = Modifier, columns: Int = 4, topPad: Dp = G.safeTop + 8.dp,
              /** Where the grid opens, and what each card wears so the page knows which one it was left from. */
              startAt: Int = 0, mark: (Int) -> Modifier = { Modifier }, onMenu: ((Item) -> Unit)? = null) {
     val nav = LocalNav.current
@@ -1843,8 +1906,8 @@ fun ChipRule() {
 
 /** A small pill used for sorts and filters. */
 @Composable
-fun Chip(label: String, selected: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focusRequester: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
-    Focusable(onClick, shape = CircleShape, scale = 1.04f, ring = false, focusRequester = focusRequester, onFocus = onFocus, label = if (selected) "$label, selected" else null) { f ->
+fun Chip(label: String, selected: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focusRequester: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    Focusable(onClick, shape = CircleShape, scale = 1.04f, ring = false, onLongClick = onLong, focusRequester = focusRequester, onFocus = onFocus, label = if (selected) "$label, selected" else null) { f ->
         Row(
             // A white ring means focus, on cards. The chosen chip says so with a tick and a brighter fill instead.
             Modifier.background(when { f -> G.focus; selected -> fillHere(0.38f); else -> fillHere(0.08f) })

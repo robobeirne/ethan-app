@@ -262,7 +262,7 @@ internal fun LookPanel() {
         Head("Behind the letters")
         Choices(SUB_GROUNDS, Prefs.subGround, "Behind the letters") { Prefs.chooseSubGround(it) }
         Head("Height")
-        Choices(SUB_HEIGHTS.map { (k, v) -> k to if (k == "middle") "Higher" else v }, Prefs.subHeight, "Height") { Prefs.chooseSubHeight(it) }
+        Choices(SUB_HEIGHTS, Prefs.subHeight, "Height") { Prefs.chooseSubHeight(it) }
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -417,7 +417,7 @@ private fun AboutTitle(first: Item, from: String, desk: PlayerDesk, onBack: () -
     fault?.let { T(it, Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = G.alert) }
     Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PillButton("Play", Icons.play, primary = true, label = "Play ${i.title}", onClick = { desk.play(i); onDone() })
-        PillButton("My List", if (listed) Icons.check else Icons.plus, label = if (listed) "Take out of My List" else "Add to My List", onClick = {
+        PillButton("My List", if (listed) Icons.check else Icons.plus, label = if (listed) "Remove from My List" else "Add to My List", onClick = {
             val to = !listed
             listed = to; fault = null
             scope.launch { try { desk.list(i, to) } catch (c: CancellationException) { throw c } catch (e: Throwable) { listed = !to; fault = failureText(e) } }

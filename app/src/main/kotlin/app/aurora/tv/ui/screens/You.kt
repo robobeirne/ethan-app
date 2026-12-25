@@ -139,7 +139,15 @@ fun YouTab() {
                         CardRow(Modifier.offset(x = (-4).dp), contentPadding = PaddingValues(top = 4.dp, bottom = 2.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(others.size, key = { others[it].id }) { i ->
                                 val who = others[i]
-                                ProfileTile(who, if (start == null && who.id == next) back else null, size = 52.dp, onFocus = { YouMemo.last = null }) { if (who.hasPin) pinFor = who else become(graph, nav, who) }
+                                ProfileTile(who, if (start == null && who.id == next) back else null, size = 52.dp, onFocus = { YouMemo.last = null }) {
+                                    if (who.hasPin) pinFor = who else {
+                                        // One press is enough to change who is watching, so one press takes it back.
+                                        // Not into a profile with a PIN: that door asks for its number.
+                                        val was = p; val token = graph.store.profileToken
+                                        become(graph, nav, who)
+                                        if (was != null && !was.hasPin) app.aurora.tv.ui.components.Undo.after("${who.name} is watching now") { become(graph, nav, was, token) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -151,7 +159,7 @@ fun YouTab() {
         item(key = "doors") {
             Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 doors.forEachIndexed { i, d ->
-                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f), if (d.key == start || start == null && next == null && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
+                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f).height(124.dp), if (d.key == start || start == null && next == null && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
                 }
             }
         }

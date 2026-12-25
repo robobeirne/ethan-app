@@ -59,6 +59,9 @@ class CollectionsState(val collections: List<PersonalCollection>, val caps: Coll
     }
 }
 
+/** The tile that adds a list. */
+private const val ADD = "add"
+
 /** Loads collections, capabilities and, when MDBList is connected, the account's lists. Never fails as a whole. */
 suspend fun loadCollections(catalog: app.aurora.silo.Catalog): CollectionsState {
     val caps = runCatching { catalog.collectionCapabilities() }.getOrDefault(CollectionCapabilities())
@@ -79,7 +82,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
-    val first = remember { FocusRequester() }
+    val spot = app.aurora.tv.ui.components.rememberSpot()
     val importable = state.importable
     val canAdd = state.caps.mdbListAccountLists && importable.isNotEmpty()
 
@@ -92,6 +95,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
         )
         return
     }
+    spot.open(state.collections.map { it.id } + ADD)
     LazyVerticalGrid(
         GridCells.FixedSize(240.dp), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 48.dp),
@@ -99,12 +103,12 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
     ) {
         items(state.collections.size) { i ->
             val c = state.collections[i]
-            CollectionTile(c, if (i == 0) first else null) { nav.go(Route.Collection(c.id, c.name)) }
+            CollectionTile(c, null, spot.here(c.id)) { nav.go(Route.Collection(c.id, c.name)) }
         }
         if (canAdd) item {
-            Focusable({ picking = true }, Modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = if (state.collections.isEmpty()) first else null,
+            Focusable({ picking = true }, spot.here(ADD).size(TILE_W, TILE_H), scale = 1.04f,
                 label = "Add a list from MDBList") { f ->
-                Box(Modifier.fillMaxSize().background(if (f) G.focus else G.surface))
+                Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.surface).value))
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (busy != null) Spinner(24.dp, if (f) G.onFocus else G.ink) else Icon(Icons.plus, 28.dp, if (f) G.onFocus else G.ink)
                     Gap(h = 8.dp)
@@ -114,7 +118,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(Unit) { first.focusSoon() }
+    LaunchedEffect(Unit) { spot.focus.focusSoon() }
     OptionPanel(
         if (picking) "Add from MDBList" else null,
         importable.map { it.url to accountListLabel(it) },
@@ -150,7 +154,7 @@ fun accountListLabel(l: MdbListAccountList): String {
 }
 
 @Composable
-private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, onClick: () -> Unit) {
+private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, modifier: Modifier, onClick: () -> Unit) {
     val graph = LocalGraph.current
     // Silo composes a poster collage for a collection without art; the demo and older servers fall back to the first title.
     val art = rememberLoader("col-art" to c.id) {
@@ -158,7 +162,7 @@ private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, onClick: 
             ?.let { it.backdropUrl ?: it.posterUrl }
     }
     val url = (art.load as? Load.Ready)?.value
-    Focusable(onClick, Modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = fr, label = "${c.name}, ${titlesLabel(c.itemCount)}") {
+    Focusable(onClick, modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = fr, label = "${c.name}, ${titlesLabel(c.itemCount)}") {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))

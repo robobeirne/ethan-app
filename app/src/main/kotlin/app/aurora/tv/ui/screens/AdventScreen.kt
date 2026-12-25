@@ -86,7 +86,7 @@ fun AdventScreen() {
             is Load.Ready -> {
                 val doors = l.value
                 val focused = doors.getOrNull(focusedDay - 1)
-                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
+                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f)) {
                             MarqueeText("Advent $year", 40.sp)

@@ -128,7 +128,8 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, restore: String?, 
     val at = remember(doors) { doors.indexOfFirst { it.key == restore }.coerceAtLeast(0) }
     val state = rememberLazyListState(at)
     val names = remember(doors) { doors.map { it.name } }
-    Column(Modifier.padding(bottom = 16.dp)) {
+    // The heading that follows begins below the screen's edge, never across it.
+    Column(Modifier.padding(bottom = 32.dp)) {
         RowHeading(title, count = doors.size)
         CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(doors, key = { it.key }) { d ->

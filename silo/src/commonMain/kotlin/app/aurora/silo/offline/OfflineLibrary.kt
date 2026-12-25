@@ -177,6 +177,8 @@ class OfflineLibrary(
     /** The bytes every file here takes, for this profile. */
     fun used(items: List<LocalDownload> = mine()): Long = items.sumOf { if (it.stage == Stage.Done) it.bytes else _live.value[it.key]?.done ?: it.done }
     fun free(): Long = host.freeBytes()
+    /** What a new download may take: the free space, less what the others on their way still need and the part that always stays free. */
+    fun room(): Long = (host.freeBytes() - OfflineRules.KEEP_FREE - book.value.items.filter { it.active || it.stage == Stage.Paused }.sumOf { (it.bytes - (_live.value[it.key]?.done ?: it.done)).coerceAtLeast(0) }).coerceAtLeast(0)
     /** The connection as it is now. */
     fun reach(): Net = host.net()
     /** True where the phone's own system moves the files, as on an iPhone. */

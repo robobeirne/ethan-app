@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -97,7 +102,9 @@ fun Snow(modifier: Modifier = Modifier.fillMaxSize(), flakes: Int = 46, clear: a
             // How far outside the quiet part the flake is, up to a twelfth of the page.
             val out = if (clear == null) 1f else (maxOf(clear.left - x / size.width, x / size.width - clear.right, clear.top - y / size.height, y / size.height - clear.bottom) * 12f).coerceIn(0f, 1f)
             // A flake is a soft light with no edge. A hard dot reads as dust on the glass.
-            val c = Offset(x, y); val r = s[3].dp.toPx() * 2.6f; val a = (0.3f + 0.45f * s[4]) * out
+            val c = Offset(x, y); val r = s[3].dp.toPx() * 2.6f; var a = (0.3f + 0.45f * s[4]) * out
+            // The last of its fall it melts away: no flake is cut by an edge.
+            a *= ((size.height - y) / size.height * 6f).coerceIn(0f, 1f)
             if (out > 0f) drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(0f to Color.White.copy(alpha = a), 0.35f to Color.White.copy(alpha = a * 0.7f), 1f to Color.Transparent, center = c, radius = r), r, c)
         }
     }
@@ -191,29 +198,41 @@ fun LoungeTab() {
     }.value
     val pictures = remember(tiles.map { it.art }, history, home) { shareArt(tiles.map { it.art }, history.orEmpty().mapNotNull { it.seriesBackdropUrl ?: it.backdropUrl } + home) }
 
-    val names = tiles.map { it.name }
-
+    // One thing leads: what is on right now. Beside it the two you are in the middle of. Every other door stands in one row under its own sign.
+    val lead = if (channels?.isEmpty() == true) 0 else tiles.indexOfFirst { it.name == "Channels" }
+    val advent = tiles.indexOfFirst { it.name == "Advent Calendar" }.takeIf { it >= 0 && day !in opened }
+    val beside = (listOfNotNull(tiles.indexOfFirst { it.name == "Sagas" }, advent) + tiles.indices).filter { it >= 0 && it != lead }.distinct().take(2)
+    val others = tiles.indices.filter { it != lead && it !in beside }
+    fun door(i: Int) = doors.getOrPut(tiles[i].name) { FocusRequester() }
     app.aurora.tv.ui.theme.SkyBox {
-        // Behind the tiles, and clear of the heading.
-        if (festive(graph)) Snow(clear = androidx.compose.ui.geometry.Rect(0.06f, 0.04f, 0.70f, 0.22f))
-        Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp)) {
-            MarqueeText("The Lounge", 40.sp)
-            T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body)
+        // In the sky above the doors, and in front of nothing.
+        if (festive(graph)) Snow(Modifier.fillMaxWidth().height(112.dp), flakes = 22, clear = androidx.compose.ui.geometry.Rect(0.06f, 0.2f, 0.66f, 1f))
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+            MarqueeText("The Lounge", 40.sp, Modifier.padding(start = G.contentX))
+            T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body, Modifier.padding(start = G.contentX))
             Gap(h = 12.dp)
-            // As far apart downwards as sideways. A last row that is short of a tile shares its width out, so no hole is left.
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                tiles.withIndex().chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (i, t) ->
-                            val door = remember(t.name) { doors.getOrPut(t.name) { FocusRequester() } }
-                            LoungeTile(t.name, t.line, pictures[i], Modifier.weight(1f), door, names, onFocus = { lastDoor.value = t.name }, onClick = t.go)
-                        }
+            Row(Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(208.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                val t = tiles[lead]
+                LoungeTile(t.name, if (onAir != null && t.name == "Channels") "On now: ${onAir.now.item.title}, ${leftText(onAir.leftSeconds)}" else t.line, pictures[lead], Modifier.weight(1f).fillMaxHeight(), door(lead), onFocus = { lastDoor.value = t.name }, big = true, onClick = t.go)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                    beside.forEach { i ->
+                        val b = tiles[i]
+                        // A door with no picture of its own stands under its sign, never under a borrowed one.
+                        LoungeTile(b.name, b.line, b.art, Modifier.weight(1f).fillMaxWidth(), door(i), onFocus = { lastDoor.value = b.name }, number = "$day", onClick = b.go)
                     }
+                }
+            }
+            Gap(h = 8.dp)
+            CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                items(others.size, key = { tiles[others[it]].name }) { at ->
+                    val i = others[at]; val o = tiles[i]
+                    SignTile(o.name, o.line, "$day", Modifier.size(140.dp, 144.dp), door(i), { lastDoor.value = o.name }, o.go)
                 }
             }
         }
     }
-    LaunchedEffect(Unit) { if (lastDoor.value?.let { doors[it] }?.focusSoon() != true) doors["Sagas"]?.focusSoon() }
+    val first = tiles[lead].name
+    LaunchedEffect(first) { if (lastDoor.value?.let { doors[it] }?.focusSoon() != true) doors[first]?.focusSoon() }
 }
 
 /** Gives each place in [own] a picture: its own, else the next of [pool] that hangs nowhere yet, else one that does. */
@@ -231,16 +250,20 @@ internal fun shareArt(own: List<String?>, pool: List<String>): List<String?> {
  * same cloth, so the names of a row share one line.
  */
 @Composable
-internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modifier, fr: FocusRequester?, among: List<String> = emptyList(), onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modifier, fr: FocusRequester?, among: List<String> = emptyList(), onFocus: (() -> Unit)? = null, big: Boolean = false, number: String? = null, onClick: () -> Unit) {
     var tint by remember(art) { mutableStateOf(G.artShade) }
-    Focusable(onClick, modifier.height(124.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
+    Focusable(onClick, modifier.heightIn(min = 90.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = if (big) 1.03f else 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
         Box(Modifier.fillMaxSize().background(G.artShade))
         if (art != null) Art(art, Modifier.fillMaxSize().asideFromWords(), placeholder = Color.Transparent, onColor = { tint = it })
         // The shade under the words carries a little of the picture's own colour.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.22f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.10f), 0.42f to shade.copy(alpha = 0.38f), 0.72f to shade.copy(alpha = 0.86f), 1f to shade.copy(alpha = 0.95f))))
+        if (art == null) LOUNGE_SIGNS[name]?.let { sign ->
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(0f to sign.tint.copy(alpha = 0.10f), 1f to sign.tint.copy(alpha = 0.42f))))
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp)) { SignArt(name, 72.dp, number) }
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 12.dp, bottom = 12.dp)) {
-            app.aurora.tv.ui.components.FitLine(name, Type.marquee, listOf(28.sp, 20.sp), color = G.onArt, with = among, plain = Type.title)
+            app.aurora.tv.ui.components.FitLine(name, Type.marquee, if (big) listOf(40.sp, 28.sp) else listOf(28.sp, 20.sp), color = G.onArt, with = among, plain = Type.title)
             Gap(h = 2.dp)
             T(line, Type.meta, color = G.onArtDim, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
         }

@@ -25,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -81,7 +83,7 @@ fun InboxTab() {
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
     val loader = rememberLoader(Triple(graph.store.profile?.id, graph.demo, tick)) { graph.catalog.notifications() }
-    val first = remember { FocusRequester() }
+    val spot = app.aurora.tv.ui.components.rememberSpot()
     val canMute by androidx.compose.runtime.produceState(false, graph.demo) { value = runCatching { graph.catalog.canMuteSeries() }.getOrDefault(false) }
     var muted by remember { mutableStateOf(setOf<String>()) }
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
@@ -96,6 +98,7 @@ fun InboxTab() {
                 EmptyPage("No notifications", "New episodes of shows you’re watching and requests that are ready show here.", app.aurora.tv.ui.components.Icons.bell, "See what’s coming up", Modifier.padding(start = G.contentX, top = 48.dp)) { nav.go(Route.Coming) }
             } else {
                 val page = l.value
+                spot.open(page.items.map { it.id })
                 Row(Modifier.padding(start = G.contentX, bottom = 16.dp).focusGroup()) {
                     if (page.items.any { it.unread }) Chip("Mark all as read") {
                         scope.launch {
@@ -106,9 +109,9 @@ fun InboxTab() {
                     }
                 }
                 LazyColumn(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(page.items, key = { _, n -> n.id }) { i, n ->
+                    itemsIndexed(page.items, key = { _, n -> n.id }) { _, n ->
                         val sid = n.seriesId?.takeIf { canMute && n.type == "episode.available" }
-                        NotificationRow(n, if (i == 0) first else null, mute = sid?.let { id -> (id in muted) to {
+                        NotificationRow(n, spot.here(n.id), mute = sid?.let { id -> (id in muted) to {
                             val on = id !in muted
                             muted = if (on) muted + id else muted - id
                             scope.launch {
@@ -122,25 +125,27 @@ fun InboxTab() {
                                 n.type.startsWith("issue.") -> nav.go(Route.Reports)
                                 n.episodeId != null && n.type == "episode.available" -> nav.go(Route.Player(PlayRequest(n.episodeId!!)))
                                 n.seriesId != null -> nav.go(Route.Details(n.seriesId!!))
+                                // Nowhere to go: the whole of what it says, which the line cuts.
+                                else -> notificationText(n).let { (head, sub) -> app.aurora.tv.ui.components.Confirm.ask(head, sub ?: watchedWhen(n.createdAt), stay = "Close") }
                             }
                         }
                     }
                 }
-                // The first line always holds focus: on opening, and again when the chip above has done its work and gone.
-                LaunchedEffect(page.items.any { it.unread }) { first.focusSoon() }
+                // A line always holds focus: the first on opening, the one opened on the way back, and again when the chip above has done its work and gone.
+                LaunchedEffect(page.items.any { it.unread }) { spot.focus.focusSoon() }
             }
         }
     }
 }
 
 @Composable
-private fun NotificationRow(n: NotificationItem, fr: FocusRequester?, mute: Pair<Boolean, () -> Unit>? = null, onClick: () -> Unit) {
+private fun NotificationRow(n: NotificationItem, spot: Modifier, mute: Pair<Boolean, () -> Unit>? = null, onClick: () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     // The page is 828 dp wide inside its margins. A row with a Stop alerts button gives up room for the whole label.
-    NotificationCard(n, fr, if (mute == null) 828.dp else 700.dp, onClick)
+    NotificationCard(n, spot, if (mute == null) 828.dp else 700.dp, onClick)
     mute?.let { (isMuted, toggle) ->
         Focusable(toggle, shape = RoundedCornerShape(G.rPanel), scale = 1.04f, ring = false, label = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}") { f ->
-            Row(Modifier.background(if (f) G.focus else G.fill(0.08f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.08f)).value).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(if (isMuted) "Alerts off" else "Stop alerts", Type.label, color = if (f) G.onFocus else G.inkDim, maxLines = 1)
             }
         }
@@ -148,11 +153,19 @@ private fun NotificationRow(n: NotificationItem, fr: FocusRequester?, mute: Pair
   }
 }
 
+/** What OK does on this line, said before it is pressed. */
+internal fun notificationDoes(n: NotificationItem): String = when {
+    n.type.startsWith("issue.") -> "OK opens your reports"
+    n.episodeId != null && n.type == "episode.available" -> "OK plays it"
+    n.seriesId != null -> "OK opens its page"
+    else -> "OK shows all of it"
+}
+
 @Composable
-private fun NotificationCard(n: NotificationItem, fr: FocusRequester?, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun NotificationCard(n: NotificationItem, spot: Modifier, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val (head, sub) = notificationText(n)
-    val spoken = listOfNotNull(if (n.unread) "Unread" else null, head, sub, watchedWhen(n.createdAt)).joinToString(", ")
-    Focusable(onClick, Modifier.width(width).then(if (fr != null) Modifier.focusRequester(fr) else Modifier), shape = RoundedCornerShape(G.rCard), scale = 1.02f, label = spoken) { f ->
+    val spoken = listOfNotNull(if (n.unread) "Unread" else null, head, sub, watchedWhen(n.createdAt), notificationDoes(n)).joinToString(", ")
+    Focusable(onClick, spot.width(width), shape = RoundedCornerShape(G.rCard), scale = 1.02f, label = spoken) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.surfaceHi else G.surface).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(if (n.unread) G.accent else Color.Transparent, CircleShape))
             Gap(w = 12.dp)
@@ -162,7 +175,12 @@ private fun NotificationCard(n: NotificationItem, fr: FocusRequester?, width: an
                 T(head, Type.label, color = G.ink, maxLines = 1)
                 sub?.let { T(it, Type.caption, color = G.inkDim, maxLines = 1) }
             }
-            T(watchedWhen(n.createdAt), Type.caption, color = G.muted)
+            Gap(w = 16.dp)
+            Column(horizontalAlignment = Alignment.End) {
+                T(watchedWhen(n.createdAt), Type.caption, color = G.muted, maxLines = 1)
+                // Its room is always kept, so nothing on the line moves as focus passes.
+                T(notificationDoes(n), Type.caption, Modifier.graphicsLayer { alpha = if (f) 1f else 0f }.clearAndSetSemantics { }, color = G.inkDim, maxLines = 1)
+            }
         }
     }
 }

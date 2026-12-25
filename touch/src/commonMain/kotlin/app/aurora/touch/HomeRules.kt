@@ -83,6 +83,11 @@ fun resumeLead(sections: List<HomeSection>): Item? {
         ?: rows.firstOrNull()?.items?.first()
 }
 
+/** The rows without the title [lead] that the big picture already carries on with. A row that held only that goes. */
+fun onceEach(sections: List<HomeSection>, lead: Item?): List<HomeSection> = if (lead == null) sections else sections.mapNotNull { s ->
+    if (!s.isResumeRow && !s.isNextUpRow) s else s.copy(items = s.items.filter { it.id != lead.id }).takeIf { it.items.isNotEmpty() }
+}
+
 /** The server's pick, else the first title of the first row that does not resume. */
 fun featuredOf(sections: List<HomeSection>): Item? =
     sections.firstOrNull { it.featured && it.items.isNotEmpty() }?.items?.first()

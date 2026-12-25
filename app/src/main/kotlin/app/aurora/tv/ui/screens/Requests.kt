@@ -77,7 +77,9 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
     Focusable(onClick, modifier.width(width).aspectRatio(2f / 3f), label = listOfNotNull(title, status).joinToString(", ")) { f ->
         Art(posterUrl, Modifier.fillMaxSize())
         if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(8.dp)) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            // Dark enough at the words to cover a name the poster itself carries at its foot.
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0xEB000000), 1f to Color(0xF5000000))).padding(start = 8.dp, end = 8.dp, top = 32.dp, bottom = 8.dp)) {
             Column {
                 T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
                 if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
@@ -263,7 +265,8 @@ private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange
 @Composable
 fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Unit) {
     if (titles.isEmpty()) {
-        T("Nothing saved yet. Search for a title that isn’t on your server, then press Add to My List.", Type.body, Modifier.padding(start = G.contentX, top = 32.dp))
+        val nav = app.aurora.tv.ui.nav.LocalNav.current
+        app.aurora.tv.ui.components.EmptySpot("Nothing saved yet", "Search for a title that isn’t on your server, then press Add to My List. It waits here until it arrives.", app.aurora.tv.ui.components.Icons.bookmark, "Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
         return
     }
     LazyVerticalGrid(
@@ -287,7 +290,8 @@ fun RequestsGrid(requests: List<MediaRequest>, topPad: Dp, onOpen: (MediaRequest
             Row(Modifier.padding(start = G.contentX, bottom = 8.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
         }
         if (requests.isEmpty()) {
-            T("No requests yet. Search for a title that isn’t on your server, then press Request.", Type.body, Modifier.padding(start = G.contentX, top = 32.dp))
+            val nav = app.aurora.tv.ui.nav.LocalNav.current
+            app.aurora.tv.ui.components.EmptySpot("No requests yet", "Search for a title that isn’t on your server, then press Request. You see here how far it is.", app.aurora.tv.ui.components.Icons.film, "Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
             return
         }
         LazyVerticalGrid(

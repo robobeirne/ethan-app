@@ -82,6 +82,9 @@ class Nav(gate: Gate) {
     var jumped = false
         private set
 
+    /** The place the last tap on the bar went to, for a page that greets who came by it. The page takes it and clears it. */
+    var chosen: Tab? = null
+
     /** The pages open over each tab that is not in view. A tab chosen again stands as it was left. */
     private val aside = androidx.compose.runtime.mutableStateMapOf<Tab, kotlin.collections.List<Page>>()
     /** Every page open over [t], in view or not. */
@@ -101,7 +104,7 @@ class Nav(gate: Gate) {
 
     /** What a tap on the bar does: another tab as it was left, or, on the tab in view, back to its first page and then to its top. */
     fun choose(t: Tab) {
-        if (t != tab) swap(t)
+        if (t != tab) { chosen = t; swap(t) }
         else if (pages.isNotEmpty()) { jumped = true; pages.clear() }
         else { again++; if (t == Tab.Films || t == Tab.Series) libraryTab = app.aurora.silo.discover.LibraryTabs.HOME }
     }
@@ -109,9 +112,19 @@ class Nav(gate: Gate) {
     private fun swap(t: Tab) {
         jumped = true
         if (t == tab) return
-        aside[tab] = pages.toList()
+        aside[tab] = unlocked(pages)
         pages.clear(); tab = t
         aside.remove(t)?.let { pages += it }
+    }
+
+    /** In Kids mode Settings is open for the grown-up who passed the door and for nobody after: it is never kept. */
+    private fun unlocked(l: kotlin.collections.List<Page>): kotlin.collections.List<Page> = if (KidsMode.on) l.takeWhile { it !is Page.Settings } else l.toList()
+
+    /** The app went out of sight. In Kids mode Settings closes, and the door is locked again. */
+    fun lock() {
+        if (!KidsMode.on) return
+        val keep = unlocked(pages)
+        if (keep.size < pages.size) { jumped = true; pages.clear(); pages += keep }
     }
 
     /** Opens what a tile leads to. */
@@ -157,7 +170,7 @@ class Nav(gate: Gate) {
          * [gate] says where the app stands now: the stack comes back only into the library.
          */
         fun saver(gate: () -> Gate) = Saver<Nav, String>(
-            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.pages.toList(), it.aside.toMap())) },
+            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.unlocked(it.pages), it.aside.toMap())) },
             restore = { text ->
                 Nav(gate()).apply {
                     if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages; aside += it.aside }

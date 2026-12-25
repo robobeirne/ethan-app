@@ -134,7 +134,7 @@ fun SagasScreen(directors: Boolean = false, actors: Boolean = false) {
     val loader = rememberLoader((if (actors) "actors" else if (directors) "directors" else "sagas") to Triple(graph.store.profile?.id, graph.demo, graph.homeTick)) {
         if (actors) graph.lounge.actorRoads() else if (directors) graph.lounge.directorRoads() else graph.lounge.roads()
     }
-    val first = remember { FocusRequester() }
+    val spot = app.aurora.tv.ui.components.rememberSpot()
     app.aurora.tv.ui.theme.SkyBox(follow = true) {
         when (val l = loader.load) {
             Load.Loading -> Centered {
@@ -147,9 +147,10 @@ fun SagasScreen(directors: Boolean = false, actors: Boolean = false) {
                 else app.aurora.tv.ui.components.EmptySpot("No sagas on your server yet", "A saga shows here once your server holds two of its titles: Marvel, Star Wars, Bond, Harry Potter and thirty more.", app.aurora.tv.ui.components.Icons.film)
             } else {
                 val roads = l.value
+                spot.open(roads.map { it.saga.id })
                 LazyVerticalGrid(
                     GridCells.Fixed(2), Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp, bottom = G.safeBottom + 8.dp),
+                    contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp, bottom = G.safeBottom + 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(2) }) {
@@ -163,9 +164,9 @@ fun SagasScreen(directors: Boolean = false, actors: Boolean = false) {
                                 going.takeIf { it > 0 }?.let { "$it in progress" }, done.takeIf { it > 0 }?.let { "$it finished" }).joinToString(" · "), Type.body)
                         }
                     }
-                    itemsIndexed(roads, key = { _, r -> r.saga.id }) { i, r -> SagaCard(r, if (i == 0) first else null) { nav.go(Route.Saga(r.saga.id)) } }
+                    itemsIndexed(roads, key = { _, r -> r.saga.id }) { i, r -> SagaCard(r, null, spot.here(r.saga.id).fillMaxWidth()) { nav.go(Route.Saga(r.saga.id)) } }
                 }
-                LaunchedEffect(Unit) { first.focusSoon() }
+                LaunchedEffect(Unit) { spot.focus.focusSoon() }
             }
         }
     }
@@ -244,7 +245,7 @@ fun SagaScreen(id: String) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val saga = remember(id, graph.demo) { graph.catalog.roadOf(id) }
-    if (saga == null) { Box(Modifier.fillMaxSize().background(G.ground)) { app.aurora.tv.ui.components.EmptySpot("Nothing here", "This is not a saga, a director, an actor or a prize ${Brand.NAME} knows.", app.aurora.tv.ui.components.Icons.film) }; return }
+    if (saga == null) { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.components.EmptySpot("Nothing here", "This is not a saga, a director, an actor or a prize ${Brand.NAME} knows.", app.aurora.tv.ui.components.Icons.film) }; return }
     val tint = saga.tint
     val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
     val loader = rememberLoader(Triple("saga", id, Triple(graph.store.profile?.id, graph.demo, graph.homeTick))) { if (saga.person) Directors.road(graph.catalog, saga) else Sagas.road(graph.catalog, saga) }
@@ -252,6 +253,9 @@ fun SagaScreen(id: String) {
     val playFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
     var focusedStop by remember { mutableStateOf<SagaStop?>(null) }
+    val spot = app.aurora.tv.ui.components.rememberSpot(id)
+    var menu by remember { mutableStateOf<Item?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
         when (val l = loader.load) {
@@ -278,9 +282,10 @@ fun SagaScreen(id: String) {
                     Backdrop(lead?.backdropUrl ?: lead?.seriesBackdropUrl)
                     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = 1300f)))
                     // Ground under the road, so its signs read over any artwork.
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(400.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to G.ground.copy(alpha = 0.9f), 1f to G.ground)))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(400.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.22f to G.ground.copy(alpha = 0.86f), 0.4f to G.ground.copy(alpha = 0.95f), 1f to G.ground)))
 
-                    Column(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).width(560.dp)) {
+                    // A small line stands over the name here, so the block starts a step higher than a page's title does.
+                    Column(Modifier.padding(start = G.contentX, top = G.safeTop).width(560.dp)) {
                         val face = directorFace(saga)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (face != null) { Portrait(face, tint, Modifier.size(66.dp, 99.dp)); Gap(w = 16.dp) }
@@ -298,7 +303,7 @@ fun SagaScreen(id: String) {
                                 TintBar(road.progress, tint, Modifier.width(260.dp))
                             }
                         }
-                        Gap(h = 24.dp)
+                        Gap(h = 16.dp)
                         Row(Modifier.focusProperties { down = nextFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val target = next ?: road.stops.first { it.owned }
                             val item = target.item!!
@@ -308,7 +313,7 @@ fun SagaScreen(id: String) {
                                 road.started -> "Next: ${item.title}"
                                 else -> "Start: ${item.title}"
                             }
-                            PillButton(label, Icons.play, focusRequester = playFocus, onClick = { openItem(nav, item, true) })
+                            PillButton(label, Icons.play, modifier = spot.here(PLAY), focusRequester = playFocus, onClick = { openItem(nav, item, true) })
                             if (saga.hasStoryOrder) {
                                 fun order(story: Boolean) {
                                     val ids = graph.settings.sagaStory.split(",").filter { it.isNotBlank() && it != id }
@@ -334,7 +339,9 @@ fun SagaScreen(id: String) {
 
                     val stops = road.stops
                     val nextAt = stops.indexOf(next).takeIf { it >= 0 } ?: stops.indexOfFirst { it.owned }
-                    val state = rememberLazyListState(initialFirstVisibleItemIndex = (nextAt - 1).coerceAtLeast(0))
+                    // Back from a stop lands on that stop. A first visit starts on the button.
+                    val at = spot.open(listOf(PLAY) + stops.map { it.title.title }) - 1
+                    val state = rememberLazyListState(initialFirstVisibleItemIndex = ((if (at >= 0) at else nextAt) - 1).coerceAtLeast(0))
                     val density = LocalDensity.current
                     val pivot = remember(density) { PivotSpec(with(density) { 130.dp.toPx() }) }
                     // Few stops: the road still crosses the screen.
@@ -342,23 +349,27 @@ fun SagaScreen(id: String) {
                     val cell = maxOf(CELL_W, minOf(200.dp, (960.dp - G.contentX - G.safeX + 12.dp) / count.coerceAtLeast(1)))
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot, LocalCell provides cell) {
                         CardRow(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = G.safeBottom - 8.dp).height(ROAD_H), state = state,
-                            contentPadding = PaddingValues(start = G.contentX - 12.dp, end = G.safeX)) {
+                            // The first poster stands on the page's own margin.
+                            contentPadding = PaddingValues(start = (G.contentX - (cell - POSTER_W) / 2).coerceAtLeast(0.dp), end = G.safeX)) {
                             itemsIndexed(stops, key = { _, s -> s.title.title }) { i, s ->
                                 // In release order each chapter is named where it begins.
                                 val chapter = s.title.chapter.takeIf { !road.byStory && it.isNotEmpty() && stops.getOrNull(i - 1)?.title?.chapter != it }
-                                RoadStop(s, i, tint, s == next, chapter, i == stops.lastIndex && saga.finale == null, if (i == nextAt) nextFocus else null, onFocus = { if (it) focusedStop = s },
+                                RoadStop(s, i, tint, s == next, chapter, i == stops.lastIndex && saga.finale == null, if (i == nextAt) nextFocus else null, spot.here(s.title.title), onMenu = { menu = it }, onFocus = { if (it) focusedStop = s },
                                     onMissing = { graph.pendingSearch = s.title.title; nav.home(Tab.Search) })
                             }
                             saga.finale?.let { f -> item("finale") { RoadEnd(f.title, f.date, stops.size, tint) } }
                         }
                     }
-                    LaunchedEffect(Unit) { playFocus.focusSoon() }
+                    LaunchedEffect(Unit) { spot.focus.focusSoon() }
                 }
             }
         }
+        app.aurora.tv.ui.components.ActionPanel(menu, menu?.let { app.aurora.tv.ui.components.cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = loader::retry, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
     }
 }
 
+/** The road's own button, among the keys of its stops. */
+private const val PLAY = "\u0000play"
 private val ROAD_H = 305.dp
 /** A stop is at least this wide. A short road spreads its stops over the whole screen. */
 private val CELL_W = 160.dp
@@ -468,7 +479,7 @@ internal fun SagaMark(item: Item, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, chapter: String?, last: Boolean, fr: FocusRequester?, onFocus: (Boolean) -> Unit, onMissing: () -> Unit) {
+private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, chapter: String?, last: Boolean, fr: FocusRequester?, spot: Modifier, onMenu: (Item) -> Unit, onFocus: (Boolean) -> Unit, onMissing: () -> Unit) {
     val nav = LocalNav.current
     val graph = LocalGraph.current
     val item = stop.item
@@ -481,10 +492,10 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
         val card = Modifier.offset(x = (cell - POSTER_W) / 2, y = top).width(POSTER_W)
         if (item != null) {
             Box(card) {
-                PosterCard(item, { openItem(nav, item, graph.settings.okAction == "play") }, Modifier.width(POSTER_W), onFocus = onFocus, focusRequester = fr, news = false)
+                PosterCard(item, { openItem(nav, item, graph.settings.okAction == "play") }, spot.width(POSTER_W), onMenu = { onMenu(item) }, onFocus = onFocus, focusRequester = fr, news = false)
             }
         } else {
-            Focusable(onMissing, card.height(POSTER_H), focusRequester = fr, onFocus = onFocus, label = "${stop.title.title}, ${stop.title.year}. Not on your server. Search for it") { f ->
+            Focusable(onMissing, card.then(spot).height(POSTER_H), focusRequester = fr, onFocus = onFocus, label = "${stop.title.title}, ${stop.title.year}. Not on your server. Search for it") { f ->
                 // The film you do not have, as a poster still to be printed: its name in type on dark paper, a line of the road's colour under it.
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = if (f) 0.3f else 0.16f).compositeOver(Color(0xFF17171A)), Color(0xFF111113)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {

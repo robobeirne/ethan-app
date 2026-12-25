@@ -96,7 +96,7 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, f
 /** Where words along the top of a page may start: clear of the picture's frame, in a look that hangs one. */
 fun topWords(): Dp = Look.now.spec.let { s ->
     val edge = if (s.bleed) s.bleedTop else if (s.framed) s.frameTop else 0
-    maxOf(G.safeTop + 2.dp, if (edge == 0) 0.dp else (edge + 14).dp)
+    maxOf(G.safeTop + 8.dp, if (edge == 0) 0.dp else (edge + 14).dp)
 }
 
 /** Where a framed picture starts: a little left of the page's words. */

@@ -78,7 +78,11 @@ abstract class WaysBase(private val device: String) {
 
     @Test fun aHeldCardOpensItsMenu() {
         into()
-        rule.onAllNodes(hasContentDescription("Meridian", substring = true) and hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+        // The film of the big picture stands there alone; the first card of the row is the one before it.
+        val dots = SemanticsMatcher("the dots of a card") { it.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.any { d -> d.startsWith("Options for") } == true }
+        rule.waitUntilAtLeastOneExists(dots, 10_000)
+        val name = rule.onAllNodes(dots).onFirst().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first().removePrefix("Options for ")
+        rule.onAllNodes(hasContentDescription(name, substring = true) and hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
         waitFor("Details")
         snap("menu")
         for (w in listOf("Resume", "Start again", "Mark as watched", "Not interested", "Details")) assertTrue(w, shows(hasContentDescription(w, substring = true)))
@@ -191,6 +195,8 @@ abstract class WaysBase(private val device: String) {
         assertFalse("a wrong answer opens nothing", shows(hasText("Switch profile")))
         val (a, b) = Regex("(\\d) × (\\d)").find(textOf(" × "))!!.destructured
         digits("${a.toInt() * b.toInt()}")
+        // The first time through, a PIN is offered in place of the sum, and the sum may stay.
+        waitFor("A PIN for grown-ups"); snap("kids-pin-offer"); tap("Use a sum for now")
         waitFor("Switch profile"); waitFor("Settings"); waitFor("Leave the demo")
         snap("kids-grown-ups")
         tap(hasText("Switch profile"))
@@ -218,14 +224,14 @@ abstract class WaysBase(private val device: String) {
     }
 
     @Test fun aGrownUpSetsTheLimitOfAChild() {
-        into(); settings("Kids mode")
+        into(); settings("Kids and Simple mode")
         waitFor("Age limit")
         snap("kids-settings")
         find("Kids"); assertTrue(shows(words("Age limit")))
     }
 
     @Test fun simpleModeAsksForAPinAndOpensOnThreeChoices() {
-        into(); settings("Simple mode")
+        into(); settings("Kids and Simple mode")
         rule.waitUntilAtLeastOneExists(hasText("Simple mode") and hasClickAction(), 10_000)
         rule.onAllNodes(hasText("Simple mode") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Choose a PIN"); digits("2468")
@@ -233,7 +239,7 @@ abstract class WaysBase(private val device: String) {
         waitFor("Tap a picture to watch it.")
         rule.mainClock.advanceTimeBy(800)
         snap("simple")
-        for (t in listOf("Carry on", "Films", "Series")) assertTrue(t, shows(hasContentDescription(t) and hasClickAction()))
+        for (t in listOf("Continue", "Films", "Series")) assertTrue(t, shows(hasContentDescription(t) and hasClickAction()))
         find("Grown-ups"); tap("Grown-ups")
         waitFor("Enter the PIN"); digits("1111"); waitFor("Wrong PIN")
         digits("2468"); waitFor("Simple mode is off")

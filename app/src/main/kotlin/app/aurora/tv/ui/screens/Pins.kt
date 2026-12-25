@@ -109,7 +109,8 @@ internal fun CodePad(
     val first = remember { FocusRequester() }
     val way = remember { FocusRequester() }
     BackHandler { onCancel() }
-    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.97f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground), contentAlignment = Alignment.Center) {
+        app.aurora.tv.ui.theme.SkyBox { }
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Two lines are kept for the question, so the keys never move when it changes.
             Box(Modifier.width(560.dp).height(72.dp), contentAlignment = Alignment.BottomCenter) {
@@ -133,7 +134,7 @@ internal fun CodePad(
                             Modifier.size(88.dp, 48.dp).semantics { contentDescription = label },
                             RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
                         ) { f ->
-                            Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.12f)).value), contentAlignment = Alignment.Center) {
                                 val c = if (f) G.onFocus else G.ink
                                 when {
                                     k == "⌫" -> Icon(Icons.backspace, 20.dp, c)
@@ -216,7 +217,8 @@ internal fun ServerCheck(onCancel: () -> Unit, onOpen: () -> Unit) {
     }
 
     BackHandler { onCancel() }
-    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.97f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground), contentAlignment = Alignment.Center) {
+        app.aurora.tv.ui.theme.SkyBox { }
         Column(Modifier.modal().width(640.dp).semantics { paneTitle = "Clear the PIN" }) {
             T("Sign in to clear the PIN", Type.headline)
             Gap(h = 4.dp)

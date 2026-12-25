@@ -41,7 +41,7 @@ import app.aurora.tv.ui.components.mark
 import app.aurora.tv.ui.components.MenuAction
 import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.Icon
-import app.aurora.tv.ui.components.CornerMark
+import app.aurora.tv.ui.components.WatchedMark
 import app.aurora.tv.ui.components.ActionPanel
 import app.aurora.silo.WatchState
 import androidx.compose.ui.graphics.Color
@@ -141,7 +141,7 @@ internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Un
                                                 Art(ep.stillUrl ?: ep.backdropUrl, Modifier.fillMaxSize(), obscure = hides(ep))
                                                 if (ep.id == w.id) NowMark("Now playing", Modifier.align(Alignment.TopStart))
                                                 ep.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
-                                                if (ep.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
+                                                if (ep.played) WatchedMark(Modifier.align(Alignment.TopEnd))
                                             }
                                             Gap(h = 8.dp)
                                             Row {

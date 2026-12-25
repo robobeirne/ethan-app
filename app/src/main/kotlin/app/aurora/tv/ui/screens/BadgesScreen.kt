@@ -80,7 +80,7 @@ fun BadgesScreen() {
             is Load.Ready -> {
                 val badges = l.value
                 val earned = badges.count { it.earned }
-                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
+                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
                     MarqueeText("Badges", 40.sp)
                     T("$earned of ${badges.size} earned" + if (earned == badges.size) ". A full set." else "", Type.body)
                     Gap(h = 8.dp)

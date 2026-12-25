@@ -360,10 +360,11 @@ fun KidsTab() {
             is Load.Ready -> {
                 val page = l.value
                 val tiles = page.makers.tiles
+                val faces = remember(page) { makerFaces(page.makers) }
                 val open: (KidsTile) -> Unit = { nav.go(Route.Browse(makerFilter(type, page.makers, it, word))) }
                 val enter: (KidsDoor) -> Unit = { nav.go(it.target) }
                 val strips = tiles.isNotEmpty() || page.genres.isNotEmpty() || page.decades.isNotEmpty()
-                if (page.rows.isEmpty()) Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
+                if (page.rows.isEmpty()) Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
                     Row(Modifier.padding(start = G.contentX), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         T("Kids", Type.page, size = 28.sp); chips()
                     }
@@ -374,7 +375,7 @@ fun KidsTab() {
                         else "Your server holds others for kids.",
                         app.aurora.tv.ui.components.Icons.kids, if (cut == KidsCut.All) "Look again" else "Every kids ${if (films) "film" else "series"}",
                         Modifier.padding(start = G.contentX), grab = false,
-                    ) { if (cut == KidsCut.All) { RowsMemo.expire(); loader.retry() } else { pressed = "kind"; switched = true; cut = KidsCut.All } } else MakerStrip(tiles, films, null, {}, open)
+                    ) { if (cut == KidsCut.All) { RowsMemo.expire(); loader.retry() } else { pressed = "kind"; switched = true; cut = KidsCut.All } } else MakerStrip(tiles, films, emptyMap(), null, {}, open)
                     LaunchedEffect(films, cut) { if (switched) { chip.focusSoon(); switched = false } }
                 } else key(films, cut) {
                     RowsPage(
@@ -388,7 +389,7 @@ fun KidsTab() {
                         },
                         strip = if (!strips) null else { restore, onTile ->
                             Column {
-                                if (tiles.isNotEmpty()) MakerStrip(tiles, films, restore, onTile, open)
+                                if (tiles.isNotEmpty()) MakerStrip(tiles, films, faces, restore, onTile, open)
                                 if (page.genres.isNotEmpty()) DoorStrip("Genres", page.genres.placed(), word, restore, onTile, enter)
                                 if (page.decades.isNotEmpty()) DoorStrip("Decades", page.decades.placed(), word, restore, onTile, enter)
                             }
@@ -424,24 +425,35 @@ private fun placeTint(i: Int, own: Long): Long {
 @Composable
 private fun List<KidsDoor>.placed(): List<KidsDoor> = mapIndexed { i, d -> KidsDoor(d.key, d.name, d.filter, placeTint(i, d.tint), d.art, d.route) }
 
+/** The picture each maker's tile wears: its best title's own, and no title on two tiles while another is left. */
+internal fun makerFaces(makers: KidsMakers): Map<String, String> {
+    val used = HashSet<String>()
+    return makers.tiles.mapNotNull { t ->
+        val best = makers.samples[t.name].orEmpty().sortedByDescending { it.ratingImdb ?: 0.0 }
+        val face = best.firstOrNull { it.id !in used && (it.backdropUrl ?: it.posterUrl) != null } ?: best.firstOrNull { (it.backdropUrl ?: it.posterUrl) != null } ?: return@mapNotNull null
+        used += face.id
+        t.name to (face.backdropUrl ?: face.posterUrl)!!
+    }.toMap()
+}
+
 /**
  * The makers as a row of tiles. [restore] names the tile Back returns to. [onTile] tells the
  * page which tile focus is on, so the page knows where to come back to.
  */
 @Composable
-private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, restore: String?, onTile: (String) -> Unit, onOpen: (KidsTile) -> Unit) {
+private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, faces: Map<String, String>, restore: String?, onTile: (String) -> Unit, onOpen: (KidsTile) -> Unit) {
     val back = remember { FocusRequester() }
     val at = remember(tiles) { tiles.indexOfFirst { it.name == restore }.coerceAtLeast(0) }
     val state = rememberLazyListState(at)
     // The chips say Films or Series. A tile says who made them: a logo over the name, or the name alone.
     val word = if (films) "Films" else "Series"
-    Column(Modifier.padding(bottom = 16.dp)) {
+    Column(Modifier.padding(bottom = 32.dp)) {
         RowHeading("Studios and Channels", count = tiles.size)
         CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
             items(tiles, key = { it.name }) { t ->
                 BrandCard(
                     t.name, placeTint(tiles.indexOf(t), t.tint), "", if (films) Icons.film else Icons.tv, Modifier.size(172.dp, 86.dp),
-                    fr = if (t.name == restore) back else null, nameSize = 20, spoken = "${t.name}, $word",
+                    fr = if (t.name == restore) back else null, nameSize = 20, spoken = "${t.name}, $word", art = faces[t.name],
                     onFocus = { if (it) onTile(t.name) },
                 ) { onOpen(t) }
             }

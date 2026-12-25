@@ -143,7 +143,7 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = S
                     Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                         focusRequester = if (i == 0) first else null) { f ->
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 38.dp).background(turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { a.icon?.let { ic -> Icon(ic, 18.dp, if (f) G.onFocus else G.inkDim) } }
@@ -195,8 +195,17 @@ fun cardActions(
         })
     }
     val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
-    add(MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) { MyList.set(catalog, scope, item.detailTarget, !inList, refresh) })
-    add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info) { nav.go(Route.Details(item.detailTarget)) })
+    val listed = MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) { MyList.set(catalog, scope, item.detailTarget, !inList, refresh) }
+    val watched = item.played
+    val seen = MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.eye) {
+        val mark = { mark(scope, catalog, !watched, if (watched) "Marked as unwatched" else "Marked as watched", { WatchState.of(catalog, item) }, { catalog.setWatched(item.id, !watched) }) { refresh() } }
+        // A whole series changes many episodes in one press: ask first.
+        if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
+    }
+    // The two marks people set by hand, side by side. An episode is ticked off more often than its series is listed.
+    if (item.isEpisode) { add(seen); add(listed) } else { add(listed); add(seen) }
+    // On the title's own page there is nowhere to go.
+    if ((nav.current as? Route.Details)?.id != item.detailTarget) add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info, apart = true) { nav.go(Route.Details(item.detailTarget)) })
     if (resumable) add(MenuAction("Start from the beginning", Icons.toStart) { nav.go(Route.Player(PlayRequest(item.playTarget, startAt = 0.0))) })
     // No resume point, no watched mark, nothing in the history: for a peek at someone else's series, or a present to check.
     add(MenuAction("Play without saving to history", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
@@ -206,13 +215,7 @@ fun cardActions(
         key?.let(hide)
         Undo.later("Progress cleared", back = { key?.let(unhide) }, done = refresh) { catalog.clearProgress(item.id) }
     })
-    val watched = item.played
-    add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check, apart = !(resumable && !item.isSeries && canClearProgress)) {
-        val mark = { mark(scope, catalog, !watched, if (watched) "Marked as unwatched" else "Marked as watched", { WatchState.of(catalog, item) }, { catalog.setWatched(item.id, !watched) }) { refresh() } }
-        // A whole series changes many episodes in one press: ask first.
-        if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
-    })
-    if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff) {
+    if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff, apart = !(resumable && !item.isSeries && canClearProgress)) {
         val key = "*|${item.detailTarget}"
         hide(key)
         Undo.later("Hidden from your suggestions", back = { unhide(key) }, done = refresh) { catalog.setNotInterested(item.detailTarget, true); app.aurora.tv.AuroraApp.forgetTaste() }
@@ -255,7 +258,7 @@ fun OptionPanel(
                             Modifier.fillMaxWidth().semantics { if (checked == null && ticks) this.selected = ticked; stateDescription = if (ticked && checked == null) "Chosen, ${i + 1} of ${options.size}" else "${i + 1} of ${options.size}" }, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                             focusRequester = if (isSel) sel else null, label = if (checked != null) "$label, ${if (ticked) "in" else "not in"}" else null) { f ->
                             val note = notes[value]
-                            Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     T(label, Type.label, color = if (f) G.onFocus else if (isSel || ticked) G.ink else G.inkDim, maxLines = 1)
                                     if (note != null) T(note, Type.meta, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)

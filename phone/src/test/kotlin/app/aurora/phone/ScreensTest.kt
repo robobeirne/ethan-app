@@ -194,7 +194,7 @@ abstract class ScreensBase(private val device: String) {
         rule.onAllNodesWithText("My List").onFirst().reach().performClick()
         waitFor("Requests")
         rule.onNodeWithText("Requests").performScrollTo().performClick()
-        waitFor("Getting 43%")
+        waitFor("On its way to your server, 43%")
         rule.mainClock.advanceTimeBy(1_000)
         snap("25-my-list-requests")
         // The rail of a phone on its side scrolls; the bar of an upright one does not.
@@ -204,8 +204,8 @@ abstract class ScreensBase(private val device: String) {
         snap("26-search")
         rule.onNode(androidx.compose.ui.test.hasText("Titles, people, genres")).performTextInput("salt")
         rule.seek("Not on your server")
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Salt Flats, Getting 43%")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        waitFor("Downloading 43%")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Salt Flats, On its way to your server, 43%")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        waitFor("On its way to your server, 43%")
         rule.mainClock.advanceTimeBy(1_000)
         snap("27-request")
     }
