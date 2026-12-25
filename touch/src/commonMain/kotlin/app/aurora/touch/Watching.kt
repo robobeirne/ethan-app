@@ -129,6 +129,15 @@ class SizeMemory(keep: Keep, profile: String?) {
     fun put(i: Item, label: String?) = if (label == null) sizes.drop(i.belongs()) else sizes.put(i.belongs(), label)
 }
 
+/** The version picked for a title, by its file, kept on this device for each profile. */
+class VersionMemory(keep: Keep, profile: String?) {
+    private val files = Rows(keep, "player.version." + (profile ?: ""), 2, 80)
+    /** Null where none was picked, or the one that was is no longer on the server. */
+    fun of(i: Item): String? = files.of(i.id)?.get(1)?.takeIf { f -> i.versions.any { it.fileId == f } }
+    /** Null forgets it. */
+    fun put(i: Item, file: String?) = if (file == null) files.drop(i.id) else files.put(i.id, file)
+}
+
 /** The film a box set goes on with after [id], by the day each came out. Null at its end, or when it is not in it. */
 fun app.aurora.silo.BoxSet.after(id: String): Item? {
     val order = items.sortedBy { it.releaseDate ?: it.year?.toString() ?: "9999" }
@@ -193,6 +202,8 @@ object WayBack {
 object NextEpisode {
     /** A pill leads back this long after Next. */
     const val SECONDS = 5
+    /** Back after the last picture leads this far before the end, or it would end again at once. */
+    const val BEFORE_END_MS = 30_000L
     /** Closer than this to its start or its end, an episode was not left half seen. */
     private const val EDGE = 0.95
 
@@ -200,7 +211,7 @@ object NextEpisode {
     fun start(n: Item): Double = n.resumeSeconds.takeIf { it > 0 && (n.totalSeconds <= 0 || it / n.totalSeconds < EDGE) } ?: 0.0
 
     /** "Back to S1:E1, 20:34". */
-    fun back(from: Item?, clock: String): String = "Back to " + listOf(from?.episodeLabel ?: "the last one", clock).joinToString(", ")
+    fun back(from: Item?, clock: String): String = "Back to " + listOf(from?.episodeLabel ?: from?.title?.takeIf { it.length in 1..28 } ?: "the last one", clock).joinToString(", ")
 }
 
 /** Coming back to a film the app was left in. A look at a message stops nothing; after a longer absence the film waits. */

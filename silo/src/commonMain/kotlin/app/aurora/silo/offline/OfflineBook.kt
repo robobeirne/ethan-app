@@ -59,6 +59,8 @@ data class LocalDownload(
     val season: Int? = null,
     val episode: Int? = null,
     val year: Int? = null,
+    /** Asked for by a child, in Kids mode: until it is here the child may call it off. */
+    val byChild: Boolean = false,
     val stage: Stage = Stage.Queued,
     val why: Why = Why.None,
     /** What went wrong, in words, when [stage] is Failed. */

@@ -131,6 +131,7 @@ fun TouchApp(env: TouchEnv) {
                 CardMenu.Host()
                 Ask.Host()
                 GrownUps.Offer()
+                Proof.Host()
                 Fresh.Watch()
                 Notice.Host(this, if (nav.gate == Gate.Library && nav.barShown && !isWide(windowWide())) BAR_ROOM else 0)
             }

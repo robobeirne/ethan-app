@@ -92,6 +92,14 @@ fun withoutForeign(sections: List<HomeSection>, on: Boolean = true): List<HomeSe
     }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }
 }
 
+/** The new row [id] set right below Continue watching, or first where there is none: what was just added is what one looks for. */
+internal fun newRowFirst(rows: List<app.aurora.silo.SectionSetting>, id: String): List<app.aurora.silo.SectionSetting> {
+    val new = rows.firstOrNull { it.id == id } ?: return rows
+    val rest = rows - new
+    val begun = rest.indexOfFirst { it.sectionType == "continue_watching" || it.label.equals("Continue watching", ignoreCase = true) }
+    return rest.take(begun + 1) + new + rest.drop(begun + 1)
+}
+
 /** The title watched last, film or series: Home opens on it, as most evenings start by carrying on. */
 fun resumeLead(sections: List<HomeSection>): Item? {
     val rows = sections.filter { (it.isResumeRow || it.isNextUpRow) && it.items.isNotEmpty() }
