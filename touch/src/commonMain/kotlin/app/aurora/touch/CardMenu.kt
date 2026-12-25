@@ -186,7 +186,7 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
             if (item.isSeries) Ask.put(seriesWatched(item, !watched) { Doing.watched(env, item, !watched) }) else Doing.watched(env, item, !watched)
         })
         if (offline?.usable == true && (if (item.isSeries) offline.capability?.season == true else offline.find(item.id) == null))
-            add(Act("Download", Icons.download) { DownloadAsk.open(item) })
+            add(Act("Download", Icons.download) { if (item.isSeries) DownloadAsk.many(env) { DownloadAsk.open(item) } else DownloadAsk.open(item) })
         o.extra.forEach { (label, run) -> add(Act(label, Icons.more, run = run)) }
         if (o.extra.isEmpty() && !KidsMode.on) add(Act("Not interested", Icons.block) {
             Changed.hidden[target] = true

@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,7 @@ class SettingFind(val title: String, val page: String, val words: String = "")
 
 private const val SMALL_WINDOW = "Small window when you leave"
 private const val LOUDER = "Louder voices"
+private const val STILL = "Ask “Still watching?”"
 private const val DATA_HOUR = "Most data per hour"
 private const val GROWN_PIN = "Grown-ups’ PIN"
 private const val PLACE = "Place"
@@ -124,7 +126,7 @@ object SettingsPages {
         SettingFind("Skip recaps", "playback", "previously on ask always never"), SettingFind("Skip credits", "playback", "end ask always never"),
         SettingFind("Rewind interval", "playback", "back seconds jump"), SettingFind("Fast-forward interval", "playback", "forward seconds jump"),
         SettingFind("Autoplay", "playback", "play the next episode auto"), SettingFind("Offer the next episode", "playback", "next up opens prompt"),
-        SettingFind("Count down for", "playback", "next episode countdown starts after autoplay seconds"), SettingFind("Go back on resume", "playback", "rewind continue"),
+        SettingFind("Count down for", "playback", "next episode countdown starts after autoplay seconds"), SettingFind(STILL, "playback", "are you still there asleep stop episodes in a row autoplay"), SettingFind("Go back on resume", "playback", "rewind continue"),
         SettingFind("Audio language", "language", "sound dub track voice"), SettingFind("Subtitles", "language", "captions cc on off"),
         SettingFind("Subtitle language", "language", "captions"), SettingFind("Forced subtitles", "language", "foreign signs"),
         SettingFind("Title and description language", "language", "metadata"), SettingFind("Subtitle size", "language", "captions text larger smaller font"),
@@ -257,7 +259,7 @@ fun SettingsScreen(width: Int) {
     var chosenAt by remember { mutableStateOf<String?>(null) }
     var q by rememberSaveable { mutableStateOf("") }
     val o = rememberOffline()
-    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { (it.page != "downloads" || env.offline != null) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) } }
+    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { (it.page != "downloads" || env.offline != null) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) } }
     fun go(id: String, at: String? = null) { if (wide) { chosen = id; chosenAt = at } else nav.open(Page.Settings(id, at)) }
     // On a tablet the page at the right follows the first find.
     LaunchedEffect(finds.firstOrNull(), wide, q.isBlank()) { if (wide && q.isNotBlank()) finds.firstOrNull()?.let { kotlinx.coroutines.delay(300); chosen = it.page; chosenAt = it.title } }
@@ -479,6 +481,8 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                         .map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 add(SRow.Pick("Count down for", "How long the countdown runs before the next episode starts, on this device.",
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds") + (if (Prefs.nextCountdown == 0) listOf("0" to "It waits for you") else emptyList()), Prefs.nextCountdown.toString()) { Prefs.chooseNextCountdown(it.toInt()) })
+                if (env.asksStill) add(SRow.Pick(STILL, "The next episode waits when nobody touched the player for that many.",
+                    app.aurora.silo.lounge.StillWatching.counts.map { "$it" to if (it == 0) "Never" else "After $it episodes" }, Prefs.stillEpisodes.toString()) { Prefs.chooseStillEpisodes(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
                 // The first films show one each. Here they stand for good.
@@ -828,11 +832,23 @@ private fun SettingLine(row: SRow, first: Boolean, last: Boolean, lit: Boolean =
     }
 }
 
+/** A text longer than this is a paragraph: its first sentence stands under the setting, the rest behind [HOW]. */
+private const val BRIEF = 96
+internal const val HOW = "How it works"
+
+/** The one line that explains a setting, and what else there is to say. A single long sentence stays whole. */
+internal fun briefly(help: String): Pair<String, String?> {
+    val end = help.indexOf(". ")
+    return if (help.length <= BRIEF || end < 0) help to null else help.substring(0, end + 1) to help.substring(end + 2)
+}
+
 /** A line of a card: the first and last carry the round corners, a hairline parts the others. */
 @Composable
 private fun Line(title: String, help: String, value: String, first: Boolean, last: Boolean, opens: Boolean = false, web: Boolean = false, on: Boolean = false, lit: Boolean = false, switch: Boolean? = null, onClick: (() -> Unit)?) {
     val haptic = LocalHapticFeedback.current
     val round = G.rCard
+    val (help, more) = remember(help) { briefly(help) }
+    var told by rememberSaveable(title) { mutableStateOf(false) }
     // A long value beside a long line squeezes both: it goes below.
     val under = value.length > 8 && help.length > 72
     val shape = RoundedCornerShape(topStart = if (first) round else 0.dp, topEnd = if (first) round else 0.dp, bottomStart = if (last) round else 0.dp, bottomEnd = if (last) round else 0.dp)
@@ -858,6 +874,14 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
             if (value.isNotEmpty() && !under) { Gap(w = 12.dp); T(value, Type.label, Modifier.widthIn(max = 160.dp), color = if (value == "Off") G.muted else G.inkDim, maxLines = 2, align = TextAlign.End) }
             if (switch != null) { Gap(w = 12.dp); SwitchMark(switch) }
             if (opens || web) { Gap(w = 8.dp); Icon(if (web) Icons.globe else Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted) }
+        }
+        if (more != null) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { told = !told }.semantics { contentDescription = "$HOW: $title"; stateDescription = if (told) "Open" else "Closed" }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(HOW, Type.label, color = G.inkDim)
+                Gap(w = 4.dp)
+                Icon(if (told) Icons.chevronUp else Icons.chevronDown, null, Modifier.size(16.dp), tint = G.muted)
+            }
+            if (told) T(more, Type.caption.copy(fontSize = 14.sp, lineHeight = 16.sp), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), color = G.inkDim)
         }
         if (!last) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(G.line))
     }

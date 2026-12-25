@@ -15,14 +15,14 @@ enum class Gate { SignIn, Profiles, Library }
 
 /**
  * The places of the app. [phone] marks the five the phone's bar holds; the tablet's rail holds
- * them all, in the TV's order, and the You page leads to the rest on a phone.
+ * them all, and the You page leads to the rest on a phone.
  */
 enum class Tab(val label: String, val phone: Boolean = true) {
     Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), Lounge("Lounge", phone = false), Downloads("Downloads", phone = false), More("You");
 
     companion object {
-        /** The rail's order, as the TV's side bar: Search first, then Home and the library. */
-        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList, Downloads, Lounge)
+        /** The rail's order: Home and Search first, as on a phone, then the library. Settings stands under them at the foot. */
+        val rail = listOf(Home, Search, Films, Series, Kids, World, MyList, Downloads, Lounge)
     }
 }
 
@@ -100,7 +100,11 @@ class Nav(gate: Gate) {
     var again by androidx.compose.runtime.mutableIntStateOf(0)
         private set
 
-    fun open(p: Page) { jumped = false; if (pages.lastOrNull() != p) pages += p }
+    fun open(p: Page) {
+        // In Kids mode the grown-ups' door alone leads to Settings, whatever else asks for it.
+        if (KidsMode.on && p is Page.Settings && !GrownUps.through && pages.none { it is Page.Settings }) return
+        jumped = false; if (pages.lastOrNull() != p) pages += p
+    }
 
     /** Goes to a tab's own page and closes every page over it. The tab it leaves keeps its pages. */
     fun to(t: Tab) { came(t); swap(t); aside -= t; pages.clear() }

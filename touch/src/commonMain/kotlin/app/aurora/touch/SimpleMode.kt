@@ -86,16 +86,20 @@ fun SimpleShell() {
     // Back leads to the first page before it leaves the app.
     SystemBack(at != Easy.CarryOn, remember { BackDrag() }) { at = Easy.CarryOn }
     var asking by remember { mutableStateOf(false) }
-    val leave = rememberSignOut()
     val forgot = rememberForgotPin(simple = true)
     val load = rememberLoad(env.store.profile?.id, env.demo, plays, memo = "simple:${env.demo}:${env.store.profile?.id}") { tidyHome(env.catalog.home()) }
     val ready = rememberOffline()?.ready.orEmpty()
     SkyBox { Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            // The way back to the full app stands on every page, also while nothing has come and when nothing does.
+            val door: @Composable () -> Unit = { Leave(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp)) { asking = true } }
             when (val s = load.state) {
-                Load.Waiting -> Waiting()
+                Load.Waiting -> { Waiting(); door() }
                 // What is on the device plays without the server: it comes first, and what went wrong after it.
-                is Load.Failed -> if (ready.isEmpty()) Problem(s.message, onRetry = load::retry)
+                is Load.Failed -> if (ready.isEmpty()) Column(Modifier.fillMaxSize()) {
+                    Problem(s.message, Modifier.weight(1f), onRetry = load::retry)
+                    Leave(Modifier.padding(horizontal = 24.dp)) { asking = true }
+                }
                 else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars).padding(top = 16.dp, bottom = 32.dp)) {
                     EasyReady(24.dp)
                     Problem(s.message, Modifier.padding(top = 24.dp).height(420.dp), onRetry = load::retry)
@@ -144,10 +148,7 @@ fun SimpleShell() {
             }
         }
     } }
-    if (asking) PadSheet("Grown-ups", "Enter the PIN to leave Simple mode", SimpleLock.DIGITS, hide = true, guard = "simple", forgot = forgot, onClose = { asking = false }) { pin ->
-        if (!SimpleLock.opens(Prefs.simplePin, pin)) "Wrong PIN. Try again."
-        else { asking = false; Prefs.chooseSimple(false); Notice.show("Simple mode is off. Settings turns it on again."); null }
-    }
+    if (asking) GrownUps.SimpleDoor("Enter the PIN to leave Simple mode", forgot, { asking = false }) { asking = false; Prefs.chooseSimple(false); Notice.show("Simple mode is off. Settings turns it on again.") }
 }
 
 /** The downloads at Simple mode's own size. A tap plays, a series its next episode. */

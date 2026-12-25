@@ -93,7 +93,7 @@ internal fun BoxScope.CardEdge(shape: androidx.compose.ui.graphics.Shape = cardS
     if (!G.light && !G.bare) Box(Modifier.matchParentSize().rim(shape, G.onArt.copy(alpha = if (G.sharp) 0.16f else 0.13f)))
 }
 
-/** True where a card carries its three dots: the grids whose own actions live in the menu alone. */
+/** True where a card carries its three dots even without words under it: the grids whose own actions live in the menu alone. */
 val LocalDots = androidx.compose.runtime.compositionLocalOf { false }
 
 /** The one line under a poster. Its picture says the name already, so the line gives the facts to choose by; a poster without a picture gives its name. */
@@ -104,15 +104,19 @@ internal fun posterLine(item: Item): String {
     return listOfNotNull(year?.toString(), long.ifBlank { null }).joinToString(" · ").ifBlank { item.title }
 }
 
+/** A day and its month at the end of a line. */
+private val DAY = Regex("(\\d{1,2}) (\\p{L}{3,})$")
+
 /** The line under a card that has a menu to show: a fact, and the dots beside it, on the page and never on the picture. */
 @Composable
-private fun UnderLine(line: String, name: String, plays: Boolean, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun UnderLine(line: String, name: String, plays: Boolean, lines: Int = 1, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A line that breaks does so between two facts and never inside one: "1 season" and "6 Dec" stay together.
     // Large letters keep to what matters first, what is left of the film: the card's picture and its menu say which episode it is.
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
-    val line = if (large && line.endsWith(" left")) line.substringAfterLast(", ") else line
+    val line = if (large && line.endsWith(" left")) line.substringAfterLast(", ") else line.split(" · ").let { l -> if (lines == 1) line else if (l.size > 1) l.joinToString(" · ") { it.replace(' ', '\u00A0') } else DAY.replace(line, "$1\u00A0$2") }
     // A card that plays at once says so here: the picture above stays free.
     if (plays) { Icon(Icons.play, null, Modifier.size(16.dp), tint = G.ink); Spacer(Modifier.width(4.dp)) }
-    T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = if (large) 2 else 1)
+    T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = if (large) 2 else lines)
     // The mark ends where the picture ends; what a finger may touch reaches further.
     Box(Modifier.size(24.dp, 36.dp), contentAlignment = Alignment.Center) { MoreDots("Options for $name", Modifier.requiredSize(48.dp).offset(x = 4.dp), bare = true, onTap = menu) }
 }
@@ -146,9 +150,10 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
                 CardEdge()
             }
         }
-        if (LocalDots.current) UnderLine(line ?: posterLine(item), item.title, plays, menu)
+        // Where words stand under a card its menu stands beside them, for a hold is found by few. A narrow card gives the words a second line.
+        if (LocalDots.current || named && !KidsMode.on) UnderLine(line ?: posterLine(item), item.title, plays, 2, menu)
         // Nor are the year and the minutes a child's to read.
-        else if (named && (line != null || !KidsMode.on)) T(line ?: posterLine(item), Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
+        else if (named && line != null) T(line, Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
     }
 }
 
@@ -206,7 +211,7 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
         CardEdge()
     }
         // A card in Continue Watching wears its menu, for a hold is found by few.
-        if (dots) UnderLine(listOfNotNull(item.episodeLabel?.takeIf { item.isEpisode }, remainingText(item) ?: posterLine(item)).joinToString(", "), name, plays, menu)
+        if (dots) UnderLine(listOfNotNull(item.episodeLabel?.takeIf { item.isEpisode }, remainingText(item) ?: posterLine(item)).joinToString(", "), name, plays, menu = menu)
     }
 }
 
@@ -327,18 +332,26 @@ fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit
     val none = net == app.aurora.silo.offline.Net.None
     val where = env.store.server?.substringAfter("://")?.takeIf { away && it.isNotBlank() && !env.demo }
     val device = o?.device ?: "device"
+    val held = Locked.on(env, nav.gate)
+    val moves = where != null && env.builtInServer.isBlank() && !none
     Scenelet(
         if (away) Icons.cloudOff else Icons.alert,
         if (away) (if (none) "No internet connection" else "Your server isn't answering") else message.substringBefore(". ", ""),
         if (!away) message.substringAfter(". ")
         else if (none) "This $device is offline. The page loads by itself when the connection is back."
-        else (if (net != null) "This $device is online, so the fault is at the server or on the way to it." else "Check your connection, then try again.") + (where?.let { "\nServer: $it" } ?: ""),
+        else (if (net != null) "This $device is online, so the fault is at the server or on the way to it." else "Check your connection, then try again.") + (where?.takeIf { !held }?.let { "\nServer: $it" } ?: ""),
         modifier,
     ) {
         // One thing to do first, filled. What else there is stands under it as plain words.
         if (onRetry != null) { Spacer(Modifier.height(24.dp)); PillButton("Try again", Icons.restart, primary = true, onClick = onRetry, modifier = Modifier.widthIn(min = 200.dp)) }
         if (more != null) { Spacer(Modifier.height(8.dp)); if (onRetry == null) PillButton(more.first, primary = true, onClick = more.second) else PlainButton(more.first, more.second) }
-        if (where != null && env.builtInServer.isBlank() && !none) { Spacer(Modifier.height(if (more == null) 8.dp else 0.dp)); PlainButton("Change server") { moving = true } }
+        // A child is led to a grown-up and never to another server. Simple mode has its own line for that on every page.
+        val last: Pair<String, () -> Unit>? = when {
+            !held -> if (moves) "Change server" to { moving = true } else null
+            nav.gate == Gate.Library -> if (KidsMode.on && !Prefs.simple) "Ask a grown-up" to { GrownUps.asking = true } else null
+            else -> if (moves) "Ask a grown-up" to { GrownUps.ask(env, "It opens Change server.") { moving = true } } else null
+        }
+        if (last != null) { Spacer(Modifier.height(if (more == null) 8.dp else 0.dp)); PlainButton(last.first, last.second) }
     }
     if (moving) ServerSheet({ moving = false }) { onRetry?.invoke() }
 }

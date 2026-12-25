@@ -51,11 +51,29 @@ internal object Proof {
 
     private const val GUARD = "password"
     private var asked by mutableStateOf<Asked?>(null)
+    internal val waits: Boolean get() = asked != null
     /** What a new PIN is for, while its pad stands. */
     private var fresh by mutableStateOf<((String) -> Unit)?>(null)
 
-    /** The app left the screen, or changed hands: what was proved to one is not proved to the next. */
-    fun drop() { asked = null; fresh = null }
+    /** How long the question for the password waits for whoever went to look it up, in seconds. */
+    const val WAITS = 120
+    /** Tests set their own clocks. One runs while the app does; the other goes on while the device sleeps, but can be set. */
+    var clock: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic
+    var wall: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
+    private var left: Pair<kotlin.time.TimeMark, Long>? = null
+
+    /** The app changed hands: what was proved to one is not proved to the next. */
+    fun drop() { asked = null; fresh = null; left = null }
+
+    /** The app left the screen. What was proved ends here; a question nobody answered yet proves nothing and may wait. */
+    fun leave() { fresh = null; left = if (asked != null) clock.markNow() to wall() else null }
+
+    /** It came back. The question closes when that took too long by either clock, or when the clock was set back. */
+    fun back() {
+        val (mark, at) = left ?: return
+        left = null
+        if (mark.elapsedNow().inWholeSeconds >= WAITS || (wall() - at) !in 0 until WAITS * 1000L) asked = null
+    }
 
     /** Asks for the password, then runs [then]. [line] says what it opens. */
     fun password(line: String, then: () -> Unit) { asked = Asked(line, then) }
@@ -79,7 +97,7 @@ internal object Proof {
     /** Drawn by the app's root, over whatever asked. */
     @Composable
     fun Host() {
-        OnLeave { drop() }
+        OnLeave(::back, ::leave)
         asked?.let { a -> PasswordSheet(a.line, { asked = null }) { asked = null; a.then() } }
         fresh?.let { use -> PinSetUp("Choose a new PIN", "Four digits a child won't guess.", { fresh = null }) { use(it) } }
     }
@@ -98,10 +116,13 @@ internal object Proof {
         var rest by remember { mutableStateOf(PadGuard.left(GUARD)) }
         LaunchedEffect(rest > 0) { while (rest > 0) { kotlinx.coroutines.delay(500); rest = PadGuard.left(GUARD) } }
         val ready = !busy && rest == 0 && typed.isNotEmpty() && (known != null || name.isNotBlank())
+        var check by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+        // The sheet may outlast a look at a password manager. What was typed does not, nor does an answer still on its way.
+        OnLeave { check?.cancel(); check = null; busy = false; typed = ""; plain = false }
         fun send() {
             if (!ready) return
             busy = true; wrong = null
-            scope.launch {
+            check = scope.launch {
                 try {
                     val right = env.silo.checkPassword(typed, known ?: name)
                     if (right) { PadGuard.opened(GUARD); onPass() }

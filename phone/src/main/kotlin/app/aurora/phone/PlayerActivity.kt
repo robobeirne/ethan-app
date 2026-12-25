@@ -331,6 +331,13 @@ class PlayerActivity : ComponentActivity() {
     private var flashJob: Job? = null
     /** Counts touches on the controls: each one starts the hide timer again. */
     private var touched by mutableStateOf(0)
+
+    // Who is still there: the episodes that began by themselves since a hand was last on the player, and when that was.
+    private var autoplays = 0
+    private var touchedThen = 0
+    private var handAt = android.os.SystemClock.elapsedRealtime()
+    /** What would start next, while the player asks. */
+    private var wondering by mutableStateOf<PlayRequest?>(null)
     private var chapters by mutableStateOf<List<Chapter>>(emptyList())
     /** The time bar and clock, read four times a second while the controls show. */
     private var clock by mutableStateOf(Triple(0L, 0L, 0L))
@@ -401,7 +408,7 @@ class PlayerActivity : ComponentActivity() {
             }
             override fun onRenderedFirstFrame() { shown = true }
             override fun onCues(cueGroup: CueGroup) { cues = cueGroup }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (isPlaying) slept = false; offerSmallWindow() }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (isPlaying) { slept = false; if (wondering != null) { wondering = null; hand() } }; offerSmallWindow() }
             override fun onAudioSessionIdChanged(audioSessionId: Int) { if (Prefs.louderVoices) voicesOffered = voices.set(audioSessionId, true) }
             override fun onVideoSizeChanged(videoSize: VideoSize) { offerSmallWindow() }
             override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
@@ -482,7 +489,7 @@ class PlayerActivity : ComponentActivity() {
         if (req.contentId != request.contentId) { shown = false; if (watching != null) art = null; failedFiles.clear() }
         problem = null; loading = true; nextLost = false; triedOther = false; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false; hasNext = true
         if (finale != null) { finale = null; surface?.keepScreenOn = true; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-        skip = null; undo = null; marks = null; request = req; bufferingSince = 0L; slept = false
+        skip = null; undo = null; marks = null; request = req; bufferingSince = 0L; slept = false; wondering = null
         hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null; streaming = null; dropWayBack(); cameFrom = null
         lifecycleScope.launch {
             closeSession()
@@ -714,11 +721,26 @@ class PlayerActivity : ComponentActivity() {
             while (nextUp === n && !nextDismissed) {
                 val left = countLeft ?: break
                 if (sleep == END) { nextUp = null; countLeft = null; break }
-                if (left <= 0) { goOn(nextRequest(n)); break }
+                if (left <= 0) { onward(n); break }
                 delay(1000)
                 if (player.isPlaying || over) countLeft = left - 1
             }
         }
+    }
+
+    private fun hand() { autoplays = 0; touchedThen = touched; handAt = android.os.SystemClock.elapsedRealtime() }
+
+    override fun onUserInteraction() { super.onUserInteraction(); hand() }
+
+    /** The next one by itself. After some that nobody touched it asks first, by the TV's own rule: a series does not play on for an empty room. */
+    private fun onward(n: Item) {
+        if (touched != touchedThen) hand()
+        val idle = android.os.SystemClock.elapsedRealtime() - handAt
+        if (!app.aurora.silo.lounge.StillWatching.ask(autoplays, idle, app.aurora.touch.STILL_HOURS, Prefs.stillEpisodes)) { autoplays++; goOn(nextRequest(n)); return }
+        wondering = nextRequest(n); chrome = false; panel = null; nextUp = null; countLeft = null
+        player.pause()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (local != null) note()
     }
 
     /** The next episode, from where it was left when half seen. It is kept out of the history when this one is. */
@@ -772,7 +794,7 @@ class PlayerActivity : ComponentActivity() {
                 n == null && nextLost -> { problem = NO_NEXT; loading = false }
                 // In the small window, in a channel and in a shuffle there is no page to show.
                 n == null -> if (small || away || request.channelId != null || request.shuffleId != null) leave() else showEnd()
-                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> goOn(nextRequest(n))
+                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> onward(n)
                 else -> { nextDismissed = false; nextUp = n; countLeft = null }
             }
         }
@@ -1540,7 +1562,7 @@ class PlayerActivity : ComponentActivity() {
             Flash(flash, Modifier.align(Alignment.Center).padding(bottom = if (upright != null) 0.dp else if (bigScreen) 196.dp else 140.dp))
             LevelSide(level, Modifier.then(if (upright == null) Modifier.safeDrawingPadding() else Modifier).padding(if (upright == null) 24.dp else 12.dp))
         }
-        if (upright != null && chrome && !locked && !slept && problem == null && !loading && !buffering && panel == null && hint == null) Box(frame) { PictureButton(playing, Modifier.align(Alignment.Center)) { actions.playPause(); touched++ } }
+        if (upright != null && chrome && !locked && !slept && wondering == null && problem == null && !loading && !buffering && panel == null && hint == null) Box(frame) { PictureButton(playing, Modifier.align(Alignment.Center)) { actions.playPause(); touched++ } }
         if (upright == null) nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
             NextUpCard(
                 heading(n, n.title), countLeft, over, onPlay = { goOn(nextRequest(n)) },
@@ -1552,6 +1574,7 @@ class PlayerActivity : ComponentActivity() {
         Box(frame) { hint?.let { TouchHint(it, Modifier.align(if (upright != null) Alignment.Center else Alignment.TopCenter).then(if (upright != null) Modifier.padding(16.dp) else Modifier.safeDrawingPadding().padding(top = 80.dp))) } }
         if (locked) LockLayer { locked = false; chrome = true; touched++ }
         if (slept) Asleep()
+        wondering?.let { req -> StillThere(next?.let { heading(it, it.title) }, { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); wondering = null; hand(); goOn(req) }) { leave() } }
         finale?.takeIf { problem == null }?.let { end -> EndPage(end, { graph.catalog.imageUrl(it) }, EndPicks(
             play = { i -> goOn(PlayRequest(i.playTarget, incognito = request.incognito)) },
             open = { i -> app.aurora.touch.TitleAsked.open(i); leave() },
@@ -1655,8 +1678,11 @@ internal object TrackWords {
             }
         }
         val seen = HashMap<String, Int>()
-        return out.map { n -> val c = (seen[n] ?: 0) + 1; seen[n] = c; if (c > 1) "$n ($c)" else n }
+        return out.map { n -> val c = (seen[n] ?: 0) + 1; seen[n] = c; if (c > 1) "$n · ${place(c)}" else n }
     }
+
+    /** "second track": where nothing else tells two apart, words do and not a bare number. */
+    private fun place(n: Int): String = listOf("second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth").getOrNull(n - 2)?.let { "$it track" } ?: "track $n"
 
     fun codec(mime: String?): String? = when (mime) {
         "audio/eac3-joc" -> "Dolby Atmos"; "audio/eac3" -> "Dolby Digital Plus"; "audio/ac3" -> "Dolby Digital"; "audio/true-hd" -> "TrueHD"

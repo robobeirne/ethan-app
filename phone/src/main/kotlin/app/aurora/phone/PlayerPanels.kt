@@ -105,6 +105,8 @@ internal object PanelFrom {
         private set
     /** The words of the buttons that stand behind More. */
     var rest: List<String> = emptyList()
+    /** The part of the sound and subtitles sheet that stands open. */
+    var sound by mutableStateOf(false)
     fun take(x: Float, high: Boolean) { this.x = x; this.high = high }
     fun clear() { x = null; high = false }
 }
@@ -289,11 +291,12 @@ private fun PanelBody(
             Column(Modifier.weight(1f).rolls()) { SoundSide(sound, desk) }
             Column(Modifier.weight(1f).rolls()) { SubtitleSwitch(subtitles); SubtitleSide(subtitles, desk, onPanel) }
         } else Column(Modifier.rolls()) {
-            // The languages stand under their switch: on a small phone they would lie below the edge after the sound.
-            SubtitleSwitch(subtitles)
-            SubtitleSide(subtitles, desk, onPanel)
-            Spacer(Modifier.height(12.dp))
-            SoundSide(sound, desk)
+            // Two parts, one tap apart: on a small phone the one that stood second lay below the edge.
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                app.aurora.touch.design.Chip("Subtitles", selected = !PanelFrom.sound) { PanelFrom.sound = false }
+                app.aurora.touch.design.Chip("Sound", selected = PanelFrom.sound) { PanelFrom.sound = true }
+            }
+            if (PanelFrom.sound) SoundSide(sound, desk) else { SubtitleSwitch(subtitles); SubtitleSide(subtitles, desk, onPanel) }
         }
         ChromePanel.Quality -> QualityPanel(desk.quality, wide, done)
         ChromePanel.Episodes -> EpisodesPanel(desk, done)

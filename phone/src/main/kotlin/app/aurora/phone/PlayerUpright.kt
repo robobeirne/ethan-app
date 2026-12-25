@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -122,13 +124,24 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                     else if (!state.playing && !state.loading && state.faces.isNotEmpty()) FacesLine(state, Modifier.align(Alignment.CenterStart).padding(start = edge - 8.dp), onPanel)
                 }
                 Transport(state, actions, play = if (broad) 128.dp else if (tight) 68.dp else 88.dp, jump = if (broad) 112.dp else if (tight) 60.dp else 72.dp, arrow = if (broad) 76.dp else if (tight) 42.dp else 50.dp, gap = if (broad) 72.dp else 32.dp, Modifier)
-                // The most used stand in one row under the thumb, without plates; the others are one tap behind More. A tablet has room for all of them side by side.
+                // The most used stand in one row under the thumb, without plates. A second row holds the others where the page has the height for it, else they are one tap behind More. A tablet has room for all of them side by side.
                 val tools = barTools(state, actions, onPanel, extras = true).filter { it.text != "Lock" && it.text != "Upright" }
-                val (first, rest) = uprightTools(tools, broad)
-                Row(Modifier.fillMaxWidth().padding(horizontal = if (broad) edge else 16.dp), horizontalArrangement = Arrangement.spacedBy(if (broad) 12.dp else 8.dp)) {
-                    val each = Modifier.weight(1f).heightIn(min = if (broad) 96.dp else if (tight) 60.dp else 72.dp)
-                    first.forEach { t -> Tile(SHORT[t.text] ?: t.text, t.icon, each, t.label ?: t.text, t.lit, t.now, t.hold, t.run) }
-                    if (rest.isNotEmpty()) Tile("More", Icons.more, each, "More buttons", active = rest.any { it.lit }) { PanelFrom.rest = rest.map { it.text }; onPanel(ChromePanel.More) }
+                val two = !broad && high >= TWO_ROWS * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val (first, rest) = uprightTools(tools, broad, two)
+                val each = Modifier.heightIn(min = if (broad) 96.dp else if (tight) 60.dp else 72.dp)
+                val tiles = ArrayList<@Composable (Modifier) -> Unit>()
+                first.forEach { t -> tiles += { m -> Tile(SHORT[t.text] ?: t.text, t.icon, m, t.label ?: t.text, t.lit, t.now, t.hold, t.run) } }
+                if (rest.isNotEmpty()) tiles += { m -> Tile("More", Icons.more, m, "More buttons", active = rest.any { it.lit }) { PanelFrom.rest = rest.map { it.text }; onPanel(ChromePanel.More) } }
+                // In one row the tile that names two things is the wider: cut to "Sound" it would hide the subtitles.
+                // Two rows are as long as each other, so the columns stand under one another; a gap at the end keeps them so.
+                val across = if (two && tiles.size > 4) (tiles.size + 1) / 2 else tiles.size.coerceAtLeast(1)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tiles.chunked(across).forEach { line ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = if (broad) edge else 16.dp), horizontalArrangement = Arrangement.spacedBy(if (broad) 12.dp else 8.dp)) {
+                            line.forEachIndexed { i, it -> it(each.weight(if (across == tiles.size && i == 0 && first.firstOrNull()?.text == BOTH) 1.4f else 1f)) }
+                            repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
         }
@@ -136,10 +149,17 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
 }
 
 /** The words of a tool that are too long for a quarter of the page. */
-private val SHORT = mapOf("Sound and subtitles" to "Subtitles", "Small window" to "Window")
+private val SHORT = mapOf("Small window" to "Window")
+private const val BOTH = "Sound and subtitles"
 
-/** What stands under the play button and what waits behind More: the first three and More on a phone, all of them on a tablet. One alone is never put away. */
-internal fun uprightTools(all: List<Tool>, broad: Boolean): Pair<List<Tool>, List<Tool>> = if (broad || all.size <= 4) all to emptyList() else all.take(3) to all.drop(3)
+/** The height under the picture from which a phone has room for two rows of tools and still an even beat over them. */
+private val TWO_ROWS = 496.dp
+
+/** What stands under the play button and what waits behind More: the first three and More on a phone, eight where it has room for [two] rows, all of them on a tablet. One alone is never put away. */
+internal fun uprightTools(all: List<Tool>, broad: Boolean, two: Boolean = false): Pair<List<Tool>, List<Tool>> {
+    val room = if (two) 8 else 4
+    return if (broad || all.size <= room) all to emptyList() else all.take(room - 1) to all.drop(room - 1)
+}
 
 /**
  * The page's four parts, one under the other: what plays, what comes and goes, the play button, the tools.
@@ -167,7 +187,7 @@ private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: Str
     Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink)
     }
-    T(now ?: word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 2, align = TextAlign.Center)
+    T(now ?: word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 3, align = TextAlign.Center)
 }
 
 /** One of the picture's touches, told at the first tap on a film. It lies over the picture, stops nothing and goes by itself. */
@@ -222,3 +242,18 @@ internal fun NextUpCard(name: String, countLeft: Int?, over: Boolean, onPlay: ()
             PillButton(if (over) "Close" else EpisodeEnd.CREDITS, onClick = onStay)
         }
     }
+
+/** Asked over the paused film when episode after episode began by itself. [name] is the one that would come. */
+@Composable
+internal fun StillThere(name: String?, onGo: () -> Unit, onClose: () -> Unit) = Box(Modifier.fillMaxSize().background(Color(0xE6000000)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+    Column(Modifier.rolls().padding(24.dp).widthIn(max = 480.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+        T("Are you still watching?", Type.lead, Modifier.semantics { heading() }, color = G.ink, align = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        T("Paused, so episodes don’t play to an empty room." + (name?.let { "\nNext: $it" } ?: ""), Type.body, color = G.inkDim, align = TextAlign.Center)
+        Spacer(Modifier.height(24.dp))
+        app.aurora.touch.EvenButtons {
+            PillButton("Keep watching", primary = true, onClick = onGo)
+            PillButton("Close", onClick = onClose)
+        }
+    }
+}

@@ -144,7 +144,7 @@ abstract class RoundNineUseBase(device: String) : NineSteps(device) {
     /** The choice stands with Home's, says what it does, and is kept. */
     @Test fun titlesInOtherLanguagesHaveAChoice() {
         into(); settings("Home screen"); find(words("Titles in other languages")); waitFor("In International"); snap("home-settings")
-        tap(words("Titles in other languages")); waitFor("Among all titles"); snap("tongues"); tap(words("Among all titles"))
+        tap(hasText("Titles in other languages")); waitFor("Among all titles"); snap("tongues"); tap(words("Among all titles"))
         rule.waitUntil(5_000) { rule.waitForIdle(); !Prefs.foreignApart }
         waitFor("Among all titles")
     }

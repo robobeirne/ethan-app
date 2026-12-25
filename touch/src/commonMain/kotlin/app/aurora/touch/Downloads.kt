@@ -415,6 +415,9 @@ object DownloadAsk {
     /** [first] is the season that stands first in the list; [all] asks for every season and no question which. */
     fun open(item: Item, first: Int? = null, all: Boolean = false) { this.first = first; this.all = all; this.item = item }
 
+    /** A season or a series fills a device: in Kids mode a grown-up opens [act]. One film or one episode a child may fetch alone. */
+    internal fun many(env: TouchEnv, act: () -> Unit) { if (KidsMode.on) GrownUps.ask(env, "It lets more than one episode download at once.", act) else act() }
+
     private class Found(val item: Item, val cap: DownloadCapability, val seasons: List<Season>)
 
     @Composable
@@ -575,7 +578,8 @@ internal fun rememberSeasonDownload(series: Item, season: Season, name: String, 
                 .onSuccess { began(o, nav, it) }.onFailure { Notice.show(said(it)) }
         }
     }, room = room) { asking = false }
-    return { asking = true }
+    val env = LocalEnv.current
+    return { DownloadAsk.many(env) { asking = true } }
 }
 
 /** The same for every season of [series] at once. The sheet opens at once, and its episodes are asked for there. */
@@ -584,7 +588,8 @@ internal fun rememberSeriesDownload(series: Item, seasons: List<Season>): (() ->
     val o = rememberOffline() ?: return null
     val cap = o.capability ?: return null
     if (!o.usable || !cap.season || seasons.count { it.number > 0 } < 2) return null
-    return { DownloadAsk.open(series, all = true) }
+    val env = LocalEnv.current
+    return { DownloadAsk.many(env) { DownloadAsk.open(series, all = true) } }
 }
 
 /** The Download button of a series: it asks for the season in view, [first], or all of them. */
@@ -593,7 +598,8 @@ internal fun rememberSeriesButton(series: Item, first: Int?): (() -> Unit)? {
     val o = rememberOffline() ?: return null
     LaunchedEffect(series.id) { o.library.capability() }
     if (!series.isSeries || !o.usable || o.capability?.season != true) return null
-    return { DownloadAsk.open(series, first) }
+    val env = LocalEnv.current
+    return { DownloadAsk.many(env) { DownloadAsk.open(series, first) } }
 }
 
 // ---------- ready to watch ----------

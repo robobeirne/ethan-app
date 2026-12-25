@@ -180,13 +180,16 @@ class RoundEightPlayerTest {
     } } }
 
     @Test fun oneSwitchAndTheLanguagesUnderIt() {
-        LastSubtitles.forget(); panel(ChromePanel.Tracks, PlayerDesk()); snap("tracks")
+        LastSubtitles.forget(); PanelFrom.sound = false; panel(ChromePanel.Tracks, PlayerDesk()); snap("tracks")
         rule.onNodeWithContentDescription("Subtitles: Off").assertDoesNotExist()
-        val language = rule.onNodeWithContentDescription("Subtitles: French").getUnclippedBoundsInRoot(); val sound = rule.onNodeWithContentDescription("Sound: French").getUnclippedBoundsInRoot()
-        assertTrue("the languages come first: $language $sound", language.bottom <= sound.top)
-        assertTrue("and stand in view", language.bottom <= 640.dp)
+        val language = rule.onNodeWithContentDescription("Subtitles: French").getUnclippedBoundsInRoot()
+        assertTrue("the languages stand in view", language.bottom <= 640.dp)
         val switch = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).onFirst()
         switch.performClick(); assertEquals("Off", on); switch.performClick(); assertEquals("English", on)
+        // The sound is the other part of the sheet, one tap away and in view without a scroll.
+        rule.onNodeWithContentDescription("Sound").performClick(); snap("tracks-sound")
+        assertTrue("so does the sound", rule.onNodeWithContentDescription("Sound: German").getUnclippedBoundsInRoot().bottom <= 640.dp)
+        PanelFrom.sound = false
     }
 
     @Test fun aSizeIsForThisTitleUnlessKeptForAll() {

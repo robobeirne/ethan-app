@@ -233,12 +233,12 @@ private const val PILL = 48
 private const val PILL_AIR = 20
 private const val UNDER_CARD = 40
 
-/** Runs [act] when the app leaves the screen. */
+/** Runs [act] when the app leaves the screen, and [back] when it comes back. */
 @Composable
-internal fun OnLeave(act: () -> Unit) {
+internal fun OnLeave(back: () -> Unit = {}, act: () -> Unit) {
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
-        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) act() }
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) act() else if (e == androidx.lifecycle.Lifecycle.Event.ON_START) back() }
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
     }
