@@ -197,7 +197,7 @@ class PlayerStartTest {
         assertFalse(player.playWhenReady)
     }
 
-    private fun set(name: String, v: Any?) = PlayerActivity::class.java.getDeclaredMethod("set" + name.replaceFirstChar(Char::uppercase), v?.javaClass?.let { if (it == java.lang.Boolean::class.java) Boolean::class.java else it } ?: Any::class.java).apply { isAccessible = true }.invoke(screen.get(), v)
+    private fun set(name: String, v: Any?) = PlayerActivity::class.java.getDeclaredMethod("set" + name.replaceFirstChar(Char::uppercase), v?.javaClass?.let { when (it) { java.lang.Boolean::class.java -> Boolean::class.java; Integer::class.java -> Int::class.java; else -> it } } ?: Any::class.java).apply { isAccessible = true }.invoke(screen.get(), v)
     private fun get(name: String): Any? = PlayerActivity::class.java.getDeclaredMethod("get" + name.replaceFirstChar(Char::uppercase)).apply { isAccessible = true }.invoke(screen.get())
     private fun run(name: String) { PlayerActivity::class.java.getDeclaredMethod(name).apply { isAccessible = true }.invoke(screen.get()); shadowOf(Looper.getMainLooper()).idle() }
 
@@ -212,6 +212,25 @@ class PlayerStartTest {
         assertTrue("no countdown", get("countLeft") == null)
         val asked = PlayerActivity::class.java.getDeclaredField("request").apply { isAccessible = true }.get(screen.get()) as PlayRequest
         assertTrue("the film just seen is still the one in the player", asked.contentId == "m1")
+    }
+
+    private fun onward(id: String) { PlayerActivity::class.java.getDeclaredMethod("onward", Item::class.java).apply { isAccessible = true }.invoke(screen.get(), Item(id, "episode", "Low Tide", seriesId = "s1")); shadowOf(Looper.getMainLooper()).idle() }
+    private val asked get() = (PlayerActivity::class.java.getDeclaredField("request").apply { isAccessible = true }.get(screen.get()) as PlayRequest).contentId
+
+    /** Two episodes began by themselves. Before a third does, the player asks who is there, and stands still until someone says so. */
+    @Test fun afterSomeEpisodesNobodyTouchedItAsks() {
+        screen.create().start(); untilLoaded()
+        onward("e2"); org.junit.Assert.assertEquals("e2", asked); onward("e3"); org.junit.Assert.assertEquals("e3", asked)
+        onward("e4"); org.junit.Assert.assertEquals("the third waits", "e3", asked)
+        assertTrue("it asks", get("wondering") != null); assertFalse("and is paused", player.playWhenReady)
+    }
+
+    /** A hand on the screen or on a button begins the count anew; Never never asks. */
+    @Test fun aTouchBeginsTheCountAnew() {
+        screen.create().start(); untilLoaded()
+        onward("e2"); onward("e3"); screen.get().onUserInteraction(); onward("e4"); org.junit.Assert.assertEquals("e4", asked)
+        onward("e5"); set("touched", 7); onward("e6"); org.junit.Assert.assertEquals("e6", asked)
+        Prefs.chooseStillEpisodes(0); for (n in 7..12) onward("e$n"); org.junit.Assert.assertEquals("e12", asked); Prefs.chooseStillEpisodes(3)
     }
 
     /** Held upright, across the screen and back: one screen, one player, and the film goes on. */

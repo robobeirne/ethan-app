@@ -105,6 +105,8 @@ internal object PanelFrom {
         private set
     /** The words of the buttons that stand behind More. */
     var rest: List<String> = emptyList()
+    /** The part of the sound and subtitles sheet that stands open. */
+    var sound by mutableStateOf(false)
     fun take(x: Float, high: Boolean) { this.x = x; this.high = high }
     fun clear() { x = null; high = false }
 }
@@ -251,9 +253,8 @@ private fun PanelFrame(
                 val back = panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find
                 if (back) RoundButton(Icons.back, "Back to sound and subtitles", 48.dp) { onPanel(ChromePanel.Tracks) }
                 T(panel.title, Type.sheet, color = G.ink, modifier = Modifier.weight(1f).padding(start = if (back) 2.dp else 8.dp).semantics { heading() }, maxLines = 1)
-                // Picks here are tried by ear and eye, so the panel stays until it is told to go, by a word and not a cross.
-                if (panel == ChromePanel.Tracks) app.aurora.touch.design.PillButton("Done", onClick = { onPanel(null) }, primary = true)
-                else RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
+                // Picks are tried by ear and eye, so a panel stays until it is told to go: every one by the same quiet cross.
+                RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
             }
             Spacer(Modifier.height(4.dp))
             AnimatedContent(panel, Modifier.weight(1f, fill = false), transitionSpec = { (fadeIn(tween(Motion.QUICK, delayMillis = 60)) togetherWith fadeOut(tween(90))) using null }, label = "page") { p ->
@@ -290,11 +291,12 @@ private fun PanelBody(
             Column(Modifier.weight(1f).rolls()) { SoundSide(sound, desk) }
             Column(Modifier.weight(1f).rolls()) { SubtitleSwitch(subtitles); SubtitleSide(subtitles, desk, onPanel) }
         } else Column(Modifier.rolls()) {
-            // The languages stand under their switch: on a small phone they would lie below the edge after the sound.
-            SubtitleSwitch(subtitles)
-            SubtitleSide(subtitles, desk, onPanel)
-            Spacer(Modifier.height(12.dp))
-            SoundSide(sound, desk)
+            // Two parts, one tap apart: on a small phone the one that stood second lay below the edge.
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                app.aurora.touch.design.Chip("Subtitles", selected = !PanelFrom.sound) { PanelFrom.sound = false }
+                app.aurora.touch.design.Chip("Sound", selected = PanelFrom.sound) { PanelFrom.sound = true }
+            }
+            if (PanelFrom.sound) SoundSide(sound, desk) else { SubtitleSwitch(subtitles); SubtitleSide(subtitles, desk, onPanel) }
         }
         ChromePanel.Quality -> QualityPanel(desk.quality, wide, done)
         ChromePanel.Episodes -> EpisodesPanel(desk, done)

@@ -274,12 +274,9 @@ fun SearchScreen(width: Int) {
 
     // A second tap on the tab goes to the top and puts the keyboard up.
     ToTop { list.animateScrollToItem(0); runCatching { field.requestFocus() }; keyboard?.show() }
-    // The first tap on the place does the same, for everyone: they come to type, or to take a search up again.
-    LaunchedEffect(Unit) {
-        val chosen = nav.chosen == Tab.Search
-        nav.chosen = null
-        if (chosen && text.isEmpty()) { runCatching { field.requestFocus() }; keyboard?.show() }
-    }
+    // The first tap does one thing for everyone, whether they searched before or not: the page comes, with the field at its top,
+    // and the keyboard waits for a tap in the field.
+    LaunchedEffect(Unit) { nav.chosen = null }
 
     SkyBox { Headed("Search", back = false) { Column(Modifier.fillMaxSize()) {
         // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
@@ -484,7 +481,8 @@ private fun Found(item: Item, typed: String, modifier: Modifier, row: Boolean, o
     val env = LocalEnv.current
     val why = remember(item, typed) { whyFound(item, typed) }
     val quiet = why ?: posterLine(item).takeIf { it != item.title && !KidsMode.on }
-    val dots = LocalDots.current
+    // The words stand under the poster, so its menu shows there too. A child's cards keep to the picture and the name.
+    val dots = LocalDots.current || !row && !KidsMode.on
     val ink = G.ink
     // The words belong to the poster: a finger on them opens the title too.
     val opens = Modifier.pointerInput(item.id) { detectTapGestures { onTap() } }
@@ -499,6 +497,7 @@ private fun Found(item: Item, typed: String, modifier: Modifier, row: Boolean, o
         PosterCard(item, env.catalog, Modifier.width(96.dp), named = false, onTap = onTap)
         Gap(w = 16.dp)
         words(Modifier.weight(1f))
+        if (!KidsMode.on) MoreDots("Options for ${item.title}", bare = true) { CardMenu.open(item) }
     }
     else Column(modifier) {
         if (dots) PosterCard(item, env.catalog, line = quiet ?: "", onTap = onTap)

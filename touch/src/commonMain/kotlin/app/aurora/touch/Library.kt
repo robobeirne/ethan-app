@@ -175,13 +175,14 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
     val profile = env.store.profile?.id
-    val load = rememberLoad(kind, env.demo, profile, plays, memo = "lib:$kind:${env.demo}") {
+    val load = rememberLoad(kind, env.demo, profile, plays, Prefs.foreignApart, memo = "lib:$kind:${env.demo}") {
+        val apart = Prefs.foreignApart
         coroutineScope {
-            val fresh = async { serverRows(env.catalog, kind) }
-            val doors = async { runCatching { libraryDoors(env.catalog, typeOf(kind), true) }.getOrNull() }
-            val d = runCatching { Shelves.discovery(env.catalog, profile, true) }.getOrNull()
+            val fresh = async { serverRows(env.catalog, kind, apart) }
+            val doors = async { runCatching { libraryDoors(env.catalog, typeOf(kind), apart) }.getOrNull() }
+            val d = runCatching { Shelves.discovery(env.catalog, profile, apart) }.getOrNull()
             val book = async { Continue.book(env.catalog) }
-            val rows = libraryHomeRows(d?.library.orEmpty(), kind, fresh.await(), book = book.await())
+            val rows = libraryHomeRows(d?.library.orEmpty(), kind, fresh.await(), apart, book = book.await())
             LibraryPage(rows, doors.await()).sure(env.catalog) { rows.none { it.items.isNotEmpty() } }
         }
     }
@@ -210,7 +211,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
             CompositionLocalProvider(LocalTopTen provides emptyMap()) {
                 PicturePage(word, list) { m -> LazyColumn(m, state = list) {
                     item(key = "billboard") {
-                        HeadOver(featured, width, 136.dp, header)
+                        HeadOver(featured, width, if (app.aurora.touch.design.LocalRoomy.current) 160.dp else 136.dp, header)
                     }
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
                     items(rows, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
@@ -263,10 +264,10 @@ private fun AllGrid(kind: String, width: Int) {
     val sorts = remember(kind) { gridSorts(kind) }
     var f by rememberSaveable(kind, stateSaver = FilterSaver) { mutableStateOf(BrowseFilter(type = typeOf(kind), sort = sorts.first().first)) }
     var letter by rememberSaveable(kind) { mutableStateOf<String?>(null) }
-    val asked = f.toQuery(foreignApart = true).copy(skipTotal = true)
-    val letters by produceState(emptyList<app.aurora.silo.Letter>(), f, env.demo) { value = if (f.sort != "title") emptyList() else runCatching { env.catalog.letters(asked) }.getOrDefault(emptyList()) }
+    val asked = f.toQuery(foreignApart = Prefs.foreignApart).copy(skipTotal = true)
+    val letters by produceState(emptyList<app.aurora.silo.Letter>(), f, env.demo, Prefs.foreignApart) { value = if (f.sort != "title") emptyList() else runCatching { env.catalog.letters(asked) }.getOrDefault(emptyList()) }
     val start = letters.firstOrNull { it.letter == letter }?.position ?: 0
-    val pager = rememberPager("all", kind, f, start, env.demo, env.store.profile?.id) { cursor ->
+    val pager = rememberPager("all", kind, f, start, Prefs.foreignApart, env.demo, env.store.profile?.id) { cursor ->
         val p = env.catalog.query(asked.copy(cursor = cursor, seek = start.takeIf { it > 0 && cursor == null }))
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
     }.let { p -> if (start == 0) p else p.from(start) { from, count -> env.catalog.query(asked.copy(seek = from.takeIf { it > 0 }, limit = count)).items } }
@@ -293,9 +294,9 @@ private fun TabGrid(kind: String, id: String, width: Int) {
     val ask = LibraryTabs.ask(kind, id) ?: return
     val plays by env.playbacks.collectAsState()
     // Continue is asked again after each playback: what you watched last moves to the front.
-    val pager = rememberPager("tab", kind, id, env.demo, env.store.profile?.id, if (id == LibraryTabs.CONTINUE) plays else 0) { cursor ->
+    val pager = rememberPager("tab", kind, id, Prefs.foreignApart, env.demo, env.store.profile?.id, if (id == LibraryTabs.CONTINUE) plays else 0) { cursor ->
         if (id == LibraryTabs.CONTINUE) return@rememberPager Continue.cards(env.catalog, kind) to null
-        val q = CatalogQuery(type = typeOf(kind), rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE).let { if (ask.englishOnly) it.englishOnly() else it }
+        val q = CatalogQuery(type = typeOf(kind), rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE).let { if (ask.englishOnly) it.englishOnly(Prefs.foreignApart) else it }
         // Best of with no IMDb scores on the server asks by TMDB score instead, as the TV does. Its cursors say which was asked.
         val b = LibraryTabs.bestByTmdb(kind)
         val other = q.copy(rules = q.rules.filter { it.field != "rating_imdb" } + b.rules, sort = b.sort, desc = b.desc)
@@ -312,9 +313,10 @@ private fun TabGrid(kind: String, id: String, width: Int) {
 private fun ForYouGrid(kind: String, width: Int) {
     val env = LocalEnv.current
     val profile = env.store.profile?.id
-    val load = rememberLoad(kind, env.demo, profile) {
-        val d = Shelves.discovery(env.catalog, profile, true)
-        d.taste to d.taste.topPicks(kind, 60).filter { !it.isForeign }.sure(env.catalog) { it.isEmpty() }
+    val load = rememberLoad(kind, env.demo, profile, Prefs.foreignApart) {
+        val apart = Prefs.foreignApart
+        val d = Shelves.discovery(env.catalog, profile, apart)
+        d.taste to d.taste.topPicks(kind, 60).filter { !apart || !it.isForeign }.sure(env.catalog) { it.isEmpty() }
     }
     Arrive(load.state, { it::class }) { s -> when (s) {
         Load.Waiting -> Waiting()
@@ -398,7 +400,7 @@ fun MyListScreen(width: Int) {
             val chosen = type != null || unseen
             val key = Triple(sort, type, unseen)
             PagedGrid(pager, width, rememberLazyGridState(),
-                caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
+                caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "$r IMDb" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "$r TMDB" } }; else -> null },
                 lead = "Next on your list",
                 empty = if (!chosen) "Your list is empty" to "Hold any title, or open its page, and press My List to save it here."
                     else "Nothing matches" to "No title on your list fits these choices. Take one off to see more.",

@@ -39,6 +39,8 @@ interface TouchEnv {
 
     /** The player can go on in a small window over other apps. */
     val smallWindow: Boolean get() = false
+    /** Whether this player stops to ask "Still watching?" after some episodes nobody touched. */
+    val asksStill: Boolean get() = false
     /** The player has the Louder voices effect. */
     val louderVoices: Boolean get() = false
     /** The player answers touches on its picture: two taps, a hold, a slide, a pinch. */

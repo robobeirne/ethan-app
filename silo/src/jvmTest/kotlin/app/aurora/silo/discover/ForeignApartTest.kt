@@ -29,7 +29,7 @@ class ForeignApartTest {
         assertTrue(film("a", "", country = "DK").isForeign)
         assertTrue(film("a", "xx", country = "FR").isForeign)
         assertFalse(film("a", null, country = "gb").isForeign)
-        assertTrue("nothing on record at all", Item("a", type = "series", title = "a").isForeign)
+        assertFalse("nothing on record at all: nobody can say that it is foreign", Item("a", type = "series", title = "a").isForeign)
         // English on record stays English wherever it was made.
         assertFalse(film("a", "en", country = "DK").isForeign)
     }

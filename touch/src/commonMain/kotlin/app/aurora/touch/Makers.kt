@@ -84,11 +84,11 @@ fun BrandScreen(filter: BrowseFilter, width: Int) {
     val nav = LocalNav.current
     val films = filter.type == "movie"
     val word = if (films) "films" else "series"
-    val load = rememberLoad(filter, env.demo) {
+    val load = rememberLoad(filter, env.demo, Prefs.foreignApart) {
         coroutineScope {
             brandRows(films).map { (id, heading, sort) ->
                 async {
-                    val items = runCatching { env.catalog.query(filter.copy(sort = sort).toQuery(foreignApart = true).copy(limit = 30, skipTotal = true)).items }.getOrDefault(emptyList())
+                    val items = runCatching { env.catalog.query(filter.copy(sort = sort).toQuery(foreignApart = Prefs.foreignApart).copy(limit = 30, skipTotal = true)).items }.getOrDefault(emptyList())
                     HomeSection("brand-$id", heading, id, items = items)
                 }
             }.awaitAll().filter { it.items.isNotEmpty() }.sure(env.catalog) { it.isEmpty() }

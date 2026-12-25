@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,7 +36,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.aurora.silo.CatalogQuery
 import app.aurora.silo.Item
 import app.aurora.silo.discover.ListGroup
@@ -47,6 +50,8 @@ import app.aurora.silo.discover.Saga
 import app.aurora.silo.discover.Sagas
 import app.aurora.silo.discover.TitleList
 import app.aurora.touch.design.G
+import app.aurora.touch.design.Icons
+import androidx.compose.material3.Icon
 import app.aurora.touch.design.LocalTopTen
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.tap
@@ -67,7 +72,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /** A tile: its name, a small line under it, and the grid it opens. */
-private class Tile(val name: String, val tag: String, val filter: BrowseFilter)
+private class Tile(val name: String, val tag: String, val filter: BrowseFilter, val form: Form = Form())
+
+/**
+ * What a wide tile is told by when nobody reads its name. A library is a whole picture. A genre is a cut of one beside its own colour. A
+ * decade, a year and a language stand on their figures or letters ([sign]), a prize on its cup ([mark]).
+ */
+private class Form(val sign: String? = null, val mark: androidx.compose.ui.graphics.vector.ImageVector? = null, val tint: Long? = null)
 
 /**
  * Every list in the library, Films or Series, grouped, as on the TV: libraries, studios or
@@ -90,7 +101,7 @@ fun CategoriesScreen(start: String, width: Int) {
     val makers by produceState(emptyList<app.aurora.silo.discover.NetworkTile>(), kind, env.demo, profile) {
         value = runCatching { if (films) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile) }.getOrDefault(emptyList())
     }
-    val lists = rememberLoad(kind, env.demo, profile) { Shelves.discovery(env.catalog, profile, true).let { d -> d to d.lists(kind) } }
+    val lists = rememberLoad(kind, env.demo, profile, Prefs.foreignApart) { Shelves.discovery(env.catalog, profile, Prefs.foreignApart).let { d -> d to d.lists(kind) } }
     val awards = remember(kind, env.demo) { env.catalog.awards().filter { a -> a.titles.any { it.series == !films } } }
     val years = remember(kind, env.demo) { env.catalog.bestOfYears().filter { a -> a.titles.any { it.series == !films } } }
     val micro = remember(kind, facets) {
@@ -150,10 +161,10 @@ private fun facetRows(kind: String, facets: app.aurora.silo.Facets?): List<Pair<
     val type = if (kind == MOVIES) "movie" else "series"
     val word = if (kind == MOVIES) "Films" else "Series"
     val rows = mutableListOf<Pair<String, List<Tile>>>()
-    facets?.genres?.takeIf { it.isNotEmpty() }?.let { g -> rows += "Genres" to g.map { Tile(it, word, BrowseFilter(type = type, genre = it, title = "$it $word")) } }
-    rows += "Decades" to (2020 downTo 1950 step 10).map { Tile("${it}s", word, BrowseFilter(type = type, decade = it, title = "${it}s $word")) }
+    facets?.genres?.takeIf { it.isNotEmpty() }?.let { g -> rows += "Genres" to g.mapIndexed { i, it -> Tile(it, word, BrowseFilter(type = type, genre = it, title = "$it $word"), Form(tint = app.aurora.touch.library.genreTint(it, i))) } }
+    rows += "Decades" to (2020 downTo 1950 step 10).map { Tile("${it}s", word, BrowseFilter(type = type, decade = it, title = "${it}s $word"), Form(sign = "’${(it % 100).toString().padStart(2, '0')}s")) }
     facets?.originalLanguages?.takeIf { it.size > 1 }?.let { langs ->
-        rows += "Languages" to langs.take(24).map { c -> val n = app.aurora.silo.languageName(c).ifBlank { c }; Tile(n, word, BrowseFilter(type = type, language = c, title = "$n $word")) }
+        rows += "Languages" to langs.take(24).map { c -> val n = app.aurora.silo.languageName(c).ifBlank { c }; Tile(n, word, BrowseFilter(type = type, language = c, title = "$n $word"), Form(sign = c.uppercase())) }
     }
     return rows
 }
@@ -201,7 +212,7 @@ private fun CategoryTile(t: Tile, onClick: () -> Unit) {
     val (_, top) = tileTop(t.artKey(env)) {
         env.catalog.query(t.filter.toQuery(true).copy(limit = 8, skipTotal = true)).items
     }
-    WideTile(t.name, t.tag, top?.backdropUrl ?: top?.posterUrl, onClick = onClick)
+    WideTile(t.name, t.tag, top?.backdropUrl ?: top?.posterUrl, form = t.form, onClick = onClick)
 }
 
 /** A list as a wide tile: the artwork of its top title, its name and size. */
@@ -228,16 +239,34 @@ private fun AwardTile(road: Saga, onClick: () -> Unit) {
         asked.firstNotNullOfOrNull { q -> runCatching { env.catalog.query(q.copy(desc = true, limit = 4)).items }.getOrNull()?.takeIf { it.isNotEmpty() } }.orEmpty()
     }
     val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics' order" else "${road.titles.size} winners, oldest first"
-    WideTile(road.name, line, top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl, tint = Color(road.accent), onClick = onClick)
+    WideTile(road.name, line, top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl, tint = Color(road.accent), form = if (road.best) Form(sign = Regex("\\d{4}").find(road.name)?.value) else Form(mark = Icons.trophy), onClick = onClick)
 }
 
 @Composable
-private fun WideTile(name: String, line: String, art: String?, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
+private fun WideTile(name: String, line: String, art: String?, modifier: Modifier = Modifier, tint: Color? = null, form: Form = Form(), onClick: () -> Unit) {
     val env = LocalEnv.current
     val large = grown()
+    val told = form.sign != null || form.mark != null
+    val cut = form.tint?.let { lerp(Color.Black, G.kind(Color(it)), if (G.ranged) 0.72f else 0.56f) }
     Box(modifier.size(224.dp * large, 126.dp * large).clip(tileShape).background(G.surface).tap("$name, $line", null, onClick)) {
-        if (art != null) Art(env.catalog.imageUrl(art) ?: art, name, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to (tint?.copy(alpha = 0.18f) ?: Color(0x22000000)), 1f to Color(0xE6000000))))
+        if (cut != null) {
+            Box(Modifier.fillMaxSize().background(cut))
+            if (art != null) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.66f)) {
+                // As a genre's door on Films and Series is: its colour, and out of it a picture.
+                Art(env.catalog.imageUrl(art) ?: art, name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to cut, 0.5f to cut.copy(alpha = 0.35f), 1f to cut.copy(alpha = 0f))))
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to cut.copy(alpha = 0f), 1f to cut.copy(alpha = 0.86f))))
+        } else {
+            if (art != null) Art(env.catalog.imageUrl(art) ?: art, name, Modifier.fillMaxSize())
+            // Behind figures or a cup the picture stands back.
+            val over = (tint?.let { lerp(Color.Black, it, 0.36f) } ?: Color.Black).copy(alpha = if (told) 0.56f else if (tint != null) 0.18f else 0.13f)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to over, 1f to Color(0xE6000000))))
+        }
+        val light = lerp(tint ?: Color.White, Color.White, 0.72f)
+        // Figures are a picture here: they keep to their tile at any size of letters.
+        if (form.sign != null) T(form.sign, Type.display, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 8.dp), color = light, size = (40f * large / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp, maxLines = 1, shadow = true)
+        else if (form.mark != null) Icon(form.mark, null, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp).size(40.dp), tint = light)
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             // One face for the name of every tile on the page: studios, libraries, prizes and lists.
             T(app.aurora.silo.look.RowNames.plain(name), Type.tile, color = Color.White, maxLines = 2, shadow = true)
@@ -253,7 +282,7 @@ private fun titlesLabel(n: Int) = if (n == 1) "1 title" else "$n titles"
 fun ListScreen(kind: String, id: String, width: Int) {
     val env = LocalEnv.current
     val profile = env.store.profile?.id
-    val load = rememberLoad(kind, id, env.demo, profile) { Shelves.discovery(env.catalog, profile, true) }
+    val load = rememberLoad(kind, id, env.demo, profile, Prefs.foreignApart) { Shelves.discovery(env.catalog, profile, Prefs.foreignApart) }
     var sort by rememberSaveable(id) { mutableStateOf("foryou") }
     var choosing by remember { mutableStateOf(false) }
     val title = (load.state as? Load.Done)?.value?.list(kind, id)?.title?.let(app.aurora.silo.look.RowNames::plain).orEmpty()
@@ -303,7 +332,7 @@ private fun listCaption(item: Item, sort: String, d: app.aurora.touch.library.Di
     "foryou" -> d.taste.match(item)?.let { "$it% match" } ?: if (item.played) "Watched" else null
     "new" -> item.newDate?.let(::shortDate)
     "added" -> item.addedAt?.let { "Added " + shortDate(it) }
-    "imdb" -> item.ratingImdb?.let { "IMDb $it" }
-    "tmdb" -> item.ratingTmdb?.let { "TMDB $it" }
+    "imdb" -> item.ratingImdb?.let { "$it IMDb" }
+    "tmdb" -> item.ratingTmdb?.let { "$it TMDB" }
     else -> null
 }

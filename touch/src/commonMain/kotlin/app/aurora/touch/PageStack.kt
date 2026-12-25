@@ -65,7 +65,38 @@ import kotlin.math.roundToInt
 
 /** How far a held Back swipe has pulled the page out: 0 rests, 1 is off the screen. */
 @Stable
-class BackDrag { var at by mutableFloatStateOf(0f) }
+class BackDrag {
+    var at by mutableFloatStateOf(0f)
+    /** How fast the finger moves the page, in pages a second. */
+    private var speed = 0f
+    private var seen: kotlin.time.TimeSource.Monotonic.ValueTimeMark? = null
+    private var home: kotlinx.coroutines.Job? = null
+
+    /** The finger has pulled the page to [to]. */
+    fun follow(to: Float) {
+        home?.cancel()
+        val gone = seen?.elapsedNow()?.inWholeMicroseconds?.div(1_000_000f)
+        speed = when { gone == null || gone > STALE -> 0f; gone < 0.001f -> speed; else -> speed * 0.4f + (to - at) / gone * 0.6f }
+        at = to; seen = kotlin.time.TimeSource.Monotonic.markNow()
+    }
+
+    /** Where the finger left the page and how fast it was going. The page's own spring has both from here on. */
+    fun take(): Pair<Float, Float> {
+        home?.cancel()
+        val fast = if ((seen?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) > STALE * 1000f) 0f else speed.coerceIn(-FASTEST, FASTEST)
+        return (at to fast).also { at = 0f; speed = 0f; seen = null }
+    }
+
+    /** The swipe was given up: the page springs home from where it was let go, with the speed it had. */
+    fun letGo(scope: kotlinx.coroutines.CoroutineScope) {
+        val (from, fast) = take()
+        if (from <= 0f) return
+        at = from
+        home = scope.launch { Animatable(from).animateTo(0f, Motion.page(false), fast) { at = value.coerceAtLeast(0f) } }
+    }
+
+    private companion object { const val STALE = 0.1f; const val FASTEST = 8f }
+}
 
 private class Sheet(val depth: Int, val page: Page, start: Float, val lift: Lift?) {
     /** 0 in place, 1 gone. */
@@ -99,8 +130,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
         val away = held.drop(same)
         val fresh = open.drop(same)
         fun drop(s: Sheet) { s.lift?.away = { false }; s.lift?.nameAway = { false }; sheets.remove(s); if (sheets.none { it.depth == s.depth && it.page == s.page }) saved.removeState("${s.depth}:${s.page}") }
-        val pull = nav.drag.at
-        nav.drag.at = 0f
+        val (pull, speed) = nav.drag.take()
         away.dropLast(1).forEach(::drop)
         val under = mutableListOf<Sheet>()
         away.lastOrNull()?.let { s ->
@@ -110,7 +140,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                 s.fades = nav.jumped
                 scope.launch {
                     if (pull > 0f) s.out.snapTo(pull)
-                    s.out.animateTo(1f, if (s.fades) tween(Motion.QUICK) else Motion.page(still))
+                    s.out.animateTo(1f, if (s.fades) tween(Motion.QUICK) else Motion.page(still), if (s.fades) 0f else speed)
                     drop(s)
                 }
             }

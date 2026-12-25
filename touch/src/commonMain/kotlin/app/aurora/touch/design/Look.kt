@@ -320,6 +320,8 @@ private const val LINING = "lnum"
 
 /** The styles of one look. */
 class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = false) {
+    // A serif of thin strokes and long tails needs more air between its lines than the others do.
+    private val air = if (p.spec.id == "house") 2 else 0
     private val base = TextStyle(fontFamily = f.of(p.spec.reading), color = p.ink, letterSpacing = 0.sp, fontFeatureSettings = if (p.spec.names == Face.Wide) LINING else null)
     // Each display face has one cut. Asking for it by its own weight keeps a system from thickening it.
     // The wide face is for a word or two set large ([wide]). Everything longer wears the narrower cut of the same family.
@@ -347,12 +349,12 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = f
     val sheet = if (roomy) plain.copy(fontSize = 24.sp, lineHeight = if (broad) 30.sp else 28.sp) else plain.copy(fontSize = 20.sp, lineHeight = if (broad) 26.sp else 24.sp)
     /** The name above a row. In a sheet it is the sheet's own name. */
     val lead = if (inSheet) sheet else base.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 25.sp, fontWeight = if (p.bare || broad) FontWeight.Bold else FontWeight.SemiBold, fontFamily = if (p.spec.headings == Face.Wide) f.syne else f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
-    val title = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = if (roomy) 25.sp else 21.sp, fontWeight = FontWeight.SemiBold)
-    val body = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = if (roomy) 27.sp else 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
+    val title = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = ((if (roomy) 25 else 21) + air).sp, fontWeight = FontWeight.SemiBold)
+    val body = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = ((if (roomy) 27 else 23) + air).sp, fontWeight = FontWeight.Normal, color = p.inkDim)
     val fact = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = if (roomy) 25.sp else 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
-    val label = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = if (roomy) 21.sp else 18.sp, fontWeight = FontWeight.SemiBold)
-    val meta = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = if (roomy) 22.sp else 19.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
-    val caption = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = if (roomy) 21.sp else 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
+    val label = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = ((if (roomy) 21 else 18) + air).sp, fontWeight = FontWeight.SemiBold)
+    val meta = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = ((if (roomy) 22 else 19) + air).sp, fontWeight = FontWeight.Medium, color = p.inkDim)
+    val caption = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = ((if (roomy) 21 else 18) + air).sp, fontWeight = FontWeight.Medium, color = p.muted)
 }
 
 val LocalType = staticCompositionLocalOf<TypeSet?> { null }

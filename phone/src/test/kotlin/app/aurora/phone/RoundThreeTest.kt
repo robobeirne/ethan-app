@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -180,13 +181,14 @@ abstract class RoundThreeBase(private val device: String) {
         assertTrue("the empty page is at its top", shows(words("Browse by genre")))
     }
 
-    /** Whoever comes back to a Search with nothing in it types at once. */
-    @Test fun aTapOnSearchReadiesTheFieldOnceSomethingWasSearched() {
+    /** The first tap shows the page, whoever searched before; the second is for typing. */
+    @Test fun aSecondTapOnSearchReadiesTheField() {
         into()
         val env = object : TouchEnv by graph { override var demo = true }
         RecentSearches.set(env, listOf("lowtide"))
         tap("Search"); waitFor("Recent searches"); rule.waitForIdle()
-        field().assertIsFocused()
+        field().assertIsNotFocused()
+        tap("Search"); rule.waitForIdle(); field().assertIsFocused()
         RecentSearches.set(env, emptyList())
     }
 

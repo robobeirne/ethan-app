@@ -194,7 +194,7 @@ abstract class WalkBase {
     @Test fun settingsChangeTheLookOnThisDevice() {
         intoDemo()
         rule.place("You", "Switch profile")
-        rule.onNodeWithText("Settings").performScrollTo().performClick()
+        rule.onAllNodesWithText("Settings").onFirst().performScrollTo().performClick()  // The page's own; on a tablet the rail has it too.
         waitFor("Search settings")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cards and title pages"))
         rule.reach(rule.onNode(hasText("Cards and title pages") and hasClickAction())).performClick()

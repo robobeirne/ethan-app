@@ -70,18 +70,35 @@ fun SignInScreen() {
     var plain by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // The server ended a child's sign-in, or Simple mode's: here too only a grown-up gets on. Leaving the app locks it again.
+    var opened by remember { mutableStateOf(false) }
+    OnLeave { opened = false }
+    val held = !opened && Locked.on(env, nav.gate)
+    val known = remember(held) { if (held) env.silo.username else null }
+
+    /** The same person's pages again after a new sign-in. Another account, or a profile with a PIN, begins at the profiles. */
+    suspend fun back(was: Profile?): Gate {
+        if (was == null) return afterSignIn(env)
+        val same = runCatching { env.catalog.profiles().firstOrNull { it.id == was.id } }
+        if (same.isSuccess && (same.getOrNull() == null || was.hasPin)) return Gate.Profiles
+        env.store.profileToken = null; env.store.profile = was
+        return Gate.Library
+    }
 
     fun go() {
         if (busy) return
         val address = if (fixed) env.builtInServer else serverAddress(server)
         if (address.removePrefix("https://").removePrefix("http://").isBlank()) { error = "Type your server's address."; return }
-        if (user.isBlank() || password.isEmpty()) { error = "Type your username and password."; return }
+        val name = known ?: user.trim()
+        if (name.isBlank() || password.isEmpty()) { error = if (known != null) "Type the password." else "Type your username and password."; return }
         busy = true; error = null
         scope.launch {
             try {
-                env.silo.login(address, user.trim(), password)
+                // A new sign-in forgets who was watching, so that is read before it.
+                val was = env.store.profile.takeIf { held }
+                env.silo.login(address, name, password)
                 env.demo = false
-                nav.reset(afterSignIn(env))
+                nav.reset(if (held) back(was) else afterSignIn(env))
             } catch (e: Throwable) {
                 error = signInFailure(e)
             } finally { busy = false }
@@ -101,15 +118,21 @@ fun SignInScreen() {
         app.aurora.touch.design.T("for your Silo server", app.aurora.touch.design.Type.meta)
     }
     val fields: @Composable () -> Unit = {
-        if (!fixed) {
+        if (held) {
+            app.aurora.touch.design.T("You were signed out", app.aurora.touch.design.Type.lead, align = TextAlign.Center)
+            Gap(h = 4.dp)
+            app.aurora.touch.design.T("Ask a grown-up to type the Silo password. Everything is as you left it.", app.aurora.touch.design.Type.body, align = TextAlign.Center, maxLines = 4)
+            Gap(h = 24.dp)
+        }
+        if (!fixed && !held) {
             SignField(server, { server = it }, "Server address", Modifier, KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), hint = "silo.example.com")
             Spacer(Modifier.height(12.dp))
         }
         // A password manager fills both fields by these names.
-        SignField(user, { user = it }, "Username", Modifier.semantics { contentType = ContentType.Username }, KeyboardOptions(imeAction = ImeAction.Next))
-        Spacer(Modifier.height(12.dp))
+        if (known == null) SignField(user, { user = it }, "Username", Modifier.semantics { contentType = ContentType.Username }, KeyboardOptions(imeAction = ImeAction.Next))
+        if (known == null) Spacer(Modifier.height(12.dp))
         SignField(
-            password, { password = it }, "Password", Modifier.semantics { contentType = ContentType.Password },
+            password, { password = it }, if (known != null) "Password of $known" else "Password", Modifier.semantics { contentType = ContentType.Password },
             KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), KeyboardActions(onGo = { go() }), hidden = !plain,
             end = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) Icons.eyeOff else Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
         )
@@ -118,9 +141,10 @@ fun SignInScreen() {
     val buttons: @Composable () -> Unit = {
         WideButton(if (busy) "Signing in" else "Sign in", primary = true) { go() }
         Spacer(Modifier.height(12.dp))
-        WideButton("Sign in from another device") { if (!busy) ask() }
-        Spacer(Modifier.height(12.dp))
-        WideButton("Try the demo library") { if (!busy) { env.demo = true; nav.reset(Gate.Profiles) } }
+        if (held) WideButton("Other ways to sign in") { if (!busy) GrownUps.ask(env, "It opens the whole sign-in page.") { opened = true } }
+        else WideButton("Sign in from another device") { if (!busy) ask() }
+        if (!held) Spacer(Modifier.height(12.dp))
+        if (!held) WideButton("Try the demo library") { if (!busy) { env.demo = true; nav.reset(Gate.Profiles) } }
     }
 
     app.aurora.touch.design.SkyBox(drift = true) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -182,7 +206,7 @@ private fun pinLength(id: String) = "pin.length.$id"
 
 /**
  * "Who's watching?": the faces in the middle of the page, as many to a line as fit. A profile with a
- * PIN opens the app's own pad. Where the account has a child, leaving asks the grown-ups' sum first.
+ * PIN opens the app's own pad. Where the account has a child, leaving asks for a grown-up first.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -191,7 +215,6 @@ fun ProfilesScreen() {
     val nav = LocalNav.current
     val load = rememberLoad(env.demo) { env.catalog.profiles() }
     var pinFor by remember { mutableStateOf<Profile?>(null) }
-    var door by remember { mutableStateOf(false) }
     val leave = rememberSignOut()
     val browser = androidx.compose.ui.platform.LocalUriHandler.current
     val wide = windowWide() >= 600 && windowHigh() >= 480
@@ -203,7 +226,9 @@ fun ProfilesScreen() {
         if (KidsMode.opensFor(env, p)) GrownUps.before(env, then = go) else go()
     }
 
-    val all = (load.state as? Load.Done)?.value.orEmpty()
+    val all = (load.state as? Load.Done)?.value
+    // A list that has not come says nothing of who lives here: then what this device remembers counts.
+    val held = all?.any { it.isChild || KidsMode.opensFor(env, it) } ?: Locked.on(env, Gate.Profiles)
     SkyBox(drift = true) {
         when (val s = load.state) {
             Load.Waiting -> Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -236,12 +261,10 @@ fun ProfilesScreen() {
         }
         Box(
             Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 8.dp).heightIn(min = 48.dp)
-                .tap(if (env.demo) "Leave the demo" else "Sign out", null) { if (env.demo || all.none { it.isChild }) leave() else if (Prefs.grownPin.isEmpty() && env.deviceLock() != null) GrownUps.guarded(env) { leave() } else door = true }.padding(horizontal = 24.dp),
+                .tap(if (env.demo) "Leave the demo" else "Sign out", null) { if (env.demo || !held) leave() else GrownUps.ask(env, "It opens Sign out.") { leave() } }.padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) { T(if (env.demo) "Leave the demo" else "Sign out", Type.label, color = G.inkDim) }
     }
-    if (door) GrownUps.Door({ door = false }) { door = false; leave() }
-
     pinFor?.let { p ->
         PadSheet("PIN for ${p.name}", "Enter the PIN", env.keep[pinLength(p.id)]?.toIntOrNull(), hide = true, guard = "profile:${p.id}",
             forgot = {

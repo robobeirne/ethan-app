@@ -56,14 +56,14 @@ import kotlinx.coroutines.withContext
  * the same as one over a plain colour. The last two are kept, so turning the phone and back paints nothing.
  */
 object SceneArt {
-    private data class Key(val scene: Scene, val part: Scenery.Part, val w: Int, val h: Int)
+    private data class Key(val scene: Scene, val part: Scenery.Part, val w: Int, val h: Int, val more: Int, val covered: Boolean)
     private var kept: List<Pair<Key, ImageBitmap>> = emptyList()
 
-    fun ready(scene: Scene, size: IntSize, part: Scenery.Part = Scenery.Part.Ground): ImageBitmap? = kept.firstOrNull { it.first == Key(scene, part, size.width, size.height) }?.second
+    fun ready(scene: Scene, size: IntSize, part: Scenery.Part = Scenery.Part.Ground, more: Int = 0, covered: Boolean = false): ImageBitmap? = kept.firstOrNull { it.first == Key(scene, part, size.width, size.height, more, covered) }?.second
 
-    /** Paints [part] of the scene of a page [size] big. [cut] keeps only that much of its top right corner. */
-    suspend fun paint(scene: Scene, size: IntSize, density: Float, part: Scenery.Part = Scenery.Part.Ground, cut: IntSize = size): ImageBitmap = ready(scene, size, part)
-        ?: withContext(Dispatchers.Default) { draw(scene, size, density, part, cut) }.also { kept = (listOf(Key(scene, part, size.width, size.height) to it) + kept).take(5) }
+    /** Paints [part] of the scene of a page [size] big. [cut] keeps only that much of its top right corner. [more] px of the scene run on under the page's foot, behind the bar. [covered]: cards lie over its foot from side to side. */
+    suspend fun paint(scene: Scene, size: IntSize, density: Float, part: Scenery.Part = Scenery.Part.Ground, cut: IntSize = size, more: Int = 0, covered: Boolean = false): ImageBitmap = ready(scene, size, part, more, covered)
+        ?: withContext(Dispatchers.Default) { draw(scene, size, density, part, cut, more, covered) }.also { kept = (listOf(Key(scene, part, size.width, size.height, more, covered) to it) + kept).take(5) }
 
     /** A whole page of [w] x [h] dp in small, [wide] dp wide: the picture on a card of the chooser. */
     suspend fun small(scene: Scene, wide: Float, density: Float, w: Float = 640f, h: Float = 420f): ImageBitmap = withContext(Dispatchers.Default) {
@@ -72,16 +72,16 @@ object SceneArt {
         draw(scene, size, d, Scenery.Part.All, size)
     }
 
-    private fun draw(scene: Scene, size: IntSize, density: Float, part: Scenery.Part, cut: IntSize): ImageBitmap {
-        val art = ImageBitmap(cut.width.coerceAtLeast(1), cut.height.coerceAtLeast(1))
-        val full = Size(size.width.toFloat(), size.height.toFloat())
+    private fun draw(scene: Scene, size: IntSize, density: Float, part: Scenery.Part, cut: IntSize, more: Int = 0, covered: Boolean = false): ImageBitmap {
+        val art = ImageBitmap(cut.width.coerceAtLeast(1), (cut.height + more).coerceAtLeast(1))
+        val full = Size(size.width.toFloat(), (size.height + more).toFloat())
         CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(art), full) {
             translate((cut.width - size.width).toFloat(), 0f) {
-                val w = full.width / density; val h = full.height / density
-                val all = Scenery.of(scene, w, h, part).let { if (w < 600f && part != Scenery.Part.All && part.ground) clear(scene, it, w, h) else it }
+                val w = full.width / density; val h = size.height / density
+                val all = Scenery.of(scene, w, h, part).let { if ((w < 600f || covered && (scene == Scene.Sea || scene == Scene.Sweets)) && part != Scenery.Part.All && part.ground) clear(scene, it, w, h) else it }
                 // A hand's screen shows more ground between the cards than the television does, and space is full of light.
-                // On a phone the new world's edge rises a little higher, clear of the bar.
-                if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); if (w >= 600f) marks(all.drop(4)) else translate(0f, -34f * density) { marks(all.drop(4)) } }
+                // On a phone the new world's edge is a flatter one of its own, drawn on behind the bar.
+                if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); marks(if (w >= 600f) all.drop(4) else world(w, h + more / density - WORLD)) }
                 // On a phone a child's page of leaf cards ends early: the floor of the forest fills what is left.
                 else if (scene == Scene.Jungle && part.ground && w < 600f) { marks(all); marks(app.aurora.silo.look.Undergrowth.of(w, h).dropLast(STOOLS)) }
                 else if (scene == Scene.Blinds && part.ground) { marks(all.take(1)); marks(slats(w, h)) }
@@ -139,6 +139,22 @@ private fun nebula(w: Float, h: Float): List<Mark> = buildList {
     }
 }
 
+/** How far above the window's foot the new world's edge stands on a phone: over the bar, and under the last thing a page shows there. */
+internal const val WORLD = 94f
+
+/**
+ * The edge of a new world along a phone's foot, highest at [top] and flat enough to leave the page at its left side beside the bar.
+ * No card stands before it: what a page holds has gone by then.
+ */
+private fun world(w: Float, top: Float): List<Mark> = buildList {
+    val r = w * 4.2f; val x = w * 0.80f; val y = top + r
+    fun n(f: Float) = ((f * 10).toInt() / 10f).toString()
+    add(Mark.Glow(x, top + 10f, w * 0.40f, 0x2E38D6C8))
+    add(Mark.Run(x, top, x, top + 64f, listOf(0f to 0xFF14414F, 1f to 0xFF071019), "M${n(x - r)},${n(y)} a${n(r)},${n(r)} 0 1,0 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1,0 ${n(-2 * r)},0 Z"))
+    val a = 0.24f; val dx = r * kotlin.math.sin(a); val dy = r * kotlin.math.cos(a)
+    for ((wide, c) in listOf(7f to 0x1F6CF0E4L, 3f to 0x476CF0E4L, 1.1f to 0xD9C9FFF8)) add(Mark.Shape("M${n(x - dx)},${n(y - dy)} A${n(r)},${n(r)} 0 0,1 ${n(x + dx)},${n(y - dy)}", c, wide))
+}
+
 /** The light of a window on a wall in Noir: seven clean slats leaning from the top right corner, each with sharp edges, thinner the further they fall. */
 private fun slats(w: Float, h: Float): List<Mark> = buildList {
     val m = minOf(w, h); val step = m * 0.075f
@@ -178,18 +194,24 @@ internal fun SceneGround(look: Palette, modifier: Modifier) {
     val d = LocalDensity.current
     val drop = WindowInsets.statusBars.getTop(d)
     val foot = with(d) { app.aurora.touch.LocalFoot.current.dp.roundToPx() }
-    LaunchedEffect(look.scene, size) { if (size.width > 0 && size.height > 0) art = SceneArt.paint(look.scene, size, d.density, Scenery.Part.Wall) }
-    Box(modifier.onSizeChanged { full -> val it = IntSize(full.width, (full.height - drop - foot).coerceAtLeast(1)); size = it; SceneArt.ready(look.scene, it, Scenery.Part.Wall)?.let { a -> art = a } }.graphicsLayer().drawBehind {
+    // The new world's rim runs across the page's last line: drawn long, that one line would be a bright bar down the edge. Its scene goes on behind the bar instead.
+    val more = if (look.scene == Scene.Space) foot else 0
+    val covered = LocalCovered.current
+    LaunchedEffect(look.scene, size, more, covered) { if (size.width > 0 && size.height > 0) art = SceneArt.paint(look.scene, size, d.density, Scenery.Part.Wall, more = more, covered = covered) }
+    Box(modifier.onSizeChanged { full -> val it = IntSize(full.width, (full.height - drop - foot).coerceAtLeast(1)); size = it; SceneArt.ready(look.scene, it, Scenery.Part.Wall, more, covered)?.let { a -> art = a } }.graphicsLayer().drawBehind {
         val a = art
         if (a == null || a.width < this.size.width || a.height + drop + foot < this.size.height) drawRect(look.ground)
         if (a != null) {
             // The strips above and below are the scene's own first and last line, drawn long.
             if (drop > 0) drawImage(a, IntOffset.Zero, IntSize(a.width, 1), IntOffset.Zero, IntSize(a.width, drop))
-            if (foot > 0) drawImage(a, IntOffset(0, a.height - 1), IntSize(a.width, 1), IntOffset(0, drop + a.height), IntSize(a.width, foot + 1))
+            if (foot > more) drawImage(a, IntOffset(0, a.height - 1), IntSize(a.width, 1), IntOffset(0, drop + a.height), IntSize(a.width, foot + 1))
             drawImage(a, topLeft = Offset(0f, drop.toFloat()))
         }
     })
 }
+
+/** True on a wide page whose rows of cards run over the scene's foot: what grows there would show in stumps between them. */
+internal val LocalCovered = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** What a scene hangs beside the page's name, whole or not at all: as clear as [clear] says. */
 @Composable
@@ -198,12 +220,16 @@ internal fun BoxScope.SceneSign(clear: () -> Float) {
     ScenePiece(Scenery.Part.Sign, w, h, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = clear().coerceIn(0f, 1f) })
 }
 
+/** How far down its piece whoever sits there touches what it sits on: the parrot with its claws, a cupcake with its foot. The others only lean over the edge. */
+private fun seat(scene: Scene): Float = when (scene) { Scene.Jungle -> 0.655f; Scene.Sweets -> 0.775f; else -> 0.72f }
+
 /**
- * Who sits on the edge of a child's big picture and leaves with it: a drawing of its own, whole on every side, with two thirds
- * of it above the edge. It is painted once and then only copied. [scale] makes it larger on a tablet.
+ * Who sits on the edge of a child's big picture and leaves with it: a drawing of its own, whole on every side, which stands on that
+ * edge where its [seat] is. It is painted once and then only copied. [scale] makes it larger on a tablet, and [up] is how far the
+ * edge it sits on stands above the picture's own, as the icing does.
  */
 @Composable
-internal fun SceneSitter(modifier: Modifier = Modifier, scale: Float = 1f) {
+internal fun SceneSitter(modifier: Modifier = Modifier, scale: Float = 1f, up: Dp = 0.dp) {
     val scene = G.scene
     val piece = remember(scene) { Scenery.sitter(scene) } ?: return
     val d = LocalDensity.current.density
@@ -214,8 +240,9 @@ internal fun SceneSitter(modifier: Modifier = Modifier, scale: Float = 1f) {
             out
         }
     }
-    // Two thirds of it stand above the edge it sits on; it takes no room of its own.
-    Box(modifier.layout { m, c -> val p = m.measure(androidx.compose.ui.unit.Constraints()); layout(p.width, 0) { p.place(0, -(p.height * 0.72f).toInt()) } }.size((piece.w * scale).dp, (piece.h * scale).dp).drawBehind { art?.let { drawImage(it) } })
+    // It takes no room of its own.
+    val sits = seat(scene)
+    Box(modifier.layout { m, c -> val p = m.measure(androidx.compose.ui.unit.Constraints()); layout(p.width, 0) { p.place(0, -(p.height * sits + up.toPx()).toInt()) } }.size((piece.w * scale).dp, (piece.h * scale).dp).drawBehind { art?.let { drawImage(it) } })
 }
 
 /** A scene's garland or awning, hung in front of the page along its top edge: what scrolls goes away behind it, so no word is ever struck through. */

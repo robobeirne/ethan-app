@@ -247,7 +247,7 @@ abstract class PlayerControlsBase(private val device: String) {
         assertEquals("de" to 0, picked to closed)
         rule.onNodeWithText("Louder voices").performScrollTo().performClick()
         assertEquals("a switch stays open", 0, closed)
-        rule.onNodeWithText("Done").performClick(); assertEquals(1, closed)
+        rule.onNodeWithContentDescription("Close").performClick(); assertEquals(1, closed)
     }
 
     /** What plays now, the sizes with what they cost, and the film's own files. */
@@ -553,8 +553,8 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.setContent { TouchTheme(stage = true) { Page(state, panel = panel, actions = ChromeActions(lay = { lay = it }, playPause = { paused++ }, seekTo = { to = it }), onPanel = { panel = it }) { app.aurora.touch.design.PillButton("Back to 5:12", app.aurora.touch.design.Icons.restart, onClick = {}) } } }
         snap("upright")
         val picture = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
-        // A phone shows the four most used and keeps the others one tap behind More; a tablet shows them all.
-        val behind = if (device != "tablet") listOf("Quality, now 1080p", "Speed: Normal", "Chapters", "Sleep timer", "Small window") else emptyList()
+        // A small phone shows the four most used and keeps the others one tap behind More; a taller one has a second row for them, and a tablet shows them all.
+        val behind = if (device == "small") listOf("Quality, now 1080p", "Speed: Normal", "Chapters", "Sleep timer", "Small window") else emptyList()
         for (n in listOf("Pause", "Back 10 seconds", "Forward 30 seconds", "Time bar", "Sound and subtitles", "Episodes", "Quality, now 1080p", "Speed: Normal", "Chapters", "Next episode", "Sleep timer", "Small window") - behind.toSet() + (if (behind.isEmpty()) emptyList() else listOf("More buttons"))) {
             rule.onNodeWithContentDescription(n).performScrollTo().assertIsDisplayed()
             assertTrue("$n is under the picture", rule.onNodeWithContentDescription(n).getUnclippedBoundsInRoot().top >= picture.first + picture.second)
@@ -570,7 +570,7 @@ abstract class UprightPlayerBase(private val device: String) {
         // Full screen stands at the end of the time bar, where a thumb reaches it.
         val bar = rule.onNodeWithContentDescription("Time bar").performScrollTo().getUnclippedBoundsInRoot(); val full = rule.onNodeWithContentDescription("Full screen").getUnclippedBoundsInRoot()
         assertTrue("$full ends the line of $bar", full.left >= bar.right - 1.dp && full.top < bar.bottom && full.bottom > bar.top)
-        for (w in if (behind.isEmpty()) listOf("Subtitles", "1080p") else listOf("Subtitles", "More")) rule.onNodeWithText(w).assertExists()
+        for (w in if (behind.isEmpty()) listOf("Sound and subtitles", "1080p") else listOf("Sound and subtitles", "More")) rule.onNodeWithText(w).assertExists()
         rule.onNodeWithContentDescription("Full screen").performClick(); assertTrue(lay)
         rule.onNodeWithContentDescription("Time bar").performScrollTo().performTouchInput { click(Offset(width * 0.5f, height * 0.5f)) }
         assertTrue("half way: $to", to in 1_500_000L..1_600_000L)
@@ -600,13 +600,13 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.waitForIdle()
         snap("upright-tracks")
         val picture = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
-        assertTrue(rule.onNodeWithText("Done").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
+        assertTrue(rule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
         rule.onNodeWithContentDescription("Subtitles: French").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals("a pick leaves it open", ChromePanel.Tracks, p)
-        rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle()
         assertEquals(null, p)
-        rule.onNodeWithText("Done").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close").assertDoesNotExist()
     }
 
     @Test fun theLastEpisodeHasNoNext() {
@@ -632,6 +632,14 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.onNodeWithContentDescription("Close").performScrollTo().performClick(); assertEquals(1, closed)
     }
 
+    /** Both answers stand whole and in view, whatever the size of the letters and the screen. */
+    @Test fun theQuestionWhetherSomebodyIsThereFits() {
+        var go = 0; var close = 0
+        rule.setContent { TouchTheme(stage = true) { Box(Modifier.fillMaxSize()) { Page(state); StillThere("Low Tide", { go++ }, { close++ }) } } }
+        snap("still-watching"); rule.onNodeWithText("Are you still watching?").assertIsDisplayed()
+        rule.onNodeWithText("Keep watching").assertIsDisplayed().performClick(); rule.onNodeWithText("Close").assertIsDisplayed().performClick(); assertEquals(1 to 1, go to close)
+    }
+
     @Test fun nextUpAndTheTouchesFit() {
         var touches by mutableStateOf(false)
         var play = 0; var stay = 0
@@ -642,7 +650,7 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.onNodeWithText("Next in 9").assertIsDisplayed()
         // It covers nothing: every button of the player stands clear of it, whole and in view.
         val offer = rule.onNodeWithContentDescription("Play next episode").assertIsDisplayed().getUnclippedBoundsInRoot(); val end = rule.onRoot().getUnclippedBoundsInRoot().bottom
-        for (n in listOf("Time bar", "Pause", "Back 10 seconds", "Forward 30 seconds", "Sound and subtitles", "Episodes", "Next episode") + (if (device != "tablet") listOf("More buttons") else listOf("Quality, now 1080p", "Speed: Normal", "Chapters", "Sleep timer", "Small window"))) {
+        for (n in listOf("Time bar", "Pause", "Back 10 seconds", "Forward 30 seconds", "Sound and subtitles", "Episodes", "Next episode") + (if (device == "small") listOf("More buttons") else listOf("Quality, now 1080p", "Speed: Normal", "Chapters", "Sleep timer", "Small window"))) {
             val b = rule.onNodeWithContentDescription(n).assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue("$n is in view without a scroll: ${b.bottom} of $end", b.bottom <= end)
             assertTrue("$n is clear of the offer", b.bottom <= offer.top || b.top >= offer.bottom)

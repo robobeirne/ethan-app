@@ -9,6 +9,7 @@ import app.aurora.touch.design.Worn
 import app.aurora.touch.design.contrast
 import app.aurora.touch.design.cropAt
 import app.aurora.touch.design.houseKind
+import app.aurora.touch.design.hsv
 import app.aurora.silo.discover.MOVIES
 import app.aurora.touch.library.moreDoors
 import kotlin.math.abs
@@ -87,4 +88,43 @@ class BeautyRulesTest {
         assertTrue(doors.none { it.art == "b3" }, "none that stands in the strip above")
         assertTrue(pictured(moreDoors(MOVIES), emptyList()).all { it.art == null })
     }
+
+    /** The buttons under Play begin on the page's edge and stand in equal steps; what does not fit goes to a second row. */
+    @Test fun theWordsUnderPlayStandInEqualSteps() {
+        val needs = listOf(48f, 40f, 92f, 34f)
+        val places = assertNotNull(wordPlaces(needs, 379f)); assertEquals(0f, places.first())
+        val steps = places.zipWithNext { a, b -> b - a }; steps.forEach { assertEquals(steps.first(), it, 0.01f) }
+        assertTrue(places.last() + needs.last() <= 379f && steps.first() <= 116f)
+        needs.indices.drop(1).forEach { i -> assertTrue(places[i - 1] + needs[i - 1] + 8f <= places[i] + 0.01f, "word $i runs into the one before") }
+        // One long word: the air between them is even, and the last ends on the far edge.
+        val long = listOf(48f, 40f, 150f, 34f); val air = assertNotNull(wordPlaces(long, 340f)); assertEquals(340f, air.last() + long.last(), 0.01f)
+        assertNull(wordPlaces(needs.map { it * 2 }, 379f))
+    }
+
+    /** The light under a film's picture is that film's: never another colour of the wheel. */
+    @Test fun aFilmsLightIsItsOwnColour() {
+        for (h in 0 until 360 step 10) {
+            val (a, b) = app.aurora.touch.design.Aurora.own(app.aurora.touch.design.hsvColor(h.toFloat(), 0.7f, 0.6f))
+            for (c in listOf(a, b)) { val off = abs((c.hsvHue() - h + 540f).mod(360f) - 180f); assertTrue(off <= 16f, "hue $h became ${c.hsvHue()}") }
+        }
+    }
+
+    /** Whatever lies behind a sheet of glass, white or black, its quietest words are read. */
+    @Test fun aSheetOfGlassIsReadOverAnything() {
+        for (l in Looks.adults + Looks.children) {
+            val p = Look.of(l); val a = glassShare(p.surface, listOf(p.ink, p.inkDim, p.muted), p.light)
+            for (behind in listOf(Color.White, Color.Black)) { val ground = androidx.compose.ui.graphics.lerp(behind, p.surface.copy(alpha = 1f), a); if (p.light == (behind == Color.Black)) for (c in listOf(p.ink, p.inkDim, p.muted)) assertTrue(contrast(c.copy(alpha = 1f), ground) >= 4.5f || a == 1f, "${l.id}: ${contrast(c, ground)} at $a") }
+        }
+    }
+
+    /** The page has the finger's speed when it is let go, and none when the finger had stopped. */
+    @Test fun thePageKeepsTheFingersSpeed() {
+        val d = BackDrag(); val wait = { ms: Int -> val t = kotlin.time.TimeSource.Monotonic.markNow(); while (t.elapsedNow().inWholeMilliseconds < ms) Unit }
+        for (i in 1..6) { d.follow(i * 0.05f); wait(12) }
+        val (at, fast) = d.take(); assertEquals(0.3f, at, 0.001f); assertTrue(fast > 1f, "speed $fast"); assertEquals(0f, d.at)
+        d.follow(0.1f); wait(10); d.follow(0.2f); wait(140)
+        assertEquals(0f, d.take().second)
+    }
+
+    private fun Color.hsvHue() = hsv().first
 }

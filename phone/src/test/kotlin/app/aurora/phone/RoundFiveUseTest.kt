@@ -119,7 +119,7 @@ class RoundFiveUseRulesOnPhoneTest {
         assertEquals("nothing is added where nothing is unclear", listOf("English · 5.1", "French · Stereo"), TrackWords.apart(listOf("English · 5.1", "French · Stereo"), listOf(listOf("Dolby Digital"), listOf("AAC"))))
         assertEquals(listOf("English · Stereo", "English · Stereo · commentary"), TrackWords.apart(List(2) { "English · Stereo" }, listOf(listOf("AAC"), listOf("commentary", "AAC"))))
         assertEquals(listOf("English · 5.1 · Dolby Digital Plus", "English · 5.1 · AAC"), TrackWords.apart(List(2) { "English · 5.1" }, listOf(listOf("Dolby Digital Plus"), listOf("AAC"))))
-        assertEquals("a number only where nothing is known", listOf("English", "English (2)"), TrackWords.apart(List(2) { "English" }, listOf(listOf("AAC"), listOf("AAC"))))
+        assertEquals("words where nothing is known", listOf("English", "English · second track", "English · third track"), TrackWords.apart(List(3) { "English" }, List(3) { listOf("AAC") }))
     }
 }
 

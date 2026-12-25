@@ -106,23 +106,12 @@ object Aurora {
     }
 
     /**
-     * The two curtains a film's own light [c] hangs in the room, the near one and the far one. A cold film keeps its
-     * hue. A warm one moves to its clean neighbour, red to rose, orange to amber, olive to a clear green, for red and
-     * brown light over a blue night turn to mud. The far curtain stands beside the near one on the wheel, so the
-     * two run into each other without a grey between them.
+     * The two curtains below a film's own picture: its own hue, and the same a step to the side and deeper. Nothing beside it on
+     * the wheel stands there: violet under a red film would be another film's light.
      */
-    fun room(c: Color): Pair<Color, Color> {
+    fun own(c: Color): Pair<Color, Color> {
         val (h, s, _) = c.hsv()
-        val clean = when { h < 16f || h >= 335f -> 338f; h < 50f -> 36f; h < 75f -> 46f; h < 150f -> 156f; h <= 310f -> h; else -> 322f }
-        val beside = when (clean) { 338f -> 282f; 36f -> 344f; 46f -> 22f; 156f -> 194f; 322f -> 268f; else -> if (clean < 200f) clean + 46f else clean + 52f }
-        val deep = s.coerceIn(0.38f, 0.66f)
-        return hsvColor(clean, deep, 0.98f) to hsvColor(beside, deep, 0.98f)
-    }
-
-    /** The far curtain's colour: the same light, a third of the way round the wheel. */
-    fun cousin(c: Color): Color {
-        val (h, s, _) = c.hsv()
-        return hsvColor((h + 96f) % 360f, s.coerceIn(0.45f, 0.75f), 1f)
+        return hsvColor(h, s.coerceIn(0.20f, 0.62f), 0.96f) to hsvColor((h + (if (h in 30f..200f) 14f else 346f)) % 360f, (s * 1.1f).coerceIn(0.24f, 0.70f), 0.80f)
     }
 }
 
@@ -140,7 +129,7 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
         else -> { SceneGround(look, modifier); return }
     }
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
-    val room = remember(lit) { lit?.let(Aurora::room) }
+    val room = remember(lit) { lit?.let(Aurora::own) }
     val front by animateColorAsState(room?.first ?: Lights.green, tween(1_100), label = "sky-front")
     val back by animateColorAsState(tint ?: room?.second ?: Lights.far, tween(1_100), label = "sky-back")
     val still = LocalStill.current
@@ -163,20 +152,23 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
 }
 
 /**
- * The end of a curtain below a big picture, where the picture has gone and the page is dark: a trace of the look's own light, so
- * the aurora does not leave a page that opens on a film. Nothing in any other look. It hangs below the
- * picture and never on it: over a face it would read as a stain.
+ * The end of a curtain below a big picture, where the picture has gone and the page is dark: the film's own light, falling on out of
+ * it. The look's green and violet wait for the pages without a picture, and until the film's colour is known nothing is lit. Nothing in
+ * any other look. It hangs below the picture and never on it, and it is quieter at the left, where the words stand.
  */
 @Composable
 internal fun AuroraFall(modifier: Modifier) {
     if (G.scene != Scene.Aurora || G.worn == Worn.Art) return
     val lit = if (Aura.on && Aura.lit) Aura.color else null
-    // Mostly the look's green and violet, with a breath of the film: on a film's own light alone it would be one more shade of the picture.
-    val near by animateColorAsState(lit?.let { lerp(Lights.green, Aurora.room(it).first, 0.25f) } ?: Lights.green, tween(1_100), label = "fall-near")
-    val far by animateColorAsState(lit?.let { lerp(Lights.far, Aurora.room(it).second, 0.25f) } ?: Lights.far, tween(1_100), label = "fall-far")
-    Canvas(modifier) {
-        curtain(Aurora.far, far, 0.24f, shift = 0.05f, stretch = 1.2f, height = size.height)
-        curtain(Aurora.near, near, 0.20f, shift = -0.04f, stretch = 1.3f, height = size.height)
+    val own = remember(lit) { lit?.let(Aurora::own) }
+    val near by animateColorAsState(own?.first ?: Color.Transparent, tween(1_100), label = "fall-near")
+    val far by animateColorAsState(own?.second ?: Color.Transparent, tween(1_100), label = "fall-far")
+    Canvas(modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+        curtain(Aurora.far, far.copy(alpha = 1f), 0.24f * far.alpha, shift = 0.05f, stretch = 1.2f, height = size.height)
+        curtain(Aurora.near, near.copy(alpha = 1f), 0.22f * near.alpha, shift = -0.04f, stretch = 1.3f, height = size.height)
+        // It comes up out of the picture's end without a line.
+        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.6f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
     }
 }
 
@@ -230,10 +222,13 @@ private fun Modifier.overBar(): Modifier {
     if (!G.busy) return this
     val under = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     if (app.aurora.touch.LocalFoot.current.dp - under < BAR_LEAST) return this
+    val space = G.scene == Scene.Space
     return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         val foot = size.height - under.toPx()
-        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - 104.dp.toPx(), endY = foot - 72.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        // Over a new world it ends above that world's edge: no rim is ever seen through a card.
+        val gone = if (space) WORLD.dp + 2.dp else 72.dp
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - (gone + 32.dp).toPx(), endY = foot - gone.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
     }
 }
 
@@ -241,7 +236,7 @@ private fun Modifier.overBar(): Modifier {
 private val BAR_LEAST = 60.dp
 
 @Composable
-fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, breathes: (() -> Boolean)? = null, content: @Composable BoxScope.() -> Unit) {
+fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, breathes: (() -> Boolean)? = null, /** A big picture lies over the curtains: they are out, or they would shine through where it melts. */ covered: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     // Under a page of words the road stands back; under pictures it shows in full.
     val hush = if (follow || drift) null else when (G.scene) { Scene.Horizon -> G.ground.copy(alpha = 0.76f); Scene.Blinds -> G.ground.copy(alpha = 0.45f); Scene.Aurora -> G.ground.copy(alpha = 0.35f); else -> null }
     val place = remember { HeadPlace() }
@@ -250,7 +245,7 @@ fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolea
     Box(modifier.fillMaxSize()) {
         // While a picture flies here it crosses the ground below this page, which wears the same sky.
         Box(Modifier.fillMaxSize().underRail(rail).graphicsLayer { alpha = if (land?.aloft?.invoke() == true) 0f else 1f }) {
-            Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint, breathes = breathes)
+            Sky(follow = follow, drift = drift, strength = if (covered) 0f else if (drift) 1.35f else 1f, tint = tint, breathes = breathes)
             if (hush != null) Box(Modifier.matchParentSize().background(hush))
             // The bedroom's lamp goes down as the evening goes on; the moon, drawn over it, does not.
             if (G.scene == Scene.Night) evening(app.aurora.touch.library.hourNow()).let { if (it > 0f) Box(Modifier.matchParentSize().background(Color(0xFF05030F).copy(alpha = it))) }

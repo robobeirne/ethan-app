@@ -173,13 +173,12 @@ class FacesTest {
         assertEquals("t", session.accessToken); assertTrue(rule.shows(words("Who’s watching?")))
     }
 
-    /** Where a child has a face here, the way out is a grown-up's. */
+    /** Where a child has a face here, the way out is a grown-up's: the PIN, the screen lock or the password, and no sum. */
     @Test fun aChildCannotSignTheHouseOut() {
         start(Profile("p1", "Sam"), Profile("p2", "Noa", isChild = true))
-        waitFor("Who’s watching?"); rule.tap("Sign out"); waitFor("What is")
-        val sum = rule.onAllNodes(hasText(" × ", substring = true)).onFirst().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { it.text }
-        val (a, b) = Regex("(\\d) × (\\d)").find(sum)!!.destructured
-        digits("${a.toInt() * b.toInt()}"); waitFor("Sign out?")
+        waitFor("Who’s watching?"); rule.tap("Sign out"); waitFor("Your Silo password")
+        assertTrue("a sum opens nothing here", !rule.shows(words("What is")) && !rule.shows(words("Sign out?")))
+        rule.tap("Cancel"); rule.waitForIdle(); assertEquals("t", session.accessToken); assertTrue(rule.shows(words("Who’s watching?")))
     }
 }
 

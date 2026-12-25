@@ -185,7 +185,7 @@ abstract class ScreensBase(private val device: String) {
         repeat(2) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle() }
         // Settings: the sections, then Playback.
         rule.place("You", "Switch profile")
-        rule.onNodeWithText("Settings").performScrollTo().performClick()
+        rule.onAllNodesWithText("Settings").onFirst().performScrollTo().performClick()  // The page's own; on a tablet the rail has it too.
         waitFor("Search settings")
         rule.mainClock.advanceTimeBy(1_000)
         snap("28-settings")

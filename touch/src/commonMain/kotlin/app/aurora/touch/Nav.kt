@@ -15,14 +15,14 @@ enum class Gate { SignIn, Profiles, Library }
 
 /**
  * The places of the app. [phone] marks the five the phone's bar holds; the tablet's rail holds
- * them all, in the TV's order, and the You page leads to the rest on a phone.
+ * them all, and the You page leads to the rest on a phone.
  */
 enum class Tab(val label: String, val phone: Boolean = true) {
     Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), Lounge("Lounge", phone = false), Downloads("Downloads", phone = false), More("You");
 
     companion object {
-        /** The rail's order, as the TV's side bar: Search first, then Home and the library. */
-        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList, Downloads, Lounge)
+        /** The rail's order: Home and Search first, as on a phone, then the library. Settings stands under them at the foot. */
+        val rail = listOf(Home, Search, Films, Series, Kids, World, MyList, Downloads, Lounge)
     }
 }
 
@@ -85,6 +85,9 @@ class Nav(gate: Gate) {
     /** The place the last tap on the bar went to, for a page that greets who came by it. The page takes it and clears it. */
     var chosen: Tab? = null
 
+    /** The tab that the one in view was opened from by choice. Back leads there once, then to Home, then out. Home is where every way ends: it leads nowhere. */
+    private var from: Tab? = null
+
     /** The pages open over each tab that is not in view. A tab chosen again stands as it was left. */
     private val aside = androidx.compose.runtime.mutableStateMapOf<Tab, kotlin.collections.List<Page>>()
     /** Every page open over [t], in view or not. */
@@ -97,17 +100,23 @@ class Nav(gate: Gate) {
     var again by androidx.compose.runtime.mutableIntStateOf(0)
         private set
 
-    fun open(p: Page) { jumped = false; if (pages.lastOrNull() != p) pages += p }
+    fun open(p: Page) {
+        // In Kids mode the grown-ups' door alone leads to Settings, whatever else asks for it.
+        if (KidsMode.on && p is Page.Settings && !GrownUps.through && pages.none { it is Page.Settings }) return
+        jumped = false; if (pages.lastOrNull() != p) pages += p
+    }
 
     /** Goes to a tab's own page and closes every page over it. The tab it leaves keeps its pages. */
-    fun to(t: Tab) { swap(t); aside -= t; pages.clear() }
+    fun to(t: Tab) { came(t); swap(t); aside -= t; pages.clear() }
+
+    private fun came(t: Tab) { if (t != tab) from = tab.takeIf { t != Tab.Home } }
 
     /** Home, with nothing open over any tab: the app changes hands. */
-    fun anew() { jumped = true; pages.clear(); aside.clear(); tab = Tab.Home }
+    fun anew() { jumped = true; pages.clear(); aside.clear(); from = null; tab = Tab.Home }
 
     /** What a tap on the bar does: another tab as it was left, or, on the tab in view, back to its first page and then to its top. */
     fun choose(t: Tab) {
-        if (t != tab) { chosen = t; swap(t) }
+        if (t != tab) { chosen = t; came(t); swap(t) }
         else if (pages.isNotEmpty()) { jumped = true; pages.clear() }
         else { again++; if (t == Tab.Films || t == Tab.Series) libraryTab = app.aurora.silo.discover.LibraryTabs.HOME }
     }
@@ -153,7 +162,7 @@ class Nav(gate: Gate) {
     fun back(): Boolean {
         jumped = false
         if (pages.isNotEmpty()) { pages.removeAt(pages.lastIndex); return true }
-        if (gate == Gate.Library && tab != Tab.Home) { swap(Tab.Home); return true }
+        if (gate == Gate.Library && tab != Tab.Home) { swap(from ?: Tab.Home); from = null; return true }
         return false
     }
 
@@ -162,10 +171,10 @@ class Nav(gate: Gate) {
 
     val canGoBack: Boolean get() = pages.isNotEmpty() || (gate == Gate.Library && tab != Tab.Home)
 
-    fun reset(to: Gate) { clearTheTable(); pages.clear(); aside.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
+    fun reset(to: Gate) { clearTheTable(); pages.clear(); aside.clear(); from = null; tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
 
     @Serializable
-    private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>, val aside: Map<Tab, kotlin.collections.List<Page>> = emptyMap())
+    private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>, val aside: Map<Tab, kotlin.collections.List<Page>> = emptyMap(), val from: Tab? = null)
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -176,10 +185,10 @@ class Nav(gate: Gate) {
          * [gate] says where the app stands now: the stack comes back only into the library.
          */
         fun saver(gate: () -> Gate) = Saver<Nav, String>(
-            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.unlocked(it.pages), it.aside.toMap())) },
+            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.unlocked(it.pages), it.aside.toMap(), it.from)) },
             restore = { text ->
                 Nav(gate()).apply {
-                    if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages; aside += it.aside }
+                    if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages; aside += it.aside; from = it.from }
                 }
             },
         )

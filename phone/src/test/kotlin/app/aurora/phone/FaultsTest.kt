@@ -69,7 +69,7 @@ abstract class FaultsBase(private val device: String) {
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("meridian")
         waitFor("Your server isn’t answering"); assertTrue(shows("Try again")); snap("search")
         rule.place("You", "Switch profile"); snap("you")
-        rule.reach(rule.onNode(hasText("Settings"))); tap("Settings")
+        rule.reach(rule.onAllNodes(hasText("Settings")).onFirst()); tap("Settings")  // The page's own; on a tablet the rail has it too.
         waitFor("Couldn’t reach your server"); snap("settings")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Devices")); tap(hasText("Devices"))
         waitFor("What it keeps for this profile"); snap("devices")

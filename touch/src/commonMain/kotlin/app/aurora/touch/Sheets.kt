@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -81,20 +82,50 @@ internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).si
 
 /**
  * The paper of every sheet, menu and list, in the app and under the upright player: the look's own, turned to the
- * hue of the art behind it and as light or dark as before, so the words on it read as well.
+ * hue of the art behind it and as light or dark as before, so the words on it read as well. A child's place keeps its
+ * own colour: a plate as bright as Bedtime's blue turns to moss under a green film, and its buttons stay blue.
  */
 @Composable
 fun sheetPaper(mood: Color? = Aura.color.takeIf { Aura.on && Aura.lit }): Color {
     val own = G.surface
-    if (mood == null || G.mono) return own
+    if (mood == null || G.mono || G.round) return own
     val (hue, full, _) = mood.hsv()
     val (_, had, bright) = own.hsv()
     return lerp(own, hsvColor(hue, if (G.light) 0.08f else maxOf(had, full * 0.62f), if (G.light) bright else maxOf(bright, 0.15f)), 0.72f)
 }
 
-/** The same paper as it lies over a page. It is solid: words that show through words make both hard to read. */
+/** The same paper as it lies over a page that stays sharp. It is solid: words that show through words make both hard to read. */
 @Composable
 internal fun sheetGround(): Color = sheetPaper().copy(alpha = 1f)
+
+/** Whether the page here goes out of focus under a sheet ([outOfFocus]). Only over such a page is a sheet glass. */
+internal val LocalSoftens = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** How many sheets of glass stand over the page. */
+internal object Glass { var open by mutableStateOf(0) }
+
+/** How solid the glass of a sheet is: as clear as its quietest words allow over the worst that can lie behind, white under a dark look and black under a light one. */
+internal fun glassShare(paper: Color, words: List<Color>, light: Boolean): Float {
+    val worst = if (light) Color.Black else Color.White
+    return (80..98 step 2).map { it / 100f }.firstOrNull { a ->
+        val ground = lerp(worst, paper.copy(alpha = 1f), a)
+        words.all { app.aurora.touch.design.contrast(it.copy(alpha = 1f), ground) >= 4.6f }
+    } ?: 1f
+}
+
+/** What a sheet over a page is made of: the player's glass where the page can go out of focus behind it, else the solid paper. */
+@Composable
+internal fun sheetGlass(): Color {
+    val paper = sheetGround()
+    if (!canFrost || !LocalSoftens.current) return paper
+    DisposableEffect(Unit) { Glass.open++; onDispose { Glass.open-- } }
+    val g = G
+    return paper.copy(alpha = remember(paper, g) { glassShare(paper, listOf(g.ink, g.inkDim, g.muted), g.light) })
+}
+
+/** The edge of a sheet: light falls on it from above, so it stands over the page and is not cut out of it. */
+@Composable
+internal fun sheetEdge(): Brush = if (G.light) Brush.verticalGradient(listOf(Color.White, G.line), endY = 240f) else Brush.verticalGradient(listOf(G.ink.copy(alpha = 0.34f), G.ink.copy(alpha = 0.08f)), endY = 240f)
 
 /** How a list at the finger leaves: back to where it came from, and then what was picked is done. Null in a sheet, which slides away by itself. */
 internal val LocalLeave = androidx.compose.runtime.staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }
@@ -107,8 +138,8 @@ internal fun LowSheet(onClose: () -> Unit, state: SheetState = rememberModalBott
     // Opened by a key or a screen reader there was no finger: then it stands in the middle, not at the far edge.
     val at = remember { Touched.at ?: Offset(middle.width / 2f, middle.height / 3f) }
     if (beside && isWide(windowWide()) && windowHigh() >= 600) BesideTouch(at, onClose) { app.aurora.touch.design.SheetWords { content() } }
-    else ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = sheetGround(), dragHandle = null, shape = lowShape()) {
-        Box(Modifier.fillMaxWidth().border(1.dp, G.line, lowShape())) {
+    else ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = sheetGlass(), scrimColor = Color.Black.copy(alpha = if (G.light) 0.36f else 0.5f), dragHandle = null, shape = lowShape()) {
+        Box(Modifier.fillMaxWidth().border(1.dp, sheetEdge(), lowShape())) {
             Column { app.aurora.touch.design.SheetWords { content() } }
             SheetGrip(Modifier.align(Alignment.TopCenter))
         }
@@ -159,7 +190,7 @@ private fun BesideTouch(at: Offset, onClose: () -> Unit, content: @Composable Co
         val shape = RoundedCornerShape(G.rPanel)
         Column(
             Modifier.width(400.dp).heightIn(max = (windowHigh() * 0.8f).dp).graphicsLayer { val k = come.value; alpha = k.coerceIn(0f, 1f); scaleX = 0.92f + 0.08f * k; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, if (below) 0f else 1f) }
-                .dropShadow(shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = if (G.light) 0.24f else 0.55f))).clip(shape).background(sheetGround()).border(1.dp, G.line, shape),
+                .dropShadow(shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = if (G.light) 0.24f else 0.55f))).clip(shape).background(sheetGlass()).border(1.dp, sheetEdge(), shape),
         ) { androidx.compose.runtime.CompositionLocalProvider(LocalLeave provides leave) { content() } }
     }
 }

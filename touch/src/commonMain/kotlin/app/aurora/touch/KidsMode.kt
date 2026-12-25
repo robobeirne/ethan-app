@@ -209,7 +209,22 @@ fun KidsHomeScreen(width: Int) {
         // What was being watched carries on at once; anything else opens its page.
         if (resume && !env.demo) env.play(item, PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
     }
-    SkyBox {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var starting by remember { mutableStateOf(false) }
+    /** The big Play keeps its word, begun or not. Of a series it plays the next episode, or its first. */
+    fun begin(item: Item) {
+        if (starting) return
+        if (env.demo || !item.isSeries || item.playContentId != null) return env.start(item, PlayRequest(item.playTarget))
+        starting = true
+        scope.launch {
+            try {
+                val id = firstToPlay(env.catalog, item)
+                if (id == null) Notice.show("There is nothing to play here yet.") else env.start(item, PlayRequest(id))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Notice.show(NO_REACH) } finally { starting = false }
+        }
+    }
+    // Two rows of cards run over the foot of this page, so nothing grows there.
+    androidx.compose.runtime.CompositionLocalProvider(app.aurora.touch.design.LocalCovered provides wide) { SkyBox {
         when (val s = load.state) {
             Load.Waiting -> Column { KidsHeader(wide); Waiting(bones = Bones.Shelves) }
             // What is on the device plays without the server: it comes first, and what went wrong after it.
@@ -228,7 +243,7 @@ fun KidsHomeScreen(width: Int) {
                     item(key = "head") { KidsHeader(wide) }
                     if (hero == null) item(key = "empty") {
                         EmptyNote("Nothing here yet", "These pages show films and series for ${Kids.level(Prefs.kidsLevel).label.lowercase()}. A grown-up can change the age under Grown-ups.", Modifier.height(420.dp), Icons.kids)
-                    } else item(key = "hero") { KidsHero(hero.first, hero.second, wide, room) { open(hero.first, hero.second) } }
+                    } else item(key = "hero") { KidsHero(hero.first, hero.second, wide, room, { begin(hero.first) }) { open(hero.first, hero.second) } }
                     if (kept.isNotEmpty()) item(key = "ready") { ReadyRow(Modifier.padding(top = 24.dp), onSeries = ::episodes) { KidsRowHead(READY, G.marks.last()) } }
                     rows.forEachIndexed { i, (row, all) ->
                         val items = all.filter { it.id != hero?.first?.id }
@@ -245,7 +260,16 @@ fun KidsHomeScreen(width: Int) {
                 }
             }
         }
-    }
+    } }
+}
+
+/** The episode a series goes on with: the server's own answer, else the first one not seen yet, else its first. */
+internal suspend fun firstToPlay(catalog: Catalog, series: Item): String? {
+    catalog.item(series.detailTarget).playContentId?.let { return it }
+    val seasons = catalog.seasons(series.detailTarget).filter { !it.isSpecials && it.number > 0 }.sortedBy { it.number }
+    var first: Item? = null
+    for (s in seasons) for (e in catalog.episodes(series.detailTarget, s.number)) { if (first == null) first = e; if (!Changed.played(e)) return e.id }
+    return first?.id
 }
 
 /** The name of a child's row, behind a dot in one of the place's colours. */
@@ -255,6 +279,9 @@ private fun KidsRowHead(title: String, dot: Color) = Row(Modifier.padding(horizo
     Gap(w = 8.dp)
     T(title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
 }
+
+/** What a cupcake on its icing needs over the picture more than who sits on a bare edge. */
+private val SWEET_AIR = 16.dp
 
 /** Who this is for, and the door for grown-ups. */
 @Composable
@@ -274,14 +301,14 @@ private fun KidsHeader(wide: Boolean) {
             Gap(w = 8.dp)
             GrownUpsButton()
         }
-        // Room for the head of whoever sits on the picture.
-        Gap(h = if (wide) 72.dp else 52.dp)
+        // Room for the head of whoever sits on the picture, with air over it. The icing lifts whoever stands on that.
+        Gap(h = (if (wide) 72.dp else 52.dp) + (if (app.aurora.touch.design.iced) SWEET_AIR else 0.dp))
     }
 }
 
 /** The one big picture of a child's Home, cut to the place's shape and lit by its light. It moves the way the place moves, for a moment, when the page opens. */
 @Composable
-private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onTap: () -> Unit) {
+private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onPlay: () -> Unit, onTap: () -> Unit) {
     val env = LocalEnv.current
     val lift = rememberLift(item)
     val shape = rememberCut()
@@ -293,14 +320,14 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     val beside = wide
     val over = room.nameOver && !beside
     // The picture takes what a head and one row with its name leave, so that row stands whole on the first screen. A wide one is twice as wide as it is high and no flatter, so a pillow stays a pillow.
-    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp else 0.dp)
+    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp + SWEET_AIR else 0.dp)
     val high = if (wide) minOf(left, ((windowWide() - LocalRail.current - 64f) * BESIDE / 2f).dp).coerceIn(150.dp, 460.dp) else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
     val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
     val picture: @Composable (Modifier) -> Unit = { m ->
         Box(m.height(high).sway(true)) {
-            // The parrot is tall: on a phone it is smaller, so its head stays clear of the Grown-ups button.
-            val parrot = G.scene == app.aurora.silo.look.Scene.Jungle
-            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (wide) 0.92f else if (parrot) 0.50f else 0.70f) }
+            // The parrot is tall and a cupcake stands on the icing: both are smaller, so their heads stay clear of the Grown-ups button.
+            val parrot = G.scene == app.aurora.silo.look.Scene.Jungle; val iced = app.aurora.touch.design.iced
+            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (iced) (if (wide) 0.78f else 0.58f) else if (wide) 0.92f else if (parrot) 0.56f else 0.70f, up = if (iced) 11.dp else 0.dp) }
             // Sweets stand behind the icing, their sticks in it; whoever else sits here sits in front.
             if (app.aurora.touch.design.iced) sitter()
             // The picture lights what is round it in its own colours: itself once more behind, out of focus, over a lamp's light.
@@ -315,7 +342,7 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
                 if (over) OnArt { Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 96.dp, bottom = 24.dp)) {
                     T(name, Type.page, maxLines = 2, shadow = true); T(line, Type.fact, maxLines = 1, shadow = true)
                 } }
-                if (over) HeroPlay(Modifier.align(Alignment.BottomEnd).padding(24.dp))
+                if (over) HeroPlay(name, Modifier.align(Alignment.BottomEnd).padding(24.dp), onTap = onPlay)
                 Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
                 KidsRim(shape, mood)
             }
@@ -330,19 +357,19 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
             // Large enough to stand up to the picture beside it.
             val room = windowWide() - LocalRail.current
             T(name, if (room >= 960 && name.length <= 24) Type.display else Type.page, maxLines = 3); T(line, Type.fact, Modifier.padding(top = 4.dp), maxLines = 1)
-            Gap(h = 24.dp); HeroPlay(Modifier, large = true)
+            Gap(h = 24.dp); HeroPlay(name, Modifier, large = true, onTap = onPlay)
         }
     } else Column(whole) {
         picture(Modifier.fillMaxWidth())
         if (!over) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
-            Gap(w = 16.dp); HeroPlay(Modifier)
+            Gap(w = 16.dp); HeroPlay(name, Modifier, onTap = onPlay)
         }
     }
 }
 
 @Composable
-private fun HeroPlay(modifier: Modifier, large: Boolean = false) = Box(modifier.size(if (large) 88.dp else 56.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(if (large) 48.dp else 32.dp), tint = G.onMain) }
+private fun HeroPlay(name: String, modifier: Modifier, large: Boolean = false, onTap: () -> Unit) = Box(modifier.size(if (large) 88.dp else 56.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = "Play $name" }.background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(if (large) 48.dp else 32.dp), tint = G.onMain) }
 
 /** A card cut to the shape of the place it hangs in, its name in round type on its foot, clear of the scene behind the page. Under a finger it lights and moves the way its place moves. */
 @Composable
@@ -449,7 +476,6 @@ private fun GrownUpsButton() {
         Gap(w = 8.dp)
         T("Grown-ups", Type.label, maxLines = 1)
     }
-    GrownUps.Host()
 }
 
 /** On the Kids page of a grown-up's app: one tap makes it a child's, and says that it was not one before. */
@@ -481,7 +507,32 @@ class GrownUpSum(val a: Int, val b: Int) {
 internal object GrownUps {
     var asking by mutableStateOf(false)
     private var passed by mutableStateOf(false)
+    /** The account's password was right: with no PIN and no screen lock it opens the whole list. */
+    private var proved by mutableStateOf(false)
     private const val PIN_ASKED = "kids.pin.asked"
+    fun wasAsked(env: TouchEnv): Boolean = env.keep[PIN_ASKED] != null
+    /** What waits behind the pad, for one act alone. [simple]: the pad of Simple mode. */
+    private class Once(val simple: Boolean, val then: () -> Unit)
+    private var once by mutableStateOf<Once?>(null)
+    /** Change server, asked for from the grown-ups' list. */
+    private var moving by mutableStateOf(false)
+    /** True for the moment in which the door itself opens Settings. */
+    internal var through = false
+        private set
+
+    /**
+     * One act behind the door, and nothing else: the PIN opens it, else this device's lock, else the account's password.
+     * A sum is not enough here. The demo has no password: there it is.
+     */
+    fun ask(env: TouchEnv, line: String, then: () -> Unit) {
+        val lock = env.deviceLock()
+        when {
+            Prefs.simple -> once = Once(true, then)
+            Prefs.grownPin.isNotEmpty() || env.demo && lock == null -> once = Once(false, then)
+            lock != null -> lock(then)
+            else -> Proof.password(line, then)
+        }
+    }
     /** What follows the PIN that is asked for before Kids mode begins, while that pad stands. */
     private var offered by mutableStateOf<(() -> Unit)?>(null)
 
@@ -497,7 +548,7 @@ internal object GrownUps {
     private fun toProfiles(env: TouchEnv, nav: Nav) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
     fun drop() { shut(); offered = null }
     /** The app left the screen: the door closes behind whoever had it open. */
-    fun shut() { asking = false; passed = false }
+    fun shut() { asking = false; passed = false; proved = false; once = null; moving = false }
 
     /** That pad, drawn by the app's root: the page that turned Kids mode on is gone by then. */
     @Composable
@@ -505,7 +556,7 @@ internal object GrownUps {
         val env = LocalEnv.current
         val then = offered ?: return
         val lock = env.deviceLock() != null
-        PinSetUp("Set a PIN before you hand it over", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out." + if (lock) "" else " Without them, and with no screen lock on this device, those stay shut.", { offered = null; then() }, later = if (lock) "Use the screen lock for now" else "Go on without a PIN") {
+        PinSetUp("Set a PIN before you hand it over", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out." + if (lock) "" else " Without them, and with no screen lock on this device, only your Silo password does.", { offered = null; then() }, later = if (lock) "Use the screen lock for now" else "Go on without a PIN") {
             Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now")
         }
     }
@@ -524,14 +575,14 @@ internal object GrownUps {
     /**
      * What a child must not do alone, a PIN not being set: this device's own screen lock opens it, Switch
      * profile too. A child who knows the times table passes a sum, so where there is neither PIN nor lock
-     * the sum opens nothing that could harm: see [Harmless].
+     * the sum opens nothing that could harm, and the account's password the rest: see [Harmless].
      */
     fun guarded(env: TouchEnv, act: () -> Unit) { val lock = env.deviceLock(); if (Prefs.grownPin.isEmpty() && lock != null) lock(act) else act() }
 
     /** The pad before anything a child should not do alone: the PIN when there is one, else a sum. */
     @Composable
     fun Door(onClose: () -> Unit, onPass: () -> Unit) {
-        val forgot = rememberForgotPin()
+        val forgot = rememberForgotPin(simple = false, then = onPass)
         val pin = Prefs.grownPin
         val sum = remember { GrownUpSum.of(seed()) }
         if (pin.isNotEmpty()) PadSheet("Grown-ups only", "Enter the PIN", SimpleLock.DIGITS, hide = true, guard = "grown", forgot = forgot, onClose = onClose) { typed ->
@@ -541,6 +592,13 @@ internal object GrownUps {
         }
     }
 
+    /** The pad of Simple mode. */
+    @Composable
+    fun SimpleDoor(line: String, forgot: () -> Unit, onClose: () -> Unit, onPass: () -> Unit) = PadSheet("Grown-ups", line, SimpleLock.DIGITS, hide = true, guard = "simple", forgot = forgot, onClose = onClose) { pin ->
+        if (!SimpleLock.opens(Prefs.simplePin, pin)) "Wrong PIN. Try again." else { onPass(); null }
+    }
+
+    /** Drawn by the app's root: a child finds the door on every page that says ask a grown-up. */
     @Composable
     fun Host() {
         val env = LocalEnv.current
@@ -550,9 +608,14 @@ internal object GrownUps {
         // With the device's own lock behind each line, the list itself opens at once.
         val lock = Prefs.grownPin.isEmpty() && env.deviceLock() != null
         LaunchedEffect(asking, lock) { if (asking && lock) { asking = false; passed = true } }
+        once?.let { o ->
+            val pass = { once = null; o.then() }
+            if (o.simple) SimpleDoor("Enter the PIN", rememberForgotPin(simple = true, then = pass), { once = null }, pass) else Door({ once = null }, pass)
+        }
+        if (moving) ServerSheet({ moving = false }) { Fresh.ask() }
         if (asking && !lock) Door({ asking = false }) { asking = false; passed = true }
         // The demo is nobody's child: there the sum opens all of it.
-        if (passed && Prefs.grownPin.isEmpty() && !lock && !env.demo) Harmless(env, nav) { passed = false }
+        if (passed && Prefs.grownPin.isEmpty() && !lock && !env.demo && !proved) Harmless(env, nav) { passed = false }
         else if (passed) ActSheet(listOfNotNull(
             // A grown-up who turned it on by hand turns it off here; a child's own profile has it by right.
             Act("Turn off Kids mode", Icons.kids) { guarded(env) {
@@ -562,24 +625,26 @@ internal object GrownUps {
                 Notice.undoable("Kids mode is off for $name", undo = { if (env.store.profile?.id == whose) { Prefs.chooseKidsMode(was); KidsMode.apply(env, true); nav.anew() } }, commit = null)
             } }.takeIf { Prefs.kidsMode == "on" || env.store.profile?.isChild == true },
             Act("Switch profile", Icons.person) { guarded(env) { toProfiles(env, nav) } },
-            Act("Settings", Icons.gear) { guarded(env) { nav.open(Page.Settings()) } },
+            Act("Settings", Icons.gear) { guarded(env) { through = true; nav.open(Page.Settings()); through = false } },
+            Act("Change server", Icons.globe) { guarded(env) { moving = true } }.takeIf { !env.demo && env.builtInServer.isBlank() },
             Act(if (env.demo) "Leave the demo" else "Sign out", Icons.leave) { guarded(env) { leave() } },
-        ), { passed = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
+        ), { passed = false; proved = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
     }
 
     /**
      * Neither a PIN nor a screen lock: what the sum may open. Another child's profile, where its pages are a
-     * child's too and its age limit no higher than this one's, and the words for a grown-up on how to open the rest.
+     * child's too and its age limit no higher than this one's. The password of the account opens the rest.
      */
     @Composable
     private fun Harmless(env: TouchEnv, nav: Nav, onClose: () -> Unit) {
         val mine = env.store.profile?.id
         val load = rememberLoad("harmless", mine) { env.catalog.profiles().filter { p -> p.id != mine && p.isChild && !p.hasPin && KidsMode.opensFor(env, p) && Kids.level(Prefs.levelOf(p.id)) <= Kids.level(Prefs.kidsLevel) } }
-        ActSheet((load.state as? Load.Done)?.value.orEmpty().map { p -> Act("Switch to ${p.name}", Icons.person) { env.store.profileToken = null; env.store.profile = p; nav.reset(Gate.Library) } }, onClose) {
+        ActSheet((load.state as? Load.Done)?.value.orEmpty().map { p -> Act("Switch to ${p.name}", Icons.person) { env.store.profileToken = null; env.store.profile = p; nav.reset(Gate.Library) } } +
+            Act("Use the Silo password", Icons.lock) { Proof.password("It opens Settings, the other profiles, Change server, Sign out and the way out of Kids mode.") { proved = true; passed = true } }, onClose) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp)) {
                 T("Grown-ups", Type.lead)
                 Gap(h = 8.dp)
-                T("The way out of Kids mode needs a screen lock. Set one in this device's own settings, then come back here: it opens Settings, the other profiles and Sign out.", Type.body, maxLines = 8)
+                T("Your Silo password opens Settings, the other profiles and Sign out. With a PIN, or a screen lock on this device, there is nothing to type.", Type.body, maxLines = 8)
             }
         }
     }

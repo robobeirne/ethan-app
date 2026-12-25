@@ -107,7 +107,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
         ToTop { list.animateScrollToItem(0) }
         PicturePage("Kids", list) { m -> LazyColumn(m, state = list) {
             item(key = "billboard") {
-                HeadOver(featured, width, 152.dp, header)
+                HeadOver(featured, width, if (app.aurora.touch.design.LocalRoomy.current) 176.dp else 152.dp, header)
             }
             item(key = "hand") { HandOver() }
             // The way to all of them stands at the end of the first strip's name; on a page without strips it stands alone.
@@ -117,7 +117,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
             }
             if (tiles.isNotEmpty()) item(key = "makers") {
                 TileStrip("Studios and channels", tiles, { it.name }, end = allTitle to all) { t ->
-                    BrandCard(t.name, t.tint, word, Modifier.size(160.dp * grown(), 90.dp * grown()), "${t.name}, $word") {
+                    BrandCard(t.name, t.tint, word, makerSize().let { (w, h) -> Modifier.size(w, h) }, "${t.name}, $word") {
                         nav.open(Page.Browse(makerFilter(type, page.makers, t)))
                     }
                 }
