@@ -41,6 +41,7 @@ import app.aurora.tv.ui.theme.Aura
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Motion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 /*
@@ -101,6 +102,8 @@ internal class NameStage {
     var logo by mutableStateOf(false)
     /** The name stands in the middle: what is written round it there may come. */
     var centred by mutableStateOf(false)
+    /** Where the name has come to rest. Null while it travels. */
+    var rests by mutableStateOf<NameAt?>(null)
 
     /** How much smaller lettering of the size [l] stands in [w] by [h] than in its own box. */
     fun fit(w: Float, h: Float, d: Density, l: Size? = letters, drawn: Boolean = logo): Float {
@@ -125,6 +128,39 @@ internal class NameStage {
     }
 }
 
+/**
+ * The opening of a film in reverse: the lettering leaves the bar for its place on the page Play was pressed on, while the film dims to
+ * the picture of that page. The page has to say where that place is, and to show this very title. If it does not, there is only the fade.
+ */
+@Composable
+internal fun Homeward(h: Lift.Home, main: Boolean) {
+    val stage = remember { NameStage() }
+    var spot by remember { mutableStateOf<Rect?>(null) }
+    var done by remember { mutableStateOf(false) }
+    val ink = remember { Animatable(if (h.inBar) 1f else 0f) }
+    val own = remember { pictureOf(h.title) }
+    fun place(): Rect? = (if (main) Lift.billed?.takeIf { own != null && Lift.behind == own } else Lift.landing)?.takeIf { it.width > 0f && it.height > 0f && it.top > 0f }
+    LaunchedEffect(Unit) {
+        // The page lays itself out under the film first: a place from before may not be its place now.
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        val at = place()
+        if (at == null) { done = true; return@LaunchedEffect }
+        Lift.aloft = true; spot = at
+        ink.animateTo(1f, tween(Lift.SEAM_MS))
+        kotlinx.coroutines.withTimeoutOrNull(1_200L) { androidx.compose.runtime.snapshotFlow { stage.rests }.first { it == NameAt.Page } }
+        // The page's own lettering takes over in the same place.
+        Lift.aloft = false; done = true
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Lift.aloft = false } }
+    if (done) return
+    // Laid out in the bar first, and sent from there: it needs one frame where it starts.
+    var off by remember { mutableStateOf(false) }
+    LaunchedEffect(spot != null, stage.letters != null) { if (spot != null && stage.letters != null) { androidx.compose.runtime.withFrameNanos { }; off = true } }
+    if (spot != null) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().graphicsLayer { alpha = ink.value }.clearAndSetSemantics { }) {
+        StageName(h.title, stage, if (off) NameAt.Page else NameAt.Bar, seen = true, from = place() ?: spot, home = true)
+    }
+}
+
 private data class Spot(val x: Float, val foot: Float, val scale: Float)
 private val SpotMove = TwoWayConverter<Spot, AnimationVector3D>({ AnimationVector3D(it.x, it.foot, it.scale * 1000f) }, { Spot(it.v1, it.v2, it.v3 / 1000f) })
 
@@ -144,7 +180,7 @@ private const val NAME_WAIT_MS = 4000L
  * does not come: then it stays while it is in sight, and gives way the next time the name does.
  */
 @Composable
-internal fun StageName(w: Item, stage: NameStage, at: NameAt, seen: Boolean, from: Rect? = null, barDrop: Dp = 0.dp) {
+internal fun StageName(w: Item, stage: NameStage, at: NameAt, seen: Boolean, from: Rect? = null, barDrop: Dp = 0.dp, home: Boolean = false) {
     val graph = LocalGraph.current
     val address = w.logoUrl?.takeIf { it.isNotBlank() && graph.features.titleArt }?.let { graph.catalog.imageUrl(it) }
     val held = address != null && Lettering.of(address) != null
@@ -161,11 +197,11 @@ internal fun StageName(w: Item, stage: NameStage, at: NameAt, seen: Boolean, fro
     val type = typed || address == null
     // What is held may be the small copy from a card: the full one is fetched out of sight and takes its place, the same letters only finer.
     if (address != null) TitleArt(w, NameStage.BOX_W, NameStage.BOX_H, Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { })
-    key(type) { NameOnStage(if (type) w.copy(logoUrl = null) else w, address.takeIf { !type }, stage, at, seen, from, barDrop) }
+    key(type) { NameOnStage(if (type) w.copy(logoUrl = null) else w, address.takeIf { !type }, stage, at, seen, from, barDrop, home) }
 }
 
 @Composable
-private fun NameOnStage(w: Item, logo: String?, stage: NameStage, at: NameAt, seen: Boolean, from: Rect?, barDrop: Dp) {
+private fun NameOnStage(w: Item, logo: String?, stage: NameStage, at: NameAt, seen: Boolean, from: Rect?, barDrop: Dp, home: Boolean) {
     val density = LocalDensity.current
     val name = if (w.isEpisode) w.seriesTitle ?: w.title else w.title
     if (name.isBlank() && logo == null) return
@@ -198,6 +234,7 @@ private fun NameOnStage(w: Item, logo: String?, stage: NameStage, at: NameAt, se
                 val l = letters ?: return@LaunchedEffect
                 val to = goal(l)
                 if (at != NameAt.Centre) stage.centred = false
+                stage.rests = null
                 val near = with(density) { 4.dp.toPx() }
                 if (!placed || !there || Motion.reduced) { move.snapTo(to); placed = true }
                 else if (move.value != to) move.animateTo(to, Motion.soft(), pace[0]) {
@@ -205,7 +242,7 @@ private fun NameOnStage(w: Item, logo: String?, stage: NameStage, at: NameAt, se
                     if (at == NameAt.Centre && abs(value.x - to.x) < near && abs(value.foot - to.foot) < near) stage.centred = true
                 }
                 pace[0] = STILL
-                stage.centred = at == NameAt.Centre
+                stage.centred = at == NameAt.Centre; stage.rests = at
             }
             LaunchedEffect(seen, placed) { if (placed) shown.animateTo(if (seen) 1f else 0f, tween(Motion.ms(if (seen) G.normal else G.fast))) }
             val lift = with(density) { 8.dp.toPx() }
@@ -215,7 +252,8 @@ private fun NameOnStage(w: Item, logo: String?, stage: NameStage, at: NameAt, se
                     val s = move.value
                     scaleX = s.scale; scaleY = s.scale
                     translationX = s.x; translationY = s.foot - size.height - if (at == NameAt.Bar) (1f - shown.value) * lift else 0f
-                    alpha = if (placed) shown.value else 0f
+                    // On its way home it is drawn above both pages, and here no longer.
+                    alpha = if (placed && (home || !Lift.aloft)) shown.value else 0f
                 }
                 if (logo != null) Lettering.Drawn(logo, name, Modifier.size(NameStage.BOX_W, NameStage.BOX_H).then(moved))
                 else TitleArt(w, NameStage.BOX_W, NameStage.BOX_H, Modifier.onSizeChanged { typeSize = Size(it.width.toFloat(), with(density) { (if (name.length > 18) 92.dp else 76.dp).toPx() }) }.then(moved))

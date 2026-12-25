@@ -50,7 +50,7 @@ object Rooms {
         Scene.Plain, Scene.Aurora -> emptyList()
         Scene.Paper, Scene.Blinds -> Scenery.of(scene, W, H, Scenery.Part.Ground)
         Scene.Velvet -> velvet()
-        Scene.Horizon -> horizon(line = true)
+        Scene.Horizon -> horizon()
         Scene.Night -> night(late)
         Scene.Sea -> sea()
         Scene.Space -> space()
@@ -80,15 +80,14 @@ object Rooms {
         }
     }
 
-    /** Where Neon's road meets its sky, on every page. */
+    /** Where Neon's road meets its sky, on a page of words. */
     const val HORIZON = 490f
     private const val SUN = 122f
 
-    /** Dusk over a road that runs into the dark. With [line] a thread of light lies where they meet. */
-    private fun horizon(line: Boolean) = buildList {
-        add(down(0f, H, 0f to 0xFF12092A, 0.45f to 0xFF160A33, 0.90f to 0xFF2A0F45, 0.907f to 0xFF150829, 1f to 0xFF0B051B))
+    /** Dusk, and nothing in it: a page with cards and words on it has no line that could run through them. */
+    private fun horizon() = buildList {
+        add(down(0f, H, 0f to 0xFF12092A, 0.45f to 0xFF160A33, 1f to 0xFF210D3C))
         add(Mark.Glow(W * 0.84f, HORIZON, 330f, 0x33FF5CA8)); add(Mark.Glow(W * 0.30f, HORIZON, 260f, 0x145B3CFF))
-        road(0.75f, line = line)
     }
 
     /** The upper half of the sun: true circles cut by bars of dusk that widen towards the road. [a] is how strongly it burns. */
@@ -321,24 +320,24 @@ object Rooms {
     // ------------------------------------------------ Picture House
 
     /** How wide a side curtain hangs. */
-    const val CLOTH = 34f
+    const val CLOTH = 44f
 
     /** One side curtain, gathered by a gold rope: it hangs full from the rail, narrows to the tie and falls open below. Drawn for the right side. */
     val cloth: Sheet by lazy {
-        val l = W - CLOTH - 14; val inner = "M${n(W - CLOTH)},0 C${n(W - CLOTH + 2)},150 ${n(W - 15)},250 ${n(W - 13)},322 C${n(W - 14)},370 ${n(W - CLOTH + 12)},430 ${n(W - CLOTH + 10)},${n(H)} L${n(W)},${n(H)} L${n(W)},0 Z"
+        val l = W - CLOTH - 14; val inner = "M${n(W - CLOTH)},0 C${n(W - CLOTH + 2)},150 ${n(W - 20)},250 ${n(W - 17)},322 C${n(W - 18)},370 ${n(W - CLOTH + 15)},430 ${n(W - CLOTH + 13)},${n(H)} L${n(W)},${n(H)} L${n(W)},0 Z"
         Sheet(l, 0f, CLOTH + 14, H, buildList {
             // Its shadow on the picture, soft and wide.
-            for ((d, a) in listOf(12f to 0x14, 9f to 0x1A, 6f to 0x20, 3f to 0x26)) add(Mark.Shape("M${n(W - CLOTH - d)},0 C${n(W - CLOTH + 2 - d)},150 ${n(W - 15 - d)},250 ${n(W - 13 - d)},322 C${n(W - 14 - d)},370 ${n(W - CLOTH + 12 - d)},430 ${n(W - CLOTH + 10 - d)},${n(H)} L${n(W)},${n(H)} L${n(W)},0 Z", a.toLong() shl 24))
+            for ((d, a) in listOf(12f to 0x14, 9f to 0x1A, 6f to 0x20, 3f to 0x26)) add(Mark.Shape("M${n(W - CLOTH - d)},0 C${n(W - CLOTH + 2 - d)},150 ${n(W - 20 - d)},250 ${n(W - 17 - d)},322 C${n(W - 18 - d)},370 ${n(W - CLOTH + 15 - d)},430 ${n(W - CLOTH + 13 - d)},${n(H)} L${n(W)},${n(H)} L${n(W)},0 Z", a.toLong() shl 24))
             add(Mark.Shape(inner, 0xFF4A1220))
             // The folds run with the edge, close at the tie.
             for (q in 0..3) { val t = q / 4f; val u = t + 0.13f
                 fun x(share: Float, wide: Float) = W - wide * (1 - share)
-                fun band(a: Float, b: Float) = "M${n(x(a, CLOTH))},0 C${n(x(a, CLOTH - 2))},150 ${n(x(a, 15f))},250 ${n(x(a, 13f))},322 C${n(x(a, 14f))},370 ${n(x(a, CLOTH - 12))},430 ${n(x(a, CLOTH - 10))},${n(H)} L${n(x(b, CLOTH - 10))},${n(H)} C${n(x(b, CLOTH - 12))},430 ${n(x(b, 14f))},370 ${n(x(b, 13f))},322 C${n(x(b, 15f))},250 ${n(x(b, CLOTH - 2))},150 ${n(x(b, CLOTH))},0 Z"
+                fun band(a: Float, b: Float) = "M${n(x(a, CLOTH))},0 C${n(x(a, CLOTH - 2))},150 ${n(x(a, 20f))},250 ${n(x(a, 17f))},322 C${n(x(a, 18f))},370 ${n(x(a, CLOTH - 15))},430 ${n(x(a, CLOTH - 13))},${n(H)} L${n(x(b, CLOTH - 13))},${n(H)} C${n(x(b, CLOTH - 15))},430 ${n(x(b, 18f))},370 ${n(x(b, 17f))},322 C${n(x(b, 20f))},250 ${n(x(b, CLOTH - 2))},150 ${n(x(b, CLOTH))},0 Z"
                 add(Mark.Shape(band(t + 0.02f, u), 0xFF8E2438)); add(Mark.Shape(band(t + 0.05f, t + 0.10f), 0xFFB9384E)); add(Mark.Shape(band(t + 0.20f, t + 0.25f), 0xFF2A0810)) }
             add(down(0f, H, 0f to 0x59100407, 0.12f to 0x00100407, 0.55f to 0x1A100407, 1f to 0x8C100407, path = inner))
             // The rope and its tassel.
-            add(Mark.Shape("M${n(W - 15)},319 Q${n(W - 6)},326 ${n(W + 2)},318", 0xFF9A6A1C, 5f)); add(Mark.Shape("M${n(W - 15)},318 Q${n(W - 6)},325 ${n(W + 2)},317", 0xFFF0C868, 2.6f))
-            add(Mark.Shape("M${n(W - 12)},324 L${n(W - 13)},344 M${n(W - 10)},324 L${n(W - 10)},346 M${n(W - 8)},325 L${n(W - 7)},344", 0xFFD9A441, 1.6f)); add(Mark.Dot(W - 10, 324f, 3.4f, 0xFFF0C868))
+            add(Mark.Shape("M${n(W - 20)},319 Q${n(W - 8)},326 ${n(W + 2)},318", 0xFF9A6A1C, 5f)); add(Mark.Shape("M${n(W - 20)},318 Q${n(W - 8)},325 ${n(W + 2)},317", 0xFFF0C868, 2.6f))
+            add(Mark.Shape("M${n(W - 15)},324 L${n(W - 17)},344 M${n(W - 12)},324 L${n(W - 12)},346 M${n(W - 10)},325 L${n(W - 8)},344", 0xFFD9A441, 1.6f)); add(Mark.Dot(W - 12, 324f, 3.4f, 0xFFF0C868))
         })
     }
 
@@ -350,13 +349,13 @@ object Rooms {
      */
     fun melt(scene: Scene): List<Mark>? = when (scene) {
         Scene.Velvet -> velvet() + listOf(Mark.Glow(W * 0.60f, 330f, 330f, 0x24FFB45C))
-        Scene.Horizon -> horizon(line = false)
+        Scene.Horizon -> horizon()
         else -> null
     }
     const val MELT = 236f
 
-    /** Where a big picture meets the road at the top of a main page. Among the rows the whole of it sinks to [HORIZON]. */
-    const val SKYLINE = 384f
+    /** Where a big picture meets the road at the top of a main page: half way between its buttons and the first row's name. Among the rows it is gone. */
+    const val SKYLINE = 374f
 
     /** The road under a big picture, from one side of the page to the other. The sun has set behind it: a film has one light, its own. */
     val skyline: Sheet by lazy { Sheet(0f, SKYLINE - 130f, W, H - SKYLINE + 130f, buildList {
@@ -364,17 +363,66 @@ object Rooms {
         road(0.8f, SKYLINE)
     }) }
 
-    /** The sun half set on the road, for a page of words alone: over a row of cards it would show in slices. */
-    val sunset: Sheet by lazy { Sheet(W * 0.84f - SUN - 2f, HORIZON - SUN - 2f, 2 * SUN + 4f, SUN + 4f, buildList { sun(W * 0.84f, HORIZON, 0.46f) }) }
+    /** The sun half set on its road, low on the right of a page of words alone: over a row of cards it would show in slices. */
+    val sunset: Sheet by lazy { val x = W * 0.84f; Sheet(SUNSIDE, HORIZON - SUN - 60f, W - SUNSIDE, H - HORIZON + SUN + 60f, buildList {
+        add(Mark.Glow(x, HORIZON, 180f, 0x4DFF5CA8)); sun(x, HORIZON, 0.92f)
+        add(down(HORIZON, H, 0f to 0xFF1B0A33, 0.4f to 0xFF150829, 1f to 0xFF0B051B, path = box(SUNSIDE, HORIZON, W, H))); road(0.9f)
+    }) }
+    /** The left edge of that corner: it comes up out of nothing from here to [SUNRISE]. */
+    const val SUNSIDE = 600f
+    const val SUNRISE = 760f
+
+    // ------------------------------------------------ on a child's film
+
+    /**
+     * One large, quiet thing of a child's place, up on the right of a film's own page where the picture is empty: the moon in
+     * its clouds, a whale in the light from above, a world with its rings. The jungle keeps its branch, and the Sweet Shop its awning.
+     */
+    fun guest(scene: Scene): Sheet? = when (scene) {
+        Scene.Night -> Sheet(560f, 0f, 400f, 300f, buildList {
+            val x = 838f; val y = 106f; val r = 92f
+            add(Mark.Glow(x, y, 190f, 0x59FFE9B0))
+            add(Mark.Run(x - r * 0.7f, y - r * 0.7f, x + r * 0.7f, y + r * 0.7f, listOf(0f to 0xFFFFF6D8, 0.6f to 0xFFF6E0A6, 1f to 0xFFD9B878), circle(x, y, r)))
+            for ((dx, dy, q) in listOf(Triple(-34f, -26f, 17f), Triple(26f, -44f, 10f), Triple(38f, 14f, 21f), Triple(-22f, 30f, 12f), Triple(-54f, 14f, 8f), Triple(8f, 58f, 9f))) { add(Mark.Shape(circle(x + dx, y + dy, q), 0x38B98F4C)); add(Mark.Shape(circle(x + dx + q * 0.12f, y + dy + q * 0.14f, q * 0.82f), 0x24FFF6D8)) }
+            for ((cx, cy, k, c) in listOf(Puff(742f, 178f, 1.5f, 0xE6CFC6F2), Puff(906f, 196f, 1.9f, 0xF2B9AEE8), Puff(818f, 206f, 1.25f, 0xF2DAD3F7))) puff(cx, cy, k, c)
+            for ((sx, sy, q) in listOf(Triple(676f, 70f, 5f), Triple(716f, 26f, 3.4f), Triple(642f, 138f, 3f), Triple(944f, 26f, 4f))) spark(sx, sy, q, 0xCCFFF3C4)
+        })
+        Scene.Sea -> Sheet(480f, 0f, 480f, 340f, buildList {
+            for ((i, x) in listOf(700f, 770f, 850f, 930f).withIndex()) add(beam(x, 26f + i * 7, -120f - i * 12, 330f, 0.17f - 0.02f * i, 0xCFF3FF))
+            // The whale: a long back, a pale belly with its folds, one fin and the tail lifted.
+            val back = "M640,132 C652,92 716,72 782,82 C832,90 866,112 894,104 C906,100 910,84 900,66 C920,70 930,84 928,98 C938,88 948,90 956,99 C946,112 934,120 918,122 C892,146 842,170 782,174 C718,178 650,168 640,132 Z"
+            add(down(66f, 178f, 0f to 0xFF6FB9D8, 0.45f to 0xFF3F8DB4, 1f to 0xFF2A6C95, path = back))
+            add(Mark.Shape("M644,142 C676,152 726,150 772,140 C800,134 826,138 848,146 C828,162 806,172 782,174 C722,178 656,170 644,142 Z", 0xE6CFEAF3))
+            for (k in 0..3) add(Mark.Shape("M${n(662f + k * 10)},${n(150f + k * 5.4f)} C${n(700f + k * 8)},${n(158f + k * 4.4f)} ${n(742f + k * 6)},${n(156f + k * 4f)} ${n(780f + k * 4)},${n(146f + k * 6f)}", 0x662A6C95, 1.3f))
+            add(Mark.Shape("M752,144 C762,166 784,190 810,196 C808,176 798,154 784,140 Z", 0xFF357FA8))
+            add(Mark.Dot(678f, 128f, 3.6f, 0xFF12364E)); add(Mark.Dot(676.8f, 126.8f, 1.2f, 0xFFFFFFFF))
+            add(Mark.Shape("M650,142 C660,146 670,146 678,142", 0xB312364E, 1.6f))
+            for ((x, y, q) in listOf(Triple(706f, 60f, 5f), Triple(696f, 42f, 3.6f), Triple(712f, 28f, 6f), Triple(700f, 12f, 4f))) { add(Mark.Shape(circle(x, y, q), 0x99FFFFFF, 1f)); add(Mark.Dot(x - q * 0.3f, y - q * 0.35f, q * 0.26f, 0xCCFFFFFF)) }
+        })
+        Scene.Space -> Sheet(560f, 0f, 400f, 300f, buildList {
+            val x = 824f; val y = 112f; val r = 78f
+            fun ring(a: Float, w: Float, c: Long, front: Boolean) { val ax = a * 0.966f; val ay = a * 0.259f
+                add(Mark.Shape("M${n(x - ax)},${n(y + ay)} A${n(a)},${n(a * 0.24f)} -15 0,${if (front) 0 else 1} ${n(x + ax)},${n(y - ay)}", c, w)) }
+            add(Mark.Glow(x, y, 180f, 0x40FF8A5C))
+            ring(136f, 9f, 0xB3E9C9A0, false); ring(120f, 5f, 0x99FFF0D8, false)
+            add(Mark.Run(x - r * 0.7f, y - r * 0.7f, x + r * 0.7f, y + r * 0.7f, listOf(0f to 0xFFFFC48A, 0.45f to 0xFFE8795A, 1f to 0xFF6B2C58), circle(x, y, r)))
+            for ((k, c) in listOf(-0.42f to 0x33FFF0D8L, -0.05f to 0x2E6B2C58L, 0.34f to 0x33FFD9A8L)) { val yy = y + k * r; val h = sqrt(1f - k * k) * r * 0.985f
+                add(Mark.Shape("M${n(x - h)},${n(yy)} C${n(x - h * 0.4f)},${n(yy + 11)} ${n(x + h * 0.4f)},${n(yy + 9)} ${n(x + h)},${n(yy - 6)} L${n(x + h * 0.99f)},${n(yy + 5)} C${n(x + h * 0.4f)},${n(yy + 21)} ${n(x - h * 0.4f)},${n(yy + 23)} ${n(x - h * 0.98f)},${n(yy + 10)} Z", c)) }
+            ring(136f, 9f, 0xF2F4DDBB, true); ring(120f, 5f, 0xE6FFF6E6, true)
+            add(Mark.Run(676f, 196f, 700f, 220f, listOf(0f to 0xFF9BE8DA, 1f to 0xFF1D5A63), circle(688f, 208f, 13f)))
+            for ((sx, sy, q) in listOf(Triple(664f, 74f, 5f), Triple(708f, 30f, 3.4f), Triple(936f, 214f, 4f))) spark(sx, sy, q, 0xCCCFF7FF)
+        })
+        else -> null
+    }
+    private data class Puff(val x: Float, val y: Float, val k: Float, val c: Long)
+    /** A soft cloud with a flat foot. */
+    private fun MutableList<Mark>.puff(x: Float, y: Float, k: Float, c: Long) = add(Mark.Shape("M${n(x - 40 * k)},${n(y)} C${n(x - 54 * k)},${n(y)} ${n(x - 54 * k)},${n(y - 19 * k)} ${n(x - 36 * k)},${n(y - 18 * k)} C${n(x - 34 * k)},${n(y - 36 * k)} ${n(x - 8 * k)},${n(y - 40 * k)} ${n(x - 1 * k)},${n(y - 25 * k)} C${n(x + 12 * k)},${n(y - 35 * k)} ${n(x + 30 * k)},${n(y - 28 * k)} ${n(x + 30 * k)},${n(y - 15 * k)} C${n(x + 46 * k)},${n(y - 16 * k)} ${n(x + 48 * k)},${n(y)} ${n(x + 36 * k)},${n(y)} Z", c))
 
     // ------------------------------------------------ at the foot of a film's own page
 
-    /** What a film's own page keeps of the place, low on its right: the road of Neon, and for a child the hill, the sand, the edge of the world, the leaves. */
+    /** What a film's own page keeps of the place, low on its right, for a child: the hill, the sand, the edge of the world, the leaves. */
     fun edge(scene: Scene): Sheet? = when (scene) {
-        Scene.Horizon -> foot(50f) { add(down(H - 34f, H, 0f to 0xFF1B0A33, 1f to 0xFF0B051B, path = box(0f, H - 34f, W, H))); road(0.8f, H - 34f) }
         Scene.Night, Scene.Sea, Scene.Space, Scene.Jungle -> front(scene)
         else -> null
     }
-    /** The ground such a piece stands on, for what shows under it. */
-    fun soil(scene: Scene): Long = when (scene) { Scene.Horizon -> 0xFF0B051B; Scene.Night -> 0xFF101B4C; Scene.Sea -> 0xFF1F546F; Scene.Space -> 0xFF0A1C28; else -> 0xFF0F3D2C }
 }

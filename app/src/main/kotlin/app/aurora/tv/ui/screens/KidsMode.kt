@@ -245,8 +245,6 @@ private fun KidsCard(item: Item, wide: Boolean, dough: Color, modifier: Modifier
                 val art = if (wide) (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl else item.posterUrl ?: item.seriesPosterUrl
                 if (rim > 0.dp) Box(Modifier.fillMaxSize().background(if (f) KidsLook.sun else dough))
                 Art(art, Modifier.fillMaxSize().padding(rim).clip(inside), placeholder = G.surface)
-                // By day a dark poster is lifted a little, so it belongs to the bright room. In focus it has its own depth back.
-                if (place.spec.light && !f) Box(Modifier.fillMaxSize().padding(rim).clip(inside).background(Color.White.copy(alpha = 0.10f)))
                 if (art == null) T(name, KidsLook.name, Modifier.align(Alignment.Center).padding(12.dp), maxLines = 4)
                 if (wide) {
                     Box(Modifier.fillMaxSize().padding(rim).clip(inside).background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.7f))))

@@ -114,6 +114,8 @@ fun Focusable(
     logo: String? = null,
     /** Grows from its left edge, so what stands on the page's margin stays there. */
     fromLeft: Boolean = false,
+    /** The size of a card whose neighbours step aside as it grows, as a button's do: it grows from its left edge, which stays over the words under it. */
+    aside: androidx.compose.ui.unit.DpSize? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     val cutTo = cardShape()
@@ -121,6 +123,7 @@ fun Focusable(
     val cut = ring && shape is app.aurora.tv.ui.theme.CutShape
     // A biscuit holds its picture inside its rim, on every page as on a child's Home.
     val tray = cut && Look.now.spec.cut == app.aurora.silo.look.Cut.Scallop
+    val hair = ring && !cut && Look.now.blackPage
     var focused by remember { mutableStateOf(false) }
     val glow = aura != null && ring && focused && app.aurora.tv.ui.theme.Aura.on && !Look.now.spec.light
     if (glow) {
@@ -156,18 +159,18 @@ fun Focusable(
                 if (label != null) contentDescription = label
                 if (onLongClick != null) customActions = listOf(CustomAccessibilityAction("More actions") { onLongClick(); true })
             }
-            .then(if (ring || scale <= 1f) Modifier.graphicsLayer {
+            .then(if (aside == null && ring || scale <= 1f) Modifier.graphicsLayer {
                 scaleX = s; scaleY = s; if (fromLeft) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
             // A button grows by the same few points whatever its width, and asks its row for them: the ones beside it step
             // aside on the same spring, so the space between never closes. It grows to the right, off the page's margin.
             else Modifier.layout { m, c ->
                 val p = m.measure(c)
-                val full = minOf(GROW.toPx(), (scale - 1f) * p.width)
+                val full = ((scale - 1f) * p.width).let { if (aside != null) it else minOf(GROW.toPx(), it) }
                 val more = (full * (lit.value.coerceAtLeast(0f) * if (Motion.reduced) 0f else 1f)).toInt()
                 val w = c.constrainWidth(p.width + more)
                 val k = if (p.width > 0) w / p.width.toFloat() else 1f
                 layout(w, p.height) { p.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) } }
-            })
+            }.then(if (aside != null) Modifier.size(aside) else Modifier))
             // On paper a card lies like a print: a soft brown shadow under it, longer when it is lifted.
             .then(if (ring && aura != null && Look.now.spec.light) Modifier.drawBehind {
                 val up = lit.value.coerceIn(0f, 1f)
@@ -178,6 +181,8 @@ fun Focusable(
             .then(if (ring) Modifier.drawWithContent {
                 drawContent()
                 val a = lit.value
+                // On a black page a dark poster has no foot of its own: a hair of grey closes every card.
+                if (hair && a < 0.99f) { val w = 1.dp.toPx(); translate(w / 2, w / 2) { drawOutline(shape.createOutline(androidx.compose.ui.geometry.Size(size.width - w, size.height - w), layoutDirection, this), G.ink.copy(alpha = HAIR * (1f - a).coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) } }
                 // A cut shows at rest too, by a thin line, and its ring is as strong as on a child's Home.
                 if (cut && !tray && a < 0.99f) drawOutline(shape.createOutline(size, layoutDirection, this), G.ink.copy(alpha = 0.3f * (1f - a).coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                 if (a > 0.01f && !tray) {
@@ -208,6 +213,8 @@ fun cardShape(): Shape = if (Look.now.spec.cut == app.aurora.silo.look.Cut.Round
 internal val ICING = listOf(Color(0xFFFFC4D9), Color(0xFFFFFBF2))
 internal val RIM = 7.dp
 
+/** How much of the ink the hair round a card on black is drawn with. */
+internal const val HAIR = 0.26f
 /** The shadow of a card on paper. */
 private val PAPER_SHADE = Color(0xFF3A2A14)
 

@@ -882,6 +882,8 @@ fun RowsPage(
                                     }
                                 } else CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     val rowState = rememberLazyListState()
+                                    // One film of the row is under way: the names of all of them stand on one line.
+                                    val runs = remember(s.items) { s.items.any { it.progress != null } }
                                     val posters = s.sectionType == app.aurora.tv.OwnRows.TYPE_POSTERS || s.id == shelf
                                     DisposableEffect(s.id) { rowStates[s.id] = rowState; onDispose { if (rowStates[s.id] === rowState) rowStates.remove(s.id) } }
                                     CardRow(
@@ -902,7 +904,7 @@ fun RowsPage(
                                             else TitleCard(
                                                 item,
                                                 onClick = { openItem(nav, item, direct) },
-                                                showProgress = s.isResumeRow || item.progress != null,
+                                                showProgress = s.isResumeRow || runs,
                                                 modifier = Modifier.focusRequester(fr),
                                                 onFocus = onFocus, onMenu = onMenu,
                                                 onPlay = { nav.go(Route.Player(PlayRequest(item.playTarget))) },

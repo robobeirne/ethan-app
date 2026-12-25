@@ -225,6 +225,57 @@ fun DetailsScreen(id: String) {
     }
 }
 
+/** The measures a title page stands its words by, in one place: the page is laid out with them, and a title on its way there knows from them where it will stand. */
+internal object TitlePage {
+    val FOOT = 24.dp
+    val LINE = 12.dp
+    val BUTTONS = 24.dp
+    fun wide(series: Boolean) = if (series) 380.dp else 480.dp
+    fun high(series: Boolean) = if (series) 88.dp else 104.dp
+    /** How much of the page's foot the first row of cards takes. */
+    fun under(series: Boolean, row: Boolean) = if (!row) 0.dp else if (series) 96.dp else 84.dp
+    /** The air over the tabs. */
+    fun tabs() = if (app.aurora.tv.ui.theme.Look.now.framed) 48.dp else 32.dp
+    /** Where the last page of each kind had its lettering: for a title nothing is known of yet. */
+    val last = java.util.concurrent.ConcurrentHashMap<Boolean, androidx.compose.ui.geometry.Rect>()
+}
+
+/**
+ * Where the page of [id] will show its title's lettering, before that page is there: the height of every line under it, from what the
+ * app already knows of the title. Null for no id. A page of full facts, and a title nobody has told of, take the place the last such page had.
+ */
+@Composable
+internal fun rememberLanding(id: String?): androidx.compose.ui.geometry.Rect? {
+    if (id == null) return null
+    val graph = LocalGraph.current; val density = LocalDensity.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val screen = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    return remember(id) {
+        val held = DetailsMemo["$id|${graph.demo}|${graph.store.profile?.id}"]
+        val cards = if (held != null) null else graph.memoryHome().orEmpty().asSequence().flatMap { it.items }.firstOrNull { it.detailTarget == id }
+        val item = held?.first ?: cards?.takeIf { it.id == id }
+        val next = held?.second ?: cards?.takeIf { it.isEpisode }
+        val series = item?.isSeries ?: (next != null)
+        fun usual() = TitlePage.last[series] ?: TitlePage.last[!series]
+        if (item == null && next == null || graph.settings.fullFacts) return@remember usual() ?: with(density) { landing(series, screen.height.toDp(), 188.dp) }
+        with(density) {
+            fun high(t: String, s: androidx.compose.ui.text.TextStyle, lines: Int = 1) = measurer.measure(t, s, maxLines = lines, constraints = androidx.compose.ui.unit.Constraints(maxWidth = app.aurora.tv.ui.components.STORY.roundToPx())).size.height.toDp()
+            val line = maxOf(high("Ag", Type.meta), high("Ag", Type.label))
+            val story = next?.overview ?: item?.overview ?: item?.tagline.orEmpty()
+            val told = (if (series && next != null) high("Ag", Type.label) + 4.dp else 0.dp) + high(story, Type.body, 2) + if (runsLong(story, 2)) high("Ag", Type.caption) else 0.dp
+            val run = (next ?: item)?.progress != null
+            landing(series, screen.height.toDp(), line + TitlePage.LINE + told + if (run) 24.dp + line else 0.dp)
+        }
+    }
+}
+
+/** The lettering's place on a page [h] high whose words between the title's own gap and the buttons' take [words]. */
+private fun androidx.compose.ui.unit.Density.landing(series: Boolean, h: androidx.compose.ui.unit.Dp, words: androidx.compose.ui.unit.Dp): androidx.compose.ui.geometry.Rect {
+    val foot = h - TitlePage.under(series, true) - TitlePage.FOOT - 34.dp - TitlePage.tabs() - 4.dp - 44.dp - TitlePage.BUTTONS - words - TitlePage.LINE
+    val top = maxOf(foot - TitlePage.high(series), G.safeTop)
+    return androidx.compose.ui.geometry.Rect(G.titleX.toPx(), top.toPx(), (G.titleX + TitlePage.wide(series)).toPx(), (top + TitlePage.high(series)).toPx())
+}
+
 /** For this long after a title page opens, focus is put back on Play if something else took it and no key was pressed. */
 internal const val OPEN_ON_PLAY_MS = 1_500L
 
@@ -456,9 +507,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
             // The words stand low on the page, so the picture has the top of it.
             CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides paper) { Box(Modifier.fillMaxWidth().onPlaced { app.aurora.tv.ui.components.TitleFoot.of(it) }.graphicsLayer { alpha = 1f - ((folded() - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
-            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - (if (item.isSeries) 96.dp else 84.dp) else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(480.dp), verticalArrangement = Arrangement.Bottom) {
-                TitleArt(item, maxWidth = if (item.isSeries) 380.dp else 480.dp, height = if (item.isSeries) 88.dp else 104.dp, modifier = Modifier.onGloballyPositioned { if (nav.here == pageKey) app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot() })
-                Gap(h = 12.dp)
+            Column(Modifier.heightIn(min = screenH - TitlePage.under(item.isSeries, /* The shelf keeps its place while it is on its way: the page never moves up as it comes. */ item.isSeries || shelf.isNotEmpty() || similar.load is Load.Loading)).padding(start = G.titleX, top = G.safeTop, bottom = TitlePage.FOOT).width(480.dp), verticalArrangement = Arrangement.Bottom) {
+                TitleArt(item, maxWidth = TitlePage.wide(item.isSeries), height = TitlePage.high(item.isSeries), modifier = Modifier.onGloballyPositioned { if (nav.here == pageKey) { app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot(); if (page.value == 0) TitlePage.last[item.isSeries] = it.boundsInRoot() } }
+                    // While the lettering is on its way it is there and not here.
+                    .graphicsLayer { alpha = if (nav.here == pageKey && app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f })
+                Gap(h = TitlePage.LINE)
                 val full = graph.settings.fullFacts
                 if (!full) FactLine(item, Modifier.arrives(0), watched = watched)
                 else Column(Modifier.arrives(0)) {
@@ -494,7 +547,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                         if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = G.onArtDim, maxLines = 1)
                     }
                 }
-                Gap(h = 24.dp)
+                Gap(h = TitlePage.BUTTONS)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
                 if (!rateOpen) Row(Modifier.arrives(2).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     PillButton(playLabel, Icons.play, lead = true, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, modifier = Modifier.onFocusChanged { playHas = it.hasFocus }, focusRequester = playFocus)
@@ -544,7 +597,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 // Down past the tabs moves on to the shelf under them: the episode that is due for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
-                CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.arrives(3).padding(top = if (app.aurora.tv.ui.theme.Look.now.framed) 48.dp else 32.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
+                CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.arrives(3).padding(top = TitlePage.tabs()).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
                     if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else if (item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) runCatching { due.requestFocus() }.getOrDefault(false)
@@ -740,22 +793,19 @@ internal fun spokenEpisode(e: Item): String = listOfNotNull("Episode ${e.episode
 @Composable
 private fun EpisodeCard(e: Item, series: Item, over: FocusRequester?, hideSpoilers: Boolean, fr: FocusRequester?, words: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     var on by remember { mutableStateOf(false) }
-    Column(Modifier.width(320.dp)) {
-        Focusable(onClick, Modifier.focusProperties { if (over != null) up = over }.size(320.dp, 180.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick, onFocus = { on = it },
-            shape = app.aurora.tv.ui.components.cardShape(), label = spokenEpisode(e)) { f ->
+    Column {
+        Focusable(onClick, Modifier.focusProperties { if (over != null) up = over }, focusRequester = fr, onLongClick = onMenu, onPlay = onClick, onFocus = { on = it },
+            shape = app.aurora.tv.ui.components.cardShape(), scale = 1.04f, aside = androidx.compose.ui.unit.DpSize(320.dp, 180.dp), label = spokenEpisode(e)) {
             Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
-            if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
-                Icon(Icons.play, 20.dp, Color.White)
-            }
             e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Round) 8.dp else 32.dp, vertical = 8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e, series)) }
             if (e.played) app.aurora.tv.ui.components.WatchedMark(Modifier.align(Alignment.TopEnd))
         }
-        Gap(h = 8.dp)
-        Column(words) {
+        Gap(h = 12.dp)
+        Column(words.width(320.dp)) {
         T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 1)
         T(listOfNotNull(runtimeText(e.totalSeconds).ifBlank { null }, e.airDate?.take(10)?.let { "Aired " + shortDate(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
         // Three lines at rest, the whole of it in focus. The room for it is kept, so nothing moves.
-        Box(Modifier.height(76.dp).padding(top = 4.dp)) {
+        Box(Modifier.height(72.dp).padding(top = 4.dp)) {
             if (!hideSpoilers) e.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.caption, maxLines = if (on) 4 else 3, color = if (on) G.ink else G.inkDim) }
         }
         }
@@ -883,9 +933,6 @@ private fun EpisodeRow(e: Item, series: Item?, hideSpoilers: Boolean, sayWhy: Bo
                 Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
                 if (hideSpoilers && !f) Box(Modifier.align(Alignment.Center).size(30.dp).background(Color(0x80000000), RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
                     Icon(Icons.eyeOff, 16.dp, G.onArt)
-                }
-                if (f) Box(Modifier.align(Alignment.Center).size(36.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.play, 18.dp, Color.White)
                 }
                 e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e, series)) }
                 if (e.played) app.aurora.tv.ui.components.WatchedMark(Modifier.align(Alignment.TopEnd))

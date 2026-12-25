@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,15 +52,18 @@ val LocalTopTen = compositionLocalOf<Map<String, Int>> { emptyMap() }
 /** Which score cards draw: "off", "imdb", "rt" or "best". Set once at the root from Settings. */
 val LocalCardScore = compositionLocalOf { "off" }
 
-/** The ground of a score that stands on a picture: dark enough to read on snow, clear enough to belong to the picture. */
-private val MARK = Color(0xB8101012)
+/** The ground of a small label that stands on a picture: dark enough to read on snow, clear enough to belong to the picture. */
+internal val MARK = Color(0xB8101012)
+
+/** The one manner of a label on a picture, in every place and state: white words on a small dark ground of the look's own shape. */
+@Composable
+internal fun ArtTag(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+    Row(modifier.clip(G.pill).background(MARK).heightIn(min = 22.dp).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
 
 /** A title's score on its artwork: "8.3" or "93%" in a dark tab, read at a glance from the sofa. */
 @Composable
 fun ScoreMark(text: String, modifier: Modifier) {
-    Box(modifier.clip(CircleShape).background(MARK).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        T(text, Type.caption, color = Color.White, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
-    }
+    ArtTag(modifier) { T(text, Type.caption, color = Color.White, size = 14.sp, weight = FontWeight.Bold, maxLines = 1) }
 }
 
 /** What a card shouts about, in the order that matters most. */
@@ -108,7 +112,8 @@ fun TitleCard(
         Art(img, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val logo = item.logoUrl
-        val bottomPad = if (showProgress && item.progress != null) 16.dp else G.cardRise
+        // Where a row can show how far a film is, every name of the row stands clear of that line, whether its own card has one or not.
+        val bottomPad = if (showProgress) 16.dp else G.cardRise
         if (logo != null && !episodeStill) {
             Art(logo, Modifier.align(Alignment.BottomStart).padding(start = G.cardInset, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f), ink = true,
                 scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
@@ -124,8 +129,7 @@ fun TitleCard(
         // The art is left alone: at rest one or two small words in a corner. What makes it new comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
         val word = cardWord(item, callout?.short, rank != null)
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries, bare = f && word != null)
-        CardWord(f, word, Modifier.align(Alignment.TopStart))
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries, word = word.takeIf { f })
         val p = item.progress
         if (showProgress && p != null) {
             ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(item))
@@ -172,8 +176,7 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
         if (mark != null) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
         val callout = calloutOf(item).takeIf { news }
         val word = if (mark == null) cardWord(item, callout?.short, LocalTopTen.current[item.detailTarget] != null) else null
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played, bare = f && word != null)
-        CardWord(f, word, Modifier.align(Alignment.TopStart))
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played, word = word.takeIf { f })
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item)) }
     }
 }
@@ -219,42 +222,25 @@ private fun Numeral(text: String, modifier: Modifier) {
 internal fun cardWord(item: Item, news: String?, ranked: Boolean): String? =
     news ?: "Top 10".takeIf { ranked && item.progress == null && !item.played && episodesLeft(item) == null }
 
-/** The word for what is special about a title, on its card while it has focus: a quiet dark pill, top left. */
-@Composable
-private fun CardWord(on: Boolean, word: String?, modifier: Modifier) {
-    if (word == null) return
-    androidx.compose.animation.AnimatedVisibility(on, modifier, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(G.fast)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(G.fast))) {
-        Box(Modifier.padding(horizontal = G.cardInset, vertical = G.cardRise).clip(CircleShape).background(Color(0xB8101012)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-            T(word, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
-
 /**
  * The top right corner of a card: a tick for a watched title, how many episodes are left, or the word for what is new.
- * Plain words on the picture itself. A soft shade in the corner alone keeps them readable on snow.
+ * It has one place and one ground at rest and in focus. In focus it says the whole [word], where at rest it is short.
  */
 @Composable
-private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean, /** The other corner has a word now: this one keeps no more than a tick. */ bare: Boolean = false) {
-    val left = if (tick || bare) null else episodesLeft(item)
-    if ((!news || bare) && !tick && left == null) return
-    Row(modifier.cornerShade().padding(horizontal = G.cardInset, vertical = G.cardRise), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (news && !tick && !bare && left == null) T("New", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
+private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean, word: String?) {
+    val left = if (tick) null else episodesLeft(item)
+    // A bare number in this corner reads as an age.
+    val says = word ?: if (tick) null else if (left != null) "${if (left > 999) "999+" else left} left" else if (news) "New" else null
+    if (says == null && !tick) return
+    ArtTag(modifier.padding(horizontal = G.cardInset, vertical = G.cardRise)) {
+        if (says != null) T(says, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
         if (tick) Icon(Icons.check, 14.dp, Color.White)
-        // A bare number in this corner reads as an age.
-        else if (left != null) T("${if (left > 999) "999+" else left} left", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
     }
-}
-
-/** Night in the top right corner of a picture, gone before it is noticed. */
-private fun Modifier.cornerShade(): Modifier = drawBehind {
-    val r = 52.dp.toPx(); val at = androidx.compose.ui.geometry.Offset(size.width, 0f)
-    drawCircle(Brush.radialGradient(0f to Color(0xA6000000), 0.45f to Color(0x59000000), 1f to Color.Transparent, center = at, radius = r), r, at)
 }
 
 /** The one tick on a still or a picture: watched. */
 @Composable
-fun WatchedMark(modifier: Modifier) = Box(modifier.cornerShade().padding(8.dp)) { Icon(Icons.check, 14.dp, Color.White) }
+fun WatchedMark(modifier: Modifier) = ArtTag(modifier.padding(8.dp)) { Icon(Icons.check, 14.dp, Color.White) }
 
 /** One colour for one title, wherever its line stands: a series' own picture speaks for every episode. */
 @Composable

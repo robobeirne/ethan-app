@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -415,6 +416,8 @@ object Lift {
     @Volatile var billed: androidx.compose.ui.geometry.Rect? = null
     /** Where the title page in view shows its lettering. Empty from the press until that page has its words. */
     var landing by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    /** Where the last title on its way to a page was sent, before that page was there. */
+    @Volatile var aimed: androidx.compose.ui.geometry.Rect? = null
     /** The lettering is on its way: the page it left shows its own no longer, so the title is never there twice. */
     var aloft by mutableStateOf(false)
     /** How far a journey has come, so one that is turned back halfway starts from where the picture is. Null when none is under way. */
@@ -441,7 +444,22 @@ object Lift {
         val still: Boolean = false,
     )
 
+    /**
+     * A film on its way home: the lettering which came from a page to the player's bar goes back to it, while the picture dims to
+     * the page's own. [title] is what the player shows now, [inBar] whether its name stands in the bar at this moment.
+     */
+    class Home(val key: String, val title: app.aurora.silo.Item, val inBar: Boolean)
+    @Volatile var home: Home? = null
+
+    /** The way home from the player's page [from] to [to]: only to the title's own page or to the billboard that started it, and only on a device that keeps the beat. */
+    @Synchronized private fun homeward(from: String, to: String): Home? = home?.takeIf { h ->
+        val own = h.title.seriesId ?: h.title.id
+        h.key == from && step == 0 && (to == "main" || to == "details:$own" || to.startsWith("details:$own#") || to == "details:${h.title.id}" || to.startsWith("details:${h.title.id}#"))
+    }
+
     const val OPEN_MS = 340
+    /** How long the film takes to dim to the picture of its page. */
+    const val HOME_MS = 320
     /** The travelling picture: its journey, and the blend at either end where the page's words come and go. */
     const val FLY_MS = 380
     const val FLY_SEAM_MS = 120
@@ -450,6 +468,8 @@ object Lift {
     const val SEAM_MS = 100
     /** How long the words of a page take to go as its picture leaves for the card. */
     const val SINK_MS = 100
+    /** How long the words in the way of a travelling title take to go. */
+    const val CLEAR_MS = 50
     /** Page turns counted before a device is judged, and the share of frames on time under which it is strained. */
     const val STRAIN_TURNS = 12L
     const val STRAIN_PERCENT = 90.0
@@ -534,7 +554,7 @@ object Lift {
     sealed interface Turn {
         data object Fade : Turn
         data class Open(val at: TransformOrigin, val fly: Flight? = null) : Turn
-        data class Fold(val at: TransformOrigin, val fly: Flight? = null) : Turn
+        data class Fold(val at: TransformOrigin, val fly: Flight? = null, val home: Home? = null) : Turn
     }
 
     fun turn(from: String, to: String, live: Set<String>, moving: Boolean = on && !Motion.reduced && !strained): Turn {
@@ -542,6 +562,7 @@ object Lift {
         // Forward: the page left behind is still on the stack and the new one knows its card.
         if (from in live) return of(to)?.let { Turn.Open(it, flight(to)) } ?: Turn.Fade
         // Back: the page being left is gone from the stack and folds into the card it came from.
+        homeward(from, to)?.let { return Turn.Fold(of(from) ?: TransformOrigin.Center, null, it) }
         return of(from)?.let { Turn.Fold(it, flight(from)) } ?: Turn.Fade
     }
 
@@ -561,6 +582,8 @@ object Lift {
         t is Turn.Open && t.fly != null -> fadeIn(tween(FLY_SEAM_MS, delayMillis = FLY_MS - FLY_SEAM_MS)) togetherWith held(FLY_MS)
         // Back: the picture is on its way to the card in the first frame, and what stood on it sinks away under it: never gone in one frame.
         t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith fadeOut(tween(SINK_MS))
+        // Back from a film: its page is there, and the film dims away over it. The lettering goes home above both.
+        t is Turn.Fold && t.home != null -> EnterTransition.None togetherWith fadeOut(tween(HOME_MS))
         else -> plain(t)
     }.apply { targetContentZIndex = depth.toFloat() }
 
@@ -616,10 +639,11 @@ private fun Travel(nav: Navigator) {
         val from = was[0]; was[0] = here
         Lift.turn(from, here, nav.ids.toHashSet())
     }
+    (turn as? Lift.Turn.Fold)?.home?.let { h -> androidx.compose.runtime.key(here) { app.aurora.tv.ui.player.Homeward(h, main = here == "main") }; return }
     val open = (turn as? Lift.Turn.Open)?.fly
     val fly = open ?: (turn as? Lift.Turn.Fold)?.fly ?: return
     val out = open != null
-    androidx.compose.runtime.key(here, out) { Flying(fly, out) }
+    androidx.compose.runtime.key(here, out) { Flying(fly, out, here) }
 }
 
 /** The outline of a card on its way to a page: its own cut at the start, which slides off past the edges as the picture opens, [way] 0 to 1. */
@@ -632,7 +656,7 @@ private data class Opening(val cut: app.aurora.tv.ui.theme.CutShape, val way: Fl
 }
 
 @Composable
-private fun Flying(fly: Lift.Flight, out: Boolean) {
+private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
     val there = remember { androidx.compose.runtime.mutableStateOf(false) }
     // A journey turned back halfway starts from where the picture is, not from its end.
     val met = remember { Lift.midway }
@@ -644,8 +668,14 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
     val logo = fly.logo?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
     // Where the page's own lettering stands. Kept, for the way back: the page is gone by then.
     val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
+    // Where the lettering will stand is worked out before it sets off, from the page's own measures. Should the page say otherwise
+    // the goal itself moves there on a spring, so the way bends and never stops.
+    val guess = app.aurora.tv.ui.screens.rememberLanding(if (out && logo != null && page.startsWith("details:")) page.removePrefix("details:").substringBeforeLast('#') else null)
+    if (out) androidx.compose.runtime.SideEffect { Lift.aimed = guess }
+    val goal = remember { androidx.compose.animation.core.Animatable(guess ?: fly.logoFrom ?: androidx.compose.ui.geometry.Rect.Zero, androidx.compose.ui.geometry.Rect.VectorConverter) }
     // On the way back the page below says where its own title stands: that is another title's place.
-    if (out || spot[0] == null) Lift.landing?.let { spot[0] = it }
+    if (!out && spot[0] == null) Lift.landing?.let { spot[0] = it }
+    if (out) LaunchedEffect(Lift.landing) { val to = Lift.landing ?: return@LaunchedEffect; spot[0] = to; if (guess == null && way.value < 0.02f) goal.snapTo(to) else goal.animateTo(to, androidx.compose.animation.core.spring(1f, 300f, androidx.compose.ui.geometry.Rect(0.5f, 0.5f, 0.5f, 0.5f))) }
     androidx.compose.runtime.DisposableEffect(Unit) { Lift.aloft = logo != null && fly.logoFrom != null; onDispose { Lift.aloft = false } }
     LaunchedEffect(Unit) {
         // The app's own spring for pages: it starts at once and takes on the speed a journey turned back already had.
@@ -655,7 +685,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
             if (seen.value < 1f) launch { seen.animateTo(1f, tween(Lift.FLY_SEAM_MS)) }
             way.animateTo(1f, beat, speed) { Lift.midway = value; Lift.pace = velocity }
             // The lettering stays on the picture until the page has its own. Never a page without a title.
-            if (logo != null) kotlinx.coroutines.withTimeoutOrNull(HOLD_MS) { androidx.compose.runtime.snapshotFlow { Lift.landing }.first { it != null } }
+            if (logo != null) kotlinx.coroutines.withTimeoutOrNull(HOLD_MS) { androidx.compose.runtime.snapshotFlow { Lift.landing.let { it != null && near(goal.value, it) } }.first { it } }
             Lift.midway = null; Lift.aloft = false; leaving.value = true
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         } else {
@@ -703,7 +733,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
             // A poster has its title painted in: the lettering comes up as the wide picture does.
             val painted = !fly.still && fly.from.height > fly.from.width
             app.aurora.tv.ui.components.Art(logo, androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
-                val end = spot[0] ?: Lift.landing ?: androidx.compose.ui.geometry.Rect(G.titleX.toPx(), c.maxHeight * 0.42f, G.titleX.toPx() + 480 * density, c.maxHeight * 0.42f + 104 * density)
+                val end = if (out) goal.value else spot[0] ?: Lift.landing ?: start
                 val r = androidx.compose.ui.geometry.lerp(start, end, way.value)
                 val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
                 layout(c.maxWidth, c.maxHeight) { b.placeWithLayer(r.left.toInt(), r.top.toInt()) { alpha = (if (leaving.value) seen.value else 1f) * if (painted) (way.value * 2f - 0.6f).coerceIn(0f, 1f) else 1f } }
@@ -711,6 +741,9 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
         }
     }
 }
+
+/** Whether [a] and [b] are one place to the eye. */
+private fun near(a: androidx.compose.ui.geometry.Rect, b: androidx.compose.ui.geometry.Rect) = kotlin.math.abs(a.top - b.top) < 1.5f && kotlin.math.abs(a.bottom - b.bottom) < 1.5f && kotlin.math.abs(a.right - b.right) < 1.5f
 
 /**
  * A line of a title page's words, [at] in their order. On the first visit it rises into place once the page's

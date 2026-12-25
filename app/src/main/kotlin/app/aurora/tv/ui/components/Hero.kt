@@ -243,6 +243,9 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
         Column(Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TitleArt(it, maxWidth = 440.dp, height = 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() }
                 .graphicsLayer { alpha = if (app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f })
+            // The lettering is on its way to another place and crosses these words: they are gone before it sets off, and come back once it has landed.
+            val clear = androidx.compose.animation.core.animateFloatAsState(if (app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f, tween(if (app.aurora.tv.ui.nav.Lift.aloft) app.aurora.tv.ui.nav.Lift.CLEAR_MS else G.fast), label = "clear")
+            Column(Modifier.graphicsLayer { alpha = clear.value }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val rank = topTen[it.detailTarget]
             val full = app.aurora.tv.LocalGraph.current.settings.fullFacts
             if (!full) {
@@ -268,6 +271,7 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
             val text = if (plotHidden(app.aurora.tv.LocalGraph.current.settings.hideFilmPlots, it)) it.tagline else it.overview ?: it.tagline
             if (!text.isNullOrBlank()) T(text, Type.body, Modifier.widthIn(max = STORY), color = G.onArt.copy(alpha = 0.9f), maxLines = 2)
             extra(it)
+            }
         }
     }
 }

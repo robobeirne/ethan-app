@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -124,6 +125,34 @@ private fun Film(modifier: Modifier = Modifier, dim: Float = 0f) = Canvas(modifi
     if (dim > 0f) drawRect(dark.copy(alpha = dim))
 }
 private fun G.accentTo(): Color = app.aurora.tv.ui.theme.Look.now.accentTo
+
+/** A child's own Home at dusk: the moon over the hills, and a row of bright cards, the first of them lit. Painted in the colours of Bedtime, whatever the grown-ups wear. */
+@Composable
+private fun Nursery() = Canvas(Modifier.fillMaxSize()) {
+    val p = app.aurora.tv.ui.theme.Look.of(app.aurora.silo.look.Looks.night); val w = size.width; val h = size.height
+    fun c(x: Color) = G.tint(x)
+    val sky = c(p.ground); val high = c(lerp(p.ground, p.accentTo, 0.34f)); val moon = c(lerp(p.focus, Color.White, 0.45f))
+    drawRect(Brush.verticalGradient(listOf(high, sky, c(lerp(p.ground, Color.Black, 0.2f)))))
+    val at = Offset(w * 0.80f, h * 0.22f); val r = h * 0.13f
+    drawCircle(Brush.radialGradient(listOf(moon.copy(alpha = 0.42f), Color.Transparent), at, r * 2.6f), r * 2.6f, at)
+    drawCircle(moon, r, at); for ((dx, dy, q) in listOf(Triple(-0.4f, -0.2f, 0.2f), Triple(0.3f, 0.3f, 0.26f), Triple(0.2f, -0.5f, 0.13f))) drawCircle(c(p.focus).copy(alpha = 0.4f), r * q, at + Offset(dx * r, dy * r))
+    for ((x, y, q) in listOf(Triple(0.10f, 0.12f, 1f), Triple(0.24f, 0.24f, 0.7f), Triple(0.38f, 0.10f, 1.2f), Triple(0.52f, 0.22f, 0.8f), Triple(0.62f, 0.09f, 1f), Triple(0.94f, 0.44f, 0.8f))) drawCircle(Color.White.copy(alpha = 0.8f), q * density, Offset(x * w, y * h))
+    fun hills(y: Float, k: Color) = drawPath(Path().apply { moveTo(0f, h); lineTo(0f, y * h); cubicTo(w * 0.22f, (y - 0.12f) * h, w * 0.36f, (y + 0.10f) * h, w * 0.56f, y * h); cubicTo(w * 0.74f, (y - 0.10f) * h, w * 0.88f, (y + 0.02f) * h, w, (y - 0.04f) * h); lineTo(w, h); close() }, k)
+    hills(0.62f, c(lerp(p.ground, Color.White, 0.10f))); hills(0.80f, c(lerp(p.ground, Color.Black, 0.12f)))
+    // The cards: a boat, a kite's hill and a sun, each a picture of its own.
+    val cw = w * 0.21f; val ch = h * 0.50f; val round = androidx.compose.ui.geometry.CornerRadius(cw * 0.18f); val top = h * 0.40f
+    val kinds = listOf(p.marks.getOrElse(0) { p.focus }, p.marks.getOrElse(1) { p.accent }, p.marks.getOrElse(2) { p.accentTo }, p.accent)
+    for (i in 0..3) {
+        val x = w * 0.06f + i * (cw + w * 0.035f); val k = c(kinds[i]); val box = androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(Offset(x, top), Size(cw, ch)), round)
+        val card = Path().apply { addRoundRect(box) }
+        drawPath(card, Brush.verticalGradient(listOf(lerp(k, Color.White, 0.22f), k), top, top + ch))
+        clipPath(card) {
+            drawCircle(Color.White.copy(alpha = 0.72f), cw * 0.15f, Offset(x + cw * (if (i % 2 == 0) 0.68f else 0.32f), top + ch * 0.28f))
+            drawPath(Path().apply { moveTo(x, top + ch); lineTo(x, top + ch * 0.66f); cubicTo(x + cw * 0.3f, top + ch * (0.46f + 0.1f * (i % 2)), x + cw * 0.6f, top + ch * 0.84f, x + cw, top + ch * (0.62f - 0.1f * (i % 2))); lineTo(x + cw, top + ch); close() }, lerp(k, Color.Black, 0.34f))
+        }
+        if (i == 0) drawPath(card, c(p.focus), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f * density))
+    }
+}
 
 /** A line of words, as a bar of light. */
 @Composable
@@ -254,7 +283,7 @@ private val SCENES: Map<String, Scene> = buildMap {
         Line(64.dp, G.ink)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(3) { Box(Modifier.size(32.dp).then(if (it == 0) Modifier.border(2.dp, G.focus, CircleShape).padding(4.dp) else Modifier).background(lerp(G.surfaceHi, G.accent, 0.72f - 0.28f * it), CircleShape)) } }
     } }
-    put("Kids mode") { _ -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Color(0xFFFFC83D), Color(0xFF4FC3F7), Color(0xFFFF8A80)).forEach { Box(Modifier.size(48.dp).background(G.tint(it), CircleShape)) } } }
+    put("Kids mode") { _ -> Nursery() }
     put("Home rows") { Many() }
     put("rows-order") { p -> Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { repeat(4) { i ->
         val up = i == 1 && p.value == "held"
@@ -277,10 +306,11 @@ private val SCENES: Map<String, Scene> = buildMap {
     } }
     put(SettingKeys.TITLE_ART) { p -> Film(dim = 0.3f); T("Ninefold", if (on(p)) Type.display else Type.title, Modifier.align(Alignment.BottomStart).padding(12.dp), color = G.onArt, size = if (on(p)) 28.sp else 20.sp, maxLines = 1) }
     // What everybody has to read and follow: these two are the thing itself, in the letters and colours chosen.
-    put("text") { _ -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) { T("Aa", Type.headline, maxLines = 1); T("Ninefold", Type.label, maxLines = 1) } }
-    // Loud words beside quiet ones, and the ring: what stronger contrast lifts.
-    put("contrast") { _ -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) { T("Ninefold", Type.label, maxLines = 1); T("2h 5m  2018", Type.caption, color = G.muted, maxLines = 1) }
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(48.dp, 32.dp).border(G.focusRing, G.focus, tiny).padding(4.dp).background(G.surfaceHi, tiny)) }
+    put("text") { _ -> Film(dim = 0.30f); Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { T("Ninefold", Type.title, color = G.onArt, maxLines = 1, shadow = true); T("2018  2h 5m", Type.meta, color = G.onArtDim, maxLines = 1); T("Nine strangers wake", Type.caption, color = G.onArt, maxLines = 1) } }
+    // Loud words beside quiet ones, and a ring: what stronger contrast lifts, on a film.
+    put("contrast") { p -> Film(dim = if (on(p)) 0.62f else 0.20f); Row(Modifier.align(Alignment.BottomStart).padding(12.dp).fillMaxWidth().background(if (on(p)) G.artShade else G.artShade.copy(alpha = 0.40f), tiny).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { T("Ninefold", Type.label, color = G.onArt, maxLines = 1); T("2h 5m  2018", Type.caption, color = if (on(p)) G.onArt else G.onArt.copy(alpha = 0.62f), maxLines = 1) }
+        Box(Modifier.size(28.dp, 16.dp).border(if (on(p)) 2.dp else 1.dp, G.onArt.copy(alpha = if (on(p)) 1f else 0.5f), CircleShape)) } }
     put("motion") { p -> Cards(tall = false, count = 3, over = { if (it == 1) Box(Modifier.fillMaxSize().background(G.focus.copy(alpha = 0.92f))) })
         if (!on(p)) Row(Modifier.align(Alignment.BottomCenter).offset(y = (-12).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { repeat(3) { Line(24.dp, G.ink.copy(alpha = 0.2f + 0.3f * it)) } } }
     put("saver") { p -> if (on(p)) { Film(dim = 0.24f); T("21:40", Type.headline, Modifier.align(Alignment.BottomStart).padding(12.dp), color = G.onArt) } else Cards(tall = false, count = 3) }

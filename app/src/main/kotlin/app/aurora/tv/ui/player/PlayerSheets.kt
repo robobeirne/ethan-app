@@ -93,21 +93,11 @@ internal val ROW_BLEED = 12.dp
 /** The share of the screen a sheet covers. Subtitles are drawn clear of it. */
 internal const val SHEET_SHARE = 0.66f
 
-/** From a quarter down the screen to its foot. */
-private val SHEET_SHADE = 390.dp
-/** Dark soon enough for the headings of a sheet and still without an edge: it starts at nothing, and so does its slope. */
-private fun sheetShade(c: Color, steps: Int = 24): Brush = Brush.verticalGradient(*Array(steps + 1) { i ->
-    val t = i / steps.toFloat()
-    val x = (1f - t).let { 1f - it * it * it * it }
-    t to c.copy(alpha = 0.97f * x * x * (3 - 2 * x))
-})
-
 @Composable
 internal fun PlayerSheet(height: Dp? = null, bleed: Dp = 0.dp, lift: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        // One fall of the light from the middle of the film to its foot, with no line anywhere in it.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SHEET_SHADE).background(sheetShade(G.ground)))
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier)
+        // One fall of the light, with no line anywhere in it, that begins over the sheet's first words: four faces take no more of the film than they need.
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier).onFilm(filmDark(G.ground), up = 88.dp)
             .padding(start = G.contentX - bleed, end = G.safeX - bleed, bottom = G.safeBottom + lift), content = content)
     }
 }

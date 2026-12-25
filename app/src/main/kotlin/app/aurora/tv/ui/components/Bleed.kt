@@ -68,7 +68,7 @@ fun Bleed(height: () -> Dp, modifier: Modifier = Modifier, whole: Boolean = fals
     Box(
         modifier.then(if (scope) Modifier.fillMaxSize().background(G.ground) else Modifier).padding(start = if (whole || scope) 0.dp else FRAME_X).fillMaxWidth().layout { m, c ->
             val foot = height().let { if (whole) it else it + foot(it) }
-            val bar = if (!scope) 0.dp else if (whole) BAR else BAR + 48.dp * ((foot - 244.dp) / 130.dp).coerceIn(0f, 1f)
+            val bar = if (!scope) 0.dp else if (whole) BAR else BAR + (HEAD - BAR) * ((foot - 244.dp) / 130.dp).coerceIn(0f, 1f)
             val h = (foot - bar).roundToPx().coerceAtLeast(1)
             val p = m.measure(c.copy(minHeight = h, maxHeight = h)); layout(p.width, if (scope) c.maxHeight else h) { p.place(0, bar.roundToPx()) }
         }.then(if (scope || drops) Modifier else Modifier.drawBehind {
@@ -79,8 +79,9 @@ fun Bleed(height: () -> Dp, modifier: Modifier = Modifier, whole: Boolean = fals
     ) {
         Box(Modifier.fillMaxSize(), content = picture)
         if (drops) Drops(Modifier.align(Alignment.BottomCenter))
+        else if (scope) Canvas(Modifier.fillMaxWidth().height(RULE)) { val x = if (whole) 0f else G.contentX.toPx(); drawRect(app.aurora.tv.ui.theme.CLASSIC_RED, Offset(x, 0f), Size(size.width - x, size.height)) }
         // The white border of a print, along the edges that lie on the page: dark never meets cream head on.
-        else if (!scope) Canvas(Modifier.fillMaxSize()) {
+        else Canvas(Modifier.fillMaxSize()) {
             val e = RIM_OF_PRINT.toPx(); val r = round.toPx()
             val edge = Path().apply {
                 fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd; addRect(Rect(0f, 0f, size.width, size.height))
@@ -105,4 +106,8 @@ private val RIM_OF_PRINT = 6.dp
 private val SHADE = Color(0xFF3A2A14)
 /** The black above the wide frame. At the top of a main page it is deeper, and holds the page's name and its tabs. */
 private val BAR = 28.dp
+/** How deep that black is at the top of a main page: under the name of the page and its tabs, with air below them. */
+internal val HEAD = 96.dp
+/** The red rule a cinema's wide frame opens with, along its upper edge from the page's own margin on. */
+internal val RULE = 2.dp
 private val DROP = 10.dp

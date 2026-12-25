@@ -37,7 +37,17 @@ import app.aurora.silo.look.Sway
 /** The outline a look cuts a child's cards to, as a shape to clip and ring with. */
 data class CutShape(val cut: Cut, val corner: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(PathParser().parsePathString(cut.path(size.width, size.height, corner * density.density)).toPath())
+        Outline.Generic(PathParser().parsePathString(if (cut == Cut.Pillow) pillow(size.width, size.height) else cut.path(size.width, size.height, corner * density.density)).toPath())
+}
+
+/**
+ * A plump pillow with square shoulders: sides which swell by a hair, and corners no rounder than a sixth of the short side.
+ * A poster keeps its lettering low and wide, and there the card is as wide as it ever is.
+ */
+internal fun pillow(w: Float, h: Float): String {
+    val short = minOf(w, h); val e = short * 0.02f; val r = short * 0.16f; val k = r * 0.38f
+    return "M${e + r},$e Q${w / 2},${-e} ${w - e - r},$e C${w - e - k},$e ${w - e},${e + k} ${w - e},${e + r} Q${w + e},${h / 2} ${w - e},${h - e - r} C${w - e},${h - e - k} ${w - e - k},${h - e} ${w - e - r},${h - e} " +
+        "Q${w / 2},${h + e} ${e + r},${h - e} C${e + k},${h - e} $e,${h - e - k} $e,${h - e - r} Q${-e},${h / 2} $e,${e + r} C$e,${e + k} ${e + k},$e ${e + r},$e Z"
 }
 
 /** A soft light round [shape], in [color], that falls to nothing with no edge anywhere: see [CutLight]. */

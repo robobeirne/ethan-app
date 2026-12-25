@@ -104,8 +104,7 @@ internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Un
     var menu by remember { mutableStateOf<Item?>(null) }
     val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(430.dp).background(easedShade(G.artShade, 0.96f)))
-        Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().onFilm(filmDark(), up = 88.dp).padding(bottom = G.safeBottom)) {
             val list = (seasons.load as? Load.Ready)?.value.orEmpty()
             // The season on show has the focus when the row is entered, from either side.
             if (list.size > 1) CompositionLocalProvider(LocalOnArt provides true) {
@@ -190,8 +189,7 @@ internal fun ChaptersStrip(stops: Stops, pos: () -> Double, w: Item, tiles: Tile
     val opened = remember { now }
     var told by remember { mutableIntStateOf(opened) }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(320.dp).background(easedShade(G.artShade, 0.94f)))
-        Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().onFilm(filmDark(), up = 88.dp).padding(bottom = G.safeBottom)) {
             T(if (stops.even) "Jump to" else "Chapters", Type.title, Modifier.padding(start = G.contentX), color = G.onArt, shadow = true)
             OnTheMargin {
                 CardRow(state = rememberLazyListState(opened), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {

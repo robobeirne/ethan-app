@@ -9,8 +9,8 @@ import kotlin.math.abs
 /** The layers a television shows a look in. */
 class RoomsTest {
     private val sheets = Scene.entries.flatMap { s ->
-        listOfNotNull(Rooms.sign(s)?.let { "$s sign" to it }, Rooms.front(s)?.let { "$s front" to it })
-    } + listOf("cloth" to Rooms.cloth, "skyline" to Rooms.skyline, "shoal" to Rooms.shoal, "awning" to Rooms.awning)
+        listOfNotNull(Rooms.sign(s)?.let { "$s sign" to it }, Rooms.front(s)?.let { "$s front" to it }, Rooms.guest(s)?.let { "$s guest" to it })
+    } + listOf("cloth" to Rooms.cloth, "skyline" to Rooms.skyline, "sunset" to Rooms.sunset, "shoal" to Rooms.shoal, "awning" to Rooms.awning)
 
     private fun paths(marks: List<Mark>) = marks.mapNotNull { when (it) { is Mark.Shape -> it.path; is Mark.Run -> it.path; else -> null } }
 
@@ -29,6 +29,18 @@ class RoomsTest {
     @Test fun everyLookKeepsASignOnEveryPage() {
         for (l in Looks.children) { assertNotNull("${l.id} has a friend beside the name", Rooms.sign(l.scene)); assertNotNull("${l.id} has a foot", Rooms.front(l.scene)) }
         assertNotNull(Rooms.front(Scene.Velvet)); assertNotNull(Rooms.melt(Scene.Horizon))
+    }
+
+    /** A page with cards has no line of light through it: Neon's horizon and sun are layers of their own, on the right, clear of the words. */
+    @Test fun neonsGroundHasNoHorizon() {
+        assertTrue(Rooms.ground(Scene.Horizon).all { it is Mark.Glow || it is Mark.Run && it.path == null })
+        assertTrue(Rooms.melt(Scene.Horizon)!!.all { it is Mark.Glow || it is Mark.Run && it.path == null })
+        assertTrue(Rooms.sunset.left >= 600f)
+    }
+
+    /** A child's film keeps one large thing of its place on the right, clear of the column of words. */
+    @Test fun theGuestLeavesTheWordsAlone() {
+        for (s in listOf(Scene.Night, Scene.Sea, Scene.Space)) assertTrue("$s", Rooms.guest(s)!!.let { g -> g.marks.filterIsInstance<Mark.Dot>().all { it.x > 580f } && g.top == 0f })
     }
 
     /** What stands before the rows runs the whole width, and stays in the margin no page writes in. */

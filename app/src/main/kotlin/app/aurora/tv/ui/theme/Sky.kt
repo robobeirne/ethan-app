@@ -182,6 +182,8 @@ private fun Plain(modifier: Modifier, follow: Boolean, look: Palette) {
             val bar = 24.dp.toPx(); val wide = Size(size.width, size.height - 2 * bar)
             drawRect(Color.White.copy(alpha = 0.045f), Offset(0f, bar), wide)
             drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent), Offset(size.width * 0.72f, bar), size.width * 0.6f), Offset(0f, bar), wide)
+            // It opens with the red rule every wide frame of this look opens with, from the page's margin on.
+            val x = G.contentX.toPx(); drawRect(CLASSIC_RED, Offset(x, bar), Size(size.width - x, app.aurora.tv.ui.components.RULE.toPx()))
         }
     }
 }

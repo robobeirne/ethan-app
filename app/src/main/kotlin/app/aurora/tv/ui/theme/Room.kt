@@ -61,12 +61,12 @@ object Room {
 
     /** One layer of the room, at its own place on the page unless [placed] is off. */
     @Composable
-    fun Layer(key: String, modifier: Modifier = Modifier, placed: Boolean = true, fade: Pair<Float, Float>? = null, /** Drawn this much larger, out from the lower right corner of the page. */ large: Float = 1f, /** Painted this much finer than it is laid out, for a layer that is drawn larger. */ crisp: Float = 1f, make: () -> Rooms.Sheet) {
+    fun Layer(key: String, modifier: Modifier = Modifier, placed: Boolean = true, fade: Pair<Float, Float>? = null, side: Pair<Float, Float>? = null, /** Drawn this much larger, out from the lower right corner of the page. */ large: Float = 1f, /** Painted this much finer than it is laid out, for a layer that is drawn larger. */ crisp: Float = 1f, make: () -> Rooms.Sheet) {
         val density = LocalDensity.current.density
         val sheet = remember(key) { if (SceneArt.layer(key) == null) null else make() }
         var art by remember(key) { mutableStateOf(SceneArt.layer(key)) }
         var at by remember(key) { mutableStateOf(sheet) }
-        LaunchedEffect(key) { if (art == null || at == null) { val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { make() }; art = SceneArt.paint(key, density * large * crisp, fade) { s }; at = s } }
+        LaunchedEffect(key) { if (art == null || at == null) { val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { make() }; art = SceneArt.paint(key, density * large * crisp, fade, side) { s }; at = s } }
         val s = at ?: return
         val a: ImageBitmap = art ?: return
         Canvas((if (placed) Modifier.offset((Rooms.W - (Rooms.W - s.left) * large).dp, (Rooms.H - (Rooms.H - s.top) * large).dp) else Modifier).wrapContentSize(Alignment.TopStart, unbounded = true).then(modifier).size(s.wide.dp * large, s.high.dp * large)) { if (crisp == 1f) drawImage(a) else drawImage(a, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium) }
@@ -121,8 +121,8 @@ object Room {
         if (risen == null || scene != Scene.Velvet && scene != Scene.Horizon) return
         Layer("melt:$scene", fade = Rooms.MELT to Rooms.MELT + 130f) { Rooms.Sheet(0f, Rooms.MELT, Rooms.W, Rooms.H - Rooms.MELT, Rooms.melt(scene)!!) }
         if (scene == Scene.Velvet) { Hung(); return }
-        // The road begins where the picture ends, and sinks with it as the page goes down among the rows.
-        Layer("skyline", Modifier.graphicsLayer { translationY = (Rooms.HORIZON - Rooms.SKYLINE).dp.toPx() * (1f - risen()) }, fade = Rooms.SKYLINE - 130f to Rooms.SKYLINE - 40f) { Rooms.skyline }
+        // The road begins where the picture ends, in the empty space over the first row. It is gone as the page goes down among the rows.
+        Layer("skyline", Modifier.graphicsLayer { translationY = 40.dp.toPx() * (1f - risen()); alpha = (risen() * 2f - 1f).coerceIn(0f, 1f) }, fade = Rooms.SKYLINE - 130f to Rooms.SKYLINE - 40f, side = Rooms.W * 0.30f to Rooms.W * 0.72f) { Rooms.skyline }
     }
 
     /**
@@ -134,39 +134,39 @@ object Room {
     fun Edge(folded: () -> Float) {
         val scene = place
         if (scene == Scene.Aurora) { Crown(); return }
-        if (scene == Scene.Velvet) { Cloth(left = true, narrow = 0.30f) { 0f }; Cloth(left = false, narrow = 0.62f) { 0f }; return }
-        // A child's film keeps one friend from its place, up in the corner where the picture is empty. It goes as the page folds.
-        if (friends(scene) && scene != Scene.Sweets) { val late = remember { late() }
+        if (scene == Scene.Velvet) { Cloth(left = true, narrow = 0.24f) { 0f }; return }
+        // A child's film keeps one large, quiet thing of its place, up on the right where the picture is empty. It goes as the page folds.
+        if (scene == Scene.Jungle) { val late = remember { late() }
             Box(Modifier.fillMaxSize().graphicsLayer { scaleX = GUEST; scaleY = GUEST; transformOrigin = TransformOrigin(1f, 0f); alpha = 1f - folded() }) { Layer("sign:$scene:$late", crisp = HOME) { Rooms.sign(scene, late)!! } } }
+        else if (Rooms.guest(scene) != null) Layer("guest:$scene", Modifier.graphicsLayer { alpha = QUIET * (1f - folded()) }, /* What falls from it into the page ends in nothing. */ fade = 330f to 205f) { Rooms.guest(scene)!! }
+        // Neon's road runs under the tabs, in the empty band over the first row, and only on the right of them. It goes as the page folds.
+        if (scene == Scene.Horizon) { Layer("skyline", Modifier.graphicsLayer { translationY = (UNDER_TABS - Rooms.SKYLINE).dp.toPx(); alpha = (1f - 2f * folded()).coerceIn(0f, 1f) }, fade = Rooms.SKYLINE - 130f to Rooms.SKYLINE - 40f, side = Rooms.W * 0.30f to Rooms.W * 0.72f) { Rooms.skyline }; return }
         if (Rooms.edge(scene) == null) return
-        val soil = Color(Rooms.soil(scene))
-        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(Rooms.H.dp + LIFT).graphicsLayer {
-            translationY = -LIFT.toPx() * (1f - folded()); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-        }.drawWithContent {
-            drawRect(soil, androidx.compose.ui.geometry.Offset(0f, Rooms.H.dp.toPx() - 1f), androidx.compose.ui.geometry.Size(size.width, LIFT.toPx() + 1f))
-            drawContent()
-            drawRect(Brush.horizontalGradient(0.40f to Color.Transparent, 0.56f to Color.Black.copy(alpha = 0.35f), 0.76f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-        }) { Layer("edge:$scene") { Rooms.edge(scene)!! } }
+        // Its ground lies on the foot of the screen, where ground is, and every card passes before it.
+        Layer("edge:$scene", if (scene == Scene.Space || scene == Scene.Sea) Modifier.graphicsLayer { translationY = 14.dp.toPx() } else Modifier, side = 0.40f * Rooms.W to 0.76f * Rooms.W) { Rooms.edge(scene)!! }
     }
-    /** How large the friend stands on a film's own page, beside its own measure. */
-    private const val GUEST = 0.6f
-    /** How far above the foot of the screen that piece stands while the first cards of the page show there. */
-    private val LIFT = 60.dp
+    /** How large the jungle's branch stands on a film's own page, beside its own measure, and how strong the great quiet things are over a film. */
+    private const val GUEST = 1.3f
+    private const val QUIET = 0.82f
+    private const val UNDER_TABS = 440f
 
     /** What stands along the foot of a child's place: a hill, the sand, the edge of a world. It stands on the ground, so every card passes before it. */
     @Composable
     fun Foot(scene: Scene) = Layer("front:$scene", /* The world's bright edge passes well under the lock of the menu. */ large = if (scene == Scene.Space) 1f else 1.35f) { Rooms.front(scene)!! }
 
-    /** Both curtains of the Picture House, behind the page's words and cards. The one on the side of the menu keeps clear of the icons and the name. */
+    /** The curtain of the Picture House on the side of the menu, behind the page's words: it keeps clear of the icons and the name. The other one hangs before the cards, in [Front]. */
     @Composable
-    fun Hung() { Cloth(left = true, narrow = 0.40f) { 0f }; Cloth(left = false) { 0f } }
+    fun Hung() = Cloth(left = true, narrow = 0.31f) { 0f }
 
     /** Neon's sun stands on its road where a page holds words and no cards. */
     @Composable
     fun Sunset() {
         val nav = app.aurora.tv.ui.nav.LocalNav.current
-        if (sunny(nav.current, nav.tab)) Layer("sunset") { Rooms.sunset }
+        // A page of long help keeps its words higher than the sun: there the sun stands lower.
+        val low = nav.current !is app.aurora.tv.ui.nav.Route.Main
+        if (sunny(nav.current, nav.tab)) Layer("sunset", if (low) Modifier.graphicsLayer { translationY = LOW_SUN.toPx() } else Modifier, side = Rooms.SUNSIDE to Rooms.SUNRISE) { Rooms.sunset }
     }
+    private val LOW_SUN = 56.dp
     internal fun sunny(route: app.aurora.tv.ui.nav.Route, tab: app.aurora.tv.ui.nav.Tab): Boolean = when (route) {
         is app.aurora.tv.ui.nav.Route.Main -> tab == app.aurora.tv.ui.nav.Tab.Settings
         is app.aurora.tv.ui.nav.Route.SettingsPage, app.aurora.tv.ui.nav.Route.HomeRows, app.aurora.tv.ui.nav.Route.Reports, app.aurora.tv.ui.nav.Route.Quiz, app.aurora.tv.ui.nav.Route.Inbox, app.aurora.tv.ui.nav.Route.Connect -> true
@@ -183,15 +183,18 @@ object Room {
 
     /** A side curtain. [open] is how far it has been drawn aside: 0 hangs, 1 is gone. */
     @Composable
-    private fun Cloth(left: Boolean, narrow: Float = 1f, open: () -> Float) = Layer("cloth", Modifier.graphicsLayer {
-        if (left) { transformOrigin = TransformOrigin(0f, 0f); scaleX = -narrow; translationX = -(Rooms.cloth.left * density) + size.width * narrow }
-        else if (narrow < 1f) { transformOrigin = TransformOrigin(1f, 0f); scaleX = narrow }
+    private fun Cloth(left: Boolean, narrow: Float, open: () -> Float) = Cloth(left, { narrow }, open)
+    @Composable
+    private fun Cloth(left: Boolean, narrow: () -> Float, open: () -> Float) = Layer("cloth", Modifier.graphicsLayer {
+        val n = narrow()
+        if (left) { transformOrigin = TransformOrigin(0f, 0f); scaleX = -n; translationX = -(Rooms.cloth.left * density) + size.width * n }
+        else if (n < 1f) { transformOrigin = TransformOrigin(1f, 0f); scaleX = n }
         translationX += (if (left) -1f else 1f) * size.width * open()
     }) { Rooms.cloth }
 
     /**
      * What stands before every page: the swag of Picture House and the awning of the Sweet Shop. It keeps to the margin
-     * where no page puts words. On the way to a title's own page ([film]) the curtain is drawn aside. In a theatre with
+     * where no page puts words. On the way to a title's own page ([film]) the curtain is gathered to its side. In a theatre with
      * the lights down Daylight's paper stays as the white edge of a print. It steps back while a panel is open.
      */
     @Composable
@@ -201,7 +204,8 @@ object Room {
         if (!shown && clear.value == 0f) return
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = clear.value }) {
             when (val scene = place) {
-                Scene.Velvet -> { if (open.value > 0f && open.value < 1f) Cloth(left = false) { open.value }; Layer("swag") { Rooms.front(scene)!! } }
+                // The nearest thing in the house: cards run on behind it. For a film it is gathered to the side.
+                Scene.Velvet -> { Cloth(left = false, narrow = { 1f - 0.38f * open.value }) { 0f }; Layer("swag") { Rooms.front(scene)!! } }
                 else -> {}
             }
             when (Look.now.id) {
