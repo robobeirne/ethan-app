@@ -13,6 +13,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
@@ -396,7 +398,8 @@ private val WATCHED_CHOICES = listOf("all" to "Any", "unwatched" to "Not watched
 
 /**
  * The filters over a grid: Sort, Watched, IMDb score, Genre and Decade as chips that each open a list.
- * One that is on reads as what it holds, and with any on the last chip takes them all off.
+ * Those in force come first, each with a cross; Clear stands beside the strip, always in view, and under
+ * it the number of titles that are left. With room a list opens at its chip, not at the foot of the page.
  */
 @Composable
 internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, genre: Boolean = true, decade: Boolean = true, onChange: (BrowseFilter) -> Unit) {
@@ -405,22 +408,70 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
     val facets = rememberLoad(f.type, env.demo) { env.catalog.facets(f.type?.takeIf { it != "video" }) }
     val genres = (facets.state as? Load.Done)?.value?.genres.orEmpty()
     val scored = f.minImdb != null || f.maxImdb != null
-    ChipRow(Modifier.padding(bottom = 8.dp)) {
-        Chip("Sort: " + (sorts.firstOrNull { it.first == f.sort } ?: sorts.first()).second, opens = true) { open = "sort" }
-        Chip(if (f.watched == "all") "Watched" else WATCHED_CHOICES.first { it.first == f.watched }.second, selected = f.watched != "all", opens = true) { open = "watched" }
-        Chip(if (!scored) "IMDb score" else "IMDb " + (SCORE_RANGES.firstOrNull { it.first == f.minImdb && it.second == f.maxImdb }?.third ?: "Any score"), selected = scored, opens = true) { open = "score" }
-        if (genres.isNotEmpty() && genre) Chip(f.genre ?: "Genre", selected = f.genre != null, opens = true) { open = "genre" }
-        if (decade) Chip(f.decade?.let { "${it}s" } ?: "Decade", selected = f.decade != null, opens = true) { open = "decade" }
-        if (f.watched != "all" || scored || genre && f.genre != null || decade && f.decade != null) Chip("Clear filters") {
-            onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade))
+    val parts = buildList<FilterPart<*>> {
+        add(FilterPart("watched", "Watched", if (f.watched == "all") "Watched" else WATCHED_CHOICES.first { it.first == f.watched }.second, f.watched != "all", WATCHED_CHOICES, f.watched, "all") { onChange(f.copy(watched = it)) })
+        add(FilterPart("score", "IMDb score", if (!scored) "IMDb score" else "IMDb " + (SCORE_RANGES.firstOrNull { it.first == f.minImdb && it.second == f.maxImdb }?.third ?: "Any score"), scored,
+            SCORE_RANGES.map { (it.first to it.second) to it.third }, f.minImdb to f.maxImdb, null to null) { (a, b) -> onChange(f.copy(minImdb = a, maxImdb = b)) })
+        if (genres.isNotEmpty() && genre) add(FilterPart<String?>("genre", "Genre", f.genre ?: "Genre", f.genre != null, listOf<String?>(null).map { it to "Every genre" } + genres.map { it to it }, f.genre, null) { onChange(f.copy(genre = it)) })
+        if (decade) add(FilterPart<Int?>("decade", "Decade", f.decade?.let { "${it}s" } ?: "Decade", f.decade != null, listOf<Int?>(null).map { it to "Every decade" } + (2020 downTo 1920 step 10).map { it to "${it}s" }, f.decade, null) { onChange(f.copy(decade = it)) })
+    }
+    val held = parts.filter { it.held }
+    val sort = FilterPart("sort", "Sort by", "Sort: " + (sorts.firstOrNull { it.first == f.sort } ?: sorts.first()).second, false, sorts, f.sort, f.sort) { onChange(f.copy(sort = it)) }
+    // How many are left, asked apart: the list itself comes page by page and does not wait for a count.
+    val count by produceState<Int?>(null, f, env.demo, held.isEmpty()) {
+        value = null
+        if (held.isNotEmpty()) value = try { env.catalog.query(f.toQuery(foreignApart = true).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    }
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ChipRow(Modifier.weight(1f)) { (held + sort + (parts - held.toSet())).forEach { p -> androidx.compose.runtime.key(p.id) { FilterChip(p, open == p.id) { open = if (it) p.id else null } } } }
+            if (held.isNotEmpty()) Box(
+                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
+                    onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade))
+                }.semantics { contentDescription = "Clear filters" }.padding(start = 12.dp, end = G.gutter), contentAlignment = Alignment.Center,
+            ) { T("Clear", Type.label, color = G.lit(G.accent), maxLines = 1) }
+        }
+        if (held.isNotEmpty()) Box(Modifier.heightIn(min = 24.dp).padding(horizontal = G.gutter).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+            count?.let { n -> T(countWords(n, f.type), Type.meta, maxLines = 1) }
         }
     }
-    ChoiceSheet(if (open == "sort") "Sort by" else null, sorts, f.sort, { onChange(f.copy(sort = it)) }) { open = null }
-    ChoiceSheet(if (open == "watched") "Watched" else null, WATCHED_CHOICES, f.watched, { onChange(f.copy(watched = it)) }) { open = null }
-    ChoiceSheet(if (open == "score") "IMDb score" else null, SCORE_RANGES.map { (it.first to it.second) to it.third }, f.minImdb to f.maxImdb,
-        { (a, b) -> onChange(f.copy(minImdb = a, maxImdb = b)) }) { open = null }
-    ChoiceSheet(if (open == "genre") "Genre" else null, listOf<String?>(null).map { it to "Every genre" } + genres.map { it to it }, f.genre, { onChange(f.copy(genre = it)) }) { open = null }
-    ChoiceSheet(if (open == "decade") "Decade" else null, listOf<Int?>(null).map { it to "Every decade" } + (2020 downTo 1920 step 10).map { it to "${it}s" }, f.decade, { onChange(f.copy(decade = it)) }) { open = null }
+}
+
+/** "42 films", "1 series", "7 titles". */
+internal fun countWords(n: Int, type: String?): String = "$n " + when (type) { "movie" -> if (n == 1) "film" else "films"; "series" -> "series"; else -> if (n == 1) "title" else "titles" }
+
+/** One filter: what its chip says, what it offers, and what taking it off leaves. */
+private class FilterPart<K>(val id: String, val title: String, val word: String, val held: Boolean, val options: List<Pair<K, String>>, val now: K, private val none: K, val pick: (K) -> Unit) { fun off() = pick(none) }
+
+@Composable
+private fun <K> FilterChip(p: FilterPart<K>, open: Boolean, onOpen: (Boolean) -> Unit) {
+    val roomy = isWide(with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }) && windowHigh() >= 480
+    Box {
+        if (p.held) app.aurora.touch.design.HeldChip(p.word, p::off) { onOpen(true) } else Chip(p.word, opens = true) { onOpen(true) }
+        if (roomy) ChoiceMenu(open, p.options, p.now, p.pick) { onOpen(false) }
+    }
+    if (!roomy) ChoiceSheet(if (open) p.title else null, p.options, p.now, p.pick) { onOpen(false) }
+}
+
+/** The list of a chip, at the chip. A long one stands in two or three columns, all of it in view. */
+@Composable
+private fun <K> ChoiceMenu(open: Boolean, options: List<Pair<K, String>>, now: K, onPick: (K) -> Unit, onClose: () -> Unit) {
+    val rows = ((windowHigh() - 240) / 48).coerceIn(4, 9)
+    val columns = ((options.size + rows - 1) / rows).coerceIn(1, 3)
+    val deep = (options.size + columns - 1) / columns
+    androidx.compose.material3.DropdownMenu(open, onClose, containerColor = G.surface, shape = RoundedCornerShape(G.rPanel)) {
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            options.chunked(deep).forEach { line -> Column(Modifier.width(if (columns == 1) 264.dp else 200.dp)) {
+                line.forEach { (k, word) ->
+                    val on = k == now
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T(word, Type.body, Modifier.weight(1f), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 1)
+                        if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.accent)
+                    }
+                }
+            } }
+        }
+    }
 }
 
 /** The width of [LetterStrip], as wide as a thumb needs. */

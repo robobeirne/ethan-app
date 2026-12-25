@@ -291,8 +291,12 @@ fun Waiting(modifier: Modifier = Modifier, bones: Bones = Bones.Shelves) = Skele
 @Composable
 fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, more: Pair<String, () -> Unit>? = null) {
     val env = LocalEnv.current
+    val nav = LocalNav.current
     val away = message == NO_SERVER
     val o = rememberOffline()
+    // What is on this device needs no server: the way to it stands on every page that needs one.
+    val more = more ?: if (away && o?.mine?.isNotEmpty() == true && nav.gate == Gate.Library && !KidsMode.on && !Prefs.simple) "Watch your downloads" to { nav.open(Page.Place(Tab.Downloads)) } else null
+    var moving by remember { mutableStateOf(false) }
     var net by remember { mutableStateOf(o?.library?.reach()) }
     val again by rememberUpdatedState(onRetry)
     if (away && o != null) LaunchedEffect(o.library) {
@@ -316,8 +320,7 @@ fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit
         // One thing to do first, filled. What else there is stands under it as plain words.
         if (onRetry != null) { Spacer(Modifier.height(24.dp)); PillButton("Try again", Icons.restart, primary = true, onClick = onRetry, modifier = Modifier.widthIn(min = 200.dp)) }
         if (more != null) { Spacer(Modifier.height(8.dp)); if (onRetry == null) PillButton(more.first, primary = true, onClick = more.second) else PlainButton(more.first, more.second) }
-        if (where != null && env.builtInServer.isBlank() && !none) { val leave = rememberSignOut(); Spacer(Modifier.height(if (more == null) 8.dp else 0.dp)); PlainButton("Change server") {
-            Ask.put(Ask.Question("Change server?", "You sign out of $where, then type the new address.", listOf(Ask.Choice("Change server") { leave() })))
-        } }
+        if (where != null && env.builtInServer.isBlank() && !none) { Spacer(Modifier.height(if (more == null) 8.dp else 0.dp)); PlainButton("Change server") { moving = true } }
     }
+    if (moving) ServerSheet({ moving = false }) { onRetry?.invoke() }
 }

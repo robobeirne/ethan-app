@@ -233,6 +233,8 @@ fun SettingsScreen(width: Int) {
     val o = rememberOffline()
     val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { (it.page != "downloads" || env.offline != null) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) } }
     fun go(id: String, at: String? = null) { if (wide) { chosen = id; chosenAt = at } else nav.open(Page.Settings(id, at)) }
+    // On a tablet the page at the right follows the first find.
+    LaunchedEffect(finds.firstOrNull(), wide, q.isBlank()) { if (wide && q.isNotBlank()) finds.firstOrNull()?.let { kotlinx.coroutines.delay(300); chosen = it.page; chosenAt = it.title } }
     // The list takes a third of a tablet, the page the rest, up to a width its lines can be read across.
     val side = (width * 0.36f).toInt().coerceIn(340, 440)
     SkyBox { Headed("Settings", column = if (wide) androidx.compose.ui.unit.Dp.Unspecified else COLUMN.dp) {
@@ -241,9 +243,17 @@ fun SettingsScreen(width: Int) {
                 item(key = "find") { SearchField(q, "Search settings", Modifier.padding(top = 4.dp, bottom = 16.dp)) { q = it } }
                 if (q.isNotBlank()) {
                     if (finds.isEmpty()) item(key = "none") { T("No setting by that name. Try one word, like subtitles or autoplay.", Type.body, Modifier.padding(vertical = 12.dp)) }
-                    itemsIndexed(finds, key = { _, f -> f.page + ":" + f.title }) { i, f ->
-                        Line(f.title, SettingsPages.byId[f.page]?.title.orEmpty(), "", first = i == 0, last = i == finds.lastIndex, opens = true) { go(f.page, f.title) }
-                    }
+                    // The setting itself, with its value or its switch, under the page it lives on. A word that
+                    // fits half the settings would ask the server for all of them: past a few pages it is a list of ways.
+                    val byPage = finds.groupBy { it.page }.entries.toList()
+                    itemsIndexed(byPage, key = { _, e -> "found:" + e.key }) { n, (id, found) -> Column {
+                        Row(Modifier.fillMaxWidth().padding(top = if (n == 0) 0.dp else 12.dp).clickable(role = Role.Button) { go(id) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            T(SettingsPages.byId[id]?.title.orEmpty(), Type.label, Modifier.weight(1f), color = G.inkDim)
+                            Icon(Icons.chevronRight, null, Modifier.size(20.dp), tint = G.muted)
+                        }
+                        val names = found.map { it.title }
+                        if (n < LIVE_PAGES) SettingsPageBody(id, inPane = false, only = names) { go(id, it) } else Found(names, emptyList(), null) { go(id, it) }
+                    } }
                 } else {
                     item(key = "quick") { QuickSettings { go("look") } }
                     SettingsSection.entries.forEach { sec ->
@@ -303,6 +313,19 @@ private fun QuickSettings(onLook: () -> Unit) {
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
 }
 
+/** So many pages of a search show their settings live. */
+private const val LIVE_PAGES = 4
+
+/** What a search found on one page: the settings themselves, or the way to one that has no row of its own. */
+@Composable
+private fun Found(names: List<String>, rows: List<SRow>, onPick: ((SRow.Pick) -> Unit)?, onWay: (String) -> Unit) = Column {
+    names.forEachIndexed { i, name ->
+        val row = rows.firstOrNull { it.title == name && it !is SRow.Head }
+        if (row != null && onPick != null) SettingLine(row, i == 0, i == names.lastIndex, onPick = onPick)
+        else Line(name, "", "", i == 0, i == names.lastIndex, opens = true) { onWay(name) }
+    }
+}
+
 /** One Settings page on its own, as a phone opens it. */
 @Composable
 fun SettingsPageScreen(id: String, at: String? = null) {
@@ -316,10 +339,11 @@ fun SettingsPageScreen(id: String, at: String? = null) {
  * other devices agree. What needs a browser names the web page that does it.
  */
 @Composable
-private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null) {
+private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null, only: List<String>? = null, onWay: (String) -> Unit = {}) {
     val id = SettingsPages.idOf(asked)
     val page = SettingsPages.byId[id] ?: return
     if (id == "look") {
+        if (only != null) { Found(only, emptyList(), null, onWay); return }
         Column(Modifier.widthIn(max = COLUMN.dp).fillMaxSize()) {
             if (inPane) T(page.title, Type.page, Modifier.padding(horizontal = G.gutter).semantics { heading() })
             LookChooser(kids = false)
@@ -444,7 +468,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null)
                 if (o != null && o.mine.isNotEmpty()) add(SRow.Go(DELETE_ALL, "${o.mine.size} on this ${o.device} for this profile.", OfflineRules.size(o.library.used(o.mine))) {
                     val size = OfflineRules.size(o.library.used(o.mine))
                     Ask.put(Ask.Question("Delete all downloads?", "This frees $size on this ${o.device}. What you watched stays marked.", listOf(
-                        Ask.Choice("Delete ${o.mine.size}, $size", danger = true) { scope.launch { runCatching { o.library.remove(o.mine.map { it.key }) }.onSuccess { Notice.show("Deleted from this ${o.device}") }.onFailure { Notice.show("Couldn't delete them all. Try again.") } } },
+                        Ask.Choice("Delete ${o.mine.size}, $size", danger = true) { away(o, o.mine.map { it.key }, "${o.mine.size} download${if (o.mine.size == 1) "" else "s"} deleted, $size free again") },
                     )))
                 })
             }
@@ -606,7 +630,8 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null)
         kotlinx.coroutines.delay(1_600)
         lit = null
     }
-    LazyColumn(Modifier.widthIn(max = COLUMN.dp).fillMaxSize(), list, contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = foot(32))) {
+    if (only != null) Found(only, rows, { open = it }, onWay)
+    else LazyColumn(Modifier.widthIn(max = COLUMN.dp).fillMaxSize(), list, contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = foot(32))) {
         item(key = "title") {
             Column(Modifier.padding(bottom = 12.dp)) {
                 if (inPane) T(page.title, Type.page, Modifier.semantics { heading() })

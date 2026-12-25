@@ -154,6 +154,9 @@ class Nav(gate: Gate) {
         return false
     }
 
+    /** A held Back: every page a chain of titles and people laid over this place goes at once. */
+    fun start() { if (pages.isNotEmpty()) { jumped = true; pages.clear() } }
+
     val canGoBack: Boolean get() = pages.isNotEmpty() || (gate == Gate.Library && tab != Tab.Home)
 
     fun reset(to: Gate) { clearTheTable(); pages.clear(); aside.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }

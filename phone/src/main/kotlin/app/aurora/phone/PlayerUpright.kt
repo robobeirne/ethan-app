@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,12 +69,17 @@ internal fun uprightPicture(width: Dp, height: Dp, statusBar: Dp): Pair<Dp, Dp>?
 @Composable
 internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, top: Dp, picture: Dp, mood: Color? = null, slot: (@Composable () -> Unit)? = null) {
     val foot = top + picture
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // A small phone: everything a size smaller and the name up beside Close, so that no tool falls below the edge.
+        val tight = maxHeight - foot < 440.dp
         // The film's own light falls on the page under it.
         if (mood != null) Box(Modifier.padding(top = foot).fillMaxWidth().height(320.dp).background(Brush.verticalGradient(listOf(mood.copy(alpha = 0.34f), Color.Transparent))))
         Row(Modifier.padding(top = top - UPRIGHT_TOP).fillMaxWidth().height(UPRIGHT_TOP).padding(start = EDGE - 11.dp, end = EDGE - 10.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.close, "Close the player", 48.dp, onClick = actions.close)
-            Spacer(Modifier.weight(1f))
+            if (tight) Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                T(state.title, Type.label, Modifier.semantics { heading() }, color = G.ink, maxLines = 1)
+                state.detail?.let { T(it, Type.caption, color = G.inkDim, maxLines = 1) }
+            } else Spacer(Modifier.weight(1f))
             BarButton("Lock", Icons.lock, "Lock the screen", onClick = actions.lock)
         }
         BoxWithConstraints(Modifier.padding(top = foot).fillMaxSize().navigationBarsPadding()) {
@@ -94,7 +100,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                         Digits(clockText(state.positionMs), clock, G.ink)
                         Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
                     }
-                    Column(Modifier.padding(start = EDGE, end = EDGE, top = if (roomy) 16.dp else 8.dp)) {
+                    if (!tight) Column(Modifier.padding(start = EDGE, end = EDGE, top = if (roomy) 16.dp else 8.dp)) {
                         // With room, the film carries its own lettering, playing or not: nothing moves when it stops.
                         if (roomy && state.logo != null) Art(
                             state.logo, state.title, Modifier.widthIn(max = 260.dp).fillMaxWidth().height(56.dp).semantics { contentDescription = state.title; heading() },
@@ -104,16 +110,16 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                     }
                 }
                 // One place for all that comes and goes, always as high: the play button never moves under the thumb.
-                Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().heightIn(min = if (tight) 56.dp else 64.dp), contentAlignment = Alignment.Center) {
                     if (slot != null) Box(Modifier.padding(horizontal = EDGE)) { slot() }
                     else if (!state.playing && !state.loading && state.faces.isNotEmpty()) FacesLine(state, Modifier.align(Alignment.CenterStart).padding(start = EDGE - 8.dp), onPanel)
                 }
-                Transport(state, actions, play = 88.dp, jump = 72.dp, arrow = 50.dp, gap = 32.dp, Modifier)
+                Transport(state, actions, play = if (tight) 68.dp else 88.dp, jump = if (tight) 60.dp else 72.dp, arrow = if (tight) 42.dp else 50.dp, gap = 32.dp, Modifier)
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = if (roomy) 16.dp else 4.dp), maxItemsInEachRow = 4,
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = if (roomy) 16.dp else if (tight) 0.dp else 4.dp), maxItemsInEachRow = 4,
                     horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else 0.dp),
                 ) {
-                    val each = Modifier.weight(1f)
+                    val each = Modifier.weight(1f).heightIn(min = if (tight) 52.dp else 60.dp)
                     val all = buildList<@Composable () -> Unit> {
                         add { Tile("Sound and subtitles", Icons.subtitles, each) { onPanel(ChromePanel.Tracks) } }
                         if (state.episode) add { Tile("Episodes", Icons.episodes, each) { onPanel(ChromePanel.Episodes) } }
@@ -121,7 +127,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                         state.quality?.let { q -> add { Tile("Quality", Icons.layers, each, label = "Quality, now $q", now = q) { onPanel(ChromePanel.Quality) } } }
                         add { Tile("Speed", Icons.speed, each, label = "Speed: ${speedText(state.speed)}", now = speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) } }
                         if (state.chapters.size > 1) add { Tile("Chapters", Icons.chapters, each) { onPanel(ChromePanel.Chapters) } }
-                        if (state.episode) add { Tile("Next", Icons.next, each, label = "Next episode", onClick = actions.next) }
+                        if (state.episode && state.hasNext) add { Tile("Next", Icons.next, each, label = "Next episode", onClick = actions.next) }
                         add { Tile(state.sleep ?: "Sleep timer", Icons.moon, each, label = "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), active = state.sleep != null) { onPanel(ChromePanel.Sleep) } }
                         if (state.smallWindow) add { Tile("Small window", Icons.pip, each, onClick = actions.smallWindow) }
                     }
@@ -137,8 +143,8 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
 /** One thing to choose: its mark over its word. Where a choice is in force, that stands in the mark's place: "1080p", "1.5×". */
 @Composable
 private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: String = word, active: Boolean = false, now: String? = null, onClick: () -> Unit) = Column(
-    modifier.clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.heightIn(min = 60.dp).padding(vertical = 8.dp),
-    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    modifier.clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
 ) {
     Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
         if (now != null) T(now, Type.title, color = G.ink, maxLines = 1) else Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink)
@@ -159,12 +165,31 @@ private fun TouchRow(icon: ImageVector, how: String, does: String) = Row(
     Column(Modifier.weight(1f, fill = false)) { T(how, Type.label, color = G.ink); T(does, Type.caption, color = G.inkDim) }
 }
 
-/** The next episode, offered while the credits run and again at the very end. */
+/** Upright the next episode is one line in the place for all that comes and goes: it covers no button and not the film. */
+@Composable
+internal fun NextLine(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit) = Row(
+    Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(Color(0x1FFFFFFF)).padding(start = 12.dp, end = 4.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Next episode: $name" }) {
+        T(countLeft?.let { "Next in $it" } ?: "Up next", Type.label, color = G.ink, maxLines = 1)
+        T(name, Type.caption, color = G.inkDim, maxLines = 1)
+    }
+    PillButton("Play", primary = true, onClick = onPlay, label = "Play next episode")
+    PillButton(if (over) "Close" else "Credits", onClick = onStay, label = if (over) "Close" else EpisodeEnd.CREDITS)
+}
+
+/** A tap on the upright picture brings this, as on its side it brings the bars. The buttons under the film stay the way for a screen reader. */
+@Composable
+internal fun PictureButton(playing: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
+    modifier.size(64.dp).clip(CircleShape).background(Color(0x99000000)).clickable(onClick = onClick).clearAndSetSemantics {}, contentAlignment = Alignment.Center,
+) { Icon(if (playing) Icons.pause else Icons.play, null, Modifier.size(36.dp), tint = Color.White) }
+
+/** The next episode, offered over the film while the credits run and again at the very end. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NextUpCard(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit, modifier: Modifier, upright: Boolean = false) =
-    // Upright it lies over buttons, not over the film: no glass there.
-    Column(modifier.then(if (upright) Modifier.clip(RoundedCornerShape(G.rPanel)).background(G.panel.copy(alpha = 1f)) else Modifier.filmGlass(RoundedCornerShape(G.rPanel))).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(if (upright) 16.dp else 24.dp)) {
+internal fun NextUpCard(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit, modifier: Modifier) =
+    Column(modifier.filmGlass(RoundedCornerShape(G.rPanel)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(24.dp)) {
         T(countLeft?.let { "Next episode in $it" } ?: "Up next", Type.meta, color = G.inkDim)
         T(name, Type.lead, color = G.ink, maxLines = 2)
         Spacer(Modifier.height(16.dp))

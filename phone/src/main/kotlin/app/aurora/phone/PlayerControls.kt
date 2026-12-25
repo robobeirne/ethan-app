@@ -131,6 +131,8 @@ data class ChromeState(
     val forwardSeconds: Int = 30,
     /** An episode: offers the next one. */
     val episode: Boolean = false,
+    /** False once the server has said that this is the last one: a button that leads nowhere is not shown. */
+    val hasNext: Boolean = true,
     /** The film's own chapters. A file with one or none gets no button. */
     val chapters: List<Chapter> = emptyList(),
     /** What the sleep timer says, or null while it is off. */
@@ -469,7 +471,7 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
                 state.quality?.let { q -> BarButton("Quality", Icons.layers, "Quality, now $q", reach, now = q) { onPanel(ChromePanel.Quality) } }
                 BarButton("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", reach, now = speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) }
                 if (state.chapters.size > 1) BarButton("Chapters", Icons.chapters, reach = reach) { onPanel(ChromePanel.Chapters) }
-                if (state.episode) BarButton("Next", Icons.next, "Next episode", reach, onClick = actions.next)
+                if (state.episode && state.hasNext) BarButton("Next", Icons.next, "Next episode", reach, onClick = actions.next)
                 if (!room) Extras(state, actions, onPanel, reach, high = false)
                 if (state.laid) BarButton("Upright", Icons.phone, "Hold upright", reach) { actions.lay(false) }
             }

@@ -190,6 +190,7 @@ private fun widthOf(panel: ChromePanel, room: Dp, high: Boolean, desk: PlayerDes
     ChromePanel.Speed -> 260.dp
     // Low and wide, two short lists stand side by side; with height to spare they stand under each other.
     ChromePanel.Quality -> if (!high && room >= 700.dp && desk.quality.let { it != null && it.files.size > 1 && it.choices.isNotEmpty() }) 620.dp else 380.dp
+    ChromePanel.Sleep, ChromePanel.Look -> if (!high && room >= 700.dp) 620.dp else 380.dp
     ChromePanel.Episodes, ChromePanel.Others -> 460.dp
     else -> 380.dp
 }
@@ -292,8 +293,8 @@ private fun PanelBody(
         ChromePanel.Quality -> QualityPanel(desk.quality, wide, done)
         ChromePanel.Episodes -> EpisodesPanel(desk, done)
         ChromePanel.Others -> OthersPanel(desk, done)
-        ChromePanel.Sleep -> SleepPanel(desk, done)
-        ChromePanel.Look -> LookPanel()
+        ChromePanel.Sleep -> SleepPanel(desk, wide, done)
+        ChromePanel.Look -> LookPanel(wide)
         ChromePanel.Timing -> TimingPanel(desk)
         ChromePanel.Find -> FindPanel(desk, done)
         ChromePanel.Cast -> CastPanel(state.faces, desk, done)

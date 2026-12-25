@@ -341,6 +341,19 @@ class OfflineLibrary(
         edit { b -> b.copy(farewells = emptyList(), events = b.events.filterNot { it.owner.server == o.server && it.owner.account == o.account }) }
     }
 
+    /**
+     * The same server at a new address. What is kept here goes along with it: no file is read again, and
+     * a place that waits to go up goes to where the server is now.
+     */
+    suspend fun movedTo(server: String) = syncing.withLock {
+        val from = store.server
+        fun Owner.along() = if (this.server == from) copy(server = server) else this
+        edit { b ->
+            store.server = server
+            b.copy(items = b.items.map { it.copy(owner = it.owner.along()) }, farewells = b.farewells.map { it.copy(owner = it.owner.along()) }, events = b.events.map { it.copy(owner = it.owner.along()) })
+        }
+    }
+
     // ---------- talking to the server ----------
 
     private fun here(o: Owner) = o.server == store.server && o.account == store.account?.id.orEmpty()
@@ -379,7 +392,8 @@ class OfflineLibrary(
     suspend fun sync() {
         val account = store.account?.id
         if (store.accessToken != null && account != null) {
-            val foreign = _book.value.items.filter { it.owner.server != store.server || it.owner.account != account }
+            // Never between the two halves of a move to a new address.
+            val foreign = writing.withLock { _book.value.items.filter { it.owner.server != store.server || it.owner.account != account } }
             if (foreign.isNotEmpty()) {
                 edit { b -> b.copy(items = b.items - foreign.toSet(), farewells = b.farewells.filter { here(it.owner) }, events = b.events.filter { here(it.owner) }) }
                 withContext(Dispatchers.IO) { foreign.forEach { runCatching { erase(folder(it)) } } }

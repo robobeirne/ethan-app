@@ -93,7 +93,7 @@ class Offline(val library: OfflineLibrary, val book: Book, val live: Map<String,
 private val Leaving = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
 /** Takes downloads off this device, with five seconds to think again. */
-private fun away(o: Offline, keys: List<String>, said: String) {
+internal fun away(o: Offline, keys: List<String>, said: String) {
     keys.forEach { Leaving[it] = true }
     Notice.undoable(said, undo = { keys.forEach { Leaving -= it } }) {
         runCatching { o.library.remove(keys) }.onFailure { Notice.show("Couldn't delete that. Try again.") }
@@ -631,25 +631,41 @@ fun StorageBar(o: Offline) {
 
 /** Signing out needs the Silo password to come back from, and takes the downloads along: it always asks first. Returns what the button does. */
 @Composable
-fun rememberSignOut(): () -> Unit {
+fun rememberSignOut(): () -> Unit = rememberLeave(forgot = false).let { l -> { l(null) } }
+
+/**
+ * A way back for whoever forgot the PIN: the Silo password proves who they are. One question, and the
+ * PINs of this device go only once the sign-out has gone through. Cancel leaves the door as it was.
+ */
+@Composable
+internal fun rememberForgotPin(): () -> Unit = rememberLeave(forgot = true).let { l -> { l(null) } }
+
+/** Asks, then signs out. With an address the question is about going over to that server, and sign-in opens on it. */
+@Composable
+internal fun rememberLeave(forgot: Boolean): (to: String?) -> Unit {
     val env = LocalEnv.current
     val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
     val o = rememberOffline()
-    fun leave() {
-        scope.launch {
+    fun leave(to: String?) {
+        Notice.scope.launch {
             RecentSearches.forget(env)
             if (env.demo) env.demo = false else { runCatching { env.offline?.removeAccount() }; runCatching { env.silo.logout() } }
-            env.store.profile = null; nav.reset(Gate.SignIn)
+            env.store.profile = null
+            if (to != null) env.store.server = to
+            nav.reset(Gate.SignIn)
+            // Last of all, behind the closed door: nothing before this opens it.
+            if (forgot) Prefs.clearPins()
         }
     }
-    return {
+    val clears = if (forgot) "Sign out, then sign in with your Silo password. That clears the PIN on this device." else null
+    return { to ->
+        val other = to?.let { "Go to ${it.substringAfter("://")}?" }
         if (!env.demo && o != null && o.book.items.isNotEmpty()) {
             val n = o.book.items.size
-            Ask.put(Ask.Question("Sign out and delete the downloads?",
-                "$n download${if (n == 1) "" else "s"} on this ${o.device}, ${OfflineRules.size(o.library.used(o.book.items))} in all, ${if (n == 1) "belongs" else "belong"} to this account and ${if (n == 1) "goes" else "go"} with it.",
-                listOf(Ask.Choice("Sign out", danger = true) { leave() })))
-        } else if (!env.demo) Ask.put(Ask.Question("Sign out?", "You need your Silo name and password to come back.", listOf(Ask.Choice("Sign out", danger = true) { leave() })))
-        else leave()
+            Ask.put(Ask.Question(if (forgot) "Forgot the PIN?" else other ?: "Sign out and delete the downloads?",
+                (clears ?: to?.let { "That is another server, so this signs you out." })?.let { "$it " }.orEmpty() + "$n download${if (n == 1) "" else "s"} on this ${o.device}, ${OfflineRules.size(o.library.used(o.book.items))} in all, ${if (n == 1) "belongs" else "belong"} to this account and ${if (n == 1) "goes" else "go"} with it.",
+                listOf(Ask.Choice("Sign out", danger = true) { leave(to) })))
+        } else if (!env.demo || forgot) Ask.put(Ask.Question(if (forgot) "Forgot the PIN?" else other ?: "Sign out?", clears ?: to?.let { "That is another server, so this signs you out here. Sign in there with your name and password." } ?: "You need your Silo name and password to come back.", listOf(Ask.Choice("Sign out", danger = true) { leave(to) })))
+        else leave(to)
     }
 }

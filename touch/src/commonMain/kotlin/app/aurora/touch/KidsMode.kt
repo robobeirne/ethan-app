@@ -115,13 +115,13 @@ object KidsMode {
     fun apply(env: TouchEnv, inLibrary: Boolean) {
         val now = inLibrary && of(env)
         (env.demoCatalog as? DemoCatalog)?.family = now
-        if (now != on) { Memo.clear(); app.aurora.touch.library.Books.forget() }
+        if (now != on) { Memo.clear(); SearchMemo.clear(); app.aurora.touch.library.Books.forget() }
         on = now
         Look.child(if (now) Prefs.kidsLook else null)
     }
 
     /** A new age limit: nothing read under the old one may show again. */
-    fun fresh() { Memo.clear(); app.aurora.touch.library.Books.forget() }
+    fun fresh() { Memo.clear(); SearchMemo.clear(); app.aurora.touch.library.Books.forget() }
 
     /** [base] itself, or [base] behind the age check. */
     fun over(base: Catalog): Catalog {
@@ -449,10 +449,10 @@ internal object GrownUps {
     /** The pad before anything a child should not do alone: the PIN when there is one, else a sum. */
     @Composable
     fun Door(onClose: () -> Unit, onPass: () -> Unit) {
-        val leave = rememberSignOut()
+        val forgot = rememberForgotPin()
         val pin = Prefs.grownPin
         val sum = remember { GrownUpSum.of(seed()) }
-        if (pin.isNotEmpty()) PadSheet("Grown-ups only", "Enter the PIN", SimpleLock.DIGITS, hide = true, guard = "grown", forgot = { forgotPin { leave() } }, onClose = onClose) { typed ->
+        if (pin.isNotEmpty()) PadSheet("Grown-ups only", "Enter the PIN", SimpleLock.DIGITS, hide = true, guard = "grown", forgot = forgot, onClose = onClose) { typed ->
             if (!SimpleLock.opens(pin, typed)) "Wrong PIN. Try again." else { onPass(); null }
         } else PadSheet("Grown-ups only", "What is ${sum.text}?", 2, guard = "grown", onClose = onClose) { typed ->
             if (typed.toIntOrNull() != sum.answer) "Not quite. What is ${sum.text}?" else { onPass(); null }
@@ -482,11 +482,6 @@ internal object GrownUps {
         if (newPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess.", { newPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens this door now") }
     }
 }
-
-/** A way back for whoever forgot the PIN: the Silo password proves who they are. */
-internal fun forgotPin(leave: () -> Unit) = Ask.put(Ask.Question("Forgot the PIN?",
-    "Sign out, then sign in with your Silo password. That clears the PIN on this device.",
-    listOf(Ask.Choice("Sign out", danger = true) { Prefs.clearPins(); leave() })))
 
 /** Wrong tries at each pad. After three the pad rests for half a minute, so nobody guesses their way in. */
 object PadGuard {

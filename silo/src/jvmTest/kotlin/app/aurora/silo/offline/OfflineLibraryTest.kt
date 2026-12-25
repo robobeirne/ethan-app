@@ -545,6 +545,17 @@ class OfflineLibraryTest {
         assertEquals(listOf("book.json"), root.list()!!.toList())
     }
 
+    @Test fun theSameServerAtANewAddressKeepsTheDownloads() = run {
+        val l = library(); l.add(m1, null, "original"); l.work()
+        val d = l.mine().single(); val file = saved(l, d); val old = store.server
+        val new = server.url("/").toString().trimEnd('/').replace("localhost", "127.0.0.1").let { if (it == old) it.replace("127.0.0.1", "localhost") else it }
+        l.movedTo(new)
+        assertEquals(new, store.server); assertEquals(listOf(new), l.mine().map { it.owner.server })
+        l.sync()
+        assertEquals("nothing was taken for another account's", listOf(d.key), l.mine().map { it.key })
+        assertArrayEquals(film, file.readBytes())
+    }
+
     @Test fun aServerThatStaysAwayLeavesTheDownloadWaiting() = run {
         val l = library(); l.add(m1, null, "original")
         fileCode = 503

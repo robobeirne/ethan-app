@@ -1114,6 +1114,12 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         personal[collection.id] = c to (if (on) (ids + itemId).distinct() else ids - itemId)
     }
 
+    override suspend fun createCollection(name: String) = wait {
+        val c = PersonalCollection("u-${personal.size + 1}-${name.hashCode()}", name)
+        personal[c.id] = c to emptyList()
+        c
+    }
+
     private val demoTiming = mutableMapOf<String, SubtitleTiming>()
     private val demoSyncPolls = mutableMapOf<String, Int>()
     override suspend fun subtitleSyncOn() = true

@@ -13,6 +13,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -108,7 +109,7 @@ fun barStyle(name: String): androidx.compose.ui.text.TextStyle = Type.called(nam
 @Composable
 private fun RowScope.Arrow() {
     val nav = LocalNav.current
-    Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }
+    Box(Modifier.size(48.dp).combinedClickable(role = Role.Button, onLongClickLabel = if (nav.pages.size > 1) "Back to the start" else null, onLongClick = if (nav.pages.size > 1) nav::start else null) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }
     Gap(w = 4.dp)
 }
 

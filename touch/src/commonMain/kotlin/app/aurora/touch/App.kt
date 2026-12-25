@@ -227,6 +227,7 @@ private fun LibraryShell(nav: Nav) {
         launch { runCatching { o.capability() } }
         env.asked.collect { t -> if (t != null) { env.asked.value = null; if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
     }
+    LaunchedEffect(env.store.server, env.demo) { KnownServer.learn(env) }
     HoldHint(env, nav, kids)
     // A child's bar has fewer places. One that is not among them goes Home.
     LaunchedEffect(kids) { if (kids && nav.tab !in KidsMode.tabs) nav.to(Tab.Home) }
@@ -327,7 +328,7 @@ private fun NavText(content: @Composable () -> Unit) {
 
 private const val NAV_TEXT_MAX = 1.3f
 
-/** The rail's width. "International" sets it. A low window, a phone on its side, has icons alone and a rail as wide as they need. */
+/** The rail's width. "International" sets it. A low window, a phone on its side, has five places with short words and a rail as wide as they need. */
 private const val RAIL = 108
 private const val RAIL_LOW = 72
 private const val LOW_RAIL = 520
@@ -343,22 +344,23 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
     val still = LocalStill.current
     val name = env.store.profile?.name.orEmpty()
     val downloads = rememberOffline()?.shown == true
-    val places = Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }
-    val lit = nav.lit(places)
     BoxWithConstraints(Modifier.fillMaxHeight().width(wide.dp)) {
         Frosted(frost, androidx.compose.ui.graphics.RectangleShape, rail = true)
-        // A low window, a phone on its side, has room for less: icons alone, no line of air at the top.
+        // A low window, a phone on its side, has room for less: the same five places as upright, each with its
+        // word and all in view. You leads to the others, as it does upright.
         val low = maxHeight < LOW_RAIL.dp
+        val places = if (low) Tab.entries.filter { it.phone && it != Tab.More } else Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }
+        val lit = nav.lit(places)
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = if (low) 4.dp else 16.dp + hem(), bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val you = lit == Tab.More
             Column(Modifier.fillMaxWidth().clickable(role = Role.Tab) { haptic.notch(); nav.choose(Tab.More) }.semantics(mergeDescendants = true) { selected = you; contentDescription = "You" + (if (name.isBlank()) "" else ", $name") + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" }.heightIn(min = 48.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 // The ring is drawn inside the face's own box, so nothing below moves when You opens.
-                Box(Modifier.size(if (low) 40.dp else 48.dp).then(if (you) Modifier.border(2.dp, G.accentLine, G.pill) else Modifier), contentAlignment = Alignment.Center) {
-                    app.aurora.touch.design.Face(name, if (low) 32.dp else 40.dp)
+                Box(Modifier.size(if (low) 32.dp else 48.dp).then(if (you) Modifier.border(2.dp, G.accentLine, G.pill) else Modifier), contentAlignment = Alignment.Center) {
+                    app.aurora.touch.design.Face(name, if (low) 26.dp else 40.dp)
                     // Unread notifications show as a dot by the profile.
                     if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).size(11.dp).clip(CircleShape).background(G.alert))
                 }
-                if (!low) { Spacer(Modifier.height(4.dp)); T("You", Type.caption, Modifier.clearAndSetSemantics {}, color = if (you) G.ink else G.inkDim, weight = if (you) FontWeight.SemiBold else null) }
+                run { Spacer(Modifier.height(if (low) 2.dp else 4.dp)); T("You", Type.caption, Modifier.clearAndSetSemantics {}, color = if (you) G.ink else G.inkDim, weight = if (you) FontWeight.SemiBold else null) }
             }
             Spacer(Modifier.height(if (low) 4.dp else 16.dp))
             // Every place in one list where they fit. In a low window Search and Home, where most ways begin, stay
@@ -366,7 +368,7 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
             // height there is evenly, so the last one in sight is never cut through.
             BoxWithConstraints(Modifier.weight(1f)) {
                 val least = if (low) 48.dp else 64.dp
-                if (maxHeight >= least * places.size) RailPlaces(nav, places, lit, minOf(maxHeight / places.size, if (low) 52.dp else 64.dp), low)
+                if (maxHeight >= least * places.size) RailPlaces(nav, places, lit, minOf(maxHeight / places.size, 64.dp), low)
                 else Column {
                     val (fast, rest) = places.partition { it == Tab.Search || it == Tab.Home }
                     val room = this@BoxWithConstraints.maxHeight - RAIL_LINE.dp
@@ -405,7 +407,7 @@ private fun RailPlaces(nav: Nav, places: List<Tab>, lit: Tab, row: androidx.comp
         val on = lit == t
         Column(Modifier.fillMaxWidth().height(row).clickable(role = Role.Tab) { haptic.notch(); nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(t.icon(on), null, Modifier.size(if (low) 24.dp else 26.dp), tint = if (on) G.ink else G.inkDim)
-            if (!low) T(t.label, Type.caption, Modifier.padding(horizontal = 4.dp), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+            T(t.label, Type.caption, Modifier.padding(horizontal = 4.dp), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
         }
     } }
 }

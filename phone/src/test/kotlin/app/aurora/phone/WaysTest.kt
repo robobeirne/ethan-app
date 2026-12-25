@@ -169,9 +169,12 @@ abstract class WaysBase(private val device: String) {
         for (f in SettingsPages.finds) {
             if (f.page == "downloads" || f.title in listOf("Sign out", "Small window when you leave")) continue
             field().performTextClearance(); field().performTextInput(f.title); rule.waitForIdle()
-            val line = hasText(f.title) and hasClickAction() and !hasSetTextAction()
+            val line = hasText(f.title) and !hasSetTextAction()
             if (!shows(line)) { missing += "${f.title}: not found"; continue }
-            rule.onAllNodes(line).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+            // What is found is the setting itself; the page it lives on opens from its name above it.
+            val page = hasText(SettingsPages.byId[f.page]!!.title) and hasClickAction()
+            if (!shows(page)) { missing += "${f.title}: no way to ${f.page}"; continue }
+            rule.onAllNodes(page).onLast().performSemanticsAction(SemanticsActions.OnClick)
             rule.waitForIdle(); rule.mainClock.advanceTimeBy(700)
             val there = runCatching { rule.waitUntil(4_000) { rule.waitForIdle(); rule.onAllNodes(hasText(f.title, substring = true) and !hasSetTextAction()).fetchSemanticsNodes().size >= (if (device == "tablet") 2 else 1) } }.isSuccess
             if (!there) missing += "${f.title}: not on ${f.page}"

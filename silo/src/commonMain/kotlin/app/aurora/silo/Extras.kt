@@ -426,6 +426,8 @@ interface Extras {
     /** The profile's own manual collections, each saying whether it holds [itemId]. */
     suspend fun ownCollectionsFor(itemId: String): List<PersonalCollection> = emptyList()
     suspend fun setInCollection(collection: PersonalCollection, itemId: String, on: Boolean) {}
+    /** A new, empty collection of the profile's own. Throws when the server makes none for it. */
+    suspend fun createCollection(name: String): PersonalCollection = throw SiloException(404, "This server makes no collections here.")
     /** True when this server lets a profile stop new-episode alerts for one series. */
     /** True when Silo can align subtitles to the audio and store a timing fix. */
     suspend fun subtitleSyncOn(): Boolean = false

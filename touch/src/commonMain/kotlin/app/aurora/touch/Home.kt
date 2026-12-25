@@ -121,7 +121,7 @@ fun HomeScreen(width: Int) {
     SkyBox(follow = true, breathes = remember(list) { { !list.isScrollInProgress } }) {
         when (val s = load.state) {
             Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Home)
-            is Load.Failed -> Problem(s.message, onRetry = load::retry, more = if (rememberOffline()?.mine?.isNotEmpty() == true) "Watch your downloads" to { nav.open(Page.Place(Tab.Downloads)) } else null)
+            is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> {
                 val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
                 if (sections.isEmpty()) { EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here."); return@SkyBox }
