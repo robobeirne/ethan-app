@@ -145,7 +145,14 @@ android {
             // The screen tests wait on a real clock more than they compute, so two classes side by side
             // take close to half the time. Each fork is its own JVM: no test shares state with another class.
             // A fork starts anew after eight classes: drawn pictures live outside the Java heap and pile up.
-            all { it.maxParallelForks = (findProperty("testForks") as String?)?.toInt() ?: 2; it.setForkEvery(8) }
+            all {
+                it.maxParallelForks = (findProperty("testForks") as String?)?.toInt() ?: 2; it.setForkEvery(8)
+                // "-PtestPart=1/2" runs one of two halves, so CI has two machines at work. Every class falls into exactly one part,
+                // by its name. Of all the simple rules this one splits the time most evenly.
+                (findProperty("testPart") as String?)?.split("/")?.map(String::toInt)?.let { (part, of) ->
+                    it.exclude { f -> !f.isDirectory && f.path.removeSuffix(".class").substringBefore('$').hashCode().floorDiv(14).mod(of) != part - 1 }
+                }
+            }
         }
     }
 }

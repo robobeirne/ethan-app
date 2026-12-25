@@ -13,6 +13,15 @@ out=android-walk
 mkdir -p "$out"
 adb logcat -c || true
 failed=()
+# When the emulator itself dies, adb waits for it for ever, and the job would end at its time limit with nothing said.
+# So no adb call waits longer than six minutes on its own, and each part asks first whether the emulator still answers.
+adb() { timeout 360 "$ANDROID_HOME/platform-tools/adb" "$@"; }
+alive() {
+  [ "$(timeout 30 "$ANDROID_HOME/platform-tools/adb" shell echo here 2>/dev/null | tr -d '\r')" = here ] && return
+  echo "::endgroup::"; echo "The emulator died and answers no more. The parts after this one did not run."
+  echo "Failed: ${failed[*]:-} the emulator died"
+  exit 1
+}
 aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 
 # Gradle passes a run in which a test class failed to load: the test orchestrator drops the class
@@ -50,6 +59,7 @@ if on_wifi; then echo "The emulator is on Wi-Fi."; else
 fi
 echo "::endgroup::"
 
+alive
 echo "::group::Player and scenario tests against the fake Silo server, on a phone screen"
 # Android's one-time "Viewing full screen" notice would sit over the player: mark it as seen.
 adb shell settings put secure immersive_mode_confirmations confirmed || true
@@ -66,6 +76,7 @@ cp -r phone/build/reports/androidTests/connected "$out/phone-reports/" 2>/dev/nu
 adb logcat -d > "$out/player-logcat.txt" 2>&1 || true
 echo "::endgroup::"
 
+alive
 echo "::group::A real restart: the app's process ended mid-episode, then started again"
 adb logcat -c || true
 if ! ./gradlew --console=plain ":phone-e2e:connected${VARIANT}DebugAndroidTest" \
@@ -77,6 +88,7 @@ cp -r phone-e2e/build/reports/androidTests/connected "$out/phone-reports/e2e" 2>
 adb logcat -d > "$out/restart-logcat.txt" 2>&1 || true
 echo "::endgroup::"
 
+alive
 echo "::group::The shrunk release build: the same restart test"
 # R8 shrinks only the release build, and a class it drops by mistake fails only there. This is
 # the release APK with the debug key in place of the release key (-PreleaseWithDebugKey).
@@ -103,6 +115,7 @@ if grep -q "$rpkg" "$out/release-crash.txt"; then
 fi
 echo "::endgroup::"
 
+alive
 echo "::group::The player test again, on a tablet screen"
 adb logcat -c || true
 adb shell wm size 1600x2560
@@ -122,6 +135,7 @@ sleep 3
 adb pull /data/local/tmp/walk "$out/screens" >/dev/null 2>&1 || true
 echo "::endgroup::"
 
+alive
 echo "::group::Random taps through the demo library"
 apk="$(ls phone/build/outputs/apk/"$BRAND"/debug/*.apk | head -1)"
 pkg="$("$aapt2" dump packagename "$apk")"
@@ -136,7 +150,7 @@ adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null
 sleep 8
 adb exec-out screencap -p > "$out/monkey-00-start.png" || true
 # A fixed seed, so a failure repeats. No app switches, a few Back presses.
-adb shell monkey -p "$pkg" -s 4242 --throttle 100 --pct-appswitch 0 --pct-syskeys 3 --pct-anyevent 0 \
+timeout 900 "$ANDROID_HOME/platform-tools/adb" shell monkey -p "$pkg" -s 4242 --throttle 100 --pct-appswitch 0 --pct-syskeys 3 --pct-anyevent 0 \
   -v 2500 > "$out/monkey.txt" 2>&1
 code=$?
 adb exec-out screencap -p > "$out/monkey-01-end.png" || true

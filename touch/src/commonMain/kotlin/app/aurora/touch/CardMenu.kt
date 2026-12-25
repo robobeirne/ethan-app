@@ -44,6 +44,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.silo.Season
@@ -376,14 +380,19 @@ fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false
     }
 }
 
-/** The line of small dots on a card that opens its menu without a hold. */
+/** The line of small dots on a card that opens its menu without a hold. [mark] moves the dots within their target. */
 @Composable
-fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false, onTap: () -> Unit) {
+fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false, mark: Modifier = Modifier, onTap: () -> Unit) {
+    // Half gone at the edge of the screen it is no target yet, and nobody is told of one: a scroll brings it whole.
+    val whole = remember { androidx.compose.runtime.mutableStateOf(true) }
     // The mark is small, the target is not.
-    Box(modifier.size(48.dp).clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        if (bare) Icon(Icons.moreUp, null, Modifier.size(20.dp), tint = G.inkDim)
-        else Box(Modifier.size(30.dp).clip(G.pill).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
-            Icon(Icons.moreUp, null, Modifier.size(18.dp), tint = Color.White)
+    Box(modifier.size(48.dp).onGloballyPositioned { c -> val seen = c.boundsInWindow(); whole.value = seen.isEmpty || seen.height >= c.size.height * 0.92f && seen.width >= c.size.width * 0.92f }
+        .then(if (whole.value) Modifier else Modifier.clearAndSetSemantics { })) {
+        Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+            if (bare) Icon(Icons.moreUp, null, mark.size(20.dp), tint = G.inkDim)
+            else Box(Modifier.size(30.dp).clip(G.pill).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
+                Icon(Icons.moreUp, null, Modifier.size(18.dp), tint = Color.White)
+            }
         }
     }
 }

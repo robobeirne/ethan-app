@@ -138,8 +138,8 @@ private fun UnderLine(line: String, name: String, plays: Boolean, lines: Int = 1
     // A card that plays at once says so here: the picture above stays free.
     if (plays) { Icon(Icons.play, null, Modifier.size(16.dp), tint = G.ink); Spacer(Modifier.width(4.dp)) }
     T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = if (large) 2 else lines)
-    // The mark ends where the picture ends; what a finger may touch reaches further.
-    Box(Modifier.size(24.dp, 36.dp), contentAlignment = Alignment.Center) { MoreDots("Options for $name", Modifier.requiredSize(48.dp).offset(x = 4.dp), bare = true, onTap = menu) }
+    // The mark ends where the picture ends. What a finger may touch reaches further, into the card and never out of it: a list cuts what stands out.
+    Box(Modifier.size(24.dp, 36.dp), contentAlignment = Alignment.BottomEnd) { MoreDots("Options for $name", Modifier.requiredSize(48.dp).offset(x = (-12).dp, y = (-6).dp), bare = true, mark = Modifier.offset(x = 16.dp, y = 6.dp), onTap = menu) }
 }
 
 /**
@@ -269,6 +269,11 @@ internal fun roomyCard(card: Dp, count: Int, room: Dp, gap: Dp, end: Dp = 16.dp)
     if (room < 560.dp || count == 0) return card
     val exact = (room - gap * (count - 1)) / count
     if (exact >= card * 0.92f) return minOf(exact, card * 1.4f)
+    return cutCard(card, room, gap, end)
+}
+
+/** The width nearest to [card] with which a row that goes on ends in four tenths of a card. */
+internal fun cutCard(card: Dp, room: Dp, gap: Dp, end: Dp): Dp {
     fun cut(n: Int) = (room + end - gap * n) / (n + CUT)
     val n = ((room + end) / (card + gap)).toInt().coerceAtLeast(1)
     return listOf(n - 1, n, n + 1).filter { it > 0 }.map(::cut).minBy { kotlin.math.abs(kotlin.math.ln(it / card)) }
@@ -295,7 +300,15 @@ fun ShelfRow(
     CompositionLocalProvider(LocalAllNew provides allNew) { Column(Modifier.padding(top = 24.dp)) {
         RowHead(title, onSeeAll = onSeeAll)
         Spacer(Modifier.height(10.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(if (kind == RowKind.TopTen) 16.dp else G.cardGap)) {
+        // A row at its start stays there: a card that comes to the front, after Undo or once watched, would stand unseen left of the edge.
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val lead = items.first().id; val led = remember { arrayOf(lead) }
+        androidx.compose.runtime.SideEffect {
+            if (led[0] == lead) return@SideEffect
+            led[0] = lead
+            if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }) list.requestScrollToItem(0)
+        }
+        LazyRow(state = list, contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(if (kind == RowKind.TopTen) 16.dp else G.cardGap)) {
             itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                 val hold = onHold?.let { h -> { h(item) } }
                 when (kind) {

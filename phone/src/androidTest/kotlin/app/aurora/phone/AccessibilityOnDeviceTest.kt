@@ -77,7 +77,7 @@ class AccessibilityOnDeviceTest {
         waitFor("More info")
         check("home")
         rule.onAllNodesWithContentDescription("More info").onFirst().performSemanticsAction(SemanticsActions.OnClick)
-        waitFor("Trailer")
+        waitFor("Rate")
         check("title")
         press(hasContentDescription("Back"))
         press("Films")

@@ -112,7 +112,14 @@ fun AllTile(label: String, modifier: Modifier, onClick: () -> Unit) {
 /** Doors as a strip: each wears the picture of its best title under its own colour. */
 @Composable
 fun DoorStrip(title: String, doors: List<Door>, word: String, onOpen: (Door) -> Unit) =
-    TileStrip(title, doors, { it.key }) { d -> DoorTile(d, word, Modifier.size(172.dp * grown(), 84.dp * grown())) { onOpen(d) } }
+    TileStrip(title, doors, { it.key }) { d -> DoorTile(d, word, Modifier.size(doorWide(172.dp * grown(), doors.size), 84.dp * grown())) { onOpen(d) } }
+
+/** A door's width: where the row goes on, its last door in sight shows four tenths of itself, enough to read as a door and to put a finger on. */
+@Composable
+private fun doorWide(door: Dp, count: Int): Dp {
+    val room = (windowWide() - app.aurora.touch.design.LocalRail.current).dp - G.gutter * 2
+    return if ((door + G.cardGap) * count - G.cardGap <= room) door else cutCard(door, room, G.cardGap, G.gutter)
+}
 
 /** A door: its word on a clear plate of colour at the left, its picture whole at the right, one running into the other. */
 @Composable
