@@ -197,10 +197,8 @@ abstract class RoundFiveUseBase(private val device: String) {
         rule.runOnUiThread { Notice.show("Rating saved") }
         waitFor("Undo"); waitFor("Rating saved"); snap("two-lines")
         rule.onAllNodesWithText("Rating saved").onLast().performTouchInput { swipeRight(startX = left, endX = left + 900f, durationMillis = 200) }
-        rule.waitUntil(5_000) { rule.waitForIdle(); Notice.beside == null }
-        assertNotNull("the other one stands", Notice.line?.undo); assertEquals(0, told)
-        rule.onAllNodesWithText("Removed from My List").onLast().performTouchInput { swipeRight(startX = left, endX = left + 900f, durationMillis = 200) }
-        rule.waitUntil(5_000) { rule.waitForIdle(); Notice.line == null && told == 1 }
+        // Both stand in one pill, so one sweep sends both.
+        rule.waitUntil(5_000) { rule.waitForIdle(); Notice.beside == null && Notice.line == null && told == 1 }
     }
 }
 

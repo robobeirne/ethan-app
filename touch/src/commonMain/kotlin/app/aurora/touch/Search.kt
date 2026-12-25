@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.BoxSet
@@ -165,6 +166,8 @@ fun SearchScreen(width: Int) {
     val nav = LocalNav.current
     var text by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<Load<List<Item>>?>(null) }
+    /** The words [results] are the answer to. Other words in the field have no answer yet. */
+    var answered by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf<List<Item>>(emptyList()) }
     var genres by remember { mutableStateOf<List<String>>(emptyList()) }
     var tiles by remember { mutableStateOf<List<Door>>(emptyList()) }
@@ -210,10 +213,11 @@ fun SearchScreen(width: Int) {
     LaunchedEffect(text, env.demo, again, letter) {
         val q = text.trim()
         if (short(q)) { results = null; return@LaunchedEffect }
-        SearchMemo.get(env, q)?.let { results = Load.Done(it); return@LaunchedEffect }
+        SearchMemo.get(env, q)?.let { results = Load.Done(it); answered = q; return@LaunchedEffect }
         delay(SEARCH_PAUSE_MS)
         if (results !is Load.Done) results = Load.Waiting
         results = try { Load.Done(exactFirst(env.catalog.search(q), q).also { SearchMemo.put(env, q, it) }) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
+        answered = q
     }
     // Box sets and Silo's own people search, a little after the titles. One that gets no answer says so in its place.
     LaunchedEffect(text, env.demo, again, letter) {
@@ -288,15 +292,18 @@ fun SearchScreen(width: Int) {
                     Only.People.takeIf { people.isNotEmpty() })
                 val only = only.takeIf { it in kinds && kinds.size > 1 }
                 if (kinds.size > 1) ChipRow(Modifier.padding(bottom = 4.dp)) { kinds.forEach { k -> Chip(k.word, selected = only == k) { choose(if (only == k) null else k) } } }
-                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot(32))) {
+                // What was found for the words before stands on, quieter, until the answer to these is here.
+                val late = typed && answered != text.trim()
+                val quiet by androidx.compose.animation.core.animateFloatAsState(if (late) 0.55f else 1f, androidx.compose.animation.core.tween(app.aurora.touch.design.Motion.QUICK), label = "late")
+                LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = quiet }, list, contentPadding = PaddingValues(bottom = foot(32))) {
                 val titles = if (!typed) suggestions else found.orEmpty().filter { only == null || only == Only.Films && !it.isSeries && !it.isEpisode || only == Only.Series && (it.isSeries || it.isEpisode) }
-                if (typed && only == null && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
+                if (typed && only == null && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) if (late) item(key = "wait") { app.aurora.touch.design.Skeleton(app.aurora.touch.design.Bones.Grid, Modifier.height(420.dp)) } else item(key = "none") {
                     Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
                         T("“${text.trim()}” isn't on your server", Type.lead)
                         Gap(h = 8.dp)
                         T(when {
                             !requestsOn -> "Try another spelling, an actor, or a genre."
-                            requestable.isNotEmpty() -> "Your server can fetch these. Tap one to ask for it."
+                            requestable.isNotEmpty() && asked == true -> "Your server can fetch these. Tap one to ask for it."
                             asked == null -> "Asking what your server can fetch…"
                             asked == false -> "Couldn't ask what your server can fetch."
                             else -> "Your server can't fetch it either. Try another spelling, an actor, or a genre."

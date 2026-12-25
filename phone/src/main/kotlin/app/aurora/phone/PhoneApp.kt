@@ -102,6 +102,10 @@ class PhoneGraph(context: Context) : TouchEnv {
     override val louderVoices: Boolean get() = true
     override val asked = MutableStateFlow<app.aurora.touch.Tab?>(null)
 
+    /** Set by the activity in front: it opens the system's own page for the screen lock and hears how that ended. */
+    var askLock: ((() -> Unit) -> Unit)? = null
+    override fun deviceLock(): ((() -> Unit) -> Unit)? = askLock?.takeIf { app.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure == true }
+
     override fun play(item: Item, request: PlayRequest) {
         val art = catalog.imageUrl(item.seriesBackdropUrl ?: item.backdropUrl)
         val a = front?.get()

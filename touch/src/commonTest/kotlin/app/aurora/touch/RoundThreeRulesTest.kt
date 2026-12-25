@@ -136,8 +136,10 @@ class RoundThreeRulesTest {
         fun remove(id: String) { out += id; Notice.undoable("$id removed", { out -= id }, many = "removed", commit = null) }
         remove("a"); assertEquals("a removed", Notice.text)
         remove("b"); assertEquals("2 removed", Notice.text)
-        Notice.undoable("Marked as watched", {}, many = "marked as watched", commit = null); assertEquals("3 changes made", Notice.text)
-        Notice.takeBack(); assertEquals(emptyList<String>(), out, "one Undo brings back every one of them"); assertNull(Notice.line)
+        Notice.undoable("Marked as watched", {}, many = "marked as watched", commit = null); assertEquals("Marked as watched", Notice.text)
+        Notice.takeBack(); assertEquals(listOf("a", "b"), out, "another kind of act has an Undo of its own"); assertNull(Notice.line)
+        out.clear(); remove("a"); remove("b")
+        Notice.takeBack(); assertEquals(emptyList<String>(), out, "one Undo brings back every one of a kind"); assertNull(Notice.line)
         remove("a"); Notice.show("Saved"); assertEquals("Saved", Notice.text)
         assertNotNull(Notice.line!!.undo, "a plain line stands beside the one that can be taken back"); assertEquals(listOf("a"), out)
         Notice.takeBack(); assertEquals(emptyList<String>(), out); assertEquals("Saved", Notice.text); assertNull(Notice.line!!.undo)

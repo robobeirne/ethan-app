@@ -497,7 +497,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 val auto = if (env.store.profile?.isChild == true) "On for a child's profile, and $name is one." else "On for a child's profile. $name is not one."
                 if (!loading && !lost && data.children.isEmpty() && env.store.profile?.isChild != true)
                     add(web("Add a child", "Make a profile for them on your server's web page and mark it as a child's. It opens in Kids mode by itself, with an age limit of its own.", "profiles"))
-                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A sum guards Settings, Switch profile and Sign out.", KIDS_MODES, Prefs.kidsMode) { v ->
+                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A PIN guards Settings, Switch profile and Sign out, or ${if (env.deviceLock() != null) "this device's screen lock" else "a sum"}.", KIDS_MODES, Prefs.kidsMode) { v ->
                     val was = KidsMode.on
                     Prefs.chooseKidsMode(v)
                     KidsMode.apply(env, true)
@@ -509,7 +509,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                     app.aurora.silo.discover.KidsLevel.entries.map { it.key to "${it.label}. ${it.note.substringBefore(". ").trimEnd('.')}" }, now, set)
                 // This profile's own limit counts only while its pages are a child's. Until then it is no setting of theirs.
                 if (KidsMode.on) add(level("", Prefs.kidsLevel) { v -> Prefs.chooseKidsLevel(v); KidsMode.fresh() })
-                add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN a sum does. Three wrong tries and the pad rests for half a minute.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
+                add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN ${if (env.deviceLock() != null) "this device's screen lock does" else "a sum does"}. Three wrong tries and the pad rests for half a minute.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
                     if (Prefs.grownPin.isEmpty()) doorPin = true
                     else actions = Triple(GROWN_PIN, listOf("pin" to "Choose another PIN", "sum" to "Remove it and use a sum")) { v ->
                         if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show("A sum opens the door now") }

@@ -34,6 +34,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import androidx.compose.ui.test.onAllNodesWithText
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -149,6 +150,7 @@ class FacesTest {
     @Test fun thePadOpensAPinOfAnyLengthAndRemembersIt() {
         start(Profile("p1", "Sam", hasPin = true), Profile("p2", "Noa"))
         waitFor("Who’s watching?"); rule.tap(hasContentDescription("Sam", substring = true)); waitFor("Enter the PIN"); rule.snap("profile-pin")
+        for (w in listOf("Cancel", "Open")) assertTrue("$w has a place of its own", rule.onAllNodesWithText(w).fetchSemanticsNodes().isNotEmpty())
         digits("2468"); rule.tap("Open"); waitFor("Wrong PIN")
         assertEquals("nothing is sent before Open", listOf("2468"), tried)
         digits("24680"); rule.tap("Open")

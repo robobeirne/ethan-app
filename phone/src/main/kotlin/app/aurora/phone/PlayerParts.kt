@@ -1,6 +1,9 @@
 package app.aurora.phone
 
 import app.aurora.touch.design.LocalStill
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import app.aurora.touch.design.Motion
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -210,14 +213,30 @@ private fun StillRow(e: Item, desk: PlayerDesk, here: Boolean, name: String, und
     ) {
         Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
             Art(desk.image(e.stillUrl ?: e.backdropUrl ?: e.seriesBackdropUrl ?: e.posterUrl), name, if (veiled) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
-            if (here) Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xB3101012)), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(22.dp), tint = G.ink) }
+            // Bars that move say that it plays; the triangle says "tap to play" everywhere else.
+            if (here) Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xB3101012)), contentAlignment = Alignment.Center) { Bars() }
             e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            T(under, Type.caption, color = if (here) G.accent else G.muted, maxLines = 1)
+            T(if (here) "Playing now  ·  $under" else under, Type.caption, color = if (here) G.accent else G.muted, maxLines = 1)
             T(name, Type.label, color = G.ink, maxLines = 2)
         }
         if (e.played) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.inkDim)
+    }
+}
+
+/** Three bars that rise and fall. With less movement asked for they stand at three heights. */
+@Composable
+private fun Bars() {
+    val still = LocalStill.current
+    var at by remember { mutableStateOf(0f) }
+    if (!still) LaunchedEffect(Unit) { val from = androidx.compose.runtime.withFrameMillis { it }; while (true) { delay(60); androidx.compose.runtime.withFrameMillis { at = (it - from) / 1000f } } }
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val w = 3.5.dp.toPx(); val gap = (size.width - w * 3) / 2
+        for (i in 0..2) {
+            val k = if (still) listOf(0.55f, 1f, 0.75f)[i] else 0.35f + 0.65f * ((kotlin.math.sin(at * (5.2f + i * 1.3f) + i * 2.1f) + 1f) / 2f)
+            drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(i * (w + gap), size.height * (1f - k)), androidx.compose.ui.geometry.Size(w, size.height * k), androidx.compose.ui.geometry.CornerRadius(w / 2))
+        }
     }
 }
 
@@ -226,9 +245,9 @@ private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Box(
         Modifier.heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onClick() }.semantics { selected = on; contentDescription = text }.padding(vertical = 4.dp)
-            .clip(CircleShape).background(if (on) G.ink else Color(0x1FFFFFFF)).padding(horizontal = 16.dp, vertical = 8.dp),
+            .clip(CircleShape).background(if (on) Color(0x33FFFFFF) else Color(0x1FFFFFFF)).border(1.5.dp, if (on) G.ink else Color.Transparent, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
-    ) { T(text, Type.label, color = if (on) Color.Black else G.ink, maxLines = 1) }
+    ) { T(text, Type.label, color = G.ink, maxLines = 1) }
 }
 
 /** Off, the minutes, or the end of what plays. */
@@ -519,23 +538,40 @@ fun LevelBar(light: Boolean, level: Float, modifier: Modifier) {
 
 /**
  * The locked screen: nothing answers a touch but the one button that unlocks, which shows for a
- * few seconds after a tap. For a child's hands, or a pocket.
+ * few seconds after a tap. It wants to be held while a ring runs round it, so a child's hand or a
+ * pocket does not open it by chance. A screen reader opens it with its plain double tap.
  */
 @Composable
 fun LockLayer(onUnlock: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var shown by remember { mutableStateOf(true) }
     var taps by remember { mutableStateOf(0) }
-    LaunchedEffect(taps) { shown = true; delay(3_000); shown = false }
+    var held by remember { mutableStateOf(false) }
+    val full = remember { androidx.compose.animation.core.Animatable(0f) }
+    val open by androidx.compose.runtime.rememberUpdatedState(onUnlock)
+    LaunchedEffect(taps, held) { shown = true; if (!held) { delay(3_000); shown = false } }
+    LaunchedEffect(held) {
+        if (held) { full.animateTo(1f, tween(((1f - full.value) * HOLD_MS).toInt(), easing = androidx.compose.animation.core.LinearEasing)); haptic.choice(); open() }
+        else full.animateTo(0f, tween(Motion.QUICK))
+    }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { taps++ } }.semantics { contentDescription = "Locked"; onClick("Show the unlock button") { taps++; true } }) {
         val up by animateDpAsState(if (shown) 0.dp else 120.dp, label = "unlock")
         if (shown || up < 110.dp) Row(
             Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 32.dp).offset(y = up).clip(CircleShape).background(G.ink)
-                .clickable(role = Role.Button) { haptic.choice(); onUnlock() }.semantics { contentDescription = "Unlock the screen" }.padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .pointerInput(Unit) { detectTapGestures(onPress = { held = true; taps++; tryAwaitRelease(); held = false }) }
+                .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Unlock the screen"; onClick("Unlock") { haptic.choice(); open(); true } }.padding(start = 12.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.unlock, null, Modifier.size(22.dp), tint = Color.Black)
-            T("Unlock", Type.title, color = Color.Black)
+            Box(Modifier.size(44.dp).drawBehind {
+                val line = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round); val at = androidx.compose.ui.geometry.Offset(2.dp.toPx(), 2.dp.toPx())
+                val round = androidx.compose.ui.geometry.Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx())
+                drawArc(Color(0x29000000), 0f, 360f, false, at, round, style = line)
+                if (full.value > 0f) drawArc(Color.Black, -90f, 360f * full.value, false, at, round, style = line)
+            }, contentAlignment = Alignment.Center) { Icon(if (full.value < 1f) Icons.lock else Icons.unlock, null, Modifier.size(20.dp), tint = Color.Black) }
+            T("Hold to unlock", Type.title, color = Color.Black, maxLines = 1)
         }
     }
 }
+
+/** How long the button of the locked screen is held. */
+internal const val HOLD_MS = 900

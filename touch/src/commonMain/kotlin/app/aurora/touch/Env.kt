@@ -44,6 +44,12 @@ interface TouchEnv {
     /** The player answers touches on its picture: two taps, a hold, a slide, a pinch. */
     val pictureTouches: Boolean get() = false
 
+    /**
+     * Asks for the device's own screen lock, by finger, face or code, and runs what it is given once that opens.
+     * Null where the device has none set or the app cannot ask for it: then a sum stands in its place.
+     */
+    fun deviceLock(): ((() -> Unit) -> Unit)? = null
+
     /** The titles kept on this device. Null where the app has no downloads. */
     val offline: OfflineLibrary? get() = null
     /** A tab asked for from outside the screens, as a tapped notification does. The library takes it and clears it. */

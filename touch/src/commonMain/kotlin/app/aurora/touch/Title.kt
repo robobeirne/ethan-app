@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
+import app.aurora.touch.design.Arrive
 import app.aurora.touch.design.Bones
 import app.aurora.touch.design.Frosted
 import app.aurora.touch.design.Glance
@@ -171,7 +172,7 @@ fun TitleScreen(id: String, width: Int) {
         TitleData(item, next, box, more)
     }
     SkyBox(follow = true) {
-        when (val s = load.state) {
+        Arrive(load.state, { it::class }) { s -> Box(Modifier.fillMaxSize()) { when (s) {
             Load.Waiting -> {
                 val glance = Glance.of(id)
                 if (glance == null) Headed("") { Waiting(bones = Bones.Home) }
@@ -181,7 +182,7 @@ fun TitleScreen(id: String, width: Int) {
             }
             is Load.Failed -> KeptTitle(id, s.message, width, load::retry)
             is Load.Done -> TitleBody(s.value, width, onOpen = { nav.open(Page.Title(it.detailTarget, it.title)) })
-        }
+        } } }
     }
 }
 
@@ -385,19 +386,20 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 if (clip != null) { Gap(h = 8.dp); clip(Modifier) }
             }
             Gap(h = 8.dp)
-            // Each button keeps its place on every title: Watched is always the third, More always the last.
+            // Each button keeps its place on every title: what marks it watched is always the third, More always the last.
             val t = thumbOf(rating)
             val rated = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
             val kept = if (keeps) downloadWord(o, item.id) else null
-            WordRow(listOfNotNull("My List", rated.takeIf { !kids }, "Watched".takeIf { !kids }, kept, "More"), span) { cells ->
+            // An empty ring asks for something, a filled tick says that it is so.
+            val seen = if (watched) "Watched" else "Mark watched"
+            WordRow(listOfNotNull("My List", rated.takeIf { !kids }, seen.takeIf { !kids }, kept, "More"), span) { cells ->
                 val cell = cells.iterator()
                 WordButton("My List", if (listed) Icons.check else Icons.plus, cell.next(), label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
                 }
                 if (!kids) {
                     WordButton(rated, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell.next(), label = if (t == null) "Rate" else "Rate. Now: $rated", active = t != null) { rateOpen = true }
-                    // One word both ways: the filled tick says that it is so, and what is read out says what a tap does.
-                    WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, cell.next(), label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
+                    WordButton(seen, if (watched) Icons.checkCircle else Icons.circle, cell.next(), label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
                 if (kept != null) FilmDownload(item, picked, cell.next())
                 WordButton("More", Icons.more, cell.next()) { moreOpen = true }

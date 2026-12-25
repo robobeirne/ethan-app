@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -297,6 +298,7 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     LowSheet(onClose, state, beside = true) {
+        val leave = LocalLeave.current
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             head()
             Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -304,7 +306,7 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
                     ActRow(a) {
                         haptic.choice()
                         // The sheet leaves first, so what follows is seen.
-                        scope.launch { state.hide() }.invokeOnCompletion { onClose(); a.run() }
+                        if (leave != null) leave { onClose(); a.run() } else scope.launch { state.hide() }.invokeOnCompletion { onClose(); a.run() }
                     }
                 }
             }
@@ -330,8 +332,9 @@ object Ask {
         val haptic = LocalHapticFeedback.current
         val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
-        fun leave(then: () -> Unit) { scope.launch { state.hide() }.invokeOnCompletion { if (now === q) now = null; then() } }
         LowSheet({ now = null }, state, beside = true) {
+            val back = LocalLeave.current
+            fun leave(then: () -> Unit) { val gone = { if (now === q) now = null; then() }; if (back != null) back(gone) else scope.launch { state.hide() }.invokeOnCompletion { gone() } }
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(q.title, Type.lead)
                 q.text?.let { T(it, Type.body) }
@@ -345,10 +348,10 @@ object Ask {
 
 /** A button as wide as its place: white for the main one, red letters for one that deletes. */
 @Composable
-fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false, danger: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false, danger: Boolean = false, modifier: Modifier = Modifier, on: Boolean = true, onClick: () -> Unit) {
     val fg = when { primary -> G.onMain; danger -> G.alert; else -> G.ink }
     Row(
-        modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = text }
+        modifier.fillMaxWidth().graphicsLayer { alpha = if (on) 1f else 0.35f }.clickable(on, role = Role.Button, onClick = onClick).semantics { contentDescription = text }
             .clip(G.pill).background(if (primary) G.main else G.fill(0.12f)).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {

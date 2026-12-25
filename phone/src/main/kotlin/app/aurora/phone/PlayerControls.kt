@@ -12,6 +12,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -189,7 +190,26 @@ class ChromeActions(
     val hold: (Boolean) -> Unit = {},
     /** Any touch on the controls: the hide timer starts again. */
     val poke: () -> Unit = {},
+    /** The subtitles button held down: the last ones on again, or off. */
+    val subtitles: () -> Unit = {},
 )
+
+/** What the list of subtitles calls none. */
+internal const val OFF = "Off"
+
+/** Which subtitles were on before they went off, so that one step brings the same ones back. */
+internal object LastSubtitles {
+    private var label: String? = null
+    fun forget() { label = null }
+    /** Off when some are on; else the last ones, or the first there are. False when there is nothing to turn on. */
+    fun turn(all: List<TrackChoice>): Boolean {
+        val on = all.firstOrNull { it.chosen && it.label != OFF }
+        if (on != null) { label = on.label; all.firstOrNull { it.label == OFF }?.pick?.invoke(); return true }
+        val some = all.filter { it.label != OFF }
+        (some.firstOrNull { it.label == label } ?: some.firstOrNull() ?: return false).pick()
+        return true
+    }
+}
 
 /** Speeds offered, as on the TV. */
 val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -482,7 +502,7 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
                 n.coerceAtLeast(minOf(3, tools.size))
             }
             Row(Modifier.weight(1f).goesOn(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                tools.take(shown).forEach { t -> BarButton(t.text, t.icon, t.label, reach, now = t.now, lit = t.lit, onClick = t.run) }
+                tools.take(shown).forEach { t -> BarButton(t.text, t.icon, t.label, reach, now = t.now, lit = t.lit, hold = t.hold, onClick = t.run) }
                 if (shown < tools.size) BarButton("More", Icons.more, "More buttons", reach) { PanelFrom.rest = tools.drop(shown).map { it.text }; onPanel(ChromePanel.More) }
             }
             // The picture's size keeps the corner where phone players put it, and says what a tap does.
@@ -492,11 +512,11 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
 }
 
 /** One button of the lower bar, or one line behind More. */
-internal class Tool(val text: String, val icon: ImageVector, val label: String? = null, val now: String? = null, val lit: Boolean = false, val run: () -> Unit)
+internal class Tool(val text: String, val icon: ImageVector, val label: String? = null, val now: String? = null, val lit: Boolean = false, val hold: Pair<String, () -> Unit>? = null, val run: () -> Unit)
 
 /** The lower bar's buttons, the most used first. [extras] are the timer, the small window and the lock, which stand at the top where there is room. */
 internal fun barTools(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, extras: Boolean): List<Tool> = buildList {
-    add(Tool("Sound and subtitles", Icons.subtitles) { onPanel(ChromePanel.Tracks) })
+    add(Tool("Sound and subtitles", Icons.subtitles, hold = "Subtitles on or off" to actions.subtitles) { onPanel(ChromePanel.Tracks) })
     if (state.episode) add(Tool("Episodes", Icons.episodes) { onPanel(ChromePanel.Episodes) })
     else if (state.others) add(Tool("More to watch", Icons.episodes) { onPanel(ChromePanel.Others) })
     if (state.episode && state.hasNext) add(Tool("Next", Icons.next, "Next episode", run = actions.next))
@@ -532,10 +552,11 @@ internal class Spot(private val high: Boolean) {
 
 /** A labelled button on a bar, tall enough for a thumb. [now] is the choice in force, small beside the word. */
 @Composable
-internal fun BarButton(text: String, icon: ImageVector, label: String? = null, reach: Reach = Reach(false), now: String? = null, lit: Boolean = false, high: Boolean = false, onClick: () -> Unit) {
+internal fun BarButton(text: String, icon: ImageVector, label: String? = null, reach: Reach = Reach(false), now: String? = null, lit: Boolean = false, high: Boolean = false, hold: Pair<String, () -> Unit>? = null, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     val spot = remember(high) { Spot(high) }
     Row(
-        Modifier.then(spot.here).height(reach.button).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button) { spot.mark(); onClick() }
+        Modifier.then(spot.here).height(reach.button).clip(RoundedCornerShape(G.rPanel)).combinedClickable(role = Role.Button, onLongClickLabel = hold?.first, onLongClick = hold?.let { h -> { haptic.notch(); h.second() } }) { spot.mark(); onClick() }
             .semantics { contentDescription = label ?: text }
             .padding(horizontal = BUTTON_PAD),
         verticalAlignment = Alignment.CenterVertically,

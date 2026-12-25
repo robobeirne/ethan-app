@@ -235,7 +235,7 @@ fun ProfilesScreen() {
         }
         Box(
             Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 8.dp).heightIn(min = 48.dp)
-                .tap(if (env.demo) "Leave the demo" else "Sign out", null) { if (!env.demo && all.any { it.isChild }) door = true else leave() }.padding(horizontal = 24.dp),
+                .tap(if (env.demo) "Leave the demo" else "Sign out", null) { if (env.demo || all.none { it.isChild }) leave() else if (Prefs.grownPin.isEmpty() && env.deviceLock() != null) GrownUps.guarded(env) { leave() } else door = true }.padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) { T(if (env.demo) "Leave the demo" else "Sign out", Type.label, color = G.inkDim) }
     }

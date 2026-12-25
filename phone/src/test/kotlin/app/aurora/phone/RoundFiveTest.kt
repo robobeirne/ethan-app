@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import app.aurora.touch.clearTheTable
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,7 +82,8 @@ abstract class RoundFiveBase(protected val device: String) {
         into(); tap("Films"); waitFor("Genres"); tap("All films"); waitFor("Sort: Added to server"); waitFor(card)
         val before = box(card).width
         tap("Sort: Added to server"); waitFor("Sort by"); tap(words("A to Z")); waitFor(hasContentDescription("Jump to a letter")); waitFor(card)
-        assertEquals("one size with the letters and without", before, box(card).width, 1f)
+        // The letters have a lane of 28 dp: beyond the margin that is 12 dp, which the posters of a line give up together.
+        assertEquals("one size with the letters and without", before, box(card).width, with(rule.density) { 4.dp.toPx() } + 1f)
         snap("letters")
     }
 

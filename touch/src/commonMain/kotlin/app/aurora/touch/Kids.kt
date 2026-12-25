@@ -109,6 +109,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
             item(key = "billboard") {
                 HeadOver(featured, width, 152.dp, header)
             }
+            item(key = "hand") { HandOver() }
             // The way to all of them stands at the end of the first strip's name; on a page without strips it stands alone.
             val all = { nav.open(Page.Browse(BrowseFilter(type = type, title = allTitle, preset = page.makers.base.encode()))) }
             if (tiles.isEmpty()) item(key = "all") {
