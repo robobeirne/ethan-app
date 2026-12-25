@@ -149,11 +149,14 @@ object Aura {
         private set
 
     /** Takes a picture's mood colour, as [Color], and keeps a bright, saturated cousin of it. */
-    fun take(mood: Color) {
+    fun take(mood: Color) { color = bright(mood); lit = true }
+
+    /** The light a picture's mood colour gives: clear enough for a line or a ring on the dark. */
+    fun bright(mood: Color): Color {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (mood.red * 255).toInt(), (mood.green * 255).toInt(), (mood.blue * 255).toInt()), hsv)
         hsv[1] = hsv[1].coerceIn(0.4f, 0.8f); hsv[2] = 0.96f
-        color = Color(android.graphics.Color.HSVToColor(hsv)); lit = true
+        return Color(android.graphics.Color.HSVToColor(hsv))
     }
 
     /** Back to the app's own colour: a new profile, or a page with no artwork. */
@@ -203,7 +206,7 @@ object Type {
         val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
         val meta = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
         val label = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-        val heading = label.copy(fontFamily = p.headings)
+        val heading = title.copy(fontFamily = p.headings)
         val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
         val marquee = name.copy(fontSize = 40.sp, lineHeight = 41.sp)
     }

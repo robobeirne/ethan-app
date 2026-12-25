@@ -108,7 +108,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
         if (canAdd) item {
             Focusable({ picking = true }, spot.here(ADD).size(TILE_W, TILE_H), scale = 1.04f,
                 label = "Add a list from MDBList") { f ->
-                Box(Modifier.fillMaxSize().background(if (f) G.focus else G.surface))
+                Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.surface).value))
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (busy != null) Spinner(24.dp, if (f) G.onFocus else G.ink) else Icon(Icons.plus, 28.dp, if (f) G.onFocus else G.ink)
                     Gap(h = 8.dp)

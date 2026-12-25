@@ -114,7 +114,7 @@ fun MovieNightScreen() {
             }
             else -> {
                 Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x40F2994A), Color.Transparent), center = androidx.compose.ui.geometry.Offset(960f, 0f), radius = 1200f)))
-                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
+                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             MarqueeText("Movie Night", 40.sp)

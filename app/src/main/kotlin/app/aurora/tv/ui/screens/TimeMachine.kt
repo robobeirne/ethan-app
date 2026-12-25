@@ -95,7 +95,7 @@ fun TimeMachineScreen() {
 
     app.aurora.tv.ui.theme.SkyBox(follow = true) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Amber.copy(alpha = 0.2f), Color.Transparent), center = Offset(960f, 0f), radius = 1100f)))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop, bottom = 32.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop + 8.dp, bottom = 32.dp)) {
             MarqueeText("Time Machine", 40.sp, Modifier.padding(start = G.contentX))
             T("Pick a year and see your library as it stood then.", Type.body, Modifier.padding(start = G.contentX))
             Gap(h = 8.dp)
@@ -107,7 +107,7 @@ fun TimeMachineScreen() {
                         val pool = years.filter { it != year }
                         if (pool.isNotEmpty()) { jumps++; year = pool.shuffled(kotlin.random.Random(year * 31L + jumps)).first() }
                     },
-                    modifier = Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(112.dp).onPreviewKeyEvent { ev ->
+                    modifier = Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(144.dp).onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val step = when (ev.key.nativeKeyCode) {
                             AKey.KEYCODE_DPAD_RIGHT -> 1

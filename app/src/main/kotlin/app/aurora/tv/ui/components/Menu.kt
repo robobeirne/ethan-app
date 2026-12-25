@@ -143,7 +143,7 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = S
                     Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                         focusRequester = if (i == 0) first else null) { f ->
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 38.dp).background(turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { a.icon?.let { ic -> Icon(ic, 18.dp, if (f) G.onFocus else G.inkDim) } }
@@ -258,7 +258,7 @@ fun OptionPanel(
                             Modifier.fillMaxWidth().semantics { if (checked == null && ticks) this.selected = ticked; stateDescription = if (ticked && checked == null) "Chosen, ${i + 1} of ${options.size}" else "${i + 1} of ${options.size}" }, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                             focusRequester = if (isSel) sel else null, label = if (checked != null) "$label, ${if (ticked) "in" else "not in"}" else null) { f ->
                             val note = notes[value]
-                            Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     T(label, Type.label, color = if (f) G.onFocus else if (isSel || ticked) G.ink else G.inkDim, maxLines = 1)
                                     if (note != null) T(note, Type.meta, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)

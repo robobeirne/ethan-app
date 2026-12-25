@@ -159,7 +159,7 @@ fun YouTab() {
         item(key = "doors") {
             Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 doors.forEachIndexed { i, d ->
-                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f), if (d.key == start || start == null && next == null && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
+                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f).height(124.dp), if (d.key == start || start == null && next == null && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
                 }
             }
         }

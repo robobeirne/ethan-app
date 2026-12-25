@@ -1,7 +1,6 @@
 package app.aurora.tv.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +14,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,12 +35,17 @@ import app.aurora.tv.ui.theme.Type
 fun EmptyPage(title: String, text: String, icon: ImageVector, button: String, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null, grab: Boolean = true, onClick: () -> Unit) {
     val fr = focusRequester ?: remember { FocusRequester() }
     Column(modifier.widthIn(max = 520.dp)) {
-        // Three blank posters, the front one with the page's own mark.
-        Box(Modifier.size(156.dp, 120.dp).clearAndSetSemantics {}, contentAlignment = Alignment.BottomCenter) {
+        // Three posters nobody has printed yet, lit by the look's own colour. The front one carries the page's mark.
+        val light = G.accent
+        Box(Modifier.size(156.dp, 120.dp).clearAndSetSemantics {}.drawBehind {
+            val at = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.52f); val r = size.width * 0.95f
+            drawCircle(Brush.radialGradient(0f to light.copy(alpha = 0.26f), 0.5f to light.copy(alpha = 0.08f), 1f to androidx.compose.ui.graphics.Color.Transparent, center = at, radius = r), r, at)
+        }, contentAlignment = Alignment.BottomCenter) {
             val card = RoundedCornerShape(G.rSmall)
-            Box(Modifier.offset(x = (-36).dp, y = (-4).dp).rotate(-10f).size(64.dp, 92.dp).background(G.fill(0.05f), card).border(1.5.dp, G.fill(0.22f), card))
-            Box(Modifier.offset(x = 36.dp, y = (-4).dp).rotate(10f).size(64.dp, 92.dp).background(G.fill(0.05f), card).border(1.5.dp, G.fill(0.22f), card))
-            Box(Modifier.size(76.dp, 112.dp).background(G.surface, card).border(1.5.dp, G.fill(0.35f), card), contentAlignment = Alignment.Center) { Icon(icon, 32.dp, G.accent) }
+            fun paper(top: Float, foot: Float) = Brush.verticalGradient(listOf(lerp(G.surfaceHi, light, top), lerp(G.surface, light, foot)))
+            Box(Modifier.offset(x = (-36).dp, y = (-4).dp).rotate(-10f).size(64.dp, 92.dp).background(paper(0.16f, 0.02f), card))
+            Box(Modifier.offset(x = 36.dp, y = (-4).dp).rotate(10f).size(64.dp, 92.dp).background(paper(0.16f, 0.02f), card))
+            Box(Modifier.size(76.dp, 112.dp).background(paper(0.55f, 0.14f), card), contentAlignment = Alignment.Center) { Icon(icon, 32.dp, G.ink) }
         }
         Gap(h = 24.dp)
         T(title, Type.headline, maxLines = 2)

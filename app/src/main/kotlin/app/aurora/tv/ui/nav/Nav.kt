@@ -23,6 +23,8 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -374,15 +376,22 @@ object Lift {
     var aloft by mutableStateOf(false)
     /** How far a journey has come, so one that is turned back halfway starts from where the picture is. Null when none is under way. */
     @Volatile var midway: Float? = null
+    /** The speed it had there, so turning back bends its way and never stops it. */
+    @Volatile var pace = 0f
+    /** When the page in view was asked for: its words wait for the picture, and no longer than that. */
+    @Volatile var askedAt = 0L
+    /** The lines of words that have risen into place, by page and order. */
+    val risen: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     private val origins = HashMap<String, TransformOrigin>()
     private val flights = HashMap<String, Flight>()
 
     /**
      * A card that becomes its page: where it stood, the picture it showed and the page's own wide picture.
      * One picture travels over two still pages, so a turn costs less to draw than moving a whole page did.
+     * A tile without a picture has none here either: its own plain ground grows to be the page.
      */
     data class Flight(
-        val from: androidx.compose.ui.geometry.Rect, val small: String, val large: String,
+        val from: androidx.compose.ui.geometry.Rect, val small: String?, val large: String?,
         /** The title's lettering, and where it starts from. */
         val logo: String? = null, val logoFrom: androidx.compose.ui.geometry.Rect? = null,
         /** The page behind the card shows [large] already: the picture stands still, and only the lettering moves. */
@@ -426,13 +435,14 @@ object Lift {
         }.getOrNull()
         if (o != null) origins[key] = o else origins.remove(key)
         val a = art
-        val c = if (o == null || a == null || CARRIED.none { key.startsWith(it) }) null else runCatching { focus?.boundsInRoot() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }
-        val f = if (c == null || a == null) null else {
+        val c = if (o == null || key.startsWith("player")) null else runCatching { focus?.boundsInRoot() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }
+        val f = if (c == null) null else if (a == null || CARRIED.none { key.startsWith(it) }) Flight(c, null, null) else {
             val still = a.second == behind && billed != null
             // A wide card shows the lettering low on its left. A poster has it painted in, so it comes up on the way.
             val low = androidx.compose.ui.geometry.Rect(c.left + c.width * 0.045f, c.bottom - c.height * 0.4f, c.left + c.width * 0.645f, c.bottom - c.height * 0.08f)
             Flight(c, a.first, a.second, logo, if (still) billed else low, still)
         }
+        askedAt = android.os.SystemClock.uptimeMillis()
         if (key.startsWith("details:")) landing = null
         if (f != null) flights[key] = f else flights.remove(key)
     }
@@ -449,7 +459,7 @@ object Lift {
     @Synchronized fun put(key: String, f: Flight) { flights[key] = f }
     @Synchronized fun keys(): Set<String> = origins.keys.toSet()
     /** Pages that left the stack are forgotten. */
-    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live); flights.keys.retainAll(live) }
+    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live); flights.keys.retainAll(live); risen.removeAll { it.substringBeforeLast('|') !in live } }
 
     /** What a move from [from] to [to] is, with [live] the pages on the stack once it is made. */
     sealed interface Turn {
@@ -480,8 +490,8 @@ object Lift {
     fun spec(t: Turn, depth: Int = 0): ContentTransform = when {
         // The picture travels above both pages (see Travel). The new page waits unseen until it has arrived.
         t is Turn.Open && t.fly != null -> fadeIn(tween(FLY_SEAM_MS, delayMillis = FLY_MS - FLY_SEAM_MS)) togetherWith held(FLY_MS)
-        // Back: the words go first, then the page is let go and only its picture returns to the card.
-        t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith held(FLY_SEAM_MS)
+        // Back: the picture is on its way to the card in the first frame. What stood on it goes with the page.
+        t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith held(0)
         else -> plain(t)
     }.apply { targetContentZIndex = depth.toFloat() }
 
@@ -547,24 +557,25 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
     val met = remember { Lift.midway }
     // 0 on the card, 1 across the whole screen.
     val way = remember { androidx.compose.animation.core.Animatable(met ?: if (out) 0f else 1f) }
-    val seen = remember { androidx.compose.animation.core.Animatable(if (met != null || (out && !fly.still)) 1f else 0f) }
+    val seen = remember { androidx.compose.animation.core.Animatable(if (met != null || !out || !fly.still) 1f else 0f) }
     val logo = fly.logo?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
     // Where the page's own lettering stands. Kept, for the way back: the page is gone by then.
     val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     Lift.landing?.let { spot[0] = it }
     androidx.compose.runtime.DisposableEffect(Unit) { Lift.aloft = logo != null && fly.logoFrom != null; onDispose { Lift.aloft = false } }
     LaunchedEffect(Unit) {
-        val beat = tween<Float>(Lift.FLY_MS, easing = FastOutSlowInEasing)
+        // The app's own spring for pages: it starts at once and takes on the speed a journey turned back already had.
+        val beat = androidx.compose.animation.core.spring<Float>(1f, 300f, 0.002f)
+        val speed = if (met != null) Lift.pace else 0f
         if (out) {
             if (seen.value < 1f) launch { seen.animateTo(1f, tween(Lift.FLY_SEAM_MS)) }
-            way.animateTo(1f, beat) { Lift.midway = value }
+            way.animateTo(1f, beat, speed) { Lift.midway = value; Lift.pace = velocity }
             // The lettering stays on the picture until the page has its own. Never a page without a title.
             if (logo != null) kotlinx.coroutines.withTimeoutOrNull(HOLD_MS) { androidx.compose.runtime.snapshotFlow { Lift.landing }.first { it != null } }
             Lift.midway = null; Lift.aloft = false
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         } else {
-            if (seen.value < 1f) seen.animateTo(1f, tween(Lift.FLY_SEAM_MS))
-            way.animateTo(0f, beat) { Lift.midway = value }
+            way.animateTo(0f, beat, speed) { Lift.midway = value; Lift.pace = velocity }
             Lift.midway = null; Lift.aloft = false
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         }
@@ -582,17 +593,18 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
                 layout(c.maxWidth, c.maxHeight) {
                     b.placeWithLayer(r.left.toInt(), r.top.toInt()) {
                         alpha = seen.value; clip = true
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value))
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value).coerceIn(0f, 1f))
                     }
                 }
             },
         ) {
-            app.aurora.tv.ui.components.Art(fly.small, androidx.compose.ui.Modifier.fillMaxSize())
+            if (fly.small == null) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().drawBehind { drawRect(androidx.compose.ui.graphics.lerp(G.surfaceHi, G.ground, way.value.coerceIn(0f, 1f))) })
+            else app.aurora.tv.ui.components.Art(fly.small, androidx.compose.ui.Modifier.fillMaxSize())
             // A poster turns into the wide picture on its way.
             if (fly.large != fly.small) app.aurora.tv.ui.components.Art(fly.large, androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = (way.value * 2f - 0.3f).coerceIn(0f, 1f) },
                 alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent)
             // The dark side of the page's picture arrives with it, so the words come up on their own ground.
-            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
+            if (fly.small != null) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.9f), 0.5f to G.artShade.copy(alpha = 0.28f), 0.74f to androidx.compose.ui.graphics.Color.Transparent)))
         }
         val start = fly.logoFrom
@@ -607,6 +619,27 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
             }, scale = androidx.compose.ui.layout.ContentScale.Fit, alignment = androidx.compose.ui.Alignment.BottomStart, placeholder = androidx.compose.ui.graphics.Color.Transparent, ink = true)
         }
     }
+}
+
+/**
+ * A line of a title page's words, [at] in their order. On the first visit it rises into place once the page's
+ * picture has arrived, a beat after the line above it. It is there to be pressed all the while.
+ */
+@Composable
+fun androidx.compose.ui.Modifier.arrives(at: Int): androidx.compose.ui.Modifier {
+    if (Motion.reduced || !Lift.on || Lift.strained) return this
+    // Once for each page: back from a player, or from one of its own tabs, the words stand where they were left.
+    val line = "${LocalNav.current.here}|$at"
+    val first = remember(line) { line !in Lift.risen }
+    if (!first) return this
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        Lift.risen += line
+        val left = Lift.askedAt + Lift.FLY_MS - Lift.FLY_SEAM_MS - android.os.SystemClock.uptimeMillis()
+        kotlinx.coroutines.delay(left.coerceIn(0L, Lift.FLY_MS.toLong()) + at * 40L)
+        a.animateTo(1f, Motion.soft())
+    }
+    return graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1f - a.value) * 12.dp.toPx() }
 }
 
 /** How long the lettering waits on the picture for a page whose words are still on their way. */

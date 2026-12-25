@@ -142,7 +142,7 @@ fun TasteSeedScreen() {
     }
 
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 4.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
             Row(Modifier.padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T("What do you love?", Type.headline)

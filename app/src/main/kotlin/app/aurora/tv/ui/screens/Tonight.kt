@@ -153,10 +153,10 @@ fun TonightStrip(plain: List<Bill>, day: LocalDate, restore: String?, onTile: (S
     val state = rememberLazyListState(at)
     Column(Modifier.padding(bottom = 16.dp)) {
         // The same distance over its tiles as every row's name keeps.
-        Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T("Tonight", Type.heading)
+        Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp)) {
+            T("Tonight", Type.heading, Modifier.alignByBaseline())
             Gap(w = 8.dp)
-            T(programmeDay(day), Type.meta, color = G.onArtDim, shadow = true)
+            T(programmeDay(day), Type.meta, Modifier.alignByBaseline(), color = G.onArtDim, shadow = true)
         }
         CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(bill, key = { it.key }) { b ->

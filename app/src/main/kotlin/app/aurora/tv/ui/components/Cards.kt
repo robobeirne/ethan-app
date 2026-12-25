@@ -1,7 +1,6 @@
 package app.aurora.tv.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,10 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -37,6 +38,7 @@ import app.aurora.silo.ExternalRating
 import app.aurora.silo.Item
 import app.aurora.silo.cardScore
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.Look
 import app.aurora.tv.ui.theme.Marquee
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
@@ -48,6 +50,9 @@ val LocalTopTen = compositionLocalOf<Map<String, Int>> { emptyMap() }
 
 /** Which score cards draw: "off", "imdb", "rt" or "best". Set once at the root from Settings. */
 val LocalCardScore = compositionLocalOf { "off" }
+
+/** The ground of a score that stands on a picture: dark enough to read on snow, clear enough to belong to the picture. */
+private val MARK = Color(0xB8101012)
 
 /** A title's score on its artwork: "8.3" or "93%" in a dark tab, read at a glance from the sofa. */
 @Composable
@@ -116,15 +121,13 @@ fun TitleCard(
         }
         // The score sits bottom right, the one corner a wide card leaves free. Episodes carry none.
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPad)) }
-        // One mark along the top of a card. What is new about a title says more than its rank.
+        // The art is left alone: at rest a dot for what is new and a plain count. The word for it comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
-        if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
-        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
-        else if (item.played && !item.isSeries) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
-        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries)
+        CardWord(f, callout?.short ?: "Top 10".takeIf { rank != null && item.progress == null }, Modifier.align(Alignment.TopStart))
         val p = item.progress
         if (showProgress && p != null) {
-            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp))
+            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), height = 3.dp, color = filmLine(img))
         }
     }
 }
@@ -161,18 +164,15 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null,
                focusRequester: FocusRequester? = null, score: Boolean = true, news: Boolean = true) {
     Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null),
-        aura = item.posterUrl ?: item.seriesPosterUrl, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) {
+        aura = item.posterUrl ?: item.seriesPosterUrl, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) { f ->
         Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), color = if (item.seriesPosterUrl == null) G.ink else G.onArt, maxLines = 3, shadow = true)
-        // Top left is free on a poster: marks sit top right, the callout and progress along the bottom.
         val mark = if (score) item.cardScore(LocalCardScore.current) else null
         if (mark != null) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
-        // One short word on a poster, over the sky of the picture and never over the title at its foot.
-        else if (news) calloutOf(item)?.let { CalloutStrip(it, Modifier.align(Alignment.TopStart), if (it == Callout.Finale) it.short else "New") }
-        if (mark == null && LocalTopTen.current[item.detailTarget] != null && item.progress == null && calloutOf(item) == null) TopTenMark(Modifier.align(Alignment.TopStart))
-        if (item.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
-        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
-        item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+        val callout = calloutOf(item).takeIf { news }
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played)
+        if (mark == null) CardWord(f, callout?.short ?: "Top 10".takeIf { LocalTopTen.current[item.detailTarget] != null && item.progress == null }, Modifier.align(Alignment.TopStart))
+        item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item.posterUrl ?: item.seriesPosterUrl)) }
     }
 }
 
@@ -206,43 +206,61 @@ private fun Numeral(text: String, modifier: Modifier) {
     }
 }
 
+/** The word for what is special about a title, on its card while it has focus: a quiet dark pill, top left. */
 @Composable
-fun TopTenMark(modifier: Modifier) = Mark("Top 10", modifier)
-
-@Composable
-fun CalloutStrip(c: Callout, modifier: Modifier, word: String = c.short) = Mark(word, modifier)
-
-/** The one mark a card carries: a quiet dark pill with white words, top left, the same on every shelf. */
-@Composable
-fun Mark(word: String, modifier: Modifier = Modifier) {
-    Box(modifier.padding(8.dp).clip(CircleShape).background(MARK).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        T(word, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
+private fun CardWord(on: Boolean, word: String?, modifier: Modifier) {
+    if (word == null) return
+    androidx.compose.animation.AnimatedVisibility(on, modifier, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(G.fast)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(G.fast))) {
+        Box(Modifier.padding(8.dp).clip(CircleShape).background(Color(0xB8101012)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+            T(word, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 
-/** The ground of every mark that stands on a picture: dark enough to read on snow, clear enough to belong to the picture. */
-private val MARK = Color(0xB8101012)
-
+/**
+ * The top right corner of a card: a small dot for what is new, then a tick for a watched title or how many episodes are
+ * left. Plain marks on the picture itself. A soft shade in the corner alone keeps them readable on snow.
+ */
 @Composable
-fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    // A quiet dark disc: the accent red is for what is new and for progress, and a red tick reads as a fault.
-    Box(modifier.padding(8.dp).size(22.dp).clip(CircleShape).background(MARK), contentAlignment = Alignment.Center, content = content)
+private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean) {
+    val left = if (tick) null else episodesLeft(item)
+    if (!news && !tick && left == null) return
+    Row(modifier.cornerShade().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (news) Box(Modifier.size(6.dp).background(Color.White, CircleShape))
+        if (tick) Icon(Icons.check, 14.dp, Color.White)
+        else if (left != null) T(if (left > 999) "999+" else left.toString(), Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
+    }
 }
+
+/** Night in the top right corner of a picture, gone before it is noticed. */
+private fun Modifier.cornerShade(): Modifier = drawBehind {
+    val r = 52.dp.toPx(); val at = androidx.compose.ui.geometry.Offset(size.width, 0f)
+    drawCircle(Brush.radialGradient(0f to Color(0xA6000000), 0.45f to Color(0x59000000), 1f to Color.Transparent, center = at, radius = r), r, at)
+}
+
+/** The one tick on a still or a picture: watched. */
+@Composable
+fun WatchedMark(modifier: Modifier) = Box(modifier.cornerShade().padding(8.dp)) { Icon(Icons.check, 14.dp, Color.White) }
+
+/** The colour of the line that shows how far a film is: the film's own light, as in the player. White until it is known. */
+@Composable
+fun filmLine(url: String?): Color {
+    if (!app.aurora.tv.ui.theme.Aura.on || Look.now.spec.mono) return Color.White
+    val graph = app.aurora.tv.LocalGraph.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val c by androidx.compose.runtime.produceState(FILM_LINES[url.orEmpty()] ?: Color.White, url) {
+        if (url == null || FILM_LINES[url] != null) return@produceState
+        graph.catalog.imageUrl(url)?.let { artMood(ctx, it) }?.let { m -> value = app.aurora.tv.ui.theme.Aura.bright(m).also { FILM_LINES[url] = it } }
+    }
+    return c
+}
+private val FILM_LINES = java.util.concurrent.ConcurrentHashMap<String, Color>()
 
 /**
  * Episodes not yet watched on a series not finished, started or not, as Jellyfin counts them.
  * Null on films, on finished series and when Silo sends no count.
  */
 fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)
-
-/** The count of unwatched episodes in a poster's corner: the same quiet disc as the tick of a watched title. */
-@Composable
-fun LeftMark(left: Int, modifier: Modifier) {
-    val label = if (left > 999) "999+" else left.toString()
-    Box(modifier.padding(8.dp).defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape).background(MARK).padding(horizontal = if (label.length > 1) 8.dp else 4.dp), contentAlignment = Alignment.Center) {
-        T(label, Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
-    }
-}
 
 // ---------------------------------------------------------------- ratings
 
@@ -290,19 +308,10 @@ fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = fals
 private fun RatingMark(r: ExternalRating, label: String, big: Boolean) {
     val c = scoreColor(r)
     val value = r.display.ifBlank { r.score.toInt().toString() }
+    // One shape for every source: a dot in the score's colour, the score, who gave it.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (r.source) {
-            "metacritic" -> Box(Modifier.size(if (big) 24.dp else 20.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
-                T(value, Type.caption, color = Color.Black, size = 14.sp, weight = FontWeight.Black)
-            }
-            "imdb" -> Box(Modifier.clip(CircleShape).border(1.dp, c, CircleShape).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                T(value, Type.label, color = c, size = if (big) 16.sp else 14.sp, weight = FontWeight.ExtraBold)
-            }
-            else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(c))
-                T(" $value", Type.label, color = G.ink, size = if (big) 16.sp else 14.sp, weight = FontWeight.Bold)
-            }
-        }
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c))
+        T(value, Type.label, color = G.ink, size = if (big) 16.sp else 14.sp, weight = FontWeight.Bold)
         T(label, Type.caption, color = G.inkDim, size = 14.sp, maxLines = 1)
     }
 }

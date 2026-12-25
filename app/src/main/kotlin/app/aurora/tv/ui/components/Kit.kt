@@ -389,7 +389,7 @@ fun Keyboard(
 private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusRequester? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Focusable(onClick, Modifier.width(width).height(36.dp), shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong,
         label = label ?: if (icon == Icons.space) "Space" else "Delete") { f ->
-        Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(turning(if (f) G.focus else G.fill(0.12f)).value), contentAlignment = Alignment.Center) {
             val c = if (f) G.onFocus else G.ink
             if (label != null) T(label, Type.label, color = c, size = 16.sp, weight = FontWeight.SemiBold)
             if (icon != null) Icon(icon, 18.dp, c)
@@ -413,16 +413,21 @@ object Toast {
     @Composable
     fun Host() {
         val text = message
+        val rise = androidx.compose.ui.platform.LocalDensity.current
+        // What it said stays on it while it goes.
+        val said = androidx.compose.runtime.remember { arrayOf("") }
+        if (text != null) said[0] = text
         androidx.compose.runtime.LaunchedEffect(serial) { if (message != null) { kotlinx.coroutines.delay(standMs); message = null } }
         androidx.compose.animation.AnimatedVisibility(
             text != null,
-            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(G.fast)) + androidx.compose.animation.slideInVertically(app.aurora.tv.ui.theme.Motion.soft()) { with(rise) { 24.dp.roundToPx() } },
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(G.fast)),
         ) {
             Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
                 Box(
                     Modifier.background(G.panel, RoundedCornerShape(G.rCard)).padding(horizontal = 24.dp, vertical = 8.dp)
                         .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
-                ) { T(text ?: "", Type.label) }
+                ) { T(said[0], Type.label) }
             }
         }
     }

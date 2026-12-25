@@ -60,7 +60,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
@@ -145,10 +147,18 @@ fun Focusable(
                 if (label != null) contentDescription = label
                 if (onLongClick != null) customActions = listOf(CustomAccessibilityAction("More actions") { onLongClick(); true })
             }
-            .graphicsLayer {
-                // A button grows by the same few points whatever its width: in proportion, a long one ran into its neighbour.
-                val k = if (ring || size.width <= 0f || scale <= 1f) s else 1f + (s - 1f) * minOf(1f, 7.dp.toPx() / ((scale - 1f) * size.width))
-                scaleX = k; scaleY = k; if (fromLeft) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+            .then(if (ring || scale <= 1f) Modifier.graphicsLayer {
+                scaleX = s; scaleY = s; if (fromLeft) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+            // A button grows by the same few points whatever its width, and asks its row for them: the ones beside it step
+            // aside on the same spring, so the space between never closes. It grows to the right, off the page's margin.
+            else Modifier.layout { m, c ->
+                val p = m.measure(c)
+                val full = minOf(GROW.toPx(), (scale - 1f) * p.width)
+                val more = (full * (lit.value.coerceAtLeast(0f) * if (Motion.reduced) 0f else 1f)).toInt()
+                val w = c.constrainWidth(p.width + more)
+                val k = if (p.width > 0) w / p.width.toFloat() else 1f
+                layout(w, p.height) { p.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) } }
+            })
             // Light falls from the ring onto what lies around it, in the artwork's colour, and fades to nothing.
             .then(if (glow) Modifier.drawBehind { Glow.draw(this, halo, lit.value * 0.5f, G.cardRadius) } else Modifier)
             .then(if (ring) Modifier.drawWithContent {
@@ -175,6 +185,9 @@ val LocalOnArt = androidx.compose.runtime.staticCompositionLocalOf { false }
 @Composable fun inkHere(): Color = if (LocalOnArt.current) G.onArt else G.ink
 @Composable fun inkDimHere(): Color = if (LocalOnArt.current) G.onArtDim else G.inkDim
 @Composable fun fillHere(alpha: Float): Color = if (LocalOnArt.current) G.artFill(alpha) else G.fill(alpha)
+
+/** How much wider a button in focus stands. */
+private val GROW = 8.dp
 
 /** True inside a control that has focus. The Noir look gives the picture there its colours back. */
 val LocalLit = androidx.compose.runtime.compositionLocalOf { false }
@@ -248,7 +261,9 @@ fun Art(
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
                 colorFilter = if (mono || grey) MONO else null,
-                modifier = if (!ink || alignment == Alignment.BottomCenter) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
+                // A picture cut to fit a card is drawn a hair past its edges: rounded to whole points it left a pale line of ground at the foot.
+                modifier = if (scale == ContentScale.Crop && !obscure) Modifier.fillMaxSize().drawWithContent { scale(1f + 2f / size.minDimension.coerceAtLeast(200f)) { this@drawWithContent.drawContent() } }
+                else if (!ink || alignment == Alignment.BottomCenter) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
                     // The letters stand on the line. Their shadow or glow may reach past it.
                     val m = InkOnly.margins[resolved] ?: return@graphicsLayer
                     val fit = minOf(size.width / m.width, size.height / m.height)
@@ -289,6 +304,10 @@ private object InkOnly {
         }
         for (y in 0 until h) { input.getPixels(row, 0, w, 0, y, w, 1); note(all, y, DUST); note(ink, y, INK) }
         if (ink[1] < ink[0] || ink[3] < ink[2]) return input
+        // The faint end of a shadow lies under [DUST]: a little clear room is kept round it, or it stops at a straight edge.
+        val room = (h / 24).coerceIn(4, 24)
+        all[0] = (all[0] - room).coerceAtLeast(0); all[1] = (all[1] + room).coerceAtMost(w - 1)
+        all[2] = (all[2] - room).coerceAtLeast(0); all[3] = (all[3] + room).coerceAtMost(h - 1)
         val cw = all[1] - all[0] + 1; val ch = all[3] - all[2] + 1
         margins[url] = Margin((ink[0] - all[0]).toFloat(), (all[3] - ink[3]).toFloat(), cw.toFloat(), ch.toFloat())
         val cut = if (cw == w && ch == h) input else android.graphics.Bitmap.createBitmap(input, all[0], all[2], cw, ch)
@@ -297,7 +316,7 @@ private object InkOnly {
     }
 }
 /** Below this a pixel shows nothing at all. */
-private const val DUST = 5
+private const val DUST = 1
 /** Below this a pixel is glow or dust, not a letter. */
 private const val INK = 40
 
@@ -350,8 +369,8 @@ fun PillButton(
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
         Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
-            val bg = if (f) G.focus else fillHere(if (active || lead) 0.42f else 0.16f)
-            val fg = if (f) G.onFocus else inkHere()
+            val bg by turning(if (f) G.focus else fillHere(if (active || lead) 0.42f else 0.16f))
+            val fg by turning(if (f) G.onFocus else inkHere())
             Column(Modifier.background(bg)) {
                 Row(
                     (if (text == null) Modifier.size(h) else Modifier.height(h).padding(horizontal = if (lead) 24.dp else 16.dp)),
@@ -368,6 +387,11 @@ fun PillButton(
         if (on && text == null && label != null) UnderWord(label, h)
     }
 }
+
+/** A control's colour on its way: focus arrives over a few frames, with the size, and never in one. */
+@Composable
+fun turning(to: Color): androidx.compose.runtime.State<Color> = androidx.compose.animation.animateColorAsState(to, tween(Motion.ms(TURN_MS)), label = "turn")
+private const val TURN_MS = 90
 
 /** A word under a round button, laid over whatever is below: it takes no room, so nothing moves when it comes. */
 @Composable
@@ -409,7 +433,7 @@ fun Skeleton(modifier: Modifier, shape: Shape = RoundedCornerShape(G.cardRadius)
 /** A row heading, aligned with the first card. */
 @Composable
 fun RowHeading(text: String, modifier: Modifier = Modifier, position: Int? = null, count: Int = 0) {
-    Row(modifier.padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
         T(app.aurora.silo.look.RowNames.plain(text), Type.heading, Modifier.weight(1f, fill = false), maxLines = 1)
         // Where focus is in a long row, like the page marks other TV apps draw.
         if (position != null && count > 6) { Gap(w = 12.dp); T("${position + 1} of $count", Type.caption) }
