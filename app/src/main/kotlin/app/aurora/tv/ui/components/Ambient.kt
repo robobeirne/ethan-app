@@ -62,7 +62,22 @@ fun ThemeMusic(item: Item) {
     LaunchedEffect(player) {
         repeat(20) { player.volume = 0.3f * (it + 1) / 20f; delay(100) }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(player) { onDispose { fadeAway(player.volume, { player.volume = it }) { player.release() } } }
+}
+
+/** How long the music takes to go once its page is left. */
+internal const val MUSIC_OUT_MS = 600L
+
+/** Takes a sound from [from] down to nothing over [MUSIC_OUT_MS], then calls [done]. The page is gone by then, so it runs on the main thread by itself. */
+internal fun fadeAway(from: Float, set: (Float) -> Unit, done: () -> Unit) {
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    val steps = 12
+    for (i in 1..steps) main.postDelayed({
+        // The ear hears loudness in ratios: a square falls evenly.
+        val left = 1f - i / steps.toFloat()
+        set(from * left * left)
+        if (i == steps) done()
+    }, MUSIC_OUT_MS * i / steps)
 }
 
 /**

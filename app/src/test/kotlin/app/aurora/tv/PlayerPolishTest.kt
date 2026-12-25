@@ -136,9 +136,10 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Captions))
         snap("179-track-details")
-        assertTrue("the codec in plain words", has("Dolby Digital+ · 5.1 · Default"))
-        assertTrue(has("AAC · Stereo"))
-        assertTrue("subtitle formats too", has("SRT"))
+        assertTrue("the name on the box, and how many speakers", has("Dolby Digital+ · 5.1"))
+        assertTrue(has("Stereo"))
+        assertFalse("no word only an engineer knows", has("AAC") || has("SRT"))
+        assertTrue("what the third one does is said", has("Sounds are described too"))
         snap("179-track-details")
     }
 
@@ -146,14 +147,14 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Captions))
         click("French")
-        keys(listOf(Key.Captions))
-        click("Early or late?")
+        assertTrue("the sheet stays after a pick", has("How they look"))
+        click("Too early or too late?")
         assertTrue(has("Subtitle timing"))
         assertTrue(has("Original timing"))
         assertFalse("nothing to save yet", has("Use "))
         click("0.1 s later"); click("0.1 s later"); click("0.1 s later")
         assertTrue("the draft shows", has("0.3 s later"))
-        assertTrue("and waits for a yes", has("Not saved yet"))
+        assertTrue("it is on the film at once, and waits for a yes", has("On the film now, not saved yet"))
         assertTrue(has("Use 0.3 s later"))
         snap("180-subtitle-delay")
         click("1 s earlier")
@@ -217,6 +218,7 @@ class PlayerPolishTest {
         val two = read { graph.demoCatalog.watch("s0e1x2") }
         assertTrue("episode two is up: ${two.title}", has(two.title))
         keys(listOf(Key.MediaPrevious), after = 3000)
+        keys(listOf(Key.DirectionDown), after = 600) // the name stands with the controls
         assertTrue("episode one plays: ${one.title}", has(one.title))
         assertFalse(has(two.title))
     }
