@@ -253,12 +253,14 @@ class CinemaNightTest {
     @Test fun aFilmEndsOnItsOwnPage() {
         val film = read { graph.demoCatalog.watch("m0") }
         show(Route.Player(PlayRequest("m0", startAt = film.totalSeconds - 3))); settle(4000)
-        assertTrue(has("THE END"))
-        assertTrue(has(film.title))
+        assertTrue(has("The end"))
+        assertTrue("its name, in its own lettering or in type", has(film.title) || rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(film.title)).fetchSemanticsNodes().isNotEmpty())
         assertTrue(has("How was it?"))
-        assertTrue("a second feature is offered", has("SECOND FEATURE"))
-        assertTrue("focus starts on the middle thumb: ${focusedLabel()}", focusedLabel().contains("I like this"))
+        assertTrue("a second feature is offered", has("Second feature"))
+        assertTrue("what follows leads: ${focusedLabel()}", focusedLabel().startsWith("Play "))
         snap("130-film-end")
+        keys(listOf(Key.DirectionLeft, Key.DirectionLeft), 300)
+        assertTrue("the thumbs are to the left: ${focusedLabel()}", focusedLabel().contains("I like this"))
         keys(listOf(Key.Enter))
         assertTrue(has("Rated."))
         assertEquals("the thumb is saved as Silo's 7", 7, read { graph.demoCatalog.watch("m0") }.userRating)
@@ -268,9 +270,9 @@ class CinemaNightTest {
         val film = read { graph.demoCatalog.watch("m0") }
         show(Route.Player(PlayRequest("m0", startAt = film.totalSeconds - 120)))
         settle(3000) // the controls hide themselves
-        assertFalse(has("THE END"))
+        assertFalse(has("The end"))
         back()
-        assertTrue("Back in the credits opens the end page: focus ${focusedLabel()}, controls ${has("Ends ")}", has("THE END"))
+        assertTrue("Back in the credits opens the end page: focus ${focusedLabel()}, controls ${has("Ends ")}", has("The end"))
         assertTrue(has("How was it?"))
     }
 
@@ -318,7 +320,9 @@ class CinemaNightTest {
         rule.onNodeWithText("Sleep timer").performClick(); settle(1200)
         assertTrue(has("End of film"))
         snap("133-sleep-timer")
-        rule.onNodeWithText("30 min").performClick(); settle(2000)
+        rule.onNodeWithText("30 min").performClick(); settle(1000)
+        assertTrue("the pick leaves the sheet open", has("End of film"))
+        back(1000)
         assertTrue("the controls count it down", has("Sleep in 30 minutes"))
     }
 

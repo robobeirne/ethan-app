@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -76,8 +78,6 @@ import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
-import app.aurora.tv.ui.components.TitleArt
-import app.aurora.tv.ui.theme.Aura
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.T
@@ -96,6 +96,8 @@ import kotlinx.datetime.toKotlinLocalTime
 
 /** How far up the screen the bar reaches with its buttons, and the share of the picture subtitles keep clear of. */
 internal val BAR_H = 180.dp
+/** The line under the buttons, while it still shows. */
+internal val HINT_H = 26.dp
 internal const val BAR_SHARE = 0.35f
 /** The same for the quiet line a film opens with. */
 internal const val QUIET_SHARE = 0.17f
@@ -108,15 +110,15 @@ internal fun easedShade(color: Color, most: Float, up: Boolean = false, steps: I
         t to color.copy(alpha = most * x * x * (3 - 2 * x))
     })
 
-/** A plate for words or a button which stand on the bare film: dark enough to read over a lit window, and round. */
+/** Glass for words or a button which stand on the bare film: clear enough to see the film through, dark enough to read over a lit window, with a light edge which draws its shape over night and over snow. */
 @Composable
-internal fun Modifier.plate(): Modifier = background(G.artShade.copy(alpha = 0.78f), CircleShape)
+internal fun Modifier.plate(edge: Float = 0.28f): Modifier = background(G.artShade.copy(alpha = 0.62f), CircleShape).border(1.dp, G.onArt.copy(alpha = edge), CircleShape)
 
-/** A button on the bare film: dark glass at rest, so it reads over snow and over night, and the look's focus colour in focus. */
+/** A button on the bare film: glass with a bright edge at rest, and the look's focus colour in focus. */
 @Composable
 internal fun FilmButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focus: FocusRequester, onClick: () -> Unit) {
     Focusable(onClick, Modifier, CircleShape, scale = 1.04f, ring = false, focusRequester = focus, label = text) { f ->
-        Row(Modifier.background(if (f) G.focus else G.artShade.copy(alpha = 0.78f)).height(44.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.then(if (f) Modifier.background(G.focus) else Modifier.plate(0.6f)).height(44.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             val fg = if (f) G.onFocus else G.onArt
             if (icon != null) { Icon(icon, 18.dp, fg); Gap(w = 8.dp) }
             T(text, Type.label, color = fg, maxLines = 1)
@@ -151,6 +153,10 @@ internal fun AnimatedVisibilityScope.Controls(
     playFocus: FocusRequester, scrubFocus: FocusRequester, back: Double, forward: Double,
     onPlayPause: () -> Unit, onScrub: (Double?) -> Unit, onCommitScrub: () -> Unit,
     onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onUp: (() -> Unit)? = null, onStrip: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
+    /** Up from the buttons, where a button stands on the film above them. */
+    onSkip: (() -> Unit)? = null,
+    /** True while the line on what Down brings is still worth its room. */
+    hint: Boolean = false,
 ) {
     val density = LocalDensity.current
     val rise = with(density) { 16.dp.roundToPx() }
@@ -184,8 +190,9 @@ internal fun AnimatedVisibilityScope.Controls(
                     // Each button says its name at rest, most wanted first. The film's own time line does the jumping.
                     Row(
                         Modifier.onPreviewKeyEvent { ev ->
-                            if (ev.key.nativeKeyCode != AKey.KEYCODE_DPAD_DOWN || onMore == null) false
-                            else { if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) onMore(); true }
+                            val go = when (ev.key.nativeKeyCode) { AKey.KEYCODE_DPAD_DOWN -> onMore; AKey.KEYCODE_DPAD_UP -> onSkip; else -> null }
+                            if (go == null) false
+                            else { if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) go(); true }
                         }.focusGroup(),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -202,9 +209,15 @@ internal fun AnimatedVisibilityScope.Controls(
                         if (chapters.size > 1 || onStrip != null) BarButton(if (chapters.size > 1) "Chapters" else "Jump to", Icons.grid) { onPanel(Panel.Chapters) }
                         BarButton("Playback", Icons.speed, value = if (e.speed != 1f) "${fmtSpeed(e.speed)}×" else null) { onPanel(Panel.Speed) }
                     }
-                    // What Down brings, said once under the buttons.
-                    Row(Modifier.padding(top = 8.dp).height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // What Down brings: said under the buttons for a moment, the first few times, and never again once Down was pressed.
+                    if (hint) {
+                        val context = LocalContext.current
+                        var said by remember { mutableStateOf(true) }
+                        LaunchedEffect(Unit) { if (onMore != null) MoreHint.shown(context); delay(MoreHint.STAY_MS); said = false }
+                        val lit by animateFloatAsState(if (said) 1f else 0f, Motion.soft(), label = "hint")
+                        Row(Modifier.height(HINT_H).padding(top = 8.dp).graphicsLayer { alpha = lit }, verticalAlignment = Alignment.CenterVertically) {
                         if (onMore != null) { Icon(Icons.chevronDown, 14.dp, G.onArtDim); Gap(w = 8.dp); T("Continue Watching and cast", Type.caption, color = G.onArtDim, maxLines = 1) }
+                        }
                     }
                 }
             }
@@ -213,16 +226,16 @@ internal fun AnimatedVisibilityScope.Controls(
 }
 
 /** The height of the name's line at the top. */
-private val NAME_H = 44.dp
+internal val NAME_H = 44.dp
+/** How much lower the name stands under a channel's line. */
+internal val CHANNEL_LINE = 24.dp
 
-/** The title in its own lettering where it has some, with the episode under a series' name. */
+/** What stands round the name: a channel's line above it and an episode's under it. The name itself is [StageName], drawn over the curtain and the film as one. */
 @Composable
 private fun FilmName(w: Item, channel: Channel?, modifier: Modifier) {
-    val art = !w.logoUrl.isNullOrBlank() && LocalGraph.current.features.titleArt
     Column(modifier.widthIn(max = 480.dp)) {
-        if (channel != null) { T("Channel ${channel.number} · ${channel.name}", Type.label, color = G.onArtDim, maxLines = 1); Gap(h = 4.dp) }
-        if (art) TitleArt(w, maxWidth = 260.dp, height = NAME_H)
-        else Box(Modifier.height(NAME_H), contentAlignment = Alignment.BottomStart) { T(if (w.isEpisode) w.seriesTitle ?: w.title else w.title, Type.headline, color = G.onArt, maxLines = 1) }
+        if (channel != null) Box(Modifier.height(CHANNEL_LINE)) { T("Channel ${channel.number} · ${channel.name}", Type.label, color = G.onArtDim, maxLines = 1) }
+        Gap(h = NAME_H)
         if (w.isEpisode) { Gap(h = 8.dp); T(listOfNotNull(w.episodeLabel, w.title).joinToString(" · "), Type.label, color = G.onArtDim, maxLines = 1) }
     }
 }
@@ -268,7 +281,7 @@ internal fun Scrubber(
     // 8 pixels at rest and 14 in focus.
     val thick by animateFloatAsState(if (focused) 7f else 4f, Motion.brisk(), label = "line")
     val knob by animateFloatAsState(if (focused) 1f else 0f, Motion.brisk(), label = "knob")
-    val film = Aura.accent
+    val film = filmLight()
 
     Column {
         if (scrubSec != null) BoxWithConstraints(Modifier.fillMaxWidth()) {
