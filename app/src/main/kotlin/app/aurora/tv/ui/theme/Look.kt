@@ -50,6 +50,8 @@ class Palette(val spec: LookSpec, /** Stronger contrast: quiet words come up to 
     /** The big picture has an edge and the page goes on under it, in place of a picture that fills the screen. */
     val framed: Boolean get() = spec.bleed || spec.scope
     val marks = spec.marks.map { Color(it) }
+    /** The page is plain black: a card needs a line of its own to end on. */
+    val blackPage: Boolean = spec.ground == 0xFF000000L
     val styles by lazy { Type.Styles(this) }
 
     /** [quiet] as it is, or with stronger contrast brought toward the ink until it stands [least] to one on every ground a page has. */

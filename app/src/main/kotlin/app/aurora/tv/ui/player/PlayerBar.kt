@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -110,6 +111,25 @@ internal fun easedShade(color: Color, most: Float, up: Boolean = false, steps: I
         val x = if (up) 1f - t else t
         t to color.copy(alpha = most * x * x * (3 - 2 * x))
     })
+
+/** The dark of the player: the film's own colour with its light taken out, so what stands over the film belongs to it. */
+@Composable
+internal fun filmDark(base: Color = G.artShade): Color = if (app.aurora.tv.ui.theme.Aura.on && app.aurora.tv.ui.theme.Aura.lit) darkOf(app.aurora.tv.ui.theme.Aura.color, base) else base
+internal fun darkOf(film: Color, base: Color): Color { val top = maxOf(film.red, film.green, film.blue, 0.01f); val k = DEEP / top; return androidx.compose.ui.graphics.lerp(base, Color(film.red * k, film.green * k, film.blue * k), 0.8f) }
+/** The brightest any channel of that dark may be. */
+private const val DEEP = 0.17f
+/** How much of the film's light the ground under words takes: enough for grey words over a white wall. */
+internal const val HOLDS = 0.84f
+
+/** How dark the ground under words is [t] of the way down: up from nothing over the first [rise] of it, then even to the foot. */
+internal fun footAlpha(t: Float, rise: Float, most: Float = HOLDS): Float { val x = (t / rise).coerceIn(0f, 1f); return most * x * x * (3 - 2 * x) }
+
+/** The ground of what stands on the foot of a film. It begins [up] above the words, holds them all alike, and is no taller than they need. */
+internal fun Modifier.onFilm(dark: Color, up: androidx.compose.ui.unit.Dp, most: Float = HOLDS): Modifier = drawWithCache {
+    val u = up.toPx(); val h = size.height + u; val rise = (u * 1.25f / h).coerceIn(0.05f, 1f)
+    val brush = Brush.verticalGradient(*Array(17) { i -> val t = rise * i / 16f; t to dark.copy(alpha = footAlpha(t, rise, most)) }, 1f to dark.copy(alpha = most), startY = -u, endY = size.height)
+    onDrawBehind { drawRect(brush, androidx.compose.ui.geometry.Offset(0f, -u), androidx.compose.ui.geometry.Size(size.width, h)) }
+}
 
 /** Glass for words or a button which stand on the bare film: clear enough to see the film through, dark enough to read over a lit window, with a light edge which draws its shape over night and over snow. */
 @Composable
@@ -165,9 +185,9 @@ internal fun AnimatedVisibilityScope.Controls(
     // The bar rises into its place and the name drops into its own, on the spring every panel moves on.
     val fromBelow = Modifier.animateEnterExit(if (Motion.reduced) EnterTransition.None else slideInVertically(Motion.soft()) { rise }, if (Motion.reduced) ExitTransition.None else slideOutVertically(Motion.soft()) { rise })
     val fromAbove = Modifier.animateEnterExit(if (Motion.reduced) EnterTransition.None else slideInVertically(Motion.soft()) { -drop }, if (Motion.reduced) ExitTransition.None else slideOutVertically(Motion.soft()) { -drop })
+    val dark = filmDark()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(180.dp).background(easedShade(G.artShade, 0.74f, up = true)))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (open) 280.dp else 200.dp).background(easedShade(G.artShade, if (open) 0.97f else 0.82f)))
+        Box(Modifier.fillMaxWidth().height(180.dp).background(easedShade(dark, 0.74f, up = true)))
 
         FilmName(w, channel, Modifier.then(fromAbove).padding(start = G.contentX, top = G.safeTop))
 
@@ -182,7 +202,8 @@ internal fun AnimatedVisibilityScope.Controls(
             if (sleep != null) { Gap(h = 8.dp); Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.moon, 14.dp, G.onArtDim); Gap(w = 8.dp); T(sleep, Type.label, color = G.onArtDim, maxLines = 1) } }
         }
 
-        Column(Modifier.align(Alignment.BottomStart).then(fromBelow).fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = G.safeBottom)) {
+        // Whole from the line down: the times, the buttons and the sleep timer read over a lit window as over the night.
+        Column(Modifier.align(Alignment.BottomStart).then(fromBelow).fillMaxWidth().onFilm(dark, up = 96.dp).padding(start = G.contentX, end = G.safeX, bottom = G.safeBottom)) {
             Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause, marks = marks, onUp = onUp, back = back, forward = forward, live = open)
             // The buttons push the line up as they come, so the line of the opening becomes the line of the bar.
             AnimatedVisibility(open, enter = fadeIn(Motion.soft()) + expandVertically(Motion.soft(), clip = false), exit = fadeOut(Motion.soft()) + shrinkVertically(Motion.soft(), clip = false)) {

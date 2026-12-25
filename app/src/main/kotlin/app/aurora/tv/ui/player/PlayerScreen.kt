@@ -1750,6 +1750,9 @@ fun PlayerScreen(initial: PlayRequest) {
 
         // One name over the curtain and the film: from the page to the middle, and from there to the bar's corner, always lit.
         val barUp = phase == Phase.Playing && (controls || quiet) && panel == Panel.None && !postPlay && breakLeft == null
+        // Back takes it the same way home.
+        val mine = remember { nav.here }
+        androidx.compose.runtime.SideEffect { app.aurora.tv.ui.nav.Lift.home = titled?.let { app.aurora.tv.ui.nav.Lift.Home(mine, it, inBar = curtain || barUp) } }
         if (titled != null) StageName(titled, stage,
             at = when { !curtain || seekingTo != null -> NameAt.Bar; onPage && req.contentId == initial.contentId -> NameAt.Page; else -> NameAt.Centre },
             seen = curtain || barUp, from = from.name?.takeIf { req.contentId == initial.contentId }, barDrop = if (channel != null) CHANNEL_LINE else 0.dp)

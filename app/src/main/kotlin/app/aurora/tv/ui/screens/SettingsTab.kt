@@ -101,13 +101,10 @@ fun SettingsTab() {
             },
         ) {
             val whose = graph.store.profile?.name?.let { "For $it" }
-            // The wide letters leave no room beside the page's name: whose settings these are then stands under it, whole.
-            val apart = whose != null && app.aurora.tv.ui.theme.Look.now.spec.names.let { it == app.aurora.silo.look.Face.Wide || it == app.aurora.silo.look.Face.Serif }
+            // Whose settings these are stands under the page's name in every look, and the name keeps one line with the group's beside it.
             Box {
-                SettingsHeading("Settings", "", Type.page, Modifier.padding(start = 12.dp).offset(y = if (apart) (-8).dp else 0.dp)) {
-                    if (whose != null && !apart) { Gap(w = 12.dp); T(whose, Type.meta, Modifier.weight(1f).padding(bottom = 4.dp), maxLines = 1) }
-                }
-                if (whose != null && apart) T(whose, Type.caption, Modifier.align(Alignment.BottomStart).padding(start = 12.dp), maxLines = 1)
+                SettingsHeading("Settings", "", Type.page, Modifier.padding(start = 12.dp))
+                if (whose != null) T(whose, Type.caption, Modifier.align(Alignment.BottomStart).offset(y = 8.dp).padding(start = 12.dp), maxLines = 1)
             }
             Gap(h = 8.dp)
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
@@ -146,7 +143,10 @@ private fun NavRow(title: String, icon: ImageVector, on: Boolean, note: String?,
 }
 
 /** The look's scene stays a hint behind a page of small type: the ground comes up over it, from the foot to just under the top. */
-internal fun Modifier.calm(): Modifier = background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.92f else 0.08f), 0.34f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.66f), 1f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.92f)))
+internal fun Modifier.calm(): Modifier = if (app.aurora.tv.ui.theme.Look.now.scene == app.aurora.silo.look.Scene.Horizon && !app.aurora.tv.ui.theme.Look.now.strong)
+    // Neon keeps its sun in the corner no words reach: there the ground lets it through.
+    background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.ground.copy(alpha = 0.66f), 0.60f to G.ground.copy(alpha = 0.60f), 0.80f to Color.Transparent))
+else background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.92f else 0.08f), 0.34f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.66f), 1f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.92f)))
 
 /** What the setting in focus is for, shown in its own place beside the list. */
 class RowHelp(val title: String, val text: String, val hint: String? = null, val from: String? = null, val picture: Pictured? = null)

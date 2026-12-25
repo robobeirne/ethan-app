@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
@@ -108,7 +110,9 @@ private fun MenuFacts(item: Item, modifier: Modifier) {
  */
 @Composable
 fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = Side.Panel {
-    Side.Ground(item != null, 372.dp)
+    var tall by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Side.Ground(item != null, 372.dp) { with(density) { tall.toDp() } - G.safeTop }
     AnimatedVisibility(
         item != null, Modifier.fillMaxSize(),
         enter = sideIn(),
@@ -130,6 +134,7 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = S
                     .modal().semantics { paneTitle = "Actions for ${it.title}" }
                     // Long menus scroll: the last line is as reachable as the first.
                     .verticalScroll(rememberScrollState())
+                    .wrapContentHeight(Alignment.Top).onSizeChanged { tall = it.height }
                     .padding(horizontal = 24.dp, vertical = G.safeTop),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -242,7 +247,9 @@ fun OptionPanel(
     notes: Map<String, String> = emptyMap(),
     onClose: () -> Unit,
 ) = Side.Panel {
-    Side.Ground(title != null, 320.dp)
+    // Kept while the panel leaves: its ground goes with it, not before it.
+    val rows = remember { intArrayOf(0) }.also { if (title != null) it[0] = options.size }[0]
+    Side.Ground(title != null, 320.dp) { G.safeTop + 48.dp + (if (notes.isEmpty()) 40.dp else 56.dp) * rows }
     AnimatedVisibility(
         title != null, Modifier.fillMaxSize(),
         enter = sideIn(),

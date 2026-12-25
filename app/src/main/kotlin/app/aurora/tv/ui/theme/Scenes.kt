@@ -58,12 +58,14 @@ object SceneArt {
     fun layer(key: String): ImageBitmap? = synchronized(layers) { layers[key] }
 
     /** One [Rooms.Sheet] as a picture, sharp at [density]. Where [fade] says so it comes up out of nothing between two heights of the page. */
-    suspend fun paint(key: String, density: Float, fade: Pair<Float, Float>? = null, make: () -> Rooms.Sheet): ImageBitmap = layer(key) ?: withContext(Dispatchers.Default) {
+    suspend fun paint(key: String, density: Float, fade: Pair<Float, Float>? = null, side: Pair<Float, Float>? = null, make: () -> Rooms.Sheet): ImageBitmap = layer(key) ?: withContext(Dispatchers.Default) {
         val sheet = make()
         val art = ImageBitmap((sheet.wide * density).toInt(), (sheet.high * density).toInt())
         val canvas = Canvas(art); canvas.save(); canvas.translate(-sheet.left * density, -sheet.top * density)
         CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, Size(Rooms.W * density, Rooms.H * density)) {
             marks(sheet.marks)
+            // From the left it comes up out of nothing too, between two places across the page.
+            if (side != null) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.16f), 0.7f to Color.Black.copy(alpha = 0.76f), 1f to Color.Black, startX = side.first * density, endX = side.second * density), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
             if (fade != null) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.18f), 0.7f to Color.Black.copy(alpha = 0.72f), 1f to Color.Black.copy(alpha = 0.96f), startY = fade.first * density, endY = fade.second * density), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }
         canvas.restore()
