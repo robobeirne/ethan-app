@@ -67,12 +67,12 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
  * at the foot where the rows begin. [foot] is how far down the picture stays clear.
  */
 @Composable
-fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, frame: (() -> Dp)? = null) {
-    val bleed = frame != null && Look.now.spec.bleed
+fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, /** A title page, which says itself where its frame ends: see [TitleFoot]. */ title: Boolean = false, frame: (() -> Dp)? = null) {
+    val bleed = Look.now.framed && (title || frame != null)
     // The page behind a card shows the same picture: opening the title moves only its lettering.
     app.aurora.tv.ui.nav.Lift.behind = if (bleed) null else url
-    // A bright look lets the picture run off the top and the right, and melt into the paper. Any other fills the screen with it.
-    if (bleed) Bleed(frame!!) { BackdropArt(url, Modifier, 1f) } else BackdropArt(url, modifier, foot)
+    // A framed look ends the picture at one clean edge, under the page's words and buttons. Any other fills the screen with it.
+    if (bleed) Bleed(frame ?: { TitleFoot.at }, whole = frame == null) { BackdropArt(url, Modifier, 1f) } else BackdropArt(url, modifier, foot)
     // The room round it, in light and in what hangs before it: never a line.
     app.aurora.tv.ui.theme.Room.Over(frame?.let { f -> { ((f() - ROWS_FOOT).value / BILL_RISE).coerceIn(0f, 1f) } })
 }
@@ -100,19 +100,7 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.74f), 0.46f to shade.copy(alpha = 0.52f), 0.57f to shade.copy(alpha = 0.36f), 0.8f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) 0.86f else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
-        if (Look.now.scene == app.aurora.silo.look.Scene.Blinds) BlindShadow(if (foot < 1f) 0.55f else 1f)
     }
-}
-
-/** The shadow of a venetian blind across the bright side of a picture: the Noir look's own light. */
-@Composable
-private fun BlindShadow(strength: Float) = androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-    val slat = 17.dp.toPx(); val thick = slat * 0.42f; val from = size.width * 0.46f; val rise = size.width * 0.07f
-    val ink = Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color(0x33000000), 1f to Color(0x47000000), startX = from, endX = size.width)
-    val p = androidx.compose.ui.graphics.Path()
-    var y = -rise
-    while (y < size.height * 0.62f) { p.moveTo(from, y + rise); p.lineTo(size.width, y); p.lineTo(size.width, y + thick); p.lineTo(from, y + rise + thick); p.close(); y += slat }
-    clipRect { drawPath(p, ink, alpha = strength) }
 }
 
 /** One line of facts, in one voice: year, length, rating, 4K, and one score. The rest waits under Details. */
@@ -150,17 +138,17 @@ fun LeftLine(item: Item, modifier: Modifier = Modifier) {
 fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true, ends: Boolean = false, version: app.aurora.silo.Version? = null) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (item.isEpisode) {
-            item.episodeLabel?.let { T(it, Type.meta, color = G.ink) }
-            T(item.title, Type.meta, color = G.ink, maxLines = 1)
+            item.episodeLabel?.let { T(it, Type.meta, color = inkHere()) }
+            T(item.title, Type.meta, color = inkHere(), maxLines = 1)
         } else {
-            (item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull())?.let { T("$it", Type.meta) }
+            (item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull())?.let { T("$it", Type.meta, color = inkDimHere()) }
             item.contentRating?.let { Badge(it) }
-            if (app.aurora.tv.LocalGraph.current.features.showAdvisoryAge) advisoryText(item)?.let { T(it, Type.meta) }
+            if (app.aurora.tv.LocalGraph.current.features.showAdvisoryAge) advisoryText(item)?.let { T(it, Type.meta, color = inkDimHere()) }
             val len = when {
                 item.isSeries && item.seasonCount != null -> if (item.seasonCount == 1) "1 Season" else "${item.seasonCount} Seasons"
                 else -> runtimeText(item.totalSeconds)
             }
-            if (len.isNotEmpty()) T(len, Type.meta)
+            if (len.isNotEmpty()) T(len, Type.meta, color = inkDimHere())
         }
         // [version]: the file Play starts, when a title has several. The badges then tell of that file, not of the best one:
         // on the Cube a title page said "4K · DTS-HD" while the Default version setting made the 1080p file play.
@@ -175,7 +163,7 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier, audio: Boolean = true, e
             }
         }
         // When it would end if started this minute: the fact that settles a late evening.
-        if (ends) endsText(item)?.let { T(it, Type.meta, color = G.muted, maxLines = 1) }
+        if (ends) endsText(item)?.let { T(it, Type.meta, color = if (LocalOnArt.current) G.onArtDim else G.muted, maxLines = 1) }
     }
 }
 
@@ -214,9 +202,10 @@ fun remainingText(item: Item): String? {
 
 /** Title logo when the server has one, else the title set large. */
 @Composable
-fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Modifier = Modifier, centered: Boolean = false) {
+fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Modifier = Modifier, centered: Boolean = false,
+             /** On the page itself, with no picture behind: on bright paper the name is then set in ink, since a logo is drawn for the dark. */ plain: Boolean = false) {
     // Silo's Show title art: off sets every title in type instead of its logo.
-    val logo = item.logoUrl?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
+    val logo = item.logoUrl?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt && !(plain && Look.now.spec.light) }
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     if (logo != null) {
         Art(logo, modifier.width(maxWidth).height(height).semantics { contentDescription = name }, ink = true, scale = ContentScale.Fit, alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent)
@@ -227,7 +216,7 @@ fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Mo
             val twoLines = (height.value / 2.2f).coerceIn(13f, 44f)
             val long = name.length > 18
             val size = if (long) twoLines else oneLine
-            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp), color = G.onArt, maxLines = if (long) 2 else 1, shadow = true, align = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
+            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp), color = if (plain) G.ink else G.onArt, maxLines = if (long) 2 else 1, shadow = !(plain && Look.now.spec.light), align = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
         }
     }
 }

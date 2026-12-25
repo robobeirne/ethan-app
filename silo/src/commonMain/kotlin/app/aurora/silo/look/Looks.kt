@@ -43,8 +43,10 @@ class LookSpec(
     val control: Int? = null,
     /** The one line that carries this look's colour, on a film's progress and beside the page you are on. None for the usual ones. */
     val line: Long? = null,
-    /** How wide a film's own card stands on a television, in dp. A poster is as much larger or smaller. */
-    val wide: Int = 164,
+    /** How wide a film's own card stands on a television, in dp, and how wide a poster does. */
+    val wide: Int = 164, val poster: Int = 104,
+    /** Pictures in the wide frame of the cinema: black above and below the big one, and cards cut to match. A television's look. */
+    val scope: Boolean = false,
     /** The names above rows: their size, and the air between their letters as a share of it. */
     val headingSize: Int = 20, val headingAir: Float = 0f,
 )
@@ -170,14 +172,14 @@ object Looks {
         accent = 0xFF52E8B4, onAccent = 0xFF04241A, accentTo = 0xFF45C8F2, scene = Scene.Aurora,
     )
     val daylight = LookSpec(
-        "daylight", "Daylight", "Warm paper and window light. The lights go down when you open a film",
+        "daylight", "Daylight", "Warm paper and window light. The lights go down when a film starts",
         ground = 0xFFF5F0E6, surface = 0xFFFFFCF5, surfaceHi = 0xFFE7DFD0, panel = 0xFCFFFBF3,
         ink = 0xFF1D1A16, inkDim = 0xFF4A443B, muted = 0xFF6B6459,
         accent = 0xFFB93A12, onAccent = 0xFFFFFFFF, accentTo = 0xFFE08A1E,
         focus = 0xFFC93F14, onFocus = 0xFFFFFFFF, onArt = 0xFFFBF7EF, artShade = 0xFF1C1712,
         corner = 14, scene = Scene.Paper, bleed = true, light = true, stage = "daylight-stage", haloOwn = true,
     )
-    /** Daylight with the lights down: what a title page and the player wear in it. */
+    /** Daylight with the lights down: what the player wears in it. */
     private val daylightStage = LookSpec(
         "daylight-stage", "Daylight", "",
         ground = 0xFF17130F, surface = 0xFF28221B, surfaceHi = 0xFF3A3229, panel = 0xFA211B15,
@@ -212,10 +214,10 @@ object Looks {
         frameLine = listOf(0xFFFF5CA8, 0xFF3FE0FF),
     )
     val classic = LookSpec(
-        "classic", "Classic", "Black, large pictures and one red line",
+        "classic", "Classic", "The wide frame of a cinema, black round it and one red line",
         ground = 0xFF000000, surface = 0xFF1A1A1A, surfaceHi = 0xFF2B2B2B, panel = 0xFA141414,
         ink = 0xFFFFFFFF, inkDim = 0xFFCCCCCC, muted = 0xFFA0A0A0,
-        accent = 0xFFFFFFFF, onAccent = 0xFF000000, line = 0xFFE8473B, corner = 4, control = 4, wide = 184,
+        accent = 0xFFFFFFFF, onAccent = 0xFF000000, line = 0xFFE8473B, corner = 2, control = 2, headings = Face.Narrow, wide = 208, poster = 116, scope = true,
     )
 
     val night = LookSpec(
@@ -258,7 +260,7 @@ object Looks {
         corner = 26, reading = Face.Round, names = Face.Round, scene = Scene.Sweets, bleed = true, light = true, stage = "sweets-stage", haloOwn = true, cut = Cut.Scallop, sway = Sway.Jelly,
         marks = listOf(0xFFE9437F, 0xFFF0932B, 0xFF21A38B, 0xFF7E57C2, 0xFF2E86DE, 0xFFE056A0),
     )
-    /** Sweet Shop after closing time, for a title page and the player. */
+    /** Sweet Shop after closing time, for the player. */
     private val sweetsStage = LookSpec(
         "sweets-stage", "Sweet Shop", "",
         ground = 0xFF3A0F2B, surface = 0xFF551C41, surfaceHi = 0xFF702A57, panel = 0xFA4A1637,

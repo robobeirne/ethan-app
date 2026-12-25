@@ -63,6 +63,7 @@ import app.aurora.tv.ui.components.value
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint as asShown
 import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Today
@@ -218,7 +219,7 @@ fun LoungeTab() {
                     beside.forEach { i ->
                         val b = tiles[i]
                         // A door with no picture of its own stands under its sign, never under a borrowed one.
-                        LoungeTile(b.name, b.line, b.art, Modifier.weight(1f).fillMaxWidth(), door(i), onFocus = { lastDoor.value = b.name }, number = "$day", onClick = b.go)
+                        LoungeTile(b.name, b.line, b.art, Modifier.weight(1f).fillMaxWidth(), door(i), beside.map { tiles[it].name }, onFocus = { lastDoor.value = b.name }, number = "$day", onClick = b.go)
                     }
                 }
             }
@@ -226,7 +227,7 @@ fun LoungeTab() {
             CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 items(others.size, key = { tiles[others[it]].name }) { at ->
                     val i = others[at]; val o = tiles[i]
-                    SignTile(o.name, o.line, "$day", Modifier.size(140.dp, 144.dp), door(i), { lastDoor.value = o.name }, o.go)
+                    SignTile(o.name, o.line, "$day", Modifier.size(140.dp, 144.dp), door(i), { lastDoor.value = o.name }, others.map { tiles[it].name }, o.go)
                 }
             }
         }
@@ -252,14 +253,15 @@ internal fun shareArt(own: List<String?>, pool: List<String>): List<String?> {
 @Composable
 internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modifier, fr: FocusRequester?, among: List<String> = emptyList(), onFocus: (() -> Unit)? = null, big: Boolean = false, number: String? = null, onClick: () -> Unit) {
     var tint by remember(art) { mutableStateOf(G.artShade) }
-    Focusable(onClick, modifier.heightIn(min = 90.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = if (big) 1.03f else 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
+    Focusable(onClick, modifier.heightIn(min = 90.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = if (big) 1.03f else 1.04f, focusRequester = fr, label = "$name. $line", aura = art) { f ->
         Box(Modifier.fillMaxSize().background(G.artShade))
         if (art != null) Art(art, Modifier.fillMaxSize().asideFromWords(), placeholder = Color.Transparent, onColor = { tint = it })
         // The shade under the words carries a little of the picture's own colour.
-        val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.22f)
+        val shade = androidx.compose.ui.graphics.lerp(G.artShade, if (f) tint else G.asShown(tint), 0.22f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.10f), 0.42f to shade.copy(alpha = 0.38f), 0.72f to shade.copy(alpha = 0.86f), 1f to shade.copy(alpha = 0.95f))))
         if (art == null) LOUNGE_SIGNS[name]?.let { sign ->
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(0f to sign.tint.copy(alpha = 0.10f), 1f to sign.tint.copy(alpha = 0.42f))))
+            val own = if (f) sign.tint else G.asShown(sign.tint)
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(0f to own.copy(alpha = 0.10f), 1f to own.copy(alpha = 0.42f))))
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp)) { SignArt(name, 72.dp, number) }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 12.dp, bottom = 12.dp)) {

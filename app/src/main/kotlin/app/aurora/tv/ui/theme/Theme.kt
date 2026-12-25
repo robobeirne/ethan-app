@@ -78,8 +78,13 @@ object G {
 
     // Cards: five and a half landscape tiles per row at rest, the density people asked for.
     val cardW get() = Look.now.spec.wide.dp
-    val cardH get() = (Look.now.spec.wide * 9f / 16f).toInt().dp // 16:9
-    val posterW get() = (Look.now.spec.wide * 104f / 164f).toInt().dp
+    /** 16:9, or the wide frame of the cinema in the look that shows its pictures so. */
+    val cardRatio get() = if (Look.now.spec.scope) SCOPE else 16f / 9f
+    val cardH get() = (Look.now.spec.wide / cardRatio).toInt().dp
+    const val SCOPE = 2.35f
+    val posterW get() = Look.now.spec.poster.dp
+    /** How far a word or a line on a card keeps from the card's edge: further where the look sweeps the corners round. */
+    val cardInset get() = when (Look.now.spec.cut) { app.aurora.silo.look.Cut.Pillow, app.aurora.silo.look.Cut.Bubble -> 16.dp; else -> 8.dp }
     val posterH get() = posterW * 1.5f // 2:3
     val cardGap = 16.dp
     // Three corners and the pill: small marks and thumbnails, cards and rows, panels.

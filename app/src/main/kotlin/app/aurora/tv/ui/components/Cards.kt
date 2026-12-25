@@ -97,7 +97,7 @@ fun TitleCard(
     onPlay: (() -> Unit)? = null,
     width: Dp = G.cardW,
 ) {
-    val height = width * 9 / 16
+    val height = width / G.cardRatio
     val rank = LocalTopTen.current[item.detailTarget]
     val img = when {
         episodeStill -> item.stillUrl ?: item.backdropUrl
@@ -110,24 +110,24 @@ fun TitleCard(
         val logo = item.logoUrl
         val bottomPad = if (showProgress && item.progress != null) 16.dp else 8.dp
         if (logo != null && !episodeStill) {
-            Art(logo, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f), ink = true,
+            Art(logo, Modifier.align(Alignment.BottomStart).padding(start = G.cardInset, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f), ink = true,
                 scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
         } else {
             T(if (item.isEpisode && !episodeStill) item.seriesTitle ?: item.title else item.title, Type.label,
-                Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = bottomPad), color = G.onArt, maxLines = 2, shadow = true)
+                Modifier.align(Alignment.BottomStart).padding(start = G.cardInset, end = G.cardInset, bottom = bottomPad), color = G.onArt, maxLines = 2, shadow = true)
         }
         if (item.isEpisode && !episodeStill) item.episodeLabel?.let {
-            T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPad), color = G.onArt, shadow = true)
+            T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = G.cardInset, bottom = bottomPad), color = G.onArt, shadow = true)
         }
         // The score sits bottom right, the one corner a wide card leaves free. Episodes carry none.
-        item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPad)) }
+        item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = G.cardInset, bottom = bottomPad)) }
         // The art is left alone: at rest a dot for what is new and a plain count. The word for it comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
         CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null && !f, tick = item.played && !item.isSeries)
         CardWord(f, callout?.short ?: "Top 10".takeIf { rank != null && item.progress == null }, Modifier.align(Alignment.TopStart))
         val p = item.progress
         if (showProgress && p != null) {
-            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), height = 3.dp, color = filmLine(img))
+            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(img))
         }
     }
 }
@@ -139,7 +139,7 @@ fun CollectionCard(c: app.aurora.silo.Collection, modifier: Modifier = Modifier,
     Focusable(onClick, modifier.size(G.cardW, G.cardH), onFocus = onFocus, label = "${c.title}, collection, $count", aura = c.backdropUrl ?: c.posterUrl) {
         Art(c.backdropUrl ?: c.posterUrl, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xD8000000))))
-        Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = G.cardInset, vertical = 8.dp)) {
             T(c.title, Type.label, color = G.onArt, maxLines = 2, shadow = true)
             if (c.itemCount > 0) T(count, Type.caption, color = G.onArtDim, shadow = true)
         }
@@ -218,7 +218,7 @@ private fun Numeral(text: String, modifier: Modifier) {
 private fun CardWord(on: Boolean, word: String?, modifier: Modifier) {
     if (word == null) return
     androidx.compose.animation.AnimatedVisibility(on, modifier, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(G.fast)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(G.fast))) {
-        Box(Modifier.padding(8.dp).clip(CircleShape).background(Color(0xB8101012)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Box(Modifier.padding(horizontal = G.cardInset, vertical = 8.dp).clip(CircleShape).background(Color(0xB8101012)).padding(horizontal = 8.dp, vertical = 2.dp)) {
             T(word, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
         }
     }

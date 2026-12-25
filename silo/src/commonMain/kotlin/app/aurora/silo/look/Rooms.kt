@@ -27,9 +27,9 @@ import kotlin.random.Random
  * sign on every page. Each scene comes in layers, so the page's pictures and words can stand between them:
  *
  * - [ground], what the page itself is made of;
- * - [sign], what hangs top right, beside the page's name;
- * - [over], what a full picture keeps of the room, behind the words;
- * - [front], what stands before everything: a curtain, a hill along the foot. Rows pass behind it.
+ * - [sign], what hangs top right, beside the page's name, where no film's picture stands;
+ * - [front], what keeps to the margin: a swag before everything along the top, or a hill along the foot, which every card passes before;
+ * - [melt], what a big picture runs into at its foot.
  *
  * Each layer is painted once and kept.
  */
@@ -82,13 +82,13 @@ object Rooms {
 
     /** Where Neon's road meets its sky, on every page. */
     const val HORIZON = 490f
-    private const val SUN = 80f
+    private const val SUN = 122f
 
     /** Dusk over a road that runs into the dark. The last sun stands half set where they meet. */
     private fun horizon(sun: Boolean) = buildList {
         add(down(0f, H, 0f to 0xFF12092A, 0.45f to 0xFF160A33, 0.90f to 0xFF2A0F45, 0.907f to 0xFF150829, 1f to 0xFF0B051B))
         add(Mark.Glow(W * 0.84f, HORIZON, 330f, 0x33FF5CA8)); add(Mark.Glow(W * 0.30f, HORIZON, 260f, 0x145B3CFF))
-        if (sun) sun(W * 0.84f, HORIZON, 0.40f)
+        if (sun) sun(W * 0.84f, HORIZON, 0.46f)
         road(0.75f, line = sun)
     }
 
@@ -347,20 +347,6 @@ object Rooms {
     }
     const val MELT = 236f
 
-    /** How high the sun of [sunrise] stands over its line. */
-    const val SUNRISE = 104f
-    /** Neon's sun for the foot of a big picture, on a sheet that ends where the road begins. */
-    val sunrise: Sheet by lazy { Sheet(W - 400f, 0f, 400f, SUNRISE, buildList { add(Mark.Glow(W * 0.84f, SUNRISE, 200f, 0x4DFF5CA8)); sun(W * 0.84f, SUNRISE, 1f) }) }
-    /** The same sun, low and faint, for the foot of a page made of one picture. */
-    val afterglow: Sheet by lazy { Sheet(W - 260f, HORIZON - 90f, 260f, 90f, buildList { sun(W * 0.84f, HORIZON, 0.34f) }) }
-    /** The line under that sun. */
+    /** The line of light where a big picture meets the road. */
     val skyline: Sheet by lazy { Sheet(0f, 0f, W, 28f, buildList { glowing(14f, 1f) }) }
-
-    /** What a page made of one picture keeps of the room, behind its words. */
-    fun over(scene: Scene): Sheet? = when (scene) {
-        Scene.Horizon -> Sheet(W * 0.3f, HORIZON - 20f, W * 0.7f, 40f, buildList { glowing(HORIZON, 0.8f) })
-        // The street lamp's bars: all of the blind but the wall it falls on.
-        Scene.Blinds -> Sheet(W * 0.5f, 0f, W * 0.5f, H, Scenery.of(scene, W, H).drop(1))
-        else -> null
-    }
 }

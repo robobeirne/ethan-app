@@ -201,9 +201,30 @@ class AuroraLookTest {
             for (l in app.aurora.silo.look.Looks.adults) {
                 Look.id = l.id; Look.film = true
                 assertEquals(l.id, androidx.compose.ui.graphics.Color.White, G.focus)
-                assertEquals(l.id, androidx.compose.ui.graphics.Color.Black, G.onFocus)
+                assertEquals(l.id, androidx.compose.ui.graphics.Color(0xFF101114), G.onFocus)
             }
         } finally { Look.film = false }
+    }
+
+    /** A side panel lets the page through. Its words still stand 4.5 to 1 or more on the darkest and on the brightest picture under them. */
+    @Test fun wordsOnASidePanelReadOnAnyPicture() {
+        val black = androidx.compose.ui.graphics.Color.Black; val white = androidx.compose.ui.graphics.Color.White
+        for (l in app.aurora.silo.look.Looks.every) {
+            val panel = androidx.compose.ui.graphics.Color(l.panel).copy(alpha = 1f)
+            val bright = l.light
+            for (under in listOf(black, white)) {
+                val paper = androidx.compose.ui.graphics.lerp(under, panel, if (bright) app.aurora.tv.ui.components.PAPER else app.aurora.tv.ui.components.NIGHT)
+                for (ink in listOf(l.ink, l.inkDim)) assertTrue("${l.id} on $under", app.aurora.tv.ui.theme.contrast(androidx.compose.ui.graphics.Color(ink), paper) >= 4.5f)
+            }
+        }
+    }
+
+    /** A bright look keeps its title pages bright. The player lowers the lights in every look. */
+    @Test fun aTitlePageStaysInTheLooksOwnLight() {
+        graph.settings.look = "daylight"; Look.id = "daylight"
+        show(Route.Details("s0"))
+        assertTrue("paper", Look.now.spec.light)
+        snap("220-title-daylight")
     }
 
     // ---- Screens ----

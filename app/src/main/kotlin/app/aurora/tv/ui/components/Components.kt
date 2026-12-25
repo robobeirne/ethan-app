@@ -74,6 +74,7 @@ import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Look
 import app.aurora.tv.ui.theme.haloOf
+import app.aurora.tv.ui.theme.glow as lightRound
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import androidx.compose.ui.zIndex
@@ -94,7 +95,8 @@ import coil3.toBitmap
 fun Focusable(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(G.cardRadius),
+    /** Its outline. Left out, a card with artwork wears the cut of the look in use, and anything else the look's corner. */
+    shape: Shape? = null,
     scale: Float = G.focusScale,
     ring: Boolean = true,
     focusRequester: FocusRequester? = null,
@@ -113,6 +115,11 @@ fun Focusable(
     fromLeft: Boolean = false,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
+    val cutTo = cardShape()
+    @Suppress("NAME_SHADOWING") val shape = shape ?: if (aura != null) cutTo else RoundedCornerShape(G.cardRadius)
+    val cut = ring && shape is app.aurora.tv.ui.theme.CutShape
+    // A biscuit holds its picture inside its rim, on every page as on a child's Home.
+    val tray = cut && Look.now.spec.cut == app.aurora.silo.look.Cut.Scallop
     var focused by remember { mutableStateOf(false) }
     val glow = aura != null && ring && focused && app.aurora.tv.ui.theme.Aura.on && !Look.now.spec.light
     if (glow) {
@@ -166,20 +173,34 @@ fun Focusable(
                 translate(0f, (5 + 4 * up).dp.toPx()) { Glow.draw(this, PAPER_SHADE, 0.36f + 0.20f * up, G.cardRadius) }
             } else Modifier)
             // Light falls from the ring onto what lies around it, in the artwork's colour, and fades to nothing.
-            .then(if (glow) Modifier.drawBehind { Glow.draw(this, halo, lit.value * 0.5f, G.cardRadius) } else Modifier)
+            .then(if (cut && focused) Modifier.lightRound(shape, G.haloOf(G.focus)) else if (glow) Modifier.drawBehind { Glow.draw(this, halo, lit.value * 0.5f, G.cardRadius) } else Modifier)
             .then(if (ring) Modifier.drawWithContent {
                 drawContent()
                 val a = lit.value
+                // A cut shows at rest too, by a thin line, and its ring is as strong as on a child's Home.
+                if (cut && !tray && a < 0.99f) drawOutline(shape.createOutline(size, layoutDirection, this), G.ink.copy(alpha = 0.3f * (1f - a).coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                 if (a > 0.01f) {
-                    val w = G.focusRing.toPx()
+                    val w = (if (cut) 4.dp else G.focusRing).toPx()
                     val o = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - w, size.height - w), layoutDirection, this)
                     translate(w / 2, w / 2) { drawOutline(o, G.focus.copy(alpha = a.coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
                 }
             } else Modifier)
             .clip(shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
-    ) { if (Look.now.spec.mono) androidx.compose.runtime.CompositionLocalProvider(LocalLit provides focused) { content(focused) } else content(focused) }
+    ) {
+        if (Look.now.spec.mono) androidx.compose.runtime.CompositionLocalProvider(LocalLit provides focused) { content(focused) }
+        else if (tray) Box(Modifier.fillMaxSize().background(if (focused) G.focus else ICING[0]).padding(RIM).clip(RoundedCornerShape(G.rSmall))) { content(focused) }
+        else content(focused)
+    }
 }
+
+/** The outline of a card with a picture, on every page: the cut of a child's place, else the look's own corner. */
+@Composable
+fun cardShape(): Shape = if (Look.now.spec.cut == app.aurora.silo.look.Cut.Round) RoundedCornerShape(G.rCard) else app.aurora.tv.ui.theme.rememberCut()
+
+/** The two colours of the Sweet Shop's biscuits, strawberry and cream, and how much of them shows round a picture. */
+internal val ICING = listOf(Color(0xFFFFA9C8), Color(0xFFFFFBF2))
+internal val RIM = 7.dp
 
 /** The shadow of a card on paper. */
 private val PAPER_SHADE = Color(0xFF3A2A14)

@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -94,6 +95,9 @@ import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.playsWith
 import app.aurora.tv.ui.components.FactLine
 import app.aurora.tv.ui.components.Focusable
+import app.aurora.tv.ui.components.fillHere
+import app.aurora.tv.ui.components.inkDimHere
+import app.aurora.tv.ui.components.inkHere
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
@@ -113,6 +117,7 @@ import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.arrives
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.lightOf
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.flow.first
@@ -205,7 +210,7 @@ fun DetailsScreen(id: String) {
     when (val l = loader.load) {
         // The picture that flew here from its card stays while the words load. The wait shows itself only if it lasts.
         Load.Loading -> Box(Modifier.fillMaxSize()) {
-            app.aurora.tv.ui.nav.Lift.pictureOf(id)?.let { Backdrop(it, foot = 0.55f) }
+            app.aurora.tv.ui.nav.Lift.pictureOf(id)?.let { Backdrop(it, foot = 0.55f, title = true) }
             var late by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); late = true }
             if (late) Centered { Spinner() }
@@ -413,27 +418,28 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { keyed = true; false }
         // The Play key plays this title from any button of its page.
         .playsWith { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }) {
-        Backdrop(item.backdropUrl, foot = 0.55f)
+        // A framed picture goes up with the page. One that fills the screen stays, and steps back.
+        val framed = app.aurora.tv.ui.theme.Look.now.framed; val paper = app.aurora.tv.ui.theme.Look.now.spec.light
+        Box(if (framed) Modifier.graphicsLayer { translationY = -page.value.toFloat() } else Modifier) { Backdrop(item.backdropUrl, foot = 0.55f, title = true) }
         // As the page moves up its words cross the bright part of the picture: the picture steps back to let them read.
         // How far the page has folded, in pixels. A short page cannot scroll the whole way: its own last step counts as all of it, so nothing hangs half faded.
         val whole = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
         val folded = { page.value * (if (page.maxValue > whole * 0.5f && page.maxValue < whole) whole / page.maxValue else 1f) }
         // Its shapes go and its light stays: the film's own colour falls in from the top right, so a page of episodes is never a black one.
-        val glow = androidx.compose.ui.graphics.lerp(G.ground, app.aurora.tv.ui.theme.Aura.accent, 0.34f)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.background(G.ground.copy(alpha = 0.96f)).drawBehind {
+        val glow = G.lightOf(app.aurora.tv.ui.theme.Aura.accent)
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.background(G.ground.copy(alpha = if (framed) 1f else 0.96f)).drawBehind {
             val at = androidx.compose.ui.geometry.Offset(size.width * 0.86f, -size.height * 0.1f)
             drawRect(Brush.radialGradient(0f to glow, 0.45f to glow.copy(alpha = 0.45f), 1f to androidx.compose.ui.graphics.Color.Transparent, center = at, radius = size.width * 0.78f))
         })
-        app.aurora.tv.ui.theme.Room.Kept { folded() / 400f }
         // Down among the rows the page folds: its words go, and the title stands small at the top.
-        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp) }
+        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp, plain = true) }
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
           val screenH = maxHeight
           // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
           // episodes sit under the buttons, as on Netflix, Max and Disney+.
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
             // The words stand low on the page, so the picture has the top of it.
-            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - ((folded() - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
+            CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides paper) { Box(Modifier.fillMaxWidth().onPlaced { app.aurora.tv.ui.components.TitleFoot.of(it) }.graphicsLayer { alpha = 1f - ((folded() - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
             Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - (if (item.isSeries) 96.dp else 84.dp) else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(480.dp), verticalArrangement = Arrangement.Bottom) {
                 TitleArt(item, maxWidth = if (item.isSeries) 380.dp else 480.dp, height = if (item.isSeries) 88.dp else 104.dp, modifier = Modifier.onGloballyPositioned { app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot() })
                 Gap(h = 12.dp)
@@ -502,7 +508,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                             .onFailure { rating = before; Toast.show("Couldn\u2019t reach Silo. Your rating has not changed.") }
                     }
                 }
-                Gap(h = 4.dp)
+                val density = LocalDensity.current
+                androidx.compose.foundation.layout.Spacer(Modifier.onGloballyPositioned { app.aurora.tv.ui.components.TitleFoot.under(it, density) }.height(4.dp))
                 val tabs = buildList {
                     if (item.isSeries) add(Section.Episodes)
                     if (box != null && box.items.size > 1) add(Section.Collection)
@@ -516,7 +523,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 // Down past the tabs moves on to the shelf under them: episodes for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
-                Row(Modifier.arrives(3).padding(top = 32.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
+                CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.arrives(3).padding(top = 32.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
                     if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else false
@@ -524,11 +531,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     tabs.forEach { s ->
                         SectionTab(if (s == Section.Episodes) "All episodes" else s.label, tabFocus.getValue(s), onFocus = { if (it) tabFocused = s }) { cameFrom = s.name; section = s }
                     }
-                }
+                } }
             }
             // Over the far end of the buttons: where this film stands on its saga's road. Five named buttons run under it.
             if (!graph.kids && !item.isSeries) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 152.dp))
-            }
+            } }
             Column(Modifier.onFocusChanged { below = it.hasFocus }) {
                 if (item.isSeries) InlineEpisodes(item, next, changed, marked, leftFrom?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { leftFrom = "ep|$it" }, onMarked = { changed++; reload() }) { menu = it }
                 else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, leftFrom?.takeIf { it.startsWith("card|") }?.drop(5), onLeave = { leftFrom = "card|$it" }, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
@@ -553,10 +560,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 }
             }
         } else {
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.ground.copy(alpha = 0.9f), 0.6f to G.ground.copy(alpha = 0.8f), 1f to G.ground.copy(alpha = 0.66f))))
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.ground.copy(alpha = if (framed) 1f else 0.9f), 0.6f to G.ground.copy(alpha = if (framed) 1f else 0.8f), 1f to G.ground.copy(alpha = if (framed) 1f else 0.66f))))
             Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
                 Column(Modifier.padding(start = G.titleX, bottom = 16.dp)) {
-                    TitleArt(item, maxWidth = 220.dp, height = 40.dp)
+                    TitleArt(item, maxWidth = 220.dp, height = 40.dp, plain = true)
                     Gap(h = 12.dp)
                     T(section!!.label, Type.headline)
                 }
@@ -651,7 +658,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
         // At rest one quiet line says which season this is. The seasons themselves come up once you are among the episodes,
         // so the page never stacks three rows of buttons. Down goes straight to the episode you are up to.
         if (seasonList != null && seasonList.size > 1) Box(Modifier.height(if (inside) 48.dp else 28.dp)) { if (!inside) {
-            T(seasonList.firstOrNull { it.number == season }?.let(::seasonName) ?: "Episodes", Type.heading, Modifier.padding(start = pad), color = G.onArt)
+            T(seasonList.firstOrNull { it.number == season }?.let(::seasonName) ?: "Episodes", Type.heading, Modifier.padding(start = pad), color = G.ink)
         } else {
             // Resting on another season shows it, as a glance along a shelf would.
             var rest by remember { mutableStateOf<Int?>(null) }
@@ -706,12 +713,12 @@ private fun EpisodeCard(e: Item, over: FocusRequester?, hideSpoilers: Boolean, f
     var on by remember { mutableStateOf(false) }
     Column(Modifier.width(320.dp)) {
         Focusable(onClick, Modifier.focusProperties { if (over != null) up = over }.size(320.dp, 180.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick, onFocus = { on = it },
-            label = spokenEpisode(e)) { f ->
+            shape = app.aurora.tv.ui.components.cardShape(), label = spokenEpisode(e)) { f ->
             Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
             if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, 20.dp, Color.White)
             }
-            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e.stillUrl ?: e.backdropUrl)) }
+            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Round) 8.dp else 32.dp, vertical = 8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e.stillUrl ?: e.backdropUrl)) }
             if (e.played) app.aurora.tv.ui.components.WatchedMark(Modifier.align(Alignment.TopEnd))
         }
         Gap(h = 8.dp)
@@ -1278,14 +1285,15 @@ internal fun leadOf(text: String): Pair<String, String> {
 @Composable
 private fun SynopsisText(text: String, lines: Int) {
     val (lead, rest) = remember(text) { leadOf(text) }
-    if (rest.isEmpty()) { T(text, Type.body, maxLines = lines, color = if (text.length <= 170) G.ink else Color.Unspecified); return }
-    val set = remember(text) {
+    if (rest.isEmpty()) { T(text, Type.body, maxLines = lines, color = if (text.length <= 170) inkHere() else inkDimHere()); return }
+    val lit = inkHere()
+    val set = remember(text, lit) {
         androidx.compose.ui.text.buildAnnotatedString {
-            pushStyle(androidx.compose.ui.text.SpanStyle(color = G.ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)); append(lead); pop()
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = lit, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)); append(lead); pop()
             append(" "); append(rest)
         }
     }
-    androidx.compose.foundation.text.BasicText(set, style = Type.body, maxLines = lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    androidx.compose.foundation.text.BasicText(set, style = Type.body.copy(color = inkDimHere()), maxLines = lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
 
 /** How long a synopsis runs before it is cut on the page and OK opens the whole of it. */
@@ -1299,9 +1307,9 @@ private fun runsLong(text: String, lines: Int) = text.length > lines * 62
 private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
     if (!runsLong(text, lines)) { SynopsisText(text, lines); return }
     Focusable(onOpen, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, label = "Synopsis. $text. Press OK to read all of it.") { f ->
-        Column(Modifier.background(if (f) G.fill(0.15f) else Color.Transparent).padding(horizontal = if (f) 8.dp else 0.dp, vertical = if (f) 8.dp else 0.dp)) {
+        Column(Modifier.background(if (f) fillHere(0.15f) else Color.Transparent).padding(horizontal = if (f) 8.dp else 0.dp, vertical = if (f) 8.dp else 0.dp)) {
             SynopsisText(text, lines)
-            T(if (f) "Press OK to read all of it" else "More…", Type.caption, color = if (f) G.ink else G.inkDim)
+            T(if (f) "Press OK to read all of it" else "More…", Type.caption, color = if (f) inkHere() else inkDimHere())
         }
     }
 }
@@ -1310,10 +1318,10 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
 @Composable
 private fun HiddenPlot(onShow: () -> Unit) {
     Focusable(onShow, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, label = "Plot hidden until you have watched this. Press OK to read it.") { f ->
-        Row(Modifier.background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.08f)).value).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.eyeOff, 16.dp, if (f) G.onFocus else G.inkDim)
+        Row(Modifier.background(app.aurora.tv.ui.components.turning(if (f) G.focus else fillHere(0.08f)).value).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.eyeOff, 16.dp, if (f) G.onFocus else inkDimHere())
             Gap(w = 12.dp)
-            T("Plot hidden until you have watched this. Press OK to read it.", Type.meta, color = if (f) G.onFocus else G.inkDim)
+            T("Plot hidden until you have watched this. Press OK to read it.", Type.meta, color = if (f) G.onFocus else inkDimHere())
         }
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint as asShown
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 
@@ -69,23 +70,26 @@ internal fun SignArt(name: String, size: Dp, number: String? = null, strength: F
     val s = LOUNGE_SIGNS[if (name.startsWith("Your ")) "Year" else name] ?: return
     val solid = remember(name) { PathParser().parsePathString(s.solid).toPath() }
     val line = remember(name) { PathParser().parsePathString(s.line).toPath() }
-    val ink = lerp(s.tint, Color.White, 0.25f)
+    // In a black and white look a sign takes its colour only while you stand on it, as a picture does.
+    val tint = if (app.aurora.tv.ui.components.LocalLit.current) s.tint else G.asShown(s.tint)
+    val ink = lerp(tint, Color.White, 0.25f)
     Box(Modifier.size(size)) {
         Canvas(Modifier.fillMaxSize()) {
             scale(this.size.width / 96f, this.size.height / 96f, androidx.compose.ui.geometry.Offset.Zero) {
-                drawPath(solid, s.tint.copy(alpha = 0.32f * strength))
+                drawPath(solid, tint.copy(alpha = 0.32f * strength))
                 drawPath(line, ink.copy(alpha = strength), style = Stroke(3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
-        if (s.number && number != null) MarqueeText(number, 28.sp, Modifier.align(Alignment.Center).offset(x = -size * 0.105f), color = Color.White)
+        if (s.number && number != null) MarqueeText(number, if (app.aurora.tv.ui.theme.Look.now.spec.names == app.aurora.silo.look.Face.Wide) 16.sp else 28.sp, Modifier.align(Alignment.Center).offset(x = -size * 0.105f), color = Color.White)
     }
 }
 
 /** A small door of the Lounge: its own sign on a ground of its own colour, the name, and where the profile stands. */
 @Composable
-internal fun SignTile(name: String, line: String, number: String?, modifier: Modifier, fr: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {
-    val tint = LOUNGE_SIGNS[if (name.startsWith("Your ")) "Year" else name]?.tint ?: G.accent
-    Focusable(onClick, modifier, onFocus = { if (it) onFocus() }, shape = RoundedCornerShape(G.rCard), focusRequester = fr, label = "$name. $line") {
+internal fun SignTile(name: String, line: String, number: String?, modifier: Modifier, fr: FocusRequester?, onFocus: () -> Unit, among: List<String> = emptyList(), onClick: () -> Unit) {
+    val own = LOUNGE_SIGNS[if (name.startsWith("Your ")) "Year" else name]?.tint ?: G.accent
+    Focusable(onClick, modifier, onFocus = { if (it) onFocus() }, shape = RoundedCornerShape(G.rCard), focusRequester = fr, label = "$name. $line") { f ->
+        val tint = if (f) own else G.asShown(own)
         // Lit from the sign's corner, dark at the foot where the words stand: a picture's own light, without a picture.
         Box(Modifier.fillMaxSize().background(G.artShade).background(Brush.linearGradient(0f to tint.copy(alpha = 0.44f), 0.55f to tint.copy(alpha = 0.16f), 1f to tint.copy(alpha = 0.06f))))
         // Grown letters take the room of a smaller sign, so the line under the name keeps both its lines.
@@ -93,7 +97,7 @@ internal fun SignTile(name: String, line: String, number: String?, modifier: Mod
         Box(Modifier.padding(start = 12.dp, top = 8.dp)) { SignArt(name, if (grown) 36.dp else 48.dp, number) }
         // The names stand on one line along the row, whatever the line under them needs.
         Column(Modifier.padding(start = 12.dp, top = if (grown) 48.dp else 64.dp, end = 8.dp)) {
-            app.aurora.tv.ui.components.FitLine(name, Type.marquee, listOf(20.sp, 16.sp), color = G.onArt, plain = Type.label)
+            app.aurora.tv.ui.components.FitLine(name, Type.marquee, listOf(20.sp, 16.sp), color = G.onArt, with = among, plain = Type.label)
             Gap(h = 2.dp)
             T(line.replace(" of ", "\u00A0of\u00A0"), Type.caption, color = G.onArtDim, maxLines = 2)
         }

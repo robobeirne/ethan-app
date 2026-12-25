@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,6 +26,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Motion
+
+/** How far before a panel its light begins, and how much of the page it covers where the words stand. */
+private val FALL = 120.dp
+internal const val PAPER = 0.95f
+internal const val NIGHT = 0.90f
+/** From nothing to [full] at [edge] of the way across, slow at both ends, and even from there on. */
+private fun fall(c: Color, edge: Float, full: Float, steps: Int = 16): Brush = Brush.horizontalGradient(*Array(steps + 1) { i -> val x = i / steps.toFloat(); x * edge to c.copy(alpha = full * x * x * (3 - 2 * x)) }, 1f to c.copy(alpha = full))
 
 /**
  * Side panels, drawn at the root of the app. A panel drawn inside its page left the side bar's icons
@@ -54,21 +62,18 @@ object Side {
     }
 
     /**
-     * The whole screen steps back by one measure, and the panel's own ground is solid: nothing under it
-     * shows through its words. A dark look dims to its own dark and the panel comes out of it. A bright
-     * look dims with its ink, never to white, and the panel is a sheet of its paper with a soft shadow.
+     * The page steps back a little and one fall of the light goes over it from the side, as the player's
+     * sheets have it from below: no wall and no edge, and the film still shows through, faint enough that
+     * every word keeps more than 4.5 to 1 on the brightest or the darkest picture. A bright look's fall
+     * is its paper, over a page dimmed with its ink.
      */
     @Composable
     fun Ground(shown: Boolean, width: Dp) {
         AnimatedVisibility(shown, enter = fadeIn(Motion.soft()), exit = fadeOut(Motion.soft())) {
             val ground = G.panel.copy(alpha = 1f)
             val bright = ground.luminance() > 0.4f
-            Box(Modifier.fillMaxSize().background(if (bright) G.ink.copy(alpha = 0.5f) else ground.copy(alpha = 0.62f)), contentAlignment = Alignment.CenterEnd) {
-                val edge = 24f / (width.value + 24f)
-                Box(Modifier.fillMaxHeight().width(width + 24.dp).background(
-                    if (bright) Brush.horizontalGradient(0f to Color.Transparent, edge to G.ink.copy(alpha = 0.3f), edge to ground, 1f to ground)
-                    else Brush.horizontalGradient(0f to ground.copy(alpha = 0f), edge / 3 to ground.copy(alpha = 0.8f), edge to ground),
-                ))
+            Box(Modifier.fillMaxSize().background(if (bright) G.ink.copy(alpha = 0.34f) else ground.copy(alpha = 0.42f)), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.fillMaxHeight().width(width + FALL).background(remember(ground, width) { fall(ground, 0.85f * (FALL / (width + FALL)), if (bright) PAPER else NIGHT) }))
             }
         }
     }

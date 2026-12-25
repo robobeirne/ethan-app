@@ -44,6 +44,8 @@ class Palette(val spec: LookSpec, /** Stronger contrast: quiet words come up to 
     /** A lively scene stands behind the pages: quiet fills are then plates of colour, not glass. */
     val busy: Boolean = scene !in setOf(Scene.Plain, Scene.Aurora, Scene.Paper, Scene.Blinds)
     val scene: Scene get() = spec.scene
+    /** The big picture has an edge and the page goes on under it, in place of a picture that fills the screen. */
+    val framed: Boolean get() = spec.bleed || spec.scope
     val marks = spec.marks.map { Color(it) }
     val styles by lazy { Type.Styles(this) }
 
@@ -81,6 +83,9 @@ fun G.markOf(art: Color): Color = if (Look.now.spec.line != null) progress else 
 /** A tile's own colour as this look shows it: a look without colour turns it into a grey of the same depth. */
 fun G.tint(c: Color): Color = if (!Look.now.spec.mono) c else (0.16f + c.luminance() * 0.5f).coerceAtMost(0.6f).let { Color(it, it, it, c.alpha) }
 
+/** The light a film leaves on a page once its picture has gone: its own colour, a grey of it in a black and white look, and none on a cinema's black. */
+fun G.lightOf(film: Color): Color = if (Look.now.spec.scope) ground else androidx.compose.ui.graphics.lerp(ground, tint(film), if (Look.now.spec.light) 0.22f else 0.34f)
+
 /**
  * The look in use. A grown-up's profile wears one of [Looks.adults]; Kids mode wears one of
  * [Looks.children]. While a film has the screen, a bright look lowers its lights: see [stage].
@@ -97,7 +102,7 @@ object Look {
     private var chosen by mutableStateOf(of(Looks.aurora))
     /** The child's look while Kids mode is on, else nothing. */
     private var child by mutableStateOf<Palette?>(null)
-    /** True on pages that belong to a film, and in the player: the room goes dark whatever the look. */
+    /** True in the player and on the pages that play like a theatre: the room goes dark whatever the look. A title page stays in its look's own light. */
     var stage by mutableStateOf(false)
     /** True while a film has the whole screen: what has focus is then white in every look, and the film's own colour stands alone on its line. */
     var film by mutableStateOf(false)
@@ -109,6 +114,8 @@ object Look {
         set(v) { chosen = of(Looks.adult(v)) }
     /** The child's look by name, or null to wear the grown-ups' one. */
     fun child(id: String?) { child = id?.let { of(Looks.child(it)) } }
+    /** True for a look whose own pages are bright. Its title pages stay so; only the player and a theatre lower its lights. */
+    val paper: Boolean get() = (child ?: chosen).spec.light
     /** True for the look without a sky. */
     val classic: Boolean get() = now.scene == Scene.Plain
 }
