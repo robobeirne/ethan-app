@@ -489,6 +489,14 @@ fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, start: Dp = 0.dp, st
     }
 
 
+/** A row of chips that runs past the right edge ends in a soft fade, as a list does at its foot. At its end nothing fades. */
+fun Modifier.fadesOn(state: androidx.compose.foundation.ScrollState, wide: Dp = 72.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = if (!state.canScrollForward || app.aurora.tv.ui.nav.Lift.strained) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (state.canScrollForward && !app.aurora.tv.ui.nav.Lift.strained) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - wide.toPx(), endX = size.width), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }
+
 /**
  * Which tile of a page of rows had focus, kept with the page, so Back from the grid a tile opened
  * lands on that tile again. A tile's key is its row's key, a bar, then its own name in the row.

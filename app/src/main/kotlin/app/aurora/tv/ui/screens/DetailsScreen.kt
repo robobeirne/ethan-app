@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -423,25 +424,20 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         val framed = app.aurora.tv.ui.theme.Look.now.framed; val paper = app.aurora.tv.ui.theme.Look.now.spec.light
         Box(if (framed) Modifier.graphicsLayer {
             // Over a film's one row it comes to rest with its foot above the row's name.
-            translationY = -(if (item.isSeries) page.value.toFloat() else page.value.toFloat().coerceAtMost((app.aurora.tv.ui.components.TitleFoot.at - 280.dp).toPx().coerceAtLeast(0f)))
+            translationY = -page.value.toFloat().coerceAtMost((app.aurora.tv.ui.components.TitleFoot.at - (if (item.isSeries) SHOW_FOOT else 280.dp)).toPx().coerceAtLeast(0f))
         } else Modifier) { Backdrop(item.backdropUrl, foot = 0.55f, title = true) }
         // As the page moves up its words cross the bright part of the picture: the picture steps back to let them read.
         // How far the page has folded, in pixels. A short page cannot scroll the whole way: its own last step counts as all of it, so nothing hangs half faded.
         val whole = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
         val folded = { page.value * (if (page.maxValue > whole * 0.5f && page.maxValue < whole) whole / page.maxValue else 1f) }
-        // Its shapes go and its light stays: the film's own colour falls in from the top right, so a page of episodes is never a black one.
-        val glow = G.lightOf(app.aurora.tv.ui.theme.Aura.accent)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.then(
-            // A film has one row at its foot: its picture stays over it, and the ground comes up only under the row. Episodes fill the page, and take all of it.
-            // A framed picture has no need of it: its own foot has come up over the row.
-            if (!item.isSeries && framed) Modifier else if (!item.isSeries) Modifier.background(Brush.verticalGradient(0f to G.ground.copy(alpha = 0.3f), 0.3f to G.ground.copy(alpha = 0.12f), 0.56f to G.ground.copy(alpha = 0.8f), 0.7f to G.ground, 1f to G.ground))
-            else Modifier.background(G.ground)).drawBehind {
-            if (!item.isSeries) return@drawBehind
-            val at = androidx.compose.ui.geometry.Offset(size.width * 0.86f, -size.height * 0.1f)
-            drawRect(Brush.radialGradient(0f to glow, 0.45f to glow.copy(alpha = 0.45f), 1f to androidx.compose.ui.graphics.Color.Transparent, center = at, radius = size.width * 0.78f))
-        })
+        // Its foot goes and its top stays, over episodes as over a film's one row: the ground comes up only where the cards and their words stand.
+        // A framed picture has no need of it: its own foot has come up over the row.
+        if (!framed) Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.background(
+            if (item.isSeries) Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.14f to G.ground.copy(alpha = 0.16f), 0.25f to G.ground.copy(alpha = 0.70f), 0.36f to G.ground, 1f to G.ground)
+            else Brush.verticalGradient(0f to G.ground.copy(alpha = 0.3f), 0.3f to G.ground.copy(alpha = 0.12f), 0.56f to G.ground.copy(alpha = 0.8f), 0.7f to G.ground, 1f to G.ground)))
+        if (section == null) app.aurora.tv.ui.theme.Room.Edge { (folded() / whole).coerceIn(0f, 1f) }
         // Down among the rows the page folds: its words go, and the title stands small at the top.
-        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp, /* A film's name stands on what is left of its picture. */ plain = item.isSeries || !framed) }
+        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp, /* The name stands on what is left of its picture. */ plain = !framed) }
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
           val screenH = maxHeight
           // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
@@ -467,7 +463,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.onArtDim) }
                 }
                 Gap(h = 12.dp)
-                Column(Modifier.arrives(1)) {
+                Column(Modifier.arrives(1).widthIn(max = app.aurora.tv.ui.components.STORY)) {
                 if (item.isSeries && next != null) {
                     T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label, color = G.onArt)
                     Gap(h = 4.dp)
@@ -629,6 +625,9 @@ private suspend fun takeBack(fr: FocusRequester, done: () -> Unit) {
     kotlinx.coroutines.withTimeoutOrNull(1_000L) { while (!fr.focusSoon()) kotlinx.coroutines.delay(60) }?.let { done() }
 }
 
+/** Where a series' framed picture ends once its episodes have the page: over their seasons. */
+private val SHOW_FOOT = 124.dp
+
 /** How long focus rests on a season before its episodes show. */
 private const val SEASON_REST_MS = 450L
 
@@ -661,7 +660,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
     Column(Modifier.fillMaxWidth()
         .bringIntoViewRequester(whole)
         .onFocusChanged { inside = it.hasFocus; if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
-        .padding(top = 8.dp, bottom = 48.dp)) {
+        .padding(top = 8.dp, bottom = 32.dp)) {
         // The chips name the season, so the row needs no heading over them. One season has none, and says so itself.
         if (seasonList != null && seasonList.size == 1) T("Episodes", Type.heading, Modifier.padding(start = pad, bottom = 12.dp), color = G.ink)
         // At rest one quiet line says which season this is, and of how many. The way down leads over it: there the seasons
@@ -738,8 +737,8 @@ private fun EpisodeCard(e: Item, series: Item, over: FocusRequester?, hideSpoile
         T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 1)
         T(listOfNotNull(runtimeText(e.totalSeconds).ifBlank { null }, e.airDate?.take(10)?.let { "Aired " + shortDate(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
         // Three lines at rest, the whole of it in focus. The room for it is kept, so nothing moves.
-        Box(Modifier.height(96.dp).padding(top = 4.dp)) {
-            if (!hideSpoilers) e.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.caption, maxLines = if (on) 5 else 3, color = if (on) G.ink else G.inkDim) }
+        Box(Modifier.height(76.dp).padding(top = 4.dp)) {
+            if (!hideSpoilers) e.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.caption, maxLines = if (on) 4 else 3, color = if (on) G.ink else G.inkDim) }
         }
         }
     }
@@ -796,7 +795,7 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMarked: () 
                             val s = l.value[i]
                             SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null, onMark = { askSeason(s) }) { season = s.number }
                         }
-                        item { T("Hold OK on a season to mark all of it watched or unwatched.", Type.caption, Modifier.padding(start = 12.dp, top = 8.dp, end = 8.dp), color = G.muted, maxLines = 4) }
+                        item { T("Hold OK on a season to mark it.", Type.body, Modifier.padding(start = 12.dp, top = 8.dp), color = G.muted, maxLines = 4) }
                     }
                 }
             }

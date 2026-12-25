@@ -202,7 +202,7 @@ object Looks {
         ink = 0xFFFFFFFF, inkDim = 0xFFC8C8C8, muted = 0xFF9A9A9A,
         accent = 0xFFFFFFFF, onAccent = 0xFF000000,
         corner = 2, names = Face.Wide, headings = Face.Wide, scene = Scene.Blinds, mono = true, haloOwn = true,
-        control = 2, headingSize = 16, headingAir = 0.02f,
+        control = 2,
     )
     val neon = LookSpec(
         "neon", "Neon", "A sign of a pink sun over an open road",

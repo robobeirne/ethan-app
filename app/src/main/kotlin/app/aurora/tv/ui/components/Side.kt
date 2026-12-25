@@ -28,9 +28,12 @@ import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Motion
 
 /** How far before a panel its light begins, and how much of the page it covers where the words stand. */
-private val FALL = 120.dp
-internal const val PAPER = 0.95f
-internal const val NIGHT = 0.90f
+private val FALL = 144.dp
+/** Where the words of a panel stand its ground is whole, in every look: one honest material, and no poster under a line of text. */
+internal const val PAPER = 1f
+internal const val NIGHT = 1f
+/** The ground is whole this far before the panel, which keeps its own words 24 dp in: 40 dp before the first letter. */
+private val WHOLE = 16.dp
 /** From nothing to [full] at [edge] of the way across, slow at both ends, and even from there on. */
 private fun fall(c: Color, edge: Float, full: Float, steps: Int = 16): Brush = Brush.horizontalGradient(*Array(steps + 1) { i -> val x = i / steps.toFloat(); x * edge to c.copy(alpha = full * x * x * (3 - 2 * x)) }, 1f to c.copy(alpha = full))
 
@@ -63,9 +66,8 @@ object Side {
 
     /**
      * The page steps back a little and one fall of the light goes over it from the side, as the player's
-     * sheets have it from below: no wall and no edge, and the film still shows through, faint enough that
-     * every word keeps more than 4.5 to 1 on the brightest or the darkest picture. A bright look's fall
-     * is its paper, over a page dimmed with its ink.
+     * sheets have it from below: no wall and no edge. It is whole before the first word, so nothing of the
+     * page stands under one. A bright look's fall is its paper, over a page dimmed with its ink.
      */
     @Composable
     fun Ground(shown: Boolean, width: Dp) {
@@ -73,7 +75,7 @@ object Side {
             val ground = G.panel.copy(alpha = 1f)
             val bright = ground.luminance() > 0.4f
             Box(Modifier.fillMaxSize().background(if (bright) G.ink.copy(alpha = 0.34f) else ground.copy(alpha = 0.42f)), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.fillMaxHeight().width(width + FALL).background(remember(ground, width) { fall(ground, 0.85f * (FALL / (width + FALL)), if (bright) PAPER else NIGHT) }))
+                Box(Modifier.fillMaxHeight().width(width + FALL).background(remember(ground, width) { fall(ground, (FALL - WHOLE) / (width + FALL), if (bright) PAPER else NIGHT) }))
             }
         }
     }

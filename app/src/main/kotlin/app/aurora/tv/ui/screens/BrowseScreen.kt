@@ -32,6 +32,7 @@ import app.aurora.silo.CatalogQuery
 import app.aurora.silo.Facets
 import app.aurora.silo.Item
 import app.aurora.silo.Letter
+import app.aurora.tv.ui.components.fadesOn
 import app.aurora.tv.ui.components.FocusTrail
 import app.aurora.silo.QueryRule
 import app.aurora.silo.Rules
@@ -249,8 +250,9 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                 T(heading, Type.page)
                 if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
+            val along = rememberScrollState()
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
+                Modifier.fillMaxWidth().fadesOn(along).horizontalScroll(along).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) { chips() }
             // A score filter on a server where few titles have that score: say so, in figures.

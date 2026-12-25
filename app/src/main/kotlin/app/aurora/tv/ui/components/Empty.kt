@@ -52,7 +52,7 @@ fun EmptyPage(title: String, text: String, icon: ImageVector, button: String, mo
         Gap(h = 8.dp)
         T(text, Type.body, maxLines = 4)
         Gap(h = 24.dp)
-        PillButton(button, onClick = onClick, focusRequester = fr, lead = true)
+        PillButton(button, onClick = onClick, focusRequester = fr, lead = true, only = true)
     }
     if (grab) LaunchedEffect(Unit) { fr.focusSoon() }
 }
@@ -65,6 +65,8 @@ fun EmptyPage(title: String, text: String, icon: ImageVector, button: String, mo
 fun EmptySpot(title: String, text: String, icon: ImageVector, button: String? = null, grab: Boolean = true, onClick: (() -> Unit)? = null) {
     val nav = app.aurora.tv.ui.nav.LocalNav.current
     val home = nav.stack.size < 2
+    // In a child's place its friend keeps the empty half of the page company.
+    app.aurora.tv.ui.theme.Room.Company()
     Box(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX), contentAlignment = Alignment.CenterStart) {
         EmptyPage(title, text, icon, button ?: if (home) "Browse films" else "Go back", grab = grab,
             onClick = onClick ?: { if (home) nav.home(app.aurora.tv.ui.nav.Tab.Films) else { nav.back(); Unit } })

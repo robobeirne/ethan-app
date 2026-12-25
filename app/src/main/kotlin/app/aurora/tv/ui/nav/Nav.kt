@@ -275,7 +275,7 @@ class Navigator(start: Route) {
         private set
 
     /** The main page's tab now, so a page opened from it knows where the rail stands. */
-    var tab: Tab = Tab.Home
+    var tab: Tab by androidx.compose.runtime.mutableStateOf(Tab.Home)
 
     /** A tab asked for from another page's rail. The main page takes it and clears it. */
     var wantTab by androidx.compose.runtime.mutableStateOf<Tab?>(null)
@@ -532,13 +532,16 @@ object Lift {
         else -> plain(t)
     }.apply { targetContentZIndex = depth.toFloat() }
 
+    /** The one spring of every page, with a picture or without: it starts at once, and a page turned back halfway keeps its speed. */
+    fun beat(): androidx.compose.animation.core.SpringSpec<Float> = androidx.compose.animation.core.spring(1f, 300f, 0.002f)
+
     private fun plain(t: Turn): ContentTransform = when (t) {
         Turn.Fade -> (if (strained) G.fast else G.normal).let { ms -> fadeIn(tween(ms)) togetherWith held(ms) }
         is Turn.Open ->
-            (fadeIn(tween(SEAM_MS)) + scaleIn(tween(OPEN_MS, easing = FastOutSlowInEasing), initialScale = 0.92f, transformOrigin = t.at)) togetherWith held(OPEN_MS)
+            (fadeIn(tween(SEAM_MS)) + scaleIn(beat(), initialScale = 0.92f, transformOrigin = t.at)) togetherWith held(OPEN_MS)
         is Turn.Fold ->
             EnterTransition.None togetherWith
-                (scaleOut(tween(FOLD_MS, easing = FastOutSlowInEasing), targetScale = 0.92f, transformOrigin = t.at) + fadeOut(tween(SEAM_MS, delayMillis = FOLD_MS - SEAM_MS)))
+                (scaleOut(beat(), targetScale = 0.92f, transformOrigin = t.at) + fadeOut(tween(SEAM_MS, delayMillis = FOLD_MS - SEAM_MS)))
     }
 
     /** The page beneath for [ms]: drawn as it is, then gone once the page above covers it. */
@@ -587,6 +590,15 @@ private fun Travel(nav: Navigator) {
     androidx.compose.runtime.key(here, out) { Flying(fly, out) }
 }
 
+/** The outline of a card on its way to a page: its own cut at the start, which slides off past the edges as the picture opens, [way] 0 to 1. */
+private data class Opening(val cut: app.aurora.tv.ui.theme.CutShape, val way: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val out = minOf(size.width, size.height) * 0.16f * way
+        val o = cut.createOutline(androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height + 2 * out), layoutDirection, density) as androidx.compose.ui.graphics.Outline.Generic
+        return androidx.compose.ui.graphics.Outline.Generic(o.path.apply { translate(androidx.compose.ui.geometry.Offset(-out, -out)) })
+    }
+}
+
 @Composable
 private fun Flying(fly: Lift.Flight, out: Boolean) {
     val there = remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -602,7 +614,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
     androidx.compose.runtime.DisposableEffect(Unit) { Lift.aloft = logo != null && fly.logoFrom != null; onDispose { Lift.aloft = false } }
     LaunchedEffect(Unit) {
         // The app's own spring for pages: it starts at once and takes on the speed a journey turned back already had.
-        val beat = androidx.compose.animation.core.spring<Float>(1f, 300f, 0.002f)
+        val beat = Lift.beat()
         val speed = if (met != null) Lift.pace else 0f
         if (out) {
             if (seen.value < 1f) launch { seen.animateTo(1f, tween(Lift.FLY_SEAM_MS)) }
@@ -620,17 +632,22 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
     }
     if (there.value) return
     val round = G.cardRadius
+    val cut = app.aurora.tv.ui.components.cardShape()
+    // A look that frames its picture shows its page round it: the page's ground comes up with the picture.
+    val framed = app.aurora.tv.ui.theme.Look.now.framed && !fly.still
+    val ground = G.ground
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().clearAndSetSemantics { }) {
+        if (framed) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }.drawBehind { drawRect(ground, alpha = way.value.coerceIn(0f, 1f)) })
         // The page behind shows this very picture: it stands still, and the words round it give way.
         if (fly.still) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }) { app.aurora.tv.ui.components.Backdrop(fly.large, foot = 0.55f) }
         else androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
-                val p = way.value; val r = androidx.compose.ui.geometry.lerp(fly.from, androidx.compose.ui.geometry.Rect(0f, 0f, c.maxWidth.toFloat(), c.maxHeight.toFloat()), p)
+                val p = way.value; val r = androidx.compose.ui.geometry.lerp(fly.from, app.aurora.tv.ui.components.TitleFoot.frame(c.maxWidth.toFloat(), c.maxHeight.toFloat(), this), p)
                 val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
                 layout(c.maxWidth, c.maxHeight) {
                     b.placeWithLayer(r.left.toInt(), r.top.toInt()) {
                         alpha = seen.value; clip = true
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value).coerceIn(0f, 1f))
+                        shape = if (cut is app.aurora.tv.ui.theme.CutShape) Opening(cut, way.value.coerceIn(0f, 1f)) else androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value).coerceIn(0f, 1f))
                     }
                 }
             },
@@ -642,7 +659,9 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
                 alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent)
             // The dark side of the page's picture arrives with it, so the words come up on their own ground.
             if (fly.small != null) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.9f), 0.5f to G.artShade.copy(alpha = 0.28f), 0.74f to androidx.compose.ui.graphics.Color.Transparent)))
+                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.92f), 0.5f to G.artShade.copy(alpha = 0.60f), 0.68f to G.artShade.copy(alpha = 0.22f), 0.84f to androidx.compose.ui.graphics.Color.Transparent)))
+            // The icing along the foot of a sweet picture sets on the way.
+            if (framed && app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Scallop) app.aurora.tv.ui.components.Drops(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).graphicsLayer { alpha = way.value.coerceIn(0f, 1f) })
         }
         val start = fly.logoFrom
         if (logo != null && start != null) {

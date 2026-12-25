@@ -77,6 +77,9 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, /
     app.aurora.tv.ui.theme.Room.Over(frame?.let { f -> { ((f() - ROWS_FOOT).value / BILL_RISE).coerceIn(0f, 1f) } })
 }
 
+/** How wide a story runs over a picture: its last word stands where the shade beside it is still deep. */
+val STORY = 440.dp
+
 /** How low the big picture of a main page ends among the rows, and how much lower at the top of the page, in dp. */
 private val ROWS_FOOT = 234.dp
 private const val BILL_RISE = 113f
@@ -98,7 +101,7 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
         }
         // One pass for each side. The shade carries a little of the picture's own colour, so the dark belongs to it.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.74f), 0.46f to shade.copy(alpha = 0.52f), 0.57f to shade.copy(alpha = 0.36f), 0.8f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.80f), 0.46f to shade.copy(alpha = 0.66f), 0.57f to shade.copy(alpha = 0.52f), 0.68f to shade.copy(alpha = 0.22f), 0.84f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) 0.86f else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
     }
 }
@@ -205,10 +208,12 @@ fun remainingText(item: Item): String? {
 fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Modifier = Modifier, centered: Boolean = false,
              /** On the page itself, with no picture behind: on bright paper the name is then set in ink, since a logo is drawn for the dark. */ plain: Boolean = false) {
     // Silo's Show title art: off sets every title in type instead of its logo.
-    val logo = item.logoUrl?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt && !(plain && Look.now.spec.light) }
+    val logo = item.logoUrl?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
+    // On bright paper the same lettering stands in ink: a name keeps its own letters on every page.
+    val inked = plain && Look.now.spec.light
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     if (logo != null) {
-        Art(logo, modifier.width(maxWidth).height(height).semantics { contentDescription = name }, ink = true, scale = ContentScale.Fit, alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent)
+        Art(logo, modifier.width(maxWidth).height(height).semantics { contentDescription = name }, ink = true, scale = ContentScale.Fit, alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent, tint = if (inked) G.ink else null)
     } else {
         Box(modifier.widthIn(max = maxWidth + 120.dp).height(height), contentAlignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart) {
             // Sized to the box: a short name fills one line, a long one gets two lines that both fit.
@@ -258,7 +263,7 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
             }
             // A film not yet seen keeps its plot back when the profile asks: the tagline stands in.
             val text = if (plotHidden(app.aurora.tv.LocalGraph.current.settings.hideFilmPlots, it)) it.tagline else it.overview ?: it.tagline
-            if (!text.isNullOrBlank()) T(text, Type.body, color = G.onArt.copy(alpha = 0.9f), maxLines = 2)
+            if (!text.isNullOrBlank()) T(text, Type.body, Modifier.widthIn(max = STORY), color = G.onArt.copy(alpha = 0.9f), maxLines = 2)
             extra(it)
         }
     }

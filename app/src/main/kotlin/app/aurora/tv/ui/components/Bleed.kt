@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -48,6 +49,9 @@ internal object TitleFoot {
         val y = page?.takeIf { it.isAttached && c.isAttached }?.localPositionOf(c, Offset.Zero)?.y ?: return
         at = with(density) { y.toDp() } + 16.dp
     }
+    /** The picture of a title page on a screen [w] by [h], in the look in use: what a card's picture lands on. */
+    fun frame(w: Float, h: Float, density: Density): Rect = if (!Look.now.framed) Rect(0f, 0f, w, h)
+        else with(density) { Rect(0f, if (Look.now.spec.scope) BAR.toPx() else 0f, w, at.toPx().coerceAtMost(h)) }
 }
 
 /**
@@ -72,15 +76,30 @@ fun Bleed(height: () -> Dp, modifier: Modifier = Modifier, whole: Boolean = fals
         }).clip(RoundedCornerShape(bottomStart = round)),
     ) {
         Box(Modifier.fillMaxSize(), content = picture)
-        val paper = G.ground
-        if (drops) Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(DROP)) {
-            // What is left between the drops is the shop's own wall.
-            val n = (size.width / 34.dp.toPx()).toInt().coerceAtLeast(1); val b = size.width / n; val q = size.height
-            val p = Path().apply { moveTo(0f, q); lineTo(0f, 0f); for (i in 0 until n) cubicTo(i * b + b * 0.02f, q * 1.32f, (i + 1) * b - b * 0.02f, q * 1.32f, (i + 1) * b, 0f); lineTo(size.width, q); close() }
-            drawPath(p, paper)
+        if (drops) Drops(Modifier.align(Alignment.BottomCenter))
+        // The white border of a print, along the edges that lie on the page: dark never meets cream head on.
+        else if (!scope) Canvas(Modifier.fillMaxSize()) {
+            val e = RIM_OF_PRINT.toPx(); val r = round.toPx()
+            val edge = Path().apply {
+                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd; addRect(Rect(0f, 0f, size.width, size.height))
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(if (whole) 0f else e, -e, size.width + e, size.height - e, topLeftCornerRadius = CornerRadius.Zero, bottomLeftCornerRadius = CornerRadius((r - e).coerceAtLeast(0f))))
+            }
+            drawPath(edge, Brush.verticalGradient(listOf(Color(0xFFFFFDF8), Color(0xFFFBF3E6))))
         }
     }
 }
+
+/** The foot of a big picture in the Sweet Shop: a row of round drops. What is left between them is the shop's own wall. */
+@Composable
+internal fun Drops(modifier: Modifier) {
+    val paper = G.ground
+    Canvas(modifier.fillMaxWidth().height(DROP)) {
+        val n = (size.width / 34.dp.toPx()).toInt().coerceAtLeast(1); val b = size.width / n; val q = size.height
+        val p = Path().apply { moveTo(0f, q); lineTo(0f, 0f); for (i in 0 until n) cubicTo(i * b + b * 0.02f, q * 1.32f, (i + 1) * b - b * 0.02f, q * 1.32f, (i + 1) * b, 0f); lineTo(size.width, q); close() }
+        drawPath(p, paper)
+    }
+}
+private val RIM_OF_PRINT = 6.dp
 private val SHADE = Color(0xFF3A2A14)
 /** The black above the wide frame. At the top of a main page it is deeper, and holds the page's name and its tabs. */
 private val BAR = 28.dp

@@ -238,7 +238,7 @@ fun SimpleSetupScreen() {
                     onClick = { if (settings.simpleMode) nav.back() else step = "new" }) { SimplePicture() }
             }
             Gap(h = 24.dp)
-            T("For a young child, or anyone who wants less. You choose a PIN as it goes on, and Grown-ups at the foot of the page asks for it. Forgot it? The pad takes your Silo password instead.", Type.caption, Modifier.width(600.dp), maxLines = 3)
+            T("For a young child, or anyone who wants less. A PIN of yours turns it off.", Type.body, maxLines = 1)
         }
         when (step) {
             "off" -> SimplePinPad("Enter the PIN to turn it off", onCancel = { step = null }, guard = settings, reset = { step = "forgot" }) { pin ->

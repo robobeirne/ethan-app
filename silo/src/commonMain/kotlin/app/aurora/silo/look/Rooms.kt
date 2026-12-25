@@ -104,7 +104,7 @@ object Rooms {
         }
     }
 
-    /** The line where the road begins, brightest under the sun and gone before the menu, and the road itself below it. */
+    /** The line where the road begins, brightest under the sun and faint by the menu, and the road itself below it. */
     private fun MutableList<Mark>.road(a: Float, y: Float = HORIZON, line: Boolean = true) {
         val vx = W * 0.84f; val lines = StringBuilder()
         for (q in -14..5) lines.append("M${n(vx + q * 46f)},${n(y)} L${n(vx + q * 170f)},${n(H)} ")
@@ -115,11 +115,11 @@ object Rooms {
         if (line) glowing(y, a)
     }
 
-    /** A line of pink light: a soft bloom that thins to nothing on the left, and a bright thread through it. */
+    /** A line of pink light from one side of the page to the other: a soft bloom, widest under the sun and thin towards the menu, and a bright thread through it. */
     private fun MutableList<Mark>.glowing(y: Float, a: Float) {
         val wide = 13f
-        add(down(y - wide, y + wide, 0f to 0x00FF5CA8, 0.5f to alpha(0xFF5CA8, 0.42f * a), 1f to 0x00FF5CA8, path = "M${n(W * 0.42f)},${n(y)} L${n(W)},${n(y - wide)} L${n(W)},${n(y + wide)} Z"))
-        add(Mark.Run(W * 0.36f, 0f, W, 0f, listOf(0f to 0x00FF9ACB, 0.4f to alpha(0xFF9ACB, 0.55f * a), 0.75f to alpha(0xFFE3F1, a), 1f to alpha(0xFF9ACB, 0.7f * a)), box(W * 0.36f, y - 0.7f, W, y + 0.7f)))
+        add(down(y - wide, y + wide, 0f to 0x00FF5CA8, 0.5f to alpha(0xFF5CA8, 0.42f * a), 1f to 0x00FF5CA8, path = "M${n(W * 0.30f)},${n(y - 0.5f)} L${n(W * 0.84f)},${n(y - wide)} L${n(W)},${n(y - wide * 0.8f)} L${n(W)},${n(y + wide * 0.8f)} L${n(W * 0.84f)},${n(y + wide)} L${n(W * 0.30f)},${n(y + 0.5f)} Z"))
+        add(Mark.Run(0f, 0f, W, 0f, listOf(0f to alpha(0xFF9ACB, 0.08f * a), 0.34f to alpha(0xFF9ACB, 0.22f * a), 0.62f to alpha(0xFF9ACB, 0.62f * a), 0.84f to alpha(0xFFE3F1, a), 1f to alpha(0xFF9ACB, 0.7f * a)), box(0f, y - 0.7f, W, y + 0.7f)))
     }
 
     /** Stars over the whole page, faint enough to read on. */
@@ -173,6 +173,9 @@ object Rooms {
         // A band of far stars from corner to corner, and a cloud of gas low on the left, so the lower page is sky too.
         add(Mark.Glow(W * 0.20f, 470f, 300f, 0x2E6B4EFF)); add(Mark.Glow(W * 0.62f, 400f, 260f, 0x1F2FB7C9))
         stars(150, 17, 500f, 0.95f)
+        // Two far worlds low on the right, so a page with few rows is still a place.
+        add(Mark.Glow(884f, 418f, 74f, 0x2E9C7BFF)); add(Mark.Run(866f, 400f, 902f, 436f, listOf(0f to 0xFFB9A6F2, 0.55f to 0xFF6F5BB8, 1f to 0xFF2C2560), circle(884f, 418f, 20f)))
+        add(Mark.Shape(circle(877f, 412f, 4f), 0x40302861)); add(Mark.Shape(circle(889f, 425f, 2.8f), 0x40302861)); add(Mark.Run(808f, 448f, 820f, 460f, listOf(0f to 0xFF7FE3D2, 1f to 0xFF1D5A63), circle(814f, 454f, 6f)))
         spark(916f, 332f, 4f, 0x73CFF7FF); spark(724f, 368f, 4.5f, 0x80FFF3C4); spark(520f, 392f, 3f, 0x66FFFFFF)
     }
 
@@ -183,7 +186,7 @@ object Rooms {
         canopy(W, 150f, H, 13, 30f, 0x4D2C8C55); trunks(W, H, listOf(0.60f, 0.78f, 0.95f), 8f, 0x33104B35)
         canopy(W, 262f, H, 9, 38f, 0x73105A4C); canopy(W, 404f, H, 7, 34f, 0x99093B36)
         // Shafts of sun come through the leaves and reach the row.
-        repeat(4) { i -> add(beam(W * (0.44f + i * 0.14f), 74f - i * 8, -250f, H + 20f, 0.26f - i * 0.035f, 0xFFF0B0)) }
+        repeat(4) { i -> add(beam(W * (0.44f + i * 0.14f), 74f - i * 8, -250f, H + 20f, 0.16f - i * 0.02f, 0xFFF0B0)) }
         // The shadow of big leaves overhead falls across the ground.
         for ((x, y, len, turn) in listOf(listOf(250f, 330f, 250f, 0.5f), listOf(470f, 470f, 230f, -0.4f), listOf(690f, 300f, 240f, 0.9f), listOf(150f, 520f, 190f, -0.7f))) shade(x, y, len, turn)
         // The frame at both sides: dark leaves close to the eye.
@@ -200,7 +203,7 @@ object Rooms {
         fun p(u: Float, v: Float) = "${n(x + (u * co - v * si) * len)},${n(y + (u * si + v * co) * len)}"
         return "M${p(0f, 0f)} C${p(0.22f, -0.30f)} ${p(0.70f, -0.24f)} ${p(1f, 0f)} C${p(0.70f, 0.24f)} ${p(0.22f, 0.30f)} ${p(0f, 0f)} Z"
     }
-    private fun MutableList<Mark>.shade(x: Float, y: Float, len: Float, turn: Float) { for (k in -2..2) add(Mark.Shape(leafy(x, y, len * (1f - 0.08f * k * k), turn + k * 0.55f), 0x1A03140F)) }
+    private fun MutableList<Mark>.shade(x: Float, y: Float, len: Float, turn: Float) { for (k in -2..2) add(Mark.Shape(leafy(x, y, len * (1f - 0.08f * k * k), turn + k * 0.55f), 0x1003140F)) }
 
     private fun sweets() = buildList {
         add(down(0f, H, 0f to 0xFFFFE1EB, 0.55f to 0xFFFFEAEE, 1f to 0xFFFFF1E2))
@@ -228,17 +231,23 @@ object Rooms {
             fish(W - 108f, 62f, 1.12f, 0xFFFFB05E, 0xFFF27B3C, 0xFFFFE9A6)
         })
         Scene.Space -> Sheet(480f, 0f, 480f, 176f, Scenery.of(scene, W, H, Scenery.Part.Sign))
-        Scene.Jungle -> Sheet(660f, 0f, 300f, 128f, buildList {
-            leaf(W + 8, -10f, 122f, 2.86f, 0xFF17714A, 0xFF1C8055); leaf(W + 6, -14f, 116f, 2.02f, 0xFF17714A, 0xFF1C8055); leaf(W + 8, -16f, 118f, 2.44f, 0xFF27A063, 0xFF34B673)
-            // The branch keeps well above the row, tail and all.
-            val by = 62f
-            add(down(0f, H, 0f to 0xFF9A6236, 0.11f to 0xFF9A6236, 0.14f to 0xFF6B4122, 1f to 0xFF6B4122, path = "M${n(W)},${n(by - 9)} C${n(W - 70)},${n(by - 4)} ${n(W - 130)},${n(by - 3)} ${n(W - 262)},${n(by + 9)} C${n(W - 150)},${n(by + 7)} ${n(W - 70)},${n(by + 8)} ${n(W)},${n(by + 9)} Z"))
-            leaf(W - 236, by + 5, 34f, 2.5f, 0xFF27A063, 0xFF34B673); leaf(W - 214, by + 3, 30f, -2.2f, 0xFF1F8F58, 0xFF27A366); leaf(W - 96, by - 3, 34f, -2.0f, 0xFF27A063, 0xFF34B673)
-            parrot(W - 158, by - 27, 0.80f)
-        })
+        Scene.Jungle -> Sheet(660f, 0f, 300f, 128f, buildList { perch(0f) })
         Scene.Sweets -> Sheet(680f, 0f, 280f, 160f, Scenery.of(scene, W, H, Scenery.Part.Sign))
         else -> null
     }
+
+    /** The parrot's branch and the big leaves it grows from, [y] down the page. */
+    private fun MutableList<Mark>.perch(y: Float) {
+        leaf(W + 8, y - 10f, 122f, 2.86f, 0xFF17714A, 0xFF1C8055); leaf(W + 6, y - 14f, 116f, 2.02f, 0xFF17714A, 0xFF1C8055); leaf(W + 8, y - 16f, 118f, 2.44f, 0xFF27A063, 0xFF34B673)
+        // The branch keeps well above the row, tail and all.
+        val by = y + 62f
+        add(down(y, y + H, 0f to 0xFF9A6236, 0.11f to 0xFF9A6236, 0.14f to 0xFF6B4122, 1f to 0xFF6B4122, path = "M${n(W)},${n(by - 9)} C${n(W - 70)},${n(by - 4)} ${n(W - 130)},${n(by - 3)} ${n(W - 262)},${n(by + 9)} C${n(W - 150)},${n(by + 7)} ${n(W - 70)},${n(by + 8)} ${n(W)},${n(by + 9)} Z"))
+        leaf(W - 236, by + 5, 34f, 2.5f, 0xFF27A063, 0xFF34B673); leaf(W - 214, by + 3, 30f, -2.2f, 0xFF1F8F58, 0xFF27A366); leaf(W - 96, by - 3, 34f, -2.0f, 0xFF27A063, 0xFF34B673)
+        parrot(W - 158, by - 27, 0.80f)
+    }
+
+    /** The jungle's perch away from the page's top edge: the same branch with the whole of its leaves. */
+    val perch: Sheet by lazy { Sheet(660f, 0f, 300f, 220f, buildList { leaf(W + 10, 78f, 96f, -2.50f, 0xFF17714A, 0xFF1C8055); perch(92f) }) }
 
     // ------------------------------------------------ before everything
 
@@ -347,6 +356,24 @@ object Rooms {
     }
     const val MELT = 236f
 
-    /** The line of light where a big picture meets the road. */
-    val skyline: Sheet by lazy { Sheet(0f, 0f, W, 28f, buildList { glowing(14f, 1f) }) }
+    /** Where a big picture meets the road at the top of a main page. Among the rows the whole of it sinks to [HORIZON]. */
+    const val SKYLINE = 384f
+
+    /** The road under a big picture, from one side of the page to the other, and the sun half set behind the picture's foot. */
+    val skyline: Sheet by lazy { Sheet(0f, SKYLINE - 130f, W, H - SKYLINE + 130f, buildList {
+        sun(W * 0.84f, SKYLINE, 0.50f)
+        add(down(SKYLINE, H, 0f to 0xFF1B0A33, 0.35f to 0xFF150829, 1f to 0xFF0B051B, path = box(0f, SKYLINE, W, H)))
+        road(0.8f, SKYLINE)
+    }) }
+
+    // ------------------------------------------------ at the foot of a film's own page
+
+    /** What a film's own page keeps of the place, low on its right: the road of Neon, and for a child the hill, the sand, the edge of the world, the leaves. */
+    fun edge(scene: Scene): Sheet? = when (scene) {
+        Scene.Horizon -> foot(50f) { add(down(H - 34f, H, 0f to 0xFF1B0A33, 1f to 0xFF0B051B, path = box(0f, H - 34f, W, H))); road(0.8f, H - 34f) }
+        Scene.Night, Scene.Sea, Scene.Space, Scene.Jungle -> front(scene)
+        else -> null
+    }
+    /** The ground such a piece stands on, for what shows under it. */
+    fun soil(scene: Scene): Long = when (scene) { Scene.Horizon -> 0xFF0B051B; Scene.Night -> 0xFF101B4C; Scene.Sea -> 0xFF1F546F; Scene.Space -> 0xFF0A1C28; else -> 0xFF0F3D2C }
 }
