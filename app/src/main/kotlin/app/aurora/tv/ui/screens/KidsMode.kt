@@ -185,7 +185,7 @@ fun KidsHome() {
                                     itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
                                         val k = "${row.id}|${item.id}"
                                         val fr = remember { FocusRequester() }
-                                        KidsCard(item, row.wide, KidsLook.dots[i % KidsLook.dots.size], if (ri == 0 && i == 0) Modifier.focusRequester(first).focusRequester(fr) else Modifier.focusRequester(fr), onFocus = { if (it) last = k }, onMenu = { menu = row to item }) {
+                                        KidsCard(item, row.wide, app.aurora.tv.ui.components.ICING[i % 2], if (ri == 0 && i == 0) Modifier.focusRequester(first).focusRequester(fr) else Modifier.focusRequester(fr), onFocus = { if (it) last = k }, onMenu = { menu = row to item }) {
                                             // What was being watched carries on at once; anything else opens its page, where a series shows its episodes.
                                             openItem(nav, item, row.wide)
                                         }
@@ -231,7 +231,7 @@ private fun KidsCard(item: Item, wide: Boolean, dough: Color, modifier: Modifier
     // A biscuit holds its picture inside its rim: the scallops stay whole at rest, and no word meets one.
     val place = app.aurora.tv.ui.theme.Look.now
     val tray = place.spec.cut == app.aurora.silo.look.Cut.Scallop
-    val rim = if (tray) 12.dp else 0.dp
+    val rim = if (tray) app.aurora.tv.ui.components.RIM else 0.dp
     val inside = RoundedCornerShape(if (tray) G.rSmall else 0.dp)
     Column(Modifier.width(w)) {
         Box(Modifier.sway(focused)) {
@@ -245,7 +245,7 @@ private fun KidsCard(item: Item, wide: Boolean, dough: Color, modifier: Modifier
             Focusable(onClick, modifier.size(w, h), shape = shape, scale = 1.07f, ring = false, onLongClick = onMenu, onPlay = app.aurora.tv.ui.components.playKey(item),
                 onFocus = { focused = it; onFocus(it) }, label = name + (under?.let { ", $it" } ?: "") + if (item.isSeries) ", series" else "") { f ->
                 val art = if (wide) (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl else item.posterUrl ?: item.seriesPosterUrl
-                if (rim > 0.dp) Box(Modifier.fillMaxSize().background(if (f) KidsLook.sun else androidx.compose.ui.graphics.lerp(dough, Color.White, 0.42f)))
+                if (rim > 0.dp) Box(Modifier.fillMaxSize().background(if (f) KidsLook.sun else dough))
                 Art(art, Modifier.fillMaxSize().padding(rim).clip(inside), placeholder = G.surface)
                 // By day a dark poster is lifted a little, so it belongs to the bright room. In focus it has its own depth back.
                 if (place.spec.light && !f) Box(Modifier.fillMaxSize().padding(rim).clip(inside).background(Color.White.copy(alpha = 0.10f)))

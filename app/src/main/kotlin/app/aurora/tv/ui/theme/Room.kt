@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,15 +57,15 @@ object Room {
 
     /** One layer of the room, at its own place on the page unless [placed] is off. */
     @Composable
-    fun Layer(key: String, modifier: Modifier = Modifier, placed: Boolean = true, fade: Pair<Float, Float>? = null, make: () -> Rooms.Sheet) {
+    fun Layer(key: String, modifier: Modifier = Modifier, placed: Boolean = true, fade: Pair<Float, Float>? = null, /** Drawn this much larger, out from the lower right corner of the page. */ large: Float = 1f, make: () -> Rooms.Sheet) {
         val density = LocalDensity.current.density
         val sheet = remember(key) { if (SceneArt.layer(key) == null) null else make() }
         var art by remember(key) { mutableStateOf(SceneArt.layer(key)) }
         var at by remember(key) { mutableStateOf(sheet) }
-        LaunchedEffect(key) { if (art == null || at == null) { val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { make() }; art = SceneArt.paint(key, density, fade) { s }; at = s } }
+        LaunchedEffect(key) { if (art == null || at == null) { val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { make() }; art = SceneArt.paint(key, density * large, fade) { s }; at = s } }
         val s = at ?: return
         val a: ImageBitmap = art ?: return
-        Canvas((if (placed) Modifier.offset(s.left.dp, s.top.dp) else Modifier).then(modifier).size(s.wide.dp, s.high.dp)) { drawImage(a) }
+        Canvas((if (placed) Modifier.offset((Rooms.W - (Rooms.W - s.left) * large).dp, (Rooms.H - (Rooms.H - s.top) * large).dp) else Modifier).wrapContentSize(Alignment.TopStart, unbounded = true).then(modifier).size(s.wide.dp * large, s.high.dp * large)) { drawImage(a) }
     }
 
     /** The moon, the fish, the rocket: beside the page's name, in full on a child's Home and at 60% anywhere else. */
@@ -79,37 +80,28 @@ object Room {
     }
 
     /**
-     * What a full picture keeps of the room, between the picture and the words on it. On a main page [risen] says how
-     * far the page is from its top, 1 at the top and 0 among the rows: there the picture runs into the page's own ground.
+     * What a main page keeps of the room between its big picture and the words on it: the picture runs into the page's own
+     * ground, and light marks where. No figure stands on a film. [risen] says how far the page is from its top, 1 at the top
+     * and 0 among the rows. A title's own page has none, and keeps nothing but the film.
      */
     @Composable
     fun Over(risen: (() -> Float)? = null) {
         val scene = place
-        if (friends(scene)) return Sign(scene)
-        if (risen == null) { if (scene == Scene.Horizon) { Layer("afterglow") { Rooms.afterglow }; Kept() }; return }
-        if (scene != Scene.Velvet && scene != Scene.Horizon) return
+        if (risen == null || scene != Scene.Velvet && scene != Scene.Horizon) return
         Layer("melt:$scene", fade = Rooms.MELT to Rooms.MELT + 130f) { Rooms.Sheet(0f, Rooms.MELT, Rooms.W, Rooms.H - Rooms.MELT, Rooms.melt(scene)!!) }
         if (scene == Scene.Velvet) { Hung(); return }
-        // The last sun stands behind the picture's foot. Down among the rows it sets, and its line goes with it.
-        Box(Modifier.fillMaxWidth().height(SKY).clipToBounds(), contentAlignment = Alignment.BottomEnd) {
-            Layer("sunrise", Modifier.graphicsLayer { translationY = size.height * (1f - risen()) }, placed = false) { Rooms.sunrise }
-        }
         Layer("skyline", Modifier.offset(y = SKY - 14.dp).graphicsLayer { alpha = risen() }, placed = false) { Rooms.skyline }
     }
-    /** Where the sun sets on a main page: at the foot of the big picture. */
+    /** Where Neon's line of light runs on a main page: at the foot of the big picture. */
     private val SKY = 384.dp
 
-    /** The room's one sign on a page made of a picture, as strong as [strength] says. */
+    /** What stands along the foot of a child's place: a hill, the sand, the edge of a world. It stands on the ground, so every card passes before it. */
     @Composable
-    fun Kept(strength: () -> Float = { 1f }) {
-        val scene = Look.now.scene
-        if (scene != Scene.Horizon && scene != Scene.Blinds) return
-        Layer("over:$scene", Modifier.graphicsLayer { alpha = strength().coerceIn(0f, 1f) }) { Rooms.over(scene)!! }
-    }
+    fun Foot(scene: Scene) = Layer("front:$scene", large = 1.35f) { Rooms.front(scene)!! }
 
-    /** The curtain on the side of the menu: narrower than the other, and in its own shade, so the icons before it read. */
+    /** Both curtains of the Picture House, behind the page's words and cards. The one on the side of the menu keeps clear of the icons and the name. */
     @Composable
-    fun Hung() = Cloth(left = true, narrow = 0.72f) { 0f }
+    fun Hung() { Cloth(left = true, narrow = 0.40f) { 0f }; Cloth(left = false) { 0f } }
 
     /** One shoal swims in from the edge behind the rows, and stays. */
     @Composable
@@ -122,14 +114,14 @@ object Room {
     /** A side curtain. [open] is how far it has been drawn aside: 0 hangs, 1 is gone. */
     @Composable
     private fun Cloth(left: Boolean, narrow: Float = 1f, open: () -> Float) = Layer("cloth", Modifier.graphicsLayer {
-        if (left) { transformOrigin = TransformOrigin(0f, 0f); scaleX = -narrow; translationX = -(Rooms.cloth.left * density) + size.width * narrow; alpha = 0.8f }
+        if (left) { transformOrigin = TransformOrigin(0f, 0f); scaleX = -narrow; translationX = -(Rooms.cloth.left * density) + size.width * narrow }
         translationX += (if (left) -1f else 1f) * size.width * open()
     }) { Rooms.cloth }
 
     /**
-     * What stands before every page: the swag of Picture House with its curtain, the hill of Bedtime, the awning of the
-     * Sweet Shop. It keeps to the margin where no page puts words. On a title's own page ([film]) the curtain is drawn
-     * aside, and Daylight's paper stays as the white edge of a print. It steps back while a panel is open.
+     * What stands before every page: the swag of Picture House and the awning of the Sweet Shop. It keeps to the margin
+     * where no page puts words. On the way to a title's own page ([film]) the curtain is drawn aside. In a theatre with
+     * the lights down Daylight's paper stays as the white edge of a print. It steps back while a panel is open.
      */
     @Composable
     fun Front(film: Boolean, shown: Boolean) {
@@ -138,10 +130,7 @@ object Room {
         if (!shown && clear.value == 0f) return
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = clear.value }) {
             when (val scene = place) {
-                Scene.Velvet -> { Cloth(left = false) { open.value }; Layer("swag") { Rooms.front(scene)!! } }
-                // After closing time, on a film's own dark page, the shop keeps its awning and puts the white counter away.
-                Scene.Sweets -> if (Look.now.spec.light) Layer("front:$scene") { Rooms.front(scene)!! }
-                Scene.Night, Scene.Sea, Scene.Space, Scene.Jungle -> Layer("front:$scene") { Rooms.front(scene)!! }
+                Scene.Velvet -> { if (open.value > 0f && open.value < 1f) Cloth(left = false) { open.value }; Layer("swag") { Rooms.front(scene)!! } }
                 else -> {}
             }
             when (Look.now.id) {

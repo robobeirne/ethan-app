@@ -189,8 +189,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             }
             // After that the Menu key still takes it back, unless the card in focus has a menu to open: there it is the first line.
         }.onKeyEvent { e -> (e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.take()).also { if (it) swallowUp = true } }) {
-            // A film's own pages and the player lower the lights of a bright look, before the page is drawn.
-            val dark = nav.current.let { it is Route.Details || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
+            // The player and the pages that play like a theatre lower the lights of a bright look, before the page is drawn.
+            val dark = nav.current.let { it is Route.Details && !app.aurora.tv.ui.theme.Look.paper || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
             remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
             val film = nav.current.let { it is Route.Player || it is Route.Trailer }
             remember(film) { app.aurora.tv.ui.theme.Look.film = film }

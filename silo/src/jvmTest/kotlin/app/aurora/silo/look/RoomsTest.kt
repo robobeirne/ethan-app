@@ -9,8 +9,8 @@ import kotlin.math.abs
 /** The layers a television shows a look in. */
 class RoomsTest {
     private val sheets = Scene.entries.flatMap { s ->
-        listOfNotNull(Rooms.sign(s)?.let { "$s sign" to it }, Rooms.front(s)?.let { "$s front" to it }, Rooms.over(s)?.let { "$s over" to it })
-    } + listOf("cloth" to Rooms.cloth, "sunrise" to Rooms.sunrise, "skyline" to Rooms.skyline, "afterglow" to Rooms.afterglow, "shoal" to Rooms.shoal, "awning" to Rooms.awning)
+        listOfNotNull(Rooms.sign(s)?.let { "$s sign" to it }, Rooms.front(s)?.let { "$s front" to it })
+    } + listOf("cloth" to Rooms.cloth, "skyline" to Rooms.skyline, "shoal" to Rooms.shoal, "awning" to Rooms.awning)
 
     private fun paths(marks: List<Mark>) = marks.mapNotNull { when (it) { is Mark.Shape -> it.path; is Mark.Run -> it.path; else -> null } }
 
@@ -28,7 +28,7 @@ class RoomsTest {
 
     @Test fun everyLookKeepsASignOnEveryPage() {
         for (l in Looks.children) { assertNotNull("${l.id} has a friend beside the name", Rooms.sign(l.scene)); assertNotNull("${l.id} has a foot", Rooms.front(l.scene)) }
-        assertNotNull(Rooms.front(Scene.Velvet)); assertNotNull(Rooms.over(Scene.Horizon)); assertNotNull(Rooms.over(Scene.Blinds))
+        assertNotNull(Rooms.front(Scene.Velvet)); assertNotNull(Rooms.melt(Scene.Horizon))
     }
 
     /** What stands before the rows runs the whole width, and stays in the margin no page writes in. */
