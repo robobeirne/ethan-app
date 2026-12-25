@@ -89,6 +89,45 @@ class SoundMemory(private val keep: Keep, private val profile: String?) {
     private companion object { const val LINE = "\n"; const val PART = "\t"; const val MOST = 80 }
 }
 
+/** The subtitles picked by hand: none, or a language and the name of its file or track. */
+data class TextPick(val off: Boolean, val language: String?, val label: String?)
+
+/** Lines of words kept on this device, the newest first, each known by its first word. */
+private class Rows(private val keep: Keep, private val key: String, private val wide: Int, private val most: Int) {
+    private fun all(): List<List<String>> = keep[key]?.split("\n")?.map { it.split("\t") }?.filter { it.size == wide }.orEmpty()
+    private fun plain(s: String?) = s.orEmpty().replace("\n", " ").replace("\t", " ")
+    fun of(id: String): List<String>? = all().firstOrNull { it[0] == plain(id) }
+    fun put(id: String, vararg words: String?) { val mine = listOf(plain(id)) + words.map(::plain); keep[key] = (listOf(mine) + all().filter { it[0] != mine[0] }).take(most).joinToString("\n") { it.joinToString("\t") } }
+    fun drop(id: String) { keep[key] = all().filter { it[0] != plain(id) }.joinToString("\n") { it.joinToString("\t") }.ifEmpty { null } }
+}
+
+/**
+ * The subtitles picked for each series, Off among them, and the timing set for one file, kept on this
+ * device for each profile. Tomorrow's episode starts as this one was left.
+ */
+class TextMemory(private val keep: Keep, profile: String?) {
+    private val picks = Rows(keep, "player.text." + (profile ?: ""), 4, 80)
+    private val times = Rows(keep, "player.text.times." + (profile ?: ""), 2, 80)
+    private val told = "player.text.told"
+
+    fun of(i: Item): TextPick? = picks.of(i.belongs())?.let { (_, off, language, label) -> TextPick(off == "1", language.ifEmpty { null }, label.ifEmpty { null }) }
+    fun put(i: Item, p: TextPick) = picks.put(i.belongs(), if (p.off) "1" else "", p.language, p.label)
+
+    /** [file] is a title and one file of it: another copy of the film has its own timing. */
+    fun time(file: String): Int? = times.of(file)?.get(1)?.toIntOrNull()
+    fun time(file: String, ms: Int) = if (ms == 0) times.drop(file) else times.put(file, ms.toString())
+
+    /** True the first time a pick is kept for a series: it is said once, and then only done. */
+    fun says(i: Item): Boolean = i.isEpisode && keep[told] == null && true.also { keep[told] = "yes" }
+}
+
+/** The film a box set goes on with after [id], by the day each came out. Null at its end, or when it is not in it. */
+fun app.aurora.silo.BoxSet.after(id: String): Item? {
+    val order = items.sortedBy { it.releaseDate ?: it.year?.toString() ?: "9999" }
+    val at = order.indexOfFirst { it.id == id }
+    return if (at < 0) null else order.getOrNull(at + 1)
+}
+
 /** The picture's quality in words, with what it costs beside it. */
 object PictureQuality {
     class Choice(val label: String, val name: String, val under: String?, val chosen: Boolean)

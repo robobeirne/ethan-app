@@ -699,6 +699,9 @@ class SiloClient(
         if (on) callRaw("PUT", path, """{"position":${collection.itemCount}}""").close() else callRaw("DELETE", path, null).close()
     }
 
+    override suspend fun createCollection(name: String): PersonalCollection =
+        post("/collections", SiloJson.encodeToString(CollectionBody.serializer(), CollectionBody(name)))
+
     override suspend fun subtitleSyncOn(): Boolean = runCatching {
         get<FeatureState>("/subtitles/sync/status").let { it.allowed && it.state == "available" }
     }.getOrDefault(false)
@@ -1282,6 +1285,9 @@ private data class LoginBody(val username: String, val password: String)
 
 @kotlinx.serialization.Serializable
 private data class RefreshBody(@kotlinx.serialization.SerialName("refresh_token") val refreshToken: String)
+
+@kotlinx.serialization.Serializable
+private data class CollectionBody(val name: String)
 
 @kotlinx.serialization.Serializable
 private data class PinBody(val pin: String)

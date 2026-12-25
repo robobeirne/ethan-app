@@ -233,20 +233,28 @@ private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
 
 /** Off, the minutes, or the end of what plays. */
 @Composable
-internal fun SleepPanel(desk: PlayerDesk, onDone: () -> Unit) {
+internal fun SleepPanel(desk: PlayerDesk, wide: Boolean = false, onDone: () -> Unit) {
+    fun set(v: Int?) { desk.setSleep(v); onDone() }
+    val rows = listOf<Pair<Int?, String>>(null to "Off", -1 to if (desk.item?.isEpisode == true) "At the end of this episode" else "At the end of this film") + SleepTimer.minutes.map { it to "$it minutes" }
     Column(Modifier.rolls()) {
         T("The picture dims, then playback stops. Your place is saved.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted)
-        fun set(v: Int?) { desk.setSleep(v); onDone() }
-        ChoiceRow("Off", desk.sleep == null, "Sleep timer") { set(null) }
-        ChoiceRow(if (desk.item?.isEpisode == true) "At the end of this episode" else "At the end of this film", desk.sleep == -1, "Sleep timer") { set(-1) }
-        SleepTimer.minutes.forEach { m -> ChoiceRow("$m minutes", desk.sleep == m, "Sleep timer") { set(m) } }
+        // Low and wide, all of it stands in view in two columns.
+        TwoUp(wide, rows.chunked(if (wide) (rows.size + 1) / 2 else rows.size)) { part -> part.forEach { (v, word) -> ChoiceRow(word, desk.sleep == v, "Sleep timer") { set(v) } } }
     }
+}
+
+/** The parts of a panel under each other, or side by side when it is [wide]. */
+@Composable
+private fun <P> TwoUp(wide: Boolean, parts: List<P>, part: @Composable (P) -> Unit) {
+    if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) { parts.forEach { p -> Column(Modifier.weight(1f)) { part(p) } } }
+    else Column { parts.forEach { part(it) } }
 }
 
 /** Size, colour, ground and height, each a row of choices. The film shows every change at once. */
 @Composable
-internal fun LookPanel() {
-    Column(Modifier.rolls()) {
+internal fun LookPanel(wide: Boolean = false) {
+    Column(Modifier.rolls()) { TwoUp(wide, listOf(0, 1)) { half ->
+        if (half == 0) {
         Head("Size", first = true)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val at = SUB_SIZES.indexOf(Prefs.subSize).coerceAtLeast(0)
@@ -264,12 +272,14 @@ internal fun LookPanel() {
                 }
             }
         }
-        Head("Behind the letters")
+        } else {
+        Head("Behind the letters", first = wide)
         Choices(SUB_GROUNDS, Prefs.subGround, "Behind the letters") { Prefs.chooseSubGround(it) }
         Head("Height")
         Choices(SUB_HEIGHTS, Prefs.subHeight, "Height") { Prefs.chooseSubHeight(it) }
         Spacer(Modifier.height(12.dp))
-    }
+        }
+    } }
 }
 
 @Composable

@@ -79,6 +79,9 @@ import kotlinx.coroutines.delay
 /** Genre tiles before anything is typed. */
 private const val TILES = 8
 
+/** For a letter or two the titles that are just that lead, then those that begin with it as a word: "M" is not lost among thousands. */
+internal fun exactFirst(found: List<Item>, q: String): List<Item> = if (q.length > 2) found else found.sortedBy { when { it.title.equals(q, true) -> 0; it.title.startsWith("$q ", true) -> 1; else -> 2 } }
+
 /** Pause after the last key before asking the server, so each letter does not send a search. */
 const val SEARCH_PAUSE_MS = 350L
 
@@ -131,8 +134,23 @@ fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, onDon
     )
 }
 
-/** The last search and its titles, so Back from a result shows them at once. */
-private object SearchMemo { var query = ""; var results: List<Item>? = null }
+/**
+ * The last search and its titles, so Back from a result shows them at once. They belong to one person
+ * under one age limit, and to a minute or two: nobody else finds them, and a later search asks again.
+ */
+internal object SearchMemo {
+    private var who = ""
+    private var query = ""
+    private var results: List<Item>? = null
+    private var since: kotlin.time.TimeMark? = null
+    /** Tests set their own clock. */
+    var clock: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic
+    private fun of(env: TouchEnv) = "${env.demo}|${env.store.profile?.id}|${KidsMode.on}|${Prefs.kidsLevel}"
+    fun get(env: TouchEnv, q: String): List<Item>? = results?.takeIf { query == q && who == of(env) && (since?.elapsedNow()?.inWholeSeconds ?: Long.MAX_VALUE) < KEEP_S }
+    fun put(env: TouchEnv, q: String, found: List<Item>) { who = of(env); query = q; results = found; since = clock.markNow() }
+    fun clear() { who = ""; query = ""; results = null; since = null }
+    private const val KEEP_S = 120
+}
 
 /**
  * Search as on the TV: with nothing typed, recent searches, top picks, genres and what the
@@ -168,6 +186,9 @@ fun SearchScreen(width: Int) {
     var only by rememberSaveable { mutableStateOf<Only?>(null) }
     fun choose(k: Only?) { only = k }
     fun keep() { RecentSearches.note(env, text); recent = RecentSearches.all(env) }
+    // One letter is on its way to a word, so it asks nothing by itself. The search key says it is all of it: "M", "X".
+    var letter by rememberSaveable { mutableStateOf("") }
+    fun short(q: String) = q.length < 2 && (q.isEmpty() || !q.equals(letter, true))
 
     LaunchedEffect(nav.searchText) { nav.searchText?.let { text = it; nav.searchText = null } }
     LaunchedEffect(env.demo) {
@@ -186,19 +207,19 @@ fun SearchScreen(width: Int) {
         discover = if (!requestsOn) emptyList() else runCatching { env.catalog.requestDiscover() }.getOrDefault(emptyList())
             .map { r -> r.copy(results = r.results.filter { !it.onServer }) }.filter { it.results.isNotEmpty() }.take(6)
     }
-    LaunchedEffect(text, env.demo, again) {
+    LaunchedEffect(text, env.demo, again, letter) {
         val q = text.trim()
-        if (q.length < 2) { results = null; return@LaunchedEffect }
-        SearchMemo.results?.takeIf { SearchMemo.query == q }?.let { results = Load.Done(it); return@LaunchedEffect }
+        if (short(q)) { results = null; return@LaunchedEffect }
+        SearchMemo.get(env, q)?.let { results = Load.Done(it); return@LaunchedEffect }
         delay(SEARCH_PAUSE_MS)
         if (results !is Load.Done) results = Load.Waiting
-        results = try { Load.Done(env.catalog.search(q).also { SearchMemo.query = q; SearchMemo.results = it }) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
+        results = try { Load.Done(exactFirst(env.catalog.search(q), q).also { SearchMemo.put(env, q, it) }) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
     }
     // Box sets and Silo's own people search, a little after the titles. One that gets no answer says so in its place.
-    LaunchedEffect(text, env.demo, again) {
+    LaunchedEffect(text, env.demo, again, letter) {
         val q = text.trim()
         sideLost = null
-        if (q.length < 2) { boxSets = emptyList(); serverPeople = emptyList(); return@LaunchedEffect }
+        if (short(q)) { boxSets = emptyList(); serverPeople = emptyList(); return@LaunchedEffect }
         delay(SEARCH_PAUSE_MS)
         val sets = runCatching { env.catalog.searchBoxSets(q) }.onFailure { if (it is CancellationException) throw it }
         boxSets = sets.getOrDefault(emptyList())
@@ -209,9 +230,9 @@ fun SearchScreen(width: Int) {
         sideLost = when { lost(sets) && lost(faces) -> "People and box sets did not load."; lost(faces) -> "People did not load."; lost(sets) -> "Box sets did not load."; else -> null }
     }
     // Titles the server could fetch, asked after the library search, a little later.
-    LaunchedEffect(text, requestsOn, tick) {
+    LaunchedEffect(text, requestsOn, tick, letter) {
         val q = text.trim()
-        if (!requestsOn || q.length < 2) { requestable = emptyList(); asked = null; return@LaunchedEffect }
+        if (!requestsOn || short(q)) { requestable = emptyList(); asked = null; return@LaunchedEffect }
         asked = null
         delay(SEARCH_PAUSE_MS + 150)
         runCatching { env.catalog.searchRequests(q).filter { !it.onServer } }
@@ -235,27 +256,27 @@ fun SearchScreen(width: Int) {
     // The tiles arrive after the first rows. A list keeps its place when something comes in above, which
     // would leave them out of sight: until a finger has moved the list, it stays at its top.
     val list = rememberLazyListState()
-    LaunchedEffect(tiles.isNotEmpty(), recent.isNotEmpty()) { if (q.length < 2 && !list.isScrollInProgress && list.firstVisibleItemIndex <= 6 && !moved.value) list.scrollToItem(0) }
+    LaunchedEffect(tiles.isNotEmpty(), recent.isNotEmpty()) { if (short(q) && !list.isScrollInProgress && list.firstVisibleItemIndex <= 6 && !moved.value) list.scrollToItem(0) }
     LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { if (it) moved.value = true } }
     // From words to an empty field, or back, the page is another one: it stands at its top, where the recent searches and the genres are.
-    val empty = q.length < 2
+    val empty = short(q)
     val was = remember { mutableStateOf(empty) }
     LaunchedEffect(empty) { if (was.value != empty) { was.value = empty; moved.value = false; if (empty) only = null; list.scrollToItem(0) } }
 
     // A second tap on the tab goes to the top and puts the keyboard up.
     ToTop { list.animateScrollToItem(0); runCatching { field.requestFocus() }; keyboard?.show() }
-    // For who has searched here before the first tap on the place does the same: they come to type, or to take a search up again.
+    // The first tap on the place does the same, for everyone: they come to type, or to take a search up again.
     LaunchedEffect(Unit) {
         val chosen = nav.chosen == Tab.Search
         nav.chosen = null
-        if (chosen && text.isEmpty() && recent.isNotEmpty()) { runCatching { field.requestFocus() }; keyboard?.show() }
+        if (chosen && text.isEmpty()) { runCatching { field.requestFocus() }; keyboard?.show() }
     }
 
     SkyBox { Headed("Search", back = false) { Column(Modifier.fillMaxSize()) {
         // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
-        SearchField(text, "Titles, people, genres", Modifier.padding(horizontal = G.gutter, vertical = 8.dp), onDone = { keep(); keyboard?.hide(); focus.clearFocus() }, focus = field) { text = it }
+        SearchField(text, "Titles, people, genres", Modifier.padding(horizontal = G.gutter, vertical = 8.dp), onDone = { if (text.trim().length == 1) letter = text.trim(); keep(); keyboard?.hide(); focus.clearFocus() }, focus = field) { text = it }
         val r = results
-        val typed = q.length >= 2
+        val typed = !short(q)
         when {
             typed && (r == null || r == Load.Waiting) -> Waiting(bones = app.aurora.touch.design.Bones.Grid)
             r is Load.Failed -> Problem(r.message, onRetry = { results = Load.Waiting; again++ })

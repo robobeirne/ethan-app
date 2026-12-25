@@ -72,6 +72,23 @@ fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, leave
     }
 }
 
+/** A filter in force: a tap on its words changes it, a tap on its cross takes it off. */
+@Composable
+fun HeldChip(label: String, onRemove: () -> Unit, onClick: () -> Unit) {
+    val ink = G.ink; val fill = G.fill(0.20f); val round = if (G.sharp) G.rCard else 18.dp
+    Row(Modifier.heightIn(min = 48.dp).drawBehind {
+        // The mark is 36 dp high, as on every chip; the room for a finger reaches past it.
+        val h = 36.dp.toPx(); val top = (size.height - h) / 2; val r = round.toPx()
+        drawRoundRect(fill, Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, h), androidx.compose.ui.geometry.CornerRadius(r))
+        drawRoundRect(ink, Offset(0.75.dp.toPx(), top + 0.75.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - 1.5.dp.toPx(), h - 1.5.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(r), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+    }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { selected = true; contentDescription = label }.padding(start = 16.dp, end = 4.dp), contentAlignment = Alignment.Center) {
+            T(label, Type.meta, color = G.ink, weight = FontWeight.Bold, maxLines = 1)
+        }
+        Box(Modifier.size(40.dp, 48.dp).clickable(role = Role.Button, onClick = onRemove).semantics { contentDescription = "Take off $label" }, contentAlignment = Alignment.Center) { Icon(Icons.close, null, Modifier.size(16.dp), tint = G.ink) }
+    }
+}
+
 /** A part of the page: words with a line in the accent under the open one. Letters and line start on the page's edge; only the room for a finger reaches past them. */
 @Composable
 fun SectionTab(label: String, selected: Boolean, onClick: () -> Unit) {

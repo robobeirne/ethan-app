@@ -576,14 +576,39 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.onNodeWithContentDescription("Close").assertDoesNotExist()
     }
 
+    @Test fun theLastEpisodeHasNoNext() {
+        rule.setContent { TouchTheme(stage = true) { Page(state.copy(hasNext = false)) } }
+        rule.onNodeWithContentDescription("Next episode").assertDoesNotExist(); rule.onNodeWithContentDescription("Episodes").assertExists()
+    }
+
+    @Test fun theEndOfAFilmGoesSomewhere() {
+        val next = app.aurora.silo.Item("m2", "movie", "Harbour Lights II", year = 2021, backdropUrl = "demo:backdrop/8/Harbour Lights II"); val like = (1..3).map { app.aurora.silo.Item("l$it", "movie", "Low Tide $it", year = 2010 + it, backdropUrl = "demo:backdrop/$it/Low Tide") }
+        var played: String? = null; var rated: app.aurora.touch.Thumb? = null; var closed = 0
+        rule.setContent { TouchTheme(stage = true) { EndPage(Finale("Harbour Lights", null, next = next, more = like), { it }, { played = it.id }, { rated = it }) { closed++ } } }
+        snap("end")
+        rule.onNodeWithContentDescription(app.aurora.touch.Thumb.Love.label).assertIsDisplayed().performClick(); assertEquals(app.aurora.touch.Thumb.Love, rated)
+        rule.onNodeWithContentDescription("Next in the series of films, Harbour Lights II, 2021").performScrollTo().performClick(); assertEquals("m2", played)
+        rule.onNodeWithContentDescription("Low Tide 3, 2013").performScrollTo().performClick(); assertEquals("l3", played)
+        rule.onNodeWithContentDescription("Close").performScrollTo().performClick(); assertEquals(1, closed)
+    }
+
     @Test fun nextUpAndTheTouchesFit() {
         var touches by mutableStateOf(false)
-        rule.setContent { TouchTheme(stage = true) { Page(state, over = {
+        var play = 0; var stay = 0
+        rule.setContent { TouchTheme(stage = true) { Page(state, slot = { if (!touches) NextLine("S1:E2  ·  Low Tide", 9, false, { play++ }, { stay++ }) }, over = {
             if (touches) Box(Modifier.padding(top = 80.dp).fillMaxWidth().height(230.dp)) { app.aurora.touch.PictureTouches.all.maxBy { it.does.length }.let { TouchHint(it, Modifier.align(Alignment.Center).padding(16.dp)) } }
-            else NextUpCard("Night Signal  ·  S1:E2  ·  Low Tide", 9, false, {}, {}, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 560.dp).fillMaxWidth(), upright = true)
         }) } }
-        rule.onNodeWithText("Watch the credits").assertIsDisplayed()
         snap("upright-next")
+        rule.onNodeWithText("Next in 9").assertIsDisplayed()
+        // It covers nothing: every button of the player stands clear of it, whole and in view.
+        val offer = rule.onNodeWithContentDescription("Play next episode").assertIsDisplayed().getUnclippedBoundsInRoot(); val end = rule.onRoot().getUnclippedBoundsInRoot().bottom
+        for (n in listOf("Time bar", "Pause", "Back 10 seconds", "Forward 30 seconds", "Sound and subtitles", "Episodes", "Quality, now 1080p", "Speed: Normal", "Chapters", "Next episode", "Sleep timer", "Small window")) {
+            val b = rule.onNodeWithContentDescription(n).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$n is in view without a scroll: ${b.bottom} of $end", b.bottom <= end)
+            assertTrue("$n is clear of the offer", b.bottom <= offer.top || b.top >= offer.bottom)
+        }
+        rule.onNodeWithContentDescription("Play next episode").performClick(); rule.onNodeWithContentDescription("Watch the credits").performClick()
+        assertEquals(1 to 1, play to stay)
         touches = true
         snap("upright-touches")
         rule.onNodeWithText(app.aurora.touch.PictureTouches.all.maxBy { it.does.length }.does).assertIsDisplayed()

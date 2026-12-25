@@ -44,6 +44,7 @@ import app.aurora.touch.design.flick
 import app.aurora.touch.design.remainingText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -172,9 +173,51 @@ fun TitleScreen(id: String, width: Int) {
                     Skeleton(Bones.Words, Modifier.padding(horizontal = G.gutter).height(220.dp))
                 }.also { BackDisc() }
             }
-            is Load.Failed -> Headed("") { Problem(s.message, onRetry = load::retry) }
+            is Load.Failed -> KeptTitle(id, s.message, width, load::retry)
             is Load.Done -> TitleBody(s.value, width, onOpen = { nav.open(Page.Title(it.detailTarget, it.title)) })
         }
+    }
+}
+
+/**
+ * The page of a title while the server is silent. A film that is on this device opens from its copy, with
+ * Play; a series leads to its episodes here. Everything else says what is wrong.
+ */
+@Composable
+private fun KeptTitle(id: String, message: String, width: Int, retry: () -> Unit) {
+    val env = LocalEnv.current
+    val nav = LocalNav.current
+    val o = rememberOffline()
+    // A child's page goes through the age check, which needs the server: no way round it here.
+    val may = message == NO_SERVER && !KidsMode.on
+    val copy by androidx.compose.runtime.produceState<Item?>(null, id, may) { value = if (!may || env.demo) null else runCatching { env.offline?.open(id)?.started?.watch }.getOrNull() }
+    val film = copy
+    val here = if (may) o?.mine.orEmpty().filter { it.isEpisode && it.contentId == id && it.stage == app.aurora.silo.offline.Stage.Done } else emptyList()
+    if (film == null) return Headed("") { Problem(message, onRetry = retry, more = if (here.isEmpty()) null else
+        (if (here.size == 1) "Watch the episode on this ${o?.device}" else "Watch ${here.size} episodes on this ${o?.device}") to { nav.open(Page.Downloaded(id, here.first().seriesTitle.orEmpty())) }) }
+    val known = Glance.of(id)
+    val item = film.copy(backdropUrl = known?.backdropUrl, posterUrl = known?.posterUrl, logoUrl = known?.logoUrl)
+    LaunchedEffect(Unit) {
+        var was = env.offline?.reach()
+        while (true) { kotlinx.coroutines.delay(2_000); val now = env.offline?.reach(); if (was == app.aurora.silo.offline.Net.None && now != was) retry(); was = now }
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize()) {
+            item(key = "top") {
+                TitleTop(item, width, null) {
+                    FactsLine(item)
+                    Gap(h = 16.dp)
+                    PlayPill(if (Changed.progress(item) != null) "Resume" else "Play", if (isWide(width)) Modifier.widthIn(min = WIDE_PLAY) else Modifier.fillMaxWidth()) { env.start(item, PlayRequest(item.id)) }
+                    Gap(h = 16.dp)
+                    T("This film is on your ${o?.device ?: "device"}, so it plays now. Your server isn’t answering; the rest of the page needs it.", Type.meta, maxLines = 4)
+                    Gap(h = 8.dp)
+                    PillButton("Try again", Icons.restart, onClick = retry)
+                    item.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 16.dp); T(it, Type.body, maxLines = 40) }
+                }
+            }
+            item(key = "end") { Spacer(Modifier.height(foot(32))) }
+        }
+        BackDisc()
     }
 }
 
@@ -182,7 +225,7 @@ fun TitleScreen(id: String, width: Int) {
 @Composable
 private fun BackDisc(modifier: Modifier = Modifier) {
     val nav = LocalNav.current
-    Box(modifier.padding(start = 8.dp, top = app.aurora.touch.design.topRoom() + 4.dp).size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+    Box(modifier.padding(start = 8.dp, top = app.aurora.touch.design.topRoom() + 4.dp).size(48.dp).combinedClickable(role = Role.Button, onLongClickLabel = if (nav.pages.size > 1) "Back to the start" else null, onLongClick = if (nav.pages.size > 1) nav::start else null) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(40.dp).clip(G.pill).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink) }
     }
 }
@@ -249,7 +292,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     fun collect() {
         scope.launch {
             runCatching { env.catalog.ownCollectionsFor(item.id) }
-                .onSuccess { if (it.isEmpty()) Notice.show("No collections of your own yet. Make one on your server’s web page, then add titles here.") else own = it }
+                .onSuccess { own = it }
                 .onFailure { Notice.show(NO_REACH) }
         }
     }
@@ -348,7 +391,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     val t = thumbOf(rating)
                     val word = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
                     WordButton(word, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell, label = if (t == null) "Rate" else "Rate. Now: $word", active = t != null) { rateOpen = true }
-                    WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, cell, label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
+                    WordButton(if (watched) "Watched" else "Mark watched", if (watched) Icons.checkCircle else Icons.circle, cell, label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
                 // "Downloading" is the longest word here, and touches none beside it.
                 if (keeps) FilmDownload(item, picked, if (big) cell else Modifier.weight(1.35f))
@@ -427,7 +470,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     Box(Modifier.fillMaxWidth()) {
         if (barred > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = barred }) { Frosted(frost, RectangleShape) }
         Row(Modifier.padding(top = app.aurora.touch.design.topRoom()).fillMaxWidth().height(BAR.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp, 48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp, 48.dp).combinedClickable(role = Role.Button, onLongClickLabel = if (nav.pages.size > 1) "Back to the start" else null, onLongClick = if (nav.pages.size > 1) nav::start else null) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp).graphicsLayer { alpha = 1f - barred }.clip(G.pill).background(G.veil))
                 Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)
             }
@@ -472,8 +515,20 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         }
         if (isEmpty()) add(Act("Play", Icons.play) { begin() })
     }, { moreOpen = false }) { T(item.title, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
+    var naming by remember { mutableStateOf(false) }
+    if (naming) NewCollection({ naming = false }) { c ->
+        fun put(want: Boolean, tell: Boolean) {
+            Notice.scope.launch {
+                runCatching { env.catalog.setInCollection(c, item.id, want) }
+                    .onSuccess { collectTick++; if (tell) Notice.undoable("Added to ${c.name}", undo = { put(false, false) }, commit = null) }
+                    .onFailure { Notice.show("${c.name} is made, but this title is not in it yet. Try again.") }
+            }
+        }
+        put(true, true)
+    }
     own?.let { o ->
-        ActSheet(o.map { c ->
+        // A new one comes first: for who has none yet it is the only way on.
+        ActSheet(listOf(Act("New collection", Icons.plus) { naming = true }) + o.map { c ->
             val on = c.contains != true
             Act(c.name, if (on) Icons.folderPlus else Icons.check, if (on) null else "In this one") {
                 fun put(want: Boolean, tell: Boolean) {
@@ -602,7 +657,7 @@ internal fun seasonName(s: Season) = s.title.ifBlank { if (s.isSpecials) "Specia
 private const val BAR = app.aurora.touch.design.LOW
 
 /** What the episode list of a series page holds: its seasons, the one in view, and that season's episodes. */
-private class Episodes(val env: TouchEnv, val seasons: Loader<List<Season>>, val list: Loader<List<Item>>, val season: Int?, val choose: (Int) -> Unit, val hold: (Item) -> Unit)
+private class Episodes(val whole: Boolean, val unfold: () -> Unit, val env: TouchEnv, val seasons: Loader<List<Season>>, val list: Loader<List<Item>>, val season: Int?, val choose: (Int) -> Unit, val hold: (Item) -> Unit)
 
 /** The seasons of [series], opened on the one the profile is up to. */
 @Composable
@@ -628,7 +683,8 @@ private fun rememberEpisodes(series: Item, next: Item?): Episodes {
             }
         }) { beside -> EpisodeHead(ep, ahead, beside) }
     }
-    return Episodes(env, seasons, episodes, season, { season = it }, ::hold)
+    var whole by rememberSaveable(series.id, season) { mutableStateOf(false) }
+    return Episodes(whole, { whole = true }, env, seasons, episodes, season, { season = it }, ::hold)
 }
 
 /** After the episode you're on, Silo's spoiler settings cover the still and the story: true where [e] lies ahead of [next]. */
@@ -663,7 +719,8 @@ private const val STORY_HIDDEN = "Story hidden. Tap to read it."
 /**
  * A series' episodes: season chips, what can be done with the whole season, then its episodes, each
  * a row of its own in the page's list. A tap plays; a hold or the dots mark one watched or play it
- * from the start. Far into a season a button leads straight to the episode that is next.
+ * from the start. Far into a season the list opens at the episode that is next, with the seen ones
+ * folded into one line above it. A tablet lays two side by side.
  */
 private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide: Boolean, page: LazyListState, scope: kotlinx.coroutines.CoroutineScope, under: Int, onPlay: (Item, PlayRequest) -> Unit) {
     val list = (e.seasons.state as? Load.Done)?.value
@@ -677,7 +734,7 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
     val first = 2 + (if (list != null && list.size > 1) 1 else 0) + (if (s != null) 1 else 0)
     if (s != null) item(key = "season") {
         ChipRow(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-            if (here >= 2) PillButton("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown, onClick = { scope.launch { page.animateScrollToItem(first + here, -under) } })
+            if (here >= 2 && e.whole && !wide) PillButton("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown, onClick = { scope.launch { page.animateScrollToItem(first + here, -under) } })
             PillButton("Mark season", Icons.checkTwo, label = "Mark all of ${seasonName(s)}", onClick = { askSeason(e.env, series, s) })
             shown?.let { SeasonDownload(series, s, seasonName(s), it) }
         }
@@ -685,9 +742,22 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
     when (val state = e.list.state) {
         Load.Waiting -> item(key = "wait") { Skeleton(Bones.Rows, Modifier.height(420.dp)) }
         is Load.Failed -> item(key = "fail") { Problem(state.message, Modifier.height(420.dp), onRetry = e.list::retry) }
-        is Load.Done -> items(state.value, key = { "e:" + it.id }) { ep ->
-            val ahead = covered(ep, next)
-            EpisodeRow(series, ep, wide, now = ep.id == next?.id, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { e.hold(ep) }) { onPlay(ep, PlayRequest(ep.id)) }
+        is Load.Done -> {
+            val fold = if (here >= 2 && !e.whole) here else 0
+            if (fold > 0) item(key = "before") {
+                val from = state.value.first().episodeNumber ?: 1; val to = state.value[fold - 1].episodeNumber ?: fold
+                Box(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) { PillButton("Show episodes $from to $to", Icons.chevronUp, onClick = e.unfold) }
+            }
+            val row: @Composable (Item, Modifier, Boolean) -> Unit = { ep, at, broad ->
+                val ahead = covered(ep, next)
+                EpisodeRow(series, ep, broad, now = ep.id == next?.id, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { e.hold(ep) }, modifier = at) { onPlay(ep, PlayRequest(ep.id)) }
+            }
+            val shows = state.value.drop(fold)
+            if (!wide) items(shows, key = { "e:" + it.id }) { ep -> row(ep, Modifier, false) }
+            else items(shows.chunked(2), key = { "e:" + it.first().id }) { two -> Row {
+                two.forEach { ep -> androidx.compose.runtime.key(ep.id) { row(ep, Modifier.weight(1f), false) } }
+                if (two.size == 1) Spacer(Modifier.weight(1f))
+            } }
         }
     }
 }
@@ -712,14 +782,14 @@ internal fun spokenEpisode(e: Item, now: Boolean, story: String?): String = buil
 }.joinToString(". ")
 
 @Composable
-private fun EpisodeRow(series: Item, e: Item, wide: Boolean, now: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
+private fun EpisodeRow(series: Item, e: Item, wide: Boolean, now: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, modifier: Modifier = Modifier, onPlay: () -> Unit) {
     val env = LocalEnv.current
     val seen = Changed.played(e)
     val begun = Changed.progress(e)
     val story = e.overview?.takeIf { it.isNotBlank() }
     // Its still is what stays bright beside its menu on a wide page.
     val lift = app.aurora.touch.design.rememberLift(e)
-    Row(Modifier.fillMaxWidth().lifts(lift).tap(spokenEpisode(e, now, story.takeIf { !hideText }), onHold, "Play", onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+    Row(modifier.fillMaxWidth().lifts(lift).tap(spokenEpisode(e, now, story.takeIf { !hideText }), onHold, "Play", onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
         Lifted(lift, Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f), RoundedCornerShape(G.rCard)) {
             Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), e.title, if (blurStill) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
             app.aurora.touch.design.PlaysMark(Modifier.align(Alignment.Center))
@@ -727,7 +797,7 @@ private fun EpisodeRow(series: Item, e: Item, wide: Boolean, now: Boolean, blurS
             if (seen) app.aurora.touch.design.Tick(Modifier.align(Alignment.TopStart))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            if (now) T(if (begun != null) "Resume" else "Up next", Type.caption, color = G.accent, weight = FontWeight.Bold)
+            if (now) T(if (begun != null) "Next  ·  Resume" else "Next", Type.caption, color = G.accent, weight = FontWeight.Bold)
             T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 2)
             T(episodeFacts(e), Type.caption, maxLines = 1)
             if (story != null && !hideText) T(story, Type.caption, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = if (wide) 4 else 3)

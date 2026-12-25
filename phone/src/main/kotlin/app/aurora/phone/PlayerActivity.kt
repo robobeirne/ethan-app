@@ -16,6 +16,7 @@ import app.aurora.touch.design.Motion
 import app.aurora.touch.design.LocalStill
 import app.aurora.touch.design.Aura
 import app.aurora.touch.belongs
+import app.aurora.touch.after
 import app.aurora.touch.WayBack
 import app.aurora.touch.SoundWish
 import app.aurora.touch.ComingBack
@@ -213,6 +214,12 @@ class PlayerActivity : ComponentActivity() {
     /** The files the server listed before a download, so the new one stands out. */
     private var sideBefore: Set<String> = emptySet()
     private var wish: TextWish? = null
+    /** The series or film [wish] was made for. Another one starts with what was kept for it. */
+    private var wishOf: String? = null
+    /** The page after the end of a film. */
+    private var finale by mutableStateOf<Finale?>(null)
+    /** False once the server has said this is the last episode. */
+    private var hasNext by mutableStateOf(true)
     /** The place among the film's own subtitles that the server chose, until the tracks are read. */
     private var chosenInside: Int? = null
     private var streamTracks: List<TrackChoice> = emptyList()
@@ -410,7 +417,8 @@ class PlayerActivity : ComponentActivity() {
     /** Starts a Silo session for [req] and hands its stream to the player. */
     private fun open(req: PlayRequest, play: Boolean = true) {
         if (req.contentId != request.contentId) { shown = false; if (watching != null) art = null; failedFiles.clear() }
-        problem = null; loading = true; nextLost = false; triedOther = false; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
+        problem = null; loading = true; nextLost = false; triedOther = false; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false; hasNext = true
+        if (finale != null) { finale = null; surface?.keepScreenOn = true; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         skip = null; undo = null; marks = null; request = req; bufferingSince = 0L; slept = false
         hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null; streaming = null; dropWayBack(); cameFrom = null
         lifecycleScope.launch {
@@ -480,7 +488,15 @@ class PlayerActivity : ComponentActivity() {
         streaming = st.takeIf { local == null }
         soundWish = wishFor(st.watch)
         soundWaits = soundWish != null
-        timing(delays[delayKey(st)] ?: 0)
+        timingKey = delayKey(st)
+        timing(delays[delayKey(st)] ?: texts().time(delayKey(st)) ?: 0)
+        if (wishOf != st.watch.belongs()) {
+            val switchedOff = wish?.off == true
+            wishOf = st.watch.belongs()
+            wish = texts().of(st.watch)?.let { TextWish(off = it.off, language = it.language, label = it.label) }
+            // Off was for the title before this one.
+            if (switchedOff && wish == null) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        }
         startSubtitles(st)
         around(st)
         player.prepare()
@@ -504,6 +520,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun delayKey(st: StartedPlayback) = st.watch.id + "/" + st.playing.fileId
+    /** The file in the player, by the name its timing is kept under. */
+    private var timingKey: String? = null
     private fun timing(ms: Int) { delayMs = ms; renderers.textDelayMs = ms }
 
     /** Twice a second: the Skip button, skips the profile asked for, and the Next Up card. */
@@ -642,7 +660,7 @@ class PlayerActivity : ComponentActivity() {
         val asked = request
         val found = try { findNext() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Throwable) { if (asked == request) nextLost = true; return false }
         if (asked != request) return true
-        next = found; nextLost = false; nextAsked = true
+        next = found; nextLost = false; nextAsked = true; hasNext = found != null
         return true
     }
 
@@ -673,10 +691,36 @@ class PlayerActivity : ComponentActivity() {
             val n = next
             when {
                 n == null && nextLost -> { problem = NO_NEXT; loading = false }
-                n == null -> leave()
+                // In the small window, in a channel and in a shuffle there is no page to show.
+                n == null -> if (small || away || request.channelId != null || request.shuffleId != null) leave() else showEnd()
                 EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> open(nextRequest(n))
                 else -> { nextDismissed = false; nextUp = n; countLeft = null }
             }
+        }
+    }
+
+    /** The page after the end. It stands at once; what the saga goes on with and what is like it come when the server answers. */
+    private suspend fun showEnd() {
+        val w = watching ?: return leave()
+        val asked = request
+        val online = graph.offline.reach() != Net.None
+        chrome = false; panel = null; locked = false
+        surface?.keepScreenOn = false
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val end = Finale(w.seriesTitle?.takeIf { w.isEpisode } ?: w.title, w.userRating.takeIf { !w.isEpisode }, rates = online && !request.leavesNoTrace && !app.aurora.touch.KidsMode.on)
+        finale = end
+        if (!online) return
+        val next = if (w.isEpisode) null else withTimeoutOrNull(5_000) { runCatching { graph.catalog.boxSet(w.id) }.getOrNull() }?.after(w.id)
+        val more = withTimeoutOrNull(5_000) { runCatching { graph.catalog.moreLikeThis(w.belongs()) }.getOrNull() }.orEmpty()
+        if (asked == request) finale = finale?.copy(next = next, more = more.filter { it.id != next?.id && !it.played }.take(3))
+    }
+
+    private fun rate(t: app.aurora.touch.Thumb?) {
+        val w = watching ?: return
+        val before = finale?.rating
+        finale = finale?.copy(rating = t?.score)
+        lifecycleScope.launch {
+            runCatching { graph.catalog.setRating(w.belongs(), t?.score); app.aurora.touch.library.Books.forget() }.onFailure { finale = finale?.copy(rating = before); show("Couldn’t save that. Try again.", 2_500) }
         }
     }
 
@@ -1025,7 +1069,8 @@ class PlayerActivity : ComponentActivity() {
         }
         chosenInside = if (w == null && file == null && plan != null && plan.mode != "off") plan.inventory.filter { it.delivery == "embedded" }.indexOfFirst { it.trackId == plan.trackId }.takeIf { it >= 0 } else null
         if (file != null) showSide(file)
-        else if (w != null && !w.off) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(w.language).build()
+        else if (w?.off == true) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        else if (w != null) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(w.language).build()
         listSubtitles()
     }
 
@@ -1065,7 +1110,7 @@ class PlayerActivity : ComponentActivity() {
             var n = 1
             while (!seen.add(if (n == 1) name else "$name ($n)")) n++
             if (n > 1) name = "$name ($n)"
-            TrackChoice(name, now?.trackId == t.trackId) { touched++; wish = TextWish(language = t.language, label = t.label); show("Subtitles: $name"); showSide(t) }
+            TrackChoice(name, now?.trackId == t.trackId) { touched++; show("Subtitles: $name"); wished(TextWish(language = t.language, label = t.label)); showSide(t) }
         }
         val inside = if (now == null) streamTracks else streamTracks.map { it.copy(chosen = false) }
         subtitles = listOf(TrackChoice("Off", now == null && inside.none { it.chosen }) { subtitlesOff() }) + inside + files
@@ -1076,9 +1121,9 @@ class PlayerActivity : ComponentActivity() {
         val file = fileId ?: return
         sideBefore = side.map { it.trackId }.toSet()
         graph.catalog.downloadSubtitle(file, r)
-        wish = TextWish(language = r.language, newest = true)
+        wished(TextWish(language = r.language, newest = true))
         // A new file has its own timing.
-        streaming?.let { delays.remove(delayKey(it)) }
+        streaming?.let { delays.remove(delayKey(it)); texts().time(delayKey(it), 0) }
         show("Subtitles added", 2_000)
         retry()
     }
@@ -1094,6 +1139,8 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (faces.isEmpty() && !here) w.seriesId?.let { id -> runCatching { graph.catalog.item(id) }.getOrNull()?.let { if (request.contentId == w.id || watching?.id == w.id) faces = it.cast.distinctBy { c -> c.name }.take(30) } }
         }
+        // Whether there is a next episode is asked early, so the button for it stands only where it leads somewhere.
+        if (w.isEpisode) lifecycleScope.launch { delay(3_000); if (loaded?.contentId == w.id && !nextAsked && next == null) lookForNext() }
         if (here) { canFind = false; return }
         lifecycleScope.launch {
             val f = st.playing.fileId
@@ -1116,7 +1163,7 @@ class PlayerActivity : ComponentActivity() {
             val ok = voices.set(player.audioSessionId, on)
             if (ok) Prefs.chooseLouderVoices(on) else { voicesOffered = false; Prefs.chooseLouderVoices(false); show("This $device has no such sound effect", 2_500) }
         },
-        delayMs = delayMs, setDelay = { v -> touched++; timing(v); loaded?.let { l -> delays[l.contentId + "/" + (fileId ?: "")] = v } },
+        delayMs = delayMs, setDelay = { v -> touched++; timing(v); timingKey?.let { k -> delays[k] = v; if (!request.leavesNoTrace) texts().time(k, v) } },
         sleep = sleep, setSleep = ::chooseSleep,
         seasons = { watching?.seriesId?.let { graph.catalog.seasons(it) }.orEmpty() },
         episodes = { n -> watching?.seriesId?.let { graph.catalog.episodes(it, n) }.orEmpty() },
@@ -1185,9 +1232,21 @@ class PlayerActivity : ComponentActivity() {
     private fun pickTrack(g: Tracks.Group, i: Int) {
         touched++
         if (g.type == C.TRACK_TYPE_AUDIO) watching?.let { w -> val f = heard(g, i); soundWish = SoundWish(w.belongs(), f.language, f.label, f.described, f.channels).also { if (!request.leavesNoTrace) sounds().put(it) } }
-        if (g.type == C.TRACK_TYPE_TEXT) { hideSide(); wish = g.getTrackFormat(i).let { TextWish(language = it.language, label = it.label) } }
+        if (g.type == C.TRACK_TYPE_TEXT) { hideSide(); wished(g.getTrackFormat(i).let { TextWish(language = it.language, label = it.label) }) }
         selectTrack(g, i)
     }
+
+    /** Subtitles picked by hand: they hold from here on, for a series in every episode. That is said once. */
+    private fun wished(w: TextWish) {
+        wish = w
+        val i = watching ?: return
+        wishOf = i.belongs()
+        if (request.leavesNoTrace) return
+        texts().put(i, app.aurora.touch.TextPick(w.off, w.language, w.label))
+        if (texts().says(i)) show((flash ?: "Subtitles") + ". Kept for this series.", 3_000)
+    }
+
+    private fun texts() = app.aurora.touch.TextMemory(graph.keep, graph.store.profile?.id)
 
     private fun sounds() = app.aurora.touch.SoundMemory(graph.keep, graph.store.profile?.id)
 
@@ -1215,7 +1274,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun subtitlesOff() {
         touched++; show("Subtitles off")
-        hideSide(); wish = TextWish(off = true); chosenInside = null
+        hideSide(); wished(TextWish(off = true)); chosenInside = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         listSubtitles()
     }
@@ -1255,7 +1314,7 @@ class PlayerActivity : ComponentActivity() {
 
         // The controls hide while the film plays and nobody touches them. A screen reader keeps them.
         LaunchedEffect(chrome, playing, panel, touched, upright == null) {
-            if (upright == null && chrome && playing && panel == null && !talkBack) { delay(HIDE_MS); chrome = false }
+            if (chrome && playing && panel == null && !talkBack) { delay(HIDE_MS); chrome = false }
         }
         LaunchedEffect(chrome, panel, upright == null) {
             while (chrome || panel != null || upright != null) {
@@ -1275,7 +1334,7 @@ class PlayerActivity : ComponentActivity() {
             detail = listOfNotNull(ep?.episodeLabel, ep?.title?.takeIf { it.isNotBlank() && ep.seriesTitle != null }, ends).joinToString("  ·  ").ifBlank { null },
             playing = playing, loading = loading || buffering,
             positionMs = pos, durationMs = dur, bufferedMs = buf, fill = fill, speed = speed,
-            backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = ep?.seriesId != null, chapters = chapters,
+            backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = ep?.seriesId != null, hasNext = hasNext, chapters = chapters,
             sleep = when (sleep) { null -> null; END -> "At the end"; else -> sleepLeft?.let { SleepTimer.label(it) } },
             faces = faces, trick = trick, trickOffsetMs = offsetMs, picture = { graph.catalog.imageUrl(it) }, smallWindow = hasSmall,
             others = local == null && request.channelId == null && request.shuffleId == null,
@@ -1326,8 +1385,8 @@ class PlayerActivity : ComponentActivity() {
             frame
                 .pictureGestures(
                     { fill && upright == null },
-                    // Upright nothing hides, so a tap on the picture stops and starts it.
-                    toggle = { if (!talkBack) tell(); if (upright != null) actions.playPause() else { chrome = !chrome; touched++ } }, if (upright != null) uprightActions else actions,
+                    // The same tap does the same either way up: the buttons come and go. Upright that is one, on the picture.
+                    toggle = { if (!talkBack) tell(); chrome = !chrome; touched++ }, if (upright != null) uprightActions else actions,
                 )
                 .semantics {
                     contentDescription = "Video"
@@ -1370,8 +1429,11 @@ class PlayerActivity : ComponentActivity() {
             }
         }
 
+        val nextLine: (@Composable (Modifier) -> Unit)? = nextUp?.takeIf { !nextDismissed }?.let { n ->
+            { mod -> Box(mod) { NextLine(heading(n, n.title), countLeft, over, onPlay = { open(nextRequest(n)) }, onStay = { if (over) leave() else { nextDismissed = true; countLeft = null } }) } }
+        }
         if (upright != null) {
-            if (problem == null && !locked) UprightPlayer(state, actions, { p -> panel = p; touched++ }, upright.first, upright.second, Aura.color.takeIf { Aura.on && Aura.lit }, (stay ?: lastPill ?: undoPill ?: skipPill ?: backPill ?: say.takeIf { waiting != null })?.let { one -> { one(Modifier) } })
+            if (problem == null && !locked) UprightPlayer(state, actions, { p -> panel = p; touched++ }, upright.first, upright.second, Aura.color.takeIf { Aura.on && Aura.lit }, (nextLine ?: stay ?: lastPill ?: undoPill ?: skipPill ?: backPill ?: say.takeIf { waiting != null })?.let { one -> { one(Modifier) } })
         } else {
             if (problem == null) PlayerControls(state, chrome && !locked && (panel == null || bigScreen), actions) { p -> panel = p; touched++ }
             if ((loading || buffering) && !chrome && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
@@ -1384,19 +1446,19 @@ class PlayerActivity : ComponentActivity() {
             Flash(flash, Modifier.align(Alignment.Center).padding(bottom = if (upright != null) 0.dp else if (bigScreen) 196.dp else 140.dp))
             LevelSide(level, Modifier.then(if (upright == null) Modifier.safeDrawingPadding() else Modifier).padding(if (upright == null) 24.dp else 12.dp))
         }
-        nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
+        if (upright != null && chrome && !locked && !slept && problem == null && !loading && !buffering && panel == null && hint == null) Box(frame) { PictureButton(playing, Modifier.align(Alignment.Center)) { actions.playPause(); touched++ } }
+        if (upright == null) nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
             NextUpCard(
                 heading(n, n.title), countLeft, over, onPlay = { open(nextRequest(n)) },
                 onStay = { if (over) leave() else { nextDismissed = true; countLeft = null } },
-                modifier = if (upright != null) Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(8.dp).widthIn(max = 560.dp).fillMaxWidth()
-                else Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar).widthIn(max = 440.dp),
-                upright = upright != null,
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar).widthIn(max = 440.dp),
             )
         }
         PlayerPanels(panel, state, actions, { panel = it; touched++ }, sound, subtitles, desk, upright?.let { it.first + it.second })
         Box(frame) { hint?.let { TouchHint(it, Modifier.align(if (upright != null) Alignment.Center else Alignment.TopCenter).then(if (upright != null) Modifier.padding(16.dp) else Modifier.safeDrawingPadding().padding(top = 80.dp))) } }
         if (locked) LockLayer { locked = false; chrome = true; touched++ }
         if (slept) Asleep()
+        finale?.takeIf { problem == null }?.let { end -> EndPage(end, { graph.catalog.imageUrl(it) }, { i -> open(PlayRequest(i.playTarget, incognito = request.incognito)) }, ::rate) { leave() } }
         problem?.let { p ->
             Column(
                 Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 480.dp)

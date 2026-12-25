@@ -87,40 +87,69 @@ fun SignInScreen() {
         }
     }
 
+    var code by remember { mutableStateOf<String?>(null) }
+    fun ask() {
+        val address = if (fixed) env.builtInServer else serverAddress(server)
+        if (address.substringAfter("://").isBlank()) { error = "Type your server's address first."; return }
+        error = null; code = address
+    }
+    val mark: @Composable () -> Unit = {
+        app.aurora.touch.design.BrandMark(60.dp)
+        Spacer(Modifier.height(16.dp))
+        app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.display)
+        app.aurora.touch.design.T("for your Silo server", app.aurora.touch.design.Type.meta)
+    }
+    val fields: @Composable () -> Unit = {
+        if (!fixed) {
+            SignField(server, { server = it }, "Server address", Modifier, KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), hint = "silo.example.com")
+            Spacer(Modifier.height(12.dp))
+        }
+        // A password manager fills both fields by these names.
+        SignField(user, { user = it }, "Username", Modifier.semantics { contentType = ContentType.Username }, KeyboardOptions(imeAction = ImeAction.Next))
+        Spacer(Modifier.height(12.dp))
+        SignField(
+            password, { password = it }, "Password", Modifier.semantics { contentType = ContentType.Password },
+            KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), KeyboardActions(onGo = { go() }), hidden = !plain,
+            end = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) Icons.eyeOff else Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
+        )
+        error?.let { Text(app.aurora.touch.design.curled(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
+    }
+    val buttons: @Composable () -> Unit = {
+        WideButton(if (busy) "Signing in" else "Sign in", primary = true) { go() }
+        Spacer(Modifier.height(12.dp))
+        WideButton("Sign in from another device") { if (!busy) ask() }
+        Spacer(Modifier.height(12.dp))
+        WideButton("Try the demo library") { if (!busy) { env.demo = true; nav.reset(Gate.Profiles) } }
+    }
+
     app.aurora.touch.design.SkyBox(drift = true) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
+        // A phone on its side: what is typed at the left, the button that ends it at the right, both in view.
+        if (app.aurora.touch.design.lowWindow()) androidx.compose.foundation.layout.Row(
+            Modifier.safeDrawingPadding().imePadding().widthIn(max = 800.dp).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) { fields() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.page)
+                Spacer(Modifier.height(16.dp))
+                buttons()
+            }
+        } else Column(
             Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).widthIn(max = 420.dp).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            app.aurora.touch.design.BrandMark(60.dp)
-            Spacer(Modifier.height(16.dp))
-            app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.display)
-            app.aurora.touch.design.T("for your Silo server", app.aurora.touch.design.Type.meta)
+            mark()
             Spacer(Modifier.height(32.dp))
-            if (!fixed) {
-                SignField(server, { server = it }, "Server address", Modifier, KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), hint = "silo.example.com")
-                Spacer(Modifier.height(12.dp))
-            }
-            // A password manager fills both fields by these names.
-            SignField(user, { user = it }, "Username", Modifier.semantics { contentType = ContentType.Username }, KeyboardOptions(imeAction = ImeAction.Next))
-            Spacer(Modifier.height(12.dp))
-            SignField(
-                password, { password = it }, "Password", Modifier.semantics { contentType = ContentType.Password },
-                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), KeyboardActions(onGo = { go() }), hidden = !plain,
-                end = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) Icons.eyeOff else Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
-            )
-            error?.let { Text(app.aurora.touch.design.curled(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
+            fields()
             Spacer(Modifier.height(24.dp))
-            WideButton(if (busy) "Signing in" else "Sign in", primary = true) { go() }
-            Spacer(Modifier.height(12.dp))
-            WideButton("Try the demo library") { if (!busy) { env.demo = true; nav.reset(Gate.Profiles) } }
+            buttons()
         }
     } }
+    code?.let { at -> CodeSheet(at, { code = null }) { env.demo = false; val gate = if (env.store.profile != null) Gate.Library else afterSignIn(env); code = null; nav.reset(gate) } }
 }
 
 /** A field of the sign-in page: a solid plate, so the sky never shines through what is typed, with the look's colour round it while it is in use. */
 @Composable
-private fun SignField(
+internal fun SignField(
     text: String, onText: (String) -> Unit, name: String, modifier: Modifier, keys: KeyboardOptions, act: KeyboardActions = KeyboardActions.Default,
     hint: String? = null, hidden: Boolean = false, end: (@Composable () -> Unit)? = null,
 ) {

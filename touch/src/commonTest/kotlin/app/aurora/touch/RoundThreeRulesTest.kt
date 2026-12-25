@@ -22,6 +22,49 @@ class RoundThreeRulesTest {
     @BeforeTest fun fresh() = Changed.clear()
     @AfterTest fun away() = Changed.clear()
 
+    @Test fun subtitlesAreKeptForEachSeriesAndTimingForEachFile() {
+        val keep = object : Keep { val m = HashMap<String, String>(); override fun get(key: String) = m[key]; override fun set(key: String, value: String?) { if (value == null) m.remove(key) else m[key] = value } }
+        val one = Item("e1", "episode", "One", seriesId = "s1"); val two = Item("e2", "episode", "Two", seriesId = "s1"); val other = Item("e9", "episode", "Nine", seriesId = "s9")
+        val mine = TextMemory(keep, "p1")
+        assertNull(mine.of(one))
+        mine.put(one, TextPick(true, null, null)); assertEquals(TextPick(true, null, null), TextMemory(keep, "p1").of(two), "Off holds in the next episode, on another day")
+        assertNull(mine.of(other)); assertNull(TextMemory(keep, "p2").of(one), "another profile has its own")
+        mine.put(two, TextPick(false, "fr", "French\tSDH")); assertEquals(TextPick(false, "fr", "French SDH"), mine.of(one))
+        mine.time("e1/7", -500); mine.time("e1/8", 250); assertEquals(-500, mine.time("e1/7")); assertEquals(250, mine.time("e1/8"))
+        mine.time("e1/7", 0); assertNull(mine.time("e1/7")); assertEquals(250, mine.time("e1/8"))
+        assertTrue(mine.says(one)); assertFalse(mine.says(two), "it is said once")
+    }
+
+    @Test fun aSearchIsRememberedForOneProfileAndALittleWhile() {
+        val time = kotlin.time.TestTimeSource()
+        val env = object : TouchEnv {
+            override val brandName = "Test"; override val builtInServer = ""; override val version = "1"
+            override val store = app.aurora.silo.InMemorySessionStore("test")
+            override val silo get() = error("no server here"); override val demoCatalog get() = error("no library here")
+            override var demo = false
+            override val playbacks = kotlinx.coroutines.flow.MutableStateFlow(0)
+            override fun play(item: Item, request: app.aurora.silo.PlayRequest) = Unit
+        }
+        val found = listOf(Item("m1", "movie", "Harbour Lights"))
+        val was = SearchMemo.clock
+        try {
+            SearchMemo.clock = time
+            env.store.profile = app.aurora.silo.Profile("p1", "Sam"); SearchMemo.put(env, "harbour", found)
+            assertEquals(found, SearchMemo.get(env, "harbour")); assertNull(SearchMemo.get(env, "harb"))
+            env.store.profile = app.aurora.silo.Profile("p2", "Robin"); assertNull(SearchMemo.get(env, "harbour"), "the next profile asks for itself")
+            env.store.profile = app.aurora.silo.Profile("p1", "Sam"); env.demo = true; assertNull(SearchMemo.get(env, "harbour"), "nor does the demo show it"); env.demo = false
+            assertEquals(found, SearchMemo.get(env, "harbour"))
+            time += kotlin.time.Duration.parse("121s"); assertNull(SearchMemo.get(env, "harbour"), "what is on the server changes")
+            SearchMemo.put(env, "harbour", found); clearTheTable(); assertNull(SearchMemo.get(env, "harbour"), "gone at a switch and at sign-out")
+        } finally { SearchMemo.clock = was; SearchMemo.clear() }
+    }
+
+    @Test fun aBoxSetGoesOnByTheDayEachCameOut() {
+        val set = app.aurora.silo.BoxSet("b", items = listOf(Item("c", "movie", "C", releaseDate = "2010-01-01"), Item("a", "movie", "A", releaseDate = "2001-05-01"), Item("b", "movie", "B", releaseDate = "2004-05-01")))
+        assertEquals("b", set.after("a")?.id); assertEquals("c", set.after("b")?.id); assertNull(set.after("c")); assertNull(set.after("nobody"))
+        assertEquals(listOf("1 film", "42 films", "3 series", "2 titles"), listOf(countWords(1, "movie"), countWords(42, "movie"), countWords(3, "series"), countWords(2, null)))
+    }
+
     private fun episode(n: Int, season: Int = 1, at: Double = 0.0, played: Boolean = false) =
         Item("s1-$season-$n", "episode", "Part $n", seriesId = "s1", seasonNumber = season, episodeNumber = n, positionSeconds = at, durationSeconds = 2_400.0, userState = app.aurora.silo.UserState(played = played), airDate = "2026-03-09")
 

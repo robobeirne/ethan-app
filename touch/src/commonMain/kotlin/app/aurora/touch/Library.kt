@@ -66,6 +66,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import app.aurora.touch.design.G
 import app.aurora.touch.design.notch
 import app.aurora.touch.design.Gap
+import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.tap
 import androidx.compose.foundation.layout.aspectRatio
 import app.aurora.touch.design.LocalTopTen
@@ -427,7 +428,14 @@ private fun CollectionsGrid(width: Int) {
     when (val s = load.state) {
         Load.Waiting -> Waiting()
         is Load.Failed -> Problem(s.message, onRetry = load::retry)
-        is Load.Done -> if (s.value.isEmpty()) EmptyNote("No collections yet", "Open a title, then tap More, then Add to a collection.")
+        is Load.Done -> if (s.value.isEmpty()) {
+            var naming by remember { mutableStateOf(false) }
+            EmptyNote("No collections yet", "Make one here, then fill it from any title: More, then Add to a collection.") {
+                Gap(h = 24.dp)
+                PillButton("New collection", Icons.plus, primary = true, onClick = { naming = true })
+            }
+            if (naming) NewCollection({ naming = false }) { load.retry() }
+        }
         // Two or three on a tablet share the page's height, each a picture as wide as the page.
         else if (width >= 840 && windowHigh() >= 600 && s.value.size <= 3) Column(Modifier.fillMaxSize().padding(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             s.value.forEach { c -> WideCollection(c, Modifier.weight(1f).fillMaxWidth()) }
