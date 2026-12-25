@@ -107,12 +107,12 @@ abstract class RoundFiveBase(protected val device: String) {
         into(); lounge("Your 20"); waitFor("so far"); snap("year")
         val year = java.time.LocalDate.now().year.toString()
         assertTrue("the year stands once", rule.onAllNodes(hasText(year)).fetchSemanticsNodes().size <= 1)
-        tap("Next"); waitFor("The numbers"); snap("year-numbers")
+        tap("Next"); waitFor("watched"); snap("year-numbers")
     }
 
     @Test fun youHasTwoPicturesAndQuietLines() {
         into(); rule.place("You", "Switch profile"); waitFor("History"); snap("you")
-        val list = box(hasContentDescription("My List.", substring = true) and hasClickAction()); val history = box(hasContentDescription("History.", substring = true) and hasClickAction()); val lounge = box(hasContentDescription("The Lounge.", substring = true) and hasClickAction())
+        val list = box(hasContentDescription("My List.", substring = true) and hasClickAction()); val history = box(hasContentDescription("History and hidden.", substring = true) and hasClickAction()); val lounge = box(hasContentDescription("The Lounge.", substring = true) and hasClickAction())
         assertEquals(list.top, history.top, 1f); assertTrue("the two are the largest", list.height > lounge.height * 1.5f)
     }
 }

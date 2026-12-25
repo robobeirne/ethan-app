@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -181,14 +182,16 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                     picked.size == 1 -> "Request season ${picked.single()}"
                     else -> "Request ${picked.size} seasons"
                 }
+                // Every action of the sheet is of one width: their edges line up.
+                val act = Modifier.widthIn(max = 480.dp).fillMaxWidth()
                 when {
                     m.onServer && m.libraryContentId != null -> {
-                        PillButton("Open", Icons.play, onClick = { onClose(); nav.open(Page.Title(m.libraryContentId!!, m.title)) }, primary = true)
+                        PillButton("Open", Icons.play, onClick = { onClose(); nav.open(Page.Title(m.libraryContentId!!, m.title)) }, primary = true, modifier = act)
                         if (missing.isNotEmpty() && (r == null || r.outcome != "active")) {
                             Gap(h = 16.dp)
                             SeasonPicks(missing, picked) { picked = it }
                             Gap(h = 8.dp)
-                            PillButton(askLabel, Icons.plus, onClick = { ask() })
+                            PillButton(askLabel, Icons.plus, onClick = { ask() }, modifier = act)
                         }
                     }
                     r != null && r.outcome == "active" -> {
@@ -209,18 +212,18 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                                         .onSuccess { following = it.following }
                                         .onFailure { following = f; error = failureText(it) }
                                 }
-                            }, active = f)
+                            }, active = f, modifier = act)
                         } else PillButton("Cancel request", Icons.close, onClick = {
                             // The sheet goes, so the line with Undo can be seen. The server hears of it when Undo is over.
                             onClose()
                             Notice.undoable("Request for ${m.title} cancelled", undo = {}) {
                                 runCatching { env.catalog.cancelRequest(r.id) }.onSuccess { onChanged() }.onFailure { Notice.show("Couldn't cancel that request. Try again.") }
                             }
-                        })
+                        }, modifier = act)
                     }
                     else -> {
                         if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 8.dp) }
-                        PillButton(askLabel, Icons.plus, onClick = { ask() }, primary = true)
+                        PillButton(askLabel, Icons.plus, onClick = { ask() }, primary = true, modifier = act)
                     }
                 }
                 saved?.let { on ->
@@ -232,7 +235,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                                 .onSuccess { onChanged() }
                                 .onFailure { saved = on; error = failureText(it) }
                         }
-                    }, active = on)
+                    }, active = on, modifier = act)
                 }
                 error?.let { Gap(h = 8.dp); T(it, Type.meta, color = G.poor) }
                 Gap(h = 16.dp)
@@ -347,7 +350,7 @@ private fun AskedPanes(all: List<Asked>, rest: List<Asked>, width: Int, pane: In
             }
         }
         if (rest.isNotEmpty() || !paned) LazyVerticalGrid(
-            GridCells.Fixed(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1).let { base -> if (paned) fillingColumns(rest.size, width - pane, windowHigh() - 200, base).let { c -> if (c == base) evenColumns(base, rest.size) else c } else evenColumns(base, rest.size) }), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
+            GridCells.Fixed(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1).let { base -> if (paned) fillingColumns(rest.size, width - pane, windowHigh() - 200, base).let { c -> if (c == base) evenColumns(base, rest.size) else c } else if (rest.size in 1..2 && !isWide(width)) 2 else evenColumns(base, rest.size) }), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
             contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
             horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { items(rest, key = { it.key }) { a -> RequestCard(a.title, a.poster, a.status, a.progress, onTap = a.open) } }

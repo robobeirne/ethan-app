@@ -899,10 +899,11 @@ private fun BoxSetSection(box: BoxSet, current: Item, onOpen: (Item) -> Unit) {
 private fun CastSection(item: Item) {
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
+    val face = castFace(people.size, windowWide())
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
-            PersonTap(p, Modifier.width(96.dp)) { lift -> Column(Modifier.fillMaxWidth()) {
-                Lifted(lift, Modifier.size(80.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80) }
+            PersonTap(p, Modifier.width((face + 16).dp)) { lift -> Column(Modifier.fillMaxWidth()) {
+                Lifted(lift, Modifier.size(face.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, face) }
                 Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2)
                 if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2)
