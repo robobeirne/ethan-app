@@ -71,8 +71,6 @@ class LooksTest {
         assertNotNull(Scenery)
     }
 
-    /** The light round the focus is the look's own, in every look with a scene. The bright ones let the big picture melt into the page. */
-
     /** A phone paints a scene in two layers, so that its moon or its parrot can step aside for a list. Together they are the whole scene. */
     @Test fun aSceneInTwoLayersIsTheSameScene() {
         for (s in Scene.entries) for ((w, h) in listOf(411f to 914f, 1280f to 800f)) {
@@ -85,6 +83,7 @@ class LooksTest {
         }
     }
 
+    /** The light round the focus is the look's own, in every look with a scene. The bright ones let the big picture melt into the page. */
     @Test fun everyLookWithASceneLightsItsOwnFocus() {
         for (l in Looks.adults + Looks.children) if (l.scene != Scene.Plain && l.scene != Scene.Aurora) assertTrue(l.id, l.haloOwn)
         for (l in Looks.every) if (l.bleed) assertTrue("${l.id} is paper", l.light)

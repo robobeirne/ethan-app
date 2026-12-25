@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.heading
+import app.aurora.touch.design.left
+import app.aurora.touch.design.melts
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.PillButton
@@ -204,7 +206,7 @@ private fun Grid(
     }
     val columns = posterColumns(width).let { if (pager.done) evenColumns(it, shown.size) else it }
     LazyVerticalGrid(
-        GridCells.Fixed(columns), state = state, modifier = Modifier.fillMaxSize(),
+        GridCells.Fixed(columns), state = state, modifier = Modifier.fillMaxSize().melts { state.left() },
         contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
         horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

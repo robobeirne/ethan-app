@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.RectangleShape
@@ -115,10 +116,13 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
     val high = with(d) { maxOf(if (short) LOW.dp else if (roomy) 96.dp else 72.dp, if (showsSign) sign!!.second else 0.dp).toPx() }
     val range = high - low
     var gone by remember(range) { mutableFloatStateOf(0f) }
+    // A low page has its small head from the start: what lies under it melts only once it has moved.
+    val edge = with(d) { 20.dp.toPx() }
+    var moved by remember(range) { mutableFloatStateOf(0f) }
     val shrunk = { if (range <= 0f) 1f else (gone / range).coerceIn(0f, 1f) }
     if (showsSign) SignClear(remember(range) { { 1f - shrunk() * 1.6f } })
     // A page brought to its top by a tap on its tab stands with its whole head.
-    LaunchedEffect(nav.again) { gone = 0f }
+    LaunchedEffect(nav.again) { gone = 0f; moved = 0f }
     val scroll = remember(range) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -127,6 +131,7 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
                 return Offset(0f, was - gone)
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                moved = if (available.y > 0f) 0f else (moved - consumed.y).coerceIn(0f, edge * 40)
                 if (available.y <= 0f || range <= 0f) return Offset.Zero
                 val was = gone; gone = (gone - available.y).coerceAtLeast(0f)
                 return Offset(0f, was - gone)
@@ -141,11 +146,12 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
                     if (arrow) Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }
                     if (arrow) Gap(w = 4.dp)
                     val small = Type.lead.fontSize.value / style.fontSize.value
-                    T(name, style, Modifier.weight(1f).semantics { heading() }.graphicsLayer { val z = 1f - (1f - small) * if (range <= 0f) 1f else shrunk(); scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0f, 0.5f) }, maxLines = if (d.fontScale > 1.3f) 2 else 1)
+                    // The letters keep their own height while the head closes over them, or their feet are cut off.
+                    T(name, style, Modifier.weight(1f).wrapContentHeight(unbounded = true).semantics { heading() }.graphicsLayer { val z = 1f - (1f - small) * if (range <= 0f) 1f else shrunk(); scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0f, 0.5f) }, maxLines = if (d.fontScale > 1.3f) 2 else 1)
                     if (end != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = end)
                 }
             },
-            { Box(Modifier.fillMaxSize().melts { shrunk() }) { content() } },
+            { Box(Modifier.fillMaxSize().melts { if (range <= 0f) (moved / edge).coerceAtMost(1f) else shrunk() }) { content() } },
             // Buttons that stay at the foot of the page however far its head has shrunk.
             { foot?.invoke() },
         ),
@@ -168,6 +174,10 @@ fun Modifier.melts(much: () -> Float): Modifier = graphicsLayer { compositingStr
     val k = much()
     if (k > 0f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - k), 1f to Color.Black, startY = 0f, endY = 20.dp.toPx()), blendMode = BlendMode.DstIn)
 }
+
+/** How far a list has left its top, up to one: what goes under a row of tabs that stays melts away there too. */
+fun androidx.compose.foundation.lazy.LazyListState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
+fun androidx.compose.foundation.lazy.grid.LazyGridState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
 
 /** The head of a page that opens on a picture: its name set large and its parts under it, lying on the picture and leaving with it. */
 @Composable

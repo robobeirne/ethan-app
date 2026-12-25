@@ -729,16 +729,7 @@ private fun YearPage(width: Int) {
                     card.art?.let { Art(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), placeholder = G.ground) }
                     Box(Modifier.fillMaxSize().background(Color(0xD4101012)))
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(card.tint.copy(alpha = 0.5f), Color.Transparent))))
-                    Headed("Your $year") { Column(Modifier.fillMaxSize()) {
-                        // One segment for each card, as on a story.
-                        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(G.rSmall))) }
-                        }
-                        Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 24.dp)
-                                .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.Center,
-                        ) { card.content(this) }
+                    Headed("Your $year", foot = { Column {
                         if (years.size > 1 || year != day0.year) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             (years + day0.year).distinct().sortedDescending().forEach { y -> Chip("$y", selected = y == year) { year = y; at = 0 } }
                         }
@@ -748,6 +739,16 @@ private fun YearPage(width: Int) {
                             if (i < cards.lastIndex) PillButton("Next", Icons.arrowRight, primary = true, onClick = { at = i + 1 })
                             else PillButton("Your badges", Icons.crown, primary = true, onClick = { nav.open(Page.Lounge("badges")) })
                         }
+                    } }) { Column(Modifier.fillMaxSize()) {
+                        // One segment for each card, as on a story.
+                        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(G.rSmall))) }
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 24.dp)
+                                .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
+                            verticalArrangement = Arrangement.Center,
+                        ) { card.content(this) }
                     } }
                 }
             }

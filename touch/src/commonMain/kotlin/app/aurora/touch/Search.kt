@@ -98,7 +98,7 @@ object RecentSearches {
  */
 @Composable
 fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, onDone: () -> Unit = {}, focus: androidx.compose.ui.focus.FocusRequester? = null, onText: (String) -> Unit) {
-    val shape = CircleShape
+    val shape = G.pill
     TextField(
         text, onText, singleLine = true, placeholder = { T(hint, Type.body, color = G.muted, maxLines = 1) }, textStyle = Type.body.copy(color = G.ink, fontSize = 16.sp),
         leadingIcon = { Icon(Icons.search, null, tint = G.inkDim) },

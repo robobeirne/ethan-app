@@ -66,7 +66,7 @@ abstract class LooksBase(private val device: String) {
     @Test fun homeAndTitlePage() {
         into("Alex", "Continue watching")
         everyLook("home")
-        rule.onAllNodes(tall).onFirst().performScrollToNode(hasText("All films"))
+        rule.onAllNodes(tall).onFirst().performScrollToNode(hasText(if (device == "tablet") "Top rated for you" else "All films"))
         everyLook("rows")
         tap("Films"); waitFor("Genres"); everyLook("films"); tap("Home")
         rule.onAllNodes(hasContentDescription("Meridian", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)

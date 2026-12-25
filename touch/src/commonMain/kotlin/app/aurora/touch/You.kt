@@ -5,6 +5,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.semantics.heading
+import app.aurora.touch.design.left
+import app.aurora.touch.design.melts
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.SectionTab
@@ -251,6 +253,7 @@ fun ComingUpScreen(width: Int) {
     var filter by remember { mutableStateOf("following") }
     val load = rememberLoad(env.demo, env.store.profile?.id, filter) { monthAhead(env.catalog, filter) }
     val across = if (width >= 840) 2 else 1
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     SkyBox { Headed("Coming up") { Column(Modifier.fillMaxSize()) {
         T("New episodes and home releases over the next 30 days.", Type.meta, Modifier.padding(horizontal = G.gutter))
         ChipRow(Modifier.padding(vertical = 8.dp), gap = 4) {
@@ -265,7 +268,7 @@ fun ComingUpScreen(width: Int) {
                 "following" -> "New episodes of shows you're part way through show here. Try Everything for the whole library."
                 "watchlist" -> "Add a series or an upcoming film to My List to see its dates here."
                 else -> "Silo has no air dates or release dates in the next 30 days."
-            }) else LazyColumn(contentPadding = PaddingValues(bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            }) else LazyColumn(Modifier.melts { list.left() }, list, contentPadding = PaddingValues(bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // On a tablet two days stand side by side, so a quiet month does not leave half the page bare.
                 s.value.filter { it.items.isNotEmpty() }.chunked(across).forEach { days ->
                     item(key = days.first().date) {

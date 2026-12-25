@@ -271,17 +271,17 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
     AnimatedVisibility(nav.barShown, modifier, enter = if (still) fadeIn() else slideInVertically(Motion.soft(still)) { it } + fadeIn(), exit = if (still) fadeOut() else slideOutVertically(Motion.soft(still)) { it } + fadeOut()) {
         NavText {
             Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(G.ground.copy(alpha = 0f), G.ground.copy(alpha = 0.7f)))).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-                val shape = RoundedCornerShape(BAR.dp / 2)
+                val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {
                 Frosted(frost, shape)
                 val lit = nav.lit(places)
                 // One soft marker glides to the place under the finger.
                 val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(still), label = "bar-marker")
-                val glow = G.fill(0.12f)
+                val glow = G.fill(0.12f); val sharp = G.sharp; val edge = G.rCard
                 Row(
                     Modifier.fillMaxSize().clip(shape).padding(horizontal = 8.dp).drawBehind {
                         val w = size.width / places.size; val m = 6.dp.toPx()
-                        drawRoundRect(glow, androidx.compose.ui.geometry.Offset(at * w + 2.dp.toPx(), m), androidx.compose.ui.geometry.Size(w - 4.dp.toPx(), size.height - 2 * m), androidx.compose.ui.geometry.CornerRadius((size.height - 2 * m) / 2))
+                        drawRoundRect(glow, androidx.compose.ui.geometry.Offset(at * w + 2.dp.toPx(), m), androidx.compose.ui.geometry.Size(w - 4.dp.toPx(), size.height - 2 * m), androidx.compose.ui.geometry.CornerRadius(if (sharp) edge.toPx() else (size.height - 2 * m) / 2))
                     },
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
@@ -359,11 +359,11 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
             // Where it does not all fit, the lit place is always in view.
             LaunchedEffect(lit, list.maxValue) { val i = places.indexOf(lit); if (i >= 0 && list.maxValue > 0) list.animateScrollTo(((i - 1) * step).toInt().coerceIn(0, list.maxValue)) }
             val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(still), label = "rail-marker")
-            val line = G.accentLine; val glow = G.fill(0.10f); val shows = lit in places
+            val line = G.accentLine; val glow = G.fill(0.10f); val round = if (G.sharp) G.rCard else 16.dp; val shows = lit in places
             Column(Modifier.weight(1f).verticalScroll(list).drawBehind {
                 if (!shows) return@drawBehind
                 val y = at * step; val m = 4.dp.toPx()
-                drawRoundRect(glow, androidx.compose.ui.geometry.Offset(2 * m, y + m), androidx.compose.ui.geometry.Size(size.width - 4 * m, step - 2 * m), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()))
+                drawRoundRect(glow, androidx.compose.ui.geometry.Offset(2 * m, y + m), androidx.compose.ui.geometry.Size(size.width - 4 * m, step - 2 * m), androidx.compose.ui.geometry.CornerRadius(round.toPx()))
                 drawRoundRect(line, androidx.compose.ui.geometry.Offset(0f, y + step * 0.27f), androidx.compose.ui.geometry.Size(3.dp.toPx(), step * 0.46f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
             }) { places.forEach { t ->
                 val on = lit == t

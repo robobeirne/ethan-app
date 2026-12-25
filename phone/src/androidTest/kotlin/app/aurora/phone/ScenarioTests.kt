@@ -34,7 +34,7 @@ class ScenarioTests {
         tap("More info")
         find("Night Signal")
         findExact("More").click()
-        tap("Version: 1080p")
+        tap("Version")
         find("720p")
         snap("versions")
         tap("720p")
@@ -142,15 +142,18 @@ class ScenarioTests {
         snap("profiles")
         tap("Grown-up")
         find("PIN for Grown-up")
-        type("PIN", "0000")
+        pad("0000")
         findExact("Open").click()
-        find("That PIN is not right.")
+        find("Wrong PIN")
         snap("wrong-pin")
-        type("PIN", "1234")
+        pad("1234")
         findExact("Open").click()
         find("More info", 30_000)
         assertEquals(listOf("0000", "1234"), state().pins)
     }
+
+    /** A PIN goes in on the app's own pad, a key for each digit. */
+    private fun Driver.pad(pin: String) = pin.forEach { findExact(it.toString()).click(); Thread.sleep(150) }
 
     /** Home's first call fails and every call is slow: the app offers Try again, and Home comes. */
     @Test fun flakyServerRecovers(): Unit = with(Driver("flaky", "flaky")) {

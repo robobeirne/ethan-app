@@ -43,6 +43,13 @@ abstract class ScreensBase(private val device: String) {
     /** Scrolls the thing into view and, where the floating bar lies over it, a little further, as a thumb does. */
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.reach(): androidx.compose.ui.test.SemanticsNodeInteraction = rule.reach(this)
 
+    /** Two thirds of a window down the page, so that a picture shows what stands below. */
+    private fun further() {
+        val page = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst()
+        val high = page.fetchSemanticsNode().size.height
+        page.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, high * 0.66f) }
+        rule.mainClock.advanceTimeBy(1_000)
+    }
     private fun snap(name: String) {
         rule.waitForIdle()
         // The demo's pictures are drawn on another thread: let them arrive and fade in.
@@ -93,6 +100,7 @@ abstract class ScreensBase(private val device: String) {
         snap("10-kids")
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Studios and channels"))
         rule.mainClock.advanceTimeBy(1_000)
+        further()
         snap("11-kids-makers")
         // Films stands as it was left, on the road; a tap closes it, one more brings back its first part.
         rule.place("Home", "Continue watching")
@@ -110,6 +118,7 @@ abstract class ScreensBase(private val device: String) {
         snap("12-categories")
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Awards"))
         rule.mainClock.advanceTimeBy(1_500)
+        further()
         snap("13-categories-awards")
         // The You page and the doors on it.
         rule.place("You", "Switch profile")
@@ -142,6 +151,7 @@ abstract class ScreensBase(private val device: String) {
         scrollTo("Cast and crew")
         snap("18-title-cast")
         scrollTo("Details")
+        further()
         snap("19-title-details")
         scrollTo("Cast and crew")
         rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasContentDescription(" as ", substring = true)).onFirst().performClick()

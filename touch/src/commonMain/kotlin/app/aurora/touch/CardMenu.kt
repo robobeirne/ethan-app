@@ -288,7 +288,7 @@ fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false
 fun MoreDots(label: String, modifier: Modifier = Modifier, onTap: () -> Unit) {
     // The mark is small, the target is not.
     Box(modifier.size(48.dp).clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(30.dp).clip(G.pill).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
             Icon(Icons.moreUp, null, Modifier.size(18.dp), tint = Color.White)
         }
     }

@@ -838,8 +838,13 @@ private fun AboutSection(item: Item, wide: Boolean) {
         item.upcomingEvent?.let { add("Coming up" to "${it.episodeTitle ?: "New episode"} on ${it.airDate.take(10)}") }
     }
     if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter)) {
-        Column(Modifier.weight(1f).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { story.forEach { (l, t) -> Fact(l, t) } }
-        Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { facts.forEach { (l, t) -> Fact(l, t) } }
+        // The story in lines the eye can follow, the facts beside it in two columns.
+        Column(Modifier.weight(1.3f).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { story.forEach { (l, t) -> Fact(l, t) } }
+        Gap(w = 48.dp)
+        val told = facts.filter { it.second.isNotBlank() }
+        Row(Modifier.weight(1.4f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            told.chunked(((told.size + 1) / 2).coerceAtLeast(1)).forEach { part -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { part.forEach { (l, t) -> Fact(l, t) } } }
+        }
     } else Column(Modifier.padding(horizontal = G.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         (story + facts).forEach { (l, t) -> Fact(l, t) }
     }

@@ -213,7 +213,9 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
                 if (blind) app.aurora.touch.design.BlindShadow()
             }
             // Paper is bright and a picture dark: the page's name and its tabs keep the paper under them.
-            if (light && head > 0.dp) Box(Modifier.fillMaxWidth().height(head + 48.dp).background(Brush.verticalGradient(0f to roof.copy(alpha = 0.94f), 0.62f to roof.copy(alpha = 0.86f), 1f to roof.copy(alpha = 0f))))
+            if (light && head > 0.dp) Box(Modifier.fillMaxWidth().height(head + 120.dp).background(Brush.verticalGradient(0f to roof.copy(alpha = 0.94f), 0.44f to roof.copy(alpha = 0.86f), 0.72f to roof.copy(alpha = 0.34f), 1f to roof.copy(alpha = 0f))))
+            // So do the film's own words at the left, to the end of their column.
+            if (light) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to roof.copy(alpha = 0.9f), 0.34f to roof.copy(alpha = 0.72f), 0.6f to roof.copy(alpha = 0f))))
             WideWords(item, word, inList, play, info, Modifier.lifts(lift).align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), brief = low)
         }
         return
@@ -321,7 +323,7 @@ private fun TopDoors(modifier: Modifier) {
     Row(modifier.fillMaxWidth().padding(start = G.gutter, end = 12.dp, top = app.aurora.touch.design.topRoom() + 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
         if (rememberOffline()?.shown == true) Box(Modifier.size(48.dp).tap(if (going > 0) "Downloads, $going on the way" else "Downloads", null) { nav.open(Page.Place(Tab.Downloads)) }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.download, null, Modifier.size(20.dp), tint = G.ink) }
+            Box(Modifier.size(40.dp).clip(G.pill).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.download, null, Modifier.size(20.dp), tint = G.ink) }
             if (going > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(G.accent))
         }
         Box(Modifier.size(48.dp).tap("Profile, ${env.store.profile?.name.orEmpty()}", null) { nav.to(Tab.More) }, contentAlignment = Alignment.Center) {

@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -146,7 +145,7 @@ private fun EasyCard(item: Item) {
     Column(Modifier.fillMaxWidth().tap("Play $name" + (item.episodeLabel?.let { ", $it" } ?: ""), null) { env.start(item, PlayRequest(item.playTarget)) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rPanel))) {
             Art(env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl), name, Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(44.dp), tint = G.onMain) }
+            Box(Modifier.align(Alignment.Center).size(72.dp).clip(G.pill).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(44.dp), tint = G.onMain) }
             item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth(), height = 7.dp) }
         }
         Gap(h = 12.dp)

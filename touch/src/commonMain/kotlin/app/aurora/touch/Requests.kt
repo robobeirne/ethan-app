@@ -49,6 +49,8 @@ import app.aurora.silo.RequestDetail
 import app.aurora.silo.RequestMedia
 import app.aurora.silo.RequestSeason
 import app.aurora.silo.WatchlistTitle
+import app.aurora.touch.design.left
+import app.aurora.touch.design.melts
 import app.aurora.touch.design.Chip
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
@@ -292,7 +294,7 @@ private fun AskedGrid(head: String, all: List<Asked>, width: Int) {
             }
         }
         if (rest.isNotEmpty() || !paned) LazyVerticalGrid(
-            GridCells.Fixed(evenColumns(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1), rest.size)), Modifier.weight(1f).fillMaxHeight(), state,
+            GridCells.Fixed(evenColumns(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1), rest.size)), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
             contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { items(rest, key = { it.key }) { a -> RequestCard(a.title, a.poster, a.status, a.progress, onTap = a.open) } }

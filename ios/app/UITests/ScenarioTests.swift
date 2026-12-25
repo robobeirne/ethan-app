@@ -25,7 +25,7 @@ final class ScenarioTests: FakeSiloCase {
         tap("More info")
         wait("Night Signal")
         tap("More", exact: true)
-        tap("Version: 1080p")
+        tap("Version")
         wait("720p")
         snap("versions")
         tap("720p")
@@ -169,15 +169,18 @@ final class ScenarioTests: FakeSiloCase {
         snap("profiles")
         tap("Grown-up")
         wait("PIN for Grown-up")
-        type("0000", into: "PIN", secure: false)
+        pad("0000")
         tap("Open", exact: true)
-        wait("That PIN is not right.")
+        wait("Wrong PIN")
         snap("wrong-pin")
-        type("1234", into: "PIN", secure: false)
+        pad("1234")
         tap("Open", exact: true)
         wait("More info", timeout: 30)
         XCTAssertEqual(seen().pins, ["0000", "1234"])
     }
+
+    /// A PIN goes in on the app's own pad, a key for each digit.
+    private func pad(_ pin: String) { for d in pin { tap(String(d), exact: true) } }
 
     /// Home's first call fails and every call is slow: the app offers Try again, and Home comes.
     func testFlakyServerRecovers() {

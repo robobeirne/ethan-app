@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.left
+import app.aurora.touch.design.melts
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.SectionTab
@@ -112,7 +114,8 @@ fun CategoriesScreen(start: String, width: Int) {
             SectionTab("Series", !films) { kind = SERIES }
             Chip("Filter everything") { nav.open(Page.Browse(BrowseFilter(type = type, title = "All ${word.lowercase()}"))) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().melts { list.left() }, list) {
             // Drawn once the server's libraries are in: tiles added in front later would leave the row scrolled past them.
             item(key = "libraries") { if (libraries == null) Spacer(Modifier.height(170.dp)) else TileRow("Libraries", libraryTiles) }
             if (makers.isNotEmpty()) item(key = "makers-$kind") {

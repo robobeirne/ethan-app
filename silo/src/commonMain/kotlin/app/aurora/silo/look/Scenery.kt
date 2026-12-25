@@ -421,13 +421,13 @@ object Scenery {
             lolly(w - 30 * s, h - 118 * s, 25 * s, 100 * s, 0xFFB79CFF, 0xFFFFFFFF); lolly(w - 84 * s, h - 92 * s, 34 * s, 76 * s, 0xFFFF86B3, 0xFFFFFFFF)
             cupcake(w - 152 * s, h - 24 * s, 0.86f * s); cupcake(w - 34 * s, h - 20 * s, 0.62f * s, 0xFFA7E6D6, 0xFF7ED9C3)
         }
-        // Sprinkles lie on the counter and along the right edge. None behind words.
+        // Sprinkles lie on the counter and along the right edge, inside the margin of a page. None behind words, so they are ground.
         val r = Random(8); val hue = listOf(0xFFFF6FA5, 0xFFFFB84D, 0xFF5CC9B0, 0xFFA58BFF, 0xFF6BB8FF)
         repeat(30) {
             val edge = it % 3 == 0
             val x = if (edge) w - r.nextFloat() * 22 * s else w * (0.66f + 0.32f * r.nextFloat()); val y = if (edge) 34 * s + r.nextFloat() * 74 * s else h - 4 * s - r.nextFloat() * 22 * s
             val a = r.nextFloat() * PI.toFloat(); val t = 5.4f * s
-            if (edge && !part.sign || !edge && !part.ground) return@repeat
+            if (!part.ground) return@repeat
             add(Mark.Shape("M${n(x)},${n(y)} L${n(x + cos(a) * t)},${n(y + sin(a) * t)}", hue[it % hue.size], 2.6f * s))
         }
         if (part == Part.Sign) return@buildList

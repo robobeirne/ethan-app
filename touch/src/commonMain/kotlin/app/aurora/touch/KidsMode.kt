@@ -248,10 +248,12 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val line = if (resume) remainingText(item)?.let { l -> (item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " } ?: "") + l } ?: "Carry on" else if (item.isSeries) "Series" else "Film"
     val art = env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl)
-    // The row under it stands whole above the bar: a name of its own under the picture takes its room from the picture.
-    val high = if (wide) (windowHigh() * (if (room.nameOver) 0.40f else 0.27f)).coerceIn(200f, 460f).dp else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
-    Column(Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)) {
-        Box(Modifier.fillMaxWidth().height(high).sway(true)) {
+    // A pillow and a biscuit have no corner to put a button in. On a wide page the words stand beside the picture, on a phone under it.
+    val beside = wide && !room.nameOver
+    val high = if (wide) (windowHigh() * (if (beside) 0.35f else 0.40f)).coerceIn(200f, 460f).dp else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
+    val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
+    val picture: @Composable (Modifier) -> Unit = { m ->
+        Box(m.height(high).sway(true)) {
             Box(Modifier.matchParentSize().glow(shape, G.halo))
             Lifted(lift, Modifier.fillMaxSize(), shape) {
                 app.aurora.touch.design.HeroArt(art, name, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.3f, 0.2f, 0.8f, if (room.nameOver) 0.55f else 0.7f), app.aurora.touch.design.Melt(), grey = G.mono)
@@ -263,7 +265,16 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
                 item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
             }
         }
-        // A pillow and a biscuit have no corner to put a button in: it stands beside the name, under the picture.
+    }
+    if (beside) Row(whole, verticalAlignment = Alignment.Bottom) {
+        picture(Modifier.weight(1.9f))
+        Gap(w = 32.dp)
+        Column(Modifier.weight(1f).padding(bottom = 16.dp)) {
+            T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1)
+            Gap(h = 16.dp); HeroPlay(Modifier)
+        }
+    } else Column(whole) {
+        picture(Modifier.fillMaxWidth())
         if (!room.nameOver) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
             Gap(w = 16.dp); HeroPlay(Modifier)

@@ -142,7 +142,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     fun wash(tint: Color, share: Float): Color = lerp(surface, tone(tint), if (light) share * 0.6f else share)
 
     /** Errors keep red. The marks of a score are green, amber and red, dark enough to read on paper, and three greys in a look without colour. */
-    val alert = if (light) Color(0xFFB3261E) else Color(0xFFFF7A6E)
+    val alert = if (mono) Color(0xFFF2F2F2) else if (light) Color(0xFFB3261E) else Color(0xFFFF7A6E)
     val good = if (mono) Color(0xFFE6E6E6) else if (light) Color(0xFF1E7A3C) else Color(0xFF46C96E)
     val fair = if (mono) Color(0xFFB4B4B4) else if (light) Color(0xFF8A5A00) else Color(0xFFF0B43C)
     val poor = if (mono) Color(0xFF8C8C8C) else if (light) Color(0xFFB3261E) else Color(0xFFFF7A6E)
@@ -153,7 +153,9 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val rPanel: Dp = (spec.corner * 1.75f).coerceAtMost(32f).dp
 
     /** A button's ends: round, or cut square in a look whose corners are. */
-    val pill: androidx.compose.ui.graphics.Shape = if (spec.corner < 4) androidx.compose.foundation.shape.RoundedCornerShape(spec.corner.dp) else androidx.compose.foundation.shape.CircleShape
+    /** A look with square corners has them everywhere: bar, buttons and marks. */
+    val sharp: Boolean = spec.corner < 4
+    val pill: androidx.compose.ui.graphics.Shape = if (sharp) androidx.compose.foundation.shape.RoundedCornerShape(spec.corner.dp) else androidx.compose.foundation.shape.CircleShape
     /** The light round what is chosen or about to play: the look's own, or the colour of the artwork. */
     val halo = if (neon) accent else Color(spec.halo)
     fun haloOf(art: Color): Color = if (spec.haloOwn) halo else tone(art)

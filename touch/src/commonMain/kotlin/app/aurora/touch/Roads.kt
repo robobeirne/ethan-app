@@ -150,7 +150,7 @@ private fun roadSize(width: Int, count: Int): RoadSize {
     val room = width - 32
     val even = room.toFloat() / count.coerceAtLeast(1)
     val high = windowHigh()
-    val most = (if (width >= 600) high * 0.42f / 1.5f else high * 0.27f / 1.5f).coerceIn(96f, 230f)
+    val most = (if (width >= 600) high * 0.37f / 1.5f else high * 0.27f / 1.5f).coerceIn(96f, 230f)
     val poster = (even - 24f).coerceIn(minOf(most, if (width >= 600) 132f else 128f), most)
     val cell = maxOf(poster + 24f, minOf(even, poster * 1.7f))
     return RoadSize(cell.dp, poster.dp, (64 * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)).dp)
@@ -194,7 +194,7 @@ fun SagaScreen(id: String, width: Int) {
                 val list = rememberScrollState()
                 ToTop { list.animateScrollTo(0) }
                 val seen = windowHigh()
-                val top = if (wide) (seen * 0.52f).coerceIn(260f, 520f) else (seen * 0.36f).coerceIn(220f, 380f)
+                val top = if (wide) (seen * 0.42f).coerceIn(260f, 460f) else (seen * 0.36f).coerceIn(220f, 380f)
                 val stops = road.stops
                 val size = roadSize(width, stops.size + if (saga.finale != null) 1 else 0)
                 Column(Modifier.fillMaxSize().verticalScroll(list)) {

@@ -180,3 +180,48 @@ class FacesTest {
         digits("${a.toInt() * b.toInt()}"); waitFor("Sign out?")
     }
 }
+
+/** Where things stand on a tablet: rows that share a line, and pages that need no scroll. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h800dp-land-xhdpi", sdk = [34])
+class TabletLinesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Before fun fresh() = app.aurora.touch.clearTheTable()
+    @After fun away() = app.aurora.touch.clearTheTable()
+
+    private fun waitFor(t: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(words(t), 10_000) }
+    private fun into(who: String, then: String) { waitFor("Try the demo library"); rule.tap("Try the demo library"); waitFor(who); rule.tap(who); waitFor(then); rule.waitForIdle() }
+    private fun box(m: SemanticsMatcher) = rule.onAllNodes(m).onFirst().fetchSemanticsNode().boundsInRoot
+    private val high get() = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.height
+
+    @Test fun twoShortRowsShareOneLine() {
+        into("Alex", "Continue watching series")
+        val films = box(hasText("Continue watching films")); val series = box(hasText("Continue watching series"))
+        assertEquals("one line", films.top, series.top, 1f)
+        assertTrue("side by side", series.left > films.right)
+    }
+
+    @Test fun allFivePlacesStandOnOneScreen() {
+        into("Kids", "Hi, Kids!")
+        rule.tap("Change the place"); waitFor("Where shall we go?")
+        val bar = box(hasContentDescription("Films") and hasClickAction()).top
+        for (p in app.aurora.silo.look.Looks.children) {
+            val card = box(hasContentDescription(p.name, substring = true) and hasClickAction())
+            assertTrue("${p.name} ends at ${card.bottom}, the bar begins at $bar", card.bottom <= bar && card.height > high * 0.2f)
+        }
+    }
+
+    /** The big picture has its words beside it or on it, and the first row stands whole above the bar in every place. */
+    @Test fun aChildsFirstRowStandsWholeAboveTheBar() {
+        into("Kids", "New films")
+        for (p in app.aurora.silo.look.Looks.children) {
+            rule.runOnUiThread { app.aurora.touch.Prefs.chooseKidsLook(p.id) }; rule.waitForIdle()
+            val bar = box(hasContentDescription("Films") and hasClickAction()).top
+            val card = box(hasContentDescription("The Kite Thief", substring = true) and hasClickAction())
+            assertTrue("${p.name}: the card ends at ${card.bottom}, the bar begins at $bar", card.bottom <= bar)
+        }
+    }
+}

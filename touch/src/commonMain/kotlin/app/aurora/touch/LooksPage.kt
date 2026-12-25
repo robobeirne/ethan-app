@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -63,7 +62,9 @@ fun LookChooser(kids: Boolean) {
         val wide = (maxWidth - G.gutter * 2 - 12.dp * (across - 1)) / across
         // Where a page is wide and low the cards are too, so all of them stand on the first screen.
         val lines = (looks.size + across - 1) / across
-        val ratio = if (maxHeight.value.isInfinite()) 1.04f else (wide / ((maxHeight - foot(24).coerceAtLeast(24.dp) - 64.dp) / lines - 12.dp).coerceAtLeast(168.dp)).coerceIn(1.04f, 1.7f)
+        // The page's head stands at its full height at first, as high as the sign beside it.
+        val head = maxOf(40.dp, (app.aurora.touch.design.signRoom()?.second ?: 0.dp) - 56.dp)
+        val ratio = if (maxHeight.value.isInfinite()) 1.04f else (wide / ((maxHeight - head - foot(24).coerceAtLeast(24.dp) - 64.dp) / lines - 12.dp).coerceAtLeast(168.dp)).coerceIn(1.04f, 2f)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter)) {
             T(looks.first { it.id == worn }.said() + ".", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), maxLines = 2)
             looks.chunked(across).forEach { line ->
@@ -94,12 +95,12 @@ private fun LookCard(l: LookSpec, worn: Boolean, wide: Float, ratio: Float, modi
                 T(l.name, Type.tile, maxLines = 2)
                 Gap(h = 12.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp, 16.dp).background(G.main, CircleShape))
+                    Box(Modifier.size(44.dp, 16.dp).background(G.main, G.pill))
                     Gap(w = 8.dp)
-                    Box(Modifier.size(56.dp, 4.dp).clip(CircleShape).background(G.ink.copy(alpha = 0.22f))) { Box(Modifier.size(36.dp, 4.dp).background(G.accentLine, CircleShape)) }
+                    Box(Modifier.size(56.dp, 4.dp).clip(G.pill).background(G.ink.copy(alpha = 0.22f))) { Box(Modifier.size(36.dp, 4.dp).background(G.accentLine, G.pill)) }
                 }
             }
-            if (worn) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(24.dp).background(G.main, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.check, null, Modifier.size(14.dp), tint = G.onMain) }
+            if (worn) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(24.dp).background(G.main, G.pill), contentAlignment = Alignment.Center) { Icon(Icons.check, null, Modifier.size(14.dp), tint = G.onMain) }
         }
     }
 }
