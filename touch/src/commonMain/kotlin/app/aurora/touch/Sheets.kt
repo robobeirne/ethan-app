@@ -82,12 +82,13 @@ internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).si
 
 /**
  * The paper of every sheet, menu and list, in the app and under the upright player: the look's own, turned to the
- * hue of the art behind it and as light or dark as before, so the words on it read as well.
+ * hue of the art behind it and as light or dark as before, so the words on it read as well. A child's place keeps its
+ * own colour: a plate as bright as Bedtime's blue turns to moss under a green film, and its buttons stay blue.
  */
 @Composable
 fun sheetPaper(mood: Color? = Aura.color.takeIf { Aura.on && Aura.lit }): Color {
     val own = G.surface
-    if (mood == null || G.mono) return own
+    if (mood == null || G.mono || G.round) return own
     val (hue, full, _) = mood.hsv()
     val (_, had, bright) = own.hsv()
     return lerp(own, hsvColor(hue, if (G.light) 0.08f else maxOf(had, full * 0.62f), if (G.light) bright else maxOf(bright, 0.15f)), 0.72f)
