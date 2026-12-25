@@ -927,7 +927,7 @@ private fun AlsoInPanel(item: Item, onMenu: (Item) -> Unit) {
                     spot.open(v.items.map { it.id } + ADD_TO + v.previewItems.map { "in|${it.id}" })
                     T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(start = G.titleX))
                     Gap(h = 12.dp)
-                    CardRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
+                    CardRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.titleX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
                         items(v.items.size) { i ->
                             val c = v.items[i]
                             app.aurora.tv.ui.components.CollectionCard(c, spot.here(c.id)) { nav.go(Route.Collection(c.id, c.title, server = c.source != "user")) }
@@ -951,7 +951,7 @@ private fun AlsoInPanel(item: Item, onMenu: (Item) -> Unit) {
                         Gap(h = 16.dp)
                         T("More from ${v.items[0].title}", Type.title, Modifier.padding(start = G.titleX))
                         Gap(h = 8.dp)
-                        CardRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
+                        CardRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.titleX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
                             items(v.previewItems.size) { i -> val it = v.previewItems[i]
                                 app.aurora.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.detailTarget)) }, modifier = spot.here("in|${it.id}"), onMenu = { onMenu(it) }, onPlay = app.aurora.tv.ui.components.playKey(it))
                             }

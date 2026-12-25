@@ -4,6 +4,32 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+A redesign of the television, phone and tablet apps, judged screen by screen against Netflix, Apple TV and Prime Video and then against a perfect ten. The rounds and their scores are in [docs/design-scores.md](docs/design-scores.md).
+
+Looks
+- Six looks for grown-ups: Aurora, Daylight, Picture House, Noir, Neon and Classic. Settings, Look and feel, Choose a look shows each as a door with a film in it.
+- Five places for children: Bedtime, Deep Sea, Outer Space, Jungle and Sweet Shop. A child picks one, and every kids page lives in it.
+- One family of letters, one set of icons, six sizes, three corners and one ruler for space on every device. Tests hold every page to them.
+
+Television
+- Home, the title page and the player show one line of facts and one main button. Scores, cast and sound stand one step further down.
+- The Next episode button is one press away in the player. The sleep timer, larger subtitles and their timing stand beside the film, with the film in view.
+- One press on Menu takes back a mark, a removal or a cleared list while the note is on screen. Taking back a watched mark brings back each episode's own mark and the place you reached.
+- Back lands on the card you left, on every page.
+- Search forgives a slip: a misspelled name offers "Did you mean".
+- Settings has its own search, and the first page holds what people change.
+- After a jump of a minute or more, "Back to" the place you left stands under the focus for eight seconds.
+- "Ask who's watching" at the door: at every start, after a break, or never. A profile's PIN is asked again after each cold start.
+- A child no longer leaves Kids mode through Switch profile. Switch profile and Sign out ask the sum first.
+
+Phone and tablet
+- Kids mode, with the same places as on the television.
+- A menu on every card, Undo after every removal, pages that follow your finger, and Back to where you were.
+- Play stands after three lines on a title page, and Continue Watching shows on the first screen of Home.
+- The player holds the episode list, chapters, a sleep timer, subtitle size and timing, and quality.
+- Tablets have a side rail, two panes and rows made for their width.
+- You add, change and remove servers in Settings.
+
 - Fire TV: an update no longer stops without a word after the download. The app now gets an answer from the system's installer and shows it: closed, blocked, no space, or no window at all. A Fire TV on which the window does not open gets a second way in by itself. The download is kept, so trying again goes straight to the install.
 - Fire TV: press Up while a film or an episode plays to see its chapters along the foot of the picture. The film plays on above them. Left and Right move along, OK jumps, Down or Back gives the whole picture back, and so does 15 seconds without a key. A file without chapters gets even steps, each with the picture at that time where your server makes preview pictures.
 - Continue on Films and Series lists what you watched last first, on every device. Films stood in the order of how much of them was behind you. A series counts from the first episode you started, also one you have not finished yet. Continue Watching on the Films page follows the same order.

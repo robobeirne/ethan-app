@@ -237,13 +237,14 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
         val pre = if (main != text) text.substringBefore(": ") else null
         val lines = wrap(main, f.maxChars)
         val preH = if (pre != null) box.height() * 0.2f else 0f
-        var size = (box.height() - preH) / lines.size * 0.92f
+        var size = (box.height() - preH) / lines.size * (if (f.upper) 0.92f else 0.86f)
         p.textSize = size
         val widest = lines.maxOf { p.measureText(it) }
         if (widest > box.width()) { size *= box.width() / widest; p.textSize = size }
         val lineH = size * 0.98f
         val blockH = lines.size * lineH + preH
-        var y = box.bottom - blockH + preH + size * 0.8f
+        // Small letters reach under their line: they stand a little higher, so a y keeps its foot.
+        var y = box.bottom - blockH + preH + size * (if (f.upper) 0.8f else 0.69f)
         fun x(w: Float) = if (alignLeft) box.left + 4f else box.centerX() - w / 2
         if (pre != null) {
             val sp = Paint(p).apply { textSize = preH * 0.7f; letterSpacing = 0.3f }

@@ -247,7 +247,7 @@ fun SettingsScreen(width: Int) {
                     // fits half the settings would ask the server for all of them: past a few pages it is a list of ways.
                     val byPage = finds.groupBy { it.page }.entries.toList()
                     itemsIndexed(byPage, key = { _, e -> "found:" + e.key }) { n, (id, found) -> Column {
-                        Row(Modifier.fillMaxWidth().padding(top = if (n == 0) 0.dp else 12.dp).clickable(role = Role.Button) { go(id) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(top = if (n == 0) 0.dp else 12.dp).clickable(role = Role.Button) { go(id, found.first().title) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                             T(SettingsPages.byId[id]?.title.orEmpty(), Type.label, Modifier.weight(1f), color = G.inkDim)
                             Icon(Icons.chevronRight, null, Modifier.size(20.dp), tint = G.muted)
                         }

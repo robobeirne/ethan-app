@@ -217,7 +217,8 @@ object Type {
         val display = name.copy(fontSize = 40.sp, lineHeight = 42.sp)
         val headline = base.copy(fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
         val title = base.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold)
-        val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
+        // Stories break evenly, so none ends on a line with one word.
+        val body = base.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
         val meta = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
         val label = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         val heading = title.copy(fontFeatureSettings = "lnum", fontFamily = p.headings, fontSize = p.spec.headingSize.sp, letterSpacing = (p.spec.headingSize * p.spec.headingAir).sp)
