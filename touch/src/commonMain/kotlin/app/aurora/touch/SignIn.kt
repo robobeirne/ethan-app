@@ -192,6 +192,7 @@ fun ProfilesScreen() {
     var pinFor by remember { mutableStateOf<Profile?>(null) }
     var door by remember { mutableStateOf(false) }
     val leave = rememberSignOut()
+    val browser = androidx.compose.ui.platform.LocalUriHandler.current
     val wide = windowWide() >= 600 && windowHigh() >= 480
     val face = if (wide) 128.dp else 88.dp
 
@@ -243,7 +244,10 @@ fun ProfilesScreen() {
     pinFor?.let { p ->
         PadSheet("PIN for ${p.name}", "Enter the PIN", env.keep[pinLength(p.id)]?.toIntOrNull(), hide = true, guard = "profile:${p.id}",
             forgot = {
-                Ask.put(Ask.Question("Forgot the PIN?", "The PIN of ${p.name} is kept on your Silo server. Change it on the server's web page, under Profiles, or ask whoever runs the server.", emptyList(), no = "Close"))
+                Ask.put(Ask.Question("Forgot the PIN?", "The PIN of ${p.name} is kept on your Silo server. Change it on the server's web page, under Profiles, or ask whoever runs the server.",
+                    env.store.server?.takeIf { !env.demo }.let { server -> if (server == null) emptyList() else listOf(Ask.Choice("Open the web page") {
+                        runCatching { browser.openUri((if (server.startsWith("http://")) "http://" else "https://") + webAddress(server, "profiles")) }.onFailure { Notice.show("No browser opened. Go to ${webAddress(server, "profiles")}") }
+                    }) }, no = "Close"))
             }, onClose = { pinFor = null }) { typed ->
             try {
                 val r = env.catalog.verifyPin(p.id, typed)

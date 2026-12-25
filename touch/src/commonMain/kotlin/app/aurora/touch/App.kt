@@ -229,6 +229,7 @@ private fun LibraryShell(nav: Nav) {
         launch { runCatching { o.capability() } }
         env.asked.collect { t -> if (t != null) { env.asked.value = null; if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
     }
+    LaunchedEffect(TitleAsked.page) { TitleAsked.page?.let { TitleAsked.page = null; nav.open(it) } }
     LaunchedEffect(env.store.server, env.demo) { KnownServer.learn(env) }
     HoldHint(env, nav, kids)
     // A child's bar has fewer places. One that is not among them goes Home.

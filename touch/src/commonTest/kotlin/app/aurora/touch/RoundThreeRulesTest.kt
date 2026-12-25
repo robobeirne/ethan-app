@@ -14,6 +14,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -137,7 +138,9 @@ class RoundThreeRulesTest {
         remove("b"); assertEquals("2 removed", Notice.text)
         Notice.undoable("Marked as watched", {}, many = "marked as watched", commit = null); assertEquals("3 changes made", Notice.text)
         Notice.takeBack(); assertEquals(emptyList<String>(), out, "one Undo brings back every one of them"); assertNull(Notice.line)
-        remove("a"); Notice.show("Saved"); assertNull(Notice.line!!.undo, "a line with nothing to undo ends the ones before it"); assertEquals(listOf("a"), out)
+        remove("a"); Notice.show("Saved"); assertEquals("Saved", Notice.text)
+        assertNotNull(Notice.line!!.undo, "a plain line stands beside the one that can be taken back"); assertEquals(listOf("a"), out)
+        Notice.takeBack(); assertEquals(emptyList<String>(), out); assertEquals("Saved", Notice.text); assertNull(Notice.line!!.undo)
         Notice.settle()
     }
 }

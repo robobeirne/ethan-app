@@ -43,7 +43,7 @@ class DownloadTests {
     /** The whole season, then a start with no connection: the app opens on the downloads and plays one. */
     @Test fun aSeasonAndAStartWithNoConnection(): Unit = with(Driver("dl-season", "dl")) {
         launch(); signIn(); tap("More info")
-        tap("Download Season 1"); tap("Original file"); allowNotifications()
+        tap("Options for Season 1"); tap("Download season"); tap("Original file"); allowNotifications()
         waitState("both episodes arrived", 90_000) { it.completed.toSet() == setOf("dl-e1", "dl-e2") }
         offline {
             startAfresh()

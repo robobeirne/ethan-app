@@ -38,7 +38,7 @@ final class DownloadTests: FakeSiloCase {
     /// The whole season with the app out of sight, then the next episode follows the first from the device.
     func testASeasonArrivesWithTheAppOutOfSight() {
         start("dl", with: pieces); signIn(); tap("More info")
-        tap("Download Season 1"); tap("Original file")
+        tap("Options for Season 1"); tap("Download season"); tap("Original file")
         wait("Downloading")
         XCUIDevice.shared.press(.home)
         waitSeen("both episodes arrived", timeout: 120) { $0.completed == ["dl-e1", "dl-e2"] }
@@ -50,7 +50,7 @@ final class DownloadTests: FakeSiloCase {
     /// The app ends while its files are on their way: iOS goes on, and the next start finds what landed.
     func testTheAppEndsAndTheFilesStillCome() {
         start("dl", with: pieces); signIn(); tap("More info")
-        tap("Download Season 1"); tap("Original file")
+        tap("Options for Season 1"); tap("Download season"); tap("Original file")
         waitSeen("a piece is on its way", timeout: 30) { !$0.transfers.isEmpty }
         app.terminate()
         sleep(12)

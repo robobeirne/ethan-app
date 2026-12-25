@@ -364,7 +364,7 @@ fun SearchScreen(width: Int) {
                     titles.chunked(cols).forEachIndexed { i, row ->
                         item(key = "titles-$i") {
                             Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { item -> PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
+                                row.forEach { item -> if (typed) Found(item, q, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } else PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
                                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
@@ -443,5 +443,41 @@ fun PersonChip(p: CastMember, onTap: () -> Unit) {
         Gap(h = 8.dp)
         T(p.name, Type.caption, color = G.ink, maxLines = 2, align = TextAlign.Center)
         if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2, align = TextAlign.Center)
+    }
+}
+
+/** Why a title is among the finds when its name does not hold the words: who is in it, who made it, or its kind. Null when the name says it. */
+internal fun whyFound(item: Item, typed: String): String? {
+    fun plain(s: String) = app.aurora.silo.foldAccents(s).lowercase().trim()
+    val q = plain(typed)
+    fun has(s: String?) = s != null && plain(s).contains(q)
+    if (q.isEmpty() || has(item.title) || has(item.seriesTitle)) return null
+    item.cast.firstOrNull { has(it.name) }?.let { return "With ${it.name}" }
+    item.crew.firstOrNull { has(it.name) }?.let { c -> return if (c.job.equals("Director", true)) "Directed by ${c.name}" else c.job.ifBlank { null }?.let { "$it: ${c.name}" } ?: "By ${c.name}" }
+    item.cast.firstOrNull { has(it.character) }?.let { return "${it.name} as ${it.character}" }
+    item.originalTitle?.takeIf { has(it) }?.let { return it }
+    return (item.genres + item.studios + item.networks).firstOrNull { has(it) }
+}
+
+/** The name with the typed letters bold. */
+internal fun typedIn(name: String, typed: String, ink: Color): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
+    append(name)
+    val at = if (typed.isBlank()) -1 else name.indexOf(typed.trim(), ignoreCase = true)
+    if (at >= 0) addStyle(androidx.compose.ui.text.SpanStyle(color = ink, fontWeight = FontWeight.Bold), at, at + typed.trim().length)
+}
+
+/** A find: its picture, its name in type with the typed letters bold, and one quiet line, why it is here or else its year. */
+@Composable
+private fun Found(item: Item, typed: String, modifier: Modifier, onTap: () -> Unit) {
+    val env = LocalEnv.current
+    val why = remember(item, typed) { whyFound(item, typed) }
+    val quiet = why ?: posterLine(item).takeIf { it != item.title && !KidsMode.on }
+    Column(modifier) {
+        if (LocalDots.current) { PosterCard(item, env.catalog, line = quiet ?: "", onTap = onTap) }
+        else PosterCard(item, env.catalog, named = false, onTap = onTap)
+        val ink = G.ink
+        androidx.compose.foundation.text.BasicText(remember(item.title, typed, ink) { typedIn(item.title, typed, ink) }, Modifier.padding(top = if (LocalDots.current) 0.dp else 8.dp),
+            style = Type.meta.copy(color = G.inkDim), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (!LocalDots.current) quiet?.let { T(it, Type.caption, color = G.inkDim, maxLines = if (why != null) 2 else 1) }
     }
 }

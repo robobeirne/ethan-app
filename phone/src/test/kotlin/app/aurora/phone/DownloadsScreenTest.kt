@@ -57,6 +57,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.io.files.Path
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
+import app.aurora.touch.Notice
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -269,7 +274,75 @@ abstract class DownloadsScreenBase(private val device: String) {
         assertEquals("5mbps", asked!!.quality)
         assertNull("the server picks the file to make it from", asked!!.fileId)
         waitFor("Download: ")
-        snap("title")
+        everyWordStandsApart()
+    }
+
+    /** The narrowest phone in use: the words take a second row before they touch. */
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi") fun theWordsStandApartOnASmallPhone() {
+        room = 9_000_000_000
+        start(emptyList())
+        waitFor("More info"); press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
+        press(hasContentDescription("Download")); waitFor("9.0 GB free")
+        press(hasText("5 Mbps", substring = true)); waitFor("Download: ")
+        everyWordStandsApart("-small")
+    }
+
+    private fun everyWordStandsApart(size: String = "") {
+        snap("title$size")
+        wordsStandApart("Waiting")
+        // Every state of the button leaves its neighbours alone, and so does every rating.
+        rule.runOnUiThread { Notice.settle() }
+        for ((stage, word) in listOf(Stage.Transferring to "42%", Stage.Done to "Downloaded", Stage.Paused to "Paused")) {
+            library.pretend { it.copy(stage = stage, bytes = 5_000_000_000, done = 2_100_000_000) }
+            waitFor(word); wordsStandApart(word); snap("title$size-" + stage.name.lowercase())
+        }
+    }
+
+    /** The words under the buttons, as they are drawn: none touches the next, and none leaves the screen. */
+    private fun wordsStandApart(fifth: String) {
+        rule.waitForIdle()
+        val all = listOf("My List", "Rate", "Watched", fifth, "More").map { w -> rule.onAllNodesWithText(w, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot() to w }
+        for ((a, x) in all) for ((b, y) in all) if (x != y && a.top < b.bottom && b.top < a.bottom) assertTrue("$x and $y stand apart: $a $b", a.right + 7.dp <= b.left || b.right + 7.dp <= a.left)
+        val wide = rule.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot().right
+        for ((a, x) in all) assertTrue("$x is on the screen", a.left >= 0.dp && a.right <= wide)
+    }
+
+    private fun OfflineLibrary.pretend(change: (LocalDownload) -> LocalDownload) {
+        val f = OfflineLibrary::class.java.getDeclaredField("_book").apply { isAccessible = true }.get(this)
+        @Suppress("UNCHECKED_CAST") (f as MutableStateFlow<Book>).let { b -> b.value = b.value.copy(items = b.value.items.map(change)) }
+    }
+
+    /** No room for a film: Make room opens the downloads with what has been watched ticked, and once it is gone the sizes are back. */
+    @Test fun makeRoomLeadsToTheDownloadsAndBack() {
+        room = 4_200_000_000
+        start(shelf.filter { it.stage == Stage.Done })
+        waitFor("More info")
+        press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
+        press(hasContentDescription("Download"))
+        waitFor("Make room"); waitFor("1 GB is kept free for this ${device.substringBefore('-')}"); snap("make-room")
+        press(hasText("Make room", substring = true))
+        waitFor("What you have watched is ticked."); waitFor("Delete 1"); waitFor("1 of 3 episodes ticked"); snap("make-room-edit")
+        press(hasText("Delete 1", substring = true))
+        waitFor("Delete this download?"); waitFor("Lowtide")
+        assertEquals("nothing goes before the answer", 4, library.mine().size)
+        room = 9_000_000_000
+        press(hasText("Delete it, 1.1 GB") and hasClickAction())
+        waitFor("9.0 GB free"); waitFor("5 Mbps"); snap("make-room-made")
+        assertEquals(3, library.mine().size); assertFalse(File(tmp.root, "ep1").exists())
+    }
+
+    /** With nothing to delete, the phone's own storage page is the way. */
+    @Test fun withNothingToDeleteMakeRoomOpensThePhonesStorage() {
+        var opened = 0
+        val was = app.aurora.touch.MakeRoom.settings
+        app.aurora.touch.MakeRoom.settings = { opened++ }
+        try {
+            room = 4_200_000_000
+            start(emptyList()); waitFor("More info")
+            press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
+            press(hasContentDescription("Download")); waitFor("Make room"); press(hasText("Make room", substring = true))
+            rule.waitForIdle(); assertEquals(1, opened)
+        } finally { app.aurora.touch.MakeRoom.settings = was }
     }
 
     /** A copy larger than what is free says so before it starts, and cannot be picked. */
@@ -295,7 +368,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         start(emptyList())
         waitFor("More info")
         press("Series"); waitFor("Genres"); press("More info")
-        waitFor("Mark all of")
+        waitFor("Options for Season 1")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Download S1:E1", substring = true))
         press(hasContentDescription("Download S1:E1", substring = true))
         waitFor("Needs "); snap("episode-no-room")
@@ -317,11 +390,12 @@ abstract class DownloadsScreenBase(private val device: String) {
         start(emptyList())
         waitFor("More info")
         press("Series"); waitFor("Genres"); press("More info")
-        waitFor("Mark all of")
+        waitFor("Options for Season 1")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Download S1:E1", substring = true))
         snap("episodes")
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Download Season 1"))
-        press(hasContentDescription("Download Season 1"))
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Options for Season 1"))
+        press(hasContentDescription("Options for Season 1")); waitFor("Mark season"); snap("season-options")
+        press(hasText("Download season"))
         waitFor("episodes")
         snap("season")
         // The files as they are would not fit on this device. The small copies do.
