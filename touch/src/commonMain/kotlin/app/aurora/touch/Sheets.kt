@@ -92,9 +92,9 @@ fun sheetPaper(mood: Color? = Aura.color.takeIf { Aura.on && Aura.lit }): Color 
     return lerp(own, hsvColor(hue, if (G.light) 0.08f else maxOf(had, full * 0.62f), if (G.light) bright else maxOf(bright, 0.15f)), 0.72f)
 }
 
-/** The same paper as it lies over a page: a little of what is behind comes through. */
+/** The same paper as it lies over a page. It is solid: words that show through words make both hard to read. */
 @Composable
-internal fun sheetGround(): Color = sheetPaper().copy(alpha = 0.97f)
+internal fun sheetGround(): Color = sheetPaper().copy(alpha = 1f)
 
 /** How a list at the finger leaves: back to where it came from, and then what was picked is done. Null in a sheet, which slides away by itself. */
 internal val LocalLeave = androidx.compose.runtime.staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }

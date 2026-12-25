@@ -16,7 +16,10 @@ import app.aurora.touch.design.LocalStill
 import app.aurora.touch.design.Motion
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -174,7 +177,7 @@ private fun MovieNightPage(width: Int) {
         if (!still && next.champion == null) duel.apart.snapTo(1f)
         duel.push.snapTo(0f)
         Lounge.night = next
-        duel.apart.animateTo(0f, tween(Motion.PAGE, easing = Motion.arrive))
+        duel.apart.animateTo(0f, Motion.page(still))
     }
     /** The winner pushes the line across the other one, stands alone for a beat, and the next two close in. With less movement asked for it is done at once. */
     fun pick(left: Boolean) {
@@ -185,8 +188,9 @@ private fun MovieNightPage(width: Int) {
         duel.busy = true
         scope.launch {
             try {
-                duel.push.animateTo(whole, tween(Motion.PAGE, easing = Motion.arrive))
-                duel.push.animateTo(whole, tween(Motion.QUICK))
+                duel.push.animateTo(whole, Motion.page(still))
+                // The beat it stands alone: nothing moves in it.
+                duel.push.animateTo(whole, androidx.compose.animation.core.snap(Motion.QUICK))
             } finally {
                 // A page left half way keeps the pick.
                 duel.busy = false
@@ -220,7 +224,7 @@ private fun MovieNightPage(width: Int) {
                 val pair = b.pair
                 if (pair != null) {
                     // Two pictures that meet on a slanted line, as on the Lounge's own card: each half, with the words under it, is a button.
-                    val high = if (isWide(width)) (windowHigh() - 330).coerceIn(200, 820) else (windowHigh() - 470).coerceIn(200, 420)
+                    val high = if (isWide(width)) (windowHigh() - (if (app.aurora.touch.design.LocalRoomy.current) 376 else 330)).coerceIn(200, 820) else (windowHigh() - 470).coerceIn(200, 420)
                     val closing by remember(duel) { derivedStateOf { duel.apart.value > 0f } }
                     Box(Modifier.fillMaxWidth().then(if (closing) Modifier.clipToBounds() else Modifier)) {
                         Row(Modifier.fillMaxWidth()) {
@@ -250,7 +254,11 @@ private fun Winner(b: Bracket, champion: Item, width: Int, onReplay: () -> Unit,
     val env = LocalEnv.current
     val nav = LocalNav.current
     val low = windowHigh() < 480
-    Box(Modifier.fillMaxWidth().height((windowHigh() * if (low) 0.5f else if (isWide(width)) 0.56f else 0.44f).coerceIn(184f, 620f).dp).clip(RoundedCornerShape(G.rPanel))) {
+    val beaten = b.seeds.filter { it.id in b.out }
+    // On a tablet the picture and the last ones it met fill the page together, down to the buttons.
+    val beside = width >= 840 && !low && beaten.size >= 2
+    val high = (if (beside) windowHigh() - 250f else windowHigh() * if (low) 0.5f else if (isWide(width)) 0.56f else 0.44f).coerceIn(184f, if (beside) 900f else 620f).dp
+    val picture: @Composable (Modifier) -> Unit = { m -> Box(m.height(high).clip(RoundedCornerShape(G.rPanel))) {
         app.aurora.touch.design.HeroArt(env.catalog.imageUrl(champion.backdropUrl ?: champion.posterUrl), champion.title, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.24f, 0.08f, 0.84f, 0.56f), app.aurora.touch.design.Melt(), grey = G.mono)
         val shade = G.artShade
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.36f to shade.copy(alpha = 0f), 0.72f to shade.copy(alpha = 0.72f), 1f to shade.copy(alpha = 0.94f))))
@@ -260,7 +268,20 @@ private fun Winner(b: Bracket, champion: Item, width: Int, onReplay: () -> Unit,
             Gap(h = 4.dp)
             app.aurora.touch.design.FactsLine(champion)
         } }
-    }
+    } }
+    if (beside) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        picture(Modifier.weight(1f))
+        Column(Modifier.width((width * 0.26f).dp).height(high), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            T("It saw off", Type.lead, Modifier.semantics { heading() })
+            beaten.takeLast(3).reversed().forEach { m ->
+                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(G.rCard)).background(G.surface).tap(m.title, null) { nav.open(Page.Title(m.detailTarget, m.title)) }) {
+                    app.aurora.touch.design.HeroArt(env.catalog.imageUrl(m.backdropUrl ?: m.posterUrl), m.title, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.3f, 0.16f, 0.8f, 0.6f), app.aurora.touch.design.Melt(), grey = G.mono)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to G.artShade.copy(alpha = 0f), 1f to G.artShade.copy(alpha = 0.88f))))
+                    app.aurora.touch.design.OnArt { T(m.title, Type.label, Modifier.align(Alignment.BottomStart).padding(12.dp), maxLines = 2) }
+                }
+            }
+        }
+    } else picture(Modifier.fillMaxWidth())
     Gap(h = 16.dp)
     val play: @Composable (Modifier) -> Unit = { m -> app.aurora.touch.design.PlayPill(if (champion.progress != null) "Resume" else "Play", m) { env.start(champion, PlayRequest(champion.playTarget)) } }
     if (!isWide(width)) { play(Modifier.fillMaxWidth()); Gap(h = 8.dp) }
@@ -270,8 +291,9 @@ private fun Winner(b: Bracket, champion: Item, width: Int, onReplay: () -> Unit,
         PillButton("New draw", onClick = onDraw)
         PillButton("Replay", onClick = onReplay, label = "Replay the final")
     }
-    val beaten = b.seeds.filter { it.id in b.out }.map { it.title }
-    if (beaten.isNotEmpty()) T("It saw off " + beaten.dropLast(1).joinToString(", ") + (if (beaten.size > 1) " and " else "") + beaten.last() + ".", Type.body, Modifier.padding(top = 16.dp))
+    // Beside the picture the last three have been shown; the others are named here.
+    val names = (if (beside) beaten.dropLast(3) else beaten).map { it.title }
+    if (names.isNotEmpty()) T((if (beside) "And before them " else "It saw off ") + names.dropLast(1).joinToString(", ") + (if (names.size > 1) " and " else "") + names.last() + ".", Type.body, Modifier.padding(top = 16.dp), maxLines = if (beside) 1 else 4)
 }
 
 /** Round at the outer side. At the inner side it lets the picture reach [past] the middle, as far as the slanted line leans; the more of the page it has won ([won], 0 to 1) the rounder that side is too. */
@@ -303,7 +325,7 @@ private fun Contender(item: Item, high: Int, left: Boolean, duel: Duel, modifier
             val won = (duel.push.value * side).coerceAtLeast(0f)
             clip = true; shape = OuterCorners(left, r, 40.dp - (40.dp + lean) * won, won)
         }) {
-            app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize().half(left, lean), androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.76f, 0.62f), app.aurora.touch.design.Melt(), grey = G.mono)
+            app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize().half(left, lean), if (left) androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.48f, 0.62f) else androidx.compose.ui.geometry.Rect(0.52f, 0.2f, 0.76f, 0.62f), app.aurora.touch.design.Melt(), grey = G.mono)
         }
         Column(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - (-duel.push.value * side * 1.6f).coerceIn(0f, 1f) }.padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             T(item.title, if (wide) Type.page else Type.tile, maxLines = 2)
@@ -807,15 +829,10 @@ private fun YearPage(width: Int) {
                 val i = at.coerceIn(0, cards.lastIndex)
                 val card = cards[i]
                 val still = LocalStill.current
+                // Where the words of each card begin: its pictures end there.
+                val tops = remember { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
                 Box(Modifier.fillMaxSize()) {
-                    androidx.compose.animation.Crossfade(card, animationSpec = tween(if (still) 0 else Motion.PAGE), label = "ground") { c ->
-                        if (c.wall.isNotEmpty()) YearWall(c.wall, width)
-                        else Box(Modifier.fillMaxSize()) {
-                            c.art?.let { Art(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), placeholder = G.ground) }
-                            // The picture is seen: its shade is for the bar at the top and for the number at the foot.
-                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xA6101012), 0.18f to Color(0x33101012), 0.40f to Color(0x40101012), 0.72f to Color(0xCC101012), 1f to Color(0xF2101012))))
-                        }
-                    }
+                    androidx.compose.animation.Crossfade(card, animationSpec = Motion.page(still), label = "ground") { c -> YearGround(c) { tops[c.spoken] } }
                     Headed("Your year", foot = { Column {
                         if (years.size > 1 || year != day0.year) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             (years + day0.year).distinct().sortedDescending().forEach { y -> Chip("$y", selected = y == year) { year = y; at = 0 } }
@@ -836,7 +853,7 @@ private fun YearPage(width: Int) {
                                 .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
                             // Every page of the year says its number at the foot, on its films.
                             verticalArrangement = Arrangement.Bottom,
-                        ) { card.content(this) }
+                        ) { Column(Modifier.fillMaxWidth().onGloballyPositioned { tops[card.spoken] = it.positionInRoot().y }) { card.content(this) } }
                     } }
                 }
             }
@@ -904,8 +921,9 @@ private fun MonthChart(months: List<Int>, tint: Color) {
     Row(Modifier.fillMaxWidth().height(130.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
         months.forEachIndexed { m, n ->
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                // A column stays slim on a wide page: a bar as broad as it is high says nothing more.
                 if (n > 0) T("$n", Type.caption, color = G.ink)
-                Box(Modifier.fillMaxWidth().height(90.dp * (n.toFloat() / most).coerceAtLeast(0.02f)).background(if (n == most && n > 0) tint else Color(0x59FFFFFF), RoundedCornerShape(G.rSmall)))
+                Box(Modifier.widthIn(max = 24.dp).fillMaxWidth().height(90.dp * (n.toFloat() / most).coerceAtLeast(0.02f)).background(if (n == most && n > 0) tint else Color(0x59FFFFFF), RoundedCornerShape(G.rSmall)))
                 Gap(h = 4.dp)
                 T(MONTHS[m].take(1), Type.caption)
             }
@@ -968,7 +986,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
         val day = r.busiestWeekday?.let { WEEKDAYS[it - 1] }
         val stamp = "${r.year}-${m.toString().padStart(2, '0')}"
         card(posters.filter { it.watch?.watchedAt?.startsWith(stamp) == true }, r.longest?.wide(), "Your busiest month: ${MONTHS[m - 1]}, ${plural(r.months[m - 1], "title")}.") { tint ->
-            Told(MONTHS[m - 1], "your busiest month", 0.26f) { MonthChart(r.months, tint) }
+            Told(MONTHS[m - 1], "your busiest month", 0.26f) { if (r.months.count { it > 0 } > 1) MonthChart(r.months, tint) }
             if (day != null) T("${day}s were your day: ${plural(r.weekdays[r.busiestWeekday!! - 1], "title")}.", Type.title, Modifier.padding(top = 12.dp), color = Color.White)
         }
     }
@@ -1006,21 +1024,56 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
     return out
 }
 
-/** The year as a wall: its posters from edge to edge, row under row, the foot of it in the dark for the number that stands there. */
+/** The ground of a card of the year. Its pictures fill the page down to the first word and melt there: no number stands on a face, and no film's name behind a word. */
 @Composable
-private fun YearWall(items: List<Item>, width: Int) {
+private fun YearGround(c: YearCard, words: () -> Float?) {
     val env = LocalEnv.current
-    val across = if (width >= 840) 6 else if (isWide(width)) 5 else 3
-    val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value }
-    val rows = kotlin.math.ceil(high / ((width - 4f * (across - 1)) / across * 1.5f + 4f)).toInt().coerceIn(1, 6)
-    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(rows) { y -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Few titles come round again, each row a step further on, so no poster stands over itself.
-                repeat(across) { x -> Art(env.catalog.imageUrl(items[(y * (across + if (items.size % across == 0) 1 else 0) + x) % items.size].tall()), "", Modifier.weight(1f).aspectRatio(2f / 3f)) }
-            } }
+    val night = Color(0xFF101012)
+    Box(Modifier.fillMaxSize().background(night).background(Brush.verticalGradient(0f to c.tint.copy(alpha = 0.10f), 0.6f to c.tint.copy(alpha = 0.16f), 1f to c.tint.copy(alpha = 0.04f))).clearAndSetSemantics {}) {
+        var from by remember { mutableStateOf(0f) }
+        Box(Modifier.fillMaxWidth().onGloballyPositioned { from = it.positionInRoot().y }.layout { m, lim ->
+            // Before the words have been measured, and where they begin high up, the pictures keep half the page.
+            val high = (words()?.let { it - from + 40.dp.toPx() } ?: (lim.maxHeight * 0.55f)).roundToInt().coerceIn((lim.maxHeight * 0.42f).roundToInt(), lim.maxHeight)
+            val p = m.measure(lim.copy(minHeight = high, maxHeight = high)); layout(p.width, p.height) { p.place(0, 0) }
+        }.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 0.55f), 1f to Color.Transparent, startY = size.height * 0.62f, endY = size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }) {
+            if (c.wall.isNotEmpty()) YearWall(c.wall)
+            else c.art?.let { app.aurora.touch.design.HeroArt(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.3f, 0.24f, 0.7f, 0.6f), app.aurora.touch.design.Melt(), grey = G.mono) }
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xC7101012), 0.16f to Color(0x59101012), 0.34f to Color(0x33101012), 0.56f to Color(0xB3101012), 0.72f to Color(0xEB101012), 1f to Color(0xFF101012))))
+        // A shade for the clock, the name of the page and its bar.
+        Box(Modifier.fillMaxWidth().height(160.dp).background(Brush.verticalGradient(0f to Color(0xB3101012), 0.5f to Color(0x59101012), 1f to Color.Transparent)))
+    }
+}
+
+/**
+ * How many pictures stand in each row of a wall of [n] pictures, [w] by [h]: each of them once, all of the wall covered, the
+ * shorter rows first, and every one as near to a film's own shape as it goes. None is less than [least] wide.
+ */
+internal fun wallRows(n: Int, w: Float, h: Float, least: Float): List<Int> {
+    if (n <= 0 || w <= 0f || h <= 0f) return emptyList()
+    fun split(m: Int, rows: Int) = List(rows) { m / rows + if (it >= rows - m % rows) 1 else 0 }
+    fun off(rows: List<Int>): Float { val high = h / rows.size; return rows.maxOf { val a = w / it / high / (16f / 9f); if (a > 1f) a else 1f / a } }
+    return (1..n).flatMap { m -> (1..m).map { split(m, it) } }.filter { r -> r.size == 1 && r[0] == 1 || w / r.max() >= least }
+        // One more picture is worth a little cropping.
+        .minBy { off(it) - 0.12f * it.sum() }
+}
+
+/** The year as a wall: the pictures of its films from edge to edge. They are the films' pictures, not their posters, whose lettering would stand among the page's own. */
+@Composable
+private fun YearWall(items: List<Item>) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val env = LocalEnv.current
+    val all = remember(items) { items.filter { it.wide() != null }.distinctBy { it.wide() } }
+    val rows = remember(all.size, maxWidth) { wallRows(all.size, maxWidth.value, maxHeight.value, if (isWide(maxWidth.value.toInt())) 240f else 150f) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        var next = 0
+        rows.forEach { n ->
+            val row = all.subList(next, next + n); next += n
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { app.aurora.touch.design.HeroArt(env.catalog.imageUrl(it.wide()), "", Modifier.weight(1f).fillMaxHeight().clipToBounds(), androidx.compose.ui.geometry.Rect(0.3f, 0.24f, 0.7f, 0.7f), app.aurora.touch.design.Melt(), grey = G.mono) }
+            }
+        }
     }
 }
 

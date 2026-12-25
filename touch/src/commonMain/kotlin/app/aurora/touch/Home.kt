@@ -234,10 +234,15 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
                 }
             } else {
                 // The art fades out to its left and below, so the sky behind runs on under it with no edge.
-                Lifted(lift, Modifier.underRail(rail).fillMaxSize(), RectangleShape) {
+                // In a low window it fills the first screen, as the film's own page does there, and the first row lies on its fall-off.
+                val deep = low && head == 0.dp
+                app.aurora.touch.design.AuroraFall(Modifier.underRail(rail).fillMaxSize().padding(top = if (low) 40.dp else 200.dp))
+                Lifted(lift, Modifier.underRail(rail).then(if (deep) Modifier.reaching(seen.dp) else Modifier).fillMaxSize(), RectangleShape) {
                     // Neon's picture runs nearly down to its line: the sun has just gone under it.
-                    HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(heroWords()), Melt(left = 0.42f, foot = if (G.neon) NEON_FOOT else 0.5f), grey = G.mono, words = wordsTo(heroWords()), onSeen = take)
+                    HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(heroWords()).let { if (deep) Rect(it.left, 0.18f, it.right, 0.4f) else it }, Melt(left = 0.42f, foot = if (G.neon) NEON_FOOT else 0.5f), grey = G.mono, words = wordsTo(heroWords()), onSeen = take)
                 }
+                // What the row's name and cards stand on.
+                if (deep) Box(Modifier.underRail(rail).fillMaxWidth().reaching(seen.dp).background(Brush.verticalGradient(0.36f to roof.copy(alpha = 0f), 0.56f to roof.copy(alpha = 0.72f), 1f to roof)))
                 NeonHorizon(Modifier.underRail(rail).align(Alignment.BottomCenter))
                 if (head > 0.dp) HeadShade(roof)
             }
@@ -249,15 +254,20 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
     val high = screenHigh()
     val hold = { CardMenu.open(item, resume = item.progress != null) }
     if (G.bare) {
-        // In a short window the frame begins at the top, under the profile, and the name is a step smaller: the first row then stands whole.
+        // In a short window the frame is lower and the name a step smaller: the first row then stands whole.
         val short = windowHigh() < 720
         val lead = if (short) 56.dp else 72.dp
-        val frame = if (short) (firstRow() - lead - 76.dp).coerceIn(120.dp, 210.dp) else minOf(windowWide() / app.aurora.touch.design.CINEMA, high * 0.4f).dp
-        // Classic on a phone: a wide frame from edge to edge with sharp sides on black, the name under it at the left, large.
+        val clear = app.aurora.touch.design.topRoom() + (if (head > 0.dp) head + 24.dp else 56.dp)
+        val frame = if (short && head == 0.dp) (firstRow() - lead - 76.dp).coerceIn(120.dp, 210.dp) else clear + minOf(windowWide() / app.aurora.touch.design.CINEMA, high * 0.4f).dp * (if (head > 0.dp) 0.7f else 1f)
+        // Classic on a phone: the picture from the top edge of the window and from side to side, with a clean end on its red rule, the name under it at the left, large.
         Column(Modifier.fillMaxWidth()) {
-            Column(Modifier.lifts(lift).fillMaxWidth().tap("More info", hold, onTap = info).padding(top = if (under) 4.dp else if (short) 0.dp else app.aurora.touch.design.topRoom() + 56.dp)) {
-                Lifted(lift, Modifier.fillMaxWidth().height(frame), RectangleShape) {
-                    HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), Rect(0.3f, 0.25f, 0.7f, 0.7f), Melt(), onSeen = take)
+            Column(Modifier.lifts(lift).fillMaxWidth().tap("More info", hold, onTap = info)) {
+                Box {
+                    Lifted(lift, Modifier.fillMaxWidth().height(frame), RectangleShape) {
+                        HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), if (head > 0.dp) freeUnder(head, frame) else Rect(0.3f, 0.3f, 0.7f, 0.7f), Melt(), onSeen = take)
+                    }
+                    // The clock, the profile and a page's own name read on any picture.
+                    if (head > 0.dp) HeadShade(roof) else Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0xA6090605), 0.4f to Color.Transparent)))
                 }
                 RedRule()
                 Column(Modifier.padding(start = G.gutter, end = G.gutter, top = if (short) 12.dp else 24.dp)) {
@@ -276,19 +286,25 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
     Column(Modifier.fillMaxWidth()) {
         // In a short window the picture gives way, until one whole card with its line stands above the bar.
         val least = minOf((high * 0.6f).dp, firstRow()).coerceAtLeast(if (head > 0.dp) head + 200.dp else 236.dp)
+        // On a small phone the film comes first: its name is a step smaller and stands lower, and the picture has what that leaves.
+        val small = windowHigh() < 720
+        val lead = if (small) 56.dp else 84.dp
+        val line = if (small) 116.dp else NEON_LINE
+        val rest = if (G.neon) line else if (small) 40.dp else 64.dp
         Box(Modifier.lifts(lift).fillMaxWidth().heightIn(min = least).tap("More info", hold, onTap = info), contentAlignment = Alignment.BottomCenter) {
             // The picture ends where the name stands: the subject is whole above it, and the name lies on its melted foot.
-            if (light) Lifted(lift, Modifier.matchParentSize().padding(start = G.gutter, end = G.gutter, top = if (under) 0.dp else app.aurora.touch.design.topRoom() + 60.dp, bottom = 132.dp), RoundedCornerShape(G.rCard)) {
+            app.aurora.touch.design.AuroraFall(Modifier.matchParentSize().padding(top = least * 0.46f))
+            if (light) Lifted(lift, Modifier.matchParentSize().padding(start = G.gutter, end = G.gutter, top = if (under) 0.dp else app.aurora.touch.design.topRoom() + (if (small) 52.dp else 60.dp), bottom = if (small) 96.dp else 132.dp), RoundedCornerShape(G.rCard)) {
                 HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), Rect(0.3f, 0.25f, 0.7f, 0.7f), Melt(), onSeen = take)
-            } else Lifted(lift, Modifier.matchParentSize().padding(bottom = if (G.neon) NEON_LINE else 64.dp), RectangleShape) {
-                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), freeUnder(head, least - if (G.neon) NEON_LINE else 64.dp), Melt(foot = if (G.neon) NEON_FOOT else 0.62f, roof = if (head > 0.dp) 0.45f else 0f), grey = G.mono, onSeen = take)
+            } else Lifted(lift, Modifier.matchParentSize().padding(bottom = rest), RectangleShape) {
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), freeUnder(head, least - rest), Melt(foot = if (G.neon) NEON_FOOT else 0.62f, roof = if (head > 0.dp) 0.45f else 0f), grey = G.mono, onSeen = take)
             }
-            if (!light) NeonHorizon(Modifier.align(Alignment.BottomCenter).padding(bottom = NEON_LINE))
+            if (!light) NeonHorizon(Modifier.align(Alignment.BottomCenter).padding(bottom = line))
             // A shade under the status bar, so the clock and the buttons read on any picture. Under a page's name and its tabs it reaches as far as they do and 24 dp on.
             if (!light) { if (head > 0.dp) HeadShade(roof) else Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0xA6060A12), 0.24f to Color.Transparent))) }
             // The name stands at the left margin, as on the film's own page, so it goes straight up to its place there.
-            Column(Modifier.padding(top = (least - 136.dp).coerceIn(80.dp, 200.dp), start = G.gutter, end = G.gutter).fillMaxWidth()) {
-                CompositionLocalProvider(LocalLetters provides lift) { TitleArt(item, env.catalog::imageUrl, height = 84.dp, maxWidth = 300.dp) }
+            Column(Modifier.padding(top = (least - lead - 52.dp).coerceIn(80.dp, 200.dp), start = G.gutter, end = G.gutter).fillMaxWidth()) {
+                CompositionLocalProvider(LocalLetters provides lift) { TitleArt(item, env.catalog::imageUrl, height = lead, maxWidth = if (small) 240.dp else 300.dp) }
                 Gap(h = 12.dp)
                 BillboardLine(item, center = false)
             }
@@ -305,7 +321,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
  */
 @Composable
 internal fun HeadOver(featured: Item?, width: Int, head: Dp, header: @Composable () -> Unit) {
-    if (G.light || G.bare && !isWide(width)) Column { header(); if (featured != null) { Gap(h = 4.dp); Billboard(featured, width, under = true) } }
+    if (G.light) Column { header(); if (featured != null) { Gap(h = 4.dp); Billboard(featured, width, under = true) } }
     else Box { if (featured != null) Billboard(featured, width, head = head) else Spacer(Modifier.height(head + 4.dp)); header() }
 }
 
@@ -391,7 +407,7 @@ private fun CinemaHero(item: Item, art: String?, name: String, lift: app.aurora.
         }
         return
     }
-    val high = low?.dp ?: maxOf(wide / app.aurora.touch.design.CINEMA, head + 270.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale, 340.dp)
+    val high = low?.dp ?: maxOf(wide / app.aurora.touch.design.CINEMA, head + 270.dp * wordsGrown(), 340.dp)
     Box(Modifier.fillMaxWidth().height(high)) {
         frame(Modifier.align(Alignment.BottomEnd).width(wide).height(minOf(high, wide / 1.5f)))
         words(Modifier.lifts(lift).align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), low != null)
@@ -403,7 +419,11 @@ internal const val HERO_WORDS = 440
 
 /** The same at the size the words are set in: larger words take more of the page, and the picture keeps clear of them too. */
 @Composable
-private fun heroWords(): Int = (HERO_WORDS * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt()
+private fun heroWords(): Int = (HERO_WORDS * wordsGrown()).toInt()
+
+/** How much wider the words beside a picture run than a hand's do: with the reader's own size, and with the larger letters of a tablet. */
+@Composable
+private fun wordsGrown(): Float = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f) * (if (app.aurora.touch.design.LocalRoomy.current) 1.15f else 1f)
 internal val STORY = 400.dp
 
 /** The part of a full-width picture no word covers, in shares of it: on a phone its upper half, on a tablet its right side. */
@@ -436,13 +456,14 @@ private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Uni
     val env = LocalEnv.current
     // Beside a plate the words keep to the paper left of it.
     // Larger words take more of the page, so the three buttons keep to one line as long as the window has room for them.
-    val grown = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val grown = wordsGrown()
     val room = if (narrow) ((windowWide() - LocalRail.current) * 0.41f - 40f).dp.coerceAtMost(460.dp) else (HERO_WORDS * grown).coerceAtMost(windowWide() - LocalRail.current - 32f).dp
     Column(modifier.widthIn(max = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TitleArt(item, env.catalog::imageUrl, height = if (brief && windowHigh() < 480) 44.dp else if (narrow && !brief) 120.dp else 88.dp, maxWidth = if (narrow) room else 340.dp)
         BillboardLine(item, center = false)
         (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() && !brief }?.let { T(shortOf(it, 120), Type.body, Modifier.widthIn(max = STORY * grown), maxLines = 3) }
-        Spacer(Modifier.height(4.dp))
+        // In a low window that air stands over the name instead, clear of the top edge.
+        if (!brief || windowHigh() >= 480) Spacer(Modifier.height(4.dp))
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             PlayPill(word, Modifier.widthIn(min = WIDE_PLAY), onClick = play)
             PillButton("More info", Icons.info, onClick = info)
@@ -462,6 +483,9 @@ private fun lowAir(): Dp = 24.dp + with(androidx.compose.ui.platform.LocalDensit
 /** How wide the cards of a low window are: 176 dp, or less where the line under them would else fall off the screen. */
 @Composable
 internal fun lowCard(): Dp = ((windowHigh().dp - LOW_HERO.dp - lowAir()) * (16f / 9f)).coerceIn(128.dp, 176.dp)
+
+/** As high as [high] from its top edge, while the page counts on no more than there was: what follows lies on it. */
+private fun Modifier.reaching(high: Dp): Modifier = layout { m, c -> val p = m.measure(c.copy(minHeight = high.roundToPx(), maxHeight = high.roundToPx())); layout(p.width, if (c.hasBoundedHeight) c.maxHeight else p.height) { p.place(0, 0) } }
 
 /** All that the first row takes of a low window. */
 @Composable

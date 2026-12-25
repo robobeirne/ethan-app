@@ -286,8 +286,8 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
     AnimatedVisibility(nav.barShown, modifier, enter = if (still) fadeIn() else slideInVertically(Motion.soft(still)) { it } + fadeIn(), exit = if (still) fadeOut() else slideOutVertically(Motion.soft(still)) { it } + fadeOut()) {
         NavText {
             Box(Modifier.fillMaxWidth()
-                // Full ground by the middle of the pill, so no word shows beside it or under it. Over a painted scene the page itself ends there instead (SkyBox).
-                .then(if (G.busy) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 1f to G.ground, startY = 0f, endY = with(LocalDensity.current) { 40.dp.toPx() }))).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                // Full ground where the pill begins: a line of words fades out above it and is never cut by its edge. Over a painted scene the page itself ends there instead (SkyBox).
+                .then(if (G.busy) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 1f to G.ground, startY = 0f, endY = with(LocalDensity.current) { 32.dp.toPx() }))).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {
                 Frosted(frost, shape)
@@ -340,7 +340,7 @@ private fun NavText(content: @Composable () -> Unit) {
 private const val NAV_TEXT_MAX = 1.3f
 
 /** The rail's width. "International" sets it. A low window, a phone on its side, has five places with short words and a rail as wide as they need. */
-private const val RAIL = 108
+private const val RAIL = 116
 private const val RAIL_LOW = 72
 private const val LOW_RAIL = 520
 

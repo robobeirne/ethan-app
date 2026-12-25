@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.TextStyle
@@ -89,8 +90,9 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     /** Sheets, panels and notices. */
     val panel = Color(spec.panel)
     val ink = Color(if (worn == Worn.Art) spec.onArt else spec.ink)
-    val inkDim = if (worn == Worn.Art) ink.copy(alpha = 0.82f) else Color(spec.inkDim)
-    val muted = if (worn == Worn.Art) ink.copy(alpha = 0.7f) else if (spec.light && worn == Worn.Page) lerp(Color(spec.muted), Color(spec.ink), 0.10f) else if (spec.id == "house") lerp(Color(spec.muted), Color(spec.ink), 0.24f) else Color(spec.muted)
+    /** Neon's small print is nearer to white than its table says: thin lilac letters on violet are soft in the hand. */
+    val inkDim = if (worn == Worn.Art) ink.copy(alpha = 0.82f) else if (spec.id == "neon") lerp(Color(spec.inkDim), Color(spec.ink), 0.40f) else Color(spec.inkDim)
+    val muted = if (worn == Worn.Art) ink.copy(alpha = 0.7f) else if (spec.light && worn == Worn.Page) lerp(Color(spec.muted), Color(spec.ink), 0.10f) else if (spec.id == "house") lerp(Color(spec.muted), Color(spec.ink), 0.24f) else if (spec.id == "neon") lerp(Color(spec.muted), Color(spec.ink), 0.36f) else Color(spec.muted)
     val accent = Color(spec.accent)
     /** Ink for text and icons that sit on [accent]. */
     val onAccent = Color(spec.onAccent)
@@ -117,6 +119,9 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
 
     /** Words on a plate of [c]: dark on a bright one, light on a deep one. */
     fun on(c: Color): Color = if (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue > 0.56f) Color(0xFF14102E) else Color.White
+
+    /** Figures on a small full field of [c]: near black or white, whichever is read better. One of the two always passes 4.5 to 1. */
+    fun figure(c: Color): Color = if (contrast(c, Color(0xFF101012)) >= contrast(c, Color.White)) Color(0xFF101012) else Color.White
 
     val line = ink.copy(alpha = 0.18f)
     /** On paper a quiet fill is a warm stone, a little darker than the page: ink laid over cream turns grey and cold. */
@@ -148,6 +153,8 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     /** A tint for one of many kinds, so that neighbours differ: in a look of few colours each kind takes one of them, clear or deep. */
     fun kind(c: Color): Color {
         val own = range ?: return tone(c)
+        // Picture House has four clean colours for its doors and genres: oxblood, brass, bottle green and plum, the first and third in two depths. None is a mix of two.
+        if (spec.id == "house") return houseKind(c.hsv().first)
         val slot = c.hsv().first.let { h -> when { h < 25f || h >= 340f -> 0; h < 90f -> 1; h < 160f -> 2; h < 205f -> 3; h < 260f -> 4; else -> 5 } }
         val (h, s, v) = own[slot % own.size]
         return hsvColor(if (slot >= own.size) (h + 16f) % 360f else h, s, if (slot >= own.size) v * 0.72f else (v * 1.25f).coerceAtMost(0.9f))
@@ -161,7 +168,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
 
     /** The few colours of a look that has few: hue, strength and how bright each may get. */
     private val range: List<Triple<Float, Float, Float>>? get() = when (spec.id) {
-        "house" -> listOf(Triple(348f, 0.68f, 0.56f), Triple(36f, 0.62f, 0.66f), Triple(152f, 0.46f, 0.42f))
+        "house" -> listOf(Triple(348f, 0.68f, 0.56f), Triple(36f, 0.62f, 0.66f), Triple(158f, 0.60f, 0.42f), Triple(308f, 0.44f, 0.46f))
         "neon" -> listOf(Triple(328f, 0.72f, 0.80f), Triple(262f, 0.60f, 0.78f), Triple(192f, 0.74f, 0.66f))
         else -> null
     }
@@ -221,12 +228,25 @@ val G: Palette
     @Composable @ReadOnlyComposable get() = LocalPalette.current
 
 /**
+ * Outer Space in the hand: black and teal, where the look's own table is a blue that lies near the violet of Bedtime. The words,
+ * the coral of its rocket and the mint of its button stay; only grounds, quiet words and the marks of its rows change.
+ */
+private val deepSpace = Looks.space.run {
+    LookSpec(
+        id, name, note, ground = 0xFF03080A, surface = 0xFF0C2A2E, surfaceHi = 0xFF17434A, panel = 0xFA071A1D,
+        ink = ink, inkDim = 0xFFCFEBEA, muted = 0xFF95BDBE, accent = accent, onAccent = onAccent, focus = focus, onFocus = onFocus,
+        corner = corner, reading = reading, names = names, scene = scene, haloOwn = haloOwn, cut = cut, sway = sway,
+        marks = listOf(0xFF6CF0C2, 0xFFFF9A78, 0xFFFFD166, 0xFF4FE0E6, 0xFFB8F5EC, 0xFFFFE9C9),
+    )
+}
+
+/**
  * The look in use. A grown-up's profile wears one of [Looks.adults], Kids mode one of
  * [Looks.children]. A film's own page and the player wear [stage]: a bright look lowers its lights there.
  */
 object Look {
     private val made = HashMap<Pair<String, Worn>, Palette>()
-    fun of(spec: LookSpec, worn: Worn = Worn.Page): Palette = made.getOrPut(spec.id to worn) { Palette(spec, worn) }
+    fun of(spec: LookSpec, worn: Worn = Worn.Page): Palette = made.getOrPut(spec.id to worn) { Palette(if (spec.id == Looks.space.id) deepSpace else spec, worn) }
 
     private var chosen by mutableStateOf(Looks.aurora)
     /** The child's look while Kids mode is on, else nothing. */
@@ -286,11 +306,11 @@ val LocalRoomy = staticCompositionLocalOf { false }
 /**
  * The type scale: six sizes, each at least a sixth larger than the one before, so a page never
  * holds two that nearly match. Weight, width and colour carry the rest. A tablet has six of its
- * own: the text a hand holds near stays, the headings grow. DesignRulesTest holds every screen to it.
+ * own, every one of them a step up: it is read from further off, so nothing on it is under 16. DesignRulesTest holds every screen to it.
  */
 object Scale {
     val SIZES = listOf(14, 16, 20, 28, 40, 84)
-    val ROOMY = listOf(14, 16, 24, 40, 56, 84)
+    val ROOMY = listOf(16, 19, 24, 40, 56, 84)
     /** The next size down, for a face that sets wide. */
     fun under(size: TextUnit): TextUnit = (SIZES.lastOrNull { it < size.value } ?: SIZES.first()).sp
 }
@@ -327,12 +347,12 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = f
     val sheet = if (roomy) plain.copy(fontSize = 24.sp, lineHeight = if (broad) 30.sp else 28.sp) else plain.copy(fontSize = 20.sp, lineHeight = if (broad) 26.sp else 24.sp)
     /** The name above a row. In a sheet it is the sheet's own name. */
     val lead = if (inSheet) sheet else base.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 25.sp, fontWeight = if (p.bare || broad) FontWeight.Bold else FontWeight.SemiBold, fontFamily = if (p.spec.headings == Face.Wide) f.syne else f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
-    val title = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-    val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
-    val fact = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
-    val label = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-    val meta = base.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
-    val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
+    val title = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = if (roomy) 25.sp else 21.sp, fontWeight = FontWeight.SemiBold)
+    val body = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = if (roomy) 27.sp else 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
+    val fact = base.copy(fontSize = if (roomy) 19.sp else 16.sp, lineHeight = if (roomy) 25.sp else 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
+    val label = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = if (roomy) 21.sp else 18.sp, fontWeight = FontWeight.SemiBold)
+    val meta = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = if (roomy) 22.sp else 19.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
+    val caption = base.copy(fontSize = if (roomy) 16.sp else 14.sp, lineHeight = if (roomy) 21.sp else 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
 }
 
 val LocalType = staticCompositionLocalOf<TypeSet?> { null }
@@ -484,4 +504,22 @@ fun hsvColor(h: Float, s: Float, v: Float): Color {
     }
     val m = v - c
     return Color(r + m, g + m, b + m)
+}
+
+/** How far apart in light two colours are, as WCAG counts it: 1 the same, 21 black on white. */
+fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance() + 0.05f; val y = b.luminance() + 0.05f
+    return maxOf(x, y) / minOf(x, y)
+}
+
+/** Which of Picture House's four a kind of [hue] takes. The narrow steps between 212 and 240 keep the blues of the genres, which stand side by side, apart. */
+internal fun houseKind(hue: Float): Color = when {
+    hue < 30f || hue >= 340f -> hsvColor(352f, 0.76f, 0.60f)
+    hue < 100f -> hsvColor(38f, 0.74f, 0.74f)
+    hue < 165f -> hsvColor(158f, 0.66f, 0.46f)
+    hue < 212f -> hsvColor(162f, 0.70f, 0.34f)
+    hue < 218f -> hsvColor(308f, 0.50f, 0.48f)
+    hue < 225f -> hsvColor(38f, 0.74f, 0.74f)
+    hue < 240f -> hsvColor(350f, 0.78f, 0.44f)
+    else -> hsvColor(308f, 0.50f, 0.48f)
 }

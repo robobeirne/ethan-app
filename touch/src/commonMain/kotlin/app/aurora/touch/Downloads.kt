@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -607,11 +608,13 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                     top()
                 }
                 val room = if (paned) width - 320 else width
-                val cols = if (room >= 720) 2 else 1
+                // A few downloads fill a tablet's page with their pictures: one or two as wide ones, more as posters that share its height.
+                val cols = if (room >= 720 && !(paned && shelves.size <= 2)) 2 else 1
+                val tall = if (!paned || windowHigh() < 600 || series != null && cols > 1) null else ((windowHigh() - 150f) / ((shelves.size + cols - 1) / cols) - 20f).coerceAtMost(300f).takeIf { it > 160f }?.dp
                 LazyVerticalGrid(GridCells.Fixed(cols), Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(start = G.gutter - 8.dp, end = G.gutter - 8.dp, top = 4.dp, bottom = if (editing) 24.dp else foot(24)), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!paned) item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { top() } }
                     items(shelves, key = { it.id }) { s ->
-                        DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(s.keys) else null, part = if (editing) s.keys.count { it in chosen } else 0,
+                        DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(s.keys) else null, part = if (editing) s.keys.count { it in chosen } else 0, tall = tall, broad = cols == 1,
                             onMore = { if (s.series) pile = s.id else sheet = s.keys.single() }, onHold = { choose(s.keys) }) {
                             val d = s.items.first()
                             when {
@@ -650,7 +653,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
 }
 
 @Composable
-private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boolean, o: Offline, inSeries: Boolean, chosen: Boolean?, part: Int, onMore: () -> Unit, onHold: () -> Unit, onTap: () -> Unit) {
+private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boolean, o: Offline, inSeries: Boolean, chosen: Boolean?, part: Int, tall: androidx.compose.ui.unit.Dp? = null, broad: Boolean = false, onMore: () -> Unit, onHold: () -> Unit, onTap: () -> Unit) {
     val d = items.first()
     val live = o.live[d.key]
     val busy = items.count { it.stage != Stage.Done }
@@ -669,8 +672,8 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
     ) {
         if (chosen != null) { Icon(if (chosen) Icons.checkCircle else if (some) Icons.minusCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen || some) G.accent else G.muted); Gap(w = 12.dp) }
         // An episode shows its still, a film and a series their poster.
-        val art = remember(d.key, d.assets) { if (inSeries) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
-        Box((if (inSeries) Modifier.width(128.dp).height(72.dp) else if (LocalRoomy.current) Modifier.width(96.dp).height(144.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {
+        val art = remember(d.key, d.assets, tall != null && broad) { if (inSeries || tall != null && broad) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
+        Box((if (tall != null) Modifier.height(tall).aspectRatio(if (broad || inSeries) 16f / 9f else 2f / 3f) else if (inSeries) Modifier.width(128.dp).height(72.dp) else if (LocalRoomy.current) Modifier.width(96.dp).height(144.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {
             Art(art?.let { "file://$it" }, title, Modifier.fillMaxSize())
             if (chosen == null && !series && d.stage == Stage.Done) Box(Modifier.align(Alignment.Center).size(28.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, null, Modifier.size(16.dp), tint = Color.White)
@@ -678,7 +681,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
             if (!series && d.stage == Stage.Done) d.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
         }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
-            T(title, Type.label, color = G.ink, maxLines = 2)
+            T(title, if (tall != null) Type.sheet else Type.label, color = G.ink, maxLines = 2)
             T(line, Type.caption, color = if (!series && d.stage == Stage.Failed) G.alert else G.inkDim, maxLines = 3)
             if (!series && d.watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(12.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.caption, color = G.inkDim) }
             if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 8.dp).fillMaxWidth(), onArt = false)

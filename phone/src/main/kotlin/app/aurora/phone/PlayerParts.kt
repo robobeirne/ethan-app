@@ -362,7 +362,7 @@ internal fun FindPanel(desk: PlayerDesk, onDone: () -> Unit) {
         if (!all) LeadRow("More languages", null) { all = true }
         else SubtitleLanguages.rest(first) { languageName(it) }.forEach { c -> LeadRow(languageName(c).ifBlank { c }, null) { language = c } }
     } else Column {
-        LeadRow("${languageName(l)}. Change language", null, back = true) { language = null; fault = null }
+        LeadRow("${languageName(l)}. Change language", null) { language = null; fault = null }
         fault?.let { T(it, Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = G.alert) }
         Reading(l, { desk.find(l) }) { found ->
             if (found.results.isEmpty()) T(found.warnings.firstOrNull() ?: "Nothing found in this language. Try another one.", Type.body, Modifier.padding(8.dp))
