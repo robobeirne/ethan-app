@@ -175,7 +175,8 @@ object Today {
     fun greeting(at: java.time.LocalTime = time): String = when (at.hour) {
         in 5..11 -> "Good morning"
         in 12..17 -> "Good afternoon"
-        else -> "Good evening"
+        in 18..22 -> "Good evening"
+        else -> "Still up"
     }
 }
 

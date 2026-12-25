@@ -146,7 +146,7 @@ internal fun FailedCurtain(
     val fr = remember { FocusRequester() }
     val others = versions.filter { it.fileId != playing }.takeIf { versions.size > 1 }.orEmpty()
     var picking by remember(message) { mutableStateOf(false) }
-    TroublePage(w, "Can't play ${w?.let { titleInFull(it) } ?: "this title"}", message) {
+    TroublePage(w, "Can’t play ${w?.let { titleInFull(it) } ?: "this title"}", message) {
         if (picking) {
             LazyRow(contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(others.size) { i -> PillButton(app.aurora.tv.ui.screens.versionLabel(others[i]), onClick = { onVersion(others[i]) }, focusRequester = if (i == 0) fr else null) }
@@ -168,7 +168,7 @@ internal fun FailedCurtain(
 @Composable
 internal fun NextMissing(w: Item?, looking: Boolean, tries: Int, onRetry: () -> Unit, onBack: () -> Unit) {
     val fr = remember { FocusRequester() }
-    TroublePage(w, "Couldn't find the next episode", if (tries > 0 && !looking) "Still no answer from your server. Check it is on, then try again." else "Your server didn't answer when asked what comes next.") {
+    TroublePage(w, "Couldn’t find the next episode", if (tries > 0 && !looking) "Still no answer from your server. Check it is on, then try again." else "Your server didn’t answer when asked what comes next.") {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton(if (looking) "Looking…" else "Try again", onClick = { if (!looking) onRetry() }, focusRequester = fr)
             PillButton("Back", onClick = onBack)

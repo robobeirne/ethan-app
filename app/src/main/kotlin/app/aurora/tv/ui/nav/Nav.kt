@@ -281,7 +281,7 @@ val LocalNav = staticCompositionLocalOf<Navigator> { error("Navigator not provid
 fun paneName(route: Route): String? = when (route) {
     Route.Connect -> "Connect to your server"
     is Route.SignIn -> "Sign in"
-    Route.Profiles -> "Who's watching"
+    Route.Profiles -> "Who’s watching"
     is Route.Main -> null
     is Route.Details -> "Title page"
     is Route.Player -> "Player"
@@ -293,7 +293,7 @@ fun paneName(route: Route): String? = when (route) {
     is Route.BoxSet -> route.name.ifBlank { "Box set" }
     Route.TasteSeed -> "Tell us what you like"
     Route.Taste -> "Your taste"
-    Route.WatchTonight -> "Can't decide"
+    Route.WatchTonight -> "Can’t decide"
     Route.HomeRows -> "Home rows"
     Route.SubtitleStyle -> "Subtitle style"
     Route.Reports -> "Your reports"

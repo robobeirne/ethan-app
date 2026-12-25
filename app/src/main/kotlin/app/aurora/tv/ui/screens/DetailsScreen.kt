@@ -316,7 +316,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
             scope.launch {
                 runCatching { graph.catalog.setWatched(item.id, on) }.onSuccess { if (item.isSeries) DetailsMemo.clear() }
-                    .onFailure { watched = !on; Toast.show("Couldn't reach Silo. Try again.") }
+                    .onFailure { watched = !on; Toast.show("Couldn’t reach Silo. Try again.") }
             }
             Unit
         }
@@ -337,7 +337,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             "hide" -> {
                 val on = !notInterested; notInterested = on
                 Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
-                scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn't reach Silo. Try again.") } }
+                scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn’t reach Silo. Try again.") } }
             }
             "report" -> afterMore { report = true }
             "allow" -> afterMore { allow = true }
@@ -660,7 +660,7 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMenu: (Item
                 if (id != null) graph.catalog.setWatched(id, on)
                 else graph.catalog.episodes(series.id, s.number).filter { it.played != on }.forEach { graph.catalog.setWatched(it.id, on) }
             }.onSuccess { Toast.show("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}"); DetailsMemo.clear(); episodes.retry() }
-                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+                .onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
         }
     }
     fun askSeason(s: Season) = app.aurora.tv.ui.components.Confirm.ask(
@@ -673,7 +673,7 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMenu: (Item
         Box(Modifier.width(220.dp).fillMaxHeight().padding(start = G.titleX - 12.dp, top = 8.dp)) {
             when (val l = seasons.load) {
                 Load.Loading -> Spinner(24.dp)
-                is Load.Failed -> T("Couldn't load seasons.", Type.meta)
+                is Load.Failed -> T("Couldn’t load seasons.", Type.meta)
                 // Scrolls: a soap with 30 seasons keeps the chosen one on screen.
                 is Load.Ready -> {
                     val at = l.value.indexOfFirst { it.number == season }
@@ -841,7 +841,7 @@ private fun AlsoInPanel(item: Item) {
             scope.launch {
                 runCatching { graph.catalog.setInCollection(c, item.id, on) }
                     .onSuccess { Toast.show(if (on) "Added to ${c.name}" else "Removed from ${c.name}") }
-                    .onFailure { flip(!on); Toast.show("Couldn't change ${c.name}. Try again.") }
+                    .onFailure { flip(!on); Toast.show("Couldn’t change ${c.name}. Try again.") }
             }
         }, checked = o.orEmpty().filter { it.contains == true }.map { it.id }.toSet()) { own = null; tick++ }
     }

@@ -84,15 +84,15 @@ class TvFixesTest {
     @Test fun anAnswerTheAppCannotReadIsNotCalledANetworkFault() {
         val unread = friendly(SiloException(200, "watch/…, at versions[0].intro", SiloException.UNREADABLE))
         assertTrue(unread, "could not read the answer" in unread && "watch/…, at versions[0].intro" in unread)
-        assertFalse(unread, "can't reach" in unread || "network" in unread)
+        assertFalse(unread, "can’t reach" in unread || "network" in unread)
         val cut = friendly(SiloException(200, "playback/start", SiloException.CUT_SHORT))
         assertTrue(cut, "dropped while your Silo server was answering" in cut && "playback/start" in cut)
         // Any other answer from Silo is shown with its number, whatever the number.
         val odd = friendly(SiloException(304, "Not modified."))
-        assertTrue(odd, "304" in odd && "can't reach" !in odd)
+        assertTrue(odd, "304" in odd && "can’t reach" !in odd)
         // The old words stay for what they are true of: no answer at all.
-        assertTrue("can't reach" in friendly(SiloException(0, "x")))
-        assertTrue("can't reach" in friendly(java.io.IOException("reset")))
+        assertTrue("can’t reach" in friendly(SiloException(0, "x")))
+        assertTrue("can’t reach" in friendly(java.io.IOException("reset")))
         assertTrue("Silo refused this request (400)" in friendly(SiloException(400, "The cursor is malformed.", "https://silo.example/problems/invalid_cursor")))
     }
 

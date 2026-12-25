@@ -288,7 +288,7 @@ class HabitsScreenTest {
         rule.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
         settle(3500)
         keys(listOf(Key.Info), after = 1500)
-        assertTrue("the panel says it in full", has("can't be sped up"))
+        assertTrue("the panel says it in full", has("can’t be sped up"))
         snap("149-speed-locked")
     }
 

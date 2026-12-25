@@ -59,7 +59,7 @@ object Undo {
 
     /** The screen has already let go of it. [commit] tells the server once nobody has taken it back. */
     fun later(text: String, back: () -> Unit, done: () -> Unit = {}, commit: suspend () -> Unit) =
-        put(Offer(text, back, commit, { back(); Toast.show("Couldn't reach Silo. Nothing was removed.") }, done))
+        put(Offer(text, back, commit, { back(); Toast.show("Couldn’t reach Silo. Nothing was removed.") }, done))
 
     /** The server has it already. [reverse] sends the opposite. */
     fun after(text: String, reverse: () -> Unit) = put(Offer(text, reverse, null, {}, {}))

@@ -41,7 +41,7 @@ fun ReportProblemPanel(
         onPick = { category = it }, ticks = false) { if (category == null) onClose() }
 
     val c = category
-    val title = c?.let { IssueCategories.label(it) + if (status?.shared(it) == true) "\nAlso goes to your server's issue tracker, with your profile name." else "" }
+    val title = c?.let { IssueCategories.label(it) + if (status?.shared(it) == true) "\nAlso goes to your server’s issue tracker, with your profile name." else "" }
     OptionPanel(if (open && c != null) title else null, c?.let { IssueCategories.presets(it) }.orEmpty().map { it to it }, null, onPick = { words ->
         val t = target ?: return@OptionPanel
         val cat = c ?: return@OptionPanel
@@ -66,5 +66,5 @@ fun reportFailure(e: Throwable): String = when ((e as? SiloException)?.status) {
     429 -> "You have a lot of open reports. Try again once some are fixed."
     409 -> "Reporting is turned off on this server."
     404 -> "This title is no longer on the server."
-    else -> "Couldn't send the report. Try again."
+    else -> "Couldn’t send the report. Try again."
 }

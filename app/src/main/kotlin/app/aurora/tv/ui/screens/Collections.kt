@@ -87,8 +87,8 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
         Centered {
             EmptyNote(
                 "No collections yet",
-                if (state.caps.mdbListConnectable) "Connect MDBList in Silo's Watch Providers settings, then add your lists here."
-                else "Make a collection in Silo's web app and it shows here.",
+                if (state.caps.mdbListConnectable) "Connect MDBList in Silo’s Watch Providers settings, then add your lists here."
+                else "Make a collection in Silo’s web app and it shows here.",
             )
         }
         return
@@ -132,7 +132,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
                         Toast.show(if (c.itemCount > 0) "${c.name} added: ${titlesLabel(c.itemCount)} on your server." else "${c.name} added. Silo is matching its titles.")
                         onChanged()
                     }
-                    .onFailure { Toast.show("Couldn't add ${list.name}. Try again.") }
+                    .onFailure { Toast.show("Couldn’t add ${list.name}. Try again.") }
                 busy = null
             }
         },

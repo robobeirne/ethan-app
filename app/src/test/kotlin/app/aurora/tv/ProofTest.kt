@@ -170,7 +170,7 @@ class ProofTest {
 
     @Test fun everyPageButHomeNamesItself() {
         assertNull("Home's tabs name themselves", paneName(Route.Main()))
-        assertEquals("Who's watching", paneName(Route.Profiles))
+        assertEquals("Who’s watching", paneName(Route.Profiles))
         assertEquals("Settings, home screen", paneName(Route.SettingsPage("home-screen")))
         assertEquals("Greta Lind", paneName(Route.Person("p", "Greta Lind")))
         assertEquals("Person", paneName(Route.Person("p")))

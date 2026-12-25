@@ -133,6 +133,7 @@ import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Navigator
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.nav.Tab
+import app.aurora.tv.ui.theme.haloOf
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
@@ -402,7 +403,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
 
     // The menu stands in the dark side of the page's own picture: the page has stepped aside (see MainScreen), and this
     // takes the rest of its light away under the names and lets go just past them.
-    val dark by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.accent, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-dark")
+    val dark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), app.aurora.tv.ui.theme.Motion.soft(), label = "rail-dark")
     val under = androidx.compose.ui.graphics.lerp(G.ground, dark, 0.07f)
     Box(Modifier.fillMaxHeight().width(320.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to under.copy(alpha = 0.94f), 0.5f to under.copy(alpha = 0.88f), 0.72f to under.copy(alpha = 0.5f), 0.88f to under.copy(alpha = 0.14f), 1f to Color.Transparent)))
     Column(
@@ -440,9 +441,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
             focusRequester = focus[Tab.You]!!, label = listOfNotNull(p?.name ?: "Profile", under).joinToString(". ")) { f ->
             Row(Modifier.fillMaxWidth().height(44.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    Box(Modifier.size(28.dp).background(G.accent, RoundedCornerShape(G.rSmall)), contentAlignment = Alignment.Center) {
-                        T(p?.name?.take(1)?.uppercase() ?: "?", Type.label, color = G.onAccent, weight = FontWeight.Bold)
-                    }
+                    app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
                     if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp).size(16.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
                         T(if (unread > 9) "9+" else "$unread", Type.caption, color = Color.Black, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
@@ -454,11 +453,11 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                     T(under, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
                 }
             }
-            val mark by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-you")
+            val mark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-you")
             if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp).background(mark, CircleShape))
         }
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
-        if (graph.store.profile?.isChild == true || graph.kids) T("Kids", Type.caption, color = Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(48.dp), align = TextAlign.Center)
+        if (graph.store.profile?.isChild == true || graph.kids) T("Kids", Type.caption, color = if (app.aurora.tv.ui.theme.Look.now.spec.light) G.ink else Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(48.dp), align = TextAlign.Center)
         if (graph.demo) T("Demo", Type.caption, color = G.muted, size = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(48.dp), align = TextAlign.Center)
         // Seven destinations (International joined in 0.47). Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
         val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.World to Icons.globe, Tab.MyList to Icons.bookmark)
@@ -489,7 +488,7 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
             T(name, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
         }
         // The marker wears the colour of the artwork in focus, when the profile lets it.
-        val mark by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-mark")
+        val mark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-mark")
         if (selected && !f) Box(Modifier.align(Alignment.BottomStart).offset(x = 19.dp, y = (-2).dp).size(6.dp).background(mark, CircleShape))
     }
 }
@@ -628,7 +627,7 @@ fun RowsPage(
         cardFocus[next]?.focusSoon() ?: playFocus.focusSoon()
     }
     val deepInRow = (focusAt?.second ?: 0) > 0 && focusKey != null
-    BackHandler(enabled = (!atTop || deepInRow) && menu == null && FocusTrail.panels == 0) {
+    BackHandler(enabled = !nav.settling && (!atTop || deepInRow) && menu == null && FocusTrail.panels == 0) {
         val at = focusAt
         val row = at?.let { a -> rows.firstOrNull { it.id == a.first } }
         if (deepInRow && row != null) scope.launch {
@@ -954,7 +953,7 @@ private fun HomeTab() {
                     // Straight to everything (0.47), as quiet words along the top: one Up from Play.
                     WordDoor("All films") { nav.openLibrary(Tab.Films, LibraryTabs.ALL) }
                     WordDoor("All series") { nav.openLibrary(Tab.Series, LibraryTabs.ALL) }
-                    WordDoor("Can't decide?") { nav.go(Route.WatchTonight) }
+                    WordDoor("Can’t decide?") { nav.go(Route.WatchTonight) }
                     if (cold) WordDoor("Tell us what you like") { nav.go(Route.TasteSeed) }
                 }, midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight") { restore, onTile ->
                     TonightStrip(bill, day, restore, onTile) { nav.go(it.route) }

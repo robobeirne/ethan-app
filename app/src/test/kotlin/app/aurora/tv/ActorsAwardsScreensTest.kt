@@ -166,7 +166,7 @@ class ActorsAwardsScreensTest {
         keys(List(5) { Key.DirectionDown }, after = 2500)
         snap("227-categories-years")
         assertTrue("the years have a row of their own: ${texts()}", has("The best of each year") && has(newest.name))
-        assertTrue("a tile says what the list is", has("the critics' order"))
+        assertTrue("a tile says what the list is", has("the critics’ order"))
         click(newest.name); settle(2500)
         snap("228-best-of-a-year")
         assertTrue("a year opens as a road: ${texts()}", has(newest.name) && has("THE CRITICS' CHOICE ·"))

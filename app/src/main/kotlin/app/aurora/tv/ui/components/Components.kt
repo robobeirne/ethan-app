@@ -69,6 +69,7 @@ import app.aurora.tv.ui.nav.liftSource
 import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Look
+import app.aurora.tv.ui.theme.haloOf
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import androidx.compose.ui.zIndex
@@ -115,7 +116,7 @@ fun Focusable(
         }
     }
     // Only the card that glows follows the colour. Read by every card, a change of colour recomposed the whole screen on each move of focus.
-    val halo by androidx.compose.animation.animateColorAsState(if (glow) app.aurora.tv.ui.theme.Aura.color else G.focus, tween(Motion.ms(G.slow)), label = "halo")
+    val halo by androidx.compose.animation.animateColorAsState(if (glow) G.haloOf(app.aurora.tv.ui.theme.Aura.color) else G.focus, tween(Motion.ms(G.slow)), label = "halo")
     var longFired by remember { mutableStateOf(false) }
     // The light comes up with the size, on one spring: nothing about focus switches on in a single frame.
     val lit = animateFloatAsState(if (focused) 1f else 0f, Motion.brisk(), label = "focus-light")

@@ -225,7 +225,7 @@ private fun AwardTile(road: app.aurora.silo.discover.Saga, fr: FocusRequester? =
     val top = (art.load as? Load.Ready)?.value?.item
     val url = top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl
     val gold = Color(road.accent)
-    val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics' order" else "${road.titles.size} winners, oldest first"
+    val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics’ order" else "${road.titles.size} winners, oldest first"
     Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, focusRequester = fr, label = "${road.name}, $line") {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())

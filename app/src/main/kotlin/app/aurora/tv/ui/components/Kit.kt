@@ -218,7 +218,7 @@ suspend fun FocusRequester.focusSoon(): Boolean {
 fun friendly(t: Throwable): String = when {
     t is SiloException && t.isInsecure -> t.message
     t is SiloException && t.needsNewPassword -> TEMPORARY_PASSWORD
-    t is SiloException && t.isOffline -> "${Brand.NAME} can't reach your Silo server. Check it is on and on the same network."
+    t is SiloException && t.isOffline -> "${Brand.NAME} can’t reach your Silo server. Check it is on and on the same network."
     t is SiloException && t.isAuth -> "Your sign-in has expired. Sign in again to continue."
     t is SiloException && t.status == 404 -> "This title is no longer on your server."
     t is SiloException && t.status >= 500 -> "Your Silo server had a problem. Try again in a moment."
@@ -232,7 +232,7 @@ fun friendly(t: Throwable): String = when {
     t is SiloException && t.isCutShort -> "The connection dropped while your Silo server was answering (${t.message}). Try again."
     t is SiloException -> "Silo answered ${t.status}. ${t.message}".trim()
     t is java.net.SocketTimeoutException -> "Your Silo server took too long to answer."
-    t is java.io.IOException -> "${Brand.NAME} can't reach your Silo server. Check your network."
+    t is java.io.IOException -> "${Brand.NAME} can’t reach your Silo server. Check your network."
     else -> t.message?.takeIf { it.length < 160 } ?: "Something went wrong."
 }
 
@@ -244,7 +244,7 @@ fun friendly(t: Throwable): String = when {
 fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier, retryFocus: FocusRequester? = null, grab: Boolean = true) {
     val fr = retryFocus ?: remember { FocusRequester() }
     Column(modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        T("Can't load this", Type.headline, align = TextAlign.Center)
+        T("Can’t load this", Type.headline, align = TextAlign.Center)
         T(friendly(error), Type.body, align = TextAlign.Center)
         PillButton("Try again", onClick = onRetry, focusRequester = fr)
     }

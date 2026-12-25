@@ -106,7 +106,7 @@ class Screens2Test : ScreensBase() {
     /** Can't decide?: Silo's picks one at a time, with why each is here. Next pick moves on. */
     @Test fun watchTonight() {
         show(Route.Main())
-        rule.onNodeWithText("Can't decide?").performClick(); settle()
+        rule.onNodeWithText("Can’t decide?").performClick(); settle()
         rule.onNodeWithText("Picked for your taste").assertExists()
         rule.onNodeWithText("1 of", substring = true).assertExists()
         snap("53-watch-tonight")

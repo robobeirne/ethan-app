@@ -301,8 +301,9 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
     }
 
     private fun haze(c: Canvas, p: Paint, W: Float, H: Float, g: Grade) {
-        p.shader = LinearGradient(0f, H * 0.45f, 0f, H * 0.75f, 0, withA(g.skyLow, 0x30), Shader.TileMode.MIRROR)
-        c.drawRect(0f, H * 0.45f, W, H * 0.75f, p); p.shader = null
+        // It thickens towards the ground and thins again, so it ends nowhere.
+        p.shader = LinearGradient(0f, H * 0.42f, 0f, H * 0.98f, intArrayOf(0, withA(g.skyLow, 0x30), 0), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, H * 0.42f, W, H * 0.98f, p); p.shader = null
     }
 
     /** Vignette and film grain: the two things that make flat shapes read as a frame. */

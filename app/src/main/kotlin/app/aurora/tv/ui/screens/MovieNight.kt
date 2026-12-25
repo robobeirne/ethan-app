@@ -97,7 +97,7 @@ fun MovieNightScreen() {
             champion != null -> {
                 Backdrop(champion.backdropUrl)
                 Column(Modifier.align(Alignment.BottomStart).padding(start = G.contentX, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MarqueeText("Tonight's winner", 28.sp, color = Aura.accent, shadow = true)
+                    MarqueeText("Tonight’s winner", 28.sp, color = Aura.accent, shadow = true)
                     HeroInfo(champion, showScores = scores)
                     Gap(h = 2.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -141,7 +141,7 @@ fun MovieNightScreen() {
                     }
                     Gap(h = 12.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        T("Pick the one you'd rather watch tonight.", Type.body)
+                        T("Pick the one you’d rather watch tonight.", Type.body)
                         Gap(w = 8.dp)
                         if (b.match > 0) Chip("Undo last pick") { lounge.night = b.undo() }
                         Chip("New draw", icon = Icons.shuffle) { redraw() }

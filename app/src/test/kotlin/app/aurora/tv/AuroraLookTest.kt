@@ -145,7 +145,7 @@ class AuroraLookTest {
         assertEquals("Good morning", Today.greeting(LocalTime.of(7, 30)))
         assertEquals("Good afternoon", Today.greeting(LocalTime.of(15, 0)))
         assertEquals("Good evening", Today.greeting(LocalTime.of(21, 0)))
-        assertEquals("Good evening", Today.greeting(LocalTime.of(1, 0)))
+        assertEquals("Still up", Today.greeting(LocalTime.of(1, 0)))
     }
 
     // ---- Home opens on the title in progress ----
@@ -214,7 +214,7 @@ class AuroraLookTest {
         assertTrue(has("Tonight"))
         assertTrue(has("Saturday 12 December"))
         val tile = focusedLabel()
-        assertTrue(tile, tile.contains("Tonight's film", ignoreCase = true) || tile.contains("On air", ignoreCase = true) || tile.contains("Advent", ignoreCase = true))
+        assertTrue(tile, tile.contains("Tonight’s film", ignoreCase = true) || tile.contains("On air", ignoreCase = true) || tile.contains("Advent", ignoreCase = true))
         snap("215-home-tonight")
         keys(listOf(Key.Enter))
         remoteBack()

@@ -152,7 +152,7 @@ fun cardActions(
 ): List<MenuAction> = buildList {
     // Every server action says how it went: a silent failure looks like a broken remote.
     fun send(done: String, block: suspend () -> Unit) = scope.launch {
-        runCatching { block() }.onSuccess { Toast.show(done) }.onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+        runCatching { block() }.onSuccess { Toast.show(done) }.onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
         refresh()
     }
     val resumable = item.progress != null
@@ -184,7 +184,7 @@ fun cardActions(
     val watched = item.played
     add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check, apart = !(resumable && !item.isSeries && canClearProgress)) {
         fun set(on: Boolean, then: () -> Unit) = scope.launch {
-            runCatching { catalog.setWatched(item.id, on) }.onSuccess { then() }.onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+            runCatching { catalog.setWatched(item.id, on) }.onSuccess { then() }.onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
             refresh()
         }
         val mark = { set(!watched) { Undo.after(if (watched) "Marked as unwatched" else "Marked as watched") { set(watched) { Toast.show("Undone") } } }; Unit }

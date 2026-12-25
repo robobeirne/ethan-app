@@ -89,7 +89,7 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
     facts.film?.let { f ->
         val ends = if (f.totalSeconds > 0) ShowTimes.endsAt(now.toKotlinLocalTime(), f.totalSeconds).replaceFirstChar { it.lowercase() } else null
         val length = app.aurora.tv.ui.components.runtimeText(f.totalSeconds)
-        add(Bill("film", "Tonight's film", f.title, listOfNotNull(length.takeIf { it.isNotEmpty() }, ends).joinToString(", ").ifEmpty { "Picked for this evening" }, 0xFF2D9CDB, Icons.film, f.backdropUrl, Route.Details(f.detailTarget)))
+        add(Bill("film", "Tonight’s film", f.title, listOfNotNull(length.takeIf { it.isNotEmpty() }, ends).joinToString(", ").ifEmpty { "Picked for this evening" }, 0xFF2D9CDB, Icons.film, f.backdropUrl, Route.Details(f.detailTarget)))
     }
     if (Advent.inSeason(day.toKotlinLocalDate())) {
         val door = Advent.openUpTo(day.toKotlinLocalDate())

@@ -181,7 +181,7 @@ fun TrailerScreen(video: String, title: String) {
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                     .padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom, top = 32.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     val f = failed
-                    if (f != null) T(if (id == null) "This trailer can't be played." else "YouTube won't play this trailer here. Opening the YouTube app…", Type.body, align = TextAlign.Start)
+                    if (f != null) T(if (id == null) "This trailer can’t be played." else "YouTube won’t play this trailer here. Opening the YouTube app…", Type.body, align = TextAlign.Start)
                     else {
                         T(if (state == YtState.PAUSED) "OK  Play" else "OK  Pause", Type.meta)
                         T("◀ ▶  10 seconds", Type.meta)

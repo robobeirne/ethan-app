@@ -153,7 +153,7 @@ fun QuizScreen() {
                             T(when {
                                 p == null -> "$left seconds. A quick right answer scores more."
                                 p == q.answer -> "Right. $gained points."
-                                p < 0 -> "Time's up. It was ${q.choices[q.answer]}."
+                                p < 0 -> "Time’s up. It was ${q.choices[q.answer]}."
                                 else -> "It was ${q.choices[q.answer]}."
                             }, Type.title, color = when { p == null -> G.inkDim; p == q.answer -> G.good; else -> G.ink })
                         }

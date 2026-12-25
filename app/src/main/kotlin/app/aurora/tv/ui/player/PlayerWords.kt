@@ -15,9 +15,9 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Why a stream ended, in words for the sofa. The player's own code goes to the log and never to the screen. */
 internal object StreamFault {
     const val DROPPED = "The connection to your server dropped."
-    const val FILE = "This Fire TV can't play this file."
-    const val SOUND = "This Fire TV can't play the sound of this file."
-    const val DAMAGED = "This file is damaged, or it is in a form this Fire TV can't read."
+    const val FILE = "This Fire TV can’t play this file."
+    const val SOUND = "This Fire TV can’t play the sound of this file."
+    const val DAMAGED = "This file is damaged, or it is in a form this Fire TV can’t read."
     const val STOPPED = "The film stopped and the Fire TV gave no reason."
 
     /** For a server which answered [status] when asked for the stream. */
@@ -116,7 +116,7 @@ internal fun likelySubtitle(list: List<SubtitleTrack>, last: String?, mine: Stri
 internal fun subtitlePlainly(t: SubtitleTrack): String = listOfNotNull(
     "Only the lines in another language".takeIf { t.forced },
     "Sounds are described too".takeIf { t.hearingImpaired },
-    "Pictures: their look can't be changed".takeIf { app.aurora.silo.lounge.TrackNames.subtitleFormat(t.codec)?.contains("picture") == true },
+    "Pictures: their look can’t be changed".takeIf { app.aurora.silo.lounge.TrackNames.subtitleFormat(t.codec)?.contains("picture") == true },
 ).joinToString(". ")
 
 /** The language and what else tells the track apart. What its second line says in words is left out of its name. */
@@ -175,6 +175,6 @@ internal class StyleKeeper(
 
     companion object {
         const val WAIT_MS = 500L
-        const val LOST = "Couldn't save how subtitles look. They are back as they were."
+        const val LOST = "Couldn’t save how subtitles look. They are back as they were."
     }
 }

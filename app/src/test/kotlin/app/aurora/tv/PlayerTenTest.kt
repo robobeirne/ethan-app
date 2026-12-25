@@ -231,7 +231,7 @@ class PlayerTenTest : ScreensBase() {
         val files = w.versions
         assertEquals("the demo film has two", 2, files.size)
         page { FailedCurtain(w, StreamFault.FILE, files, playing = files[0].fileId, onVersion = { picked = it }, onLower = { lower++ }, onRetry = {}, onBack = {}) }
-        assertTrue(has("This Fire TV can't play this file."))
+        assertTrue(has("This Fire TV can’t play this file."))
         assertEquals("Try again", focusedLabel())
         keys(listOf(R), 200); assertEquals("Try another version", focusedLabel())
         keys(listOf(OK), 200); assertEquals("the only other one is taken at once", files[1].fileId, picked?.fileId)
@@ -247,7 +247,7 @@ class PlayerTenTest : ScreensBase() {
     @Test fun aNextEpisodeNobodyCouldNameIsLookedForAgain() {
         var again = 0
         page { NextMissing(item("s0e1x4"), looking = false, tries = 0, onRetry = { again++ }, onBack = {}) }
-        assertTrue(has("Couldn't find the next episode"))
+        assertTrue(has("Couldn’t find the next episode"))
         assertEquals("Try again", focusedLabel())
         keys(listOf(OK), 200)
         assertEquals(1, again)

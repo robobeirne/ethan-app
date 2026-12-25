@@ -114,7 +114,7 @@ class CinemaNightTest {
         keys(listOf(Key.DirectionRight))
         assertTrue("then Channels: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
         keys(listOf(Key.DirectionDown, Key.DirectionDown))
-        assertTrue("two rows down lands in the third row: ${focusedLabel()}", focusedLabel().startsWith("Badges") || focusedLabel().startsWith("Your 2026") || focusedLabel().startsWith("Can't"))
+        assertTrue("two rows down lands in the third row: ${focusedLabel()}", focusedLabel().startsWith("Badges") || focusedLabel().startsWith("Your 2026") || focusedLabel().startsWith("Can’t"))
     }
 
     // ---- Channels

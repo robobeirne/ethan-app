@@ -69,6 +69,8 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
  */
 @Composable
 fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, frame: (() -> Dp)? = null) {
+    // A bright look lets the picture run off the top and the right, and melt into the paper.
+    if (frame != null && Look.now.spec.bleed) return Bleed(frame) { BackdropArt(url, Modifier, 1f) }
     // Some looks hang the picture on the page in a frame, as high as [frame] says. The page's own ground stays round it.
     if (frame != null && Look.now.spec.framed) {
         Box(modifier.fillMaxSize()) {
@@ -109,7 +111,7 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {
 @Composable
 private fun BlindShadow() = androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
     val slat = 17.dp.toPx(); val thick = slat * 0.42f; val from = size.width * 0.46f; val rise = size.width * 0.07f
-    val ink = Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color(0x59000000), 1f to Color(0x73000000), startX = from, endX = size.width)
+    val ink = Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color(0x33000000), 1f to Color(0x47000000), startX = from, endX = size.width)
     val p = androidx.compose.ui.graphics.Path()
     var y = -rise
     while (y < size.height * 0.62f) { p.moveTo(from, y + rise); p.lineTo(size.width, y); p.lineTo(size.width, y + thick); p.lineTo(from, y + rise + thick); p.close(); y += slat }

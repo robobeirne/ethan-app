@@ -400,7 +400,7 @@ internal fun PlaybackPanel(
                 }
                 PlaybackPart.Report -> {
                     PillButton("Report a problem with this title", Icons.flag, onClick = { onReport?.invoke() }, focusRequester = choice)
-                    note("Sends your server owner what's wrong, the moment and how this Fire TV plays it.")
+                    note("Sends your server owner what’s wrong, the moment and how this Fire TV plays it.")
                 }
             }
         }

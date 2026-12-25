@@ -260,7 +260,7 @@ fun SagaScreen(id: String) {
                 val road = remember(l.value, byStory) { if (saga.person) l.value else Sagas.road(saga, l.value.stops.mapNotNull { it.item }, byStory) }
                 if (road.owned == 0) Centered {
                     if (saga.person) EmptyNote("No ${saga.name} films on your server", "None of the ${saga.titles.size} films in the list are here yet.")
-                    else if (saga.best) EmptyNote("None of the ${saga.name.lowercase()} on your server", "The critics' ${saga.titles.size} favourites of the year. None are here yet.")
+                    else if (saga.best) EmptyNote("None of the ${saga.name.lowercase()} on your server", "The critics’ ${saga.titles.size} favourites of the year. None are here yet.")
                     else if (saga.award) EmptyNote("No ${saga.name.lowercase()} on your server", "None of the ${saga.titles.size} winners are here yet.")
                     else EmptyNote("${saga.name} is not on your server", "None of its ${saga.titles.size} titles are here yet.")
                 }

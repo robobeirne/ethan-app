@@ -86,7 +86,7 @@ fun WatchTonightScreen() {
             state == null -> Centered { Spinner(36.dp) }
             state is Throwable -> Centered { ErrorPanel(state as Throwable, { scope.launch { state = null; fill() } }) }
             pick == null -> Centered {
-                EmptyNote("That's every pick for now", if (mode == "continue") "Nothing is in progress. Try Something new." else "You've passed on everything Silo had in mind. Come back later or start again.")
+                EmptyNote("That’s every pick for now", if (mode == "continue") "Nothing is in progress. Try Something new." else "You’ve passed on everything Silo had in mind. Come back later or start again.")
             }
             else -> Column(Modifier.align(Alignment.BottomStart).padding(start = G.contentX, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -116,7 +116,7 @@ fun WatchTonightScreen() {
                                     Toast.show(if (inList) "Removed from My List" else "Added to My List")
                                     deck[at] = pick.copy(userState = (pick.userState ?: app.aurora.silo.UserState()).copy(inWatchlist = !inList))
                                 }
-                                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+                                .onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
                         }
                     })
                 }

@@ -155,7 +155,7 @@ internal const val CURTAIN_MS = 500
 /** The chapter strip over a playing film goes after this long without a key. */
 private const val STRIP_HIDE_MS = 15_000L
 /** Why the speed won't move, in the panel and as a short note. */
-internal const val SPEED_LOCKED = "Speed stays at 1× for this sound. Your Fire TV is passing surround sound to your receiver untouched, and sound in that form can't be sped up. Choose a stereo audio track to change speed."
+internal const val SPEED_LOCKED = "Speed stays at 1× for this sound. Your Fire TV is passing surround sound to your receiver untouched, and sound in that form can’t be sped up. Choose a stereo audio track to change speed."
 internal const val SOUND_LOCKED = "Your receiver decodes this sound, so the app leaves it as it is. Pick a stereo track to change it."
 internal const val SPEED_LOCKED_SHORT = "Speed stays at 1×: surround sound is going to your receiver untouched. Choose a stereo audio track to change speed."
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
@@ -435,7 +435,7 @@ fun PlayerScreen(initial: PlayRequest) {
         val playerSec = e.positionMs / 1000.0
         val msg = e.error
         val ownFailed = e.ownSoundFailed
-        if (ownFailed) { ownSoundBroken = true; Trace.say("sound: the app's own decoder failed, the next plan goes without it") }
+        if (ownFailed) { ownSoundBroken = true; Trace.say("sound: the app’s own decoder failed, the next plan goes without it") }
         phase = Phase.Loading
         e.release(); engine = null
         scope.launch {
@@ -479,7 +479,7 @@ fun PlayerScreen(initial: PlayRequest) {
 
     fun cantLower() {
         val id = watch?.id
-        if (cantLowerShown != id) { cantLowerShown = id; Toast.show("Can't lower quality for this video") }
+        if (cantLowerShown != id) { cantLowerShown = id; Toast.show("Can’t lower quality for this video") }
         stalls.suppress(StallWatch.NO_LOWER_COOLDOWN_MS)
     }
 
@@ -498,7 +498,7 @@ fun PlayerScreen(initial: PlayRequest) {
     fun restoreQuality() {
         undoLeft = null
         answered = watch?.id
-        changeQuality({ s, p -> s.restore(p) }) { r -> if (r == QualityChange.Failed) Toast.show("Couldn't reach Silo. Try again.") }
+        changeQuality({ s, p -> s.restore(p) }) { r -> if (r == QualityChange.Failed) Toast.show("Couldn’t reach Silo. Try again.") }
     }
 
     /** Playback kept buffering. Silo's setting says what to do: lower at once (the default), ask, or nothing. */
@@ -766,7 +766,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     // Said once per title: a jump opens the stream again and the answer is the same.
                     if (swapSaid != st.watch.id) { swapSaid = st.watch.id; Toast.show(if (st.pickRefused != null) "Your server would not play the picked file here. Playback, then Stream, says why." else "Your server chose another file than the one ticked. Playback, then Stream, says which.") }
                 }
-                if (ask.fileId == null && settings.versionDefault != app.aurora.silo.lounge.VersionPick.BEST) Trace.say("version: this Fire TV's default is \"${app.aurora.silo.lounge.VersionPick.label(settings.versionDefault)}\"")
+                if (ask.fileId == null && settings.versionDefault != app.aurora.silo.lounge.VersionPick.BEST) Trace.say("version: this Fire TV’s default is \"${app.aurora.silo.lounge.VersionPick.label(settings.versionDefault)}\"")
                 st.plan.selectedTracks?.audio?.index?.let { i -> st.playing.audioTracks.getOrNull(i)?.let { a -> Trace.say("sound: the plan names track ${i + 1} of ${st.playing.audioTracks.size} (${a.codec} ${a.channels} ch)") } }
                 if (resumePaused) { engine?.pause(); resumePaused = false }
             }
@@ -1109,7 +1109,7 @@ fun PlayerScreen(initial: PlayRequest) {
         scope.launch {
             // Advance names the item that played, so a retry after a lost reply moves on only once.
             val sh = runCatching { graph.catalog.advanceShuffle(sid, from) }.getOrNull()
-            if (sh == null) { Toast.show("Couldn't reach Silo. Try again."); nav.back(); return@launch }
+            if (sh == null) { Toast.show("Couldn’t reach Silo. Try again."); nav.back(); return@launch }
             shuffle = sh
             req = PlayRequest(sh.current.id, startAt = 0.0, shuffleId = sid, incognito = incognito)
         }
@@ -1392,7 +1392,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     val observed = engine?.throughputKbps
                     changeQuality({ s, p -> s.lower(p, observed) }) { r ->
                         Trace.say("lower quality from the choice screen: ${r::class.simpleName}")
-                        if (r is QualityChange.Lowered) Toast.show("Quality lowered") else { noLower = true; Toast.show("Can't lower quality for this video") }
+                        if (r is QualityChange.Lowered) Toast.show("Quality lowered") else { noLower = true; Toast.show("Can’t lower quality for this video") }
                     }
                 },
                 onBack = { nav.back() })
@@ -1551,7 +1551,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     onNight = { if (!e.setNightMode(!e.nightMode)) Toast.show(SOUND_LOCKED) },
                     onVoices = { v -> if (!e.setVoices(v)) Toast.show(SOUND_LOCKED) },
                     countdown = if (w.isEpisode && channelId == null) AutoNext.seconds(settings, graph.features) else null,
-                    onCountdown = { s -> scope.launch { Toast.show(if (AutoNext.choose(graph, s)) AutoNext.words(s) else "Couldn't save that to Silo. Autoplay is as it was.") } },
+                    onCountdown = { s -> scope.launch { Toast.show(if (AutoNext.choose(graph, s)) AutoNext.words(s) else "Couldn’t save that to Silo. Autoplay is as it was.") } },
                     formats = streamBadges(started, graph.demo),
                     fit = fit, onFit = { f -> fit = f; settings.pictureFit = f.key; panel = Panel.None; showControls(); Toast.show("Picture: ${f.label}") },
                     live = liveStats, onLive = { liveStats = !liveStats; settings.liveStats = liveStats },
@@ -1578,7 +1578,7 @@ fun PlayerScreen(initial: PlayRequest) {
                                 undoLeft = null; askLeft = null; answered = null
                                 val name = started?.plan?.qualities?.firstOrNull { it.label == label }?.name ?: "Auto"
                                 changeQuality({ ss, p -> ss.pick(p, label) }) { r ->
-                                    Toast.show(if (r is QualityChange.Changed) "Quality: $name" else "Couldn't change the quality. Try again.")
+                                    Toast.show(if (r is QualityChange.Changed) "Quality: $name" else "Couldn’t change the quality. Try again.")
                                 }
                             }
                         }
@@ -1599,7 +1599,7 @@ fun PlayerScreen(initial: PlayRequest) {
                         val waiting = panel == Panel.FindSubs
                         when {
                             watch?.id != w.id -> Unit
-                            e1 != null -> if (waiting) failed(friendly(e1)) else Toast.show("Couldn't get the $name subtitles. ${friendly(e1)}")
+                            e1 != null -> if (waiting) failed(friendly(e1)) else Toast.show("Couldn’t get the $name subtitles. ${friendly(e1)}")
                             else -> {
                                 if (waiting) panel = Panel.None
                                 SubtitleMemory.keep(context, graph.store.profile?.id, res.language)
@@ -1773,7 +1773,7 @@ private fun FilmEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
                             // The same thumb again takes the rating back.
                             val now = t.takeIf { it != before }
                             rating = now
-                            scope.launch { runCatching { graph.catalog.setRating(w.id, now?.score); graph.forgetDiscovery() }.onFailure { rating = before; Toast.show("Couldn't save the rating. Try again.") } }
+                            scope.launch { runCatching { graph.catalog.setRating(w.id, now?.score); graph.forgetDiscovery() }.onFailure { rating = before; Toast.show("Couldn’t save the rating. Try again.") } }
                         })
                     }
                 }
@@ -2025,7 +2025,7 @@ private fun StillWatching(w: Item?, onContinue: () -> Unit, onBack: () -> Unit) 
         CurtainPicture(w) { 1f }
         Column(Modifier.padding(start = G.safeX + 48.dp).width(480.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             T("Are you still watching${w?.seriesTitle?.let { " $it" } ?: ""}?", Type.headline)
-            T("Playback paused so episodes don't play to an empty room.", Type.body)
+            T("Playback paused so episodes don’t play to an empty room.", Type.body)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton("Continue watching", Icons.play, onClick = onContinue, focusRequester = fr)
                 PillButton("Back to browse", onClick = onBack)
@@ -2191,7 +2191,7 @@ internal fun reasonText(code: String): String = when {
     code.contains("dv8", true) -> "Your Fire TV plays this file as it is. Its Dolby Vision shows as plain HDR, the layer underneath."
     code.contains("surround", true) -> "The sound is converted to Dolby Digital 5.1, so your sound system gets surround."
     code.contains("direct", true) || code.contains("original", true) -> "Your Fire TV plays this file as it is."
-    code.contains("container", true) -> "The file's container needs repackaging; picture and sound stay untouched."
+    code.contains("container", true) -> "The file’s container needs repackaging; picture and sound stay untouched."
     code.contains("audio", true) -> "The sound format needs converting for this Fire TV."
     code.contains("video", true) || code.contains("codec", true) -> "The picture format needs converting for this Fire TV."
     code.contains("bitrate", true) || code.contains("quality", true) -> "Your quality setting caps the bitrate."
@@ -2262,7 +2262,7 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
             when (val l = eps.load) {
                 app.aurora.tv.ui.components.Load.Loading -> Box(Modifier.height(190.dp).padding(start = G.safeX)) { Spinner(28.dp) }
                 is app.aurora.tv.ui.components.Load.Failed -> Row(Modifier.height(190.dp).padding(start = G.safeX), verticalAlignment = Alignment.CenterVertically) {
-                    T("Couldn't load the episodes.", Type.body); Gap(w = 16.dp)
+                    T("Couldn’t load the episodes.", Type.body); Gap(w = 16.dp)
                     PillButton("Try again", onClick = eps::retry, focusRequester = fr)
                     LaunchedEffect(Unit) { fr.focusSoon() }
                 }
@@ -2361,8 +2361,8 @@ internal fun timingText(offsetMs: Int): String = when {
 internal fun syncOutcome(job: app.aurora.silo.SubtitleSyncJob?): String? = when (job?.status) {
     "synced" -> "Matched to the audio."
     "already_synced" -> "Already in step with the audio."
-    "no_match" -> "Couldn't match these to the audio. Use earlier or later instead."
-    "failed" -> if (job.failure == "no_audio") "This file has no audio Silo can listen to." else "Silo couldn't check this subtitle."
+    "no_match" -> "Couldn’t match these to the audio. Use earlier or later instead."
+    "failed" -> if (job.failure == "no_audio") "This file has no audio Silo can listen to." else "Silo couldn’t check this subtitle."
     else -> null
 }
 
@@ -2524,9 +2524,9 @@ const val MORE_SUBS_OFF = "Only the subtitles in the file are here. Your server 
 
 /** The note after Silo found another way to play a file this Fire TV couldn't. */
 fun recoveredText(delivery: String): String = when (delivery) {
-    "Transcode" -> "That file didn't play on this Fire TV, so your server is converting it."
-    "Direct stream" -> "That file didn't play on this Fire TV, so your server is repackaging it."
-    else -> "That didn't play, so your server found another copy."
+    "Transcode" -> "That file didn’t play on this Fire TV, so your server is converting it."
+    "Direct stream" -> "That file didn’t play on this Fire TV, so your server is repackaging it."
+    else -> "That didn’t play, so your server found another copy."
 }
 
 /** The speed Auto plans from: the latest test, held under the profile's maximum bitrate. */
