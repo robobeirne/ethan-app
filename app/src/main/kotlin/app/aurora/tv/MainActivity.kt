@@ -121,6 +121,16 @@ fun startRoute(graph: Graph): Route = when {
     else -> Route.Main()
 }
 
+/** The pages only a grown-up opens from Kids mode. The child's own chooser of places is not one of them. */
+internal fun behindDoor(r: Route): Boolean = when (r) {
+    Route.KidsSetup, Route.Profiles, is Route.SettingsPage, Route.HomeRows, Route.SubtitleStyle, Route.Reports, Route.SimpleSetup, is Route.RowMaker -> true
+    is Route.Main -> r.tab == Tab.Settings
+    else -> false
+}
+
+/** One of those pages is open, on top or underneath. */
+private fun doorOpen(nav: Navigator) = nav.tab == Tab.Settings || nav.stack.any(::behindDoor)
+
 @OptIn(ExperimentalComposeUiApi::class)
 /** Pages made like a film, on a dark ground of their own whatever the look. */
 private val THEATRE = setOf(Route.WatchTonight, Route.Advent, Route.YearReview, Route.MovieNight, Route.Badges, Route.Channels, Route.Networks, Route.Quiz, Route.BlindTicket, Route.TimeMachine, Route.TasteSeed)
@@ -132,6 +142,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
         Navigator(start).also { n -> if (start == Route.Profiles) graph.asks(cold = true).let { if (it != Door.Asks.Nothing) n.askWho(graph.store.profile?.id, it) } } }
     // Back after a long time: the one in front of the screen may be somebody else. Their pages wait behind the question.
     LaunchedEffect(graph.atDoor) { val a = graph.atDoor; if (a != Door.Asks.Nothing) { graph.atDoor = Door.Asks.Nothing; nav.askWho(graph.store.profile?.id, a) } }
+    // A grown-up's visit to the settings ends by itself. What a child had open, a film among it, stays as it is.
+    LaunchedEffect(graph.doorShut) { if (graph.doorShut > 0 && graph.kids && doorOpen(nav)) nav.reset(Route.Main()) }
     // A household nobody has counted yet is counted once, when the app has settled.
     LaunchedEffect(Unit) { if (!graph.demo && graph.store.profile != null && graph.store.household.isEmpty()) { delay(20_000); runCatching { graph.household() } } }
     app.aurora.tv.ui.components.FocusHandBack()
@@ -162,6 +174,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     LaunchedEffect(Unit) {
         while (true) {
             delay(10_000)
+            if (graph.kids && doorOpen(nav) && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > Graph.GROWN_UP_MS) graph.shutDoor()
             val m = graph.settings.screensaverMinutes
             if (!saver && m > 0 && nav.current !is Route.Player && nav.current !is Route.Trailer && System.currentTimeMillis() - lastInput > m * 60_000L) saver = true
         }
@@ -194,6 +207,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
             val film = nav.current.let { it is Route.Player || it is Route.Trailer }
             remember(film) { app.aurora.tv.ui.theme.Look.film = film }
+            // In a film Menu opens sound and subtitles, and that alone: what stood to be undone is settled as it starts.
+            LaunchedEffect(film) { if (film) app.aurora.tv.ui.components.Undo.flush() }
             NavHost(nav) { route ->
                 when (route) {
                     Route.Connect -> ConnectScreen()

@@ -145,8 +145,13 @@ class Settings(private val prefs: SharedPreferences) {
     var simpleMode by Pref(false)
     /** The four digits that leave Simple mode, kept as a hash. */
     var simplePin by Pref("")
-    /** The PIN that leaves Kids mode, kept as a hash. Empty: a sum asks instead. */
-    var kidsPin by Pref("")
+    /** This profile's own PIN out of Kids mode, from before one PIN served the whole house. */
+    private var ownKidsPin by Pref("", saved = "kidsPin")
+    /** The PIN that leaves Kids mode, kept as a hash: one for every child on this television. Empty: a sum asks instead. */
+    private val housePin = mutableStateOf(prefs.getString("kids_pin", "").orEmpty())
+    var kidsPin: String
+        get() = housePin.value.ifEmpty { ownKidsPin }
+        set(v) { ownKidsPin = ""; housePin.value = v; prefs.edit().putString("kids_pin", v).apply() }
     /** True once a grown-up has said what stands before the way out of Kids mode here: a PIN or a sum. */
     var doorAsked by Pref(false)
     /** Wrong tries at this profile's PINs, and until when the pad pauses, as PinTries saves them. */
@@ -166,6 +171,7 @@ class Settings(private val prefs: SharedPreferences) {
 
     /** The last few searches that led somewhere, newest first, one per line. */
     var recentSearches by Pref("")
+    fun forgetSearch(q: String) { recentSearches = recentSearches.lines().filter { it.isNotBlank() && !it.equals(q, ignoreCase = true) }.joinToString("\n") }
 
     fun rememberSearch(q: String) {
         val t = q.trim().takeIf { it.length >= 2 } ?: return
@@ -194,12 +200,12 @@ class Settings(private val prefs: SharedPreferences) {
         all.forEach { it.reload() }
     }
 
-    private inner class Pref<T : Any>(private val default: T) : ReadWriteProperty<Settings, T> {
+    private inner class Pref<T : Any>(private val default: T, private val saved: String? = null) : ReadWriteProperty<Settings, T> {
         private val state = mutableStateOf(default)
         private var name = ""
         init { all += this }
 
-        operator fun provideDelegate(thisRef: Settings, property: KProperty<*>): Pref<T> { name = property.name; reload(); return this }
+        operator fun provideDelegate(thisRef: Settings, property: KProperty<*>): Pref<T> { name = saved ?: property.name; reload(); return this }
 
         @Suppress("UNCHECKED_CAST")
         fun reload() {

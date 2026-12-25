@@ -251,9 +251,9 @@ class DirectorsStudiosKidsTest {
 
     @Test fun theGrownUpGateAsksASum() {
         val sum = GrownUpSum.of(3L)
-        assertTrue("a sum a small child cannot do", sum.a in 6..9 && sum.b in 6..9 && sum.a != sum.b)
+        assertTrue("a sum a small child cannot do", GrownUpSum.of(0).let { it.b > 11 } && sum.a in 3..8 && sum.b in 12..29)
         assertEquals(sum.a * sum.b, sum.answer)
-        assertTrue((0 until 40).map { GrownUpSum.of(it.toLong()).text }.toSet().size > 5)
+        assertTrue((0 until 40).map { GrownUpSum.of(it.toLong()).text }.toSet().size > 30)
         kidsOn()
         show(Route.Main(Tab.Home)); settle(2500)
         click("Grown-ups")

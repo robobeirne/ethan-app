@@ -229,7 +229,7 @@ internal fun AudioSubtitlePanel(
             Column(Modifier.weight(1f).onFocusChanged { onLook(it.hasFocus) }.focusRestorer(if (open == null) looks.getValue(Look.Size) else here).focusGroup()) {
                 /** The list which was open last: its row takes the focus back. */
                 var from by remember { mutableStateOf<Look?>(null) }
-                SheetHead(open?.label ?: "How they look")
+                SheetHead(open?.label ?: "How subtitles look")
                 if (open == null) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Look.entries.forEach { l ->

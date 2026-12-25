@@ -44,8 +44,8 @@ import kotlinx.coroutines.launch
  * The Menu key brings it back: at once while the words stand, and after that as the first line of a card's
  * menu. Focus never moves for it: the row stays under the hand.
  *
- * The offer stands until the next change, the next page, or the app leaving the screen, so nobody has
- * to be quick. The words leave sooner, except while a screen reader is on.
+ * The offer stands until the next change, a film, or the app leaving the screen, so nobody has to be
+ * quick. Another page leaves it its full [STAND_MS] and no more: by then nobody knows what it speaks of.
  *
  * [later] waits with the server until then, for changes the server can't take back.
  * [after] has already happened, and Undo sends its opposite.
@@ -54,9 +54,11 @@ object Undo {
     /** How long the words stand on the screen. The offer itself stands longer. */
     const val STAND_MS = 12_000L
 
-    private class Offer(val text: String, val back: () -> Unit, val due: (suspend () -> Unit)?, val failed: () -> Unit, val done: () -> Unit) { var page: Any? = null }
+    private class Offer(val text: String, val back: () -> Unit, val due: (suspend () -> Unit)?, val failed: () -> Unit, val done: () -> Unit) { var page: Any? = null; val at = clock() }
 
     private var offer by mutableStateOf<Offer?>(null)
+    /** The time an offer runs on. Tests set it. */
+    internal var clock: () -> Long = { android.os.SystemClock.uptimeMillis() }
     /** Tests put a scope of their own here. */
     var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -78,10 +80,10 @@ object Undo {
         offer = o
     }
 
-    /** A key was pressed on [page]. The offer belongs to the page it was made on, and goes with it. */
+    /** A key was pressed on [page]. The offer belongs to the page it was made on. On another it lasts as long as its words. */
     fun on(page: Any) {
         val o = offer ?: return
-        if (o.page == null) o.page = page else if (o.page != page) flush()
+        if (o.page == null) o.page = page else if (o.page != page && clock() - o.at > STAND_MS) flush()
     }
 
     /** The Menu key while an offer stands. False when there is nothing to take back. */

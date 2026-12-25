@@ -267,6 +267,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     var leftFrom by rememberSaveable { mutableStateOf<String?>(null) }
     val tabFocus = remember { Section.entries.associateWith { FocusRequester() } }
     var tabFocused by remember { mutableStateOf<Section?>(null) }
+    // The row of episodes: two presses under Play, on the one that is due. Its seasons stand one Up from it.
+    val due = remember { FocusRequester() }
 
     var notInterested by remember(item.id) { mutableStateOf(item.userState?.notInterested == true) }
     var menu by remember { mutableStateOf<Item?>(null) }
@@ -511,7 +513,12 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     rating = score
                     scope.launch {
                         runCatching { graph.catalog.setRating(item.id, score); graph.forgetDiscovery() }
-                            .onSuccess { Toast.show(if (score == null) "Rating removed" else "You said: ${chosen.label}") }
+                            .onSuccess {
+                                app.aurora.tv.ui.components.Undo.after(if (score == null) "Rating removed" else "You said: ${chosen.label}") {
+                                    rating = before
+                                    graph.scope.launch { runCatching { graph.catalog.setRating(item.id, before); graph.forgetDiscovery() }.onSuccess { Toast.show("Your rating is as it was") }.onFailure { rating = score; Toast.show("Couldn\u2019t reach Silo. Your rating has not changed.") } }
+                                }
+                            }
                             .onFailure { rating = before; Toast.show("Couldn\u2019t reach Silo. Your rating has not changed.") }
                     }
                 }
@@ -527,13 +534,14 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     if (item.extras.isNotEmpty()) add(Section.Extras)
                     add(Section.About)
                 }
-                // Down past the tabs moves on to the shelf under them: episodes for a series, similar titles for a film.
+                // Down past the tabs moves on to the shelf under them: the episode that is due for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
                 CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.arrives(3).padding(top = 32.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
                     if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
-                    } else false
+                    } else if (item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) runCatching { due.requestFocus() }.getOrDefault(false)
+                    else false
                 }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     tabs.forEach { s ->
                         SectionTab(if (s == Section.Episodes) "All episodes" else s.label, tabFocus.getValue(s), onFocus = { if (it) tabFocused = s }) { cameFrom = s.name; section = s }
@@ -544,7 +552,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             if (!graph.kids && !item.isSeries) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 152.dp))
             } }
             Column(Modifier.onFocusChanged { below = it.hasFocus }) {
-                if (item.isSeries) InlineEpisodes(item, next, changed, marked, leftFrom?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { leftFrom = "ep|$it" }, onMarked = { changed++; reload() }) { menu = it }
+                if (item.isSeries) InlineEpisodes(item, next, changed, marked, due, leftFrom?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { leftFrom = "ep|$it" }, onMarked = { changed++; reload() }) { menu = it }
                 else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, leftFrom?.takeIf { it.startsWith("card|") }?.drop(5), onLeave = { leftFrom = "card|$it" }, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
             }
           }
@@ -638,7 +646,7 @@ private const val SEASON_REST_MS = 450L
  * on the one you're up to. OK plays; Menu or a long press marks one watched.
  */
 @Composable
-private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: Boolean? = null, from: String? = null, onLeave: (String?) -> Unit = {}, onMarked: () -> Unit = {}, onMenu: (Item) -> Unit) {
+private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: Boolean? = null, due: FocusRequester, from: String? = null, onLeave: (String?) -> Unit = {}, onMarked: () -> Unit = {}, onMenu: (Item) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val seasons = rememberLoader(series.id to "inline") { graph.catalog.seasons(series.id).sortedBy { if (it.isSpecials) 9999 else it.number } }
@@ -665,8 +673,8 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
         .padding(top = 8.dp, bottom = 32.dp)) {
         // The chips name the season, so the row needs no heading over them. One season has none, and says so itself.
         if (seasonList != null && seasonList.size == 1) T("Episodes", Type.heading, Modifier.padding(start = pad, bottom = 12.dp), color = G.ink)
-        // At rest one quiet line says which season this is, and of how many. The way down leads over it: there the seasons
-        // come up, Left and Right change them, and one more press goes to the episode you are up to.
+        // At rest one quiet line says which season this is, and of how many. The way down goes past it to the episode you
+        // are up to, and the seasons come up over the row: one Up, then Left and Right change them.
         if (seasonList != null && seasonList.size > 1) Box(Modifier.height(if (inside) 48.dp else 28.dp), contentAlignment = Alignment.CenterStart) {
             if (!inside) {
                 val now = seasonList.firstOrNull { it.number == season }
@@ -695,7 +703,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
                 // A new season starts at its own place, never at the last season's scroll (the Cube showed episodes 21 to 23 of Season 2).
                 val state = androidx.compose.runtime.key(season, list.firstOrNull()?.id) { rememberLazyListState((nextAt - 1).coerceAtLeast(0)) }
                 val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
-                CardRow(Modifier.fadeEdges(top = 0.dp, bottom = 0.dp, start = 48.dp, startAt = 20.dp).focusRestorer(upTo), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CardRow(Modifier.fadeEdges(top = 0.dp, bottom = 0.dp, start = 48.dp, startAt = 20.dp).focusRequester(due).focusRestorer(upTo), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
                         // A card gone by on the left keeps its picture for a moment and never half a sentence.
                         val words = Modifier.graphicsLayer { alpha = if ((state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.offset ?: 0) < -8) 0f else 1f }

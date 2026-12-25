@@ -144,7 +144,8 @@ object SettingsPages {
     /**
      * What the Settings tab shows: nine groups, each one page with everything in it. A line is "page/key"
      * for one setting, "page/" for all of a page, "#Words" for a heading, and a page's id for the door to
-     * one that is a list of the server's own.
+     * one that is a list of the server's own. Each setting has one home: a line that starts with "@" is the way to a
+     * setting kept in another group, and says which.
      */
     val hubs = listOf(
         SettingsHub("watching", "Watching", Icons.play, "What plays next, and what is skipped.",
@@ -160,17 +161,17 @@ object SettingsPages {
             listOf("language/${SettingKeys.SUB_MODE}", "language/${SettingKeys.SUB_LANG}", "language/Subtitle style", "language/${SettingKeys.FORCED}", "playback/foreign-subs", "playback/peek",
                 "#Sound", "language/${SettingKeys.AUDIO_LANG}", "playback/own-sound", "#Titles", "language/${SettingKeys.METADATA_LANG}", "language/Languages")),
         SettingsHub("people", "Profiles and kids", Icons.kids, "Who is watching, and what a child may see.",
-            listOf("interface/Kids mode", "interface/Simple mode", "#Who’s watching", "profiles/")),
+            listOf("interface/Kids mode", "interface/kidspin", "interface/Simple mode", "#Who’s watching", "profiles/")),
         SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and title pages.",
             listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/logos", "interface/ok", "interface/lift",
                 "#Title pages", "interface/facts", "interface/scores", "title-pages/")),
         SettingsHub("access", "Accessibility", Icons.eye, "Easier to see, hear and use.",
-            listOf("accessibility/text", "accessibility/contrast", "accessibility/motion", "language/Subtitle style", "interface/Simple mode", "accessibility/saver", "remote", "#On this Fire TV", "accessibility/Screen reader", "accessibility/Screen magnifier")),
+            listOf("accessibility/text", "accessibility/contrast", "accessibility/motion", "accessibility/saver", "remote", "#On this Fire TV", "accessibility/Screen reader", "accessibility/Screen magnifier", "#Kept in other groups", "@language/Subtitle style", "@interface/Simple mode")),
         SettingsHub("homes", "Home", Icons.home, "Which rows you see, and what comes first.",
             listOf("home-screen/", "#For you", "personalize/", "#Libraries", "libraries/")),
         SettingsHub("yours", "Account", Icons.person, "Sign-in, alerts, your data and other services.",
             listOf("account/", "sessions", "devices", "your-data", "#Alerts", "notifications/", "#Other services", "watch-providers", "connect-apps", "webhook-sync", "history-import", "#This TV", "account/$SIGN_OUT")),
-        SettingsHub("about", "About and updates", Icons.info, "This app and this Fire TV.", listOf("app/", "remote", "speed")),
+        SettingsHub("about", "About and updates", Icons.info, "This app and this Fire TV.", listOf("app/", "speed")),
     )
 
     /** Pages that stand whole inside a group. Only the others need a door. */
@@ -189,7 +190,7 @@ object SettingsPages {
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font text size colour",
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
         SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "own-sound" to "truehd dts atmos audio",
-        "Kids mode" to "child children parental age", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "askwho" to "who’s watching start open launch pin user", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
+        "Kids mode" to "child children parental age", "kidspin" to "child children parental lock code kids password", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "askwho" to "who’s watching start open launch pin user", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
         "sessions" to "log out devices", "remote" to "button buttons shortcut gesture hold menu key", "Sleep timer" to "bedtime asleep", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
     )
 
@@ -210,7 +211,7 @@ private val SKIPS = listOf("ask" to "Ask", "auto" to "Always", "never" to "Never
 /** One group in the Settings tab. [lines]: see [SettingsPages.hubs]. */
 class SettingsHub(val id: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val blurb: String, val lines: List<String>) {
     /** The pages this group takes single settings from. */
-    val pages: List<String> get() = lines.filter { '/' in it }.map { it.substringBefore('/') }.distinct()
+    val pages: List<String> get() = lines.filter { '/' in it }.map { it.removePrefix("@").substringBefore('/') }.distinct()
 }
 
 /** The key of the row that signs this TV out: the last one under Account, in a place of its own. */
@@ -409,6 +410,7 @@ internal fun SettingsPageContent(
     var phoneAt by remember { mutableStateOf("") }
     var pinFor by remember { mutableStateOf<Profile?>(null) }
     var update by remember { mutableStateOf(false) }
+    var kidsPin by remember { mutableStateOf(false) }
     var listFocused by remember { mutableStateOf(false) }
     // Bumped on each change so the page shows local settings as they now stand.
     var tick by remember { mutableIntStateOf(0) }
@@ -533,8 +535,8 @@ internal fun SettingsPageContent(
                 remotePick(SettingKeys.SKIP_FORWARD, "Fast-forward interval", "How far one press of Fast-forward, or of Right on the remote, goes ahead.", listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" })?.let(::add)
                 add(SRow.Head("Next episode"))
                 add(autoNext())
-                remotePick(SettingKeys.NEXT_PROMPT, "Offer the next episode", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
-                    listOf(0 to "At the end", 10 to "10 seconds before", 20 to "20 seconds before", 30 to "30 seconds before", 45 to "45 seconds before", 60 to "1 minute before", 90 to "90 seconds before", 120 to "2 minutes before")
+                remotePick(SettingKeys.NEXT_PROMPT, "Show the next episode", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
+                    listOf(0 to "At the end", 10 to "10 seconds before the end", 20 to "20 seconds before the end", 30 to "30 seconds before the end", 45 to "45 seconds before the end", 60 to "1 minute before the end", 90 to "90 seconds before the end", 120 to "2 minutes before the end")
                         .map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 if (playsOn()) add(local("next", "Count down for", "How long the countdown runs before the next episode starts on this Fire TV.",
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds"), s.nextCountdown.coerceAtLeast(5).toString()) { s.nextCountdown = it.toInt() })
@@ -633,6 +635,8 @@ internal fun SettingsPageContent(
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
                 add(SRow.Go("Kids mode", "A Home made for a child. Nothing above the age you choose, and no horror.",
                     if (graph.kids) "On" else "Off", opens = true) { nav.go(Route.KidsSetup) })
+                add(SRow.Go("Grown-ups’ PIN", if (s.kidsPin.isEmpty()) "Four digits that stand before every way out of Kids mode on this TV. Without one a sum asks, and an older child solves that." else "Stands before every way out of Kids mode, for every child on this TV. Your Silo password clears it.",
+                    if (s.kidsPin.isEmpty()) "Not set" else "Set", id = "kidspin") { kidsPin = true })
                 add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off", opens = true) { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app’s menu order and card buttons. The Fire TV keeps its own side menu."))
             }
@@ -721,7 +725,7 @@ internal fun SettingsPageContent(
                     }, ""))
                 }
                 data.identities.forEach { add(SRow.Fact(it.providerName.ifBlank { "Linked sign-in" }, listOf(it.displayName, it.username, it.email).firstOrNull { s -> s.isNotBlank() }.orEmpty(), "Linked")) }
-                add(web("API keys and app passwords", "Make them on a computer, where you can copy them."))
+                add(web("App passwords and keys", "Make them on a computer, where you can copy them."))
             }
             "watch-providers" -> {
                 if (data.providers.isEmpty() && !data.loading && !data.gone) add(SRow.Fact("No services", "Your server owner hasn’t added Trakt or other services yet.", ""))
@@ -832,8 +836,7 @@ internal fun SettingsPageContent(
             "remote" -> {
                 fun key(name: String, does: String) = add(SRow.Fact(name, does, read = true))
                 add(SRow.Head("On every page"))
-                key("Hold OK, or Menu", "On a film or series: play it, keep it on My List, mark it as watched, or take it out of its row.")
-                key("Menu after a change", "Takes back the last thing you did, for as long as the line at the top says so.")
+                key("Menu", "The menu of the card in focus: play it, My List, watched, or out of its row. While a line at the top offers Undo, Menu takes that change back first. Holding OK opens the same menu.")
                 key("Play", "On a film or series: plays it at once, from where you were.")
                 key("Fast forward and Rewind", "On a long page of posters: a screenful at a time.")
                 key("Back", "One page back. From inside a page, first to its top.")
@@ -841,7 +844,7 @@ internal fun SettingsPageContent(
                 key("OK", "Pauses, and shows the buttons.")
                 key("Hold OK", "Plays at twice the speed until you let go.")
                 key("Left and Right", "Back ${f.skipBackSeconds} seconds and on ${f.skipForwardSeconds}. Held, the steps grow.")
-                key("Menu", "Sound and subtitles. Again: back to the film.")
+                key("Menu in a film", "Always sound and subtitles. Again: back to the film.")
                 key("Up", "The chapters, or places to jump to, while the film goes on.")
                 key("Down", "The buttons. Down again: what else you are watching, and who is in it.")
                 key("Sleep timer", "Down for the buttons, then Left.")
@@ -883,6 +886,7 @@ internal fun SettingsPageContent(
                 val at = line.substringBefore('/')
                 when {
                     line.startsWith("#") -> listOf(SRow.Head(line.drop(1)))
+                    line.startsWith("@") -> pages.getValue(at.drop(1)).filter { it.key == line.substringAfter('/') }.filterIsInstance<SRow.Go>().map { SRow.Go(it.title, it.help, "In " + SettingsPages.groupOf(at.drop(1), it.key), opens = true, id = line, onClick = it.onClick) }
                     '/' !in line -> listOf(door(line))
                     // A row with a place of its own further down is not said twice.
                     line.endsWith("/") -> pages.getValue(at).filter { it !is SRow.Head && "$at/${it.key}" !in hub.lines }
@@ -1037,6 +1041,7 @@ internal fun SettingsPageContent(
         pinFor?.let { who -> ProfilePin(who, onCancel = { pinFor = null }) { token -> pinFor = null; become(graph, nav, who, token) } }
         if (about) DiagnosticsPanel { about = false }
         if (update) UpdatePanel(PendingUpdate.offer) { update = false }
+        GrownUpsPin(kidsPin) { kidsPin = false; tick++ }
     }
 }
 

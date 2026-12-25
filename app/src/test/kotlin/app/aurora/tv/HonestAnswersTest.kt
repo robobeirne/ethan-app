@@ -253,9 +253,9 @@ class KidsGateTest : HonestBase() {
         assertTrue("the pad opens again by itself: ${texts()}", has("Enter the grown-ups’ PIN") || has("Wrong PIN"))
     }
 
-    @Test fun theSumClosesTooAfterFiveWrongAnswers() {
+    @Test fun theSumClosesAfterThreeWrongAnswers() {
         gate()
-        repeat(PinTries.FREE) { repeat(2) { digit("1") } } // 11 is never the answer
+        repeat(PinTries.SUM_FREE) { repeat(2) { digit("1") } } // 11 is never the answer
         assertTrue("${texts()}", has("Too many tries"))
         assertFalse(graph.grownUp)
     }

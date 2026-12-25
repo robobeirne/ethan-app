@@ -80,7 +80,7 @@ class PlayerWaysTest : UseBase() {
         play("s0e1x4", 900.0); keys(listOf(D), 900); snap("ways-episode-bar")
         val words = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("text") { true }, useUnmergedTree = true).fetchSemanticsNodes().flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.map { it.text } }
         assertTrue("$words", "Episodes" in words && words.any { it.startsWith("Sleep") })
-        assertTrue("the picture alone says nothing", words.any { it == "Sound, subtitles" || it == "Sound and subtitles" })
+        assertTrue("the picture alone says nothing", words.any { it == "Sound and subtitles" })
     }
 
     @Test fun menuOpensSoundAndSubtitles() {

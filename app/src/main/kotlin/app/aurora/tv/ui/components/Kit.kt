@@ -278,6 +278,7 @@ fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modif
     val fr = retryFocus ?: remember { FocusRequester() }
     val nav = app.aurora.tv.ui.nav.LocalNav.current
     val server = app.aurora.tv.LocalGraph.current.store.server
+    val profile = app.aurora.tv.LocalGraph.current.store.profile?.id
     val mend = mendOf(error).let { if (it == Mend.Back && nav.stack.size < 2 || it == Mend.SignIn && server == null) Mend.Again else it }
     Column(modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         T(mend.head, Type.headline, align = TextAlign.Center)
@@ -287,7 +288,7 @@ fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modif
             when (mend) {
                 Mend.Again, Mend.Server -> PillButton("Try again", onClick = onRetry, focusRequester = fr)
                 Mend.Back -> PillButton("Go back", onClick = { nav.back() }, focusRequester = fr)
-                Mend.SignIn -> PillButton("Sign in", onClick = { nav.reset(app.aurora.tv.ui.nav.Route.SignIn(server!!)) }, focusRequester = fr)
+                Mend.SignIn -> PillButton("Sign in", onClick = { nav.signInAgain(server!!, profile) }, focusRequester = fr)
                 Mend.Update -> {
                     PillButton("Check for updates", onClick = { nav.go(app.aurora.tv.ui.nav.Route.SettingsPage("about")) }, focusRequester = fr)
                     PillButton("Try again", onClick = onRetry)
