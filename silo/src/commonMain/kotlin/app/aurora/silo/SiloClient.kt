@@ -10,6 +10,7 @@ import app.aurora.silo.offline.ProgressEvent
 import app.aurora.silo.offline.ProgressResult
 import app.aurora.silo.offline.StatusEvent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -275,6 +276,31 @@ class SiloClient(
         adopt(server, pair)
         refuseTemporaryPassword(pair)
         return pair
+    }
+
+    /** The name this account signs in with, when the server told it. A sign-in with a code may not. */
+    val username: String? get() = store.account?.username?.takeIf { it.isNotBlank() }
+
+    /**
+     * True when [password] is the one of the account that is signed in here. It asks the server the way sign-in
+     * does, under a device name of its own, so the session of this device stays as it is; the one that the answer
+     * brings is ended at once. [name] is the account's name where [username] does not know it. With no server in reach it throws.
+     */
+    suspend fun checkPassword(password: String, name: String = username.orEmpty()): Boolean {
+        val asker = mapOf("X-Silo-Device-Id" to store.deviceId + "-check")
+        val body = SiloJson.encodeToString(LoginBody.serializer(), LoginBody(name.trim(), password))
+        val pair: TokenPair = try { call("POST", "/auth/login", body, serializer(), auth = false, headers = asker) }
+        catch (e: SiloException) { if (e.status == 401 || e.status == 400) return false else throw e }
+        val signed = asker + ("Authorization" to "Bearer ${pair.accessToken}")
+        return try {
+            val mine = store.account?.id?.takeIf { it.isNotBlank() }
+            val theirs = pair.user?.id?.takeIf { it.isNotBlank() }
+            // The right password of somebody else's account opens nothing here.
+            if (mine != null && theirs != null) mine == theirs
+            else call<ProfileList>("GET", "/profiles", null, serializer(), auth = false, headers = signed).items.any { it.id == store.profile?.id }
+        } finally {
+            withContext(NonCancellable) { runCatching { callRaw("POST", "/auth/logout", null, auth = false, retry = false, headers = signed).close() } }
+        }
     }
 
     /**
@@ -1133,11 +1159,11 @@ class SiloClient(
 
     private suspend fun <T> call(
         method: String, path: String, body: String?, de: KSerializer<T>,
-        server: String? = null, auth: Boolean = true, acting: Acting? = null,
+        server: String? = null, auth: Boolean = true, acting: Acting? = null, headers: Map<String, String> = emptyMap(),
     ): T = withContext(Dispatchers.IO) {
         // Reading the body touches the socket and decoding can take a while for big
         // libraries: both stay off the UI thread whoever calls.
-        val res = callRaw(method, path, body, server = server, auth = auth, acting = acting)
+        val res = callRaw(method, path, body, server = server, auth = auth, headers = headers, acting = acting)
         val text = try { res.use { it.string() } } catch (e: IOException) {
             throw SiloException(res.code, SiloException.plain(path), SiloException.CUT_SHORT)
         }

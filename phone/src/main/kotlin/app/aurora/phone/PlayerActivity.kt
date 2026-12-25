@@ -235,6 +235,7 @@ class PlayerActivity : ComponentActivity() {
     private var sizeWish: Pair<String, String>? = null
     /** "Keep for all" in the Quality panel, read when the panel is drawn. */
     private var sizeForAll by mutableStateOf(false)
+    private fun versions() = app.aurora.touch.VersionMemory(graph.keep, graph.store.profile?.id)
     private fun sizes() = app.aurora.touch.SizeMemory(graph.keep, graph.store.profile?.id)
 
     /** The size to ask for: the one picked for this film or series, else the one kept for all. Null is the setting. */
@@ -491,10 +492,12 @@ class PlayerActivity : ComponentActivity() {
             try {
                 val i = graph.silo.watch(req.contentId)
                 if (!app.aurora.touch.KidsMode.allows(graph, i)) throw PlaybackUnavailable(app.aurora.touch.KidsMode.NOT_HERE)
+                // The version picked for this title before is played again, from wherever it is started.
+                val asked = if (req.fileId == null) versions().of(i)?.let { req.copy(fileId = it) } ?: req else req
                 val size = sizeFor(i)?.let { profile.copy(qualityPreference = it) } ?: profile
                 val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), size)
                 session = s
-                val st = s.start(wishFor(i)?.ask(req, i, s.device, size.qualityPreference) ?: req, i)
+                val st = s.start(wishFor(i)?.ask(asked, i, s.device, size.qualityPreference) ?: asked, i)
                 title = heading(st.watch, title)
                 watching = st.watch
                 if (art == null) art = graph.catalog.imageUrl(st.watch.seriesBackdropUrl ?: st.watch.backdropUrl)
@@ -711,7 +714,7 @@ class PlayerActivity : ComponentActivity() {
             while (nextUp === n && !nextDismissed) {
                 val left = countLeft ?: break
                 if (sleep == END) { nextUp = null; countLeft = null; break }
-                if (left <= 0) { open(nextRequest(n)); break }
+                if (left <= 0) { goOn(nextRequest(n)); break }
                 delay(1000)
                 if (player.isPlaying || over) countLeft = left - 1
             }
@@ -769,7 +772,7 @@ class PlayerActivity : ComponentActivity() {
                 n == null && nextLost -> { problem = NO_NEXT; loading = false }
                 // In the small window, in a channel and in a shuffle there is no page to show.
                 n == null -> if (small || away || request.channelId != null || request.shuffleId != null) leave() else showEnd()
-                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> open(nextRequest(n))
+                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> goOn(nextRequest(n))
                 else -> { nextDismissed = false; nextUp = n; countLeft = null }
             }
         }
@@ -1055,6 +1058,7 @@ class PlayerActivity : ComponentActivity() {
     /** Another file of the same film, from the same second. */
     private fun playFile(id: String) {
         touched++
+        if (!request.leavesNoTrace) watching?.let { versions().put(it, id) }
         open(request.copy(fileId = id, startAt = player.currentPosition / 1000.0, audioTrackIndex = null, subtitleTrackIndex = null))
     }
 
@@ -1237,7 +1241,7 @@ class PlayerActivity : ComponentActivity() {
     /** Another title from inside the player. The place in this one is saved first, as when it closes. */
     private fun playOther(i: Item) {
         touched++
-        open(PlayRequest(i.playTarget, startAt = if (i.isEpisode && i.seriesId == watching?.seriesId && i.played) 0.0 else null, incognito = request.incognito))
+        goOn(PlayRequest(i.playTarget, startAt = if (i.isEpisode && i.seriesId == watching?.seriesId && i.played) 0.0 else null, incognito = request.incognito))
     }
 
     private fun desk() = PlayerDesk(
@@ -1272,15 +1276,21 @@ class PlayerActivity : ComponentActivity() {
         flashJob = lifecycleScope.launch { delay(ms); flash = null }
     }
 
+    /** Another title in this one's place, by a tap or by itself: for a few seconds a pill leads back to the second this one was left at. */
+    private fun goOn(req: PlayRequest) {
+        val at = player.currentPosition.takeIf { loaded == request && it > 0 }?.let { if (over) (it - NextEpisode.BEFORE_END_MS).coerceAtLeast(0) else it }
+        val back = at?.takeIf { req.contentId != request.contentId }?.let { NextEpisode.back(watching, clockText(it)) to request.copy(startAt = it / 1000.0) }
+        open(req)
+        cameFrom = back
+    }
+
     /** The Next episode button: the one after this, fetched now if the credits have not fetched it yet. */
     /** Next, tapped. A slip of the thumb costs nothing: for a few seconds one tap leads back to the second it was left at. */
     private fun playNext() {
         lifecycleScope.launch {
             if (next == null) lookForNext()
             val n = next
-            val at = player.currentPosition.takeIf { loaded == request && !over && it > 0 }
-            val back = at?.let { NextEpisode.back(watching, clockText(it)) to request.copy(startAt = it / 1000.0) }
-            if (n != null) { open(nextRequest(n)); cameFrom = back } else show(if (nextLost) NO_NEXT else "This is the last episode", 2_500)
+            if (n != null) goOn(nextRequest(n)) else show(if (nextLost) NO_NEXT else "This is the last episode", 2_500)
         }
     }
 
@@ -1514,7 +1524,7 @@ class PlayerActivity : ComponentActivity() {
         }
 
         val nextLine: (@Composable (Modifier) -> Unit)? = nextUp?.takeIf { !nextDismissed }?.let { n ->
-            { mod -> Box(mod) { NextLine(heading(n, n.title), countLeft, over, onPlay = { open(nextRequest(n)) }, onStay = { if (over) leave() else { nextDismissed = true; countLeft = null } }) } }
+            { mod -> Box(mod) { NextLine(heading(n, n.title), countLeft, over, onPlay = { goOn(nextRequest(n)) }, onStay = { if (over) leave() else { nextDismissed = true; countLeft = null } }) } }
         }
         if (upright != null) {
             if (problem == null && !locked) UprightPlayer(state, actions, { p -> panel = p; touched++ }, upright.first, upright.second, Aura.color.takeIf { Aura.on && Aura.lit }, (nextLine ?: stay ?: lastPill ?: undoPill ?: skipPill ?: backPill ?: say.takeIf { waiting != null })?.let { one -> { one(Modifier) } })
@@ -1533,7 +1543,7 @@ class PlayerActivity : ComponentActivity() {
         if (upright != null && chrome && !locked && !slept && problem == null && !loading && !buffering && panel == null && hint == null) Box(frame) { PictureButton(playing, Modifier.align(Alignment.Center)) { actions.playPause(); touched++ } }
         if (upright == null) nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
             NextUpCard(
-                heading(n, n.title), countLeft, over, onPlay = { open(nextRequest(n)) },
+                heading(n, n.title), countLeft, over, onPlay = { goOn(nextRequest(n)) },
                 onStay = { if (over) leave() else { nextDismissed = true; countLeft = null } },
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar).widthIn(max = 440.dp),
             )
@@ -1543,11 +1553,11 @@ class PlayerActivity : ComponentActivity() {
         if (locked) LockLayer { locked = false; chrome = true; touched++ }
         if (slept) Asleep()
         finale?.takeIf { problem == null }?.let { end -> EndPage(end, { graph.catalog.imageUrl(it) }, EndPicks(
-            play = { i -> open(PlayRequest(i.playTarget, incognito = request.incognito)) },
+            play = { i -> goOn(PlayRequest(i.playTarget, incognito = request.incognito)) },
             open = { i -> app.aurora.touch.TitleAsked.open(i); leave() },
             listed = desk.listed,
-            list = { i, on -> lifecycleScope.launch { runCatching { desk.list(i, on) }.onSuccess { show(if (on) "Added to My List" else "Removed from My List") }.onFailure { show("Couldn’t change My List. Try again.", 2_500) } } },
-        ), ::rate) { leave() } }
+            list = { i, on -> app.aurora.touch.Doing.list(graph, i.id, on) },
+        ), ::rate) { leave() }; app.aurora.touch.Notice.Host(this, 0) }
         problem?.let { p ->
             Column(
                 Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 480.dp)

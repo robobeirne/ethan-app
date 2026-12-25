@@ -176,7 +176,7 @@ fun TitleScreen(id: String, width: Int) {
         val more = runCatching { env.catalog.moreLikeThis(id) }.getOrDefault(emptyList())
         TitleData(item, next, box, more)
     }
-    SkyBox(follow = true, covered = !isWide(width) && (load.state is Load.Done || Glance.of(id) != null)) {
+    SkyBox(follow = true, covered = load.state is Load.Done || Glance.of(id) != null) {
         Arrive(load.state, { it::class }) { s -> Box(Modifier.fillMaxSize()) { when (s) {
             Load.Waiting -> {
                 val glance = Glance.of(id)
@@ -309,15 +309,22 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     val haptic = LocalHapticFeedback.current
     var collectTick by remember { mutableStateOf(0) }
     var own by remember { mutableStateOf<List<app.aurora.silo.PersonalCollection>?>(null) }
+    // The sheet opens at the tap and says that it asks: silence invites a second tap.
+    var collecting by remember { mutableStateOf(false) }
+    var unread by remember { mutableStateOf(false) }
+    // A sheet that has gone does not come back up: each question has one of its own.
+    var asks by remember { mutableStateOf(0) }
     fun collect() {
+        own = null; unread = false; collecting = true; asks++
         scope.launch {
             runCatching { env.catalog.ownCollectionsFor(item.id) }
                 .onSuccess { own = it }
-                .onFailure { Notice.show(NO_REACH) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; unread = true }
         }
     }
     val versions = if (item.isSeries) emptyList() else item.versions
-    var picked by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    val memory = remember(env.store.profile?.id) { VersionMemory(env.keep, env.store.profile?.id) }
+    var picked by rememberSaveable(item.id) { mutableStateOf(if (item.isSeries) null else memory.of(item)) }
     val target = next ?: item
     val resumable = Changed.progress(target) != null
     val playLabel = when {
@@ -354,7 +361,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     fun trailer() = when (val t = item.bestTrailer()) {
         is Extra -> play(item, PlayRequest(t.contentId))
         is ItemVideo -> { runCatching { uri.openUri("https://www.youtube.com/watch?v=${t.siteKey}") }.onFailure { Notice.show("No app here opens this trailer.") }; Unit }
-        else -> { scope.launch {
+        else -> { Notice.show("Asking your server for a trailer…"); scope.launch {
             val status = runCatching { env.catalog.refreshTrailers(item.id) }.getOrDefault("failed")
             Notice.show(when (status) {
                 "queued" -> "No trailer yet. Silo is fetching one: open this page again in a minute."
@@ -365,12 +372,13 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         }; Unit }
     }
     val o = rememberOffline()
+    val eps = if (item.isSeries) rememberEpisodes(item, next) else null
     val keeps = !item.isSeries && o != null && item.versions.isNotEmpty() && (o.usable || o.find(item.id) != null)
     val kids = KidsMode.on
+    val fetch = if (item.isSeries) rememberSeriesButton(item, eps?.season) else null
     fun askWatched() { if (item.isSeries) Ask.put(seriesWatched(item, !watched) { markWatched() }) else markWatched() }
 
     val listState = rememberLazyListState()
-    val eps = if (item.isSeries) rememberEpisodes(item, next) else null
     val (nameTop, _) = titleMeasures(wide)
     val density = LocalDensity.current
     val roof = WindowInsets.statusBars.getTop(density)
@@ -398,11 +406,18 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 PlayPill(said, if (wide) Modifier.widthIn(min = WIDE_PLAY) else span) { begin() }
                 if (clip != null) { Gap(h = 8.dp); clip(Modifier) }
             }
-            Gap(h = 8.dp)
+            // Picked by hand, so it is said: Play would else not tell which of them it plays. A tap picks another.
+            val mine = versions.firstOrNull { it.fileId == picked }
+            if (mine != null && versions.size > 1 && !kids) Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Pick another version") { versionsOpen = true }, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.layers, null, Modifier.size(16.dp), tint = G.inkDim)
+                Gap(w = 8.dp)
+                T("Plays " + versionLabel(mine), Type.meta, Modifier.weight(1f, fill = false), color = G.ink, maxLines = 2)
+                Icon(Icons.chevronRight, null, Modifier.padding(start = 4.dp).size(16.dp), tint = G.inkDim)
+            } else Gap(h = 8.dp)
             // Each button keeps its place on every title: what marks it watched is always the third, More always the last.
             val t = thumbOf(rating)
             val rated = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
-            val kept = if (keeps) downloadWord(o, item.id) else null
+            val kept = if (keeps) downloadWord(o, item.id) else if (fetch != null) "Download" else null
             // An empty ring asks for something, a filled tick says that it is so.
             val seen = if (watched) "Watched" else "Mark watched"
             // For a child it holds Start again alone, so on a title not begun there is no such button.
@@ -416,7 +431,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     WordButton(rated, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell.next(), label = if (t == null) "Rate" else "Rate. Now: $rated", active = t != null) { rateOpen = true }
                     WordButton(seen, if (watched) Icons.checkCircle else Icons.circle, cell.next(), label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
-                if (kept != null) FilmDownload(item, picked, cell.next())
+                if (fetch != null) WordButton("Download", Icons.download, cell.next(), onClick = fetch) else if (kept != null) FilmDownload(item, picked, cell.next())
                 if (more) WordButton("More", Icons.more, cell.next()) { moreOpen = true }
             }
             Gap(h = 16.dp)
@@ -521,7 +536,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         if (!kids) {
             if (item.bestTrailer() == null) add(Act("Look for a trailer", Icons.film) { trailer() })
             add(Act("Add to a collection", Icons.folderPlus) { collect() })
-            if (versions.size > 1) add(Act("Version", Icons.layers, versionLabel(versions.firstOrNull { it.fileId == picked } ?: versions.first(), short = true)) { versionsOpen = true })
+            if (versions.size > 1) add(Act("Version", Icons.layers, versions.firstOrNull { it.fileId == picked }?.let { versionLabel(it, short = true) } ?: "Automatic") { versionsOpen = true })
             add(Act("Play without saving to history", Icons.eyeOff) { begin(incognito = true) })
             if ((canAskMissing.state as? Load.Done)?.value == true && tmdb != null) add(Act("Get missing seasons", Icons.download) {
                 askFor = app.aurora.silo.RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
@@ -548,9 +563,10 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         }
         put(true, true)
     }
-    own?.let { o ->
+    if (collecting) androidx.compose.runtime.key(asks) {
+        val o = own
         // A new one comes first: for who has none yet it is the only way on.
-        ActSheet(listOf(Act("New collection", Icons.plus) { naming = true }) + o.map { c ->
+        ActSheet(if (o == null) (if (unread) listOf(Act("Try again", Icons.restart) { collect() }) else emptyList()) else listOf(Act("New collection", Icons.plus) { naming = true }) + o.map { c ->
             val on = c.contains != true
             Act(c.name, if (on) Icons.folderPlus else Icons.check, if (on) null else "In this one") {
                 fun put(want: Boolean, tell: Boolean) {
@@ -562,10 +578,13 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 }
                 put(on, true)
             }
-        }, { own = null }) { T("Add to a collection", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
+        }, { collecting = false }) { Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if (o == null) 16.dp else 4.dp)) {
+            T("Add to a collection", Type.lead)
+            if (o == null) T(if (unread) NO_REACH else "Asking your server…", Type.meta, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = 3)
+        } }
     }
     RequestSheet(askFor, onClose = { askFor = null })
-    ChoiceSheet(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) }, picked ?: versions.firstOrNull()?.fileId, { picked = it }) { versionsOpen = false }
+    ChoiceSheet(if (versionsOpen) "Version" else null, listOf<Pair<String?, String>>(null to "Automatic\nThe one that plays best here") + versions.map { it.fileId to versionLabel(it) }, picked, { picked = it; memory.put(item, it) }) { versionsOpen = false }
     if (synopsis) TextSheet(item.title, buildList {
         if (item.isSeries && next != null && !next.overview.isNullOrBlank()) { add("${next.episodeLabel ?: ""}  ${next.title}".trim() to next.overview.orEmpty()); add("About the series" to "") }
         item.tagline?.takeIf { it.isNotBlank() }?.let { add("" to it) }
@@ -701,7 +720,9 @@ private fun rememberEpisodes(series: Item, next: Item?): Episodes {
                 add(Act(if (seen) "Mark as unwatched" else "Mark as watched", if (seen) Icons.circle else Icons.checkCircle) { Doing.watched(env, ep, !seen) })
                 // Someone who starts late has seen what comes before.
                 val before = (episodes.state as? Load.Done)?.value.orEmpty().filter { (it.episodeNumber ?: 0) < (ep.episodeNumber ?: 0) && !Changed.played(it) }
-                if (!seen && before.isNotEmpty()) add(Act("Mark all before this as watched", Icons.checkTwo) { Doing.watched(env, before, true) })
+                // "All before this" is every season before as well. The specials stand outside that order.
+                val earlier = list.orEmpty().filter { s -> !s.isSpecials && s.number > 0 && s.number < (ep.seasonNumber ?: season ?: 0) }
+                if (!seen && (before.isNotEmpty() || earlier.isNotEmpty())) add(Act("Mark all before this as watched", Icons.checkTwo, when (earlier.size) { 0 -> null; 1 -> "With all of ${seasonName(earlier.first())}"; else -> "With the ${earlier.size} seasons before" }) { Doing.before(env, series, earlier, before) })
             }
         }) { beside -> EpisodeHead(ep, ahead, beside) }
     }
@@ -871,7 +892,7 @@ private fun TitleBones(item: Item, wide: Boolean) {
         PlayPill("Play", (if (wide) Modifier.widthIn(min = WIDE_PLAY) else span).testTag("bone-play").then(pill)) {}
         Gap(h = 8.dp)
         val o = rememberOffline()
-        val words = if (kids) listOf("My List") else listOfNotNull("My List", "Rate", "Mark watched", if (!item.isSeries && o?.usable == true) "Download" else null, "More")
+        val words = if (kids) listOf("My List") else listOfNotNull("My List", "Rate", "Mark watched", if (o?.usable == true && (!item.isSeries || o.capability?.season == true)) "Download" else null, "More")
         WordRow(words, span) { cells ->
             words.forEachIndexed { i, w -> WordShape(w, cells[i].testTag("bone-$w")) }
         }

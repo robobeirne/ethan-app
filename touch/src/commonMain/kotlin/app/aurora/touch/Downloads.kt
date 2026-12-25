@@ -160,6 +160,7 @@ fun rememberOffline(): Offline? {
     if (env.demo) return null
     val book by library.book.collectAsState()
     val live by library.live.collectAsState()
+    remember(library) { library.childAsks = { KidsMode.on }; 0 }
     return Offline(library, book, live, isTablet())
 }
 
@@ -203,6 +204,7 @@ private fun spoken(d: LocalDownload, live: Live?): String = when (d.stage) {
 @Composable
 fun DownloadSheet(d: LocalDownload?, o: Offline, onPlay: ((LocalDownload) -> Unit)? = null, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val nav = LocalNav.current
     if (d == null) return
     val options = buildList {
         if (d.stage == Stage.Done && onPlay != null) add("play" to if (d.progress != null) "Resume" else "Play")
@@ -210,8 +212,8 @@ fun DownloadSheet(d: LocalDownload?, o: Offline, onPlay: ((LocalDownload) -> Uni
         if (d.stage == Stage.Paused) add("resume" to "Resume the download")
         if (d.stage == Stage.Failed || d.active && d.why != app.aurora.silo.offline.Why.None) add("resume" to "Try again")
         if (d.stage == Stage.Failed) smallerThan(d, o.capability).forEach { p -> add("size:$p" to "Ask for a smaller size: " + qualityWord(p, o.capability!!) + "\n" + sizeLine(p, d, o.capability!!)) }
-        // A child deletes nothing, and calls off nothing a grown-up asked for.
-        if (!KidsMode.on) add("delete" to if (d.stage == Stage.Done) "Delete from this ${o.device}\n${OfflineRules.size(d.bytes)}" else "Cancel the download")
+        // A child deletes nothing, and calls off nothing a grown-up asked for. What it asked for itself it may call off until it is here.
+        if (!KidsMode.on || d.theirs) add("delete" to if (d.stage == Stage.Done) "Delete from this ${o.device}\n${OfflineRules.size(d.bytes)}" else "Cancel the download")
     }
     ChoiceSheet(nameOf(d) + "\n" + lineOf(d, o), options, null, { pick ->
         when (pick) {
@@ -219,9 +221,25 @@ fun DownloadSheet(d: LocalDownload?, o: Offline, onPlay: ((LocalDownload) -> Uni
             "pause" -> scope.launch { o.library.pause(listOf(d.key)) }
             "resume" -> scope.launch { o.library.resume(listOf(d.key)) }
             "delete" -> away(o, listOf(d.key), if (d.stage == Stage.Done) "Deleted from this ${o.device}" else "Download cancelled")
-            else -> askSmaller(o, d, pick.removePrefix("size:"))
+            else -> askSmaller(o, nav, d, pick.removePrefix("size:"))
         }
     }, icon = { k -> downloadIcon(k) }, onClose = onClose)
+}
+
+/** Asked for by a child in Kids mode and not here yet: that child may call it off. */
+private val LocalDownload.theirs: Boolean get() = byChild && stage != Stage.Done
+
+/** What a child's tap on a download that is not whole answers: "Not here yet: 42%". */
+internal fun notYet(d: LocalDownload, o: Offline): String {
+    val word = downloadWord(o, d.itemId)
+    return if (d.stage == Stage.Failed) "This one didn't come. " + (if (d.theirs) "Its dots lead to Try again." else "Ask a grown-up.") else "Not here yet: " + when {
+        d.stage == Stage.Preparing -> "your server is still making it"
+        d.why == app.aurora.silo.offline.Why.Wifi -> "it waits for Wi-Fi"
+        d.why == app.aurora.silo.offline.Why.Network -> "it waits for a connection"
+        d.stage == Stage.Paused -> "it is paused"
+        word.endsWith('%') -> word
+        else -> "it waits its turn"
+    }
 }
 
 /** The mark of each thing that can be done with a download. */
@@ -236,9 +254,9 @@ private fun sizeLine(preset: String, d: LocalDownload, cap: DownloadCapability):
 }
 
 /** Takes the failed file's place with a smaller copy of the same title. */
-private fun askSmaller(o: Offline, d: LocalDownload, preset: String) {
+private fun askSmaller(o: Offline, nav: Nav, d: LocalDownload, preset: String) {
     Notice.scope.launch {
-        runCatching { o.library.add(itemOf(d), null, preset) }.onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) }
+        runCatching { o.library.add(itemOf(d), null, preset) }.onSuccess { began(o, nav) }.onFailure { Notice.show(said(it)) }
     }
 }
 
@@ -336,6 +354,7 @@ fun FilmDownload(item: Item, picked: String?, modifier: Modifier = Modifier) {
     val o = rememberOffline() ?: return
     val scope = rememberCoroutineScope()
     val env = LocalEnv.current
+    val nav = LocalNav.current
     LaunchedEffect(item.id) { o.library.capability() }
     val d = o.find(item.id)
     val cap = o.capability
@@ -362,7 +381,7 @@ fun FilmDownload(item: Item, picked: String?, modifier: Modifier = Modifier) {
         else scope.launch {
             // The version picked by hand, or the one this page lists first; a smaller copy is made from whichever the server likes.
             runCatching { o.library.add(item, version?.fileId.takeIf { picked != null || preset == DownloadCapability.ORIGINAL }, preset) }
-                .onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) }
+                .onSuccess { began(o, nav) }.onFailure { Notice.show(said(it)) }
         }
     }, room = item.id) { asking = false }
     }
@@ -370,18 +389,31 @@ fun FilmDownload(item: Item, picked: String?, modifier: Modifier = Modifier) {
 
 /** What a tap on Download says: that it began, or what it waits for. */
 private fun started(o: Offline): String = when {
-    o.library.reach() == Net.Metered && o.library.book.value.settings.wifiOnly -> "Waits for Wi-Fi. Settings, Downloads changes this."
     // iOS ends an app's transfers when its owner swipes the app away. Opening it again goes on.
     o.library.systemMoves -> "Downloading. It goes on when you leave the app, but stops when you swipe the app away."
     else -> "Downloading. It goes on when you leave the app."
 }
 
+/** Says so. [words] are the server's own about what it left out. A download that waits for Wi-Fi has a button to the setting which holds it, but not for a child. */
+private fun began(o: Offline, nav: Nav, words: String? = null) = when {
+    words != null -> Notice.show(words)
+    o.library.reach() != Net.Metered || !o.library.book.value.settings.wifiOnly -> Notice.show(started(o))
+    KidsMode.on -> Notice.show("Waits for Wi-Fi")
+    else -> Notice.offer("Waits for Wi-Fi", "Settings") { nav.open(Page.Settings("downloads", "Download on mobile data")) }
+}
+
 /**
- * The Download line of a card's menu. The sheet opens at once and says that it asks; then come the
+ * The Download button of a series, and the Download line of a card's menu. The sheet opens at once and says that it asks; then come the
  * seasons of a series, or the sizes. With no answer it says so and offers to ask again.
  */
 object DownloadAsk {
     var item by mutableStateOf<Item?>(null)
+    /** All seasons were asked for already, or the season whose episodes are in view and so comes first. */
+    private var all by mutableStateOf(false)
+    private var first by mutableStateOf<Int?>(null)
+
+    /** [first] is the season that stands first in the list; [all] asks for every season and no question which. */
+    fun open(item: Item, first: Int? = null, all: Boolean = false) { this.first = first; this.all = all; this.item = item }
 
     private class Found(val item: Item, val cap: DownloadCapability, val seasons: List<Season>)
 
@@ -393,6 +425,8 @@ object DownloadAsk {
         var problem by remember(of.id) { mutableStateOf<String?>(null) }
         var round by remember(of.id) { mutableStateOf(0) }
         var season by remember(of.id) { mutableStateOf<Season?>(null) }
+        var whole by remember(of.id) { mutableStateOf(all) }
+        val nav = LocalNav.current
         var stay by remember { mutableStateOf(false) }
         LaunchedEffect(of.id, round) {
             problem = null
@@ -405,7 +439,18 @@ object DownloadAsk {
         }
         val f = found
         val name = f?.item?.title ?: of.seriesTitle?.takeIf { of.isEpisode } ?: of.title
-        val s = season ?: f?.seasons?.singleOrNull()
+        val main = f?.seasons.orEmpty().filter { !it.isSpecials && it.number > 0 }
+        val s = if (whole) null else season ?: f?.seasons?.singleOrNull()
+        // Of every season at once the episodes are read before the sizes too.
+        val every = rememberLoad(f?.item?.id, whole) { if (f == null || !whole) null else main.associate { it.number to env.catalog.episodes(f.item.id, it.number) } }
+        val series = (every.state as? Load.Done)?.value
+        if (whole && f != null && series != null) {
+            val left = series.values.flatten().filter { o.find(it.id) == null }
+            LaunchedEffect(left.isEmpty()) { if (left.isEmpty()) { item = null; Notice.show("The whole series is here, or on its way") } }
+            if (left.isNotEmpty()) SizeSheet("Download $name\n${countOf(left.size)} in ${main.size} seasons", o, f.cap, seasonSizes(f.cap, left), onPick = { bringAll(o, nav, f.item, series, it) },
+                room = "ask:${of.id}", onRoom = { open(of, all = true) }) { item = null }
+            return
+        }
         val version = f?.item?.versions?.firstOrNull()
         // A season's size is that of its episodes, so they are read before the sizes are shown.
         val eps = rememberLoad(f?.item?.id, s?.number) { if (f == null || s == null) null else runCatching { env.catalog.episodes(f.item.id, s.number) }.getOrDefault(emptyList()) }
@@ -416,28 +461,56 @@ object DownloadAsk {
                 if (s == null) sizesOf(f.cap, version?.fileSize?.takeIf { it > 0 }, f.item.totalSeconds) else seasonSizes(f.cap, left), version?.resolution, onPick = { pick ->
                     if (s != null) Notice.scope.launch {
                         runCatching { o.library.addSeason(f.item, s.number, episodes.orEmpty().ifEmpty { env.catalog.episodes(f.item.id, s.number) }, pick) }
-                            .onSuccess { Notice.show(it ?: started(o)) }.onFailure { e -> Notice.show(said(e)) }
+                            .onSuccess { began(o, nav, it) }.onFailure { e -> Notice.show(said(e)) }
                     } else {
                         val no = o.library.misfit(version, pick, f.cap)
                         if (no != null) Notice.show(plainReason(no, o.device, f.item.isEpisode, f.cap.converts, f.item.versions.size > 1))
                         else Notice.scope.launch {
                             runCatching { o.library.add(f.item, version?.fileId.takeIf { pick == DownloadCapability.ORIGINAL }, pick) }
-                                .onSuccess { Notice.show(started(o)) }.onFailure { e -> Notice.show(said(e)) }
+                                .onSuccess { began(o, nav) }.onFailure { e -> Notice.show(said(e)) }
                         }
                     }
-                }, room = "ask:${of.id}", onRoom = { item = of }) { item = null }
+                }, room = "ask:${of.id}", onRoom = { open(of, first) }) { item = null }
             return
         }
         // One sheet from first to last: what is in it changes, the sheet stays.
         ChoiceSheet(
-            "Download $name\n" + if (f == null) problem ?: "Asking your server…" else if (s == null) "Which season?" else seasonName(s) + ". Asking your server…",
+            "Download $name\n" + when {
+                f == null -> problem ?: "Asking your server…"
+                whole -> (every.state as? Load.Failed)?.message ?: "All seasons. Asking your server…"
+                s == null -> "Which season?"
+                else -> seasonName(s) + ". Asking your server…"
+            },
             when {
                 f == null -> if (problem == null) emptyList() else listOf("again" to "Try again")
-                s == null -> f.seasons.map { "s:${it.number}" to seasonName(it) + (if (it.episodeCount > 0) "\n" + countOf(it.episodeCount) else "") }
+                whole -> if (every.state is Load.Failed) listOf("again" to "Try again") else emptyList()
+                s == null -> {
+                    fun line(it: Season) = "s:${it.number}" to seasonName(it) + (if (it.episodeCount > 0) "\n" + countOf(it.episodeCount) else "")
+                    val here = f.seasons.firstOrNull { it.number == first }
+                    val sum = main.sumOf { it.episodeCount }
+                    listOfNotNull(here?.let(::line), if (main.size > 1) ALL to (if (main.size == 2) "Both seasons" else "All ${main.size} seasons") + (if (sum > 0) "\n" + countOf(sum) else "") else null) + (f.seasons - setOfNotNull(here)).map(::line)
+                }
                 else -> emptyList()
             }, null,
-            { pick -> stay = true; if (f == null) round++ else season = f.seasons.firstOrNull { "s:${it.number}" == pick } },
+            { pick -> stay = true; when { f == null -> round++; pick == ALL -> whole = true; pick == "again" -> every.retry(); else -> season = f.seasons.firstOrNull { "s:${it.number}" == pick } } },
         ) { if (stay) stay = false else item = null }
+    }
+}
+
+private const val ALL = "all"
+
+/** Every season of [series] that is not here, one after the other. It goes on when the page is left: half a series would be no answer to the question. */
+private fun bringAll(o: Offline, nav: Nav, series: Item, all: Map<Int, List<Item>>, preset: String) {
+    Notice.scope.launch {
+        var words: String? = null
+        for ((n, eps) in all) {
+            if (eps.all { o.find(it.id) != null }) continue
+            try { o.library.addSeason(series, n, eps, preset)?.let { words = it } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            // What went before is on its way. The rest is not asked for in vain.
+            catch (e: Exception) { Notice.show("Stopped at season $n. " + said(e)); return@launch }
+        }
+        began(o, nav, words)
     }
 }
 
@@ -455,6 +528,7 @@ fun EpisodeDownload(series: Item, e: Item) {
     val o = rememberOffline() ?: return
     val scope = rememberCoroutineScope()
     val env = LocalEnv.current
+    val nav = LocalNav.current
     val d = o.find(e.id)
     var open by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
@@ -464,7 +538,7 @@ fun EpisodeDownload(series: Item, e: Item) {
     fun fetch(cap: DownloadCapability, preset: String) {
         val no = o.library.misfit(e.versions.firstOrNull(), preset, cap)
         if (no != null) Notice.show(plainReason(no, o.device, true, cap.converts, e.versions.size > 1))
-        else scope.launch { runCatching { o.library.add(e, null, preset, series) }.onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) } }
+        else scope.launch { runCatching { o.library.add(e, null, preset, series) }.onSuccess { began(o, nav) }.onFailure { Notice.show(said(it)) } }
     }
     IconButton(onClick = {
         if (d != null) open = true
@@ -487,6 +561,7 @@ fun EpisodeDownload(series: Item, e: Item) {
 internal fun rememberSeasonDownload(series: Item, season: Season, name: String, episodes: List<Item>): (() -> Unit)? {
     val o = rememberOffline() ?: return null
     val scope = rememberCoroutineScope()
+    val nav = LocalNav.current
     LaunchedEffect(series.id) { o.library.capability() }
     val cap = o.capability ?: return null
     val left = episodes.filter { o.find(it.id) == null }
@@ -497,46 +572,28 @@ internal fun rememberSeasonDownload(series: Item, season: Season, name: String, 
     SizeSheet(if (asking) "Download $name\n${countOf(left.size)}" else null, o, cap, seasonSizes(cap, left), onPick = { preset ->
         scope.launch {
             runCatching { o.library.addSeason(series, season.number, episodes, preset) }
-                .onSuccess { Notice.show(it ?: started(o)) }.onFailure { Notice.show(said(it)) }
+                .onSuccess { began(o, nav, it) }.onFailure { Notice.show(said(it)) }
         }
     }, room = room) { asking = false }
     return { asking = true }
 }
 
-/** The same for every season of [series] at once, one after the other. Its episodes are asked for when it is chosen, not before. */
+/** The same for every season of [series] at once. The sheet opens at once, and its episodes are asked for there. */
 @Composable
 internal fun rememberSeriesDownload(series: Item, seasons: List<Season>): (() -> Unit)? {
-    val env = LocalEnv.current
     val o = rememberOffline() ?: return null
-    val scope = rememberCoroutineScope()
     val cap = o.capability ?: return null
-    val main = seasons.filter { it.number > 0 }
-    if (!o.usable || !cap.season || main.size < 2) return null
-    var found by remember(series.id) { mutableStateOf<Map<Int, List<Item>>?>(null) }
-    val left = found?.values.orEmpty().flatten().filter { o.find(it.id) == null }
-    val room = "series:${series.id}"
-    fun ask() { scope.launch {
-        runCatching { main.associate { s -> s.number to env.catalog.episodes(series.id, s.number) } }
-            .onSuccess { all -> if (all.values.flatten().all { o.find(it.id) != null }) Notice.show("The whole series is here, or on its way") else found = all }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Notice.show(said(it)) }
-    } }
-    MakeRoom.Back(room) { ask() }
-    SizeSheet(if (left.isNotEmpty()) "Download ${series.title}\n${countOf(left.size)} in ${main.size} seasons" else null, o, cap, seasonSizes(cap, left), onPick = { preset ->
-        val all = found.orEmpty()
-        // It goes on when the page is left: half a series would be no answer to the question.
-        Notice.scope.launch {
-            var words: String? = null
-            for ((n, eps) in all) {
-                if (eps.all { o.find(it.id) != null }) continue
-                try { o.library.addSeason(series, n, eps, preset)?.let { words = it } }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                // What went before is on its way. The rest is not asked for in vain.
-                catch (e: Exception) { Notice.show("Stopped at season $n. " + said(e)); return@launch }
-            }
-            Notice.show(words ?: started(o))
-        }
-    }, room = room) { found = null }
-    return ::ask
+    if (!o.usable || !cap.season || seasons.count { it.number > 0 } < 2) return null
+    return { DownloadAsk.open(series, all = true) }
+}
+
+/** The Download button of a series: it asks for the season in view, [first], or all of them. */
+@Composable
+internal fun rememberSeriesButton(series: Item, first: Int?): (() -> Unit)? {
+    val o = rememberOffline() ?: return null
+    LaunchedEffect(series.id) { o.library.capability() }
+    if (!series.isSeries || !o.usable || o.capability?.season != true) return null
+    return { DownloadAsk.open(series, first) }
 }
 
 // ---------- ready to watch ----------
@@ -714,13 +771,14 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                     if (!paned) item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { top() } }
                     items(shelves, key = { it.id }) { s ->
                         DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(s.keys) else null, part = if (editing) s.keys.count { it in chosen } else 0, tall = tall, broad = cols == 1,
-                            onMore = if (kids) null else ({ if (s.series) pile = s.id else sheet = s.keys.single() }), onHold = if (kids) null else ({ choose(s.keys) })) {
+                            onMore = if (kids && (s.series || !s.items.single().theirs)) null else ({ if (s.series) pile = s.id else sheet = s.keys.single() }), onHold = if (kids) null else ({ choose(s.keys) })) {
                             val d = s.items.first()
                             when {
                                 editing -> toggle(s.keys)
                                 s.series -> nav.open(Page.Downloaded(d.contentId, s.title))
                                 d.stage == Stage.Done -> play(d)
-                                kids -> Unit
+                                // A child is told why it does not play yet.
+                                kids -> Notice.show(notYet(d, o))
                                 else -> sheet = d.key
                             }
                         }
@@ -765,6 +823,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
     ).joinToString(" · ")
     val label = (if (series) "Open $title" else if (d.stage == Stage.Done) "Play $title" else title) + ". " + line
     var sizes by remember { mutableStateOf(false) }
+    val nav = LocalNav.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).then(if (chosen == true) Modifier.background(G.fill(0.12f)) else Modifier)
             .tap(label, onHold, onTap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -789,7 +848,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
         }
         if (chosen == null && onMore != null) Box(Modifier.size(48.dp).tap("Options for $title", null, onMore), contentAlignment = Alignment.Center) { Icon(Icons.moreUp, null, Modifier.size(24.dp), tint = G.inkDim) }
     }
-    if (sizes) ChoiceSheet("A smaller size\n$title", smaller.map { it to qualityWord(it, o.capability!!) + "\n" + sizeLine(it, d, o.capability!!) }, null, { askSmaller(o, d, it) }) { sizes = false }
+    if (sizes) ChoiceSheet("A smaller size\n$title", smaller.map { it to qualityWord(it, o.capability!!) + "\n" + sizeLine(it, d, o.capability!!) }, null, { askSmaller(o, nav, d, it) }) { sizes = false }
 }
 
 /** How the device's storage is shared out: the downloads and all else on it, as parts of the whole. What is left is free. */
@@ -804,6 +863,8 @@ internal fun sharesOf(used: Long, free: Long, whole: Long): Shares {
 @Composable
 fun StorageBar(o: Offline) {
     val used = o.library.used(o.book.items)
+    // The page counts this profile's alone: what the others keep here is said, or the two sums would not agree.
+    val others = used - o.library.used(o.library.mine(o.book))
     val free = remember(o.book.items.size) { o.library.free() }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.fill(0.05f)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         T("Storage", Type.label, color = G.ink)
@@ -818,7 +879,7 @@ fun StorageBar(o: Offline) {
         }
         Gap(h = 8.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Share(G.accent, "Downloads", used)
+            Share(G.accent, "Downloads", used, if (others > 0) ", of which other profiles ${OfflineRules.size(others)}" else "")
             if (part.other > 0f) Share(G.muted, "Other", (whole - used - free).coerceAtLeast(0))
             Share(G.fill(0.16f), "Free", free)
         }
@@ -829,8 +890,8 @@ fun StorageBar(o: Offline) {
 
 /** One part of the storage bar by name: its colour, what it is and how much. */
 @Composable
-private fun Share(color: Color, name: String, bytes: Long) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(8.dp).clip(CircleShape).background(color)); Gap(w = 4.dp); T("$name ${OfflineRules.size(bytes)}", Type.caption, color = G.inkDim, maxLines = 1)
+private fun Share(color: Color, name: String, bytes: Long, more: String = "") = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(8.dp).clip(CircleShape).background(color)); Gap(w = 4.dp); T("$name ${OfflineRules.size(bytes)}$more", Type.caption, color = G.inkDim, maxLines = 2)
 }
 
 /** Signing out needs the Silo password to come back from, and takes the downloads along: it always asks first. Returns what the button does. */
@@ -838,20 +899,14 @@ private fun Share(color: Color, name: String, bytes: Long) = Row(verticalAlignme
 fun rememberSignOut(): () -> Unit = rememberLeave(forgot = false).let { l -> { l(null) } }
 
 /**
- * A way back for whoever forgot the PIN: the Silo password proves who they are. One question, and the
- * PINs of this device go only once the sign-out has gone through. Cancel leaves the door as it was.
+ * A way back for whoever forgot a PIN of this app's own: the screen lock or the Silo password proves who they are,
+ * then a new PIN is chosen on the spot and [then] runs. Nothing is signed out. The demo has neither account nor downloads: it is left and begun again.
  */
 @Composable
-internal fun rememberForgotPin(): () -> Unit {
+internal fun rememberForgotPin(simple: Boolean, then: () -> Unit = {}): () -> Unit {
     val env = LocalEnv.current
     val leave = rememberLeave(forgot = true)
-    return {
-        // In Kids mode the one who forgot may be the child, and signing out takes every download along: the screen lock says who asks.
-        val lock = env.deviceLock()
-        if (!KidsMode.on || env.demo) leave(null)
-        else if (lock != null) lock { leave(null) }
-        else Notice.show("Set a screen lock in this device's own settings first. It then opens the way to a new PIN.")
-    }
+    return { if (env.demo) leave(null) else Proof.forgot(env, simple, then) }
 }
 
 /** Asks, then signs out. With an address the question is about going over to that server, and sign-in opens on it. */

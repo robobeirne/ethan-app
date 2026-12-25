@@ -101,7 +101,7 @@ fun CategoriesScreen(start: String, width: Int) {
     val makers by produceState(emptyList<app.aurora.silo.discover.NetworkTile>(), kind, env.demo, profile) {
         value = runCatching { if (films) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile) }.getOrDefault(emptyList())
     }
-    val lists = rememberLoad(kind, env.demo, profile) { Shelves.discovery(env.catalog, profile, true).let { d -> d to d.lists(kind) } }
+    val lists = rememberLoad(kind, env.demo, profile, Prefs.foreignApart) { Shelves.discovery(env.catalog, profile, Prefs.foreignApart).let { d -> d to d.lists(kind) } }
     val awards = remember(kind, env.demo) { env.catalog.awards().filter { a -> a.titles.any { it.series == !films } } }
     val years = remember(kind, env.demo) { env.catalog.bestOfYears().filter { a -> a.titles.any { it.series == !films } } }
     val micro = remember(kind, facets) {
@@ -282,7 +282,7 @@ private fun titlesLabel(n: Int) = if (n == 1) "1 title" else "$n titles"
 fun ListScreen(kind: String, id: String, width: Int) {
     val env = LocalEnv.current
     val profile = env.store.profile?.id
-    val load = rememberLoad(kind, id, env.demo, profile) { Shelves.discovery(env.catalog, profile, true) }
+    val load = rememberLoad(kind, id, env.demo, profile, Prefs.foreignApart) { Shelves.discovery(env.catalog, profile, Prefs.foreignApart) }
     var sort by rememberSaveable(id) { mutableStateOf("foryou") }
     var choosing by remember { mutableStateOf(false) }
     val title = (load.state as? Load.Done)?.value?.list(kind, id)?.title?.let(app.aurora.silo.look.RowNames::plain).orEmpty()

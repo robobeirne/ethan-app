@@ -368,15 +368,19 @@ fun EmptyNote(head: String, line: String, modifier: Modifier = Modifier, icon: a
 /** A list to pick one from, rising from the bottom, as the TV's option panel. What follows a line break in a name is its small print. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, off: Set<K> = emptySet(), icon: ((K) -> androidx.compose.ui.graphics.vector.ImageVector?)? = null, onClose: () -> Unit) {
+fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, off: Set<K> = emptySet(), icon: ((K) -> androidx.compose.ui.graphics.vector.ImageVector?)? = null, find: String? = null, onClose: () -> Unit) {
     if (title == null) return
+    var sought by remember(title.substringBefore('\n')) { mutableStateOf("") }
+    val shown = if (find == null || sought.isBlank()) options else options.filter { it.second.contains(sought.trim(), ignoreCase = true) }
     LowSheet(onClose, androidx.compose.material3.rememberModalBottomSheetState(), beside = true) {
         val leave = LocalLeave.current ?: { then -> then() }
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
             T(title.substringBefore('\n'), Type.sheet, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if ('\n' in title) 0.dp else 8.dp).semantics { heading() }, maxLines = 3)
             if ('\n' in title) T(title.substringAfter('\n'), Type.meta, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
+            if (find != null) SearchField(sought, find, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) { sought = it }
+            if (find != null && shown.isEmpty()) T("Nothing by that name.", Type.body, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), color = G.inkDim)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                items(options, key = { it.second }) { (k, label) ->
+                items(shown, key = { it.second }) { (k, label) ->
                     val on = k == current
                     // One that cannot be had stands dim, with the reason under it.
                     val can = k !in off
@@ -410,8 +414,8 @@ fun BrowseScreen(initial: BrowseFilter, width: Int) {
     val env = LocalEnv.current
     var f by rememberSaveable(initial, stateSaver = FilterSaver) { mutableStateOf(initial) }
     val asked = f
-    val pager = rememberPager("browse", f, env.demo, env.store.profile?.id) { cursor ->
-        val p = env.catalog.query(asked.toQuery(foreignApart = true).copy(cursor = cursor))
+    val pager = rememberPager("browse", f, Prefs.foreignApart, env.demo, env.store.profile?.id) { cursor ->
+        val p = env.catalog.query(asked.toQuery(foreignApart = Prefs.foreignApart).copy(cursor = cursor))
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
     }
     SkyBox { Headed(app.aurora.silo.look.RowNames.plain(f.title ?: "Browse")) { Column(Modifier.fillMaxSize()) {
@@ -437,7 +441,7 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
     val genres = (facets.state as? Load.Done)?.value?.genres.orEmpty()
     val tongues = (facets.state as? Load.Done)?.value?.originalLanguages.orEmpty().filter { it.isNotBlank() }
     // English titles alone stand here until another language is named. The rest are in International.
-    val apart = f.copy(language = null).englishAlone && tongues.any { it != "en" }
+    val apart = Prefs.foreignApart && f.copy(language = null).englishAlone && tongues.any { it != "en" }
     val scored = f.minImdb != null || f.maxImdb != null
     val parts = buildList<FilterPart<*>> {
         add(FilterPart("watched", "Watched", if (f.watched == "all") "Watched" else WATCHED_CHOICES.first { it.first == f.watched }.second, f.watched != "all", WATCHED_CHOICES, f.watched, "all") { onChange(f.copy(watched = it)) })
@@ -453,7 +457,7 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
     val alone = apart && f.englishAlone && !KidsMode.on
     val count by produceState<Int?>(null, f, env.demo, held.isEmpty(), alone) {
         value = null
-        if (held.isNotEmpty() || alone) value = try { env.catalog.query(f.toQuery(foreignApart = true).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (held.isNotEmpty() || alone) value = try { env.catalog.query(f.toQuery(foreignApart = Prefs.foreignApart).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }
     val clear = { onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade, language = if (language) null else f.language)) }
     val nav = LocalNav.current

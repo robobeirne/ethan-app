@@ -136,7 +136,7 @@ fun HomeScreen(width: Int) {
             Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Home)
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> {
-                val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
+                val sections = remember(s.value, forYou, Prefs.foreignApart) { withoutForeign(withServerRows(tidyHome(s.value), forYou), Prefs.foreignApart).filter { it.items.isNotEmpty() } }
                 if (sections.isEmpty()) { EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here."); return@Arrive }
                 // What was taken out of the rows leaves the big picture too, and comes back to it with Undo.
                 val carried = remember(sections, Changed.mark) { resumeLead(sections.map { it.copy(items = Changed.left(it.items, it.isResumeRow || it.isNextUpRow)) }) }
@@ -288,7 +288,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
     // The button and the line keep their size at any text size; the picture takes what is left of two thirds.
     Column(Modifier.fillMaxWidth()) {
         // In a short window the picture gives way, until one whole card with its line stands above the bar.
-        val least = minOf((high * 0.6f).dp, firstRow()).coerceAtLeast(if (head > 0.dp) head + 200.dp else 236.dp)
+        val least = minOf((high * 0.6f).dp, firstRow()).coerceAtLeast(if (head > 0.dp) head + 200.dp else 192.dp)
         // On a small phone the film comes first: its name is a step smaller and stands lower, and the picture has what that leaves.
         val small = windowHigh() < 720
         val lead = if (small) 56.dp else 84.dp
@@ -349,7 +349,8 @@ private val NEON_LINE = 148.dp
 private fun firstRow(): Dp {
     val text = androidx.compose.ui.platform.LocalDensity.current.fontScale
     // Its gap, its heading and its caption, the card between them, the pill with its air, and 12 dp over the shade above the bar.
-    val row = 34.dp + 46.dp * text + cardWidthDp(windowWide()).dp * G.grown * (1.86f * 0.5625f)
+    // Large letters give the line under a card a second one.
+    val row = 34.dp + (if (text > 1.2f) 70.dp else 46.dp) * text + cardWidthDp(windowWide()).dp * G.grown * (1.86f * 0.5625f)
     return windowHigh().dp - foot(12) - row - 90.dp
 }
 

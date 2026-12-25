@@ -58,6 +58,7 @@ import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.tap
+import kotlinx.coroutines.launch
 import okio.ByteString.Companion.encodeUtf8
 
 /** Simple mode's lock, as on the TV: a four-digit PIN kept as a hash on this device. It is no vault. */
@@ -82,9 +83,11 @@ fun SimpleShell() {
     val env = LocalEnv.current
     val plays by env.playbacks.collectAsState()
     var at by rememberSaveable { mutableStateOf(Easy.CarryOn) }
+    // Back leads to the first page before it leaves the app.
+    SystemBack(at != Easy.CarryOn, remember { BackDrag() }) { at = Easy.CarryOn }
     var asking by remember { mutableStateOf(false) }
     val leave = rememberSignOut()
-    val forgot = rememberForgotPin()
+    val forgot = rememberForgotPin(simple = true)
     val load = rememberLoad(env.store.profile?.id, env.demo, plays, memo = "simple:${env.demo}:${env.store.profile?.id}") { tidyHome(env.catalog.home()) }
     val ready = rememberOffline()?.ready.orEmpty()
     SkyBox { Column(Modifier.fillMaxSize()) {
@@ -99,7 +102,9 @@ fun SimpleShell() {
                     Leave(Modifier.padding(horizontal = 24.dp)) { asking = true }
                 }
                 is Load.Done -> {
-                    val items = remember(s.value, at) { easyItems(s.value, at) }
+                    val first = remember(s.value, at) { easyItems(s.value, at) }
+                    val further = remember(at, env.store.profile?.id) { Further() }
+                    val items = first.take(further.shown) + further.found.filter { f -> first.none { (it.seriesId ?: it.id) == f.id } }
                     // Two to a line from a small tablet on: more than one choice, and every name above the bar.
                     val cols = if (windowWide() >= 600) 2 else 1
                     val whole: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
@@ -114,6 +119,14 @@ fun SimpleShell() {
                             if (at == Easy.CarryOn && ready.isNotEmpty()) item(key = "ready", span = whole) { EasyReady(0.dp) }
                             if (items.isEmpty()) item(key = "none", span = whole) { T(if (at == Easy.CarryOn) "Nothing begun yet. Tap Films or Series below." else "Nothing here yet.", Type.headline) }
                             items(items, key = { it.id }) { EasyCard(it) }
+                            // Twelve are few enough to take in. More come at a tap, first from Home's rows, then from all there is.
+                            val left = first.size - further.shown
+                            if (left > 0 || at != Easy.CarryOn && !further.end) item(key = "more", span = whole) {
+                                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                                WideButton(if (further.busy) "One moment…" else if (at == Easy.CarryOn) "Show $left more" else "More ${at.word.lowercase()}", Icons.plus) {
+                                    if (left > 0) further.shown += EASY_CARDS else scope.launch { further.fetch(env, at == Easy.Films, first.map { it.seriesId ?: it.id }.toSet()) }
+                                }
+                            }
                             item(key = "leave", span = whole) { Leave { asking = true } }
                         }
                     }
@@ -149,13 +162,35 @@ private fun Leave(modifier: Modifier = Modifier, onTap: () -> Unit) = Row(modifi
     T("Grown-ups", Type.lead, color = G.muted)
 }
 
-/** What one of the three choices shows: each title once, few enough to take in. */
+/** What stands under the first pictures of a page once more were asked for. */
+private class Further {
+    var shown by mutableStateOf(EASY_CARDS)
+    var found by mutableStateOf(emptyList<Item>())
+    var busy by mutableStateOf(false)
+    var end by mutableStateOf(false)
+    private var cursor: String? = null
+
+    /** The next page of all films or series, newest first. One that brings nothing but what stands here already, [seen], is no answer: the page after it is asked for. */
+    suspend fun fetch(env: TouchEnv, films: Boolean, seen: Set<String>) {
+        if (busy || end) return
+        busy = true
+        try { do {
+            val before = found.count { it.id !in seen }
+            val p = env.catalog.query(app.aurora.touch.library.BrowseFilter(type = if (films) "movie" else "series", sort = "added_at").toQuery(foreignApart = Prefs.foreignApart).copy(cursor = cursor, limit = EASY_CARDS * 2, skipTotal = true))
+            found = (found + p.items).distinctBy { it.id }
+            cursor = p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
+            end = cursor == null
+        } while (!end && found.count { it.id !in seen } == before) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Notice.show(NO_REACH) } finally { busy = false }
+    }
+}
+
+/** What one of the three choices shows: each title once. */
 private fun easyItems(rows: List<app.aurora.silo.HomeSection>, at: Easy): List<Item> {
     val resume = rows.filter { it.id == CW_FILMS || it.id == CW_SERIES }.flatMap { it.items }
     return when (at) {
         Easy.CarryOn -> resume.sortedByDescending { it.progressUpdatedAt.orEmpty() }
         else -> rows.filter { it.id != CW_FILMS && it.id != CW_SERIES }.flatMap { it.items }.filter { if (at == Easy.Films) !it.isEpisode && !it.isSeries else it.isEpisode || it.isSeries }
-    }.distinctBy { it.seriesId ?: it.id }.take(EASY_CARDS)
+    }.distinctBy { it.seriesId ?: it.id }
 }
 
 @Composable

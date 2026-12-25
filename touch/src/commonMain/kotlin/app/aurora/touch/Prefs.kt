@@ -29,6 +29,8 @@ object Prefs {
     var look by mutableStateOf("aurora"); private set
     /** off, imdb, rt or best. */
     var cardScore by mutableStateOf("off"); private set
+    /** Titles in other languages stand in International alone. False: among all titles too. */
+    var foreignApart by mutableStateOf(true); private set
     /** Keeps an unseen film's plot off its page until a tap. */
     var hidePlots by mutableStateOf(false); private set
     /** Seconds before the next episode starts by itself. 0: never. */
@@ -70,6 +72,7 @@ object Prefs {
         kidsLook = app.aurora.silo.look.Looks.child(read("kidsLook")).id
         cardScore = read("cardScore") ?: "off"
         hidePlots = read("hidePlots") == "true"
+        foreignApart = read("foreignApart") != "false"
         nextCountdown = read("nextCountdown")?.toIntOrNull() ?: 10
         resumeRewind = read("resumeRewind")?.toIntOrNull() ?: 5
         pictureFit = read("pictureFit")?.takeIf { it == "fill" } ?: "fit"
@@ -95,6 +98,8 @@ object Prefs {
     fun chooseLook(v: String) { look = v; write("look", v); Look.id = v }
     fun chooseKidsLook(v: String) { kidsLook = v; write("kidsLook", v); if (KidsMode.on) Look.child(v) }
     fun chooseCardScore(v: String) { cardScore = v; write("cardScore", v) }
+    /** What was read under the other choice is let go, and what is in view is asked for again. */
+    fun chooseForeignApart(v: Boolean) { if (v == foreignApart) return; foreignApart = v; write("foreignApart", v.toString()); Memo.clear(); app.aurora.touch.library.Books.forget(); Fresh.ask() }
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }
     fun chooseResumeRewind(v: Int) { resumeRewind = v; write("resumeRewind", v.toString()) }

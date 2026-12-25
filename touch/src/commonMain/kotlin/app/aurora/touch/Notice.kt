@@ -72,9 +72,10 @@ import kotlin.math.abs
 object Notice {
     const val UNDO_MS = 5_000L
     private const val SHOW_MS = 2_800L
+    private const val OFFER_MS = 6_000L
 
     /** One line. [deeds] are the acts it can still take back, the oldest first. */
-    class Line internal constructor(val text: String, internal val deeds: List<Deed>) {
+    class Line internal constructor(val text: String, internal val deeds: List<Deed>, val word: String? = null, val act: (() -> Unit)? = null) {
         val undo: (() -> Unit)? get() = if (deeds.isEmpty()) null else ({ deeds.asReversed().forEach { it.undo() } })
     }
 
@@ -94,9 +95,13 @@ object Notice {
     /** Outlives the page the tap was on. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun show(line: String) {
-        val l = Line(line, emptyList())
-        if (this.line?.undo != null) beside = l else { beside = null; this.line = l }
+    fun show(line: String) = put(Line(line, emptyList()))
+
+    /** Says [text] with a button, [word], that leads on: "Waits for Wi-Fi", Settings. It stands longer, for there is something to press. */
+    fun offer(text: String, word: String, act: () -> Unit) = put(Line(text, emptyList(), word, act))
+
+    private fun put(l: Line) {
+        if (this.line?.undo != null) beside = l else { beside = null; line = l }
     }
 
     /**
@@ -146,8 +151,8 @@ object Notice {
         OnLeave { beside = null; settle() }
         val patience = androidx.compose.ui.platform.LocalAccessibilityManager.current
         listOf(line, beside).forEach { now -> LaunchedEffect(now) { if (now != null) {
-            val time = if (now.undo != null) UNDO_MS else SHOW_MS
-            kotlinx.coroutines.delay(patience?.calculateRecommendedTimeoutMillis(time, containsText = true, containsControls = now.undo != null) ?: time)
+            val time = if (now.undo != null) UNDO_MS else if (now.act != null) OFFER_MS else SHOW_MS
+            kotlinx.coroutines.delay(patience?.calculateRecommendedTimeoutMillis(time, containsText = true, containsControls = now.undo != null || now.act != null) ?: time)
             away(now)
         } } }
         // Kept while the pill fades, so it does not empty as it goes.
@@ -171,6 +176,14 @@ object Notice {
         }
     }
 
+    /** The button of [l] was pressed: its line has done its work. */
+    private fun lead(l: Line) { away(l); l.act?.invoke() }
+
+    @Composable
+    private fun Press(word: String, act: () -> Unit) = Box(Modifier.padding(start = 8.dp).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = act).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        T(word, Type.label, color = if (G.light) G.accent else G.lit(G.accent), weight = FontWeight.Bold, maxLines = 1)
+    }
+
     @Composable
     private fun Said(l: Line, second: Line?) {
         val shape = RoundedCornerShape(G.rPanel)
@@ -186,16 +199,17 @@ object Notice {
                     ) { change, by -> change.consume(); drawn = Offset(drawn.x + by.x, (drawn.y + by.y).coerceAtLeast(0f)) }
                 }
                 .widthIn(max = 520.dp).shadow(18.dp, shape).clip(shape).background(G.surfaceHi)
-                .padding(start = 16.dp, end = if (l.undo != null) 8.dp else 16.dp)
+                .padding(start = 16.dp, end = if (l.undo != null || l.act != null) 8.dp else 16.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite; dismiss("Send this away") { sweep(); true } },
         ) {
             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(l.text, Type.label, Modifier.weight(1f, fill = false).padding(vertical = 8.dp), color = G.ink, weight = FontWeight.Medium, maxLines = 3)
-                if (l.undo != null) Box(Modifier.padding(start = 8.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { takeBack() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                    T("Undo", Type.label, color = if (G.light) G.accent else G.lit(G.accent), weight = FontWeight.Bold)
-                }
+                if (l.undo != null) Press("Undo") { takeBack() } else if (l.act != null) Press(l.word.orEmpty()) { lead(l) }
             }
-            if (second != null) T(second.text, Type.meta, Modifier.padding(end = 8.dp, bottom = 12.dp), color = G.inkDim, maxLines = 3)
+            if (second != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                T(second.text, Type.meta, Modifier.weight(1f, fill = false).padding(end = 8.dp, bottom = 12.dp), color = G.inkDim, maxLines = 3)
+                if (second.act != null) Press(second.word.orEmpty()) { lead(second) }
+            }
         }
     }
 }

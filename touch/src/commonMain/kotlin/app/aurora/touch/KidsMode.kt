@@ -485,6 +485,8 @@ class GrownUpSum(val a: Int, val b: Int) {
 internal object GrownUps {
     var asking by mutableStateOf(false)
     private var passed by mutableStateOf(false)
+    /** The account's password was right: with no PIN and no screen lock it opens the whole list. */
+    private var proved by mutableStateOf(false)
     private const val PIN_ASKED = "kids.pin.asked"
     /** What follows the PIN that is asked for before Kids mode begins, while that pad stands. */
     private var offered by mutableStateOf<(() -> Unit)?>(null)
@@ -501,7 +503,7 @@ internal object GrownUps {
     private fun toProfiles(env: TouchEnv, nav: Nav) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
     fun drop() { shut(); offered = null }
     /** The app left the screen: the door closes behind whoever had it open. */
-    fun shut() { asking = false; passed = false }
+    fun shut() { asking = false; passed = false; proved = false }
 
     /** That pad, drawn by the app's root: the page that turned Kids mode on is gone by then. */
     @Composable
@@ -509,7 +511,7 @@ internal object GrownUps {
         val env = LocalEnv.current
         val then = offered ?: return
         val lock = env.deviceLock() != null
-        PinSetUp("Set a PIN before you hand it over", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out." + if (lock) "" else " Without them, and with no screen lock on this device, those stay shut.", { offered = null; then() }, later = if (lock) "Use the screen lock for now" else "Go on without a PIN") {
+        PinSetUp("Set a PIN before you hand it over", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out." + if (lock) "" else " Without them, and with no screen lock on this device, only your Silo password does.", { offered = null; then() }, later = if (lock) "Use the screen lock for now" else "Go on without a PIN") {
             Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now")
         }
     }
@@ -528,14 +530,14 @@ internal object GrownUps {
     /**
      * What a child must not do alone, a PIN not being set: this device's own screen lock opens it, Switch
      * profile too. A child who knows the times table passes a sum, so where there is neither PIN nor lock
-     * the sum opens nothing that could harm: see [Harmless].
+     * the sum opens nothing that could harm, and the account's password the rest: see [Harmless].
      */
     fun guarded(env: TouchEnv, act: () -> Unit) { val lock = env.deviceLock(); if (Prefs.grownPin.isEmpty() && lock != null) lock(act) else act() }
 
     /** The pad before anything a child should not do alone: the PIN when there is one, else a sum. */
     @Composable
     fun Door(onClose: () -> Unit, onPass: () -> Unit) {
-        val forgot = rememberForgotPin()
+        val forgot = rememberForgotPin(simple = false, then = onPass)
         val pin = Prefs.grownPin
         val sum = remember { GrownUpSum.of(seed()) }
         if (pin.isNotEmpty()) PadSheet("Grown-ups only", "Enter the PIN", SimpleLock.DIGITS, hide = true, guard = "grown", forgot = forgot, onClose = onClose) { typed ->
@@ -556,7 +558,7 @@ internal object GrownUps {
         LaunchedEffect(asking, lock) { if (asking && lock) { asking = false; passed = true } }
         if (asking && !lock) Door({ asking = false }) { asking = false; passed = true }
         // The demo is nobody's child: there the sum opens all of it.
-        if (passed && Prefs.grownPin.isEmpty() && !lock && !env.demo) Harmless(env, nav) { passed = false }
+        if (passed && Prefs.grownPin.isEmpty() && !lock && !env.demo && !proved) Harmless(env, nav) { passed = false }
         else if (passed) ActSheet(listOfNotNull(
             // A grown-up who turned it on by hand turns it off here; a child's own profile has it by right.
             Act("Turn off Kids mode", Icons.kids) { guarded(env) {
@@ -568,22 +570,23 @@ internal object GrownUps {
             Act("Switch profile", Icons.person) { guarded(env) { toProfiles(env, nav) } },
             Act("Settings", Icons.gear) { guarded(env) { nav.open(Page.Settings()) } },
             Act(if (env.demo) "Leave the demo" else "Sign out", Icons.leave) { guarded(env) { leave() } },
-        ), { passed = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
+        ), { passed = false; proved = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
     }
 
     /**
      * Neither a PIN nor a screen lock: what the sum may open. Another child's profile, where its pages are a
-     * child's too and its age limit no higher than this one's, and the words for a grown-up on how to open the rest.
+     * child's too and its age limit no higher than this one's. The password of the account opens the rest.
      */
     @Composable
     private fun Harmless(env: TouchEnv, nav: Nav, onClose: () -> Unit) {
         val mine = env.store.profile?.id
         val load = rememberLoad("harmless", mine) { env.catalog.profiles().filter { p -> p.id != mine && p.isChild && !p.hasPin && KidsMode.opensFor(env, p) && Kids.level(Prefs.levelOf(p.id)) <= Kids.level(Prefs.kidsLevel) } }
-        ActSheet((load.state as? Load.Done)?.value.orEmpty().map { p -> Act("Switch to ${p.name}", Icons.person) { env.store.profileToken = null; env.store.profile = p; nav.reset(Gate.Library) } }, onClose) {
+        ActSheet((load.state as? Load.Done)?.value.orEmpty().map { p -> Act("Switch to ${p.name}", Icons.person) { env.store.profileToken = null; env.store.profile = p; nav.reset(Gate.Library) } } +
+            Act("Use the Silo password", Icons.lock) { Proof.password("It opens Settings, the other profiles, Sign out and the way out of Kids mode.") { proved = true; passed = true } }, onClose) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp)) {
                 T("Grown-ups", Type.lead)
                 Gap(h = 8.dp)
-                T("The way out of Kids mode needs a screen lock. Set one in this device's own settings, then come back here: it opens Settings, the other profiles and Sign out.", Type.body, maxLines = 8)
+                T("Your Silo password opens Settings, the other profiles and Sign out. With a PIN, or a screen lock on this device, there is nothing to type.", Type.body, maxLines = 8)
             }
         }
     }

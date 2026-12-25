@@ -58,6 +58,7 @@ object Icons {
     val arrowRight = icon("arrowRight", stroke = "M5 12h14M13 6l6 6-6 6", width = 2.4f)
     val shuffle = icon("shuffle", stroke = "M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5")
     val chevronUp = icon("chevronUp", stroke = "M6 15l6-6 6 6", width = 2.4f)
+    val toTop = icon("toTop", stroke = "M5 5h14M6 18l6-6 6 6", width = 2.4f)
     val chevronDown = icon("chevronDown", stroke = "M6 9l6 6 6-6", width = 2.4f)
     val chevronRight = icon("chevronRight", stroke = "M9 6l6 6-6 6", width = 2.4f)
     val close = icon("close", stroke = "M6 6l12 12M18 6L6 18", width = 2.4f)
