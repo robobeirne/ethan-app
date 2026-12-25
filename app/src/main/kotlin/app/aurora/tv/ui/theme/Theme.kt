@@ -56,9 +56,11 @@ object G {
         if (p.accent == p.accentTo) androidx.compose.ui.graphics.SolidColor(accent) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(p.accent, p.accentTo))
     /** Errors and warnings keep red, whatever the accent. */
     val alert = Color(0xFFFF6B5E)
-    val focus: Color get() = p.focus
-    val onFocus: Color get() = p.onFocus
-    val onFocusDim: Color get() = p.onFocus.copy(alpha = if (p.strong) 0.92f else 0.68f)
+    /** What you stand on. Over a film it is white in every look: the one colour there is the film's own, on its line. */
+    val focus: Color get() = if (Look.film) Color.White else p.focus
+    val onFocus: Color get() = if (Look.film) OVER_WHITE else p.onFocus
+    private val OVER_WHITE = Color(0xFF101114)
+    val onFocusDim: Color get() = onFocus.copy(alpha = if (p.strong) 0.92f else 0.68f)
     val good = Color(0xFF46C96E)
     val fair = Color(0xFFF0B43C)
     val poor = Color(0xFFE5574B)

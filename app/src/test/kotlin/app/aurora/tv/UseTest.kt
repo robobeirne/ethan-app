@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -76,11 +75,14 @@ class UsePlayerTest : UseBase() {
         assertEquals("Left of Play is the timer", "Sleep timer", focusedLabel())
         snap("use-bar-sleep")
         keys(listOf(OK), 900)
-        assertEquals("on the time most people pick", "30 min", focusedLabel())
+        assertTrue("on the time most people pick: ${focusedLabel()}", focusedLabel().startsWith("30 min"))
         snap("use-sleep-sheet")
         keys(listOf(OK), 900)
         assertTrue("it counts down: ${focusedLabel()}", has("Sleep in 30 minutes"))
         assertFalse("and the sheet has gone", has("End of film"))
+        assertEquals("back on Play, so OK pauses", "Pause", focusedLabel())
+        keys(listOf(L), 400)
+        assertTrue("the timer, one press away: ${focusedLabel()}", "Sleep in 30 minutes" in focusedLabel())
         keys(listOf(R), 400)
         assertEquals("Right from it is Play again", "Pause", focusedLabel())
     }
@@ -89,9 +91,9 @@ class UsePlayerTest : UseBase() {
         play("m3", 600.0)
         keys(listOf(Key.Info), 1200)
         assertTrue("on the parts, not on a speed: ${focusedLabel()}", focusedLabel().startsWith("Speed"))
-        keys(listOf(R, R), 600)
+        keys(listOf(D, D), 600)
         assertTrue(focusedLabel(), focusedLabel().startsWith("Picture"))
-        keys(listOf(D, OK), 600)
+        keys(listOf(R, OK), 600)
         back(600)
         keys(listOf(Key.Info), 1200)
         assertTrue("back on what was changed last: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
@@ -100,20 +102,24 @@ class UsePlayerTest : UseBase() {
 
     @Test fun theStripTicksAndTimesAndMarks() {
         play("s0e1x4", 900.0)
+        keys(listOf(D), 600)
         click("Episodes", 2500)
         assertTrue("the length: ${all()}", all().any { Regex("\\d+m").matches(it) })
         assertTrue("the playing one says so: ${focusedLabel()}", focusedLabel().endsWith("now playing"))
         keys(listOf(R), 700)
-        val ep = focusedLabel()
-        assertFalse(ep, ep.contains("watched", true))
+        // The demo's next episode has been seen: its mark goes and comes back.
+        val was = focusedLabel()
+        fun seen() = focusedLabel().contains("watched", true)
+        val before = seen()
         keys(listOf(Key.Menu), 900)
-        assertTrue("${all()}", has("Mark as watched") && has("Start from the beginning"))
+        val mark = if (before) "Mark as unwatched" else "Mark as watched"
+        assertTrue("${all()}", has(mark) && has("Play S1:E5"))
         snap("use-strip-menu")
-        click("Mark as watched", 1200)
+        click(mark, 1200)
         snap("use-strip")
-        assertTrue("ticked at once: ${focusedLabel()}", focusedLabel().contains("watched", true))
+        assertEquals("marked at once: ${focusedLabel()}", !before, seen())
         rule.runOnUiThread { Undo.take() }; settle(900)
-        assertFalse("and Menu takes it back: ${focusedLabel()}", focusedLabel().contains("watched", true))
+        assertEquals("and Menu takes it back", was, focusedLabel())
     }
 
     @Test fun aKeyIsToldOncePerFilmAndFiveTimesInAll() {
@@ -154,7 +160,7 @@ class UseSettingsTest : UseBase() {
     /** What people type, and what must stand among the answers. */
     private val asked = mapOf(
         "password" to "Password", "server" to "Server", "text size" to "Text size", "screen reader" to "Screen reader", "voiceview" to "Screen reader",
-        "log out" to "Sign out", "contrast" to "Stronger contrast", "bigger" to "Text size", "sign out" to "Sign out", "remote" to "Remote keys", "email" to "Notifications", "bedtime" to "Sleep timer",
+        "log out" to "Leave the demo library", "contrast" to "Stronger contrast", "bigger" to "Text size", "sign out" to "Sign out", "remote" to "Remote keys", "email" to "Daily digest", "bedtime" to "Sleep timer",
     )
 
     private fun key(says: String) {
@@ -241,7 +247,6 @@ class UseSettingsTest : UseBase() {
         val mine = runBlocking { c.subtitleStyle() }.copy(fontSize = "xxlarge")
         runBlocking { c.saveSubtitleStyle(mine) }
         show(Route.SubtitleStyle); settle(800)
-        repeat(3) { scroller().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2000f) }; settle(200) }
         click("Reset", 1200)
         assertEquals("Subtitle style reset", Undo.text)
         rule.runOnUiThread { Undo.take() }; settle(1200)
@@ -255,7 +260,7 @@ class UseLargestTest : UseBase() {
     private fun cut(): Set<String> = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().flatMap { n ->
         val got = mutableListOf<TextLayoutResult>()
         rule.runOnUiThread { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(got) }
-        got.filter { r -> r.hasVisualOverflow || (0 until r.lineCount).any(r::isLineEllipsized) }.map { it.layoutInput.text.text }
+        got.filter { r -> (r.lineCount == 1 && r.multiParagraph.maxIntrinsicWidth > r.size.width + 1) || r.multiParagraph.didExceedMaxLines || (0 until r.lineCount).any(r::isLineEllipsized) }.map { it.layoutInput.text.text.replace(Regex("\\d"), "0") }
     }.toSet()
 
     /** Words which run on for lines are cut at every size: the page holds a summary, and its panel the whole. */

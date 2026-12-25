@@ -97,6 +97,8 @@ object Look {
     private var child by mutableStateOf<Palette?>(null)
     /** True on pages that belong to a film, and in the player: the room goes dark whatever the look. */
     var stage by mutableStateOf(false)
+    /** True in the player, whose buttons are white in every look. */
+    var film by mutableStateOf(false)
 
     val now: Palette get() = (child ?: chosen).let { p -> if (stage && p.spec.stage != null) of(Looks.onStage(p.spec)) else p }
     /** The profile's own look, by name. An unknown name falls back to Aurora. */

@@ -45,6 +45,8 @@ enum class TextSize(val key: String, val label: String, private val steps: List<
 
     companion object {
         var now by mutableStateOf(Normal)
+        /** The lines a short text takes where one is enough at Normal: grown letters go on to a second. */
+        val shortLines: Int get() = if (now == Normal) 1 else 2
         fun of(key: String): TextSize = entries.firstOrNull { it.key == key } ?: Normal
     }
 }

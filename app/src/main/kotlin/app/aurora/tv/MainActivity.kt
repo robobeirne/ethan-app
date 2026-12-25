@@ -19,7 +19,6 @@ import app.aurora.tv.ui.nav.Tab
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -47,7 +46,6 @@ import app.aurora.tv.ui.screens.MainScreen
 import app.aurora.tv.ui.screens.ProfilesScreen
 import app.aurora.tv.ui.screens.SignInScreen
 import app.aurora.tv.ui.player.PlayerScreen
-import app.aurora.tv.ui.theme.G
 
 class MainActivity : ComponentActivity() {
     private val link = mutableStateOf<Route?>(null)
@@ -185,6 +183,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             // A film's own pages and the player lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
             remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
+            val film = nav.current is Route.Player
+            remember(film) { app.aurora.tv.ui.theme.Look.film = film }
             NavHost(nav) { route ->
                 when (route) {
                     Route.Connect -> ConnectScreen()

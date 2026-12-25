@@ -96,9 +96,9 @@ import kotlinx.datetime.toKotlinLocalTime
  */
 
 /** How far up the screen the bar reaches with its buttons, and the share of the picture subtitles keep clear of. */
-internal val BAR_H = 180.dp
+internal val BAR_H = 184.dp
 /** The line under the buttons, while it still shows. */
-internal val HINT_H = 26.dp
+internal val HINT_H = 42.dp
 internal const val BAR_SHARE = 0.35f
 /** The same for the quiet line a film opens with. */
 internal const val QUIET_SHARE = 0.17f
@@ -169,7 +169,7 @@ internal fun AnimatedVisibilityScope.Controls(
         Box(Modifier.fillMaxWidth().height(180.dp).background(easedShade(G.artShade, 0.74f, up = true)))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (open) 280.dp else 200.dp).background(easedShade(G.artShade, if (open) 0.97f else 0.82f)))
 
-        FilmName(w, channel, Modifier.then(fromAbove).padding(start = G.safeX, top = G.safeTop))
+        FilmName(w, channel, Modifier.then(fromAbove).padding(start = G.contentX, top = G.safeTop))
 
         // The clock, and when this ends at the speed it plays, on one line. What the stream is made of is in the Playback sheet.
         Column(Modifier.align(Alignment.TopEnd).then(fromAbove).padding(top = G.safeTop, end = G.safeX), horizontalAlignment = Alignment.End) {
@@ -182,7 +182,7 @@ internal fun AnimatedVisibilityScope.Controls(
             if (sleep != null) { Gap(h = 8.dp); Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.moon, 14.dp, G.onArtDim); Gap(w = 8.dp); T(sleep, Type.label, color = G.onArtDim, maxLines = 1) } }
         }
 
-        Column(Modifier.align(Alignment.BottomStart).then(fromBelow).fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom)) {
+        Column(Modifier.align(Alignment.BottomStart).then(fromBelow).fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = G.safeBottom)) {
             Scrubber(pos(), dur, scrubSec, trick, w, scrubFocus, onScrub, onCommitScrub, chapters, onToggle = onPlayPause, marks = marks, onUp = onUp, back = back, forward = forward, live = open)
             // The buttons push the line up as they come, so the line of the opening becomes the line of the bar.
             AnimatedVisibility(open, enter = fadeIn(Motion.soft()) + expandVertically(Motion.soft(), clip = false), exit = fadeOut(Motion.soft()) + shrinkVertically(Motion.soft(), clip = false)) {
@@ -225,8 +225,8 @@ internal fun AnimatedVisibilityScope.Controls(
                         var said by remember { mutableStateOf(true) }
                         LaunchedEffect(Unit) { if (onMore != null) MoreHint.shown(context); delay(MoreHint.STAY_MS); said = false }
                         val lit by animateFloatAsState(if (said) 1f else 0f, Motion.soft(), label = "hint")
-                        Row(Modifier.height(HINT_H).padding(top = 8.dp).graphicsLayer { alpha = lit }, verticalAlignment = Alignment.CenterVertically) {
-                        if (onMore != null) { Icon(Icons.chevronDown, 14.dp, G.onArtDim); Gap(w = 8.dp); T("Continue Watching and cast", Type.caption, color = G.onArtDim, maxLines = 1) }
+                        Row(Modifier.height(HINT_H).padding(top = 16.dp).graphicsLayer { alpha = lit }, verticalAlignment = Alignment.CenterVertically) {
+                        if (onMore != null) { val c = G.onArt.copy(alpha = 0.7f); Icon(Icons.chevronDown, 14.dp, c); Gap(w = 8.dp); T("Continue Watching and cast", Type.caption, color = c, maxLines = 1) }
                         }
                     }
                 }
@@ -256,7 +256,7 @@ internal class BarWord(val label: String, val icon: androidx.compose.ui.graphics
 /** The name of the button which opens the sleep timer. */
 internal const val SLEEP_BUTTON = "Sleep timer"
 /** From margin to margin. */
-private val BAR_W = 960.dp - G.safeX * 2
+private val BAR_W = 960.dp - G.contentX - G.safeX
 /** What gives up its word first when a row is too full, such as an episode's in the largest letters. The rest keep theirs as long as they can. */
 private val GIVES_UP = listOf(SLEEP_BUTTON, "Chapters", "Jump to", "Episodes", "Guide", "Playback", "Next channel", "Next episode", "Next")
 

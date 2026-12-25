@@ -1,10 +1,6 @@
 package app.aurora.tv
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performSemanticsAction
 import app.aurora.silo.Account
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Navigator
@@ -25,13 +21,14 @@ import org.junit.Test
 class UseSignInTest : UseBase() {
     private val server = MockWebServer()
     private var who = "7"
+    private var approved = true
     private val url get() = server.url("/").toString().trimEnd('/')
 
     @Before fun serve() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
                 "/api/v2/auth/device/start" -> json("""{"device_code":"dc","user_code":"48217730","verification_uri":"https://silo.example.com/activate","verification_uri_complete":"https://silo.example.com/activate?code=48217730","expires_in":900,"interval":2}""", 201)
-                "/api/v2/auth/device/poll" -> json("""{"status":"approved","opened":true,"poll_after":2,"profile_id":"","profile_token":"","tokens":{"access_token":"new","refresh_token":"new-r","user":{"id":"$who","username":"alex"}}}""")
+                "/api/v2/auth/device/poll" -> if (!approved) json("""{"status":"pending","opened":false,"poll_after":2}""") else json("""{"status":"approved","opened":true,"poll_after":2,"profile_id":"","profile_token":"","tokens":{"access_token":"new","refresh_token":"new-r","user":{"id":"$who","username":"alex"}}}""")
                 else -> json("""{"title":"Not found","status":404}""", 404)
             }
         }
@@ -50,7 +47,7 @@ class UseSignInTest : UseBase() {
     private fun check() = rule.setContent { CompositionLocalProvider(LocalGraph provides graph, LocalNav provides Navigator(Route.Main())) { ServerCheck(onCancel = {}) { opened++ } } }
 
     @Test fun aSignInThatRanOutSaysSo() {
-        graph.enterDemo(false)
+        graph.enterDemo(false); approved = false
         rule.setContent { AuroraRoot(graph, Route.SignIn(url, "Silo", expired = true)) }; settle(1500)
         snap("use-expired")
         assertTrue("${all()}", has("Your sign-in has expired"))

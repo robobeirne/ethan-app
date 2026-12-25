@@ -9,6 +9,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,12 +59,24 @@ fun Avatar(p: Profile?, size: Dp, modifier: Modifier = Modifier, locked: Boolean
     // A look in black and white keeps one colour nowhere, faces included.
     val color = Faces.of(LocalGraph.current.settings, p?.id).let { G.tint(it) }
     Box(modifier.size(size)) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.18f).compositeOver(color), color, Aurora.cousin(color).copy(alpha = 0.30f).compositeOver(color)))), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(color).facelight(color), contentAlignment = Alignment.Center) {
             if (p?.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
             else T(p?.name?.take(1)?.uppercase() ?: "?", Type.marquee, color = Color.White, size = when { size < 32.dp -> 16.sp; size < 60.dp -> 20.sp; size < 100.dp -> 40.sp; else -> 84.sp })
         }
         if (locked) LockBadge(size, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** The painted light of the app's pages, in one person's colour: a low sun, haze round it, and two hills with their feet in the dark. */
+private fun Modifier.facelight(color: Color): Modifier = drawWithCache {
+    val w = size.width; val h = size.height
+    val dark = Color.Black.copy(alpha = 0.42f).compositeOver(color)
+    val sky = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.24f).compositeOver(color), color, Color.White.copy(alpha = 0.16f).compositeOver(Aurora.cousin(color).copy(alpha = 0.4f).compositeOver(color))), endY = h * 0.72f)
+    val sun = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0f)), Offset(w * 0.72f, h * 0.36f), w * 0.52f)
+    fun hill(from: Float, crest: Float, to: Float) = Path().apply { moveTo(0f, h); lineTo(0f, h * from); cubicTo(w * 0.28f, h * crest, w * 0.62f, h * 0.98f, w, h * to); lineTo(w, h); close() }
+    val far = hill(0.74f, 0.46f, 0.62f); val near = hill(0.92f, 0.70f, 0.80f)
+    val shade = Brush.verticalGradient(listOf(dark, Color.Black.copy(alpha = 0.6f).compositeOver(color)), startY = h * 0.6f, endY = h)
+    onDrawBehind { drawRect(sky); drawRect(sun); if (size.minDimension > 40.dp.toPx()) { drawPath(far, Color.Black.copy(alpha = 0.22f).compositeOver(color)); drawPath(near, shade) } }
 }
 
 /** The small lock on a face's rim. */

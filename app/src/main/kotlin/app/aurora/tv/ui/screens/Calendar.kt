@@ -251,7 +251,7 @@ private fun EventCard(e: CalendarEvent, day: String?, onClick: () -> Unit) {
             }
         }
         Gap(h = 8.dp)
-        T(e.title, Type.label, color = G.ink, maxLines = 1)
+        T(e.title, Type.label, color = G.ink, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
         T(line, Type.meta, color = G.inkDim, maxLines = 1)
         // Under its own date a card is a line taller already: the episode's name waits on its page.
         if (day == null) name?.let { T(it, Type.meta, color = G.muted, maxLines = 1) }

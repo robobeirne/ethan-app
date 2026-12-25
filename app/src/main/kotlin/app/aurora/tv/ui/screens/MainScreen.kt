@@ -499,7 +499,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         }
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
         if (graph.store.profile?.isChild == true || graph.kids) T("Kids", Type.caption, color = if (app.aurora.tv.ui.theme.Look.now.spec.light) G.ink else Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(44.dp), align = TextAlign.Center)
-        if (graph.demo) T("Demo", Type.caption, color = G.muted, size = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(44.dp), align = TextAlign.Center)
+        if (graph.demo) T("Demo", Type.caption, color = G.muted, size = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(56.dp), align = TextAlign.Center)
         // Seven destinations (International joined in 0.47). Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
         val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.World to Icons.globe, Tab.MyList to Icons.bookmark)
         val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all

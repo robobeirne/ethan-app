@@ -242,7 +242,7 @@ internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modi
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 12.dp, bottom = 12.dp)) {
             app.aurora.tv.ui.components.FitLine(name, Type.marquee, listOf(28.sp, 20.sp), color = G.onArt, with = among, plain = Type.title)
             Gap(h = 2.dp)
-            T(line, Type.meta, color = G.onArtDim, maxLines = 1)
+            T(line, Type.meta, color = G.onArtDim, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
         }
     }
 }

@@ -88,7 +88,9 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
         assertTrue(has("Picture"))
-        assertTrue("speeds reach three times", has("3×") && has("2.5×"))
+        keys(List(1) { Key.DirectionRight } + List(8) { Key.DirectionDown }, after = 500)
+        assertTrue("speeds reach three times: ${focusedLabel()}", focusedLabel().startsWith("3×"))
+        keys(listOf(Key.DirectionLeft), after = 500)
         // 0.37: the panel lists its parts on the left. A part's choices show when it is opened.
         click("Picture")
         assertTrue("Fit explains itself", has("The whole picture"))

@@ -83,7 +83,7 @@ private fun NowMark(text: String, modifier: Modifier) = Box(modifier.padding(8.d
 @Composable
 private fun OnTheMargin(content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    val pivot = remember(density) { PivotSpec(with(density) { G.safeX.toPx() }) }
+    val pivot = remember(density) { PivotSpec(with(density) { G.contentX.toPx() }) }
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot, LocalOnArt provides true, content = content)
 }
 
@@ -109,18 +109,18 @@ internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Un
             val list = (seasons.load as? Load.Ready)?.value.orEmpty()
             // The season on show has the focus when the row is entered, from either side.
             if (list.size > 1) CompositionLocalProvider(LocalOnArt provides true) {
-                CardRow(Modifier.focusRestorer(chip), state = rememberLazyListState((list.indexOfFirst { it.number == season } - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardRow(Modifier.focusRestorer(chip), state = rememberLazyListState((list.indexOfFirst { it.number == season } - 2).coerceAtLeast(0)), contentPadding = PaddingValues(start = G.contentX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(list.size) { i ->
                         val s = list[i]
                         PillButton(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, active = s.number == season, onClick = { season = s.number }, focusRequester = if (s.number == season) chip else null)
                     }
                 }
-            } else T("Season ${w.seasonNumber ?: ""}", Type.title, Modifier.padding(start = G.safeX), color = G.onArt)
+            } else T("Season ${w.seasonNumber ?: ""}", Type.title, Modifier.padding(start = G.contentX), color = G.onArt)
             Gap(h = 8.dp)
             Box(Modifier.height(232.dp)) {
                 when (val l = eps.load) {
-                    Load.Loading -> Box(Modifier.padding(start = G.safeX, top = 48.dp)) { Spinner(28.dp, color = G.onArt) }
-                    is Load.Failed -> Row(Modifier.padding(start = G.safeX, top = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 48.dp)) { Spinner(28.dp, color = G.onArt) }
+                    is Load.Failed -> Row(Modifier.padding(start = G.contentX, top = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         T("Couldn’t load the episodes.", Type.body, color = G.onArt); Gap(w = 16.dp)
                         CompositionLocalProvider(LocalOnArt provides true) { PillButton("Try again", onClick = eps::retry, focusRequester = fr) }
                         LaunchedEffect(Unit) { fr.focusSoon() }
@@ -133,7 +133,7 @@ internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Un
                         fun hides(ep: Item) = spoilerSafe && spoils(if (ep.seasonNumber == null) ep.copy(seasonNumber = season) else ep, w)
                         Column {
                             OnTheMargin {
-                                CardRow(Modifier.focusRestorer(fr), state = rememberLazyListState(current), contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
+                                CardRow(Modifier.focusRestorer(fr), state = rememberLazyListState(current), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
                                     itemsIndexed(episodes, key = { _, it -> it.id }) { i, ep ->
                                         Column(Modifier.width(EPISODE_W)) {
                                             Focusable({ onPick(ep.id, null) }, Modifier.width(EPISODE_W).height(EPISODE_W * 9 / 16), RoundedCornerShape(G.cardRadius), scale = 1f, focusRequester = if (i == current) fr else null, onFocus = { if (it) told = i }, onLongClick = { menu = ep },
@@ -153,7 +153,7 @@ internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Un
                                 }
                             }
                             Gap(h = 8.dp)
-                            episodes.getOrNull(told)?.takeIf { !hides(it) }?.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, Modifier.padding(start = G.safeX).width(EPISODE_W * 3 + STRIP_GAP * 2), color = G.onArt, maxLines = 3) }
+                            episodes.getOrNull(told)?.takeIf { !hides(it) }?.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, Modifier.padding(start = G.contentX).width(EPISODE_W * 3 + STRIP_GAP * 2), color = G.onArt, maxLines = 3) }
                         }
                         // Focus goes to the playing episode once; switching season leaves it on the chips.
                         if (!placed) LaunchedEffect(Unit) { delay(16); fr.focusSoon(); placed = true }
@@ -192,9 +192,9 @@ internal fun ChaptersStrip(stops: Stops, pos: () -> Double, w: Item, tiles: Tile
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(320.dp).background(easedShade(G.artShade, 0.94f)))
         Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) {
-            T(if (stops.even) "Jump to" else "Chapters", Type.title, Modifier.padding(start = G.safeX), color = G.onArt, shadow = true)
+            T(if (stops.even) "Jump to" else "Chapters", Type.title, Modifier.padding(start = G.contentX), color = G.onArt, shadow = true)
             OnTheMargin {
-                CardRow(state = rememberLazyListState(opened), contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
+                CardRow(state = rememberLazyListState(opened), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
                     itemsIndexed(list, key = { _, c -> c.index }) { i, c ->
                         val name = c.title.ifBlank { if (stops.even) clock(c.start) else "Chapter ${i + 1}" }
                         Column(Modifier.width(CHAPTER_W)) {

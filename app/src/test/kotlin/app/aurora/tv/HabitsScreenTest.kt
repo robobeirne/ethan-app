@@ -234,9 +234,8 @@ class HabitsScreenTest {
     @Test fun simpleModeIsSetUpWithAPinEnteredTwice() {
         show(Route.SimpleSetup)
         assertTrue(has("Simple mode"))
-        assertTrue(has("OK plays at once"))
         snap("146-simple-mode-setup")
-        assertEquals("Choose a PIN and turn it on", focusedLabel())
+        assertTrue(focusedLabel(), focusedLabel().startsWith("Simple mode, choose a PIN and turn it on") && "OK plays at once" in focusedLabel())
         keys(listOf(Key.Enter))
         assertTrue(has("Choose a 4-digit PIN"))
         keys(List(4) { Key.Enter }, after = 1200)

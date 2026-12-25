@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,9 +29,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.draw.clip
@@ -57,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
 import app.aurora.silo.SectionSetting
 import app.aurora.silo.SubtitleStyle
@@ -440,7 +438,7 @@ private val BOX_CORNER = 8.dp
 @Composable
 fun SubtitleSample(s: SubtitleStyle, text: String) {
     val px = (540 * s.heightFraction).coerceAtMost(40f)
-    val family = when (s.fontFamily) { "serif" -> FontFamily.Serif; "monospace" -> FontFamily.Monospace; else -> FontFamily.SansSerif }
+    val family = when (s.fontFamily) { "serif" -> FontFamily.Serif; "monospace" -> FontFamily.Monospace; else -> app.aurora.tv.ui.theme.Letters }
     val base = TextStyle(color = parseHex(s.fontColor, s.textOpacity / 100f), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { px.dp.toSp() }, lineHeight = 1.25.em, fontFamily = family, fontWeight = FontWeight.SemiBold,
         shadow = if (s.backgroundStyle == "shadow") Shadow(Color(0xE6000000), Offset(2f, 2f), 6f) else null)
     Box(Modifier.background(if (s.backgroundStyle == "box") parseHex(s.backgroundColor, s.backgroundOpacity / 100f) else Color.Transparent, RoundedCornerShape(BOX_CORNER)).padding(horizontal = 12.dp, vertical = 4.dp)) {
@@ -451,10 +449,10 @@ fun SubtitleSample(s: SubtitleStyle, text: String) {
 
 /** Draws one subtitle the way the player will, sized to the box it sits in. */
 @Composable
-fun SubtitlePreview(s: SubtitleStyle, text: String, modifier: Modifier, covered: Float = 0f) {
+fun SubtitlePreview(s: SubtitleStyle, text: String, modifier: Modifier, covered: Float = 0f, widest: Dp = Dp.Unspecified) {
     BoxWithConstraints(modifier) {
         val px = maxHeight.value * s.heightFraction
-        val family = when (s.fontFamily) { "serif" -> FontFamily.Serif; "monospace" -> FontFamily.Monospace; else -> FontFamily.SansSerif }
+        val family = when (s.fontFamily) { "serif" -> FontFamily.Serif; "monospace" -> FontFamily.Monospace; else -> app.aurora.tv.ui.theme.Letters }
         val ink = parseHex(s.fontColor, s.textOpacity / 100f)
         val base = TextStyle(color = ink, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { px.dp.toSp() }, lineHeight = 1.25.em, fontFamily = family, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             shadow = if (s.backgroundStyle == "shadow") Shadow(Color(0xE6000000), Offset(2f, 2f), 6f) else null)
@@ -462,7 +460,7 @@ fun SubtitlePreview(s: SubtitleStyle, text: String, modifier: Modifier, covered:
         val pad: Dp = when (s.position) { "lower-third" -> maxHeight * maxOf(0.22f, covered); "top" -> maxHeight * 0.07f; else -> maxHeight * maxOf(0.07f, covered) }
         Box(Modifier.fillMaxSize().padding(top = if (s.position == "top") pad else 0.dp, bottom = if (s.position != "top") pad else 0.dp), contentAlignment = align) {
             val boxBg = if (s.backgroundStyle == "box") parseHex(s.backgroundColor, s.backgroundOpacity / 100f) else Color.Transparent
-            Box(Modifier.background(boxBg, RoundedCornerShape(BOX_CORNER)).padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Box(Modifier.widthIn(max = widest).background(boxBg, RoundedCornerShape(BOX_CORNER)).padding(horizontal = 12.dp, vertical = 4.dp)) {
                 if (s.backgroundStyle == "outline" || s.textOutline) BasicText(text, style = base.copy(color = parseHex(s.textOutlineColor), drawStyle = Stroke(width = px / 7f), shadow = null))
                 BasicText(text, style = base)
             }

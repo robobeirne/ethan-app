@@ -9,7 +9,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.nav.Tab
 import org.junit.Test
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -214,8 +213,9 @@ class Screens3Test : ScreensBase() {
         rule.onNodeWithText("Add a row").performClick(); settle(1200)
         snap("68-add-row")
         rule.onNodeWithText("Hidden Gems").performClick(); settle(2000)
-        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Hidden Gems", substring = true)); settle(600)
-        rule.onNodeWithText("Hidden Gems", substring = true).assertExists()
+        val row = androidx.compose.ui.test.hasContentDescription("Hidden Gems, ", substring = true)
+        scroller().performScrollToNode(row); settle(600)
+        rule.onNode(row).assertExists()
     }
 
     /** My List keeps titles the server doesn't have yet, and the request panel shows they're saved. */

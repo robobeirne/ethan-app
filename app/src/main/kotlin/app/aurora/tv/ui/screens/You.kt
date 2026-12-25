@@ -195,7 +195,7 @@ private fun NowWatching(item: app.aurora.silo.Item, fr: FocusRequester?, onFocus
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
             T("Carry on watching", Type.meta, color = G.onArtDim, maxLines = 1)
             T(name, Type.title, color = G.onArt, maxLines = 1)
-            if (line.isNotBlank()) T(line, Type.meta, color = G.onArtDim, maxLines = 1)
+            if (line.isNotBlank()) T(line, Type.meta, color = G.onArtDim, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
             item.progress?.let { Gap(h = 8.dp); ProgressLine(it, Modifier.fillMaxWidth().height(4.dp)) }
         }
     }

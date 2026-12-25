@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
@@ -37,7 +38,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import app.aurora.tv.ui.components.focusSoon
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.FocusTrail
 import app.aurora.tv.ui.components.Focusable
@@ -87,7 +87,8 @@ fun SettingsTab() {
         }
     }
 
-    val listW = 212.dp
+    // Largest text needs more room for the groups' names; every other size keeps to 212.
+    val listW = if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Largest) 260.dp else 212.dp
     // The bar of the group in focus hangs left of the margin, so its words and the page's name stand on it.
     val listX = G.contentX - 12.dp
     val paneX = listX + listW + 24.dp
@@ -136,10 +137,10 @@ private fun NavRow(title: String, icon: ImageVector, on: Boolean, note: String?,
 }
 
 /** The look's scene stays a hint behind a page of small type: the ground comes up over it, from the foot to just under the top. */
-internal fun Modifier.calm(): Modifier = background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0.45f), 0.25f to G.ground.copy(alpha = 0.82f), 1f to G.ground.copy(alpha = 0.92f)))
+internal fun Modifier.calm(): Modifier = background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.92f else 0.45f), 0.25f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.82f), 1f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.92f)))
 
 /** What the setting in focus is for, shown in its own place beside the list. */
-class RowHelp(val title: String, val text: String, val hint: String? = null, val from: String? = null)
+class RowHelp(val title: String, val text: String, val hint: String? = null, val from: String? = null, val picture: Pictured? = null)
 
 /** Where a page of settings keeps the help of the row in focus. With none, a row carries its help itself. */
 val LocalRowHelp = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<RowHelp?>?> { null }
@@ -151,6 +152,7 @@ fun HelpPane(modifier: Modifier = Modifier, rest: RowHelp? = null) {
     // The place is kept while it is empty: the list beside it never changes its width.
     if (h == null) { androidx.compose.foundation.layout.Spacer(modifier); return }
     Column(modifier) {
+        if (h.picture != null && hasPicture(h.picture.key)) { SettingPicture(h.picture); Gap(h = 16.dp) }
         if (h.from != null) { T(h.from, Type.caption, color = G.accent); Gap(h = 4.dp) }
         // The row in focus has said its name already: a screen reader hears it once.
         T(h.title, Type.title, Modifier.clearAndSetSemantics {}, maxLines = 3)
@@ -173,15 +175,20 @@ fun SettingRow(title: String, help: String, value: String, door: Boolean = false
     place: Int? = null,
     /** Drawn as a tick, or nothing, where a word would say the same on every row. [value] is still spoken. */
     ticked: Boolean? = null,
+    /** What it does, as a small picture over its help. */
+    picture: Pictured? = null,
     onClick: () -> Unit) {
     val pane = LocalRowHelp.current
     val inside = pane == null && help.isNotBlank()
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = focusRequester, label = listOf(title, value, if (inside) help else "", if (off) "not available now" else "").filter { it.isNotBlank() }.joinToString(", ")) { f ->
-        if (f && pane != null) androidx.compose.runtime.LaunchedEffect(title, help, hint, from) { pane.value = RowHelp(title, help, hint, from) }
-        Row(Modifier.fillMaxWidth().height(if (inside) 56.dp else ROW_H).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (f && pane != null) androidx.compose.runtime.LaunchedEffect(title, help, hint, from, value) { pane.value = RowHelp(title, help, hint, from, picture) }
+        // Larger letters take a second line where a name and its value don't fit on one.
+        val grown = app.aurora.tv.ui.theme.TextSize.now != app.aurora.tv.ui.theme.TextSize.Normal
+        val tall = if (inside) 56.dp else ROW_H
+        Row(Modifier.fillMaxWidth().then(if (grown) Modifier.heightIn(min = tall) else Modifier.height(tall)).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp, vertical = if (grown) 4.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             if (place != null) { T("$place", Type.label.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End), Modifier.width(24.dp), color = if (f) G.onFocusDim else G.muted, maxLines = 1); Gap(w = 16.dp) }
             Column(Modifier.weight(1f)) {
-                T(title, Type.label, color = if (f) G.onFocus else if (off || ticked == false) G.muted else G.ink, maxLines = 1)
+                T(title, Type.label, color = if (f) G.onFocus else if (off || ticked == false) G.muted else G.ink, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
                 if (inside) T(help, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
             }
             Gap(w = 16.dp)

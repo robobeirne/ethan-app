@@ -4,10 +4,8 @@ import app.aurora.tv.ui.components.CardRow
 import app.aurora.tv.Brand
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.focus.onFocusChanged
-import app.aurora.tv.ui.components.modal
 import app.aurora.tv.ui.components.focusSoon
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,12 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -56,14 +51,12 @@ import app.aurora.tv.LocalGraph
 import app.aurora.tv.R
 import app.aurora.tv.device.Discovery
 import app.aurora.tv.device.FoundServer
-import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Avatar
 import app.aurora.tv.ui.components.Centered
 import app.aurora.tv.ui.components.Faces
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
-import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.Keyboard
 import app.aurora.tv.ui.components.Load
@@ -526,7 +519,7 @@ internal fun BrandMark(modifier: Modifier = Modifier, size: Dp = 30.dp) {
         T(Brand.MARK, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.ExtraBold)
         if (Brand.TAG.isNotEmpty()) {
             Gap(w = 8.dp)
-            T(Brand.TAG, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.Medium, color = G.accent)
+            T(Brand.TAG, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.ExtraBold)
         }
     }
 }

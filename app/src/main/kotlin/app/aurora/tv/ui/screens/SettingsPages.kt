@@ -72,7 +72,6 @@ import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.components.modal
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
-import app.aurora.tv.ui.nav.Tab
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.T
@@ -509,13 +508,13 @@ internal fun SettingsPageContent(
                 if (f.bufferingSetting) add(SRow.Pick(Choice("buffer", "Lower quality when buffering", "On Auto, when playback keeps stopping to load. A quality you pick in the player stays.",
                     listOf("always" to "Always", "ask" to "Ask first", "never" to "Never"), f.bufferingMode) { graph.setBufferingMode(it) }))
                 add(SRow.Head("Skipping"))
-                add(remotePick(ServerFeatures.SKIP_MODE, "Skip intros", "Ask shows a Skip Intro button. Always skips by itself.",
+                add(remotePick(ServerFeatures.SKIP_MODE, "Skip intros", "Ask shows a Skip intro button. Always skips by itself.",
                     listOf(JsonPrimitive("ask") to "Ask", JsonPrimitive("always") to "Always", JsonPrimitive("never") to "Never")) { v ->
                     s.skipIntro = if ((v as? JsonPrimitive)?.content == "always") "auto" else "ask"
-                } ?: local("intro", "Skip intros", "Ask shows a Skip Intro button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipIntro) { s.skipIntro = it })
-                add(remotePick(ServerFeatures.SKIP_RECAP, "Skip recaps", "Off shows a Skip Recap button. On skips by itself.", listOf(no to "Off", yes to "On")) { v ->
+                } ?: local("intro", "Skip intros", "Ask shows a Skip intro button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipIntro) { s.skipIntro = it })
+                add(remotePick(ServerFeatures.SKIP_RECAP, "Skip recaps", "Off shows a Skip recap button. On skips by itself.", listOf(no to "Off", yes to "On")) { v ->
                     s.skipRecap = if (v == yes) "auto" else "ask"
-                } ?: local("recap", "Skip recaps", "Ask shows a Skip Recap button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipRecap) { s.skipRecap = it })
+                } ?: local("recap", "Skip recaps", "Ask shows a Skip recap button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipRecap) { s.skipRecap = it })
                 remotePick(ServerFeatures.SKIP_CREDITS, "Skip credits", "On jumps past the credits of films and episodes with no scene after them.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(SettingKeys.SKIP_BACK, "Rewind interval", "How far one press of Rewind, or of Left on the remote, goes back.", listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" })?.let(::add)
                 remotePick(SettingKeys.SKIP_FORWARD, "Fast-forward interval", "How far one press of Fast-forward, or of Right on the remote, goes ahead.", listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" })?.let(::add)
@@ -642,10 +641,10 @@ internal fun SettingsPageContent(
             }
             "accessibility" -> {
                 val size = app.aurora.tv.ui.theme.TextSize.of(s.textSize)
-                add(local("text", "Text size", "How large the letters are, everywhere in ${Brand.NAME}. This page shows the size at once. Subtitles have a size of their own, under Subtitle style.",
+                add(local("text", "Text size", "How large the letters are, everywhere in ${Brand.NAME}. Subtitles have a size of their own, under Subtitle style.",
                     app.aurora.tv.ui.theme.TextSize.entries.map { it.key to it.label }, size.key) { s.textSize = it; graph.dress() })
-                add(local("contrast", "Stronger contrast", "Quiet words come up to full strength, lines and shades stand out, and the ring round what you stand on is twice as thick. It works with every look.", onOff, b(s.strongContrast)) { s.strongContrast = it == "on"; graph.dress() })
-                add(local("motion", "Reduce motion", "Focus moves without zooming, artwork stays still and previews don’t play by themselves. Also on when Fire TV’s own animations are off.", onOff, b(s.reduceMotion)) {
+                add(local("contrast", "Stronger contrast", "Quiet words come up to full strength, lines stand out, and the ring round what you stand on is twice as thick.", onOff, b(s.strongContrast)) { s.strongContrast = it == "on"; graph.dress() })
+                add(local("motion", "Reduce motion", "Nothing zooms, artwork stays still and previews wait for you. Also on when Fire TV’s own animations are off.", onOff, b(s.reduceMotion)) {
                     s.reduceMotion = it == "on"; Motion.refresh(context, s.reduceMotion)
                 })
                 add(local("saver", "Screensaver", "Artwork from your library after a while with no button pressed.",
@@ -906,8 +905,31 @@ internal fun SettingsPageContent(
                 val said = if (hub != null) "" else (page?.blurb ?: if (query.isBlank()) "Type a word: autoplay, captions, theme." else if (rows.isEmpty()) "Try one shorter word." else "Press one to change it here.") +
                     if (full) " For ${graph.store.profile?.name ?: "this profile"}." else ""
                 SettingsHeading(title, said, if (full) Type.page else Type.title, Modifier.padding(start = 16.dp)) { if (data.loading) { Gap(w = 16.dp); Spinner(16.dp, G.muted) } }
+                // Few and weighty, these stand as large choices, each with a picture of what it does.
+                val large = full && id == "accessibility"
+                if (large) Column(Modifier.padding(start = 16.dp)) {
+                    Gap(h = 16.dp)
+                    Row(Modifier.width(828.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        rows.forEachIndexed { i, r ->
+                            val ch = (r as? SRow.Pick)?.choice ?: return@forEachIndexed
+                            val other = ch.options.takeIf { it.size == 2 }?.firstOrNull { it.first != ch.current }
+                            val says = ch.options.firstOrNull { it.first == ch.current }?.second ?: ch.current
+                            Box((if (i == 0) Modifier.focusRequester(first) else Modifier).weight(1f).onFocusChanged { if (it.hasFocus) spot.value = keyed[i] }) {
+                                ChoiceTile(ch.title, says, ch.help, focusRequester = places.getOrPut(keyed[i]) { FocusRequester() }, onClick = { if (other != null) ch.set(other.first) else open = ch }) {
+                                    SettingPicture(Pictured(ch.key, ch.current, says))
+                                }
+                            }
+                        }
+                    }
+                    Gap(h = 16.dp)
+                    ChoiceHelp()
+                    Gap(h = 16.dp)
+                    Row(Modifier.width(828.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                        rows.filterIsInstance<SRow.Fact>().forEach { r -> Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) { T(r.title, Type.label, color = G.inkDim); Gap(h = 4.dp); T(r.help, Type.caption, maxLines = 5) } }
+                    }
+                }
                 Gap(h = 8.dp)
-                Row {
+                if (!large) Row {
                     Column(Modifier.weight(1f)) {
                     // Above the list, so it stays in sight however far down the page you are.
                     if (data.gone) Box(Modifier.focusRequester(first).padding(bottom = 2.dp).onFocusChanged { lostFocused = it.hasFocus }) {
@@ -920,7 +942,7 @@ internal fun SettingsPageContent(
                             val k = keyed[i]
                             Box((if (i == firstFocusable && !data.gone) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.hasFocus) spot.value = k }) {
                                 when (r) {
-                                    is SRow.Head -> T(r.title, Type.meta, Modifier.padding(start = 16.dp, top = if (i == 0) 0.dp else 16.dp, bottom = 4.dp).semantics { heading() }, color = G.accent)
+                                    is SRow.Head -> T(r.title, Type.meta, Modifier.padding(start = 16.dp, top = if (i == 0) 0.dp else 16.dp, bottom = 4.dp).semantics { heading() }, color = G.ink.copy(alpha = 0.7f))
                                     is SRow.Fact -> if (r.read) FactRow(r.title, r.help, r.value) else FactLine(r.title, r.help, r.value)
                                     else -> {
                                         val ch = (r as? SRow.Pick)?.choice
@@ -938,7 +960,7 @@ internal fun SettingsPageContent(
                                                 other != null -> "OK changes it to ${other.second}."
                                                 else -> "OK shows ${ch.options.size} choices."
                                             },
-                                            from = from[r], flips = other != null, focusRequester = places.getOrPut(k) { FocusRequester() },
+                                            from = from[r], flips = other != null, picture = Pictured(r.key, ch?.current.orEmpty(), ch?.let { c0 -> c0.options.firstOrNull { it.first == c0.current }?.second } ?: (r as? SRow.Go)?.value.orEmpty()), focusRequester = places.getOrPut(k) { FocusRequester() },
                                         ) {
                                             when (r) {
                                                 is SRow.Go -> r.onClick()

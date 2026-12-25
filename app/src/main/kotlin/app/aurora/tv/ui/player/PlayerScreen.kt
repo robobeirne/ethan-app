@@ -203,7 +203,7 @@ fun PlayerScreen(initial: PlayRequest) {
     val from = remember { OpenedFrom.now(nav, early) }
     /** The name's way: it stands where the page had it, goes to the middle, and once the film is there to the bar. */
     var onPage by remember { mutableStateOf(from.name != null) }
-    LaunchedEffect(Unit) { delay(app.aurora.tv.ui.theme.Motion.ms(NAME_HOLD_MS).toLong()); onPage = false }
+    LaunchedEffect(Unit) { delay(app.aurora.tv.ui.theme.Motion.ms(NAME_STAY_MS).toLong()); onPage = false }
     val stage = remember { NameStage() }
     /** The line on what Down brings, for the first few films only. */
     val hint = remember { MoreHint.due(context) }
@@ -1539,10 +1539,10 @@ fun PlayerScreen(initial: PlayRequest) {
                     }
                 } })
 
-            if (liveStats && panel == Panel.None && breakLeft == null) LiveStatsCorner(e, started, Modifier.align(Alignment.TopStart).padding(start = G.safeX, top = if (controls || quiet) 144.dp else G.safeTop))
+            if (liveStats && panel == Panel.None && breakLeft == null) LiveStatsCorner(e, started, Modifier.align(Alignment.TopStart).padding(start = G.contentX, top = if (controls || quiet) 144.dp else G.safeTop))
 
             // The film itself is the sample: with no subtitles on, one line stands on it while their look is chosen.
-            if (panel == Panel.Audio && lookSample && subtitle == null) app.aurora.tv.ui.screens.SubtitlePreview(subStyle ?: app.aurora.silo.SubtitleStyle(), "This is how they will look.", Modifier.fillMaxSize(), covered = SHEET_SHARE)
+            if (panel == Panel.Audio && lookSample && subtitle == null) app.aurora.tv.ui.screens.SubtitlePreview(subStyle ?: app.aurora.silo.SubtitleStyle(), "This is how they will look.", Modifier.fillMaxSize(), covered = SHEET_SHARE, widest = 450.dp)
 
             when (panel) {
                 Panel.More -> MoreSheet(moreCast, moreItems,
@@ -1761,7 +1761,7 @@ internal fun fmtSpeed(s: Float) = if (s == s.toInt().toFloat()) s.toInt().toStri
 private fun ChannelBanner(channel: Channel, w: Item, next: app.aurora.silo.lounge.Programme?) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
-        Row(Modifier.padding(start = G.safeX, top = G.safeTop + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 4.dp), verticalAlignment = Alignment.CenterVertically) {
             T(channel.number.toString(), Type.marquee, color = filmLight(), size = 40.sp)
             Gap(w = 16.dp)
             Column {
@@ -2021,7 +2021,7 @@ internal fun reasonText(code: String): String = when {
 private fun PausedInfo(w: Item, cast: List<app.aurora.silo.CastMember>) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.92f), 0.35f to G.artShade.copy(alpha = 0.74f), 0.6f to G.artShade.copy(alpha = 0.38f), 0.82f to G.artShade.copy(alpha = 0.08f), 1f to G.artShade.copy(alpha = 0f))))
-        Column(Modifier.align(Alignment.CenterStart).padding(start = G.safeX).width(560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = G.contentX).width(560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             T("Paused", Type.label, color = G.onArtDim)
             TitleArt(w, maxWidth = 320.dp, height = 72.dp)
             if (w.isEpisode) T(listOfNotNull(w.episodeLabel, w.title).joinToString(" · "), Type.title, color = G.onArt, maxLines = 1)
@@ -2191,7 +2191,7 @@ private fun FindSubtitlesPanel(fileId: String, w: Item, busy: Boolean, onFetch: 
     androidx.activity.compose.BackHandler(enabled = lang != null || all || busy) { if (busy) onLeave() else if (lang != null) lang = null else all = false }
     val other = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(G.artShade.copy(alpha = 0.9f))) {
-        Column(Modifier.align(Alignment.CenterStart).padding(start = G.safeX).width(720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = G.contentX).width(720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             T("Find subtitles online", Type.title)
             Gap(h = 4.dp)
             T(if (busy) "Getting them now. Press Back to carry on watching: they come on when they are here." else if (lang == null) "Choose a language." else "Choose a release. The closest match to your file is first.", Type.meta)
