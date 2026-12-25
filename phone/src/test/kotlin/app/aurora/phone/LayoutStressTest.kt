@@ -60,7 +60,7 @@ abstract class StressBase(private val case: String) {
         snap("title")
         press(hasContentDescription("Back"))
         press("Films")
-        waitFor("All films")
+        waitFor("Genres")
         snap("films")
         press("Series")
         // The series billboard: on a small phone its pills sit below the fold and are not drawn.

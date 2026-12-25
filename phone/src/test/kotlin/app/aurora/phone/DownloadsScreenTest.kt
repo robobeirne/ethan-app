@@ -1,11 +1,9 @@
 package app.aurora.phone
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import app.aurora.touch.design.DemoScenes
 import android.graphics.ImageDecoder
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -126,11 +124,10 @@ abstract class DownloadsScreenBase(private val device: String) {
         LocalDownload("ep$n", "e-ep$n", owner, contentId = "show", episodeId = "show-$n", title = listOf("First Light", "Second Wind", "Third Rail")[n - 1], seriesTitle = "Lowtide", season = 1, episode = n, stage = stage,
             bytes = 1_100_000_000, done = 1_100_000_000, media = "media.mp4", assets = true, addedAt = 5, watched = watched, duration = 3_000.0)
 
-    private fun poster(key: String, kind: String, w: Int, h: Int, a: Int, b: Int) {
+    /** Artwork as the download job leaves it on disk, drawn from the demo's scenes. */
+    private fun artwork(key: String, kind: String, scene: String, seed: Int) {
         val f = File(tmp.root, "$key/artwork/$kind").apply { parentFile!!.mkdirs() }
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        Canvas(bmp).drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), a, b, Shader.TileMode.CLAMP) })
-        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        f.outputStream().use { DemoScenes.draw(scene, seed).asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** Starts the app with [items] on the device. */
@@ -139,10 +136,9 @@ abstract class DownloadsScreenBase(private val device: String) {
         items.forEachIndexed { i, d ->
             File(tmp.root, d.key).mkdirs()
             if (d.stage == Stage.Done) File(tmp.root, "${d.key}/${d.media}").writeText("film")
-            val colours = listOf(0xFF2B3A55.toInt() to 0xFF7A4E3A.toInt(), 0xFF1D4A46.toInt() to 0xFFB98A4A.toInt(), 0xFF4A2340.toInt() to 0xFF2E5E8A.toInt())[i % 3]
-            poster(d.key, "poster", 200, 300, colours.first, colours.second)
-            poster(d.key, "series_poster", 200, 300, colours.first, colours.second)
-            poster(d.key, "backdrop", 320, 180, colours.second, colours.first)
+            artwork(d.key, "poster", "poster", i + 11)
+            artwork(d.key, "series_poster", "poster", 4)
+            artwork(d.key, "backdrop", "still", i + 11)
         }
         library = OfflineLibrary(api, session, Path(tmp.root.path), host)
         val graph = RuntimeEnvironment.getApplication().graph
