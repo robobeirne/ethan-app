@@ -226,9 +226,10 @@ fun Art(
     Box(modifier.background(placeholder)) {
         if (resolved != null) {
             val request = remember(resolved, obscure) {
+                val key = if (obscure) resolved + ArtSizes.FIXED else if (ink) "$resolved#ink" else resolved
                 ImageRequest.Builder(ctx).data(resolved).crossfade(G.normal)
-                    .apply { if (obscure) size(24, 14) }
-                    .memoryCacheKey(if (obscure) "$resolved#obscure" else if (ink) "$resolved#ink" else resolved)
+                    .apply { if (obscure) size(24, 14) else ArtSizes.near(coil3.SingletonImageLoader.get(ctx).memoryCache, key)?.let { placeholderMemoryCacheKey(it) } }
+                    .memoryCacheKey(key)
                     .apply { if (ink) transformations(InkOnly.Of(resolved)) }
                     .build()
             }
@@ -284,7 +285,7 @@ private object InkOnly {
         val cw = all[1] - all[0] + 1; val ch = all[3] - all[2] + 1
         margins[url] = Margin((ink[0] - all[0]).toFloat(), (all[3] - ink[3]).toFloat(), cw.toFloat(), ch.toFloat())
         val cut = if (cw == w && ch == h) input else android.graphics.Bitmap.createBitmap(input, all[0], all[2], cw, ch)
-        // One bitmap serves a billboard and a small card. With smaller copies inside it, the small one has no steps in its edges.
+        // A card may take a copy up to half again its size. With smaller copies inside it, no edge has steps.
         return cut.apply { setHasMipMap(true) }
     }
 }

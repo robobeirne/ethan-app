@@ -103,7 +103,7 @@ fun TitleCard(
         Art(img, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val logo = item.logoUrl
-        val bottomPad = if (showProgress && item.progress != null) 12.dp else 8.dp
+        val bottomPad = if (showProgress && item.progress != null) 16.dp else 8.dp
         if (logo != null && !episodeStill) {
             Art(logo, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f), ink = true,
                 scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
