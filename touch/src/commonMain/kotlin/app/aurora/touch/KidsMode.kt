@@ -157,8 +157,8 @@ suspend fun kidsRows(catalog: Catalog): List<KidsRow> = coroutineScope {
     out
 }
 
-/** How many times as wide as its words the big picture of a wide page is. */
-private const val BESIDE = 1.9f
+/** The most of a wide page's width its big picture takes; its words stand in the rest. */
+private const val BESIDE = 0.66f
 
 /** How much larger a child's cards stand on a tablet. */
 private const val WIDE_CARD = 1.25f
@@ -261,8 +261,9 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     // A pillow and a biscuit have no corner to put a button in. On a wide page the words stand beside the picture, on a phone under it.
     val beside = wide
     val over = room.nameOver && !beside
-    // A wide picture is twice as wide as it is high and no flatter, so a pillow stays a pillow; the row under it may run into the fold.
-    val high = if (wide) minOf(((windowWide() - LocalRail.current - 64f) * BESIDE / (BESIDE + 1f) / 2f).dp, (windowHigh() * 0.52f).dp).coerceIn(200.dp, 460.dp) else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
+    // The picture takes what a head and one row with its name leave, so that row stands whole on the first screen. A wide one is twice as wide as it is high and no flatter, so a pillow stays a pillow.
+    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp else 0.dp)
+    val high = if (wide) minOf(left, ((windowWide() - LocalRail.current - 64f) * BESIDE / 2f).dp).coerceIn(150.dp, 460.dp) else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
     val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
     val picture: @Composable (Modifier) -> Unit = { m ->
         Box(m.height(high).sway(true)) {
@@ -290,7 +291,7 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
         }
     }
     if (beside) Row(whole, verticalAlignment = Alignment.Bottom) {
-        picture(Modifier.weight(BESIDE))
+        picture(Modifier.width(high * 2))
         Gap(w = 32.dp)
         Column(Modifier.weight(1f).padding(bottom = 16.dp)) {
             T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1)

@@ -228,11 +228,14 @@ fun PagedGrid(
     val shown = (if (actions != null) pager.items else Changed.left(pager.items, resume)).let { l -> if (keep == null) l else l.filter(keep) }.let { l -> if (arrange == null) l else if (pager.done || pager.error != null) arrange(l) else emptyList() }
     val first = shown.firstOrNull().takeIf { paned && lead != null }
     val side = first != null || (paned && aside != null)
-    // The fewer there are, the larger the first of them stands: a list of one or two fills the page as one of thirty does.
-    val pane = if (first == null || !pager.done || shown.size > 5) (width * 0.3f).toInt().coerceIn(280, 400) else (width * when (shown.size) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.40f }).toInt().coerceIn(280, 840)
+    // The fewer there are, the larger the first of them stands, as far as its Play button stays in the window: a list of one or two fills the page as one of thirty does.
+    val few = pager.done && shown.size <= 5
+    val shape = if (few && shown.size <= 2) 16f / 9f else 4f / 3f
+    val room = ((windowHigh() - 450) * shape).toInt() + 16
+    val pane = if (first == null || !few) (width * 0.3f).toInt().coerceIn(280, 400) else (width * when (shown.size) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.40f }).toInt().coerceAtMost(room).coerceIn(280, 840)
     Row(Modifier.fillMaxSize()) {
         if (side) Column(Modifier.width(pane.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24))) {
-            if (first != null) LeadTitle(lead!!, first, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
+            if (first != null) LeadTitle(lead!!, first, shape, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
         }
         Grid(pager, shown.drop(if (first != null) 1 else 0), if (side) width - pane else width, state, if (side || aside == null) header else ({ Column(Modifier.fillMaxWidth()) { if (!paned) aside(); header?.invoke() } }),
             caption, empty, actions, dots, first != null, cell, resume) { scope.launch { pager.more() } }
@@ -302,7 +305,7 @@ private fun Grid(
 
 /** The first title of a list, set large in the pane beside the grid: its picture, its facts, its story and the way in. */
 @Composable
-private fun LeadTitle(head: String, item: Item, line: String?, actions: List<Pair<String, () -> Unit>>) {
+private fun LeadTitle(head: String, item: Item, shape: Float, line: String?, actions: List<Pair<String, () -> Unit>>) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val lift = rememberLift(item)
@@ -312,7 +315,7 @@ private fun LeadTitle(head: String, item: Item, line: String?, actions: List<Pai
     T(head, Type.lead, Modifier.semantics { heading() })
     Gap(h = 12.dp)
     Column(Modifier.fillMaxWidth().lifts(lift).tap(listOfNotNull(name, line).joinToString(", "), menu, onTap = open)) {
-        Lifted(lift, Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(G.surface, RoundedCornerShape(G.rPanel)), RoundedCornerShape(G.rPanel)) {
+        Lifted(lift, Modifier.fillMaxWidth().aspectRatio(shape).background(G.surface, RoundedCornerShape(G.rPanel)), RoundedCornerShape(G.rPanel)) {
             app.aurora.touch.design.HeroArt(env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl), name, Modifier.fillMaxSize(),
                 androidx.compose.ui.geometry.Rect(0.25f, 0.2f, 0.75f, 0.7f), app.aurora.touch.design.Melt(), grey = G.mono)
             Changed.progress(item)?.let { app.aurora.touch.design.ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) }

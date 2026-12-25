@@ -192,6 +192,12 @@ abstract class RoundThreeBase(private val device: String) {
         rule.onAllNodes(words("My List") and hasClickAction()).let { it.onLast().performSemanticsAction(SemanticsActions.OnClick) }
         waitFor("Titles"); waitFor(hasText("Not watched") and hasClickAction()); snap("my-list")
         tap(hasText("Series")); gone(hasContentDescription("A Quiet Harbour", substring = true)); snap("my-list-series")
+        if (device == "tablet") {
+            // However large the first of a short list stands, its Play button stays in the window.
+            val play = rule.onAllNodes(hasText("Play") and hasClickAction()).onFirst().fetchSemanticsNode()
+            val end = play.positionInRoot.y + play.size.height
+            assertTrue("Play ends at $end", end < rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.height)
+        }
     }
 
     @Test fun aSwitchForAlertsTurnsAtOnceAndGoesBackWhenRefused() {
