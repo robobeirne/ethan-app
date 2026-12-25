@@ -88,9 +88,11 @@ internal fun SignTile(name: String, line: String, number: String?, modifier: Mod
     Focusable(onClick, modifier, onFocus = { if (it) onFocus() }, shape = RoundedCornerShape(G.rCard), focusRequester = fr, label = "$name. $line") {
         // Lit from the sign's corner, dark at the foot where the words stand: a picture's own light, without a picture.
         Box(Modifier.fillMaxSize().background(G.artShade).background(Brush.linearGradient(0f to tint.copy(alpha = 0.44f), 0.55f to tint.copy(alpha = 0.16f), 1f to tint.copy(alpha = 0.06f))))
-        Box(Modifier.padding(start = 12.dp, top = 8.dp)) { SignArt(name, 48.dp, number) }
+        // Grown letters take the room of a smaller sign, so the line under the name keeps both its lines.
+        val grown = app.aurora.tv.ui.theme.TextSize.now != app.aurora.tv.ui.theme.TextSize.Normal
+        Box(Modifier.padding(start = 12.dp, top = 8.dp)) { SignArt(name, if (grown) 36.dp else 48.dp, number) }
         // The names stand on one line along the row, whatever the line under them needs.
-        Column(Modifier.padding(start = 12.dp, top = 64.dp, end = 8.dp)) {
+        Column(Modifier.padding(start = 12.dp, top = if (grown) 48.dp else 64.dp, end = 8.dp)) {
             app.aurora.tv.ui.components.FitLine(name, Type.marquee, listOf(20.sp, 16.sp), color = G.onArt, plain = Type.label)
             Gap(h = 2.dp)
             T(line.replace(" of ", "\u00A0of\u00A0"), Type.caption, color = G.onArtDim, maxLines = 2)

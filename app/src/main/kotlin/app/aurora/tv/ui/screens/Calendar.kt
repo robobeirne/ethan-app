@@ -275,7 +275,7 @@ private fun EventHero(day: String, e: CalendarEvent, item: app.aurora.silo.Item?
 @Composable
 private fun EventSlip(e: CalendarEvent, day: String?, spot: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     val line = eventLine(e)
-    Focusable(onClick, spot.size(256.dp, 92.dp), onLongClick = onMenu, aura = e.posterUrl, label = listOfNotNull(e.title, day, episodeName(e), line, eventFlag(e), if (e.watched) "Watched" else null).joinToString(", ")) { _ ->
+    Focusable(onClick, spot.size(if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal) 256.dp else 304.dp, 92.dp), onLongClick = onMenu, aura = e.posterUrl, label = listOfNotNull(e.title, day, episodeName(e), line, eventFlag(e), if (e.watched) "Watched" else null).joinToString(", ")) { _ ->
         Row(Modifier.fillMaxSize().background(G.artShade.copy(alpha = 0.72f)), verticalAlignment = Alignment.CenterVertically) {
             Art(e.posterUrl, Modifier.size(62.dp, 92.dp))
             Column(Modifier.padding(horizontal = 12.dp)) {
