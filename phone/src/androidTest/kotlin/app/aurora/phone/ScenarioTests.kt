@@ -68,14 +68,17 @@ class ScenarioTests {
         tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        find("Sound: French"); find("Sound: English")
+        // A choice closes the sheet, whatever it chooses.
+        tapControl("Sound and subtitles", opens = "Sound: English")
+        find("Sound: French")
         snap("sound-menu")
         tap("Sound: French")
         Thread.sleep(1_500)
-        device.pressBack() // the sheet closes
+        val across = acrossTheScreen()
         // The picture switches between Fit and Fill, and the button then offers the way back.
         tapControl("Fill screen", opens = "Fit screen")
         snap("picture-fill")
+        if (across) { device.pressBack(); find("Full screen") } // the film stands up again, and goes on
         device.pressBack() // out of the player: its own title names the episode too
         gone("Fit screen")
         find("First Light", 20_000)

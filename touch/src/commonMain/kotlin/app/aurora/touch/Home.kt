@@ -209,7 +209,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
         Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else 380.dp, if (low) tall.dp else (seen * 0.62f).dp.coerceIn(380.dp, 640.dp))) {
             // The art fades out to its left and below, so the sky behind runs on under it with no edge.
             Lifted(lift, Modifier.underRail(rail).fillMaxSize(), RectangleShape) {
-                HeroArt(art, name, Modifier.fillMaxSize(), tabletFree(460), Melt(left = if (light) 0.52f else 0.42f, foot = if (light) 0.66f else 0.5f), grey = G.mono, onSeen = take)
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(460), Melt(left = if (light) 0.52f else 0.42f, foot = if (light) 0.66f else 0.5f), grey = G.mono, onSeen = take)
                 if (blind) app.aurora.touch.design.BlindShadow()
             }
             // Paper is bright and a picture dark: the page's name and its tabs keep the paper under them.
@@ -227,7 +227,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
         Box(Modifier.lifts(lift).fillMaxWidth().heightIn(min = (high * if (G.bare) 0.68f else 0.6f).dp).tap("More info", hold, onTap = info), contentAlignment = Alignment.BottomCenter) {
             // The picture ends where the name stands: the subject is whole above it, and the name lies on its melted foot.
             Lifted(lift, Modifier.matchParentSize().padding(bottom = if (light) 96.dp else 64.dp), RectangleShape) {
-                HeroArt(art, name, Modifier.fillMaxSize(), PHONE_FREE, Melt(foot = if (light) 0.72f else 0.62f), grey = G.mono, onSeen = take)
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), PHONE_FREE, Melt(foot = if (light) 0.72f else 0.62f), grey = G.mono, onSeen = take)
                 if (blind) app.aurora.touch.design.BlindShadow()
             }
             // A shade under the status bar, so the clock and the buttons read on any picture.

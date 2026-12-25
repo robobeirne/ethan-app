@@ -419,6 +419,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds") + (if (Prefs.nextCountdown == 0) listOf("0" to "It waits for you") else emptyList()), Prefs.nextCountdown.toString()) { Prefs.chooseNextCountdown(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
+                // The first film shows these once. Here they stand for good.
+                if (env.pictureTouches) { add(SRow.Head("Touches on the picture")); PictureTouches.all.forEach { add(SRow.Go(it.how, it.does)) } }
             }
             "downloads" -> {
                 val o = offline

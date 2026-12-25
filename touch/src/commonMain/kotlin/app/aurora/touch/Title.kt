@@ -211,7 +211,7 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
     val rail = LocalRail.current
     Box(Modifier.fillMaxWidth()) {
         Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
-            HeroArt(art, item.title, Modifier.fillMaxSize(), if (wide) tabletFree(if (windowHigh() < 480) 420 else 480) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
+            HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 480) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
             if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
         }
         // The clock and the arrow read on a bright picture.

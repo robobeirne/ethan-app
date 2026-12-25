@@ -4,6 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.width
+import androidx.compose.ui.unit.height
+import app.aurora.touch.PictureQuality
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.click
@@ -55,7 +64,8 @@ abstract class PlayerControlsBase(private val device: String) {
 
     private val state = ChromeState(
         title = "Night Signal", detail = "S1:E1  ·  First Light  ·  Ends 22:41", playing = true,
-        positionMs = 1_234_000, durationMs = 3_100_000, bufferedMs = 1_500_000, episode = true,
+        positionMs = 1_234_000, durationMs = 3_100_000, bufferedMs = 1_500_000, episode = true, quality = "1080p", smallWindow = true,
+        logo = "demo:logo/7/Night Signal",
     )
     private val sound = listOf(TrackChoice("English · 5.1", true) {}, TrackChoice("French · Stereo", false) {})
     private val subs = listOf(TrackChoice("Off", false) {}, TrackChoice("English · SDH", true) {}, TrackChoice("French", false) {})
@@ -102,6 +112,61 @@ abstract class PlayerControlsBase(private val device: String) {
         rule.onNodeWithContentDescription("Back 10 seconds").assertExists()
         rule.onNodeWithContentDescription("Forward 30 seconds").assertExists()
         rule.onNodeWithContentDescription("Pause").assertExists()
+        // The lone marks have their words, and the lock is a closed one's name.
+        rule.onNodeWithText("Lock", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Small window", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Sleep timer", useUnmergedTree = true).assertExists()
+        rule.onNodeWithContentDescription("Quality, now 1080p").performScrollTo().performClick()
+        assertEquals(ChromePanel.Quality, panel)
+    }
+
+    /** A narrow window has no room for words at the top: the same buttons stand in the row below. */
+    @Test fun aNarrowWindowKeepsEveryButton() {
+        rule.setContent { TouchTheme { Box(Modifier.size(480.dp, 400.dp)) { PlayerControls(state, true, ChromeActions()) {} } } }
+        for (n in listOf("Lock the screen", "Small window", "Sleep timer", "Quality, now 1080p")) rule.onNodeWithContentDescription(n).performScrollTo().assertIsDisplayed()
+    }
+
+    /** Hidden, nothing is left to press; shown again, all is back. */
+    @Test fun theBarsLeaveAndComeBack() {
+        var on by mutableStateOf(true)
+        rule.setContent { TouchTheme { Film { PlayerControls(state, on, ChromeActions()) {} } } }
+        on = false; rule.waitForIdle()
+        rule.onNodeWithContentDescription("Pause").assertDoesNotExist()
+        on = true; rule.waitForIdle()
+        rule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+    }
+
+    /** Two taps at a side jump, and each quick one after them jumps again. One tap later on is a tap. */
+    @Test fun quickTapsGoOnJumping() {
+        var on = 0; var back = 0; var taps = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Box(Modifier.fillMaxSize().testTag("film").pictureGestures({ false }, { taps++ }, ChromeActions(forward = { on++ }, back = { back++ }))) }
+        fun tap(x: Float, after: Long = 120) { rule.onNodeWithTag("film").performTouchInput { down(Offset(width * x, height * 0.5f)); advanceEventTime(40); up(); advanceEventTime(after) }; rule.mainClock.advanceTimeBy(after) }
+        repeat(4) { tap(0.9f) }
+        assertEquals("two taps are the first jump, the next two are one each", 3, on)
+        assertEquals("none of them called up the controls", 0, taps)
+        repeat(2) { tap(0.1f) }
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals("the other side starts its own run", 1, back)
+        rule.onNodeWithTag("film").performTouchInput { advanceEventTime(2_000) }
+        tap(0.9f, 900)
+        assertEquals("a single tap long after is a tap", 1, taps)
+        assertEquals(3, on)
+        tap(0.5f)
+        assertEquals("in the middle it is one at once", 2, taps)
+    }
+
+    /** Held down, twice the speed; lifted, back. No tap comes of it. */
+    @Test fun aHeldFingerRunsTheFilmFaster() {
+        val seen = mutableListOf<Boolean>(); var taps = 0
+        rule.setContent { Box(Modifier.fillMaxSize().testTag("film").pictureGestures({ false }, { taps++ }, ChromeActions(hold = { seen += it }))) }
+        rule.onNodeWithTag("film").performTouchInput { down(Offset(width * 0.8f, height * 0.5f)); advanceEventTime(900) }
+        rule.mainClock.advanceTimeBy(900)
+        assertEquals(listOf(true), seen)
+        rule.onNodeWithTag("film").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(listOf(true, false), seen)
+        assertEquals(0, taps)
     }
 
     /** White icons on a white scene: the controls must still read. */
@@ -142,6 +207,53 @@ abstract class PlayerControlsBase(private val device: String) {
         rule.onNodeWithContentDescription("Subtitles: English · SDH").assertExists()
         rule.onNodeWithContentDescription("Sound: French · Stereo").assertExists()
         snap("tracks")
+    }
+
+    /** One rule: a choice closes the panel, whatever it chooses. A switch does not. */
+    @Test fun aChoiceClosesThePanel() {
+        var picked = ""
+        var closed = 0
+        val s = listOf(TrackChoice("English", true) { picked = "en" }, TrackChoice("French", false) { picked = "fr" })
+        val t = listOf(TrackChoice("Off", true) { picked = "off" }, TrackChoice("German", false) { picked = "de" })
+        rule.setContent { TouchTheme { Film { PlayerPanel(ChromePanel.Tracks, state, ChromeActions(), { if (it == null) closed++ }, s, t, PlayerDesk(louder = false)) } } }
+        rule.onNodeWithContentDescription("Sound: French").performClick()
+        assertEquals("fr" to 1, picked to closed)
+        rule.onNodeWithContentDescription("Subtitles: German").performScrollTo().performClick()
+        assertEquals("de" to 2, picked to closed)
+        rule.onNodeWithText("Louder voices").performScrollTo().performClick()
+        assertEquals("a switch stays open", 2, closed)
+    }
+
+    /** What plays now, the sizes with what they cost, and the film's own files. */
+    @Test fun qualityIsChosenInWords() {
+        var picked = ""; var file = ""; var closed = 0
+        val q = QualityDesk("1080p", "8 Mbps, 3.6 GB an hour", listOf(
+            PictureQuality.Choice("auto", "Auto", "The best your connection carries", true), PictureQuality.Choice("source", "Original", "24 Mbps, 10.8 GB an hour", false),
+            PictureQuality.Choice("1080p", "1080p", "8 Mbps, 3.6 GB an hour", false), PictureQuality.Choice("720p", "720p", "4 Mbps, 1.8 GB an hour", false),
+        ), { picked = it }, listOf(QualityDesk.File("4K HDR · EAC3 · 51 min", true) {}, QualityDesk.File("1080p · AAC · 51 min", false) { file = "b" }))
+        panel(ChromePanel.Quality, PlayerDesk(quality = q)) { if (it == null) closed++ }
+        rule.onNodeWithText("Playing now: 1080p").assertExists()
+        snap("quality")
+        rule.onNodeWithContentDescription("Quality: 720p, 4 Mbps, 1.8 GB an hour").performScrollTo().performClick()
+        assertEquals("720p", picked)
+        rule.onNodeWithContentDescription("Version: 1080p · AAC · 51 min").performScrollTo().performClick()
+        assertEquals("b" to 2, file to closed)
+    }
+
+    /** Pushed out by a finger, the panel goes; pushed a little, it settles back. */
+    @Test fun aPanelIsPushedOutByAFinger() {
+        var p by mutableStateOf<ChromePanel?>(null)
+        rule.setContent { TouchTheme { Film { PlayerControls(state, true, ChromeActions()) { p = it }; PlayerPanels(p, state, ChromeActions(), { p = it }, sound, subs, PlayerDesk()) } } }
+        rule.onNodeWithContentDescription("Speed: Normal").performScrollTo().performClick()
+        rule.waitForIdle()
+        val title = rule.onNodeWithContentDescription("Speed: 0.5×")
+        title.performTouchInput { swipe(center, center + Offset(0f, 40.dp.toPx()), 600) }
+        rule.waitForIdle()
+        assertEquals("a small push is no goodbye", ChromePanel.Speed, p)
+        title.performTouchInput { swipe(center, center + Offset(0f, 700f), 160) }
+        rule.waitForIdle()
+        assertEquals(null, p)
+        rule.onNodeWithContentDescription("Speed: 1.5×").assertDoesNotExist()
     }
 
     /** The list opens at the chapter playing now, and a tap goes to the start of another. */
@@ -267,12 +379,44 @@ abstract class PlayerControlsBase(private val device: String) {
         val cast = listOf(CastMember("Mara Venn", "Ines", photoUrl = "demo:face/9/Mara Venn", personId = "p1"), CastMember("Tom Okafor", "The keeper", photoUrl = "demo:face/10/Tom Okafor", personId = "p2"), CastMember("Lise Brandt", "Radio voice", photoUrl = "demo:face/12/Lise Brandt"))
         var p by mutableStateOf<ChromePanel?>(null)
         val st = state.copy(playing = false, faces = cast, smallWindow = true, sleep = "28 minutes")
-        rule.setContent { TouchTheme { Film { PlayerControls(st, true, ChromeActions()) { p = it }; p?.let { PlayerPanel(it, st, ChromeActions(), { n -> p = n }, sound, subs, PlayerDesk(titlesOf = { listOf(Item("m1", "movie", "Harbour Lights", year = 2021)) })) } } } }
+        var played = ""; var saved: Pair<String, Boolean>? = null
+        val film = Item("m1", "movie", "Harbour Lights", year = 2021, posterUrl = "demo:poster/5/Harbour Lights")
+        val desk = PlayerDesk(titlesOf = { listOf(film) }, about = { it.copy(overview = "A keeper leaves the lamp dark for one night, and the town finds out who was counting on it.", runtime = 104, genres = listOf("Drama", "Mystery")) }, play = { played = it.id }, list = { i, on -> saved = i.id to on })
+        rule.setContent { TouchTheme { Film { PlayerControls(st, p == null || device == "tablet", ChromeActions()) { p = it }; p?.let { PlayerPanel(it, st, ChromeActions(), { n -> p = n }, sound, subs, desk) } } } }
         snap("paused")
         rule.onNodeWithContentDescription("Who is in it").performClick()
         snap("cast")
         rule.onNodeWithText("Mara Venn").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Harbour Lights").fetchSemanticsNodes().isNotEmpty() }
+        // The list leads on: the title's own short page, and Play there.
+        rule.onNodeWithText("Harbour Lights").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("A keeper leaves", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        snap("about")
+        rule.onNodeWithContentDescription("Add to My List").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("m1" to true, saved)
+        rule.onNodeWithContentDescription("Play Harbour Lights").performScrollTo().performClick()
+        assertEquals("m1", played)
+        rule.waitForIdle()
+        assertEquals("the panel makes room for the film", null, p)
+    }
+
+    @Test fun theFirstFilmShowsItsTouches() {
+        var done = false
+        rule.setContent { TouchTheme { Film { Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) { TouchesCard(Modifier) { done = true } } } } }
+        rule.onNodeWithText("Tap twice at a side", substring = true).assertExists()
+        snap("touches")
+        rule.onNodeWithText("Got it").performClick()
+        assertTrue(done)
+    }
+
+    /** The next episode waits for whoever wants the credits, and says so. */
+    @Test fun nextUpOffersTheCredits() {
+        var stay = 0
+        rule.setContent { TouchTheme { Film { NextUpCard("Night Signal  ·  S1:E2  ·  Low Tide", 9, false, {}, { stay++ }, Modifier.align(Alignment.BottomEnd).padding(24.dp).widthIn(max = 440.dp)) } } }
+        snap("next")
+        rule.onNodeWithText("Watch the credits").performClick()
+        assertEquals(1, stay)
     }
 
     /** While the thumb moves the time: the clock, the chapter and the bar's marks. */
@@ -340,6 +484,100 @@ abstract class PlayerControlsBase(private val device: String) {
         assertEquals(1.5f, speed)
     }
 }
+
+/** The player of a device held upright: the picture at the top, all the rest under it. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class UprightPlayerBase(private val device: String) {
+    @get:Rule val rule = createComposeRule()
+    private val state = ChromeState(
+        title = "Night Signal", detail = "S1:E1  ·  First Light  ·  Ends 22:41", playing = true, positionMs = 1_234_000, durationMs = 3_100_000, bufferedMs = 1_500_000,
+        episode = true, quality = "1080p", smallWindow = true, logo = "demo:logo/7/Night Signal", chapters = listOf("Cold open", "The harbour", "Low tide").mapIndexed { i, t -> Chapter(i, t, i * 600.0, (i + 1) * 600.0) },
+    )
+    private val sound = listOf(TrackChoice("English · 5.1", true) {}, TrackChoice("French · Stereo", false) {})
+    private val subs = listOf(TrackChoice("Off", false) {}, TrackChoice("English · SDH", true) {}, TrackChoice("French", false) {})
+    private fun snap(name: String) { rule.waitForIdle(); repeat(4) { Thread.sleep(120); rule.mainClock.advanceTimeBy(300); rule.waitForIdle() }; rule.onRoot().captureRoboImage("build/outputs/roborazzi/$device-player-$name.png") }
+
+    @androidx.compose.runtime.Composable
+    private fun Page(state: ChromeState, actions: ChromeActions = ChromeActions(), panel: ChromePanel? = null, onPanel: (ChromePanel?) -> Unit = {}, desk: PlayerDesk = PlayerDesk(), over: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}, slot: (@androidx.compose.runtime.Composable () -> Unit)? = null) =
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val (top, tall) = uprightPicture(maxWidth, maxHeight, 24.dp)!!
+            app.aurora.touch.Art("demo:backdrop/7/Night Signal", "", Modifier.padding(top = top).fillMaxWidth().height(tall))
+            UprightPlayer(state, actions, onPanel, top, tall, Color(0xFF5B7FD6), slot)
+            PlayerPanels(panel, state, actions, onPanel, sound, subs, desk, top + tall)
+            over()
+        }
+
+    @Test fun everythingIsUnderThePicture() {
+        var lay = false; var panel: ChromePanel? = null; var paused = 0; var to = -1L
+        rule.setContent { TouchTheme(stage = true) { Page(state, ChromeActions(lay = { lay = it }, playPause = { paused++ }, seekTo = { to = it }), onPanel = { panel = it }) { app.aurora.touch.design.PillButton("Back to 5:12", app.aurora.touch.design.Icons.restart, onClick = {}) } } }
+        snap("upright")
+        val picture = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
+        for (n in listOf("Pause", "Back 10 seconds", "Forward 30 seconds", "Time bar", "Sound and subtitles", "Episodes", "Quality, now 1080p", "Speed: Normal", "Chapters", "Next episode", "Sleep timer", "Small window")) {
+            rule.onNodeWithContentDescription(n).performScrollTo().assertIsDisplayed()
+            assertTrue("$n is under the picture", rule.onNodeWithContentDescription(n).getUnclippedBoundsInRoot().top >= picture.first + picture.second)
+        }
+        rule.onNodeWithContentDescription("Pause").performScrollTo().performClick(); assertEquals(1, paused)
+        rule.onNodeWithContentDescription("Quality, now 1080p").performScrollTo().performClick(); assertEquals(ChromePanel.Quality, panel)
+        rule.onNodeWithContentDescription("Lock the screen").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Full screen").performClick(); assertTrue(lay)
+        rule.onNodeWithContentDescription("Time bar").performScrollTo().performTouchInput { click(Offset(width * 0.5f, height * 0.5f)) }
+        assertTrue("half way: $to", to in 1_500_000L..1_600_000L)
+    }
+
+    @Test fun pausedItShowsWhoIsInIt() {
+        val cast = listOf(CastMember("Mara Venn", "Ines", photoUrl = "demo:face/9/Mara Venn", personId = "p1"), CastMember("Tom Okafor", "The keeper", photoUrl = "demo:face/10/Tom Okafor", personId = "p2"), CastMember("Lise Brandt", "Radio voice", photoUrl = "demo:face/12/Lise Brandt"))
+        rule.setContent { TouchTheme(stage = true) { Page(state.copy(playing = false, faces = cast)) } }
+        snap("upright-paused")
+        rule.onNodeWithContentDescription("Who is in it").performScrollTo().assertIsDisplayed()
+    }
+
+    /** The button does not move under the thumb when a tap on it pauses the film. */
+    @Test fun thePlayButtonStaysWhereItWas() {
+        val cast = listOf(CastMember("Mara Venn", "Ines", personId = "p1"))
+        var playing by mutableStateOf(true)
+        rule.setContent { TouchTheme(stage = true) { Page(state.copy(playing = playing, faces = cast)) } }
+        val was = rule.onNodeWithContentDescription("Pause").getUnclippedBoundsInRoot()
+        playing = false; rule.waitForIdle()
+        assertEquals(was, rule.onNodeWithContentDescription("Play").getUnclippedBoundsInRoot())
+    }
+
+    /** A panel leaves the picture in sight. */
+    @Test fun panelsRiseUnderThePicture() {
+        var p by mutableStateOf<ChromePanel?>(ChromePanel.Tracks)
+        rule.setContent { TouchTheme(stage = true) { Page(state, panel = p, onPanel = { p = it }) } }
+        rule.waitForIdle()
+        snap("upright-tracks")
+        val picture = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
+        assertTrue(rule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
+        rule.onNodeWithContentDescription("Subtitles: French").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(null, p)
+        rule.onNodeWithContentDescription("Close").assertDoesNotExist()
+    }
+
+    @Test fun nextUpAndTheTouchesFit() {
+        var touches by mutableStateOf(false)
+        rule.setContent { TouchTheme(stage = true) { Page(state, over = {
+            if (touches) Box(Modifier.fillMaxSize().background(Color(0x99000000)).padding(16.dp), contentAlignment = Alignment.Center) { TouchesCard(Modifier) {} }
+            else NextUpCard("Night Signal  ·  S1:E2  ·  Low Tide", 9, false, {}, {}, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 560.dp).fillMaxWidth(), upright = true)
+        }) } }
+        rule.onNodeWithText("Watch the credits").assertIsDisplayed()
+        snap("upright-next")
+        touches = true
+        snap("upright-touches")
+        rule.onNodeWithText("Got it").assertIsDisplayed()
+    }
+}
+
+@Config(qualifiers = "w411dp-h891dp-port-xxhdpi", sdk = [34])
+class PhoneUprightPlayerTest : UprightPlayerBase("phone")
+
+@Config(qualifiers = "w800dp-h1280dp-port-xhdpi", sdk = [34])
+class TabletUprightPlayerTest : UprightPlayerBase("tablet")
+
+@Config(qualifiers = "w360dp-h640dp-port-xhdpi", sdk = [34])
+class SmallUprightPlayerTest : UprightPlayerBase("small")
 
 @Config(qualifiers = "w891dp-h411dp-land-xxhdpi", sdk = [34])
 class PhonePlayerControlsTest : PlayerControlsBase("phone")

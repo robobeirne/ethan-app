@@ -41,6 +41,8 @@ interface TouchEnv {
     val smallWindow: Boolean get() = false
     /** The player has the Louder voices effect. */
     val louderVoices: Boolean get() = false
+    /** The player answers touches on its picture: two taps, a hold, a slide, a pinch. */
+    val pictureTouches: Boolean get() = false
 
     /** The titles kept on this device. Null where the app has no downloads. */
     val offline: OfflineLibrary? get() = null

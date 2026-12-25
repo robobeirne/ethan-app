@@ -98,13 +98,28 @@ class PhoneGraph(context: Context) : TouchEnv {
     val downloads = PhoneDownloads(this, app)
     override val offline get() = downloads.library
     override val smallWindow: Boolean by lazy { app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    override val pictureTouches = true
     override val louderVoices: Boolean get() = true
     override val asked = MutableStateFlow<app.aurora.touch.Tab?>(null)
 
     override fun play(item: Item, request: PlayRequest) {
-        val i = PlayerActivity.intent(app, item.title, request, catalog.imageUrl(item.seriesBackdropUrl ?: item.backdropUrl)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        app.startActivity(i)
+        val art = catalog.imageUrl(item.seriesBackdropUrl ?: item.backdropUrl)
+        val a = front?.get()
+        // From a page the film grows out of the page's own picture. From anywhere else, or with motion switched off, it fades in.
+        if (a == null || a.isFinishing) { app.startActivity(PlayerActivity.intent(app, item.title, request, art).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return }
+        val calm = android.provider.Settings.Global.getFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        if (calm) { a.startActivity(PlayerActivity.intent(a, item.title, request, art), android.app.ActivityOptions.makeCustomAnimation(a, android.R.anim.fade_in, 0).toBundle()); return }
+        if (leaving) return
+        leaving = true
+        FilmStage.set(a, item) { url ->
+            leaving = false
+            a.startActivity(PlayerActivity.intent(a, item.title, request, url ?: art), android.app.ActivityOptions.makeCustomAnimation(a, 0, 0).toBundle())
+        }
     }
+
+    /** The page's screen while it is in front, and whether a film is on its way out of it: a second tap opens no second film. */
+    internal var front: java.lang.ref.WeakReference<Activity>? = null
+    private var leaving = false
 
     private fun deviceName(): String {
         val m = Build.MODEL.orEmpty()
@@ -123,8 +138,8 @@ class PhoneApp : Application(), SingletonImageLoader.Factory {
             override fun onActivityStarted(activity: Activity) { if (started++ == 0) graph.downloads.inSight(true) }
             override fun onActivityStopped(activity: Activity) { if (--started == 0) graph.downloads.inSight(false) }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityResumed(activity: Activity) = Unit
-            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) { if (activity is MainActivity) graph.front = java.lang.ref.WeakReference(activity) }
+            override fun onActivityPaused(activity: Activity) { if (activity is MainActivity) graph.front = null }
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })

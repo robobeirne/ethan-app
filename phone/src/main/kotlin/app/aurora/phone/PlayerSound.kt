@@ -78,9 +78,6 @@ class Voices {
 
 /** What a sound track's name says about being described, however the file writes it. */
 object Described {
-    private val WORDS = Regex("(?i)\\baudio[ -]?descri|described video|descriptive|visually impaired|\\bDVS\\b")
-    private val SHORT = Regex("\\bAD\\b")
-
     fun says(f: Format): Boolean = f.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0 || says(f.label)
-    fun says(label: String?): Boolean = label != null && (WORDS.containsMatchIn(label) || SHORT.containsMatchIn(label))
+    fun says(label: String?): Boolean = app.aurora.touch.SoundWish.describes(label)
 }
