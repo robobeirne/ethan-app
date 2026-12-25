@@ -397,15 +397,22 @@ fun ProfilesScreen() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    val loader = rememberLoader(graph.demo) { graph.catalog.profiles() }
+    // The faces this TV knows stand at once. At the door there is always the one who watched last, with the server gone too.
+    val door = nav.door
+    val loader = rememberLoader(graph.demo, initial = graph.store.household.ifEmpty { listOfNotNull(graph.store.profile.takeIf { door != app.aurora.tv.Door.Asks.Nothing }) }.ifEmpty { null }) { graph.household() }
     // What the last profile removed is told to the server while that profile is still the one speaking.
     LaunchedEffect(Unit) { app.aurora.tv.ui.components.Undo.flush() }
-    var pinFor by remember { mutableStateOf<Profile?>(null) }
+    var pinFor by remember { mutableStateOf(graph.store.profile.takeIf { door == app.aurora.tv.Door.Asks.Pin }) }
+    // In Simple mode and in Kids mode the door shows one face, their own: the others would be a way out.
+    var shut by remember { mutableStateOf(door != app.aurora.tv.Door.Asks.Nothing && (graph.settings.simpleMode || graph.kids)) }
+    var grown by remember { mutableStateOf(false) }
 
-    fun choose(p: Profile, token: String? = null) = become(graph, nav, p, token)
+    // Still the same person, with no PIN between: their pages are where they were.
+    fun choose(p: Profile, token: String? = null) = if (nav.door != app.aurora.tv.Door.Asks.Nothing && p.id == graph.store.profile?.id && !p.hasPin) nav.begin(p.id) else become(graph, nav, p, token)
 
     val leaving: @Composable () -> Unit = {
-        PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
+        if (shut) { if (!graph.settings.simpleMode) PillButton("Grown-ups", app.aurora.tv.ui.components.Icons.lock, onClick = { grown = true }) }
+        else PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
             val leave: () -> Unit = { scope.launch { if (graph.demo) graph.enterDemo(false) else runCatching { graph.silo.logout() }; nav.reset(Route.Connect) } }
             if (graph.demo) leave()
             else app.aurora.tv.ui.components.Confirm.ask("Sign out of this TV?", "Everyone here will need the username and password, or a code, to come back.", "Sign out" to leave, stay = "Stay signed in")
@@ -422,7 +429,7 @@ fun ProfilesScreen() {
             is Load.Ready -> {
                 val first = remember { FocusRequester() }
                 var held by remember { mutableStateOf(false) }
-                val profiles = l.value
+                val profiles = if (shut) listOfNotNull(l.value.firstOrNull { it.id == graph.store.profile?.id } ?: graph.store.profile) else l.value
                 // Few faces stand large. A big household gets a size that shows six at once.
                 val face = if (profiles.size <= 5) 136.dp else 112.dp
                 Column(Modifier.fillMaxSize().padding(top = G.safeTop + 16.dp, bottom = G.safeBottom).onFocusChanged { held = it.hasFocus }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -432,6 +439,7 @@ fun ProfilesScreen() {
                     T(app.aurora.tv.ui.theme.Today.greeting() + ".", Type.title, color = G.inkDim, weight = FontWeight.Medium)
                     Gap(h = 4.dp)
                     T("Who’s watching?", Type.page)
+                    if (loader.stale != null) { Gap(h = 4.dp); T("Your server isn’t answering", Type.label, color = G.inkDim) }
                     Gap(h = 32.dp)
                     // Scrolls when a household has more profiles than fit, centred when it doesn't.
                     val at = profiles.indexOfFirst { it.id == graph.store.profile?.id }.coerceAtLeast(0)
@@ -460,6 +468,7 @@ fun ProfilesScreen() {
             }
         }
         pinFor?.let { p -> ProfilePin(p, onCancel = { pinFor = null }) { token -> pinFor = null; choose(p, token) } }
+        if (grown) GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel = { grown = false }) { grown = false; shut = false }
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,16 +92,22 @@ internal fun NextCard(picture: String?, over: String?, name: String, line: Strin
     }
 }
 
-/** A pill which takes the width it is given: the lead button under a card runs along with it. [part] of it is filled, from the left, while it counts down. */
+/** A pill which takes the width it is given: the lead button under a card runs along with it. While it counts down, [part] of a ring stands round its mark and [count] behind its words. */
 @Composable
-internal fun LeadPill(text: String, icon: ImageVector?, modifier: Modifier, focus: FocusRequester? = null, label: String? = null, part: (() -> Float)? = null, onClick: () -> Unit) {
+internal fun LeadPill(text: String, icon: ImageVector?, modifier: Modifier, focus: FocusRequester? = null, label: String? = null, part: (() -> Float)? = null, count: Int? = null, onClick: () -> Unit) {
     Focusable(onClick, modifier.height(44.dp), CircleShape, scale = 1f, ring = false, focusRequester = focus, label = label ?: text) { f ->
-        // Drawn, not laid out: the filling moves on every frame.
         val fill = if (f) G.focus else G.artFill(0.42f)
-        Row(Modifier.fillMaxSize().background(if (part == null) fill else fill.copy(alpha = fill.alpha * 0.72f)).drawBehind { if (part != null) drawRect(fill, size = size.copy(width = size.width * part())) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        Row(Modifier.fillMaxSize().background(fill).padding(start = if (part != null) 8.dp else 16.dp, end = if (part != null) 8.dp else 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             val ink = if (f) G.onFocus else G.onArt
-            if (icon != null) Icon(icon, 18.dp, ink)
-            T(text, Type.label, color = ink, maxLines = 1)
+            // Drawn, not laid out: the ring moves on every frame. The pill itself stands still and whole.
+            if (icon != null) Box(if (part == null) Modifier else Modifier.size(28.dp).drawBehind {
+                val line = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val room = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()); val at = androidx.compose.ui.geometry.Offset(1.dp.toPx(), 1.dp.toPx())
+                drawArc(ink.copy(alpha = 0.2f), 0f, 360f, false, at, room, style = line)
+                drawArc(ink, -90f, 360f * part(), false, at, room, style = line)
+            }, contentAlignment = Alignment.Center) { Icon(icon, if (part == null) 18.dp else 14.dp, ink) }
+            // The words stay where they are: the number has the room of the longest.
+            Row { T(text, Type.label, color = ink, maxLines = 1); if (count != null) { Gap(w = 4.dp); T("$count", Type.label, Modifier.widthIn(min = 20.dp), color = ink, maxLines = 1) } }
         }
     }
 }
@@ -139,9 +147,9 @@ internal fun PostPlay(
                 NextCard(next.stillUrl ?: next.backdropUrl ?: next.seriesBackdropUrl, listOfNotNull(next.seriesTitle?.takeIf { next.isEpisode }, next.episodeLabel ?: next.year?.toString()).joinToString(" · ").ifBlank { null }, next.title)
                 Gap(h = 12.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // The button fills from left to right, and that is the whole countdown. A screen reader hears the seconds.
-                    LeadPill(if (counts) "Next $what" else "Play next $what", Icons.play, Modifier.weight(1f), focus, label = if (counts) "Next $what in $left" else null,
-                        part = if (counts) ({ if (seconds > 0) ((seconds - left + within) / seconds).coerceIn(0f, 1f) else 0f }) else null, onClick = onPlay)
+                    // The seconds are said on the button, and a ring round its mark runs with them.
+                    LeadPill(if (counts) (if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal) "Next $what in" else "Next in") else "Play next $what", Icons.play, Modifier.weight(1f), focus, label = if (counts) "Next $what in $left" else null,
+                        part = if (counts) ({ if (seconds > 0) ((seconds - left + within) / seconds).coerceIn(0f, 1f) else 0f }) else null, count = if (counts) left else null, onClick = onPlay)
                     LeadPillQuiet(if (over) "Done" else "Watch credits", onCredits)
                 }
                 if (autoplay != null || onAnother != null) {

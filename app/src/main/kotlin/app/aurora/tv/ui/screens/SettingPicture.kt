@@ -185,8 +185,12 @@ private val SCENES: Map<String, Scene> = buildMap {
     put("spoil") { p -> Cards(tall = false, count = 3, over = { if (it == 2 && on(p)) { Box(Modifier.fillMaxSize().background(G.surfaceHi)); Icon(Icons.eyeOff, 16.dp, G.muted, Modifier.align(Alignment.Center)) } }, under = { Gap(h = 4.dp); Line(36.dp, G.inkDim.copy(alpha = if (it == 2 && on(p)) 0.24f else 1f)) }) }
     put("colour") { p -> Box(Modifier.fillMaxSize().background(if (on(p)) lerp(G.ground, G.accent, 0.36f) else G.ground)); Cards(tall = false, count = 3) }
     put("Look") { Film(); Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(G.accent, G.accentTo(), G.focus).forEach { Box(Modifier.size(16.dp).background(it, CircleShape)) } } }
-    put("Simple mode") { p -> if (on(p)) Cards(tall = false, count = 3) else Many() }
-    put("Kids mode") { p -> if (on(p)) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Color(0xFFFFC83D), Color(0xFF4FC3F7), Color(0xFFFF8A80)).forEach { Box(Modifier.size(48.dp).background(G.tint(it), CircleShape)) } } else Many() }
+    put("Simple mode") { _ -> Cards(tall = false, count = 3, over = { if (it == 0) Icon(Icons.play, 16.dp, G.onArt, Modifier.align(Alignment.Center)) }) }
+    put("askwho") { p -> if (p.value == app.aurora.tv.Door.NEVER) Film() else Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Line(64.dp, G.ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(3) { Box(Modifier.size(32.dp).then(if (it == 0) Modifier.border(2.dp, G.focus, CircleShape).padding(4.dp) else Modifier).background(lerp(G.surfaceHi, G.accent, 0.72f - 0.28f * it), CircleShape)) } }
+    } }
+    put("Kids mode") { _ -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Color(0xFFFFC83D), Color(0xFF4FC3F7), Color(0xFFFF8A80)).forEach { Box(Modifier.size(48.dp).background(G.tint(it), CircleShape)) } } }
     put("Home rows") { Many() }
     // A card, and the page it has grown into: outlines on the way there, or a page that is simply there.
     put("lift") { p -> Box(Modifier.align(Alignment.Center).size(152.dp, 88.dp).clip(tiny)) { Film() }

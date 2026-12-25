@@ -22,6 +22,38 @@ internal object StreamFault {
     /** Faults of the file itself: asking for the same file again brings the same fault. */
     val OF_THE_FILE = setOf(FILE, SOUND, DAMAGED)
 
+    /**
+     * What it is about the file, in the words on a box: the form of the picture or the sound this Fire TV gave up on.
+     * [mime] and [width] are what the player says of the track it could not open. Without them the file's own label speaks.
+     */
+    fun why(message: String, file: app.aurora.silo.Version?, mime: String? = null, width: Int = 0): String? {
+        val ear = message == SOUND || mime?.startsWith("audio/") == true
+        if (message != FILE && message != SOUND) return null
+        val form = form(mime) ?: form(if (ear) file?.codecAudio else file?.codecVideo) ?: return null
+        if (ear) return "Its sound is in $form, which this Fire TV has nothing to play with."
+        val big = when { width >= 3200 -> "4K "; width > 0 -> ""; file?.resolution.orEmpty().contains("2160") || file?.resolution.equals("4k", true) -> "4K "; else -> "" }
+        return "Its picture is in $big$form, which is more than this Fire TV plays."
+    }
+
+    private fun form(code: String?): String? {
+        val c = code?.lowercase()?.substringAfter('/')?.ifBlank { null } ?: return null
+        return when {
+            "dolby-vision" in c || c.startsWith("dv") -> "Dolby Vision"
+            "hevc" in c || "265" in c -> "HEVC"
+            "av01" in c || "av1" in c -> "AV1"
+            "avc" in c || "264" in c -> "H.264"
+            "vp9" in c -> "VP9"
+            "vc1" in c || "vc-1" in c || "wvc1" in c -> "VC-1"
+            "mpeg2" in c -> "MPEG-2"
+            "eac3" in c -> "Dolby Digital Plus"
+            "ac3" in c -> "Dolby Digital"
+            "true" in c || "mlp" in c -> "Dolby TrueHD"
+            "dts" in c || c == "dca" -> "DTS"
+            "flac" in c -> "FLAC"
+            else -> null
+        }
+    }
+
     /** For a server which answered [status] when asked for the stream. */
     fun refused(status: Int?): String = when (status) {
         401, 403 -> "Your server would not hand over this stream. Try again, and it asks for a new one."
@@ -30,6 +62,14 @@ internal object StreamFault {
         in 500..599 -> "Your server had a problem sending this file."
         else -> "Your server would not send this stream."
     }
+}
+
+/** The way back from a jump made by hand. */
+internal object JumpBack {
+    /** A jump shorter than this is taken back with the same key. */
+    const val FAR_S = 60.0
+    const val STAYS_MS = 8_000L
+    const val DEAF_MS = 500L
 }
 
 /** The wait before a stream opens: silent for a moment, then said, then with a way out. */

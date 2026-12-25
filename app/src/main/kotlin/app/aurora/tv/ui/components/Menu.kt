@@ -162,6 +162,8 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = S
  * The actions for a card. [row] tells which list it sits in, so a Continue
  * Watching card can be removed from that row. [hide] takes the card off the
  * screen at once; [refresh] reloads the page after the server agrees.
+ * In Kids mode, where the library itself is the child's, a card plays, starts
+ * over, is kept on My List and opens its page: what tidies a grown-up's books stays away.
  */
 fun cardActions(
     item: Item,
@@ -180,11 +182,12 @@ fun cardActions(
         runCatching { block() }.onSuccess { Toast.show(done) }.onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
         refresh()
     }
+    val child = catalog is app.aurora.silo.discover.KidsCatalog
     val resumable = item.progress != null
     val ep = item.episodeLabel?.let { " $it" } ?: ""
     add(MenuAction((if (resumable) "Resume" else "Play") + ep, Icons.play) { nav.go(Route.Player(PlayRequest(item.playTarget))) })
     // What people open this menu for stands next: taking a title out of a row it is done with, or keeping one.
-    if (row != null && (row.isResumeRow || row.isNextUpRow)) {
+    if (!child && row != null && (row.isResumeRow || row.isNextUpRow)) {
         // A merged row holds both kinds: a card with no progress came from Next Up.
         val nextUp = row.isNextUpRow || (row.id == MERGED_ROW && item.resumeSeconds <= 0.0)
         val surface = if (nextUp) "next_up" else "continue_watching"
@@ -203,10 +206,11 @@ fun cardActions(
         if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
     }
     // The two marks people set by hand, side by side. An episode is ticked off more often than its series is listed.
-    if (item.isEpisode) { add(seen); add(listed) } else { add(listed); add(seen) }
+    if (child) add(listed) else if (item.isEpisode) { add(seen); add(listed) } else { add(listed); add(seen) }
     // On the title's own page there is nowhere to go.
     if ((nav.current as? Route.Details)?.id != item.detailTarget) add(MenuAction(if (item.isEpisode) "Episodes and info" else "More info", Icons.info, apart = true) { nav.go(Route.Details(item.detailTarget)) })
     if (resumable) add(MenuAction("Start from the beginning", Icons.toStart) { nav.go(Route.Player(PlayRequest(item.playTarget, startAt = 0.0))) })
+    if (child) return@buildList
     // No resume point, no watched mark, nothing in the history: for a peek at someone else's series, or a present to check.
     add(MenuAction("Play without saving to history", Icons.incognito) { nav.go(Route.Player(PlayRequest(item.playTarget, incognito = true))) })
     if (resumable && !item.isSeries && canClearProgress) add(MenuAction("Clear progress", Icons.backspace, apart = true) {

@@ -98,7 +98,7 @@ internal sealed interface SRow {
     /** A setting the server keeps, while the server is not answering: greyed, with what it said last. OK asks again. */
     class Off(override val title: String, val help: String, val value: String, private val id: String = title) : SRow { override val key get() = id }
     /** Does something, or opens another page. */
-    class Go(override val title: String, val help: String, val value: String = "", val opens: Boolean = false, private val id: String = title, val onClick: () -> Unit) : SRow { override val key get() = id }
+    class Go(override val title: String, val help: String, val value: String = "", val opens: Boolean = false, private val id: String = title, val locked: Boolean = false, val onClick: () -> Unit) : SRow { override val key get() = id }
     /** Something to know and nothing to change: words on the page, which never light up like a setting. [read] ones can be stood on, and are explained beside the list. */
     class Fact(override val title: String, val help: String, val value: String = "", val read: Boolean = false) : SRow
     /** A small heading inside a page. */
@@ -188,7 +188,7 @@ object SettingsPages {
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font text size colour",
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
         SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "own-sound" to "truehd dts atmos audio",
-        "Kids mode" to "child children parental age", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
+        "Kids mode" to "child children parental age", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "askwho" to "who’s watching start open launch pin user", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
         "sessions" to "log out devices", "remote" to "button buttons shortcut gesture hold menu key", "Sleep timer" to "bedtime asleep", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
     )
 
@@ -294,14 +294,14 @@ internal suspend fun readSettings(c: Catalog, keys: List<String>): Map<String, J
 /** Pages made of the server's own lists. They ask it one plain question first, because most of those lists come back empty when nobody answers. */
 private val SERVED = setOf("devices", "connect-apps", "watch-providers", "webhook-sync", "history-import", "notifications", "your-data", "profiles", "account", "sessions", "libraries")
 
-private suspend fun loadPage(id: String, c: Catalog): PageData {
+private suspend fun loadPage(id: String, c: Catalog, household: suspend () -> List<Profile>): PageData {
     // A group holds what its pages hold.
     val pages = SettingsPages.hubs.firstOrNull { it.id == id }?.pages ?: listOf(id)
     if (pages.any { it in SERVED }) c.profiles()
-    return pages.fold(PageData(loading = false)) { d, p -> fillPage(d, p, c) }
+    return pages.fold(PageData(loading = false)) { d, p -> fillPage(d, p, c, household) }
 }
 
-private suspend fun fillPage(d: PageData, id: String, c: Catalog): PageData {
+private suspend fun fillPage(d: PageData, id: String, c: Catalog, household: suspend () -> List<Profile>): PageData {
     suspend fun <T> safe(v: T, f: suspend () -> T): T = try { f() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (id in SERVED && noAnswer(e)) throw e; v }
     return when (id) {
         "playback" -> d.copy(connection = safe(null) { c.playbackConnection() })
@@ -313,7 +313,7 @@ private suspend fun fillPage(d: PageData, id: String, c: Catalog): PageData {
         "history-import" -> d.copy(importCap = safe(null) { c.historyImportCapability() }, imports = safe(emptyList()) { c.historyImports() })
         "notifications" -> d.copy(alerts = safe(null) { c.notificationPrefs() }, email = safe(null) { c.emailPrefs() })
         "your-data" -> d.copy(exportCap = safe(null) { c.profileExportCapability() })
-        "profiles" -> d.copy(profiles = safe(emptyList()) { c.profiles() })
+        "profiles" -> d.copy(profiles = safe(emptyList()) { household() })
         "account" -> d.copy(passwordCap = safe(null) { c.passwordCapability() }, identities = safe(emptyList()) { c.identities() })
         "sessions" -> d.copy(sessionsCap = safe(null) { c.sessionsCapability() }, sessions = safe(emptyList()) { c.loginSessions() })
         else -> d
@@ -414,10 +414,10 @@ internal fun SettingsPageContent(
         graph.loadFeatures()
         data = data.copy(loading = true)
         try {
-            val read = readSettings(c, keysOf(id)); val page = loadPage(id, c)
+            val read = readSettings(c, keysOf(id)); val page = loadPage(id, c) { graph.household() }
             remote = read; data = page
             // The search looks at every page: what only the server knows joins one page at a time, while you type.
-            if (id == FIND_SETTING) (SettingsPages.searched - "libraries").filter { it in SERVED }.forEach { p -> data = try { fillPage(data, p, c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { data } }
+            if (id == FIND_SETTING) (SettingsPages.searched - "libraries").filter { it in SERVED }.forEach { p -> data = try { fillPage(data, p, c) { graph.household() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { data } }
             SettingsMemo.values[memo] = read; SettingsMemo.pages[memo] = data
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { data = data.copy(loading = false, gone = true) }
     }
@@ -790,10 +790,12 @@ internal fun SettingsPageContent(
                 data.profiles.forEach { p ->
                     val here = p.id == graph.store.profile?.id
                     val what = listOfNotNull("Main profile".takeIf { p.isPrimary }, "A child’s profile".takeIf { p.isChild }, "Asks for a PIN".takeIf { p.hasPin }).joinToString(". ").let { if (it.isBlank()) "" else "$it." }
-                    add(SRow.Go(p.name, (what + if (here) " Watching now." else " OK switches to ${p.name}.").trim(), if (here) "Watching now" else "") {
+                    add(SRow.Go(p.name, (what + if (here) " Watching now." else " OK switches to ${p.name}.").trim(), if (here) "Watching now" else "", locked = p.hasPin) {
                         when { here -> nav.go(Route.Profiles); p.hasPin -> pinFor = p; else -> become(graph, nav, p) }
                     })
                 }
+                if (data.profiles.size > 1) add(local("askwho", "Ask who’s watching", "For this TV: with every start, or when someone comes back after two hours or more. A profile with a PIN always asks for it then. Kids mode and Simple mode open as they are.",
+                    app.aurora.tv.Door.choices, s.askWho) { s.askWho = it })
                 add(web("Add or change profiles", "A new profile, a name, a picture, a PIN or a child’s limits. The main profile does this in Silo on a phone or computer."))
             }
             "account" -> {
@@ -826,6 +828,7 @@ internal fun SettingsPageContent(
                 key("OK", "Pauses, and shows the buttons.")
                 key("Hold OK", "Plays at twice the speed until you let go.")
                 key("Left and Right", "Back ${f.skipBackSeconds} seconds and on ${f.skipForwardSeconds}. Held, the steps grow.")
+                key("Menu", "Sound and subtitles. Again: back to the film.")
                 key("Up", "The chapters, or places to jump to, while the film goes on.")
                 key("Down", "The buttons. Down again: what else you are watching, and who is in it.")
                 key("Sleep timer", "Down for the buttons, then Left.")
@@ -954,6 +957,7 @@ internal fun SettingsPageContent(
                                             value = when (r) { is SRow.Go -> r.value; is SRow.Off -> r.value; is SRow.Door -> ""; else -> ch?.let { c0 -> c0.options.firstOrNull { it.first == c0.current }?.second ?: c0.current }.orEmpty() },
                                             door = r is SRow.Door || r is SRow.Go && r.opens,
                                             off = r is SRow.Off,
+                                            locked = r is SRow.Go && r.locked,
                                             hint = when {
                                                 r is SRow.Off -> if (data.gone) "Your server isn’t answering. OK tries again." else null
                                                 ch == null -> null

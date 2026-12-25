@@ -102,8 +102,9 @@ internal fun LoadingCurtain(
     Box(Modifier.fillMaxSize()) {
         CurtainPicture(w, picture) { lights.value }
         if (stage == null && w != null) StageName(w, own, NameAt.Centre, seen = true)
-        // The words come up as the name reaches the middle.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((lights.value - 0.35f) * 1.6f).coerceIn(0f, 1f) * words }) {
+        // The words wait for the name to stand in the middle: a start which never brings it there has none.
+        val facts by animateFloatAsState(if (w == null || jumpTo != null || name.centred || slow) 1f else 0f, tween(Motion.ms(G.normal)), label = "facts")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = facts * words }) {
             val film = w != null && !w.isEpisode
             val over = when {
                 jumpTo != null && stage != null -> null
@@ -188,11 +189,11 @@ internal fun FrameShade() {
 /** One way on from a trouble page. */
 internal class WayOn(val word: String, val go: () -> Unit)
 
-/** The ways on, the one which mends it first: it is the filled one and has the focus. Never more than three. */
+/** The ways on, the one which mends it first: it is the filled one and has the focus. The way out comes last. */
 @Composable
 internal fun WaysOn(ways: List<WayOn>, fr: FocusRequester) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        ways.take(3).forEachIndexed { i, way -> PillButton(way.word, onClick = way.go, focusRequester = if (i == 0) fr else null, lead = i == 0) }
+        ways.forEachIndexed { i, way -> PillButton(way.word, onClick = way.go, focusRequester = if (i == 0) fr else null, lead = i == 0) }
     }
 }
 
@@ -201,13 +202,13 @@ internal fun mendFirst(message: String, another: WayOn?, lower: WayOn?, again: W
     signIn != null -> listOf(signIn, back)
     message in StreamFault.OF_THE_FILE -> listOfNotNull(another, lower, again, back)
     else -> listOfNotNull(again, another, lower, back)
-}.take(3)
+}
 
 /** The stream did not open, or ended with a fault. Another file of the title and a lower quality are offered where there are any. */
 @Composable
 internal fun FailedCurtain(
     w: Item?, message: String, versions: List<Version> = emptyList(), playing: String? = null, onVersion: (Version) -> Unit = {},
-    onLower: (() -> Unit)? = null, onSignIn: (() -> Unit)? = null, onRetry: () -> Unit, onBack: () -> Unit,
+    onLower: (() -> Unit)? = null, onSignIn: (() -> Unit)? = null, why: String? = null, onRetry: () -> Unit, onBack: () -> Unit,
 ) {
     val fr = remember { FocusRequester() }
     val others = versions.filter { it.fileId != playing }.takeIf { versions.size > 1 }.orEmpty()
@@ -215,7 +216,7 @@ internal fun FailedCurtain(
     val ways = mendFirst(message,
         another = if (others.isEmpty()) null else WayOn("Try another version") { if (others.size == 1) onVersion(others[0]) else picking = true },
         lower = onLower?.let { WayOn("Lower quality", it) }, again = WayOn("Try again", onRetry), signIn = onSignIn?.let { WayOn("Sign in", it) }, back = WayOn("Back", onBack))
-    FilmPage(w, if (picking) "Which one should play?" else message) {
+    FilmPage(w, if (picking) "Which one should play?" else message, detail = if (picking) null else why ?: StreamFault.why(message, versions.firstOrNull { it.fileId == playing } ?: versions.singleOrNull())) {
         if (picking) {
             CardRow(contentPadding = PaddingValues(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(others.size) { i -> PillButton(app.aurora.tv.ui.screens.versionLabel(others[i]), onClick = { onVersion(others[i]) }, focusRequester = if (i == 0) fr else null) }

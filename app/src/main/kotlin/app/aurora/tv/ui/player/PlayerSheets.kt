@@ -178,6 +178,8 @@ internal fun AudioSubtitlePanel(
     val heard = remember { FocusRequester() }
     val audioList = rememberLazyListState((activeAudio - 3).coerceAtLeast(0))
     val subList = rememberLazyListState()
+    // Fetching something new from the net is a grown-up's business.
+    val child = app.aurora.tv.LocalGraph.current.kids
     // Three equal columns. The words of each stand on one line with its heading.
     PlayerSheet(SHEET_H, bleed = ROW_BLEED) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,9 +196,10 @@ internal fun AudioSubtitlePanel(
                     }
                 }
                 // Always in sight under the list, however many languages stand above it.
-                if (online || demoSubs) { Gap(h = 2.dp); SheetRow("Find subtitles online", icon = Icons.search, onClick = onFind) }
+                if (child) Unit
+                else if (online || demoSubs) { Gap(h = 2.dp); SheetRow("Find subtitles online", icon = Icons.search, onClick = onFind) }
                 // Why there is nothing more to find: the server, not the TV, fetches subtitles (0.47).
-                else T(MORE_SUBS_OFF, Type.caption, Modifier.padding(top = 8.dp, start = ROW_BLEED, end = ROW_BLEED), color = G.inkDim, maxLines = 3)
+                else if (!child) T(MORE_SUBS_OFF, Type.caption, Modifier.padding(top = 8.dp, start = ROW_BLEED, end = ROW_BLEED), color = G.inkDim, maxLines = 3)
             }
             Column(Modifier.weight(1f).focusRestorer(heard).focusGroup()) {
                 SheetHead("Sound")
@@ -264,7 +267,7 @@ private const val SLEEP_USUAL = 30
 /** The parts of the Playback sheet, in the order they are listed. [asks] stands over the choices of each. */
 enum class PlaybackPart(val label: String, val asks: String) {
     Speed("Speed", "How fast"), Sound("Voices", "How speech sounds"), Quality("Quality", "How sharp"), Picture("Picture", "How it fits the screen"), Version("Version", "Which file"),
-    Next("Autoplay", "When the next one starts"), Sleep("Sleep timer", "When to stop"), Stream("Stream", "How it reaches you"), Report("Report", "Something wrong?")
+    Next("Autoplay", "When the next one starts"), Chapters("Chapters", "Jump along it"), Sleep("Sleep timer", "When to stop"), Stream("Stream", "How it reaches you"), Report("Report", "Something wrong?")
 }
 
 /** What each part of the sheet stands at now, said in a word or two under its name. */
@@ -285,7 +288,7 @@ internal fun playbackValue(
     }
     PlaybackPart.Sound -> when { voices > 0 -> VoiceShape.names[voices]; night -> "Night mode"; else -> "As mixed" }
     PlaybackPart.Stream -> delivery.orEmpty()
-    PlaybackPart.Report -> ""
+    PlaybackPart.Report, PlaybackPart.Chapters -> ""
 }
 
 /**
@@ -306,6 +309,8 @@ internal fun PlaybackPanel(
     part: PlaybackPart = PlaybackPart.Speed, onPart: (PlaybackPart) -> Unit = {},
     /** Focus starts on [part]'s choices, for whoever asked for them by name. Else it starts on the parts, on [part]. */
     atChoice: Boolean = false,
+    /** Opens the chapters over the film. Null where the film has none, or where the bar itself names them. */
+    onChapters: (() -> Unit)? = null,
     /** Something was chosen in this part, as opposed to looked at on the way past. */
     onUsed: (PlaybackPart) -> Unit = {},
 ) {
@@ -322,6 +327,7 @@ internal fun PlaybackPanel(
             PlaybackPart.Version -> versions.size > 1
             PlaybackPart.Next -> countdown != null
             PlaybackPart.Report -> onReport != null
+            PlaybackPart.Chapters -> onChapters != null
             else -> true
         }
     }
@@ -341,7 +347,7 @@ internal fun PlaybackPanel(
                         val value = playbackValue(p, current, quality, lowered, fit.label, versions.firstOrNull { it.fileId == fileId }?.let { app.aurora.tv.ui.screens.versionLabel(it, short = true) },
                             sleep, sleepLeft, episode, e.nightMode, plan?.deliveryLabel?.takeIf { it.isNotBlank() } ?: formats.lastOrNull(), e.voices, countdown ?: 0)
                         SheetRow(p.label, value = value.ifEmpty { null }, opens = true, open = p == open, fr = tabs.getValue(p), spoken = listOf(p.label, value).filter { it.isNotEmpty() }.joinToString(", "),
-                            modifier = Modifier.onFocusChanged { if (it.hasFocus) onPart(p) }) { onPart(p); scope.launch { choice.focusSoon() } }
+                            modifier = Modifier.onFocusChanged { if (it.hasFocus) onPart(p) }) { if (p == PlaybackPart.Chapters) onChapters?.invoke() else { onPart(p); scope.launch { choice.focusSoon() } } }
                     }
                 }
             }
@@ -349,7 +355,7 @@ internal fun PlaybackPanel(
             Column(Modifier.weight(if (open == PlaybackPart.Stream) 2f else 1f).focusProperties {
                 onExit = { if (requestedFocusDirection == FocusDirection.Left) tabs.getValue(open).requestFocus() else cancelFocusChange() }
             }.onPreviewKeyEvent { ev ->
-                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) && open != PlaybackPart.Stream && open != PlaybackPart.Report) onUsed(open)
+                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) && open != PlaybackPart.Stream && open != PlaybackPart.Report && open != PlaybackPart.Chapters) onUsed(open)
                 false
             }.focusGroup()) {
                 SheetHead(open.asks)
@@ -385,6 +391,7 @@ internal fun PlaybackPanel(
                         val at = set.indexOf(sleep).takeIf { it >= 0 }
                         Choices(open, set.map { m -> when (m) { null -> "Off"; -1 -> if (episode) "End of episode" else "End of film"; else -> "$m min" } }, at, if (sleep == null) set.indexOf(SLEEP_USUAL) else at ?: 0, choice) { onSleep(set[it]) }
                     }
+                    PlaybackPart.Chapters -> SheetRow("Show them over the film", fr = choice) { onChapters?.invoke() }
                     PlaybackPart.Stream -> {
                         StreamFacts(e, started, modeNote, dvNote, formats)
                         Gap(h = 8.dp)
