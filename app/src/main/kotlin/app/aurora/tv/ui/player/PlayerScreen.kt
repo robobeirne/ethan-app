@@ -237,6 +237,8 @@ fun PlayerScreen(initial: PlayRequest) {
     var skipUndo by remember { mutableStateOf<MarkerSegment?>(null) }
     /** Where a long jump left from, for the few seconds the way back is offered. A row of jumps keeps the first place. */
     var jumpedFrom by remember(req.contentId) { mutableStateOf<Double?>(null) }
+    /** The jump came from the strip of chapters: Up opens that strip again, so the way back waits with the controls. */
+    var jumpedInStrip by remember { mutableStateOf(false) }
     var jumpedAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var jumpHeld by remember { mutableStateOf(false) }
     var fit by remember { mutableStateOf(PictureFit.of(settings.pictureFit)) }
@@ -1004,7 +1006,7 @@ fun PlayerScreen(initial: PlayRequest) {
         derivedStateOf {
             val p = pos()
             // Nothing to skip while the curtain hangs: the button comes with the picture.
-            if (liftedOn !== engine) null else segments.firstOrNull { m -> p >= m.start && p < m.end - 2 && m !== endCredits && !(m.kind == "intro" && introMode == "never") }
+            if (liftedOn !== engine) null else segments.firstOrNull { m -> p >= m.start && p < m.end - 2 && m !== endCredits && !(m.kind == "intro" && introMode == "never") && !(m.kind == "recap" && settings.skipRecap == "never") && !(m.kind == "credits" && settings.skipCredits == "never") }
                 ?.let { m -> m to skipLabel(m.kind) }
         }
     }
@@ -1099,9 +1101,9 @@ fun PlayerScreen(initial: PlayRequest) {
         val f = graph.features
         val auto = when (m.kind) {
             "intro" -> f.introSkipMode == "always" || (f.introSkipMode != "never" && (settings.skipIntro == "auto" || profile?.autoSkipIntro == true))
-            "recap" -> settings.skipRecap == "auto" || profile?.autoSkipRecap == true || f.autoSkipRecap
+            "recap" -> settings.skipRecap != "never" && (settings.skipRecap == "auto" || profile?.autoSkipRecap == true || f.autoSkipRecap)
             // A film with a scene in its credits keeps them.
-            "credits" -> f.autoSkipCredits && stinger == Stinger.None
+            "credits" -> settings.skipCredits != "never" && f.autoSkipCredits && stinger == Stinger.None
             else -> false
         }
         val k = "${m.kind}@${m.start}"
@@ -1201,10 +1203,14 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     fun skipNow() { val m = skip?.first ?: return; skipped["${m.kind}@${m.start}"] = true; seekSource(m.end); touch() }
     /** The film went from [from] to [to] by hand. */
-    fun jumped(from: Double, to: Double) {
+    fun jumped(from: Double, to: Double, strip: Boolean = false) {
+        jumpedInStrip = strip
         val home = jumpedFrom ?: from
         jumpedFrom = home.takeIf { kotlin.math.abs(to - home) >= JumpBack.FAR_S }
         jumpedAt = System.currentTimeMillis()
+    }
+    LaunchedEffect(jumpedAt, jumpedFrom != null, phase) {
+        if (jumpedFrom != null && phase == Phase.Playing) { delay(JumpBack.STAYS_MS); val had = jumpHeld; jumpedFrom = null; if (had) (if (controls) scrubFocus else rootFocus).focusSoon() }
     }
     fun jumpBack() {
         // The press which made the jump may come twice.
@@ -1261,7 +1267,7 @@ fun PlayerScreen(initial: PlayRequest) {
     // What could follow is looked for while the credits run, so the end page has it as it opens.
     LaunchedEffect(w?.id, filmEndPage && atCredits) { if (filmEndPage && atCredits) runCatching { graph.lounge.films() } }
     // Controls that hide themselves hand focus back to the screen, so the next press scrubs or pauses.
-    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null, jumpedFrom == null) { if (panel == Panel.None && !postPlay && !controls && skip == null && skipUndo == null && jumpedFrom == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
+    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null, jumpedFrom == null) { if (panel == Panel.None && !postPlay && !controls && skip == null && skipUndo == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -1376,7 +1382,7 @@ fun PlayerScreen(initial: PlayRequest) {
                                 showControls(focusScrub = true); true
                             }
                             AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER -> {
-                                if (skip != null || breakAsk || skipUndo != null || jumpedFrom != null) false else {
+                                if (jumpHeld || ((skip != null || skipUndo != null) && jumpedFrom == null) || breakAsk) false else {
                                     if (ev.nativeKeyEvent.repeatCount == 0) okDown = true
                                     else if (okDown && !okHeld) {
                                         okHeld = true
@@ -1392,7 +1398,8 @@ fun PlayerScreen(initial: PlayRequest) {
                             }
                             // Up: the chapters, while the film plays on. A skip button on screen does not stand in the way.
                             AKey.KEYCODE_DPAD_UP -> when {
-                                breakAsk -> false
+                                breakAsk || jumpHeld -> false
+                                jumpedFrom != null && !jumpedInStrip -> { jumpFocus.requestFocus(); true }
                                 stops.any -> { openStrip(); true }
                                 else -> { showControls(); true }
                             }
@@ -1501,7 +1508,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     back = graph.features.skipBackSeconds.toDouble(), forward = graph.features.skipForwardSeconds.toDouble(),
                     onPlayPause = ::togglePause,
                     onScrub = { s -> scrubSec = s?.coerceIn(0.0, dur); touch() },
-                    onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); jumped(from, to); if (seekSource(to)) refocus = if (jumpedFrom != null) jumpFocus else scrubFocus; peekSubtitles(from, to) }; scrubSec = null },
+                    onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); jumped(from, to); if (seekSource(to)) refocus = scrubFocus; peekSubtitles(from, to) }; scrubSec = null },
                     onPanel = { if (it == Panel.Chapters) openStrip() else { panel = it; touch() } },
                     // Up from the time line: the button standing above it, else the chapters.
                     onUp = when {
@@ -1541,12 +1548,10 @@ fun PlayerScreen(initial: PlayRequest) {
             val su = skipUndo
             when {
                 panel != Panel.None || postPlay || breakLeft != null -> Unit
-                // After a long jump: where it left from, one press away. A press on the arrows jumps on.
-                jumpedFrom != null -> {
+                // After a long jump: where it left from, one press Up away. The focus stays where it was, so OK goes on meaning pause.
+                jumpedFrom != null && (controls || !jumpedInStrip) -> {
                     Box(low.then(Modifier.onFocusChanged { jumpHeld = it.hasFocus })) { FilmButton("Back to ${clock(jumpedFrom ?: 0.0)}", Icons.restart, jumpFocus, ::jumpBack) }
                     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { jumpHeld = false } }
-                    LaunchedEffect(jumpedAt, curtain) { if (!curtain) { delay(48); jumpFocus.focusSoon() } }
-                    LaunchedEffect(jumpedAt, curtain) { if (!curtain) { delay(JumpBack.STAYS_MS); val had = jumpHeld; jumpedFrom = null; if (had && controls) scrubFocus.focusSoon() } }
                 }
                 sk != null -> Box(low) { FilmButton(sk.second, focus = skipFocus, onClick = ::skipNow) }
                 // After an automatic skip: what was skipped, and a way back to it.
@@ -1682,7 +1687,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     sessionId = started?.sessionId?.takeIf { !graph.demo }) { panel = Panel.None; showControls() }
                 // The episode playing now closes the strip and leaves the film running.
                 Panel.Episodes -> EpisodesStrip(w) { id, from -> panel = Panel.None; if (id == w.id) showControls() else { touch(); req = PlayRequest(id, startAt = from, incognito = incognito) } }
-                Panel.Chapters -> ChaptersStrip(stops, pos, w, tiles) { c -> val to = if (c.start > 0) c.start + 0.5 else 0.0; jumped(srcPos(), to); seekSource(to); closeStrip() }
+                Panel.Chapters -> ChaptersStrip(stops, pos, w, tiles) { c -> val to = if (c.start > 0) c.start + 0.5 else 0.0; jumped(srcPos(), to, strip = true); seekSource(to); closeStrip() }
                 Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w, busy = fetching, onFetch = { res, failed ->
                     val file = (version ?: w.versions.firstOrNull())?.fileId.orEmpty()
                     val name = langName(res.language) ?: "The new"

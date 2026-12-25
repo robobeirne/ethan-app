@@ -3,6 +3,8 @@ package app.aurora.tv
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
@@ -374,11 +376,14 @@ class KidsSectionTest {
         assertTrue("films get a music row where the server has the genre", kidsShelfRows("movie", KidsMakers(genres = listOf("Music"))).any { it.title == "Sing Along" })
     }
 
-    @Test fun kidsModeKeepsTheSection() {
+    @Test fun aChildsFilmsHoldTheStudiosAndThereIsNoKidsPageInside() {
         graph.settings.kidsMode = "on"; graph.kidsChanged()
-        show(Route.Main(Tab.Kids))
+        show(Route.Main(Tab.Films), 4000)
+        assertTrue("one door less", Tab.Kids !in app.aurora.tv.ui.screens.KIDS_TABS)
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst()
+            .performScrollToNode(androidx.compose.ui.test.hasText("Studios and Channels")); settle(500)
         snap("201-kids-section-in-kids-mode")
-        assertTrue("the section shows in Kids mode: ${texts()}", has("Studios and Channels") && has("All kids films"))
+        assertTrue("the studios stand on Films: ${texts()}", has("Studios and Channels"))
     }
 
     @Test fun animationAndLiveActionAreTwoCutsOfThePage() {

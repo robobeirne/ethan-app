@@ -127,7 +127,7 @@ fun TitleCard(
         CardWord(f, callout?.short ?: "Top 10".takeIf { rank != null && item.progress == null }, Modifier.align(Alignment.TopStart))
         val p = item.progress
         if (showProgress && p != null) {
-            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(img))
+            ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(item))
         }
     }
 }
@@ -172,7 +172,7 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
         val callout = calloutOf(item).takeIf { news }
         CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null && !f, tick = item.played)
         if (mark == null) CardWord(f, callout?.short ?: "Top 10".takeIf { LocalTopTen.current[item.detailTarget] != null && item.progress == null }, Modifier.align(Alignment.TopStart))
-        item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item.posterUrl ?: item.seriesPosterUrl)) }
+        item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item)) }
     }
 }
 
@@ -249,6 +249,10 @@ private fun Modifier.cornerShade(): Modifier = drawBehind {
 /** The one tick on a still or a picture: watched. */
 @Composable
 fun WatchedMark(modifier: Modifier) = Box(modifier.cornerShade().padding(8.dp)) { Icon(Icons.check, 14.dp, Color.White) }
+
+/** One colour for one title, wherever its line stands: a series' own picture speaks for every episode. */
+@Composable
+fun filmLine(item: Item, series: Item? = null): Color = filmLine(series?.backdropUrl ?: item.seriesBackdropUrl ?: item.backdropUrl ?: item.seriesPosterUrl ?: item.posterUrl)
 
 /** The colour of the line that shows how far a film is: the film's own light, as in the player. White until it is known. */
 @Composable

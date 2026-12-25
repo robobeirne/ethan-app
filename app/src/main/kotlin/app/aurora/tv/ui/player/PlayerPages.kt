@@ -292,7 +292,7 @@ internal fun SeriesEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
                             label = "Play ${it.seriesTitle ?: it.title}") { _ ->
                             Art(it.stillUrl ?: it.backdropUrl ?: it.seriesBackdropUrl, Modifier.fillMaxSize())
                             val frac = if (it.totalSeconds > 0) (it.resumeSeconds / it.totalSeconds).toFloat().coerceIn(0f, 1f) else 0f
-                            if (frac > 0f) ProgressLine(frac, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp))
+                            if (frac > 0f) ProgressLine(frac, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), color = app.aurora.tv.ui.components.filmLine(it))
                         }
                         Gap(h = 8.dp)
                         T(it.seriesTitle ?: it.title, Type.label, color = G.onArt, maxLines = 1)

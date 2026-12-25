@@ -142,18 +142,19 @@ object SettingsPages {
     val byId = all.associateBy { it.id }
 
     /**
-     * What the Settings tab shows: eight groups, each one page with everything in it. A line is "page/key"
+     * What the Settings tab shows: nine groups, each one page with everything in it. A line is "page/key"
      * for one setting, "page/" for all of a page, "#Words" for a heading, and a page's id for the door to
      * one that is a list of the server's own.
      */
     val hubs = listOf(
-        SettingsHub("watching", "Watching", Icons.play, "What plays next, skipping and quality.",
+        SettingsHub("watching", "Watching", Icons.play, "What plays next, and what is skipped.",
             listOf("playback/${SettingKeys.AUTO_NEXT}", "playback/next", "playback/${SettingKeys.NEXT_PROMPT}", "playback/credits", "playback/filmend", "playback/stinger",
                 "#Skipping", "playback/${ServerFeatures.SKIP_MODE}", "playback/intro", "playback/${ServerFeatures.SKIP_RECAP}", "playback/recap", "playback/${ServerFeatures.SKIP_CREDITS}",
                 "playback/${SettingKeys.SKIP_BACK}", "playback/${SettingKeys.SKIP_FORWARD}", "playback/rewind",
-                "#Picture and quality", "playback/${SettingKeys.QUALITY}", "playback/${SettingKeys.MAX_BITRATE}", "playback/buffer", "playback/version", "playback/rate",
                 "#Fallen asleep?", "playback/still", "playback/still-count", "playback/still-bed",
-                "#Film nights", "playback/intermission", "playback/house",
+                "#Film nights", "playback/intermission", "playback/house")),
+        SettingsHub("quality", "Picture and quality", Icons.tv, "How sharp films play, and what your connection carries.",
+            listOf("playback/${SettingKeys.QUALITY}", "playback/${SettingKeys.MAX_BITRATE}", "playback/buffer", "playback/version", "playback/rate",
                 "#Connection", "playback/Test connection speed", "playback/Limit learned from buffering")),
         SettingsHub("sound", "Sound and subtitles", Icons.subtitles, "Languages, and how subtitles look.",
             listOf("language/${SettingKeys.SUB_MODE}", "language/${SettingKeys.SUB_LANG}", "language/Subtitle style", "language/${SettingKeys.FORCED}", "playback/foreign-subs", "playback/peek",
@@ -202,6 +203,9 @@ object SettingsPages {
         return when { hit(row.title) -> 4; hit(row.title + " " + also) -> 3; hit(row.title + " " + also + " " + help) -> 2; hit("$group ${row.title} $also $help") -> 1; else -> 0 }
     }
 }
+
+/** What stands before a part that can be skipped: a button, a jump by itself, or nothing. */
+private val SKIPS = listOf("ask" to "Ask", "auto" to "Always", "never" to "Never")
 
 /** One group in the Settings tab. [lines]: see [SettingsPages.hubs]. */
 class SettingsHub(val id: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val blurb: String, val lines: List<String>) {
@@ -464,6 +468,16 @@ internal fun SettingsPageContent(
         })
     }
 
+    /** A server's on or off, said in the three words the intros have. "Never" is this Fire TV's own. */
+    fun skipPick(key: String, title: String, help: String, mine: String, set: (String) -> Unit): SRow? {
+        val word = { v: String -> SKIPS.first { it.first == v }.second }
+        val server = remote[key]
+        val now = when { mine == "never" -> "never"; server?.toString() == "true" -> "auto"; else -> "ask" }
+        if (data.gone) return SRow.Off(title, help, server?.let { word(now) } ?: "", key)
+        if (server == null) return if (data.loading) SRow.Off(title, help, "\u2026", key) else null
+        return SRow.Pick(Choice(key, title, help, SKIPS, now) { pick -> save(key, JsonPrimitive(pick == "auto")) { set(pick); tick++ } })
+    }
+
     val onOff = listOf("on" to "On", "off" to "Off")
     fun b(v: Boolean) = if (v) "on" else "off"
     fun local(key: String, title: String, help: String, options: List<Pair<String, String>>, current: String, set: (String) -> Unit) =
@@ -512,23 +526,22 @@ internal fun SettingsPageContent(
                     listOf(JsonPrimitive("ask") to "Ask", JsonPrimitive("always") to "Always", JsonPrimitive("never") to "Never")) { v ->
                     s.skipIntro = if ((v as? JsonPrimitive)?.content == "always") "auto" else "ask"
                 } ?: local("intro", "Skip intros", "Ask shows a Skip intro button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipIntro) { s.skipIntro = it })
-                add(remotePick(ServerFeatures.SKIP_RECAP, "Skip recaps", "Off shows a Skip recap button. On skips by itself.", listOf(no to "Off", yes to "On")) { v ->
-                    s.skipRecap = if (v == yes) "auto" else "ask"
-                } ?: local("recap", "Skip recaps", "Ask shows a Skip recap button. Always skips by itself.", listOf("ask" to "Ask", "auto" to "Always"), s.skipRecap) { s.skipRecap = it })
-                remotePick(ServerFeatures.SKIP_CREDITS, "Skip credits", "On jumps past the credits of films and episodes with no scene after them.", listOf(no to "Off", yes to "On"))?.let(::add)
+                skipPick(ServerFeatures.SKIP_RECAP, "Skip recaps", "Ask shows a Skip recap button. Always skips by itself. Never shows nothing.", s.skipRecap) { s.skipRecap = it }?.let(::add)
+                    ?: add(local("recap", "Skip recaps", "Ask shows a Skip recap button. Always skips by itself. Never shows nothing.", SKIPS, s.skipRecap) { s.skipRecap = it })
+                skipPick(ServerFeatures.SKIP_CREDITS, "Skip credits", "Always jumps past the credits of films and episodes with no scene after them. Never shows no button.", s.skipCredits) { s.skipCredits = it }?.let(::add)
                 remotePick(SettingKeys.SKIP_BACK, "Rewind interval", "How far one press of Rewind, or of Left on the remote, goes back.", listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" })?.let(::add)
                 remotePick(SettingKeys.SKIP_FORWARD, "Fast-forward interval", "How far one press of Fast-forward, or of Right on the remote, goes ahead.", listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" })?.let(::add)
                 add(SRow.Head("Next episode"))
                 add(autoNext())
-                remotePick(SettingKeys.NEXT_PROMPT, "Next Up opens", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
+                remotePick(SettingKeys.NEXT_PROMPT, "Offer the next episode", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
                     listOf(0 to "At the end", 10 to "10 seconds before", 20 to "20 seconds before", 30 to "30 seconds before", 45 to "45 seconds before", 60 to "1 minute before", 90 to "90 seconds before", 120 to "2 minutes before")
                         .map { JsonPrimitive(it.first) to it.second })?.let(::add)
-                if (playsOn()) add(local("next", "Next episode starts after", "How long the countdown runs before the next episode starts on this Fire TV.",
+                if (playsOn()) add(local("next", "Count down for", "How long the countdown runs before the next episode starts on this Fire TV.",
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds"), s.nextCountdown.coerceAtLeast(5).toString()) { s.nextCountdown = it.toInt() })
                 add(local("credits", "Keep credits full screen", "Credits keep playing at full size, with Next Episode in the corner. For post-credit scenes and the music.", onOff, b(s.keepCredits)) { s.keepCredits = it == "on" })
                 add(local("stinger", "Credit scene notes", "At the credits, a note says when the film holds a scene during or after them.", onOff, b(s.stingerNotes)) { s.stingerNotes = it == "on" })
                 add(local("intermission", "Intermission", "Films of two and a half hours or more offer a ten-minute break at the halfway point.", onOff, b(s.intermission)) { s.intermission = it == "on" })
-                add(local("filmend", "End pages", "When a film ends: rate it, and see a second feature picked to follow it. When a series runs out: what else you have on the go.", onOff, b(s.filmEndPage)) { s.filmEndPage = it == "on" })
+                add(local("filmend", "Rating page after a film", "When a film ends: rate it, and see a second feature picked to follow it. When a series runs out: what else you have on the go.", onOff, b(s.filmEndPage)) { s.filmEndPage = it == "on" })
                 add(local("peek", "Subtitles after a jump back", "With subtitles off, a jump back shows them until you reach the point you left. For the line you missed.", onOff, b(s.subsOnSkipBack)) { s.subsOnSkipBack = it == "on" })
                 add(local("foreign-subs", "Subtitles for foreign sound", "Turns subtitles on when a title’s sound is not in your language. Off chosen in the player stays off for that film or series.", onOff, b(s.subsForForeignAudio)) { s.subsForForeignAudio = it == "on" })
                 add(local("house", "Cinema name", "The name on the curtain before a film starts.",

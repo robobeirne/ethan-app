@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -129,19 +130,25 @@ internal fun SheetRow(
     fr: FocusRequester? = null, spoken: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
     Focusable(onClick, modifier.fillMaxWidth(), RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.focus else if (open) G.fill(0.16f) else Color.Transparent).heightIn(min = 40.dp).padding(horizontal = ROW_BLEED, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The first line of every row stands at one height, and a row of two lines is one step and a half: columns side by side keep one set of lines.
+        Row(Modifier.fillMaxWidth().background(if (f) G.focus else if (open) G.fill(0.16f) else Color.Transparent).heightIn(min = if (detail.isEmpty()) ROW_H else ROW_TWO).padding(horizontal = ROW_BLEED)) {
             Column(Modifier.weight(1f)) {
-                T(label, Type.label, color = if (f) G.onFocus else G.ink, maxLines = if (detail.isEmpty()) 2 else 1)
-                if (detail.isNotEmpty()) T(detail, Type.caption, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)
+                Box(Modifier.heightIn(min = ROW_H).padding(vertical = 4.dp), contentAlignment = Alignment.CenterStart) { T(label, Type.label, color = if (f) G.onFocus else G.ink, maxLines = if (detail.isEmpty()) 2 else 1) }
+                if (detail.isNotEmpty()) T(detail, Type.caption, Modifier.offset(y = (-8).dp), color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)
             }
-            val ink = if (f) G.onFocus else G.ink
-            if (value != null) { Gap(w = 16.dp); T(value, Type.label, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1) }
-            if (chosen) { Gap(w = 12.dp); Icon(Icons.check, 18.dp, ink) }
-            if (icon != null) { Gap(w = 12.dp); Icon(icon, 16.dp, if (f) G.onFocusDim else G.inkDim) }
-            if (opens) { Gap(w = 8.dp); Icon(Icons.chevronRight, 14.dp, if (f) G.onFocusDim else G.muted) }
+            Row(Modifier.height(ROW_H), verticalAlignment = Alignment.CenterVertically) {
+                val ink = if (f) G.onFocus else G.ink
+                if (value != null) { Gap(w = 16.dp); T(value, Type.label, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1) }
+                if (chosen) { Gap(w = 12.dp); Icon(Icons.check, 18.dp, ink) }
+                if (icon != null) { Gap(w = 12.dp); Icon(icon, 16.dp, if (f) G.onFocusDim else G.inkDim) }
+                if (opens) { Gap(w = 8.dp); Icon(Icons.chevronRight, 14.dp, if (f) G.onFocusDim else G.muted) }
+            }
         }
     }
 }
+/** One step of a sheet is a row and its gap of 2, 42 in all. Two lines take 63. */
+private val ROW_H = 40.dp
+private val ROW_TWO = 61.dp
 
 @Composable
 private fun SheetHead(text: String) { T(text, Type.title, Modifier.padding(start = ROW_BLEED), maxLines = 1); Gap(h = 8.dp) }

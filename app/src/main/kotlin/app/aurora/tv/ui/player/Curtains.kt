@@ -130,6 +130,7 @@ internal fun LoadingCurtain(
             AnimatedVisibility(slow, enter = fadeIn(tween(Motion.ms(G.slow)))) { Spinner(28.dp, color = G.onArt) }
             val said = if (opened) null else OpeningWait.line(waitedMs)
             if (said != null) T(said, Type.label, Modifier.widthIn(max = 640.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = G.onArt, align = TextAlign.Center, maxLines = 2, shadow = true)
+            if (said != null && waitedMs < OpeningWait.OFFER_MS) T(OpeningWait.LEAVE, Type.meta, color = G.onArtDim, maxLines = 1, shadow = true)
             if (opened) note()
             if (!opened && waitedMs >= OpeningWait.OFFER_MS) {
                 val fr = remember { FocusRequester() }
@@ -200,7 +201,8 @@ internal fun WaysOn(ways: List<WayOn>, fr: FocusRequester) {
 /** A file which cannot play is mended by another file or another form of it. Everything else is mended by asking again. */
 internal fun mendFirst(message: String, another: WayOn?, lower: WayOn?, again: WayOn, signIn: WayOn?, back: WayOn): List<WayOn> = when {
     signIn != null -> listOf(signIn, back)
-    message in StreamFault.OF_THE_FILE -> listOfNotNull(another, lower, again, back)
+    // The same file brings the same fault, so asking for it again is not among them.
+    message in StreamFault.OF_THE_FILE -> listOfNotNull(another, lower, back)
     else -> listOfNotNull(again, another, lower, back)
 }
 
@@ -216,7 +218,8 @@ internal fun FailedCurtain(
     val ways = mendFirst(message,
         another = if (others.isEmpty()) null else WayOn("Try another version") { if (others.size == 1) onVersion(others[0]) else picking = true },
         lower = onLower?.let { WayOn("Lower quality", it) }, again = WayOn("Try again", onRetry), signIn = onSignIn?.let { WayOn("Sign in", it) }, back = WayOn("Back", onBack))
-    FilmPage(w, if (picking) "Which one should play?" else message, detail = if (picking) null else why ?: StreamFault.why(message, versions.firstOrNull { it.fileId == playing } ?: versions.singleOrNull())) {
+    FilmPage(w, if (picking) "Which one should play?" else message, detail = if (picking) null else listOfNotNull(why ?: StreamFault.why(message, versions.firstOrNull { it.fileId == playing } ?: versions.singleOrNull()),
+        StreamFault.help(message, others.isNotEmpty(), onLower != null)).joinToString(" ").ifEmpty { null }) {
         if (picking) {
             CardRow(contentPadding = PaddingValues(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(others.size) { i -> PillButton(app.aurora.tv.ui.screens.versionLabel(others[i]), onClick = { onVersion(others[i]) }, focusRequester = if (i == 0) fr else null) }

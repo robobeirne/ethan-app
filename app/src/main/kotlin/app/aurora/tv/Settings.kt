@@ -36,7 +36,10 @@ class Settings(private val prefs: SharedPreferences) {
     var stillWatchingHours by Pref(4)
     /** "ask" shows a Skip button; "auto" skips by itself. */
     var skipIntro by Pref("ask")
+    /** "ask", "auto" or "never". Silo knows on and off alone: the wish for no button at all is kept on this Fire TV. */
     var skipRecap by Pref("ask")
+    /** "never" takes the Skip credits button away. The rest is the server's own switch. */
+    var skipCredits by Pref("ask")
     /** The OK button on a card: "details" opens the title page, "play" starts it. */
     var okAction by Pref("details")
     /** Show critic and audience scores on the billboard and title pages. */
@@ -144,6 +147,8 @@ class Settings(private val prefs: SharedPreferences) {
     var simplePin by Pref("")
     /** The PIN that leaves Kids mode, kept as a hash. Empty: a sum asks instead. */
     var kidsPin by Pref("")
+    /** True once a grown-up has said what stands before the way out of Kids mode here: a PIN or a sum. */
+    var doorAsked by Pref(false)
     /** Wrong tries at this profile's PINs, and until when the pad pauses, as PinTries saves them. */
     var pinTries by Pref("")
     /** Kids mode: "auto" turns it on for a kids profile, "on" and "off" say so for this profile whatever its kind. */

@@ -333,15 +333,16 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     }
     val road = if (item.isSeries && !graph.kids) rememberRoad(item) else null
     val moreOptions = if (graph.kids) emptyList() else buildList {
-        // The line most often wanted stands first.
-        add("watched" to when { item.isSeries && watched -> "Mark every episode unwatched"; item.isSeries -> "Mark every episode watched"; watched -> "Mark as unwatched"; else -> "Mark as watched" })
+        // The line most often wanted stands first. On a series that is not the one which marks every episode at once.
+        if (!item.isSeries) add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
+        else if ("series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
         if (!hasTrailer) add("trailer" to "Look for a trailer") else if (resumable) add("trailer" to "Trailer")
         add("incognito" to "Play without saving to history")
         if (versions.size > 1) {
             val current = autoVersion ?: versions.first()
             add("version" to "Version: ${versionLabel(current, short = true)}")
         }
-        if (item.isSeries && "series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
+        if (item.isSeries) add("watched" to if (watched) "Mark every episode unwatched" else "Mark every episode watched")
         add("hide" to if (notInterested) "Show in recommendations again" else "Not interested")
         if (graph.features.issues != null) add("report" to "Report a problem")
         if (graph.features.allowances && graph.store.profile?.isPrimary == true) add("allow" to "Who can watch")
@@ -386,7 +387,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     runCatching { graph.catalog.setNotInterested(item.id, v) }.onSuccess { then() }.onFailure { notInterested = !v; Toast.show("Couldn’t reach Silo. Try again.") }
                 }
                 send(on) {
-                    if (on) app.aurora.tv.ui.components.Undo.after("Hidden from your recommendations") { notInterested = false; send(false) { Toast.show("Undone") } }
+                    if (on) app.aurora.tv.ui.components.Undo.after(app.aurora.tv.ui.components.NOT_INTERESTED) { notInterested = false; send(false) { Toast.show("Undone") } }
                     else Toast.show("Back in your recommendations")
                 }
             }
@@ -474,7 +475,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 } else if (plotHidden) HiddenPlot { plotShown = true }
                 else Synopsis(item.overview ?: item.tagline.orEmpty(), 2) { synopsis = true }
                 }
-                if (progress != null) { Gap(h = 12.dp); ProgressLine(progress, Modifier.size(200.dp, 4.dp)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
+                if (progress != null) { Gap(h = 12.dp); ProgressLine(progress, Modifier.size(200.dp, 4.dp), color = app.aurora.tv.ui.components.filmLine(target, item)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
                 if (full) {
                     // A series gives these two lines to its episodes, which then show at the foot of the page. Cast and crew holds the names.
                     val stars = if (item.isSeries) emptyList() else item.cast.take(3)
@@ -663,16 +664,19 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
         .padding(top = 8.dp, bottom = 48.dp)) {
         // The chips name the season, so the row needs no heading over them. One season has none, and says so itself.
         if (seasonList != null && seasonList.size == 1) T("Episodes", Type.heading, Modifier.padding(start = pad, bottom = 12.dp), color = G.ink)
-        // At rest one quiet line says which season this is. The seasons themselves come up once you are among the episodes,
-        // so the page never stacks three rows of buttons. Down goes straight to the episode you are up to.
-        if (seasonList != null && seasonList.size > 1) Box(Modifier.height(if (inside) 48.dp else 28.dp)) { if (!inside) {
-            T(seasonList.firstOrNull { it.number == season }?.let(::seasonName) ?: "Episodes", Type.heading, Modifier.padding(start = pad), color = G.ink)
-        } else {
+        // At rest one quiet line says which season this is, and of how many. The way down leads over it: there the seasons
+        // come up, Left and Right change them, and one more press goes to the episode you are up to.
+        if (seasonList != null && seasonList.size > 1) Box(Modifier.height(if (inside) 48.dp else 28.dp), contentAlignment = Alignment.CenterStart) {
+            if (!inside) {
+                val now = seasonList.firstOrNull { it.number == season }
+                val many = seasonList.count { !it.isSpecials }
+                T(when { now == null -> "Episodes"; now.isSpecials || now.number > many -> seasonName(now); else -> "${seasonName(now)} of $many" }, Type.heading, Modifier.padding(start = pad), color = G.ink)
+            }
             // Resting on another season shows it, as a glance along a shelf would.
             var rest by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(rest) { rest?.let { kotlinx.coroutines.delay(SEASON_REST_MS); season = it } }
             val at = seasonList.indexOfFirst { it.number == season }
-            CardRow(Modifier.focusRestorer(on), state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardRow(Modifier.focusRestorer(on).graphicsLayer { alpha = if (inside) 1f else 0f }, state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasonList.size) { i ->
                     val s = seasonList[i]
                     Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == season, focusRequester = if (s.number == season) on else null,
@@ -680,7 +684,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
                         onFocus = { if (it) rest = s.number else if (rest == s.number) rest = null }) { season = s.number }
                 }
             }
-        } }
+        }
         when (val l = episodes.load) {
             Load.Loading -> Box(Modifier.height(214.dp).padding(start = pad)) { Spinner(24.dp) }
             is Load.Failed -> ErrorPanel(l.error, episodes::retry, Modifier.padding(start = pad), grab = false)
@@ -696,7 +700,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
                         val words = Modifier.graphicsLayer { alpha = if ((state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.offset ?: 0) < -8) 0f else 1f }
                         val back = remember { FocusRequester() }
                         // Up from any episode is the season that shows, even where a tab further up stands straighter over the card.
-                        EpisodeCard(e, if (seasonList != null && seasonList.size > 1) on else null, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (e.id == from) back else if (i == nextAt) upTo else null, words, onMenu = { onMenu(e) }) {
+                        EpisodeCard(e, series, if (seasonList != null && seasonList.size > 1) on else null, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (e.id == from) back else if (i == nextAt) upTo else null, words, onMenu = { onMenu(e) }) {
                             onLeave(e.id); nav.go(Route.Player(PlayRequest(e.id)))
                         }
                         if (e.id == from) LaunchedEffect(Unit) { takeBack(back) { onLeave(null) } }
@@ -717,7 +721,7 @@ internal fun spokenEpisode(e: Item): String = listOfNotNull("Episode ${e.episode
     when { e.progress != null -> "${((e.progress ?: 0f) * 100).toInt()}% watched"; e.played -> "watched"; else -> null }).joinToString(", ")
 
 @Composable
-private fun EpisodeCard(e: Item, over: FocusRequester?, hideSpoilers: Boolean, fr: FocusRequester?, words: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
+private fun EpisodeCard(e: Item, series: Item, over: FocusRequester?, hideSpoilers: Boolean, fr: FocusRequester?, words: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     var on by remember { mutableStateOf(false) }
     Column(Modifier.width(320.dp)) {
         Focusable(onClick, Modifier.focusProperties { if (over != null) up = over }.size(320.dp, 180.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick, onFocus = { on = it },
@@ -726,7 +730,7 @@ private fun EpisodeCard(e: Item, over: FocusRequester?, hideSpoilers: Boolean, f
             if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, 20.dp, Color.White)
             }
-            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Round) 8.dp else 32.dp, vertical = 8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e.stillUrl ?: e.backdropUrl)) }
+            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Round) 8.dp else 32.dp, vertical = 8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e, series)) }
             if (e.played) app.aurora.tv.ui.components.WatchedMark(Modifier.align(Alignment.TopEnd))
         }
         Gap(h = 8.dp)
@@ -812,7 +816,7 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMarked: () 
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
                         LazyColumn(Modifier.fadeEdges(top = 72.dp, bottom = 40.dp), state = state, contentPadding = PaddingValues(start = 12.dp, end = G.safeX, top = 8.dp, bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
-                                EpisodeRow(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, i == nextAt + 1, spot.here(e.id), onMenu = { onMenu(e) }) {
+                                EpisodeRow(e, series, spoilerSafe && i > nextAt && !e.played && e.progress == null, i == nextAt + 1, spot.here(e.id), onMenu = { onMenu(e) }) {
                                     nav.go(Route.Player(PlayRequest(e.id)))
                                 }
                             }
@@ -855,7 +859,7 @@ private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark:
 }
 
 @Composable
-private fun EpisodeRow(e: Item, hideSpoilers: Boolean, sayWhy: Boolean, modifier: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
+private fun EpisodeRow(e: Item, series: Item?, hideSpoilers: Boolean, sayWhy: Boolean, modifier: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     Focusable(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1.02f, onLongClick = onMenu, onPlay = onClick, label = spokenEpisode(e)) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.fill(0.15f) else Color.Transparent).padding(8.dp)) {
             Box(Modifier.size(176.dp, 99.dp)) {
@@ -866,7 +870,7 @@ private fun EpisodeRow(e: Item, hideSpoilers: Boolean, sayWhy: Boolean, modifier
                 if (f) Box(Modifier.align(Alignment.Center).size(36.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
                     Icon(Icons.play, 18.dp, Color.White)
                 }
-                e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e.stillUrl ?: e.backdropUrl)) }
+                e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = app.aurora.tv.ui.components.filmLine(e, series)) }
                 if (e.played) app.aurora.tv.ui.components.WatchedMark(Modifier.align(Alignment.TopEnd))
             }
             Gap(w = 16.dp)

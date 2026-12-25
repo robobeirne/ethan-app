@@ -1,12 +1,12 @@
 package app.aurora.tv
 
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.screens.joinLonely
+import app.aurora.tv.ui.screens.lonely
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,17 +26,25 @@ class LeadingThingTest : ScreensBase() {
 
     @Test fun twoFullRowsStayTwo() = assertEquals(3, joinLonely(listOf(row("films", "a", "b"), row("series", "c", "d"), other)).size)
 
+    @Test fun theNameHoldsWhileThePageIsOpen() {
+        assertEquals("two rows stay two when one is left with a single title", 3, joinLonely(listOf(row("films", "a"), row("series", "b", "c"), other), one = false).size)
+        assertEquals("one row keeps its name when the other has gone", "Continue watching", joinLonely(listOf(row("series", "b", "c"), other), one = true)[0].title)
+        assertEquals(null, lonely(listOf(other)))
+    }
+
     @Test fun oneResumeRowStaysAsItIs() = assertEquals("films", joinLonely(listOf(row("films", "a"), other))[0].id)
 
-    @Test fun theSeasonsComeUpAmongTheEpisodes() {
+    @Test fun theWayDownLeadsOverTheSeasons() {
         show(Route.Details("s0")); settle(1500)
-        rule.onAllNodesWithText("Season 2").assertCountEquals(0)
-        keys(listOf(Key.DirectionDown, Key.DirectionDown), 900)
-        val at = focusedLabel()
-        assertFalse("Down lands on an episode, not on a season: $at", at.startsWith("Season"))
-        assertTrue(rule.onAllNodesWithText("Season 2").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("at rest it says which season, and of how many", rule.onAllNodesWithText(" of ", substring = true).fetchSemanticsNodes().isNotEmpty())
+        keys(listOf(Key.DirectionDown), 900)
+        val before = focusedLabel()
+        val steps = if (before.startsWith("Season")) before else { keys(listOf(Key.DirectionDown), 900); focusedLabel() }
+        assertTrue("Down lands on the season that shows: $before, $steps", steps.startsWith("Season"))
+        keys(listOf(Key.DirectionDown), 900)
+        assertFalse("and one more on an episode: ${focusedLabel()}", focusedLabel().startsWith("Season"))
         keys(listOf(Key.DirectionUp), 900)
-        assertTrue("Up from the episodes reaches the seasons: ${focusedLabel()}", focusedLabel().startsWith("Season"))
+        assertTrue("Up from the episodes is the season again: ${focusedLabel()}", focusedLabel().startsWith("Season"))
     }
 
     @Test fun aSagaOpensOnTheFilmToPlay() {

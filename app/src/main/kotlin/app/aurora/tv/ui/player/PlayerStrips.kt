@@ -140,7 +140,7 @@ internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Un
                                                 label = spokenEpisode(ep) + if (ep.id == w.id) ", now playing" else "") {
                                                 Art(ep.stillUrl ?: ep.backdropUrl, Modifier.fillMaxSize(), obscure = hides(ep))
                                                 if (ep.id == w.id) NowMark("Now playing", Modifier.align(Alignment.TopStart))
-                                                ep.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+                                                ep.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), color = app.aurora.tv.ui.components.filmLine(w)) }
                                                 if (ep.played) WatchedMark(Modifier.align(Alignment.TopEnd))
                                             }
                                             Gap(h = 8.dp)

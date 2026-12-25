@@ -13,4 +13,36 @@ Beauty has twelve disciplines: first impression, type, colour and light, space a
 
 Ease of use has ten areas: Home, getting around, title page, episodes, search, player, sound and subtitles, lists and card menus, profiles and kids, settings. The phone adds downloads.
 
+## Beauty, out of 10
+
+| Round | Television | Phone | Tablet |
+|---|---|---|---|
+| Before (another rubric, see `beauty-audit.md`) | 6.1 | 4.9 | not scored |
+| 1 | 7.0 | 7.5 | with phone |
+| 2 | 7.8 | 7.6 | with phone |
+| 3 | 7.6 | 7.8 | with phone |
+| 4 | 7.9 | not judged | not judged |
+| 5 | 8.0 | 8.0 | 7.8 |
+R6BEAUTY
+## Ease of use, out of 10
+
+| Round | Television | Phone | Tablet |
+|---|---|---|---|
+| Before (out of 5, see `ux-audit.md`) | 3.6 of 5 | 2.9 of 5 | with phone |
+| 1 | 7.2 | 7.5 | with phone |
+| 2 | 7.6 | 7.3 | with phone |
+| 3 | 8.0 | 7.7 | with phone |
+| 4 | 8.0 | not judged | not judged |
+| 5 | 8.0 | 7.9 | 8.2 |
+R6USE
+## The looks, out of 10
+
+| Round | Television | Phone and tablet |
+|---|---|---|
+| 1 | 6.9 | 7.7 |
+| 2 | not judged apart | 7.0 |
+| 3 | 7.0 | 7.9 |
+| 4 | 8.0 | not judged |
+| 5 | 8.0 | 8.1 |
+R6LOOKS
 ROUNDS

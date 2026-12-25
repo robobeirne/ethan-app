@@ -159,6 +159,10 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     private suspend fun List<Item>.safe(): List<Item> = filter { ok(it) }
     private suspend fun ItemPage.safe(): ItemPage = copy(items = items.safe())
 
+    /** A title saved from outside the server carries no certificate this list was checked by. */
+    override suspend fun watchlistTitlesOn(): Boolean = false
+    override suspend fun watchlistTitles(): List<app.aurora.silo.WatchlistTitle> = emptyList()
+
     /** What the grown-ups are watching is not for this screen. */
     override suspend fun activeStreams(): List<app.aurora.silo.ActiveStream> = emptyList()
     override suspend fun home(): List<HomeSection> = inner.home().map { it.copy(items = it.items.safe()) }.filter { it.items.isNotEmpty() }

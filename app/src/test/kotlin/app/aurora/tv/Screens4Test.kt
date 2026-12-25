@@ -25,7 +25,7 @@ class Screens4Test : ScreensBase() {
         kotlinx.coroutines.runBlocking { graph.demoCatalog.setNotInterested("m7", true) }
         graph.loadFeatures()
         show(Route.Main(Tab.MyList)); settle(1200)
-        rule.onNodeWithText("Hidden").performClick(); settle(1500)
+        rule.onNodeWithText("Not interested").performClick(); settle(1500)
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Paper Moons", substring = true)).assertExists()
         snap("73-hidden-titles")
     }
@@ -124,8 +124,8 @@ class Screens4Test : ScreensBase() {
     /** Moving down the list shows each page; Left from a setting returns to its page's name. */
     @Test fun settingsPaneFollowsFocus() {
         show(Route.Main(Tab.Settings)); settle(1500)
-        // Focus opens on Watching, so one press down is Sound and subtitles.
-        keys(listOf(Key.DirectionDown), after = 1500)
+        // Focus opens on Watching, then Picture and quality, then Sound and subtitles.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown), after = 1500)
         rule.onNodeWithText("Subtitle language").assertExists()
         keys(listOf(Key.DirectionRight), after = 1500)
         assertTrue("Right didn't enter the page", focused().single().left > 600f)

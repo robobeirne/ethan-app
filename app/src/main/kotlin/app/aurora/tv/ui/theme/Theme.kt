@@ -205,6 +205,7 @@ object Today {
 object Type {
     val SIZES = listOf(14, 16, 20, 28, 40, 84)
     const val NUMBER = 150
+    private val EVEN = androidx.compose.ui.text.style.LineBreak.Heading
 
     /** The styles of one look, built once. */
     class Styles(p: Palette) {
@@ -218,11 +219,11 @@ object Type {
         val headline = base.copy(fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
         val title = base.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold)
         // Stories break evenly, so none ends on a line with one word.
-        val body = base.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
-        val meta = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
+        val body = base.copy(lineBreak = EVEN, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
+        val meta = base.copy(lineBreak = EVEN, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
         val label = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         val heading = title.copy(fontFeatureSettings = "lnum", fontFamily = p.headings, fontSize = p.spec.headingSize.sp, letterSpacing = (p.spec.headingSize * p.spec.headingAir).sp)
-        val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
+        val caption = base.copy(lineBreak = EVEN, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
         val marquee = name.copy(fontSize = 40.sp, lineHeight = 41.sp)
     }
 

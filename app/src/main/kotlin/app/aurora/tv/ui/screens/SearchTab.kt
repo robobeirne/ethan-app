@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -271,8 +272,13 @@ fun SearchTab() {
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     row.forEach { item ->
-                                        Box((if (line == 0 && item === row.first()) Modifier.focusRequester(firstResult) else Modifier).then(spot("title|${item.id}"))) {
-                                            TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = item })
+                                        // Three titles can share a name. The one in focus says which it is, in room kept for it.
+                                        var here by remember { mutableStateOf(false) }
+                                        Column(Modifier.width(168.dp)) {
+                                            Box((if (line == 0 && item === row.first()) Modifier.focusRequester(firstResult) else Modifier).then(spot("title|${item.id}"))) {
+                                                TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = item }, onFocus = { here = it })
+                                            }
+                                            Box(Modifier.padding(top = 8.dp).heightIn(min = 20.dp)) { if (here) T(whichOne(item), Type.caption, color = G.inkDim, maxLines = 1) }
                                         }
                                     }
                                 }
@@ -495,3 +501,9 @@ fun PhoneTyping(onText: (String) -> Unit) {
 
 /** How many of [n] picks fill rows of three: nine, six or three, never one left over. Fewer than three all show. */
 internal fun wholeRows(n: Int): Int = if (n < 3) n else minOf(9, n - n % 3)
+
+/** What tells one title from another of the same name: the year, what it is, and how long. */
+internal fun whichOne(item: Item): String = listOfNotNull(
+    item.year?.toString(), when { item.isSeries -> "Series"; item.isEpisode -> item.episodeLabel; else -> "Film" },
+    app.aurora.tv.ui.components.runtimeText(item.totalSeconds).takeIf { it.isNotBlank() && !item.isSeries },
+).joinToString(" · ")

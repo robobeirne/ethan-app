@@ -409,6 +409,27 @@ fun KidsTab() {
     }
 }
 
+/** The studios and channels, and the characters and worlds, for a child's own Films and Series. Read beside the rows and kept. */
+@Composable
+internal fun kidsMidStrips(type: String, word: String): List<MidStrip> {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val key = kidsMemo(graph, type) + "|strips"
+    val held by androidx.compose.runtime.produceState(RowsMemo.get<KidsWays>(key) ?: RowsMemo.last<KidsWays>(key), key, graph.homeTick) {
+        val makers = runCatching { withContext(loaderDispatcher) { graph.kidsBook.makers(type) } }.getOrNull() ?: return@produceState
+        value = KidsWays(makers, value?.worlds.orEmpty())
+        val worlds = runCatching { withContext(loaderDispatcher) { kidsWorldDoors(graph, type) } }.getOrDefault(emptyList())
+        value = KidsWays(makers, worlds).also { RowsMemo.put(key, it) }
+    }
+    val ways = held ?: return emptyList()
+    val faces = remember(ways.makers) { makerFaces(ways.makers) }
+    return listOfNotNull(
+        ways.makers.tiles.takeIf { it.isNotEmpty() }?.let { tiles -> MidStrip(2, "kids-makers") { restore, onTile -> MakerStrip(tiles, type == "movie", faces, restore, onTile) { nav.go(Route.Browse(makerFilter(type, ways.makers, it, word))) } } },
+        ways.worlds.takeIf { it.isNotEmpty() }?.let { doors -> MidStrip(4, "kids-worlds") { restore, onTile -> DoorStrip("Characters and worlds", doors, word, restore, onTile) { nav.go(it.target) } } },
+    )
+}
+private class KidsWays(val makers: KidsMakers, val worlds: List<KidsDoor>)
+
 /** In a child's place every tile is cut from the place's own colours, deep enough for white letters. Elsewhere a maker keeps its own. */
 @Composable
 private fun placeTint(i: Int, own: Long): Long {

@@ -145,7 +145,8 @@ fun YouTab() {
                                         // Not into a profile with a PIN: that door asks for its number.
                                         val was = p; val token = graph.store.profileToken
                                         become(graph, nav, who)
-                                        if (was != null && !was.hasPin) app.aurora.tv.ui.components.Undo.after("${who.name} is watching now") { become(graph, nav, was, token) }
+                                        // A child's page has one way out, and a grown-up opens it.
+                                        if (was != null && !was.hasPin && !graph.kids && !graph.settings.simpleMode) app.aurora.tv.ui.components.Undo.after("${who.name} is watching now") { become(graph, nav, was, token) }
                                     }
                                 }
                             }
@@ -204,7 +205,7 @@ private fun NowWatching(item: app.aurora.silo.Item, fr: FocusRequester?, onFocus
             T("Carry on watching", Type.meta, color = G.onArtDim, maxLines = 1)
             T(name, Type.title, color = G.onArt, maxLines = 1)
             if (line.isNotBlank()) T(line, Type.meta, color = G.onArtDim, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
-            item.progress?.let { Gap(h = 8.dp); ProgressLine(it, Modifier.fillMaxWidth().height(4.dp)) }
+            item.progress?.let { Gap(h = 8.dp); ProgressLine(it, Modifier.fillMaxWidth().height(4.dp), color = app.aurora.tv.ui.components.filmLine(item)) }
         }
     }
 }

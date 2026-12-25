@@ -103,11 +103,11 @@ class HonestSettingsTest : HonestBase() {
         graph.settings.nextCountdown = 10
         show(Route.SettingsPage("playback")); settle(800); find("Play the next episode")
         assertEquals("one switch", 1, texts().count { it == "Play the next episode" })
-        assertTrue("its countdown stands under it", has("Next episode starts after"))
+        assertTrue("its countdown stands under it", has("Count down for"))
         click("Play the next episode")
         assertEquals("no list opens for two values", 0, app.aurora.tv.ui.components.FocusTrail.panels)
         assertEquals("false", kept(SettingKeys.AUTO_NEXT))
-        assertFalse("off, there is no countdown to set", has("Next episode starts after"))
+        assertFalse("off, there is no countdown to set", has("Count down for"))
         click("Play the next episode")
         assertEquals("true", kept(SettingKeys.AUTO_NEXT))
         assertTrue(graph.settings.nextCountdown > 0)
@@ -117,7 +117,7 @@ class HonestSettingsTest : HonestBase() {
         graph.settings.nextCountdown = 0
         show(Route.SettingsPage("playback")); settle(800)
         find("Play the next episode")
-        assertFalse(has("Next episode starts after"))
+        assertFalse(has("Count down for"))
         click("Play the next episode")
         assertEquals(10, graph.settings.nextCountdown)
     }

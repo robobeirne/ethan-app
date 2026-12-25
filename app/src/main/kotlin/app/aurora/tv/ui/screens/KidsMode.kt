@@ -147,6 +147,7 @@ fun KidsHome() {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize()) {
+        ChildsDoor()
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(40.dp) }
             is Load.Failed -> Centered {
@@ -395,6 +396,7 @@ fun KidsSetupScreen() {
                     Toast.show(if (on) "Kids mode is on for $name" else "Kids mode is off for $name")
                     // The way out is chosen as the mode goes on, not found out later by a child.
                     if (on && s.kidsPin.isEmpty()) panel = "ask"
+                    s.doorAsked = true
                 }) { if (graph.kids) PlacePicture(look, name, faces) else AppPicture(films) }
                 ChoiceTile("Ages", level.label, level.note + " Lists, search and ideas keep to it.", Modifier.weight(1f), onClick = { panel = "level" }) { AgesPicture(level) }
                 ChoiceTile("Place", place.name, "What the child’s pages look like. The child may change it too, from the top of their Home.", Modifier.weight(1f), onClick = { nav.go(Route.Looks(kids = true)) }) { LookDoor(look, Modifier.fillMaxSize()) }
@@ -412,10 +414,10 @@ fun KidsSetupScreen() {
         } }
         OptionPanel(
             when (panel) { "ask" -> "What stops a child leaving?"; "level" -> "Ages"; "door" -> "Grown-ups’ door"; else -> null },
-            when (panel) { "level" -> KidsLevel.entries.map { it.key to it.label }; "ask" -> listOf("pin" to "A PIN", "sum" to "A sum"); "door" -> listOf("sum" to "A sum") + (if (s.kidsPin.isEmpty()) listOf("pin" to "A PIN") else listOf("pin" to "The PIN you chose", "new" to "Choose a new PIN")); else -> emptyList() },
+            when (panel) { "level" -> KidsLevel.entries.map { it.key to it.label }; "ask" -> DOORS; "door" -> listOf("sum" to "A sum") + (if (s.kidsPin.isEmpty()) listOf("pin" to "A PIN") else listOf("pin" to "The PIN you chose", "new" to "Choose a new PIN")); else -> emptyList() },
             when (panel) { "level" -> level.key; "door" -> if (s.kidsPin.isEmpty()) "sum" else "pin"; else -> null },
             ticks = panel != "ask",
-            notes = when (panel) { "ask" -> mapOf("pin" to "Four digits. Best for most", "sum" to "7 × 8. Stops the very young"); "level" -> KidsLevel.entries.associate { it.key to it.note.substringBefore(". ") }; else -> emptyMap() },
+            notes = when (panel) { "ask" -> DOOR_NOTES; "level" -> KidsLevel.entries.associate { it.key to it.note.substringBefore(". ") }; else -> emptyMap() },
             onPick = { v ->
                 when (panel) {
                     "level" -> { s.kidsLevel = v; panel = null; graph.kidsChanged() }
@@ -428,6 +430,29 @@ fun KidsSetupScreen() {
     }
     LaunchedEffect(Unit) { first.focusSoon() }
 }
+
+/**
+ * A child's own profile is in Kids mode by itself, so nobody was asked what keeps the child there. The first time it
+ * opens on this television the grown-up holding the remote says it once. Back leaves the sum, and asks again another day.
+ */
+@Composable
+internal fun ChildsDoor() {
+    val graph = LocalGraph.current
+    val s = graph.settings
+    var ask by remember(graph.store.profile?.id) { mutableStateOf(graph.store.profile?.isChild == true && s.kidsMode == "auto" && !s.doorAsked && s.kidsPin.isEmpty()) }
+    var step by remember { mutableStateOf<String?>(null) }
+    var chosen by remember { mutableStateOf("") }
+    val name = graph.store.profile?.name ?: "a child"
+    OptionPanel(if (ask) "For a grown-up: what keeps $name in Kids mode?" else null, DOORS, null, ticks = false, notes = DOOR_NOTES, onPick = { v ->
+        ask = false
+        if (v == "pin") step = "new" else { s.doorAsked = true; Toast.show("A sum asks before anyone leaves Kids mode") }
+    }) { ask = false }
+    if (step != null) androidx.compose.ui.window.Dialog(onDismissRequest = { step = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        ChoosePin(step, chosen, onStep = { st, pin -> step = st; chosen = pin }) { pin -> s.kidsPin = SimpleLock.hash(pin); s.pinTries = ""; s.doorAsked = true; Toast.show("The PIN is set. Forgot it one day? Your Silo password clears it.") }
+    }
+}
+private val DOORS = listOf("pin" to "A PIN", "sum" to "A sum")
+private val DOOR_NOTES = mapOf("pin" to "Four digits. Best for most", "sum" to "7 × 8. Stops the very young")
 
 /** Three films of the child's own rows, as its Home asks for them: faces for a picture of that page. */
 internal suspend fun kidsFaces(graph: Graph): List<Item> {

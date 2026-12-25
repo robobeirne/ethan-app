@@ -29,10 +29,18 @@ internal object StreamFault {
     fun why(message: String, file: app.aurora.silo.Version?, mime: String? = null, width: Int = 0): String? {
         val ear = message == SOUND || mime?.startsWith("audio/") == true
         if (message != FILE && message != SOUND) return null
-        val form = form(mime) ?: form(if (ear) file?.codecAudio else file?.codecVideo) ?: return null
+        val form = form(mime) ?: form(if (ear) file?.codecAudio else file?.codecVideo)
+            ?: return if (ear) "Its sound is in a form this Fire TV has nothing to play with." else "Its picture is in a form this Fire TV can’t read."
         if (ear) return "Its sound is in $form, which this Fire TV has nothing to play with."
         val big = when { width >= 3200 -> "4K "; width > 0 -> ""; file?.resolution.orEmpty().contains("2160") || file?.resolution.equals("4k", true) -> "4K "; else -> "" }
         return "Its picture is in $big$form, which is more than this Fire TV plays."
+    }
+
+    /** What the ways on would do about a file which cannot play. */
+    fun help(message: String, another: Boolean, lower: Boolean): String? = if (message !in OF_THE_FILE) null else when {
+        another -> "Another version of it may play."
+        lower -> "Your server can make a lower quality which may play."
+        else -> null
     }
 
     private fun form(code: String?): String? {
@@ -76,6 +84,8 @@ internal object JumpBack {
 internal object OpeningWait {
     const val SAY_MS = 5_000L
     const val OFFER_MS = 15_000L
+    /** Under the first word of the wait: the way out, before there is anything to press. */
+    const val LEAVE = "Back to leave"
     const val PREPARING = "Your server is preparing this"
     const val LONG = "This takes longer than usual.\nYour server may be busy, or making a version this Fire TV can play."
     fun line(waitedMs: Long): String? = when { waitedMs >= OFFER_MS -> LONG; waitedMs >= SAY_MS -> PREPARING; else -> null }

@@ -333,15 +333,23 @@ fun MainScreen(start: Tab) {
 
 /**
  * Continue Watching stands as two rows, films and series. When one of the two holds a single title the page would open
- * on a row with a hole in it: the two then stand as one, last watched first.
+ * on a row with a hole in it: the two then stand as one, last watched first. Null: there is nothing to say yet.
  */
-internal fun joinLonely(rows: List<HomeSection>): List<HomeSection> {
+internal fun lonely(rows: List<HomeSection>): Boolean? {
+    val at = rows.indexOfFirst { it.isResumeRow }
+    val a = rows.getOrNull(at) ?: return null
+    val b = rows.getOrNull(at + 1)?.takeIf { it.isResumeRow } ?: return false
+    return minOf(a.items.size, b.items.size) == 1
+}
+
+/** The two as one when [one] says so. The word holds while the page is open: a card taken away never renames the row it stood in. */
+internal fun joinLonely(rows: List<HomeSection>, one: Boolean? = lonely(rows)): List<HomeSection> {
+    if (one != true) return rows
     val at = rows.indexOfFirst { it.isResumeRow }
     val a = rows.getOrNull(at) ?: return rows
-    val b = rows.getOrNull(at + 1)?.takeIf { it.isResumeRow } ?: return rows
-    if (minOf(a.items.size, b.items.size) != 1) return rows
-    val one = b.copy(title = "Continue watching", items = app.aurora.silo.discover.Continue.recentFirst(a.items + b.items))
-    return rows.take(at) + one + rows.drop(at + 2)
+    val b = rows.getOrNull(at + 1)?.takeIf { it.isResumeRow }
+    val joined = (b ?: a).copy(title = "Continue watching", items = app.aurora.silo.discover.Continue.recentFirst(a.items + b?.items.orEmpty()))
+    return rows.take(at) + joined + rows.drop(at + if (b == null) 1 else 2)
 }
 
 /** What a card alone in its row is: the time left or its facts, then its story in two lines. */
@@ -594,8 +602,8 @@ object RailNames {
     const val STAND_MS = 3_000L
 }
 
-/** The pages Kids mode keeps in the side bar. */
-val KIDS_TABS = setOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.Kids, Tab.MyList)
+/** The pages Kids mode keeps in the side bar. No Kids page among them: every page is one, and its studios and worlds stand on Films and Series. */
+val KIDS_TABS = setOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.MyList)
 
 // ---------------------------------------------------------------- Rows page
 
@@ -679,7 +687,9 @@ fun RowsPage(
 
     // Long rows stop at a "See all" tile. The tile opens the whole row, so each row here holds only the cards it shows.
     val more = remember(sections) { sections.mapNotNull { s -> seeAllOf(s)?.let { s.id to (it to s) } }.toMap() }
+    val asOne = remember { arrayOfNulls<Boolean>(1) }
     val rows = remember(sections, hidden, settings.hideWatched) {
+        if (asOne[0] == null) asOne[0] = lonely(sections.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() })
         // The two Continue Watching rows may stand as one: a card taken off there is gone from whichever it came from.
         val resumes = sections.filter { it.isResumeRow }.map { it.id }
         sections.map { s ->
@@ -688,7 +698,7 @@ fun RowsPage(
             val keepWatched = s.isResumeRow || app.aurora.tv.OwnRows.indexOf(s.id) != null
             val shown = s.items.filter { from.none { row -> "$row|${it.id}" in hidden } && "*|${it.detailTarget}" !in hidden && (!settings.hideWatched || keepWatched || !it.played) }
             s.copy(items = if (s.id in more) shown.take(SEE_ALL_AFTER) else shown)
-        }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }.let(::joinLonely)
+        }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }.let { joinLonely(it, asOne[0]) }
     }
 
     // The film the billboard leads with. Taken out of Continue Watching here, the next one steps up.
@@ -1210,6 +1220,8 @@ private fun LibraryTab(kind: String) {
     val ways by androidx.compose.runtime.produceState(RowsMemo.get<LibraryWays>(waysKey) ?: RowsMemo.last<LibraryWays>(waysKey) ?: LibraryWays(), waysKey, graph.homeTick) {
         runCatching { libraryWays(graph, kind) }.onSuccess { value = it; RowsMemo.put(waysKey, it) }
     }
+    // A child's Films and Series hold what the Kids page holds for everyone else: who made them, and the worlds they play in.
+    val childs = if (graph.kids) kidsMidStrips(type, word) else emptyList()
     var genres by remember { mutableStateOf(false) }
     val facets = rememberLoader(type to graph.demo) { graph.catalog.facets(type) }
     val tabs = remember(kind, graph.kids) { LibraryTabs.of(kind, graph.kids) }
@@ -1247,7 +1259,7 @@ private fun LibraryTab(kind: String) {
             is Load.Ready -> if (l.value.rows.isEmpty()) app.aurora.tv.ui.components.EmptySpot(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.", app.aurora.tv.ui.components.Icons.film, "Look again", grab = false) { RowsMemo.expire(); loader.retry() }
             else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word,
                 strip = l.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> { restore, onTile -> DoorStrip("Genres", g, word, restore, onTile) { nav.go(it.target) } } },
-                midStrips = libraryMidStrips(kind, l.value.rows.size, l.value.doors?.decades.orEmpty(), ways, word, graph.kids),
+                midStrips = childs + libraryMidStrips(kind, l.value.rows.size, l.value.doors?.decades.orEmpty(), ways, word, graph.kids),
                 browse = strip, startFocus = tabBack.takeIf { away != null }, notice = staleWords(loader, word))
         } else {
             // The page's name and the same strip, then the tab's grid. Back returns to Home.
@@ -1651,15 +1663,15 @@ private fun MyListTab() {
         Chip("Saved", selected = inList) { sort = listSort }
         if (hasCollections) Chip("Collections", selected = showCollections) { sort = "collections" }
         Chip("Watched", selected = sort == "watched") { sort = "watched" }
-        if (graph.features.hiddenList) Chip("Hidden", selected = sort == "hidden") { sort = "hidden" }
+        if (graph.features.hiddenList) Chip("Not interested", selected = sort == "hidden") { sort = "hidden" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
         if ((titlesOn.load as? Load.Ready)?.value == true) Chip("Not on server", selected = showSaved) { sort = "saved" }
     }
     // The places stand on the left. What only changes the list on screen stands apart, at the right edge.
     val order: @Composable () -> Unit = {
-        if (inList) Chip("Not watched", selected = unseen, icon = Icons.check.takeIf { unseen }) { unseen = !unseen }
+        if (inList && !graph.kids) Chip("Not watched", selected = unseen, icon = Icons.check.takeIf { unseen }) { unseen = !unseen }
         // The sort is small: its name shows only when it is not the usual one.
-        if (inList) Chip(if (sort == "added") "Sort" else listSorts.firstOrNull { it.first == sort }?.second?.let { "Sort: $it" } ?: "Sort", icon = Icons.chevronDown) { sortOpen = true }
+        if (inList && !graph.kids) Chip(if (sort == "added") "Sort" else listSorts.firstOrNull { it.first == sort }?.second?.let { "Sort: $it" } ?: "Sort", icon = Icons.chevronDown) { sortOpen = true }
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
     Box(Modifier.fillMaxSize()) {
@@ -1667,7 +1679,8 @@ private fun MyListTab() {
             Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("My List", Type.page, Modifier.weight(1f)); order()
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
+            // A child's list is what the child saved. What was watched, hidden or asked for is the grown-ups' to keep.
+            if (!graph.kids) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (sort == "watched") WatchedGrid()

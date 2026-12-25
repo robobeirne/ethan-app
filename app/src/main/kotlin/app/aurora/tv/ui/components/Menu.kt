@@ -222,9 +222,12 @@ fun cardActions(
     if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff, apart = !(resumable && !item.isSeries && canClearProgress)) {
         val key = "*|${item.detailTarget}"
         hide(key)
-        Undo.later("Hidden from your suggestions", back = { unhide(key) }, done = refresh) { catalog.setNotInterested(item.detailTarget, true); app.aurora.tv.AuroraApp.forgetTaste() }
+        Undo.later(NOT_INTERESTED, back = { unhide(key) }, done = refresh) { catalog.setNotInterested(item.detailTarget, true); app.aurora.tv.AuroraApp.forgetTaste() }
     })
 }
+
+/** Said after a press on Not interested, on every page: what it did and where to undo it one day. */
+internal const val NOT_INTERESTED = "Not interested. My List keeps it under that name"
 
 /**
  * A side panel listing the values of one filter or setting. The current

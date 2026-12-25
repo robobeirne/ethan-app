@@ -41,7 +41,10 @@ class PlayerWaysTest : UseBase() {
         rule.onRoot().performKeyInput { keyDown(R); advanceEventTime(6000); keyUp(R) }
         settle(300); keys(listOf(OK), 1500)
         snap("ways-jump")
-        assertTrue("the way back holds the focus: ${focusedLabel()} in ${all()}", focusedLabel().startsWith("Back to 50:"))
+        assertTrue("${all()}", has("Back to 50:"))
+        assertFalse("it stands without the focus: ${focusedLabel()}", focusedLabel().startsWith("Back to 50:"))
+        keys(listOf(U), 500)
+        assertTrue("Up reaches it: ${focusedLabel()}", focusedLabel().startsWith("Back to 50:"))
         keys(listOf(OK), 1200)
         assertFalse("and is gone once used: ${all()}", all().any { it.startsWith("Back to 50:") })
         assertTrue("where it left from: ${all().filter { ":" in it }}", all().any { it.startsWith("50:") })
@@ -57,6 +60,17 @@ class PlayerWaysTest : UseBase() {
         assertFalse("${all()}", has("Back to 50:"))
     }
 
+    @Test fun okAfterALongJumpGoesOnMeaningPause() {
+        play("m0", 3005.0)
+        keys(listOf(D, U), 600)
+        rule.onRoot().performKeyInput { keyDown(R); advanceEventTime(6000); keyUp(R) }
+        settle(300); keys(listOf(OK), 1500)
+        val at = all().filter { Regex("^\\d+:\\d\\d(:\\d\\d)?$").matches(it) }
+        keys(listOf(OK), 900)
+        assertTrue("the offer is not taken by a press meant for the film: ${all()}", has("Back to 50:"))
+        assertTrue("and the film stays where the jump went: $at, ${all()}", all().none { it.startsWith("50:0") })
+    }
+
     @Test fun aShortJumpOffersNothing() {
         play("m0", 3005.0); keys(listOf(D, U, R, OK), 1200)
         assertFalse("${all()}", has("Back to 50:"))
@@ -66,7 +80,7 @@ class PlayerWaysTest : UseBase() {
         play("s0e1x4", 900.0); keys(listOf(D), 900); snap("ways-episode-bar")
         val words = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("text") { true }, useUnmergedTree = true).fetchSemanticsNodes().flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.map { it.text } }
         assertTrue("$words", "Episodes" in words && words.any { it.startsWith("Sleep") })
-        assertTrue("the picture alone says nothing", words.any { it == "Subtitles" || it == "Sound and subtitles" })
+        assertTrue("the picture alone says nothing", words.any { it == "Sound, subtitles" || it == "Sound and subtitles" })
     }
 
     @Test fun menuOpensSoundAndSubtitles() {
@@ -106,6 +120,11 @@ class PlayerWaysTest : UseBase() {
         assertEquals("Its picture is in 4K Dolby Vision, which is more than this Fire TV plays.", StreamFault.why(StreamFault.FILE, null, "video/dolby-vision", 3840))
         assertEquals("Its picture is in AV1, which is more than this Fire TV plays.", StreamFault.why(StreamFault.FILE, Version(fileId = "1", codecVideo = "av1", resolution = "1080p")))
         assertEquals("Its sound is in DTS, which this Fire TV has nothing to play with.", StreamFault.why(StreamFault.SOUND, Version(fileId = "1", codecAudio = "dts")))
+        assertEquals("a line of cause, even where the form has no name", "Its picture is in a form this Fire TV can’t read.", StreamFault.why(StreamFault.FILE, null))
+        assertEquals("Another version of it may play.", StreamFault.help(StreamFault.FILE, another = true, lower = true))
+        assertNull(StreamFault.help(StreamFault.DROPPED, another = true, lower = true))
+        val way = { w: String -> app.aurora.tv.ui.player.WayOn(w) {} }
+        assertEquals("the same file is not offered again", listOf("other", "back"), app.aurora.tv.ui.player.mendFirst(StreamFault.FILE, way("other"), null, way("again"), null, way("back")).map { it.word })
         assertNull("the server is no fault of the file", StreamFault.why("Your sign-in has expired. Sign in again to continue.", Version(fileId = "1", codecVideo = "hevc")))
         val w = runBlocking { graph.demoCatalog.item("m7") }
         rule.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph, LocalNav provides Navigator(Route.Main())) {

@@ -215,9 +215,10 @@ internal fun AnimatedVisibilityScope.Controls(
                         // The sleep timer stands alone at the far end, one press Left of Play.
                         val timer = BarWord(SLEEP_BUTTON, Icons.moon, said = sleep, onClick = onSleep)
                         val fit = barFit(words + timer, room = BAR_W - 64.dp)
-                        words.forEach { if (it.label !in fit.out) BarButton(it, bare = it.label in fit.bare, short = fit.short) }
+                        words.forEach { if (it.label !in fit.out) BarButton(it, bare = it.label in fit.bare, short = it.label in fit.short) }
                         Spacer(Modifier.weight(1f))
-                        BarButton(timer, bare = timer.label in fit.bare, short = fit.short, focus = sleepFocus, right = playFocus)
+                        // Its words end where the line and the time left end: the room round them hangs outside.
+                        BarButton(timer, Modifier.offset(x = 12.dp), bare = timer.label in fit.bare, short = timer.label in fit.short, focus = sleepFocus, right = playFocus)
                     }
                     // What Down brings: said under the buttons for a moment, the first few times, and never again once Down was pressed.
                     if (hint != null) {
@@ -259,13 +260,13 @@ internal const val SLEEP_BUTTON = "Sleep timer"
 private val BAR_W = 960.dp - G.contentX - G.safeX
 /** What leaves a row that is too full before any word does. Up brings the chapters from the film and from the line, and the Playback sheet names them. */
 private val LEAVES = listOf("Chapters", "Jump to")
-/** Words that say the same in less room. */
-private val SHORT = mapOf("Sound and subtitles" to "Subtitles", "Next episode" to "Next", SLEEP_BUTTON to "Sleep")
+/** Words that say the same in less room, in the order they are taken: one at a time, and only while the row is too full. */
+private val SHORT = linkedMapOf(SLEEP_BUTTON to "Sleep", "Next episode" to "Next", "Sound and subtitles" to "Sound, subtitles")
 /** What gives up its word first when a row is too full, such as an episode's in the largest letters. The rest keep theirs as long as they can. */
 private val GIVES_UP = listOf(SLEEP_BUTTON, "Chapters", "Jump to", "Episodes", "Guide", "Playback", "Next channel", "Next episode", "Next")
 
-/** How a row of buttons fits: what is [out] of it, whether the words are the [short] ones, and which buttons show their picture alone at rest. */
-internal class BarFit(val out: Set<String>, val short: Boolean, val bare: Set<String>)
+/** How a row of buttons fits: what is [out] of it, which words are the [short] ones, and which buttons show their picture alone at rest. */
+internal class BarFit(val out: Set<String>, val short: Set<String>, val bare: Set<String>)
 
 /** Fits the row into [room]. In focus a bare button says its word, and the room for the longest is kept. */
 @Composable
@@ -275,22 +276,24 @@ internal fun barFit(words: List<BarWord>, room: androidx.compose.ui.unit.Dp): Ba
     val style = Type.label
     return remember(words.map { it.label to it.value }, density, style, room) {
         fun wide(t: String) = with(density) { measurer.measure(t, style, maxLines = 1, softWrap = false).size.width.toDp() } + 8.dp
-        fun fits(out: Set<String>, short: Boolean, bare: Set<String>): Boolean {
+        fun fits(out: Set<String>, short: Set<String>, bare: Set<String>): Boolean {
             val row = words.filter { it.label !in out }
-            fun word(l: String) = wide(if (short) SHORT[l] ?: l else l).value.toDouble()
+            fun word(l: String) = wide(if (l in short) SHORT[l] ?: l else l).value.toDouble()
             // A gap of 4 after each, 12 at each side and 20 for the picture.
             val fixed = row.sumOf { (48.dp + (it.value?.let(::wide) ?: 0.dp)).value.toDouble() }
             return fixed + row.sumOf { if (it.label in bare) 0.0 else word(it.label) } + (bare.maxOfOrNull(::word) ?: 0.0) <= room.value
         }
         val out = LEAVES.toSet()
+        val none = emptySet<String>()
+        val short = LinkedHashSet<String>()
+        for (one in SHORT.keys) { if (fits(out, short, none)) break; if (words.any { it.label == one }) short += one }
         when {
-            fits(emptySet(), false, emptySet()) -> BarFit(emptySet(), false, emptySet())
-            fits(out, false, emptySet()) -> BarFit(out, false, emptySet())
-            fits(out, true, emptySet()) -> BarFit(out, true, emptySet())
+            fits(none, none, none) -> BarFit(none, none, none)
+            fits(out, short, none) -> BarFit(out, short, none)
             else -> {
                 val bare = LinkedHashSet<String>()
-                for (one in GIVES_UP) { if (words.none { it.label == one }) continue; bare += one; if (fits(out, true, bare)) break }
-                BarFit(out, true, bare)
+                for (one in GIVES_UP) { if (words.none { it.label == one }) continue; bare += one; if (fits(out, short, bare)) break }
+                BarFit(out, short, bare)
             }
         }
     }
@@ -298,8 +301,8 @@ internal fun barFit(words: List<BarWord>, room: androidx.compose.ui.unit.Dp): Ba
 
 /** A player button: its icon and its word, bare at rest and white in focus. A [bare] one keeps its word until it is stood on. */
 @Composable
-private fun BarButton(b: BarWord, bare: Boolean = false, short: Boolean = false, focus: FocusRequester? = null, right: FocusRequester? = null) {
-    Focusable(b.onClick, if (right != null) Modifier.focusProperties { this.right = right } else Modifier, RoundedCornerShape(50), scale = 1.04f, ring = false, focusRequester = focus, label = listOfNotNull(b.label, b.value, b.said).joinToString(", ")) { f ->
+private fun BarButton(b: BarWord, modifier: Modifier = Modifier, bare: Boolean = false, short: Boolean = false, focus: FocusRequester? = null, right: FocusRequester? = null) {
+    Focusable(b.onClick, if (right != null) modifier.focusProperties { this.right = right } else modifier, RoundedCornerShape(50), scale = 1.04f, ring = false, focusRequester = focus, label = listOfNotNull(b.label, b.value, b.said).joinToString(", ")) { f ->
         val fg = if (f) G.onFocus else G.onArt
         Row(Modifier.background(if (f) G.focus else Color.Transparent).height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(b.icon, 20.dp, fg)
@@ -337,7 +340,7 @@ internal fun Scrubber(
     // 8 pixels at rest and 14 in focus.
     val thick by animateFloatAsState(if (focused) 7f else 4f, Motion.brisk(), label = "line")
     val knob by animateFloatAsState(if (focused) 1f else 0f, Motion.brisk(), label = "knob")
-    val film = filmLight()
+    val film = app.aurora.tv.ui.components.filmLine(w)
 
     Column {
         if (scrubSec != null) BoxWithConstraints(Modifier.fillMaxWidth()) {
