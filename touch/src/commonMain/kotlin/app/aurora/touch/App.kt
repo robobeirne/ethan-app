@@ -210,7 +210,7 @@ private fun HoldHint(env: TouchEnv, nav: Nav, kids: Boolean) {
         var seen = false
         androidx.compose.runtime.snapshotFlow { nav.pages.lastOrNull() }.collect { p ->
             if (p is Page.Title) seen = true
-            else if (seen && env.keep[HOLD_HINT] == null && Notice.line == null) { env.keep[HOLD_HINT] = "1"; Notice.show("Hold any title to save it, mark it watched or hide it.") }
+            else if (seen && p == null && nav.tab in listOf(Tab.Home, Tab.Films, Tab.Series) && env.keep[HOLD_HINT] == null && Notice.line == null) { env.keep[HOLD_HINT] = "1"; Notice.show("Hold any title to save it, mark it watched or hide it.") }
         }
     }
 }

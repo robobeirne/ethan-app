@@ -65,7 +65,7 @@ private class OwnKeep : Keep {
 /** What waits for what: a fast Undo, a plain line beside one that can be taken back, a size and a track's name that last. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class RoundFiveRulesOnPhoneTest {
+class RoundFiveUseRulesOnPhoneTest {
     private val graph get() = RuntimeEnvironment.getApplication().graph
     private val sent = ArrayList<String>()
     private var gate = CompletableDeferred<Unit>()
@@ -127,7 +127,7 @@ class RoundFiveRulesOnPhoneTest {
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-abstract class RoundFiveBase(private val device: String) {
+abstract class RoundFiveUseBase(private val device: String) {
     @get:Rule val rule = createComposeRule()
     private val session = InMemorySessionStore("five").apply { server = "https://media.example"; accessToken = "t"; account = Account(id = "a1", username = "sam") }
     private val keep5 = OwnKeep()
@@ -205,7 +205,7 @@ abstract class RoundFiveBase(private val device: String) {
 }
 
 @Config(qualifiers = "w411dp-h891dp-port-xxhdpi", sdk = [34])
-class PhoneRoundFiveTest : RoundFiveBase("phone")
+class PhoneRoundFiveUseTest : RoundFiveUseBase("phone")
 
 @Config(qualifiers = "w800dp-h1280dp-port-xhdpi", sdk = [34])
-class TabletRoundFiveTest : RoundFiveBase("tablet")
+class TabletRoundFiveUseTest : RoundFiveUseBase("tablet")
