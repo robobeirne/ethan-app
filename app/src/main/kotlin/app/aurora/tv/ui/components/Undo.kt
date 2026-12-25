@@ -54,7 +54,7 @@ object Undo {
     /** How long the words stand on the screen. The offer itself stands longer. */
     const val STAND_MS = 12_000L
 
-    private class Offer(val text: String, val back: () -> Unit, val due: (suspend () -> Unit)?, val failed: () -> Unit, val done: () -> Unit) { var page: Any? = null; val at = clock() }
+    private class Offer(val text: String, val about: String?, val back: () -> Unit, val due: (suspend () -> Unit)?, val failed: () -> Unit, val done: () -> Unit) { var page: Any? = null; val at = clock() }
 
     private var offer by mutableStateOf<Offer?>(null)
     /** The time an offer runs on. Tests set it. */
@@ -64,19 +64,25 @@ object Undo {
 
     val text: String? get() = offer?.text
 
-    /** The first line of every menu while something can be taken back. */
-    val line: String? get() = text?.let { "Undo: ${it.replaceFirstChar(Char::lowercase)}" }
+    /** The line of every menu while something can be taken back. In a menu of [title], a change made to another one names that one. */
+    fun line(title: String? = null): String? = offer?.let { o ->
+        val what = o.text.replaceFirstChar(Char::lowercase)
+        if (o.about == null || o.about == title) "Undo: $what" else "Undo for ${o.about}: $what"
+    }
+
+    /** Whether that line stands first in a menu of [title]: about this very title, or while the words on the screen still say so. Later OK plays, as in every menu. */
+    fun leads(title: String?): Boolean = offer?.let { it.about == null || it.about == title || clock() - it.at <= STAND_MS } == true
 
     private var asking by mutableStateOf(false)
     /** The Menu key where nothing has a menu of its own. False when there is nothing to take back. */
     fun ask(): Boolean { if (offer == null) return false; asking = true; return true }
 
     /** The screen has already let go of it. [commit] tells the server once nobody has taken it back. */
-    fun later(text: String, back: () -> Unit, done: () -> Unit = {}, commit: suspend () -> Unit) =
-        put(Offer(text, back, commit, { back(); Toast.show("Couldn’t reach Silo. Nothing was removed.") }, done))
+    fun later(text: String, about: String? = null, back: () -> Unit, done: () -> Unit = {}, commit: suspend () -> Unit) =
+        put(Offer(text, about, back, commit, { back(); Toast.show("Couldn’t reach Silo. Nothing was removed.") }, done))
 
     /** The server has it already. [reverse] sends the opposite. */
-    fun after(text: String, reverse: () -> Unit) = put(Offer(text, reverse, null, {}, {}))
+    fun after(text: String, about: String? = null, reverse: () -> Unit) = put(Offer(text, about, reverse, null, {}, {}))
 
     private fun put(o: Offer) {
         flush()

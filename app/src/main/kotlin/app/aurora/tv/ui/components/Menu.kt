@@ -72,12 +72,12 @@ class MenuAction(
 
 /** My List, changed from any page: the same words, and the same way back, wherever it is pressed. */
 object MyList {
-    fun set(catalog: Catalog, scope: CoroutineScope, id: String, on: Boolean, then: () -> Unit = {}) {
+    fun set(catalog: Catalog, scope: CoroutineScope, id: String, on: Boolean, title: String? = null, then: () -> Unit = {}) {
         scope.launch {
             val was = Listed.now[id] ?: !on
             Listed.now[id] = on
             runCatching { catalog.setWatchlist(id, on) }.onSuccess {
-                if (on) Toast.show("Added to My List") else Undo.after("Removed from My List") {
+                if (on) Toast.show("Added to My List") else Undo.after("Removed from My List", title) {
                     scope.launch {
                         runCatching { catalog.setWatchlist(id, true) }.onSuccess { Listed.now[id] = true; Toast.show("Back on My List"); then() }
                             .onFailure { Toast.show("Couldn\u2019t reach Silo. It is still off My List.") }
@@ -88,6 +88,9 @@ object MyList {
         }
     }
 }
+
+/** The name at the head of a title's menu: a series for its episode. */
+internal val Item.menuName: String get() = if (isEpisode) seriesTitle ?: title else title
 
 /** The title's facts in the panel's own ink: the line over a hero is lit for dark art, and vanishes on paper. */
 @Composable
@@ -120,9 +123,11 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = S
     ) {
         val it = item ?: return@AnimatedVisibility
         val first = remember { FocusRequester() }
-        // The last change made stands first while it can still be taken back.
-        val undo = remember { Undo.line }?.let { MenuAction(it, Icons.restart, apart = false) { Undo.take() } }
-        val lines = listOfNotNull(undo) + actions
+        // The last change made can still be taken back: first in the menu while it is news, second once OK should play again.
+        val name = it.menuName
+        val leads = remember { Undo.leads(name) }
+        val undo = remember { Undo.line(name) }?.let { MenuAction(it, Icons.restart, apart = false) { Undo.take() } }
+        val lines = if (leads) listOfNotNull(undo) + actions else actions.take(1) + listOfNotNull(undo) + actions.drop(1)
         // The card that opened this panel: a question one of its actions asks returns focus there.
         val opener = remember { FocusTrail.last }
         androidx.compose.runtime.DisposableEffect(Unit) { FocusTrail.origin = opener; onDispose { if (FocusTrail.origin === opener) FocusTrail.origin = null } }
@@ -139,12 +144,12 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = S
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // In plain type: the page behind may be showing the title's own lettering.
-                T(if (it.isEpisode) it.seriesTitle ?: it.title else it.title, Type.title, Modifier.padding(start = 16.dp).semantics { heading() }, maxLines = 2)
+                T(name, Type.title, Modifier.padding(start = 16.dp).semantics { heading() }, maxLines = 2)
                 Gap(h = 4.dp)
                 MenuFacts(it, Modifier.padding(start = 16.dp))
                 Gap(h = 8.dp)
                 lines.forEachIndexed { i, a ->
-                    if (a.apart || undo != null && i == 1) Gap(h = 8.dp)
+                    if (a.apart || leads && undo != null && i == 1) Gap(h = 8.dp)
                     Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                         focusRequester = if (i == 0) first else null) { f ->
                         Row(
@@ -199,14 +204,14 @@ fun cardActions(
         add(MenuAction(if (nextUp) "Remove from Next Up" else "Remove from Continue Watching", Icons.close) {
             val key = "${row.id}|${item.id}"
             hide(key)
-            Undo.later(if (nextUp) "Removed from Next Up" else "Removed from Continue Watching", back = { unhide(key) }, done = refresh) { catalog.dismiss(surface, item) }
+            Undo.later(if (nextUp) "Removed from Next Up" else "Removed from Continue Watching", item.menuName, back = { unhide(key) }, done = refresh) { catalog.dismiss(surface, item) }
         })
     }
     val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
-    val listed = MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) { MyList.set(catalog, scope, item.detailTarget, !inList, refresh) }
+    val listed = MenuAction(if (inList) "Remove from My List" else "Add to My List", if (inList) Icons.check else Icons.plus) { MyList.set(catalog, scope, item.detailTarget, !inList, item.menuName, refresh) }
     val watched = item.played
     val seen = MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.eye) {
-        val mark = { mark(scope, catalog, !watched, if (watched) "Marked as unwatched" else "Marked as watched", { WatchState.of(catalog, item) }, { catalog.setWatched(item.id, !watched) }) { refresh() } }
+        val mark = { mark(scope, catalog, !watched, if (watched) "Marked as unwatched" else "Marked as watched", { WatchState.of(catalog, item) }, { catalog.setWatched(item.id, !watched) }, about = item.menuName) { refresh() } }
         // A whole series changes many episodes in one press: ask first.
         if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
     }
@@ -222,12 +227,12 @@ fun cardActions(
         // Keeps watched state and history: only the resume point goes, and the card leaves Continue Watching.
         val key = row?.takeIf { it.isResumeRow }?.let { "${it.id}|${item.id}" }
         key?.let(hide)
-        Undo.later("Progress cleared", back = { key?.let(unhide) }, done = refresh) { catalog.clearProgress(item.id) }
+        Undo.later("Progress cleared", item.menuName, back = { key?.let(unhide) }, done = refresh) { catalog.clearProgress(item.id) }
     })
     if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff, apart = !(resumable && !item.isSeries && canClearProgress)) {
         val key = "*|${item.detailTarget}"
         hide(key)
-        Undo.later(NOT_INTERESTED, back = { unhide(key) }, done = refresh) { catalog.setNotInterested(item.detailTarget, true); app.aurora.tv.AuroraApp.forgetTaste() }
+        Undo.later(NOT_INTERESTED, item.menuName, back = { unhide(key) }, done = refresh) { catalog.setNotInterested(item.detailTarget, true); app.aurora.tv.AuroraApp.forgetTaste() }
     })
 }
 

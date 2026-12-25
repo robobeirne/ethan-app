@@ -17,7 +17,7 @@ Ease of use has ten areas: Home, getting around, title page, episodes, search, p
 
 | Round | Television | Phone | Tablet |
 |---|---|---|---|
-| Before (another rubric, see `beauty-audit.md`) | 6.1 | 4.9 | not scored |
+| Before (an older rubric) | 6.1 | 4.9 | not scored |
 | 1 | 7.0 | 7.5 | with phone |
 | 2 | 7.8 | 7.6 | with phone |
 | 3 | 7.6 | 7.8 | with phone |
@@ -25,12 +25,14 @@ Ease of use has ten areas: Home, getting around, title page, episodes, search, p
 | 5 | 8.0 | 8.0 | 7.8 |
 | 6 | 8.1 | 8.0 | 7.9 |
 | 7 | 8.3 | 8.1 | 8.0 |
-R6BEAUTY8
+| 8 | 7.9 | 8.1 | 8.0 |
+| 9 | not judged | 8.0 | 7.9 |
+
 ## Ease of use, out of 10
 
 | Round | Television | Phone | Tablet |
 |---|---|---|---|
-| Before (out of 5, see `ux-audit.md`) | 3.6 of 5 | 2.9 of 5 | with phone |
+| Before (an older rubric, out of 5) | 3.6 of 5 | 2.9 of 5 | with phone |
 | 1 | 7.2 | 7.5 | with phone |
 | 2 | 7.6 | 7.3 | with phone |
 | 3 | 8.0 | 7.7 | with phone |
@@ -38,7 +40,9 @@ R6BEAUTY8
 | 5 | 8.0 | 7.9 | 8.2 |
 | 6 | 8.0 | 8.2 | 8.2 |
 | 7 | 8.1 | 7.9 | 8.1 |
-R6USE8
+| 8 | 8.1 | 8.0 | 8.2 |
+| 9 | not judged | 8.0 | 8.3 |
+
 ## The looks, out of 10
 
 | Round | Television | Phone and tablet |
@@ -50,5 +54,21 @@ R6USE8
 | 5 | 8.0 | 8.1 |
 | 6 | 8.0 | 8.0 |
 | 7 | 8.2 | 8.2 |
-R6LOOKS8
-ROUNDS
+| 8 | 8.3 | 8.3 |
+| 9 | not judged | 8.2 |
+
+## What the rounds say
+
+- The goals were 10 for ease of use and an average of at least 9.1 for beauty. Neither was met. The best round for ease of use reached 8.3, on the tablet. The best round for beauty reached 8.3, on the television.
+- Beauty rose from 6.1 to about 8 on the television and from 4.9 to about 8 on the phone. Most of the gain came in the first three rounds.
+- From round five on the scores stand between 7.8 and 8.3. They move by less than two judges differ on the same pages.
+- Each round still found real faults, smaller each time: from pages without a clear main button to lettering four points off its margin.
+- The work stopped by a rule written down before round eight was judged: another round only after a gain of 0.2, or for a serious fault. Round nine found one serious fault, on the phone: a child reached "Change server" on an error page. It was closed after that round.
+- The faults named in the last round of each app were worked through afterwards. No judge has seen that work, so it has no score.
+
+## What the judges did not see
+
+- Movement. They read the code and looked at stills. Dropped frames and the feel under a finger or a remote are not in these numbers.
+- Real posters and lettering. The pictures come from the demo library.
+- An iPhone, an iPad, a Fire TV or a real server.
+

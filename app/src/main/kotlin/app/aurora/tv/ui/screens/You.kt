@@ -141,7 +141,7 @@ object SwitchProfile {
             if (all.none { it.id != graph.store.profile?.id }) { asked = false; app.aurora.tv.ui.components.Toast.show("Nobody else has a profile here.") }
         }
         val others = all.filter { it.id != graph.store.profile?.id }
-        val undo = remember(asked) { app.aurora.tv.ui.components.Undo.line }
+        val undo = remember(asked) { app.aurora.tv.ui.components.Undo.line() }
         app.aurora.tv.ui.components.OptionPanel(if (asked && others.isNotEmpty()) "Switch profile" else null, listOfNotNull(undo?.let { "undo" to it }) + others.map { it.id to it.name }, null, ticks = false,
             notes = others.filter { it.hasPin || it.isChild }.associate { it.id to if (it.hasPin) "Asks for a PIN" else "A child’s profile" },
             onPick = { v -> if (v == "undo") app.aurora.tv.ui.components.Undo.take() else others.firstOrNull { it.id == v }?.let { moves.to(graph, nav, it) } }) { asked = false }

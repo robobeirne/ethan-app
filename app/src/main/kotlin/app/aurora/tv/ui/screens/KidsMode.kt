@@ -300,7 +300,8 @@ internal fun KidsTrouble(error: Throwable, onRetry: () -> Unit, modifier: Modifi
     // A title the child's shelf keeps shut answers 403: see KidsCatalog.
     val (head, says) = if (error is app.aurora.silo.SiloException && error.status == 403) "This one is not in Kids mode" to "Press Back and choose another." else when (mend) {
         Mend.Back -> "This one has gone" to "Press Back and choose another."
-        Mend.SignIn, Mend.Update -> GROWN_UP_MENDS to "Your films are still there."
+        Mend.SignIn -> GROWN_UP_MENDS to "This TV has to be signed in again. Your films are still there."
+        Mend.Update -> GROWN_UP_MENDS to "The app needs an update. Your films are still there."
         Mend.Server -> "We can’t reach your films right now" to "They are still there. Ask a grown-up, or try again in a minute."
         Mend.Again -> "That didn’t work" to "Try again in a minute, or ask a grown-up."
     }
@@ -310,9 +311,12 @@ internal fun KidsTrouble(error: Throwable, onRetry: () -> Unit, modifier: Modifi
         T(says, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
         Gap(h = 24.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Try again", Icons.restart, onClick = onRetry, focusRequester = again)
+            // Where trying again mends nothing, the grown-up stands first, and the focus is there.
+            val asks = !graph.settings.simpleMode
+            val grownUp = asks && (mend == Mend.SignIn || mend == Mend.Update)
+            if (!grownUp) PillButton("Try again", Icons.restart, onClick = onRetry, focusRequester = again)
             // Simple mode has a door and a PIN of its own on its page, and this one would lead round it.
-            if (!graph.settings.simpleMode) AskAGrownUp {
+            if (asks) AskAGrownUp(again.takeIf { grownUp }) {
                 val server = graph.store.server
                 when {
                     onPass != null -> onPass()
@@ -321,6 +325,7 @@ internal fun KidsTrouble(error: Throwable, onRetry: () -> Unit, modifier: Modifi
                     else -> nav.go(Route.KidsSetup)
                 }
             }
+            if (grownUp) PillButton("Try again", Icons.restart, onClick = onRetry)
         }
     }
     if (grab) LaunchedEffect(Unit) { again.focusSoon() }

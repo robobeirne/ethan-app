@@ -1236,6 +1236,14 @@ fun PlayerScreen(initial: PlayRequest) {
     LaunchedEffect(jumpedAt, jumpedFrom != null, phase) {
         if (jumpedFrom != null && phase == Phase.Playing) { delay(JumpBack.STAYS_MS); val had = waitHeld; jumpedFrom = null; if (had) (if (controls) scrubFocus else rootFocus).focusSoon() }
     }
+    // Started over: the place it stood at is one press Up away, like any far jump's. The server has let go of it by now.
+    var opened by remember(req.contentId) { mutableStateOf(false) }
+    LaunchedEffect(phase, watch?.id) {
+        val w = watch ?: return@LaunchedEffect
+        if (opened || phase != Phase.Playing || w.id != req.contentId) return@LaunchedEffect
+        opened = true
+        if (req.startAt == 0.0 && !w.played && w.resumeSeconds >= JumpBack.FAR_S) { jumpedInStrip = false; jumpedAt = System.currentTimeMillis(); jumpedFrom = w.resumeSeconds }
+    }
     fun jumpBack() {
         // The press which made the jump may come twice.
         if (System.currentTimeMillis() - jumpedAt < JumpBack.DEAF_MS) return
@@ -1602,7 +1610,7 @@ fun PlayerScreen(initial: PlayRequest) {
             val ch = channel
             if (ch != null && channelNote && !controls && panel == Panel.None) ChannelBanner(ch, w, graph.lounge.tune(ch)?.next?.takeIf { it.item.id != w.id })
 
-            if (pausedInfo && !postPlay && !controls && panel == Panel.None && !e.playing && !e.wantsPlay && breakLeft == null) PausedInfo(w, cast = moreCast.isNotEmpty())
+            if (pausedInfo && !postPlay && !controls && panel == Panel.None && !e.playing && !e.wantsPlay && breakLeft == null) PausedInfo(w, cast = moreCast.isNotEmpty(), at = srcPos(), of = srcDuration(), speed = e.speed)
 
             if (postPlay && panel == Panel.None && breakLeft == null) PostPlay(next!!, seconds = if (noCount) 0 else AutoNext.seconds(settings, graph.features), focus = nextFocus, playing = e.playing || lastFrame, over = lastFrame,
                 // The switch stands on the card it is about. A channel has its schedule, and a film nothing to switch.
@@ -2115,7 +2123,7 @@ internal fun reasonText(code: String): String = when {
 
 /** Shown after a while paused: what is on, and the two keys that lead on. Faces stand one press Down, where each opens its person. */
 @Composable
-private fun PausedInfo(w: Item, cast: Boolean) {
+private fun PausedInfo(w: Item, cast: Boolean, at: Double, of: Double, speed: Float) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.92f), 0.35f to G.artShade.copy(alpha = 0.74f), 0.6f to G.artShade.copy(alpha = 0.38f), 0.82f to G.artShade.copy(alpha = 0.08f), 1f to G.artShade.copy(alpha = 0f))))
         Column(Modifier.align(Alignment.CenterStart).padding(start = G.contentX).width(560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2125,6 +2133,8 @@ private fun PausedInfo(w: Item, cast: Boolean) {
             // A film's plot stays back while it is being watched, when the profile keeps plots hidden.
             val hide = LocalGraph.current.settings.hideFilmPlots && !w.isEpisode && !w.played
             (if (hide) w.tagline else w.overview)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 4, color = G.onArt) }
+            // Where it stands, and when it would end if it went on now.
+            if (of > 0) T(listOf("${clock(at)} of ${clock(of)}", ShowTimes.endsAt(app.aurora.tv.ui.theme.Today.time.toKotlinLocalTime(), of - at, speed)).joinToString(" · "), Type.label, color = G.onArtDim, maxLines = 1)
             Gap(h = 8.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.play, 14.dp, G.onArt); Gap(w = 8.dp); T("OK plays on", Type.label, color = G.onArt, maxLines = 1)

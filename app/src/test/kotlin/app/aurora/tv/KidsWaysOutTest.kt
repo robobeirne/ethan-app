@@ -77,7 +77,10 @@ class KidsWaysOutTest : UseBase() {
             e = k; settle(900)
             shut("$k"); assertFalse("go back is Back's work", pressable("Go back"))
             assertTrue("$k: ${all()}", pressable("Try again") && pressable("Ask a grown-up"))
-            assertEquals("Try again", focusedLabel())
+            // Trying again cures neither an ended sign-in nor an old app: there the grown-up stands first.
+            val cure = app.aurora.tv.ui.components.mendOf(k).let { it == app.aurora.tv.ui.components.Mend.SignIn || it == app.aurora.tv.ui.components.Mend.Update }
+            assertEquals("$k", if (cure) "Ask a grown-up" else "Try again", focusedLabel())
+            if (k is SiloException && k.status == 401) { assertTrue("it says why: ${all()}", has("signed in again")); snap("r9-kids-signin") }
         }
         snap("kids-out-error")
         keys(listOf(Key.Enter), 400); assertEquals(1, again)

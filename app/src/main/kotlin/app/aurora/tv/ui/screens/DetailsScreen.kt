@@ -393,9 +393,12 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         // What is wanted most stands first: Menu opens this on its first line. On a series that is not the one which marks every episode at once.
         val mark = "watched" to when { item.isSeries -> if (watched) "Mark every episode unwatched" else "Mark every episode watched"; watched -> "Mark as unwatched"; else -> "Mark as watched" }
         if (!item.isSeries) add(mark)
-        if (!hasTrailer) add("trailer" to "Look for a trailer") else if (resumable) add("trailer" to "Trailer")
-        if (item.isSeries) { if ("series" in graph.features.shuffle) add(size.coerceAtMost(if (hasTrailer) 1 else 0), "shuffle" to "Shuffle episodes"); add(size.coerceAtMost(1), mark) }
+        if (hasTrailer && resumable) add("trailer" to "Trailer")
+        if (item.isSeries && "series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
         add("incognito" to "Play without saving to history")
+        if (item.isSeries) add(1, mark)
+        // It may find none: never the first thing OK does.
+        if (!hasTrailer) add("trailer" to "Look for a trailer")
         if (versions.size > 1) {
             val current = autoVersion ?: versions.first()
             add("version" to "Version: ${versionLabel(current, short = true)}")
@@ -418,7 +421,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         val mark = {
             watched = on; marked = on
             app.aurora.tv.ui.components.mark(scope, graph.catalog, on, if (on) "Marked as watched" else "Marked as unwatched",
-                { app.aurora.silo.WatchState.of(graph.catalog, item) }, { graph.catalog.setWatched(item.id, on) }, failed = { watched = !on; marked = null }) { undone ->
+                { app.aurora.silo.WatchState.of(graph.catalog, item) }, { graph.catalog.setWatched(item.id, on) }, failed = { watched = !on; marked = null }, about = item.title) { undone ->
                 // After Undo every episode has its own mark again, so the server's word counts.
                 watched = on != undone; marked = on.takeIf { !undone }
                 if (item.isSeries) DetailsMemo.clear()
@@ -445,7 +448,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     runCatching { graph.catalog.setNotInterested(item.id, v) }.onSuccess { then() }.onFailure { notInterested = !v; Toast.show("Couldn’t reach Silo. Try again.") }
                 }
                 send(on) {
-                    if (on) app.aurora.tv.ui.components.Undo.after(app.aurora.tv.ui.components.NOT_INTERESTED) { notInterested = false; send(false) { Toast.show("Undone") } }
+                    if (on) app.aurora.tv.ui.components.Undo.after(app.aurora.tv.ui.components.NOT_INTERESTED, item.title) { notInterested = false; send(false) { Toast.show("Undone") } }
                     else Toast.show("Back in your recommendations")
                 }
             }
@@ -561,7 +564,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     // A trailer on YouTube leaves the app, and Kids mode with it: there, only a trailer the server holds.
                     if (kid && !resumable && item.bestTrailer() is app.aurora.silo.Extra) PillButton("Trailer", Icons.film, onClick = { showTrailer() })
                     PillButton("My List", if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List",
-                        onClick = { app.aurora.tv.ui.components.MyList.set(graph.catalog, scope, item.id, !inList) })
+                        onClick = { app.aurora.tv.ui.components.MyList.set(graph.catalog, scope, item.id, !inList, item.title) })
                     // The thumb you gave stands on the button itself.
                     if (!kid) thumbOf(rating).let { t -> PillButton(if (t == null) "Rate" else "Rated", when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null,
                         label = if (t == null) "Rate" else "Your rating: ${t.label}. Change it", onClick = { cameFrom = "rate"; rateOpen = true }, focusRequester = rateFocus) }
@@ -574,7 +577,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     scope.launch {
                         runCatching { graph.catalog.setRating(item.id, score); graph.forgetDiscovery() }
                             .onSuccess {
-                                app.aurora.tv.ui.components.Undo.after(if (score == null) "Rating removed" else "You said: ${chosen.label}") {
+                                app.aurora.tv.ui.components.Undo.after(if (score == null) "Rating removed" else "You said: ${chosen.label}", item.title) {
                                     rating = before
                                     graph.scope.launch { runCatching { graph.catalog.setRating(item.id, before); graph.forgetDiscovery() }.onSuccess { Toast.show("Your rating is as it was") }.onFailure { rating = score; Toast.show("Couldn\u2019t reach Silo. Your rating has not changed.") } }
                                 }
@@ -658,7 +661,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         SynopsisPanel(item.takeIf { synopsis }, next?.takeIf { item.isSeries }) { synopsis = false }
         AllowancesPanel(item.takeIf { allow }) { allow = false }
         RequestPanel(askFor, onClose = { askFor = null })
-        val undo = remember(moreOpen) { app.aurora.tv.ui.components.Undo.line }
+        val undo = remember(moreOpen) { app.aurora.tv.ui.components.Undo.line(item.title) }
         OptionPanel(if (moreOpen) "More" else null, listOfNotNull(undo?.let { "undo" to it }) + moreOptions, null, onMore, ticks = false) { moreOpen = false }
         // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
@@ -911,7 +914,8 @@ private fun askSeasonMark(scope: kotlinx.coroutines.CoroutineScope, catalog: app
         "Mark all of ${seasonName(s)}?",
         (if (s.episodeCount > 0) "${s.episodeCount} episode${if (s.episodeCount == 1) "" else "s"} of ${series.title}. " else "Every episode of this season of ${series.title}. ") +
             "Unwatched also clears their resume points. Your watch history stays.",
-        "Mark as watched" to { set(true) }, "Mark as unwatched" to { set(false) })
+        // Three buttons share one line: the question above has said "mark".
+        "Watched" to { set(true) }, "Unwatched" to { set(false) })
 }
 
 @Composable

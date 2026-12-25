@@ -596,8 +596,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
         if (graph.store.profile?.isChild == true || graph.kids) T("Kids", Type.caption, color = if (app.aurora.tv.ui.theme.Look.now.spec.light) G.ink else Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(44.dp), align = TextAlign.Center)
         if (graph.demo) T("Demo", Type.caption, color = G.muted, size = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(56.dp), align = TextAlign.Center)
-        // Seven destinations (International joined in 0.47). Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
-        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.World to Icons.globe, Tab.MyList to Icons.bookmark)
+        // Seven destinations, what everyone comes back to first. Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
+        val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.MyList to Icons.bookmark, Tab.Kids to Icons.kids, Tab.World to Icons.globe)
         val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all
         Spacer(Modifier.weight(1f))
         main.forEach { (t, icon) -> RailItem(t, icon, t == current.rail, labels, focus[t]!!) { onSelect(t) } }
@@ -842,7 +842,7 @@ fun RowsPage(
                                 // and a reload does not always carry the change back.
                                 val inList = Listed.of(f.detailTarget, f.userState?.inWatchlist)
                                 PillButton(if (named) "My List" else null, if (inList) Icons.check else Icons.plus, active = inList, focusRequester = billFocus["list"], onFocus = { if (it) onBill("list") }, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
-                                    app.aurora.tv.ui.components.MyList.set(graph.catalog, scope, f.detailTarget, !inList, refresh)
+                                    app.aurora.tv.ui.components.MyList.set(graph.catalog, scope, f.detailTarget, !inList, f.title, refresh)
                                 })
                             }
                             extraButton?.invoke()

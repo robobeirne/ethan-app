@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performKeyInput
@@ -359,7 +360,9 @@ class HabitsScreenTest {
         keys(listOf(Key.Menu), after = 1500)
         assertTrue("asks before it marks: ${focusedLabel()}", has("Mark all of Season"))
         snap("152-confirm-season-mark")
-        rule.onNodeWithText("Mark as watched").performClick(); settle(2500)
+        // Both answers stand beside Cancel, every word whole.
+        rule.onNodeWithText("Unwatched").assertIsDisplayed()
+        rule.onNodeWithText("Watched").performClick(); settle(2500)
         val season = read { graph.demoCatalog.seasons("s0") }.first()
         assertTrue("every episode of the season is watched", read { graph.demoCatalog.episodes("s0", season.number) }.all { it.played })
     }

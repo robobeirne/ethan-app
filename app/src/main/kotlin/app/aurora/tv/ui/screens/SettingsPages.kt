@@ -203,6 +203,10 @@ object SettingsPages {
         fun hit(text: String): Boolean { val words = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")); return typed.all { t -> words.any { it.startsWith(t) } } }
         return when { hit(row.title) -> 4; hit(row.title + " " + also) -> 3; hit(row.title + " " + also + " " + help) -> 2; hit("$group ${row.title} $also $help") -> 1; else -> 0 }
     }
+
+    /** The best answers first. Once settings answer by name, those which only mention the word are left out. */
+    internal fun <A> closest(found: List<Pair<A, Int>>): List<Pair<A, Int>> =
+        found.sortedByDescending { it.second }.let { all -> if (all.any { it.second >= 3 }) all.filter { it.second >= 3 } else all }
 }
 
 /** What stands before a part that can be skipped: a button, a jump by itself, or nothing. */
@@ -905,7 +909,7 @@ internal fun SettingsPageContent(
                 rowsOf(p).filter { it !is SRow.Head }.map { if (it is SRow.Fact) SRow.Fact(it.title, it.help, it.value, read = true) else it }.onEach { from[it] = SettingsPages.groupOf(p, it.key) }
             }
             val doors = SettingsPages.all.filter { it.id !in SettingsPages.inside }.map { door(it.id).also { d -> from[d] = SettingsPages.hubs.firstOrNull { h -> d.page.id in h.lines }?.title ?: "Page" } }
-            (lines + doors).map { it to SettingsPages.match(it, query, from[it].orEmpty()) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.key }.take(12)
+            (lines + doors).map { it to SettingsPages.match(it, query, from[it].orEmpty()) }.filter { it.second > 0 }.let(SettingsPages::closest).map { it.first }.distinctBy { it.key }.take(12)
         }
         else -> rowsOf(id)
     }

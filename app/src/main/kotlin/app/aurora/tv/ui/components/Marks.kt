@@ -15,11 +15,11 @@ import kotlinx.coroutines.launch
  *
  * [then] runs once the server has the mark, and again once Undo is through.
  */
-fun mark(scope: CoroutineScope, catalog: Catalog, on: Boolean, words: String, read: suspend () -> WatchState, send: suspend () -> Unit, failed: () -> Unit = {}, then: (undone: Boolean) -> Unit) {
+fun mark(scope: CoroutineScope, catalog: Catalog, on: Boolean, words: String, read: suspend () -> WatchState, send: suspend () -> Unit, failed: () -> Unit = {}, about: String? = null, then: (undone: Boolean) -> Unit) {
     scope.launch {
         val was = try { read().also { send() } } catch (e: CancellationException) { throw e } catch (e: Exception) { Toast.show("Couldn’t reach Silo. Try again."); failed(); return@launch }
         then(false)
-        Undo.after(words) {
+        Undo.after(words, about) {
             // On a scope which outlives the page: half an undo is worse than none.
             Undo.scope.launch {
                 val left = was.restore(catalog, on)

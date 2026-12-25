@@ -72,6 +72,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Letter grid on the left; results on the right, grouped the way people
@@ -125,13 +126,19 @@ fun SearchTab() {
     var meant by remember { mutableStateOf(false) }
     var boxSets by remember { mutableStateOf<List<app.aurora.silo.BoxSet>>(emptyList()) }
     var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
+    // The words the people and box sets on the page answer to. Until then nobody says a name is not there.
+    var askedFor by remember { mutableStateOf("") }
     // Box sets and Silo's own people search: best effort, a little after the titles.
     LaunchedEffect(query) {
         val q = query.trim()
-        if (q.length < 2) { boxSets = emptyList(); serverPeople = emptyList(); return@LaunchedEffect }
+        if (q.length < 2) { boxSets = emptyList(); serverPeople = emptyList(); askedFor = q; return@LaunchedEffect }
         delay(320)
-        boxSets = runCatching { graph.catalog.searchBoxSets(q) }.getOrDefault(emptyList())
-        serverPeople = runCatching { graph.catalog.searchPeople(q, 12).map { CastMember(it.name, "", it.photoUrl, it.id) } }.getOrDefault(emptyList())
+        coroutineScope {
+            val sets = async { withTimeoutOrNull(EXTRAS_MS) { runCatching { graph.catalog.searchBoxSets(q) }.getOrNull() }.orEmpty() }
+            serverPeople = withTimeoutOrNull(EXTRAS_MS) { runCatching { graph.catalog.searchPeople(q, 12).map { CastMember(it.name, "", it.photoUrl, it.id) } }.getOrNull() }.orEmpty()
+            boxSets = sets.await()
+        }
+        askedFor = q
     }
     var open by remember { mutableStateOf<app.aurora.silo.RequestMedia?>(null) }
     var requestTick by remember { mutableStateOf(0) }
@@ -235,7 +242,9 @@ fun SearchTab() {
                 else -> KeepInSight(above = 72.dp, below = 56.dp) { LazyColumn(state = listState, contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.softly { listState.canScrollBackward }) {
                     val titles = (if (query.isBlank()) suggestions else shown.orEmpty()).filter { "*|${it.detailTarget}" !in hidden }
                     fun spot(key: String): Modifier = (if (key == lastId) Modifier.focusRequester(back) else Modifier).onFocusChanged { if (it.hasFocus) lastId = key }
-                    val nothing = query.isNotBlank() && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && !busy
+                    val bare = query.isNotBlank() && titles.isEmpty() && people.isEmpty() && boxSets.isEmpty() && genreHits.isEmpty() && !busy
+                    val nothing = bare && askedFor == query.trim()
+                    if (bare && !nothing) item { Box(Modifier.padding(top = 8.dp)) { Spinner(28.dp) } }
                     if (nothing) item {
                         Column(Modifier.width(500.dp)) {
                             T("“${query.trim()}” isn’t on your server", Type.title)
@@ -401,7 +410,7 @@ private fun rememberSpeech(onText: (String) -> Unit): (() -> Unit)? {
 /** The menu of a recent search: Undo while there is something to undo, and the way off the list. */
 @Composable
 private fun WordMenu(word: String?, onForget: (String) -> Unit, onClose: () -> Unit) {
-    val undo = remember(word) { app.aurora.tv.ui.components.Undo.line }
+    val undo = remember(word) { app.aurora.tv.ui.components.Undo.line() }
     app.aurora.tv.ui.components.OptionPanel(word?.let { "“$it”" }, listOfNotNull(undo?.let { "undo" to it }, "off" to "Take it off the list"), null, ticks = false,
         onPick = { v -> if (v == "undo") app.aurora.tv.ui.components.Undo.take() else word?.let(onForget) }, onClose = onClose)
 }
@@ -584,3 +593,6 @@ internal fun whichOne(item: Item): String = listOfNotNull(
     item.year?.toString(), when { item.isSeries -> "Series"; item.isEpisode -> item.episodeLabel; else -> "Film" },
     app.aurora.tv.ui.components.runtimeText(item.totalSeconds).takeIf { it.isNotBlank() && !item.isSeries },
 ).joinToString(" · ")
+
+/** People and box sets are an extra: a server slow to answer for them holds the page no longer than this. */
+private const val EXTRAS_MS = 4_000L
