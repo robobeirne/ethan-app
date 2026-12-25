@@ -103,6 +103,8 @@ fun Focusable(
     aura: String? = null,
     /** The wide picture this target's page opens on: the card's own picture then travels there. */
     land: String? = null,
+    /** The title's own lettering, which travels with that picture. */
+    logo: String? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -127,7 +129,7 @@ fun Focusable(
     Box(
         modifier
             .focusRequester(own)
-            .liftSource(aura, land)
+            .liftSource(aura, land, logo)
             .onFocusChanged {
                 if (it.isFocused) { if (FocusTrail.last !== own) { FocusTrail.before = FocusTrail.last; FocusTrail.last = own } } else if (focused) longFired = false
                 focused = it.isFocused; onFocus(it.isFocused)
@@ -209,7 +211,7 @@ fun Art(
     obscure: Boolean = false,
     mono: Boolean = false,
     onColor: ((Color) -> Unit)? = null,
-    /** Cut away the clear margin round a logo, so its first letter stands on the line the text below it keeps. */
+    /** Leave out the clear margin round a logo, so its first letter stands on the line the text below it keeps. */
     ink: Boolean = false,
 ) {
     val graph = LocalGraph.current
@@ -222,7 +224,7 @@ fun Art(
                 ImageRequest.Builder(ctx).data(resolved).crossfade(G.normal)
                     .apply { if (obscure) size(24, 14) }
                     .memoryCacheKey(if (obscure) "$resolved#obscure" else if (ink) "$resolved#ink" else resolved)
-                    .apply { if (ink) transformations(InkOnly) }
+                    .apply { if (ink) transformations(InkOnly.Of(resolved)) }
                     .build()
             }
             if (onColor != null) LaunchedEffect(resolved) { artMood(ctx, resolved)?.let(onColor) }
@@ -233,31 +235,56 @@ fun Art(
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
                 colorFilter = if (mono || grey) MONO else null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (!ink || alignment == Alignment.BottomCenter) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
+                    // The letters stand on the line. Their shadow or glow may reach past it.
+                    val m = InkOnly.margins[resolved] ?: return@graphicsLayer
+                    val fit = minOf(size.width / m.width, size.height / m.height)
+                    translationX = -m.left * fit; translationY = m.bottom * fit
+                },
             )
         }
     }
 }
 
-/** Cuts a logo to the letters it holds. Logos come with a clear margin of any size, and one hung on it never lines up. */
-private object InkOnly : coil3.transform.Transformation() {
-    override val cacheKey = "ink"
-    override suspend fun transform(input: android.graphics.Bitmap, size: coil3.size.Size): android.graphics.Bitmap {
+/**
+ * Cuts a logo to what it draws, its shadow or glow with it, and notes how far the letters themselves stand in from that.
+ * Logos come with a clear margin of any size, and one hung on it never lines up.
+ */
+private object InkOnly {
+    class Margin(val left: Float, val bottom: Float, val width: Float, val height: Float)
+    /** By the picture's address. A few numbers for each logo seen. */
+    val margins = java.util.concurrent.ConcurrentHashMap<String, Margin>()
+
+
+    /** One logo's cut: [url] is where its margins are noted. */
+    class Of(private val url: String) : coil3.transform.Transformation() {
+        override val cacheKey = "ink"
+        override suspend fun transform(input: android.graphics.Bitmap, size: coil3.size.Size): android.graphics.Bitmap = cut(input, url)
+    }
+
+    private fun cut(input: android.graphics.Bitmap, url: String): android.graphics.Bitmap {
         val w = input.width; val h = input.height
         if (!input.hasAlpha() || w < 8 || h < 8) return input
         val row = IntArray(w)
-        var l = w; var r = -1; var t = -1; var b = -1
-        for (y in 0 until h) {
-            input.getPixels(row, 0, w, 0, y, w, 1)
-            val a = row.indexOfFirst { it ushr 24 > INK }
-            if (a < 0) continue
-            val z = row.indexOfLast { it ushr 24 > INK }
-            if (a < l) l = a; if (z > r) r = z; if (t < 0) t = y; b = y
+        // Twice the four edges: of everything drawn, and of the letters alone.
+        val all = intArrayOf(w, -1, -1, -1); val ink = intArrayOf(w, -1, -1, -1)
+        fun note(e: IntArray, y: Int, over: Int) {
+            val a = row.indexOfFirst { it ushr 24 > over }
+            if (a < 0) return
+            val z = row.indexOfLast { it ushr 24 > over }
+            if (a < e[0]) e[0] = a; if (z > e[1]) e[1] = z; if (e[2] < 0) e[2] = y; e[3] = y
         }
-        if (r < l || b < t || (l == 0 && t == 0 && r == w - 1 && b == h - 1)) return input
-        return android.graphics.Bitmap.createBitmap(input, l, t, r - l + 1, b - t + 1)
+        for (y in 0 until h) { input.getPixels(row, 0, w, 0, y, w, 1); note(all, y, DUST); note(ink, y, INK) }
+        if (ink[1] < ink[0] || ink[3] < ink[2]) return input
+        val cw = all[1] - all[0] + 1; val ch = all[3] - all[2] + 1
+        margins[url] = Margin((ink[0] - all[0]).toFloat(), (all[3] - ink[3]).toFloat(), cw.toFloat(), ch.toFloat())
+        val cut = if (cw == w && ch == h) input else android.graphics.Bitmap.createBitmap(input, all[0], all[2], cw, ch)
+        // One bitmap serves a billboard and a small card. With smaller copies inside it, the small one has no steps in its edges.
+        return cut.apply { setHasMipMap(true) }
     }
 }
+/** Below this a pixel shows nothing at all. */
+private const val DUST = 5
 /** Below this a pixel is glow or dust, not a letter. */
 private const val INK = 40
 

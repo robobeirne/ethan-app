@@ -215,7 +215,7 @@ class LoungeScreensTest {
         assertTrue(has("THE FINAL"))
         snap("111-movie-night-final")
         keys(listOf(Key.Enter), after = 3000)
-        assertTrue(has("TONIGHT'S WINNER"))
+        assertTrue(has("TONIGHT’S WINNER"))
         assertEquals("Play", focusedLabel())
         assertEquals(1, graph.settings.movieNights)
         assertTrue(has("It saw off"))
@@ -223,7 +223,7 @@ class LoungeScreensTest {
         // More info and back: the winner still stands, and counts once.
         keys(listOf(Key.DirectionRight, Key.Enter), after = 3000)
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
-        assertTrue(has("TONIGHT'S WINNER"))
+        assertTrue(has("TONIGHT’S WINNER"))
         assertEquals(1, graph.settings.movieNights)
     }
 
@@ -232,7 +232,7 @@ class LoungeScreensTest {
     @Test fun theYearIsToldInCards() {
         graph.lounge.historySource = ::richYearSuspend
         show(Route.YearReview); settle(2000)
-        assertTrue(has("ALEX'S YEAR SO FAR"))
+        assertTrue(has("ALEX’S YEAR SO FAR"))
         assertTrue(has("28 titles"))
         snap("113-year")
         keys(listOf(Key.DirectionRight)); assertTrue(has("THE NUMBERS")); snap("114-year-numbers")
@@ -257,7 +257,7 @@ class LoungeScreensTest {
 
     @Test fun theDemoYearBuildsFromSilosHistory() {
         show(Route.YearReview); settle(2000)
-        assertTrue("the demo's own history fills the first card", has("ALEX'S YEAR SO FAR") && has("titles"))
+        assertTrue("the demo's own history fills the first card", has("ALEX’S YEAR SO FAR") && has("titles"))
     }
 
     // ---- Badges

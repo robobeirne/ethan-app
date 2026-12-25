@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import app.aurora.tv.Brand
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -137,7 +137,7 @@ fun SimpleHome() {
                         item(key = "row:${s.id}") {
                             Column(Modifier.padding(bottom = 16.dp)) {
                                 T(if (s.isResumeRow) "Carry on watching" else s.title, Type.headline, Modifier.padding(start = G.safeX, bottom = 8.dp), maxLines = 1)
-                                LazyRow(contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                CardRow(contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                     itemsIndexed(s.items, key = { _, it -> it.id }) { i, item ->
                                         val key = "${s.id}|${item.id}"
                                         val fr = remember { FocusRequester() }

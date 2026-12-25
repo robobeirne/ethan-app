@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.player
 
+import app.aurora.tv.ui.components.CardRow
 import android.view.KeyEvent as AKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -286,7 +286,7 @@ internal fun PlaybackPanel(
     val open = part.takeIf { it in parts } ?: PlaybackPart.Speed
     val gap = Arrangement.spacedBy(8.dp)
     PlayerSheet {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        CardRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             items(parts.size) { i ->
                 val p = parts[i]
                 val value = playbackValue(p, current, quality, lowered, fit.label, versions.firstOrNull { it.fileId == fileId }?.let { app.aurora.tv.ui.screens.versionLabel(it, short = true) },
@@ -340,7 +340,7 @@ internal fun PlaybackPanel(
                 }
                 PlaybackPart.Version -> {
                     val at = versions.indexOfFirst { it.fileId == fileId }.coerceAtLeast(0)
-                    LazyRow(state = rememberLazyListState(at), horizontalArrangement = gap) {
+                    CardRow(state = rememberLazyListState(at), horizontalArrangement = gap) {
                         items(versions.size) { i -> val v = versions[i]
                             PillButton(app.aurora.tv.ui.screens.versionLabel(v), active = v.fileId == fileId, onClick = { if (v.fileId != fileId) onVersion(v) }, focusRequester = if (i == at) choice else null)
                         }
@@ -430,7 +430,7 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
     PlayerSheet {
         if (carryOn.isNotEmpty()) {
             T("Continue Watching", Type.title); Gap(h = 4.dp)
-            LazyRow(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
+            CardRow(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
                 itemsIndexed(carryOn, key = { _, it -> it.id }) { i, it ->
                     Box(if (i == 0) Modifier.focusRequester(first) else Modifier) { TitleCard(it, onClick = { onItem(it) }) }
                 }
@@ -438,7 +438,7 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
         }
         if (cast.isNotEmpty()) {
             Gap(h = 8.dp); T("Cast", Type.title); Gap(h = 4.dp)
-            LazyRow(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            CardRow(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 itemsIndexed(cast, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p ->
                     Box(if (i == 0 && carryOn.isEmpty()) Modifier.focusRequester(first) else Modifier) { PersonChip(p) { onPerson(p) } }
                 }

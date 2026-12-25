@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +62,7 @@ import app.aurora.tv.ui.nav.BrowseFilter
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 
@@ -187,7 +188,7 @@ fun BrandCard(
     name: String, tint: Long, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, fr: FocusRequester? = null,
     nameSize: Int = 21, spoken: String = name, tally: String? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
 ) {
-    val colour = Color(tint)
+    val colour = G.tint(Color(tint))
     val logo = brandLogo(name)
     var shown by remember(logo) { mutableStateOf(false) }
     var failed by remember(logo) { mutableStateOf(false) }
@@ -232,7 +233,7 @@ fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: 
             Gap(w = 12.dp)
             T("${tiles.size}", Type.meta, Modifier.padding(bottom = 2.dp))
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+        CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(190.dp, 106.dp), if (i == 0) head else null, nameSize = 24) { onOpen(t) } } }
             item(key = "all-networks") {
                 app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {

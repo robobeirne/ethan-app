@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,8 @@ val Grid = FontFamily(Font(R.font.grid_regular, FontWeight.Normal), Font(R.font.
 val G.haloOwn: Boolean get() = Look.now.haloOwn
 /** The light a halo is drawn with: [art], the colour of the picture in focus, or the look's own. */
 fun G.haloOf(art: Color): Color = Look.now.let { if (it.haloOwn) it.halo else art }
+/** A tile's own colour as this look shows it: a look without colour turns it into a grey of the same depth. */
+fun G.tint(c: Color): Color = if (!Look.now.spec.mono) c else (0.16f + c.luminance() * 0.5f).coerceAtMost(0.6f).let { Color(it, it, it, c.alpha) }
 
 /**
  * The look in use. A grown-up's profile wears one of [Looks.adults]; Kids mode wears one of

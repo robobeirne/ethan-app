@@ -169,6 +169,16 @@ fun Modifier.endsRight(): Modifier = this.focusProperties {
     onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) cancelFocusChange() }
 }.focusGroup()
 
+/** A row of cards that scrolls sideways. Right on its last card stays there, on every page: see [endsRight]. */
+@Composable
+fun CardRow(
+    modifier: Modifier = Modifier,
+    state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    horizontalArrangement: androidx.compose.foundation.layout.Arrangement.Horizontal = androidx.compose.foundation.layout.Arrangement.Start,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) = androidx.compose.foundation.lazy.LazyRow(Modifier.endsRight().then(modifier), state, contentPadding, horizontalArrangement = horizontalArrangement, content = content)
+
 /**
  * For a panel over a page: the D-pad can't wander onto the page behind it,
  * and when the panel goes, focus returns to the card, chip or row that opened it.
@@ -381,8 +391,11 @@ object Toast {
     }
 }
 
-/** Fades a scrolling list into the page at its top and bottom, so a part-scrolled row never looks cut. */
-fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, start: Dp = 0.dp, startAt: Dp = 0.dp): Modifier = this
+/**
+ * Fades a scrolling list into the page at its top and bottom, so a part-scrolled row never looks cut.
+ * At rest at its start there is nothing above to fade: [moved] says whether the list has left it.
+ */
+fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, start: Dp = 0.dp, startAt: Dp = 0.dp, moved: () -> Boolean = { true }): Modifier = this
     // The list lets go of its own picture at the edges, so whatever stands behind (a sky, a film) passes through
     // whole. That takes a sheet of its own to draw on. A TV that fell behind on earlier pages draws without it.
     .graphicsLayer { compositingStrategy = if (app.aurora.tv.ui.nav.Lift.strained) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
@@ -393,7 +406,7 @@ fun Modifier.fadeEdges(top: Dp = 28.dp, bottom: Dp = 28.dp, start: Dp = 0.dp, st
         val mask = androidx.compose.ui.graphics.BlendMode.DstIn
         val none = Color.Transparent; val full = Color.Black
         if (size.height > t + b) {
-            if (t > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to none, 0.5f to full.copy(alpha = 0.42f), 1f to full, endY = t), size = androidx.compose.ui.geometry.Size(size.width, t), blendMode = mask)
+            if (t > 0f && moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to none, 0.5f to full.copy(alpha = 0.42f), 1f to full, endY = t), size = androidx.compose.ui.geometry.Size(size.width, t), blendMode = mask)
             if (b > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to full, 1f to none, startY = size.height - b, endY = size.height),
                 topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - b), size = androidx.compose.ui.geometry.Size(size.width, b), blendMode = mask)
         }

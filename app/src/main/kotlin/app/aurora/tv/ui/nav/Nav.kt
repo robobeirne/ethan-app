@@ -37,6 +37,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.aurora.silo.PlayRequest
@@ -340,6 +343,15 @@ object Lift {
     @Volatile var focus: LayoutCoordinates? = null
     /** What the focused target shows, and the wide picture its page opens on: that picture can travel. */
     @Volatile var art: Pair<String, String>? = null
+    /** The focused target's own lettering, where it has some. */
+    @Volatile var logo: String? = null
+    /** The wide picture that fills the page in view, and where that page shows its title's lettering. */
+    @Volatile var behind: String? = null
+    @Volatile var billed: androidx.compose.ui.geometry.Rect? = null
+    /** Where the title page in view shows its lettering. Empty from the press until that page has its words. */
+    var landing by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    /** How far a journey has come, so one that is turned back halfway starts from where the picture is. Null when none is under way. */
+    @Volatile var midway: Float? = null
     private val origins = HashMap<String, TransformOrigin>()
     private val flights = HashMap<String, Flight>()
 
@@ -347,7 +359,13 @@ object Lift {
      * A card that becomes its page: where it stood, the picture it showed and the page's own wide picture.
      * One picture travels over two still pages, so a turn costs less to draw than moving a whole page did.
      */
-    data class Flight(val from: androidx.compose.ui.geometry.Rect, val small: String, val large: String)
+    data class Flight(
+        val from: androidx.compose.ui.geometry.Rect, val small: String, val large: String,
+        /** The title's lettering, and where it starts from. */
+        val logo: String? = null, val logoFrom: androidx.compose.ui.geometry.Rect? = null,
+        /** The page behind the card shows [large] already: the picture stands still, and only the lettering moves. */
+        val still: Boolean = false,
+    )
 
     const val OPEN_MS = 340
     /** The travelling picture: its journey, and the blend at either end where the page's words come and go. */
@@ -386,7 +404,14 @@ object Lift {
         }.getOrNull()
         if (o != null) origins[key] = o else origins.remove(key)
         val a = art
-        val f = if (o == null || a == null || !key.startsWith("details:")) null else runCatching { focus?.boundsInRoot() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }?.let { Flight(it, a.first, a.second) }
+        val c = if (o == null || a == null || !key.startsWith("details:")) null else runCatching { focus?.boundsInRoot() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }
+        val f = if (c == null || a == null) null else {
+            val still = a.second == behind && billed != null
+            // A wide card shows the lettering low on its left. A poster has it painted in, so it comes up on the way.
+            val low = androidx.compose.ui.geometry.Rect(c.left + c.width * 0.045f, c.bottom - c.height * 0.4f, c.left + c.width * 0.645f, c.bottom - c.height * 0.08f)
+            Flight(c, a.first, a.second, logo, if (still) billed else low, still)
+        }
+        if (key.startsWith("details:")) landing = null
         if (f != null) flights[key] = f else flights.remove(key)
     }
 
@@ -449,28 +474,28 @@ object Lift {
 }
 
 /** Tells [Lift] where the target in focus sits. One small node: it measures and draws nothing. */
-private class LiftSourceNode(var art: Pair<String, String>?) : Modifier.Node(), FocusEventModifierNode {
+private class LiftSourceNode(var art: Pair<String, String>?, var logo: String?) : Modifier.Node(), FocusEventModifierNode {
     private var mine: LayoutCoordinates? = null
     override fun onFocusEvent(focusState: FocusState) {
         if (focusState.isFocused) {
             mine = runCatching { requireLayoutCoordinates() }.getOrNull()
-            Lift.focus = mine; Lift.art = art
+            Lift.focus = mine; Lift.art = art; Lift.logo = logo
         } else drop()
     }
     override fun onDetach() { drop() }
     private fun drop() {
-        if (mine != null && Lift.focus === mine) { Lift.focus = null; Lift.art = null }
+        if (mine != null && Lift.focus === mine) { Lift.focus = null; Lift.art = null; Lift.logo = null }
         mine = null
     }
 }
 
-private data class LiftSourceElement(val art: Pair<String, String>?) : ModifierNodeElement<LiftSourceNode>() {
-    override fun create() = LiftSourceNode(art)
-    override fun update(node: LiftSourceNode) { node.art = art }
+private data class LiftSourceElement(val art: Pair<String, String>?, val logo: String?) : ModifierNodeElement<LiftSourceNode>() {
+    override fun create() = LiftSourceNode(art, logo)
+    override fun update(node: LiftSourceNode) { node.art = art; node.logo = logo }
 }
 
-/** [small] is the picture this target shows, [large] the wide one its page opens on. With both, the picture travels. */
-fun Modifier.liftSource(small: String? = null, large: String? = null): Modifier = this then LiftSourceElement(if (small != null && large != null) small to large else null)
+/** [small] is the picture this target shows, [large] the wide one its page opens on, [logo] the title's lettering. With both pictures, they travel. */
+fun Modifier.liftSource(small: String? = null, large: String? = null, logo: String? = null): Modifier = this then LiftSourceElement(if (small != null && large != null) small to large else null, logo)
 
 /**
  * The picture that travels between a card and its page. Forward it grows out of the card to fill the
@@ -492,43 +517,73 @@ private fun Travel(nav: Navigator) {
 @Composable
 private fun Flying(fly: Lift.Flight, out: Boolean) {
     val there = remember { androidx.compose.runtime.mutableStateOf(false) }
+    // A journey turned back halfway starts from where the picture is, not from its end.
+    val met = remember { Lift.midway }
     // 0 on the card, 1 across the whole screen.
-    val way = remember { androidx.compose.animation.core.Animatable(if (out) 0f else 1f) }
-    val seen = remember { androidx.compose.animation.core.Animatable(if (out) 1f else 0f) }
+    val way = remember { androidx.compose.animation.core.Animatable(met ?: if (out) 0f else 1f) }
+    val seen = remember { androidx.compose.animation.core.Animatable(if (met != null || (out && !fly.still)) 1f else 0f) }
+    val logo = fly.logo?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
+    // Where the page's own lettering stands. Kept, for the way back: the page is gone by then.
+    val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
+    Lift.landing?.let { spot[0] = it }
     LaunchedEffect(Unit) {
+        val beat = tween<Float>(Lift.FLY_MS, easing = FastOutSlowInEasing)
         if (out) {
-            way.animateTo(1f, tween(Lift.FLY_MS, easing = FastOutSlowInEasing))
-            seen.animateTo(0f, tween(Lift.FLY_SEAM_MS * 2))
+            if (seen.value < 1f) launch { seen.animateTo(1f, tween(Lift.FLY_SEAM_MS)) }
+            way.animateTo(1f, beat) { Lift.midway = value }
+            // The lettering stays on the picture until the page has its own. Never a page without a title.
+            if (logo != null) kotlinx.coroutines.withTimeoutOrNull(HOLD_MS) { androidx.compose.runtime.snapshotFlow { Lift.landing }.first { it != null } }
+            Lift.midway = null
+            seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         } else {
-            seen.animateTo(1f, tween(Lift.FLY_SEAM_MS))
-            way.animateTo(0f, tween(Lift.FLY_MS - 60, easing = FastOutSlowInEasing))
+            if (seen.value < 1f) seen.animateTo(1f, tween(Lift.FLY_SEAM_MS))
+            way.animateTo(0f, beat) { Lift.midway = value }
+            Lift.midway = null
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         }
         there.value = true
     }
     if (there.value) return
     val round = G.cardRadius
-    androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
-            val p = way.value; val r = androidx.compose.ui.geometry.lerp(fly.from, androidx.compose.ui.geometry.Rect(0f, 0f, c.maxWidth.toFloat(), c.maxHeight.toFloat()), p)
-            val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
-            layout(c.maxWidth, c.maxHeight) {
-                b.placeWithLayer(r.left.toInt(), r.top.toInt()) {
-                    alpha = seen.value; clip = true
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value))
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().clearAndSetSemantics { }) {
+        // The page behind shows this very picture: it stands still, and the words round it give way.
+        if (fly.still) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }) { app.aurora.tv.ui.components.Backdrop(fly.large, foot = 0.55f) }
+        else androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
+                val p = way.value; val r = androidx.compose.ui.geometry.lerp(fly.from, androidx.compose.ui.geometry.Rect(0f, 0f, c.maxWidth.toFloat(), c.maxHeight.toFloat()), p)
+                val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
+                layout(c.maxWidth, c.maxHeight) {
+                    b.placeWithLayer(r.left.toInt(), r.top.toInt()) {
+                        alpha = seen.value; clip = true
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value))
+                    }
                 }
-            }
-        }.clearAndSetSemantics { },
-    ) {
-        app.aurora.tv.ui.components.Art(fly.small, androidx.compose.ui.Modifier.fillMaxSize())
-        // A poster turns into the wide picture on its way.
-        if (fly.large != fly.small) app.aurora.tv.ui.components.Art(fly.large, androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = (way.value * 2f - 0.3f).coerceIn(0f, 1f) },
-            alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent)
-        // The dark side of the page's picture arrives with it, so the words come up on their own ground.
-        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
-            androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.9f), 0.5f to G.artShade.copy(alpha = 0.28f), 0.74f to androidx.compose.ui.graphics.Color.Transparent)))
+            },
+        ) {
+            app.aurora.tv.ui.components.Art(fly.small, androidx.compose.ui.Modifier.fillMaxSize())
+            // A poster turns into the wide picture on its way.
+            if (fly.large != fly.small) app.aurora.tv.ui.components.Art(fly.large, androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = (way.value * 2f - 0.3f).coerceIn(0f, 1f) },
+                alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent)
+            // The dark side of the page's picture arrives with it, so the words come up on their own ground.
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.9f), 0.5f to G.artShade.copy(alpha = 0.28f), 0.74f to androidx.compose.ui.graphics.Color.Transparent)))
+        }
+        val start = fly.logoFrom
+        if (logo != null && start != null) {
+            // A poster has its title painted in: the lettering comes up as the wide picture does.
+            val painted = !fly.still && fly.from.height > fly.from.width
+            app.aurora.tv.ui.components.Art(logo, androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
+                val end = spot[0] ?: Lift.landing ?: androidx.compose.ui.geometry.Rect(G.titleX.toPx(), c.maxHeight * 0.42f, G.titleX.toPx() + 480 * density, c.maxHeight * 0.42f + 104 * density)
+                val r = androidx.compose.ui.geometry.lerp(start, end, way.value)
+                val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
+                layout(c.maxWidth, c.maxHeight) { b.placeWithLayer(r.left.toInt(), r.top.toInt()) { alpha = seen.value * if (painted) (way.value * 2f - 0.6f).coerceIn(0f, 1f) else 1f } }
+            }, scale = androidx.compose.ui.layout.ContentScale.Fit, alignment = androidx.compose.ui.Alignment.BottomStart, placeholder = androidx.compose.ui.graphics.Color.Transparent, ink = true)
+        }
     }
 }
+
+/** How long the lettering waits on the picture for a page whose words are still on their way. */
+private const val HOLD_MS = 1500L
 
 /** Frames a page come back to takes to settle: about 0.4 s on a TV that keeps its beat, longer on one that does not. */
 const val SETTLE_FRAMES = 24

@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -61,6 +61,7 @@ import app.aurora.tv.ui.nav.BrowseFilter
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.launch
@@ -139,7 +140,7 @@ fun CategoriesTab(start: String = MOVIES) {
             if (jumps.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
             Chip("Filter everything", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter())) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop { listState.canScrollBackward }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
             if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Brand(it.filter())) } }
             if (awardRow == 1) item(key = "awards-$kind") { AwardsRow(AWARD_ROW, awards, heads.head(1 + netRow)) }
@@ -167,7 +168,7 @@ fun CategoriesTab(start: String = MOVIES) {
                         Gap(w = 12.dp)
                         T("${lists.size}", Type.meta, Modifier.padding(bottom = 2.dp))
                     }
-                    LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+                    CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
                         itemsIndexed(lists, key = { _, it -> it.id }) { li, list -> app.aurora.tv.ui.components.TileSpot("group-${group.name}|${list.id}") { ListTile(list, whole = app.aurora.silo.discover.ListQueries.of(list.id, d?.library.orEmpty()) != null, fr = if (li == 0) head else null) { nav.go(Route.Lists(kind, list.id)) } } }
                     }
                 }
@@ -198,7 +199,7 @@ private fun AwardsRow(title: String, roads: List<app.aurora.silo.discover.Saga>,
             Gap(w = 12.dp)
             T("${roads.size}", Type.meta, Modifier.padding(bottom = 2.dp))
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+        CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             itemsIndexed(roads, key = { _, it -> it.id }) { i, r ->
                 app.aurora.tv.ui.components.TileSpot("$title|${r.id}") { AwardTile(r, if (i == 0) head else null) { nav.go(Route.Saga(r.id)) } }
             }
@@ -224,7 +225,7 @@ private fun AwardTile(road: app.aurora.silo.discover.Saga, fr: FocusRequester? =
     }
     val top = (art.load as? Load.Ready)?.value?.item
     val url = top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl
-    val gold = Color(road.accent)
+    val gold = G.tint(Color(road.accent))
     val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics’ order" else "${road.titles.size} winners, oldest first"
     Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, focusRequester = fr, label = "${road.name}, $line") {
         Box(Modifier.fillMaxSize().background(G.surface))
@@ -274,7 +275,7 @@ private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.s
             Gap(w = 12.dp)
             T(if (count == "${tiles.size}") "${shown.size}" else count, Type.meta, Modifier.padding(bottom = 2.dp))
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+        CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             itemsIndexed(shown, key = { _, it -> it.third.encode() }) { i, (name, tag, filter) -> app.aurora.tv.ui.components.TileSpot("$rowKey|${filter.encode()}") { LibraryTile(name, tag, filter, if (i == 0) head else null) { nav.go(Route.Browse(filter)) } } }
         }
     }
@@ -467,7 +468,7 @@ private fun listCaption(item: Item, sort: String, taste: app.aurora.silo.discove
 }
 
 /** Rows scrolled up under the chips fade into the page. A drawn scrim, not an offscreen layer: cheap on a Stick Lite. */
-private fun Modifier.fadeTop(): Modifier = fadeEdges(top = 28.dp, bottom = 0.dp, start = 18.dp, startAt = 60.dp)
+private fun Modifier.fadeTop(moved: () -> Boolean): Modifier = fadeEdges(top = 28.dp, bottom = 0.dp, start = 18.dp, startAt = 60.dp, moved = moved)
 
 /** One requester per row, kept in a remembered map so a row keeps its own across recompositions. */
 private fun MutableMap<Int, FocusRequester>.head(i: Int): FocusRequester = getOrPut(i) { FocusRequester() }

@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.tv.ui.theme.G
@@ -70,7 +72,9 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
 @Composable
 fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, frame: (() -> Dp)? = null) {
     // A bright look lets the picture run off the top and the right, and melt into the paper.
-    if (frame != null && Look.now.spec.bleed) return Bleed(frame) { BackdropArt(url, Modifier, 1f) }
+    // The page behind a card shows the same picture: opening the title moves only its lettering.
+    app.aurora.tv.ui.nav.Lift.behind = if (frame != null && Look.now.spec.framed) null else url
+    if (frame != null && Look.now.spec.bleed) return Bleed(frame, Look.now.spec.bleedTop.dp) { BackdropArt(url, Modifier, 1f) }
     // Some looks hang the picture on the page in a frame, as high as [frame] says. The page's own ground stays round it.
     if (frame != null && Look.now.spec.framed) {
         Box(modifier.fillMaxSize()) {
@@ -78,13 +82,20 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, f
             val shape = RoundedCornerShape(G.rPanel)
             val line = look.spec.frameLine.map { Color(it) }
             Box(Modifier.padding(start = FRAME_X, top = look.spec.frameTop.dp, end = look.spec.frameEnd.dp).fillMaxWidth().layout { m, c ->
-                val h = frame().roundToPx()
+                // Every frame ends on the same line, however far its look keeps it from the top.
+                val h = (frame() + 32.dp - look.spec.frameTop.dp).roundToPx()
                 val p = m.measure(c.copy(minHeight = h, maxHeight = h)); layout(p.width, h) { p.place(0, 0) }
             }.clip(shape).then(if (line.size > 1) Modifier.border(2.dp, Brush.linearGradient(line), shape) else Modifier)) { BackdropArt(url, Modifier, 1f) }
         }
         return
     }
     BackdropArt(url, modifier, foot)
+}
+
+/** Where words along the top of a page may start: clear of the picture's frame, in a look that hangs one. */
+fun topWords(): Dp = Look.now.spec.let { s ->
+    val edge = if (s.bleed) s.bleedTop else if (s.framed) s.frameTop else 0
+    maxOf(G.safeTop + 2.dp, if (edge == 0) 0.dp else (edge + 14).dp)
 }
 
 /** Where a framed picture starts: a little left of the page's words. */
@@ -247,7 +258,7 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
         if (it == null) return@AnimatedContent
         // Compact, so the first row sits well up the screen: logo, one line per fact, two lines of story at most.
         Column(Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TitleArt(it, maxWidth = 440.dp, height = 88.dp)
+            TitleArt(it, maxWidth = 440.dp, height = 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() })
             val rank = topTen[it.detailTarget]
             val full = app.aurora.tv.LocalGraph.current.settings.fullFacts
             if (!full) {

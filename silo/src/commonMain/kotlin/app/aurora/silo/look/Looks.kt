@@ -37,8 +37,10 @@ class LookSpec(
     val stage: String? = null,
     /** One colour per row, in turn: the marks beside the names of a child's rows. */
     val marks: List<Long> = emptyList(),
-    /** The big picture runs off the top and the right edge and melts into the page at its foot. A screen that can't draw it so frames it instead: see [framed]. */
+    /** The big picture runs off the top and the right edge and keeps clean edges to the page beside and under it. A screen that can't draw it so frames it instead: see [framed]. */
     val bleed: Boolean = false,
+    /** Where that picture starts, when something hangs along the top of the page. */
+    val bleedTop: Int = 0,
     /** The light round what you stand on is this look's own [halo]. Else it takes the colour of the artwork. */
     val haloOwn: Boolean = false, val halo: Long = focus,
     /** The outline of a child's cards, and how the card in focus moves. */
@@ -232,7 +234,7 @@ object Looks {
         ground = 0xFFFFE9F0, surface = 0xFFFFFFFF, surfaceHi = 0xFFFFD3E2, panel = 0xFCFFF6F9,
         ink = 0xFF4A2116, inkDim = 0xFF6A3A2B, muted = 0xFF7E4E3E,
         accent = 0xFFC2256B, onAccent = 0xFFFFFFFF, focus = 0xFFD62B73, onFocus = 0xFFFFFFFF, onArt = 0xFFFFF6FA, artShade = 0xFF3B0D2A,
-        corner = 26, reading = Face.Round, names = Face.Round, scene = Scene.Sweets, framed = true, bleed = true, light = true, stage = "sweets-stage", haloOwn = true, cut = Cut.Scallop, sway = Sway.Jelly,
+        corner = 26, reading = Face.Round, names = Face.Round, scene = Scene.Sweets, framed = true, bleed = true, bleedTop = 26, light = true, stage = "sweets-stage", haloOwn = true, cut = Cut.Scallop, sway = Sway.Jelly,
         marks = listOf(0xFFE9437F, 0xFFF0932B, 0xFF21A38B, 0xFF7E57C2, 0xFF2E86DE, 0xFFE056A0),
     )
     /** Sweet Shop after closing time, for a title page and the player. */

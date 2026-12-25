@@ -214,8 +214,8 @@ class DesignPassTest {
 
     @Test fun myListKeepsItsOrderAcrossLists() {
         show(Route.Main(Tab.MyList))
-        assertTrue(has("Sort: Order added"))
-        rule.onNodeWithText("Sort: Order added").performClick(); settle(1200)
+        assertFalse("the usual order goes without a name", has("Sort:"))
+        rule.onNodeWithText("Sort").performClick(); settle(1200)
         assertTrue(has("Sort My List by"))
         rule.onNodeWithText("A to Z").performClick(); settle(1500)
         assertTrue(has("Sort: A to Z"))

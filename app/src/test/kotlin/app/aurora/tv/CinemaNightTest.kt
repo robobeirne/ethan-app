@@ -104,7 +104,7 @@ class CinemaNightTest {
 
     @Test fun theLoungeHoldsTwelveTilesInDecember() {
         show(Route.Main(Tab.Lounge)); settle(2000)
-        listOf("SAGAS", "DIRECTORS", "ACTORS", "CHANNELS", "MOVIE NIGHT", "QUIZ NIGHT", "BLIND TICKET", "TIME MACHINE", "ADVENT CALENDAR", "YOUR 2026", "BADGES", "CAN'T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
+        listOf("SAGAS", "DIRECTORS", "ACTORS", "CHANNELS", "MOVIE NIGHT", "QUIZ NIGHT", "BLIND TICKET", "TIME MACHINE", "ADVENT CALENDAR", "YOUR 2026", "BADGES", "CAN’T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
         val first = read { graph.lounge.channels() }.first()
         assertTrue("the channels tile says what is on", has("On ${first.name} now: ${graph.lounge.tune(first)!!.now.item.title}"))
         keys(listOf(Key.DirectionRight))

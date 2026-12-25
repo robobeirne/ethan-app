@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.player
 
+import app.aurora.tv.ui.components.CardRow
 import kotlinx.datetime.toKotlinLocalTime
 
 import androidx.compose.ui.focus.focusRestorer
@@ -37,7 +38,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -2252,7 +2252,7 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
         Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom + 8.dp)) {
             val list = (seasons.load as? app.aurora.tv.ui.components.Load.Ready)?.value.orEmpty()
             // The season on show has the focus when the row is entered, from either side.
-            if (list.size > 1) LazyRow(Modifier.focusRestorer(chip), state = rememberLazyListState((list.indexOfFirst { it.number == season } - 2).coerceAtLeast(0)), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (list.size > 1) CardRow(Modifier.focusRestorer(chip), state = rememberLazyListState((list.indexOfFirst { it.number == season } - 2).coerceAtLeast(0)), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list.size) { i ->
                     val s = list[i]
                     PillButton(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, active = s.number == season, onClick = { season = s.number }, focusRequester = if (s.number == season) chip else null)
@@ -2270,7 +2270,7 @@ private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
                     val episodes = l.value
                     val current = episodes.indexOfFirst { it.id == w.id }.let { if (it < 0) 0 else it }
                     val state = rememberLazyListState(current)
-                    LazyRow(Modifier.focusRestorer(fr), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+                    CardRow(Modifier.focusRestorer(fr), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
                         itemsIndexed(episodes, key = { _, it -> it.id }) { i, ep ->
                             val hide = spoilerSafe && spoils(if (ep.seasonNumber == null) ep.copy(seasonNumber = season) else ep, w)
                             Column(Modifier.width(200.dp)) {
@@ -2312,7 +2312,7 @@ private fun ChaptersStrip(stops: Stops, pos: () -> Double, w: Item, tiles: TileP
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(320.dp).background(easedShade(G.artShade, 0.94f)))
         Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) {
             T(if (stops.even) "Jump to" else "Chapters", Type.label, Modifier.padding(start = G.safeX, bottom = 2.dp), color = G.ink, shadow = true)
-            LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+            CardRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
                 itemsIndexed(list, key = { _, c -> c.index }) { i, c ->
                     val name = c.title.ifBlank { if (stops.even) clock(c.start) else "Chapter ${i + 1}" }
                     Column(Modifier.width(160.dp)) {

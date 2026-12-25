@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.player
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -148,7 +148,7 @@ internal fun FailedCurtain(
     var picking by remember(message) { mutableStateOf(false) }
     TroublePage(w, "Can’t play ${w?.let { titleInFull(it) } ?: "this title"}", message) {
         if (picking) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CardRow(contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(others.size) { i -> PillButton(app.aurora.tv.ui.screens.versionLabel(others[i]), onClick = { onVersion(others[i]) }, focusRequester = if (i == 0) fr else null) }
             }
             LaunchedEffect(Unit) { fr.focusSoon() }

@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +32,7 @@ import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.nav.BrowseFilter
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -128,9 +129,9 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, restore: String?, 
     val state = rememberLazyListState(at)
     Column(Modifier.padding(bottom = 16.dp)) {
         RowHeading(title, count = doors.size)
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+        CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(doors, key = { it.key }) { d ->
-                val colour = Color(d.tint)
+                val colour = G.tint(Color(d.tint))
                 Focusable({ onOpen(d) }, Modifier.size(G.cardW, 80.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = if (d.key == restore) back else null,
                     onFocus = { if (it) onTile(d.key) }, label = "${d.name}, $word", aura = d.art) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.Black), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))

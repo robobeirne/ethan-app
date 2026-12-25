@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import kotlinx.datetime.toKotlinLocalDate
 
 import app.aurora.tv.Brand
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -93,7 +93,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /** A saga's own colour. */
-private val Saga.tint: Color get() = Color(accent)
+/** A road's own colour. In a look without colour it is a pale grey, as everything else there. */
+private val Saga.tint: Color get() = if (app.aurora.tv.ui.theme.Look.now.spec.mono) Color(0xFFC9C9C9) else Color(accent)
 
 /** "12 of 30 watched · 4 missing": where a profile stands on a road. */
 fun roadLine(r: SagaRoad): String = listOfNotNull(
@@ -333,7 +334,7 @@ fun SagaScreen(id: String) {
                     val count = stops.size + if (saga.finale != null) 1 else 0
                     val cell = maxOf(CELL_W, minOf(188.dp, (960.dp - G.contentX - G.safeX + 12.dp) / count.coerceAtLeast(1)))
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot, LocalCell provides cell) {
-                        LazyRow(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = G.safeBottom - 8.dp).height(ROAD_H), state = state,
+                        CardRow(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = G.safeBottom - 8.dp).height(ROAD_H), state = state,
                             contentPadding = PaddingValues(start = G.contentX - 12.dp, end = G.safeX)) {
                             itemsIndexed(stops, key = { _, s -> s.title.title }) { i, s ->
                                 // In release order each chapter is named where it begins.
@@ -423,7 +424,7 @@ internal fun SagaMark(item: Item, modifier: Modifier = Modifier) {
     if (here < 0) return
     val shown = remember { androidx.compose.animation.core.Animatable(if (app.aurora.tv.ui.theme.Motion.reduced) 1f else 0f) }
     LaunchedEffect(r.saga.id) { shown.animateTo(1f, app.aurora.tv.ui.theme.Motion.soft()) }
-    val tint = Color(r.saga.accent)
+    val tint = r.saga.tint
     val place = "Number ${here + 1} of ${r.stops.size}"
     Focusable({ nav.go(Route.Saga(r.saga.id)) }, modifier.width(256.dp).graphicsLayer { alpha = shown.value }, RoundedCornerShape(G.rCard), scale = 1.03f, label = "${r.saga.name}. $place. Open the road") { f ->
         Column(Modifier.background(if (f) G.panel else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp)) {

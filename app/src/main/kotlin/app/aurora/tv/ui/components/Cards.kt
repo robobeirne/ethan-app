@@ -99,13 +99,13 @@ fun TitleCard(
         item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
         else -> item.backdropUrl ?: item.posterUrl
     }
-    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank), aura = img, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl) { f ->
+    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank), aura = img, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) { f ->
         Art(img, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val logo = item.logoUrl
         val bottomPad = if (showProgress && item.progress != null) 12.dp else 8.dp
         if (logo != null && !episodeStill) {
-            Art(logo, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f),
+            Art(logo, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f), ink = true,
                 scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
         } else {
             T(if (item.isEpisode && !episodeStill) item.seriesTitle ?: item.title else item.title, Type.label,
@@ -158,7 +158,7 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null,
                focusRequester: FocusRequester? = null, score: Boolean = true, news: Boolean = true) {
     Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null),
-        aura = item.posterUrl ?: item.seriesPosterUrl, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl) {
+        aura = item.posterUrl ?: item.seriesPosterUrl, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) {
         Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), color = if (item.seriesPosterUrl == null) G.ink else G.onArt, maxLines = 3, shadow = true)
         // Top left is free on a poster: marks sit top right, the callout and progress along the bottom.

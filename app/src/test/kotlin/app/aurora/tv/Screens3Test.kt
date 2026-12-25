@@ -71,8 +71,9 @@ class Screens3Test : ScreensBase() {
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         val before = focusedLabel()
         keys(listOf(Key.Enter))
-        // 0.46: a series page marks the whole series from its own button, after a question.
-        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(900)
+        // A series page marks the whole series from its More panel, after a question.
+        rule.onNodeWithText("More").performClick(); settle(900)
+        rule.onNodeWithText("Mark every episode watched").performClick(); settle(900)
         rule.onNodeWithText("Mark every episode watched").performClick(); settle(1000)
         app.aurora.tv.ui.screens.RowsMemo.clear(); graph.forgetDiscovery()
         remoteBack(5000)
@@ -178,7 +179,7 @@ class Screens3Test : ScreensBase() {
     /** 0.47: foreign-language titles have their own section on the rail, films and series, newest first. */
     @Test fun foreignRow() {
         show(Route.Main(Tab.World)); settle(1500)
-        rule.onNodeWithText("International").assertExists()
+        org.junit.Assert.assertTrue(rule.onAllNodesWithText("International").fetchSemanticsNodes().isNotEmpty())
         snap("82-international")
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("International Films", substring = true))[0].performClick(); settle(2500)
         rule.onAllNodesWithText("International films", substring = true).fetchSemanticsNodes().let { org.junit.Assert.assertTrue("the grid opens", it.isNotEmpty()) }

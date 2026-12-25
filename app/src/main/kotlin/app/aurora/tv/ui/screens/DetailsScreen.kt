@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +69,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -374,8 +377,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
             // The words stand low on the page, so the picture has the top of it.
             Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - 48.dp else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(560.dp), verticalArrangement = Arrangement.Bottom) {
-                TitleArt(item, maxWidth = 480.dp, height = 104.dp)
+            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - 84.dp else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(560.dp), verticalArrangement = Arrangement.Bottom) {
+                TitleArt(item, maxWidth = 480.dp, height = 104.dp, modifier = Modifier.onGloballyPositioned { app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot() })
                 Gap(h = 12.dp)
                 val full = graph.settings.fullFacts
                 if (!full) FactLine(item, watched = watched)
@@ -451,7 +454,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 // Down past the tabs moves on to the shelf under them: episodes for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
-                Row(Modifier.padding(top = 48.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
+                Row(Modifier.padding(top = 32.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
                     if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else false
@@ -462,7 +465,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 }
             }
             // The other end of the buttons' line: where this film stands on its saga's road.
-            if (!graph.kids) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 100.dp))
+            if (!graph.kids) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 84.dp))
             }
             Column(Modifier.onFocusChanged { below = it.hasFocus }) {
                 if (item.isSeries) InlineEpisodes(item, next, changed) { menu = it }
@@ -524,7 +527,7 @@ private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.fou
         .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
         .padding(top = 8.dp, bottom = 32.dp)) {
         T("More like this", Type.label, Modifier.padding(start = pad, bottom = 8.dp))
-        androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        CardRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
                 app.aurora.tv.ui.components.PosterCard(m, onClick = { nav.go(Route.Details(m.detailTarget)) }, onMenu = { onMenu(m) })
@@ -570,7 +573,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, onMenu: 
             var rest by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(rest) { rest?.let { kotlinx.coroutines.delay(SEASON_REST_MS); season = it } }
             val at = seasonList.indexOfFirst { it.number == season }
-            androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 12.dp).focusRestorer(on), state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardRow(Modifier.padding(bottom = 12.dp).focusRestorer(on), state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasonList.size) { i ->
                     val s = seasonList[i]
                     Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == season, focusRequester = if (s.number == season) on else null,
@@ -587,7 +590,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, onMenu: 
                 // A new season starts at its own place, never at the last season's scroll (the Cube showed episodes 21 to 23 of Season 2).
                 val state = androidx.compose.runtime.key(season, list.firstOrNull()?.id) { rememberLazyListState((nextAt - 1).coerceAtLeast(0)) }
                 val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
-                androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CardRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
                         EpisodeCard(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (i == nextAt) upTo else null, onMenu = { onMenu(e) }) {
                             nav.go(Route.Player(PlayRequest(e.id)))
@@ -798,7 +801,7 @@ private fun AlsoInPanel(item: Item) {
                     val v = s.value
                     T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(start = G.safeX))
                     Gap(h = 12.dp)
-                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
+                    CardRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
                         items(v.items.size) { i ->
                             val c = v.items[i]
                             app.aurora.tv.ui.components.CollectionCard(c, if (i == 0) Modifier.focusRequester(first) else Modifier) { nav.go(Route.Collection(c.id, c.title, server = c.source != "user")) }
@@ -822,7 +825,7 @@ private fun AlsoInPanel(item: Item) {
                         Gap(h = 16.dp)
                         T("More from ${v.items[0].title}", Type.title, Modifier.padding(start = G.safeX))
                         Gap(h = 8.dp)
-                        androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
+                        CardRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
                             items(v.previewItems.size) { i -> val it = v.previewItems[i]
                                 app.aurora.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.detailTarget)) })
                             }
@@ -851,7 +854,7 @@ private fun AlsoInPanel(item: Item) {
 private fun ExtrasPanel(item: Item) {
     val nav = LocalNav.current
     val first = remember { FocusRequester() }
-    androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
+    CardRow(Modifier.padding(top = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
         items(item.extras.size) { i -> val x = item.extras[i]
             Column(Modifier.width(G.cardW)) {
                 Focusable({ nav.go(Route.Player(PlayRequest(x.contentId))) }, Modifier.size(G.cardW, G.cardH), focusRequester = if (i == 0) first else null, label = "Play ${x.title}") {
@@ -970,7 +973,7 @@ private fun CollectionPanel(box: BoxSet, current: Item) {
         // Scrolls: a franchise of ten films keeps every one reachable.
         val films = box.items.sortedBy { it.releaseDate ?: it.year?.toString() }
         val state = androidx.compose.foundation.lazy.rememberLazyListState((films.indexOfFirst { it.id == current.id } - 1).coerceAtLeast(0))
-        androidx.compose.foundation.lazy.LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
+        CardRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
             items(films.size) { i -> val it = films[i]
                 Column(Modifier.width(G.cardW + 20.dp)) {
                     app.aurora.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.id)) }, width = G.cardW + 20.dp,
@@ -994,7 +997,7 @@ private fun CastPanel(item: Item) {
     // A face with a page of its own takes focus. One without only stands there, unless none of them has one: the row must still scroll.
     val open = people.any { it.personId != null }
     val start = people.indexOfFirst { !open || it.personId != null }
-    androidx.compose.foundation.lazy.LazyRow(
+    CardRow(
         contentPadding = PaddingValues(start = G.titleX, end = G.safeX, top = 16.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {

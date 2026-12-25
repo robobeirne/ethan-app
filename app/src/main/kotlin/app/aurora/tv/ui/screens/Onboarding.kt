@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import app.aurora.tv.Brand
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.focus.onFocusChanged
@@ -381,7 +382,7 @@ fun ProfilesScreen() {
                     Gap(h = 32.dp)
                     // Scrolls when a household has more profiles than fit, centred when it doesn't.
                     val at = profiles.indexOfFirst { it.id == graph.store.profile?.id }.coerceAtLeast(0)
-                    androidx.compose.foundation.lazy.LazyRow(
+                    CardRow(
                         Modifier.fillMaxWidth(),
                         state = androidx.compose.foundation.lazy.rememberLazyListState((at - 2).coerceAtLeast(0)),
                         contentPadding = PaddingValues(horizontal = G.safeX, vertical = 16.dp),

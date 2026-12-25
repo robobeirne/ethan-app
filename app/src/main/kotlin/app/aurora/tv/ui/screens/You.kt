@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import kotlinx.datetime.toKotlinLocalDate
 
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +99,7 @@ fun YouTab() {
                 MarqueeText(listOfNotNull(Today.greeting(), p?.name).joinToString(", "), 40.sp, Modifier.padding(start = G.contentX))
                 Gap(h = 16.dp)
                 // A tile is 8 dp wider than its face: the row starts 4 dp early, so the first face stands under the greeting's first letter.
-                LazyRow(contentPadding = PaddingValues(start = G.contentX - 4.dp, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                CardRow(contentPadding = PaddingValues(start = G.contentX - 4.dp, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     items(faces.size, key = { faces[it].id }) { i ->
                         val who = faces[i]
                         val here = who.id == p?.id
@@ -122,7 +122,7 @@ fun YouTab() {
             Column {
                 Gap(h = 24.dp)
                 RowHeading("Watched lately")
-                LazyRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                     items(seen.size, key = { "${seen[it].id}|$it" }) { i ->
                         val item = seen[i]
                         val key = "seen|${item.id}"

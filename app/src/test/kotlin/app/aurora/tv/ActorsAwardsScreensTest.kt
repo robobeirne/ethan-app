@@ -169,7 +169,7 @@ class ActorsAwardsScreensTest {
         assertTrue("a tile says what the list is", has("the critics’ order"))
         click(newest.name); settle(2500)
         snap("228-best-of-a-year")
-        assertTrue("a year opens as a road: ${texts()}", has(newest.name) && has("THE CRITICS' CHOICE ·"))
+        assertTrue("a year opens as a road: ${texts()}", has(newest.name) && has("THE CRITICS’ CHOICE ·"))
         assertTrue("ten to a chapter, the favourite first", has("The top ten"))
         assertTrue("what the server lacks stands on the road", has("The Film Not Here") && has("1 missing"))
     }
@@ -182,6 +182,6 @@ class ActorsAwardsScreensTest {
         assertFalse("a film list is not offered for series", has("Best Films of"))
         click(newest.name); settle(2500)
         snap("229-best-series-of-a-year")
-        assertTrue("the road names its year: ${texts()}", has(newest.name) && has("THE CRITICS' CHOICE ·") && has("SERIES"))
+        assertTrue("the road names its year: ${texts()}", has(newest.name) && has("THE CRITICS’ CHOICE ·") && has("SERIES"))
     }
 }

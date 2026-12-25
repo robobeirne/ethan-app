@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import app.aurora.tv.Brand
@@ -42,7 +43,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -454,7 +454,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 }
             }
             val mark by androidx.compose.animation.animateColorAsState(G.haloOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-you")
-            if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp).background(mark, CircleShape))
+            // The face wears a ring where the other destinations carry a dot.
+            if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = 4.dp).size(36.dp).border(2.dp, mark, CircleShape))
         }
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
         if (graph.store.profile?.isChild == true || graph.kids) T("Kids", Type.caption, color = if (app.aurora.tv.ui.theme.Look.now.spec.light) G.ink else Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(48.dp), align = TextAlign.Center)
@@ -653,7 +654,7 @@ fun RowsPage(
                 }
             }
             // The bar belongs to the top of the page: once a row has focus the title's own details take the space.
-            if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = G.contentX, top = app.aurora.tv.ui.components.topWords()).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (pageTitle != null) { T(pageTitle, Type.page, color = G.onArt, shadow = true); Gap(w = 24.dp) }
                 if (browse != null) CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) { browse() }
             } }
@@ -708,7 +709,7 @@ fun RowsPage(
                                 RowHeading(s.title, position = here, count = all?.first?.count ?: s.items.size.takeIf { it > 0 } ?: s.collections.size)
                                 if (s.items.isEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     // A row of collections an admin set up in Silo: Pixar, Christmas, Oscar winners.
-                                    LazyRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                                    CardRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                                         items(s.collections, key = { it.id }) { c ->
                                             CollectionCard(c, onFocus = { if (it) { focused = null; focusKey = null } }) {
                                                 nav.go(Route.Collection(c.id, c.title, server = c.source != "user"))
@@ -719,7 +720,7 @@ fun RowsPage(
                                     val rowState = rememberLazyListState()
                                     val posters = s.sectionType == app.aurora.tv.OwnRows.TYPE_POSTERS || s.id == shelf
                                     DisposableEffect(s.id) { rowStates[s.id] = rowState; onDispose { if (rowStates[s.id] === rowState) rowStates.remove(s.id) } }
-                                    LazyRow(
+                                    CardRow(
                                         state = rowState,
                                         contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp),
                                         horizontalArrangement = Arrangement.spacedBy(if (top) 4.dp else G.cardGap),
@@ -1507,7 +1508,7 @@ private fun MyListTab() {
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
         if ((titlesOn.load as? Load.Ready)?.value == true) Chip("Not on server", selected = showSaved) { sort = "saved" }
         // The sort is small: its name shows only when it is not the usual one.
-        if (inList) Chip(if (sort == "added") "Sort" else listSorts.firstOrNull { it.first == sort }?.second ?: "Sort", icon = Icons.chevronDown) { sortOpen = true }
+        if (inList) Chip(if (sort == "added") "Sort" else listSorts.firstOrNull { it.first == sort }?.second?.let { "Sort: $it" } ?: "Sort", icon = Icons.chevronDown) { sortOpen = true }
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
     Box(Modifier.fillMaxSize()) {

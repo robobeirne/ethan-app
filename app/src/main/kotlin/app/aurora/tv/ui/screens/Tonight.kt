@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinTimeZone
 import kotlinx.datetime.toKotlinLocalTime
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +45,7 @@ import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Today
 import app.aurora.tv.ui.theme.Type
@@ -146,9 +147,9 @@ fun TonightStrip(bill: List<Bill>, day: LocalDate, restore: String?, onTile: (St
             Gap(w = 8.dp)
             T(programmeDay(day), Type.meta, color = G.onArtDim, shadow = true)
         }
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+        CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(bill, key = { it.key }) { b ->
-                val tint = Color(b.tint)
+                val tint = G.tint(Color(b.tint))
                 Focusable({ onOpen(b) }, Modifier.size(248.dp, 124.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = if (b.key == restore) back else null,
                     onFocus = { if (it) onTile(b.key) }, label = "${b.kicker}. ${b.name}. ${b.line}", aura = b.art) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.62f).compositeOver(G.surface), tint.copy(alpha = 0.14f).compositeOver(G.surface)))))

@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -231,7 +231,7 @@ fun SearchTab() {
                     if (query.isNotBlank() && boxSets.isNotEmpty()) {
                         item { T("Box sets", Type.title) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(boxSets, key = { it.id }) { b ->
                                     app.aurora.tv.ui.components.CollectionCard(app.aurora.silo.Collection(b.id, b.title, posterUrl = b.posterUrl, backdropUrl = b.backdropUrl, itemCount = b.movieCount)) {
                                         graph.settings.rememberSearch(query); nav.go(Route.BoxSet(b.id, b.libraryId, b.title))
@@ -258,7 +258,7 @@ fun SearchTab() {
                     if (people.isNotEmpty()) {
                         item { T("People", Type.title) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(people) { p -> PersonChip(p) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
                             }
                         }
@@ -266,7 +266,7 @@ fun SearchTab() {
                     if (requestable.isNotEmpty()) {
                         item { T("Not on your server", Type.title) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(requestable, key = { it.mediaType + it.tmdbId }) { r ->
                                     RequestCard(r.title, r.posterUrl, r.active?.takeIf { it.outcome == "active" }?.cardText, r.active?.download?.percent?.let { it / 100f }, { open = r })
                                 }
@@ -292,7 +292,7 @@ fun SearchTab() {
                                 Column {
                                     T(row.title, Type.label, color = G.inkDim)
                                     Gap(h = 8.dp)
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                         items(row.results, key = { it.mediaType + it.tmdbId }) { r ->
                                             RequestCard(r.title, r.posterUrl, r.active?.takeIf { it.outcome == "active" }?.cardText, r.active?.download?.percent?.let { it / 100f }, { open = r })
                                         }

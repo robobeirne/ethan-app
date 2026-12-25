@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -195,7 +195,7 @@ private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (Calendar
                     if (run.size == 1 && (at > 0 || hero != null)) Gap(h = 24.dp)
                     T(if (run.size > 1) (if (hero != null) "After that" else "Coming days") else dayHeading(run.first().date, today), Type.title, Modifier.padding(start = G.contentX))
                     Gap(h = 8.dp)
-                    inRow { LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                    inRow { CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                         run.forEach { day -> items(day.items, key = { day.date + it.contentId }) { e -> EventCard(e, dayShort(day.date, today).takeIf { run.size > 1 }) { onOpen(e) } } }
                     } }
                 }
