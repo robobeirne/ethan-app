@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.FeatureState
 import app.aurora.silo.MediaRequest
@@ -143,15 +145,16 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
     // Open in full, so the button is never under the edge. Where the window is wide the picture stands at the left, the words and buttons beside it.
     val wide = windowWide() >= 600
     val low = windowHigh() < 480
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetMaxWidth = if (wide) 840.dp else 640.dp, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetMaxWidth = if (wide) 840.dp else 640.dp, containerColor = sheetGround(), dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Box(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
             if (wide) Art(m.posterUrl ?: m.backdropUrl, m.title, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 24.dp).width(if (low) 144.dp else 240.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars)) {
             if (wide) Gap(h = 24.dp)
             else Box(Modifier.fillMaxWidth().height(180.dp)) {
-                Art(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.surface)))
+                // The picture itself melts away, so the sheet's paper shows under it whatever its colour.
+                Art(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.35f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) })
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
                 T(m.title, Type.page, Modifier.semantics { heading() }, maxLines = 3)
@@ -181,8 +184,11 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                     picked.size == 1 -> "Request season ${picked.single()}"
                     else -> "Request ${picked.size} seasons"
                 }
+                // The one thing to do here, and My List beside it: as wide as each other, on one line where both fit.
+                val act: (@Composable () -> Unit)?
                 when {
                     m.onServer && m.libraryContentId != null -> {
+                        act = null
                         PillButton("Open", Icons.play, onClick = { onClose(); nav.open(Page.Title(m.libraryContentId!!, m.title)) }, primary = true)
                         if (missing.isNotEmpty() && (r == null || r.outcome != "active")) {
                             Gap(h = 16.dp)
@@ -200,7 +206,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                         }
                         Gap(h = 16.dp)
                         val f = following
-                        if (f != null) {
+                        act = { if (f != null) {
                             // Someone else asked for it: this profile can still be told when it lands.
                             PillButton(if (f) "You'll be told when it's here" else "Tell me when it's here", if (f) Icons.check else Icons.plus, onClick = {
                                 following = !f
@@ -216,24 +222,22 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             Notice.undoable("Request for ${m.title} cancelled", undo = {}) {
                                 runCatching { env.catalog.cancelRequest(r.id) }.onSuccess { onChanged() }.onFailure { Notice.show("Couldn't cancel that request. Try again.") }
                             }
-                        })
+                        }) }
                     }
                     else -> {
                         if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 8.dp) }
-                        PillButton(askLabel, Icons.plus, onClick = { ask() }, primary = true)
+                        act = { PillButton(askLabel, Icons.plus, onClick = { ask() }, primary = true) }
                     }
                 }
-                saved?.let { on ->
-                    Gap(h = 8.dp)
-                    PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.check else Icons.plus, onClick = {
+                if (act == null && saved != null) Gap(h = 8.dp)
+                EvenButtons { act?.invoke(); saved?.let { on -> PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.check else Icons.plus, onClick = {
                         saved = !on
                         scope.launch {
                             runCatching { env.catalog.setWatchlistTitle(m.mediaType, m.tmdbId, !on) }
                                 .onSuccess { onChanged() }
                                 .onFailure { saved = on; error = failureText(it) }
                         }
-                    }, active = on)
-                }
+                    }, active = on) } }
                 error?.let { Gap(h = 8.dp); T(it, Type.meta, color = G.poor) }
                 Gap(h = 16.dp)
                 T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 8)
@@ -243,6 +247,22 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         }
         SheetGrip(Modifier.align(Alignment.TopCenter))
         }
+    }
+}
+
+/** Buttons as wide as each other: on one line where the widest of them fits its share, else one under the other. */
+@Composable
+fun EvenButtons(gap: androidx.compose.ui.unit.Dp = 8.dp, content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth()) { all, c ->
+    val space = gap.roundToPx(); val n = all.size
+    if (n == 0) return@Layout layout(c.minWidth, 0) {}
+    val need = all.maxOf { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }
+    val each = (c.maxWidth - space * (n - 1)) / n
+    val row = n == 1 || need <= each
+    val wide = if (row) minOf(each, maxOf(need, 280.dp.roundToPx())) else c.maxWidth
+    val p = all.map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = wide, maxWidth = wide)) }
+    layout(c.maxWidth, if (row) p.maxOf { it.height } else p.sumOf { it.height } + space * (n - 1)) {
+        var at = 0
+        p.forEach { if (row) { it.place(at, 0); at += wide + space } else { it.place(0, at); at += it.height + space } }
     }
 }
 
@@ -347,7 +367,7 @@ private fun AskedPanes(all: List<Asked>, rest: List<Asked>, width: Int, pane: In
             }
         }
         if (rest.isNotEmpty() || !paned) LazyVerticalGrid(
-            GridCells.Fixed(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1).let { base -> if (paned) fillingColumns(rest.size, width - pane, windowHigh() - 200, base).let { c -> if (c == base) evenColumns(base, rest.size) else c } else evenColumns(base, rest.size) }), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
+            GridCells.Fixed(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1).let { base -> if (paned) fillingColumns(rest.size, width - pane, windowHigh() - 200, base).let { c -> if (c == base) evenColumns(base, rest.size) else c } else if (rest.size in 1..2 && !isWide(width)) 2 else evenColumns(base, rest.size) }), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
             contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
             horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { items(rest, key = { it.key }) { a -> RequestCard(a.title, a.poster, a.status, a.progress, onTap = a.open) } }

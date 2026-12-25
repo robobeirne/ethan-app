@@ -79,7 +79,7 @@ fun Skeleton(kind: Bones, modifier: Modifier = Modifier) {
                 Gap(h = 32.dp); Bone(Modifier.fillMaxWidth().height(14.dp)); Bone(Modifier.fillMaxWidth().height(14.dp)); Bone(Modifier.width(200.dp).height(14.dp))
             }
             else -> Column(Modifier.offsetless()) {
-                if (kind == Bones.Home) Column(Modifier.fillMaxWidth().height((LocalWindowInfo.current.containerSize.height / androidx.compose.ui.platform.LocalDensity.current.density * 0.62f).dp).padding(horizontal = G.gutter), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom), horizontalAlignment = if (wide < 600) Alignment.CenterHorizontally else Alignment.Start) {
+                if (kind == Bones.Home) Column(Modifier.fillMaxWidth().height((LocalWindowInfo.current.containerSize.height / androidx.compose.ui.platform.LocalDensity.current.density * 0.62f).dp).padding(horizontal = G.gutter), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom), horizontalAlignment = Alignment.Start) {
                     Bone(Modifier.width(240.dp).height(48.dp)); Bone(Modifier.width(160.dp).height(16.dp)); Bone(if (wide < 600) Modifier.fillMaxWidth().height(52.dp) else Modifier.width(320.dp).height(52.dp), G.pill)
                 }
                 repeat(4) {

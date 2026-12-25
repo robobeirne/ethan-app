@@ -11,6 +11,7 @@ import app.aurora.touch.design.lifts
 import app.aurora.touch.design.rememberLift
 import app.aurora.touch.design.ink
 import app.aurora.silo.discover.Continue
+import app.aurora.touch.design.Arrive
 import app.aurora.touch.design.Chip
 import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
@@ -151,10 +152,12 @@ private fun FittingTabs(tabs: List<LibraryTabs.Tab>, tab: String, choose: (Libra
     val (doors, own) = remember(tabs) { tabs.partition { it.opens == LibraryTabs.Opens.Page } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val say = androidx.compose.ui.text.rememberTextMeasurer(); val d = androidx.compose.ui.platform.LocalDensity.current; val style = Type.title
+        // Large words leave room for one or two: the line then scrolls, and no part of the page hides behind More.
+        val scrolls = d.fontScale >= PLAIN
         val room = with(d) { maxWidth.toPx() - G.gutter.toPx() * 2 }
         val all = own + doors
         fun wide(s: String, extra: Int) = say.measure(s, style, maxLines = 1).size.width + with(d) { extra.dp.toPx() }
-        val n = remember(all, room, style, d) { fitting(all.map { wide(it.label, if (it in doors) 36 else 8) }, with(d) { 4.dp.toPx() }, room, wide(own.maxBy { it.label.length }.label, 32)) }
+        val n = remember(all, room, style, d) { if (scrolls) all.size else fitting(all.map { wide(it.label, if (it in doors) 36 else 8) }, with(d) { 4.dp.toPx() }, room, wide(own.maxBy { it.label.length }.label, 32)) }
         var open by remember { mutableStateOf(false) }
         val rest = all.drop(n)
         ChipRow(gap = 4) {
@@ -189,7 +192,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
     val list = rememberLazyListState()
     ToTop { list.animateScrollToItem(0) }
     val open: (Door) -> Unit = { d -> d.way?.let(nav::go) ?: d.filter?.let { nav.open(Page.Browse(it)) } }
-    when (val s = load.state) {
+    Arrive(load.state, { it::class }) { s -> when (s) {
         Load.Waiting -> Box(Modifier.fillMaxSize()) { Waiting(bones = app.aurora.touch.design.Bones.Home); header() }
         is Load.Failed -> Column(Modifier.fillMaxSize()) { header(); Problem(s.message, onRetry = load::retry) }
         is Load.Done -> {
@@ -199,7 +202,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
                     header()
                     EmptyNote(if (kind == MOVIES) "No films yet" else "No series yet", "Add a ${if (kind == MOVIES) "film" else "series"} library in Silo to fill this page.")
                 }
-                return
+                return@Arrive
             }
             val featured = remember(rows) { featuredOf(rows) }
             val shelf = remember(rows) { shelfRow(rows) }
@@ -216,7 +219,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
                 } }
             }
         }
-    }
+    } }
 }
 
 /**
@@ -262,11 +265,11 @@ private fun AllGrid(kind: String, width: Int) {
     }.let { p -> if (start == 0) p else p.from(start) { from, count -> env.catalog.query(asked.copy(seek = from.takeIf { it > 0 }, limit = count)).items } }
     Column(Modifier.fillMaxSize()) {
         FilterChips(f, sorts) { if (it != f) letter = null; f = it }
-        // The letters lie on the page's margin, over the posters' edge: the posters keep the size they had.
+        // The letters have a lane of their own: the page's margin and a little of the posters' room.
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val strip = letters.size > 1
             Box(Modifier.fillMaxSize()) {
-                PagedGrid(pager, width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, caption = { gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
+                PagedGrid(pager, width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, lane = if (strip) LANE - G.gutter else 0.dp, caption = { gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
                     empty = if (f.activeCount > 0) "Nothing matches" to "No ${if (kind == MOVIES) "films" else "series"} on your server fit these filters. Take one off to see more." else "Nothing here" to "Silo returned no titles.")
             }
             if (strip) Box(Modifier.align(Alignment.CenterEnd)) { LetterStrip(letters, letter ?: letters.first().letter) { letter = it.letter } }
@@ -306,7 +309,7 @@ private fun ForYouGrid(kind: String, width: Int) {
         val d = Shelves.discovery(env.catalog, profile, true)
         d.taste to d.taste.topPicks(kind, 60).filter { !it.isForeign }.sure(env.catalog) { it.isEmpty() }
     }
-    when (val s = load.state) {
+    Arrive(load.state, { it::class }) { s -> when (s) {
         Load.Waiting -> Waiting()
         is Load.Failed -> Problem(s.message, onRetry = load::retry)
         is Load.Done -> {
@@ -314,7 +317,7 @@ private fun ForYouGrid(kind: String, width: Int) {
             val pager = remember(items) { Pager.of(items) }
             PagedGrid(pager, width, rememberLazyGridState(), caption = { taste.match(it)?.let { m -> "$m% match" } }, empty = LibraryTabs.empty(kind, LibraryTabs.FOR_YOU))
         }
-    }
+    } }
 }
 
 /** My List: what the profile saved, as a grid with a sort that stays put. */
@@ -374,16 +377,16 @@ fun MyListScreen(width: Int) {
             if (shelf == "saved") ChipRow(Modifier.padding(bottom = 8.dp)) { sift() }
         }
         if (shelf == "collections") CollectionsGrid(width)
-        else if (shelf == "requests") when (val l = requests.state) {
+        else if (shelf == "requests") Arrive(requests.state, { it::class }) { l -> when (l) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(l.message, onRetry = requests::retry)
             is Load.Done -> RequestsGrid(l.value, width) { asking = it.asMedia() }
-        }
-        else if (shelf == "notonserver") when (val l = savedTitles.state) {
+        } }
+        else if (shelf == "notonserver") Arrive(savedTitles.state, { it::class }) { l -> when (l) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(l.message, onRetry = savedTitles::retry)
             is Load.Done -> SavedTitlesGrid(l.value, width) { asking = it.asRequest() }
-        }
+        } }
         else {
             val chosen = type != null || unseen
             val key = Triple(sort, type, unseen)
@@ -450,7 +453,7 @@ private fun CollectionsGrid(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val load = rememberLoad(env.store.profile?.id, env.demo) { env.catalog.personalCollections() }
-    when (val s = load.state) {
+    Arrive(load.state, { it::class }) { s -> when (s) {
         Load.Waiting -> Waiting()
         is Load.Failed -> Problem(s.message, onRetry = load::retry)
         is Load.Done -> if (s.value.isEmpty()) {
@@ -481,6 +484,6 @@ private fun CollectionsGrid(width: Int) {
                 }
             }
         }
-    }
+    } }
 }
 

@@ -1,5 +1,8 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.animateColorAsState
@@ -200,6 +203,25 @@ internal fun Modifier.underRail(rail: Int): Modifier = if (rail == 0) this else 
 /** How far a child's bedroom has darkened at [hour] of the day: not at all until six, then a little more each hour until ten, and so until morning. */
 internal fun evening(hour: Int): Float = when (hour) { in 6..17 -> 0f; in 18..21 -> 0.12f * (hour - 17); else -> 0.52f }
 
+/**
+ * Over a painted scene the phone's floating bar has no shade of its own, for that would cover the scene. What a page holds is
+ * gone by the middle of the bar instead, so nothing shows round its ends or under it.
+ */
+@Composable
+private fun Modifier.overBar(): Modifier {
+    if (!G.busy) return this
+    val under = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    if (app.aurora.touch.LocalFoot.current.dp - under < BAR_LEAST) return this
+    return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val foot = size.height - under.toPx()
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - 88.dp.toPx(), endY = foot - 44.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }
+}
+
+/** A page whose foot is less than this has no bar over it. */
+private val BAR_LEAST = 60.dp
+
 @Composable
 fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, breathes: (() -> Boolean)? = null, content: @Composable BoxScope.() -> Unit) {
     // Under a page of words the road stands back; under pictures it shows in full.
@@ -216,7 +238,7 @@ fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolea
             if (G.scene == Scene.Night) evening(app.aurora.touch.library.hourNow()).let { if (it > 0f) Box(Modifier.matchParentSize().background(Color(0xFF05030F).copy(alpha = it))) }
         }
         SceneSign { place.sign() }
-        CompositionLocalProvider(LocalHeadPlace provides place) { content() }
+        CompositionLocalProvider(LocalHeadPlace provides place) { Box(Modifier.fillMaxSize().overBar(), content = content) }
         SceneHem(Modifier.underRail(rail))
     }
 }

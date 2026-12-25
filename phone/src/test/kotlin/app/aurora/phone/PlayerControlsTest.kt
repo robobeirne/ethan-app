@@ -479,8 +479,15 @@ abstract class PlayerControlsBase(private val device: String) {
         rule.onRoot().performTouchInput { click(Offset(width * 0.2f, height * 0.3f)) }
         rule.mainClock.advanceTimeBy(600)
         assertEquals("the film felt nothing", 0, behind)
+        // A tap is not enough; held until the ring is full it opens.
         rule.onNodeWithContentDescription("Unlock the screen").performClick()
         rule.mainClock.advanceTimeBy(600)
+        assertTrue("one tap leaves it locked", locked)
+        rule.onNodeWithContentDescription("Unlock the screen").performTouchInput { down(center) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(HOLD_MS / 2L); assertTrue("half way is not there", locked)
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$device-player-locked-held.png")
+        rule.mainClock.advanceTimeBy(HOLD_MS.toLong())
         assertTrue(!locked)
     }
 
@@ -556,7 +563,7 @@ abstract class UprightPlayerBase(private val device: String) {
         // Full screen stands at the end of the time bar, where a thumb reaches it.
         val bar = rule.onNodeWithContentDescription("Time bar").performScrollTo().getUnclippedBoundsInRoot(); val full = rule.onNodeWithContentDescription("Full screen").getUnclippedBoundsInRoot()
         assertTrue("$full ends the line of $bar", full.left >= bar.right - 1.dp && full.top < bar.bottom && full.bottom > bar.top)
-        for (w in listOf("Sound and subtitles", "Quality")) rule.onNodeWithText(w).assertExists()
+        for (w in listOf("Subtitles", "1080p")) rule.onNodeWithText(w).assertExists()
         rule.onNodeWithContentDescription("Full screen").performClick(); assertTrue(lay)
         rule.onNodeWithContentDescription("Time bar").performScrollTo().performTouchInput { click(Offset(width * 0.5f, height * 0.5f)) }
         assertTrue("half way: $to", to in 1_500_000L..1_600_000L)

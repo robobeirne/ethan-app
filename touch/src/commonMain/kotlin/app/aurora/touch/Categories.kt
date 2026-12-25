@@ -35,7 +35,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.CatalogQuery
 import app.aurora.silo.Item
@@ -121,8 +120,11 @@ fun CategoriesScreen(start: String, width: Int) {
             if (makers.isNotEmpty()) item(key = "makers-$kind") {
                 MakerStrip(if (films) "Studios" else "Networks", makers, onAll = { nav.go(if (films) Way.Studios else Way.Networks) }) { nav.open(Page.Brand(it.filter())) }
             }
-            if (awards.isNotEmpty()) item(key = "awards-$kind") { AwardsRow("Awards", awards) }
-            if (years.isNotEmpty()) item(key = "years-$kind") { AwardsRow("The best of each year", years) }
+            // A prize or two would leave a tablet's line bare: they open the row of the years.
+            val few = isWide(width) && awards.size in 1..2 && years.isNotEmpty()
+            if (few) item(key = "awards-$kind") { AwardsRow("Awards and the best of each year", awards + years) }
+            if (!few && awards.isNotEmpty()) item(key = "awards-$kind") { AwardsRow("Awards", awards) }
+            if (!few && years.isNotEmpty()) item(key = "years-$kind") { AwardsRow("The best of each year", years) }
             items(micro + server, key = { "server-$kind-${it.first}" }) { (title, tiles) -> TileRow(title, tiles) }
             when (val s = lists.state) {
                 Load.Waiting -> item(key = "wait") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Waiting() } }
@@ -232,11 +234,13 @@ private fun AwardTile(road: Saga, onClick: () -> Unit) {
 @Composable
 private fun WideTile(name: String, line: String, art: String?, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
     val env = LocalEnv.current
-    Box(modifier.size(224.dp, 126.dp).clip(tileShape).background(G.surface).tap("$name, $line", null, onClick)) {
+    val large = grown()
+    Box(modifier.size(224.dp * large, 126.dp * large).clip(tileShape).background(G.surface).tap("$name, $line", null, onClick)) {
         if (art != null) Art(env.catalog.imageUrl(art) ?: art, name, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to (tint?.copy(alpha = 0.18f) ?: Color(0x22000000)), 1f to Color(0xE6000000))))
-        Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-            T(app.aurora.silo.look.RowNames.plain(name), Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            // One face for the name of every tile on the page: studios, libraries, prizes and lists.
+            T(app.aurora.silo.look.RowNames.plain(name), Type.tile, color = Color.White, maxLines = 2, shadow = true)
             T(line, Type.caption, color = Color(0xCCFFFFFF), maxLines = 1)
         }
     }
@@ -253,8 +257,8 @@ fun ListScreen(kind: String, id: String, width: Int) {
     var sort by rememberSaveable(id) { mutableStateOf("foryou") }
     var choosing by remember { mutableStateOf(false) }
     val title = (load.state as? Load.Done)?.value?.list(kind, id)?.title?.let(app.aurora.silo.look.RowNames::plain).orEmpty()
-    SkyBox { Headed(title) { Column(Modifier.fillMaxSize()) {
-        when (val s = load.state) {
+    SkyBox { Headed(title) { app.aurora.touch.design.Arrive(load.state, { it::class }) { s -> Column(Modifier.fillMaxSize()) {
+        when (s) {
             Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Grid)
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> {
@@ -292,7 +296,7 @@ fun ListScreen(kind: String, id: String, width: Int) {
                 ChoiceSheet(if (choosing) "Sort by" else null, sorts, sort, { sort = it }) { choosing = false }
             }
         }
-    } } }
+    } } } }
 }
 
 private fun listCaption(item: Item, sort: String, d: app.aurora.touch.library.Discovery): String? = when (sort) {

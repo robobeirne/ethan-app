@@ -240,9 +240,23 @@ fun TopTenCard(rank: Int, item: Item, catalog: Catalog, posterWidth: Dp, onHold:
 /** How a row draws its titles. */
 enum class RowKind { Wide, Posters, TopTen, Episodes }
 
-/** On a wide page two or three cards alone leave most of the row black: they then grow, up to four tenths, to take more of it. */
-internal fun roomyCard(card: Dp, count: Int, room: Dp, gap: Dp): Dp =
-    if (room < 560.dp || count == 0) card else ((room - gap * (count - 1)) / count).coerceIn(card, card * 1.4f)
+/**
+ * How wide the cards of a row are on a wide page, for [room] between the margins. All of them stand exactly between the
+ * margins where they fit, a few growing up to four tenths to take more of the row. Where there are more, the row ends in
+ * four tenths of a card, never in a sliver or a hair's breadth from the edge: that says that it goes on. The edge is [end]
+ * beyond the margin.
+ */
+internal fun roomyCard(card: Dp, count: Int, room: Dp, gap: Dp, end: Dp = 16.dp): Dp {
+    if (room < 560.dp || count == 0) return card
+    val exact = (room - gap * (count - 1)) / count
+    if (exact >= card * 0.92f) return minOf(exact, card * 1.4f)
+    fun cut(n: Int) = (room + end - gap * n) / (n + CUT)
+    val n = ((room + end) / (card + gap)).toInt().coerceAtLeast(1)
+    return listOf(n - 1, n, n + 1).filter { it > 0 }.map(::cut).minBy { kotlin.math.abs(kotlin.math.ln(it / card)) }
+}
+
+/** How much of the last card in sight shows. */
+private const val CUT = 0.4f
 
 /** A titled row which scrolls sideways. */
 @Composable
@@ -256,8 +270,8 @@ fun ShelfRow(
     val items = Changed.left(items, resume)
     if (items.isEmpty()) return
     val room = (windowWide() - LocalRail.current).dp - G.gutter * 2
-    val cardWidth = cardWidth * G.grown
-    val wideCard = if (kind == RowKind.Wide && windowHigh() < 480 && isWide(windowWide())) 176.dp else if (half != null) (half - G.gutter * 2 - G.cardGap) / 2 else roomyCard(cardWidth * 1.86f, items.size, room, G.cardGap)
+    val cardWidth = (cardWidth * G.grown).let { if (kind == RowKind.Posters) roomyCard(it, items.size, room, G.cardGap).coerceAtMost(it * 1.15f) else it }
+    val wideCard = if (kind == RowKind.Wide && windowHigh() < 480 && isWide(windowWide())) lowCard() else if (half != null) (half - G.gutter * 2 - G.cardGap) / 2 else roomyCard(cardWidth * 1.86f, items.size, room, G.cardGap)
     Column(Modifier.padding(top = 24.dp)) {
         RowHead(title, onSeeAll = onSeeAll)
         Spacer(Modifier.height(10.dp))

@@ -423,6 +423,19 @@ private fun GrownUpsButton() {
     GrownUps.Host()
 }
 
+/** On the Kids page of a grown-up's app: one tap makes it a child's, and says that it was not one before. */
+@Composable
+internal fun HandOver() {
+    if (KidsMode.on) return
+    val env = LocalEnv.current
+    val nav = LocalNav.current
+    Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
+        app.aurora.touch.design.PillButton("Hand over to a child", Icons.lock, onClick = { GrownUps.handOver(env, nav) })
+        Gap(h = 4.dp)
+        T("Turns on Kids mode: only what is right for a child, until you turn it off.", Type.meta, maxLines = 3)
+    }
+}
+
 /** A sum only a grown-up answers at a glance, the TV's own: from 6 to 9, never a square, so the answer has two digits. */
 class GrownUpSum(val a: Int, val b: Int) {
     val answer: Int get() = a * b
@@ -447,7 +460,9 @@ internal object GrownUps {
     /** Kids mode is new here: a child who knows the times tables passes the sum, so a PIN is asked for, once. [then] follows either way. */
     fun offerPin(env: TouchEnv, then: () -> Unit = {}) { env.keep[PIN_ASKED] = "1"; offered = then }
     private var handOver by mutableStateOf(false)
-    fun drop() { asking = false; passed = false; newPin = false; offered = null; handOver = false }
+    private var switching by mutableStateOf(false)
+    private fun toProfiles(env: TouchEnv, nav: Nav) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
+    fun drop() { asking = false; switching = false; passed = false; newPin = false; offered = null; handOver = false }
 
     /** That pad, drawn by the app's root: the page that turned Kids mode on is gone by then. */
     @Composable
@@ -457,12 +472,27 @@ internal object GrownUps {
         val own = KidsMode.on && Prefs.kidsMode == "auto" && env.store.profile?.isChild == true
         LaunchedEffect(own) { if (own && !env.demo && Prefs.grownPin.isEmpty() && env.keep[PIN_ASKED] == null) { handOver = true; offerPin(env) } }
         val then = offered ?: return
-        PinSetUp(if (handOver) "Set a PIN before you hand it over" else "A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { offered = null; handOver = false; then() }, later = "Use a sum for now") {
+        val lock = env.deviceLock() != null
+        PinSetUp(if (handOver) "Set a PIN before you hand it over" else "A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { offered = null; handOver = false; then() }, later = if (lock) "Use the screen lock for now" else "Use a sum for now") {
             Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now")
         }
     }
     /** Tests set it, so the sum is known. */
     var seed: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
+
+    /** Kids mode on, Home in view, and a PIN asked for where there is none: the phone goes to the child now. */
+    fun handOver(env: TouchEnv, nav: Nav) {
+        Prefs.chooseKidsMode("on"); KidsMode.apply(env, true); nav.to(Tab.Home)
+        if (Prefs.grownPin.isEmpty()) { handOver = true; offerPin(env) }
+        Notice.show("Kids mode is on. Grown-ups, on Home, leads back.")
+    }
+
+    /**
+     * What a child must not do alone, a PIN not being set: this device's own screen lock opens it. A child who
+     * knows the times table passes a sum, so the sum opens only Switch profile, or all of it where the device
+     * has no lock or the app cannot ask for it, as on an iPhone.
+     */
+    fun guarded(env: TouchEnv, act: () -> Unit) { val lock = env.deviceLock(); if (Prefs.grownPin.isEmpty() && lock != null) lock(act) else act() }
 
     /** The pad before anything a child should not do alone: the PIN when there is one, else a sum. */
     @Composable
@@ -483,19 +513,23 @@ internal object GrownUps {
         val nav = LocalNav.current
         val leave = rememberSignOut()
         // Kids mode comes by itself to a child's profile, so nobody was asked for a PIN there. The first grown-up through the door is, once.
-        if (asking) Door({ asking = false }) { asking = false; if (Prefs.grownPin.isEmpty() && env.keep[PIN_ASKED] == null) { offerPin(env) { passed = true } } else passed = true }
+        // With the device's own lock behind each of them, the list itself opens at once, and the sum stands before Switch profile alone.
+        val lock = Prefs.grownPin.isEmpty() && env.deviceLock() != null
+        LaunchedEffect(asking, lock) { if (asking && lock) { asking = false; passed = true } }
+        if (switching) Door({ switching = false }) { switching = false; toProfiles(env, nav) }
+        if (asking && !lock) Door({ asking = false }) { asking = false; if (Prefs.grownPin.isEmpty() && env.keep[PIN_ASKED] == null) { offerPin(env) { passed = true } } else passed = true }
         if (passed) ActSheet(listOfNotNull(
             // A grown-up who turned it on by hand turns it off here; a child's own profile has it by right.
-            Act("Turn off Kids mode", Icons.kids) {
+            Act("Turn off Kids mode", Icons.kids) { guarded(env) {
                 val name = env.store.profile?.name ?: "this profile"
                 val was = Prefs.kidsMode; val whose = env.store.profile?.id
                 Prefs.chooseKidsMode("off"); KidsMode.apply(env, true); nav.to(Tab.Home)
                 Notice.undoable("Kids mode is off for $name", undo = { if (env.store.profile?.id == whose) { Prefs.chooseKidsMode(was); KidsMode.apply(env, true); nav.to(Tab.Home) } }, commit = null)
-            }.takeIf { Prefs.kidsMode == "on" || env.store.profile?.isChild == true },
-            Act("Switch profile", Icons.person) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) },
-            Act("Settings", Icons.gear) { nav.open(Page.Settings()) },
-            Act("Set a PIN for this door", Icons.lock) { newPin = true }.takeIf { Prefs.grownPin.isEmpty() },
-            Act(if (env.demo) "Leave the demo" else "Sign out", Icons.leave) { leave() },
+            } }.takeIf { Prefs.kidsMode == "on" || env.store.profile?.isChild == true },
+            Act("Switch profile", Icons.person) { if (lock) switching = true else toProfiles(env, nav) },
+            Act("Settings", Icons.gear) { guarded(env) { nav.open(Page.Settings()) } },
+            Act("Set a PIN for this door", Icons.lock) { guarded(env) { newPin = true } }.takeIf { Prefs.grownPin.isEmpty() },
+            Act(if (env.demo) "Leave the demo" else "Sign out", Icons.leave) { guarded(env) { leave() } },
         ), { passed = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
         if (newPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess.", { newPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens this door now") }
     }
@@ -522,7 +556,7 @@ object PadGuard {
 /**
  * A sheet with a number pad: for the sum, for Simple mode's PIN and for a profile's. [onFull] gets the
  * digits once all [digits] are in, and answers with the words for a wrong one, or null when it is done
- * with them. It may take its time; the pad waits. A PIN of any length has [digits] null and an Open key.
+ * with them. It may take its time; the pad waits. A PIN of any length has [digits] null, and a wide Open under the pad.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -578,14 +612,14 @@ fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, g
             Gap(h = 16.dp)
             // While the pad rests its digits are all there, quieter, and cannot be pressed. Cancel stays as it was: it works.
             Column(Modifier.widthIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", if (digits == null) "Open" else "Cancel", "0", "<").chunked(3).forEach { row ->
+                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "Cancel", "0", "<").chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { k ->
                             val plain = k.length > 1 || k == "<"
-                            val on = when (k) { "Cancel" -> true; "Open" -> !asleep && !busy && typed.isNotEmpty(); else -> !asleep }
+                            val on = k == "Cancel" || !asleep
                             Box(
                                 Modifier.weight(1f).height(56.dp).graphicsLayer { alpha = if (asleep && k != "Cancel") 0.35f else 1f }.clickable(on, role = Role.Button) {
-                                    when (k) { "<" -> { typed = typed.dropLast(1); wrong = null }; "Cancel" -> onClose(); "Open" -> send(); else -> press(k) }
+                                    when (k) { "<" -> { typed = typed.dropLast(1); wrong = null }; "Cancel" -> onClose(); else -> press(k) }
                                 }.semantics { contentDescription = if (k == "<") "Delete" else k }.clip(G.pill).background(if (plain) Color.Transparent else G.fill(if (asleep) 0.06f else 0.12f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -596,6 +630,8 @@ fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, g
                     }
                 }
             }
+            // Its length is not known, so it is said when all of it is in. The button keeps its place, quiet until there is a digit.
+            if (digits == null) { Gap(h = 16.dp); WideButton("Open", primary = true, modifier = Modifier.widthIn(max = 320.dp), on = !asleep && !busy && typed.isNotEmpty()) { send() } }
             if (other != null) { Gap(h = 8.dp); Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onClose(); other.second() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(other.first, Type.label, color = G.inkDim) } }
             if (forgot != null) { Gap(h = 8.dp); Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onClose(); forgot() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T("Forgot the PIN?", Type.label, color = G.inkDim) } }
         }

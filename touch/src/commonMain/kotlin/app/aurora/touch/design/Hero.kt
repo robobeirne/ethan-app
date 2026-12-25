@@ -68,6 +68,15 @@ class Lift(private val item: app.aurora.silo.Item? = null) {
         internal set
     /** True while the picture is away from its card. */
     var away: () -> Boolean by mutableStateOf({ false })
+    /** The film's lettering beside this picture, where there is any: it flies as well, to the lettering of the page. */
+    internal var name: LayoutCoordinates? = null
+    internal var nameFace: (@Composable () -> Unit)? = null
+    private var lastName: Rect? = null
+    internal var nameAway: () -> Boolean by mutableStateOf({ false })
+    internal fun nameRect(): Rect? {
+        name?.takeIf { it.isAttached }?.let { lastName = Rect(it.positionInRoot(), it.size.toSize()) }
+        return lastName?.takeIf { nameFace != null && it.width > 0f && it.height > 0f }
+    }
 
     /** Where the picture stands in the window now, or last stood. */
     fun rect(): Rect? {
@@ -79,7 +88,7 @@ class Lift(private val item: app.aurora.silo.Item? = null) {
         /** The card the finger last came down on. Every new touch clears it first. */
         private var next: Lift? = null
         fun clear() { next = null }
-        internal fun mark(l: Lift) { l.rect(); l.item?.let(Glance::keep); next = l }
+        internal fun mark(l: Lift) { l.rect(); l.nameRect(); l.item?.let(Glance::keep); next = l }
         /** The card under the finger, for the menu a hold opens beside it. */
         fun held(): Lift? = next
         /** Every card on the page that shows a title, for a menu which no finger opened: a screen reader's or a keyboard's. */
@@ -126,7 +135,29 @@ class Landing {
     /** True while the picture is on its way: the page then shows neither it nor its own sky. */
     var aloft: () -> Boolean by mutableStateOf({ false })
         internal set
+    /** Where the page's own lettering of the film stands, who drew it, and whether it is on its way here. */
+    internal var name by mutableStateOf<Rect?>(null)
+    internal var nameOf: Any? = null
+    internal var nameAloft: () -> Boolean by mutableStateOf({ false })
 }
+
+/** The picture whose lettering stands in here, so both leave for the page together. */
+val LocalLetters = androidx.compose.runtime.compositionLocalOf<Lift?> { null }
+
+/** On a film's lettering: beside a big picture it leaves with it, on the film's own page it is where it lands. [face] draws it once more for the way. */
+@Composable
+internal fun Modifier.letters(face: @Composable () -> Unit): Modifier {
+    val lift = LocalLetters.current
+    if (lift != null) {
+        lift.nameFace = face
+        return onGloballyPositioned { lift.name = it }.graphicsLayer { alpha = if (lift.nameAway()) 0f else 1f }
+    }
+    val land = LocalLanding.current ?: return this
+    val me = remember { Any() }
+    DisposableEffect(land) { onDispose { if (land.nameOf === me) { land.nameOf = null; land.name = null } } }
+    return onGloballyPositioned { land.nameOf = me; land.name = Rect(it.positionInRoot(), it.size.toSize()) }.graphicsLayer { alpha = if (land.nameAloft()) 0f else 1f }
+}
+
 
 val LocalLanding = staticCompositionLocalOf<Landing?> { null }
 
@@ -145,8 +176,36 @@ fun Lands(modifier: Modifier, shape: Shape = RectangleShape, content: @Composabl
 
 private val Settled: () -> Float = { 1f }
 
-/** How a big picture gives way to the page: its left side from [left] and its foot from [foot], in shares of the box. 0 and 1 leave them whole. */
-class Melt(val left: Float = 0f, val foot: Float = 1f)
+/**
+ * How a big picture gives way to the page: its left side from [left] and its foot from [foot], in shares of the box. 0 and 1
+ * leave them whole. [roof] is how far down it may begin, so that what it is of stands clear below a page's name and tabs.
+ */
+class Melt(val left: Float = 0f, val foot: Float = 1f, val roof: Float = 0f)
+
+/** The frame of a cinema: how much wider than high Classic shows a film. */
+const val CINEMA = 1.85f
+
+/**
+ * Where the picture of a film's own page stands in a box of [box] in a look that melts nothing: on paper a plate with the
+ * page's own margins, in Classic a cinema's frame from edge to edge. It ends above the name on a phone and stands beside the
+ * words, from [words] on, on a wide page. [top] is the room of the clock and the arrow.
+ */
+internal fun plate(box: Size, words: Float?, bare: Boolean, top: Float, gutter: Float, name: Float = NAME_AT): Rect {
+    if (words == null) {
+        val foot = box.height * name - gutter * 1.25f
+        val head = top + gutter * 3.5f
+        if (!bare) return Rect(gutter, minOf(head, foot - gutter * 6), box.width - gutter, foot)
+        return Rect(0f, maxOf(foot - box.width / CINEMA, minOf(top, foot - gutter * 6)), box.width, foot)
+    }
+    val left = box.width * words
+    val right = if (bare) box.width else box.width - gutter
+    val head = top + gutter
+    val high = minOf((right - left) / (if (bare) CINEMA else 1.5f), box.height * 0.92f - head)
+    return Rect(left, head, right, head + high)
+}
+
+/** The name on a film's page begins at seven tenths of its picture's box. */
+private const val NAME_AT = 0.7f
 
 /** The column of words at the left of a wide picture: how far it reaches, and from which height down, in shares of the box. */
 class Words(val to: Float, val top: Float = 0.2f)
@@ -155,18 +214,21 @@ class Words(val to: Float, val top: Float = 0.2f)
  * The big picture of a page. It is moved so that its subject stands in [free], the part of the box no
  * words cover, and melts into the page where [melt] says. The subject is found once on the device. Beside a
  * column of [words] it slides on until nothing with an edge lies under them. [blind] lays the shadow of a
- * window's slats over its far top corner, clear of the subject.
+ * window's slats over its far top corner, clear of the subject. As the [plate] of a film's own page it is whole and has edges in a
+ * look that melts nothing.
  */
 @Composable
-fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Melt, grey: Boolean = false, settled: () -> Float = Settled, words: Words? = null, blind: Boolean = false, onSeen: ((Seen) -> Unit)? = null) {
+fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Melt, grey: Boolean = false, settled: () -> Float = Settled, words: Words? = null, blind: Boolean = false, plate: Boolean = false, onSeen: ((Seen) -> Unit)? = null) {
     var at by remember(url) { mutableStateOf(url?.let { seenOf(it)?.subject ?: if (it.startsWith("demo:")) DemoScenes.subject(it) else null }) }
     var map by remember(url) { mutableStateOf(seenOf(url)?.map) }
+    if (plate && G.framed) return Plate(url, name, modifier, at, grey, settled, words) { s -> if (s.subject != null) at = s.subject; onSeen?.invoke(s) }
     val spareLeft = if (melt.left > 0f) 0.24f else 0f
-    val spareFoot = if (melt.foot < 1f) 0.16f else 0f
+    // A picture that melts late has nothing to spare at its foot: it would end before its own melt.
+    val spareFoot = if (melt.foot < 0.7f) 0.16f else 0f
     // The picture is itself again right after the words, however far it had to move for them.
     fun clear(x: Float, wide: Float): Float = if (words == null) x + wide * melt.left else (wide * (words.to + 0.05f)).coerceIn(x + wide * minOf(0.18f, melt.left), x + wide * melt.left)
     fun lie(box: Size): Rect {
-        val end = if (words == null) Subject.place(box, HERO, at, free, spareLeft, spareFoot) else Subject.aside(box, HERO, at, map, free, words.to, words.top, spareLeft, spareFoot)
+        val end = if (words == null) Subject.place(box, HERO, at, free, spareLeft, spareFoot, melt.roof) else Subject.aside(box, HERO, at, map, free, words.to, words.top, spareLeft, spareFoot, roof = melt.roof)
         val k = settled()
         if (k >= 1f) return end
         val from = Subject.place(box, HERO, null, free)
@@ -176,7 +238,10 @@ fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Me
         drawContent()
         val k = settled().coerceIn(0f, 1f); val pic = lie(size)
         fun dim(a: Float) = Color.Black.copy(alpha = 1f - (1f - a) * k)
-        if (melt.left > 0f) { val x = pic.left.coerceAtLeast(0f); drawRect(Brush.horizontalGradient(0f to dim(0f), 0.5f to dim(0.55f), 1f to Color.Black, startX = x, endX = clear(x, size.width)), blendMode = BlendMode.DstIn) }
+        // Where something still stands under the words, as in a photograph full of things, the shade does the work: the picture comes up later and slower.
+        val crowd = map?.let { m -> words?.let { w -> (Subject.covered(size, pic, m, w.to, w.top) * 5f).coerceIn(0f, 1f) } } ?: if (words != null) 1f else 0f
+        if (melt.left > 0f) { val x = pic.left.coerceAtLeast(0f); drawRect(Brush.horizontalGradient(0f to dim(0f), 0.5f to dim(0.55f - 0.33f * crowd), 0.8f to dim(0.86f - 0.20f * crowd), 1f to Color.Black, startX = x, endX = clear(x, size.width)), blendMode = BlendMode.DstIn) }
+        if (pic.top > 0f) drawRect(Brush.verticalGradient(0f to dim(0f), 1f to Color.Black, startY = pic.top, endY = pic.top + pic.height * 0.22f), blendMode = BlendMode.DstIn)
         if (melt.foot < 1f) { val y = minOf(pic.bottom, size.height); val from = size.height * melt.foot - (size.height - y); drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to dim(0.34f), 1f to dim(0f), startY = from, endY = y), blendMode = BlendMode.DstIn) }
     }
     // Where a picture melts at its left it melts into one dark tone with a breath of the film's own light, never into the
@@ -197,6 +262,36 @@ fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Me
         }, placeholder = Color.Transparent, grey = false, onSeen = { s -> if (s.subject != null) at = s.subject; if (s.map != null) map = s.map; onSeen?.invoke(s) })
         if (blind) BlindShadow { box -> lie(box).let { r -> at?.let { Offset(r.left + it.x * r.width, r.top + it.y * r.height) } } }
     }
+}
+
+/** The picture of a film's page in a look that melts nothing: whole and clear in its [plate], with clean ground round it. On its way there it fills its box, as the card's picture does. */
+@Composable
+private fun Plate(url: String?, name: String, modifier: Modifier, at: Offset?, grey: Boolean, settled: () -> Float, words: Words?, onSeen: (Seen) -> Unit) {
+    val bare = G.bare
+    val top = topRoom()
+    val gutter = G.gutter
+    val round = if (bare) 0f else with(androidx.compose.ui.platform.LocalDensity.current) { G.rCard.toPx() }
+    val red = G.red
+    fun androidx.compose.ui.unit.Density.stand(box: Size): Rect {
+        val end = plate(box, words?.to, bare, top.toPx(), gutter.toPx()); val k = settled().coerceIn(0f, 1f)
+        return if (k >= 1f) end else androidx.compose.ui.geometry.lerp(Rect(Offset.Zero, box), end, k)
+    }
+    Box(modifier.grey(grey).then(if (!bare) Modifier else Modifier.drawBehind { val r = stand(size); drawRect(red, Offset(r.left, r.bottom), Size(r.width, RULE * density), alpha = settled().coerceIn(0f, 1f)) })) {
+        Art(url, name, Modifier.layout { m, c ->
+            val r = stand(Size(c.maxWidth.toFloat(), c.maxHeight.toFloat())); val inside = Subject.place(r.size, HERO, at, Rect(0.3f, 0.25f, 0.7f, 0.7f))
+            val p = m.measure(Constraints.fixed(inside.width.roundToInt(), inside.height.roundToInt()))
+            layout(c.maxWidth, c.maxHeight) { p.placeWithLayer((r.left + inside.left).roundToInt(), (r.top + inside.top).roundToInt()) { clip = true; shape = Window(Rect(Offset(-inside.left, -inside.top), r.size), round) } }
+        }, placeholder = Color.Transparent, grey = false, onSeen = onSeen)
+    }
+}
+
+/** How thick Classic's red rule is, in dp. */
+internal const val RULE = 3f
+
+/** A round-cornered opening at [at] in what it is cut out of. */
+private data class Window(val at: Rect, val round: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(at, androidx.compose.ui.geometry.CornerRadius(round)))
 }
 
 /** The shape of a film's own picture. */

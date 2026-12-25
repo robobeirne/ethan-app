@@ -68,6 +68,9 @@ fun PersonScreen(id: String, name: String, width: Int) {
     } }
 }
 
+/** How wide a face in the cast stands, in dp: 80 on a phone; on a page [width] dp wide a small cast of [n] grows until it fills the line, up to twice that. */
+internal fun castFace(n: Int, width: Int): Int = if (width < 840 || n == 0) 80 else ((width - 48 + 16) / n - 32).coerceIn(80, 160)
+
 /** A collection's titles: one of Silo's own, or one a profile made. */
 @Composable
 fun CollectionScreen(id: String, name: String, server: Boolean, width: Int) {

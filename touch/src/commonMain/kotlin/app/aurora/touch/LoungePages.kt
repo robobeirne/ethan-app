@@ -8,7 +8,16 @@ import app.aurora.touch.design.Headed
 import app.aurora.touch.design.SectionTab
 import app.aurora.touch.design.Icons
 import app.aurora.touch.design.Chip
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import app.aurora.touch.design.Arrive
+import app.aurora.silo.lounge.Bracket
+import app.aurora.touch.design.LocalStill
+import app.aurora.touch.design.Motion
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -76,6 +85,8 @@ import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.tap
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import androidx.compose.ui.semantics.heading
 import kotlinx.coroutines.launch
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
@@ -105,6 +116,18 @@ private fun LoungePage(title: String, line: String?, tint: Color?, content: @Com
             Gap(h = foot(28))
         }
     } }
+}
+
+/** What a Lounge page read, in place of its waiting shapes: a cross-fade, as on every page. */
+@Composable
+private fun <T> Answer(load: Loader<T>, content: @Composable ColumnScope.(T) -> Unit) = Arrive(load.state, { it::class }) { s ->
+    Column(Modifier.fillMaxWidth()) {
+        when (s) {
+            Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
+            is Load.Failed -> Problem(s.message, onRetry = load::retry)
+            is Load.Done -> content(s.value)
+        }
+    }
 }
 
 @Composable
@@ -143,87 +166,146 @@ private fun MovieNightPage(width: Int) {
     fun redraw() { Lounge.night = null; Lounge.nightSeed += 1; seed = Lounge.nightSeed }
     val b = Lounge.night
     val champion = b?.champion
+    val duel = remember { Duel() }
+    val still = LocalStill.current
+    val scope = rememberCoroutineScope()
+    /** Puts [next] in place of what stands there; its two come in from both sides and meet. */
+    suspend fun bring(next: Bracket) {
+        if (!still && next.champion == null) duel.apart.snapTo(1f)
+        duel.push.snapTo(0f)
+        Lounge.night = next
+        duel.apart.animateTo(0f, tween(Motion.PAGE, easing = Motion.arrive))
+    }
+    /** The winner pushes the line across the other one, stands alone for a beat, and the next two close in. With less movement asked for it is done at once. */
+    fun pick(left: Boolean) {
+        val was = Lounge.night ?: return
+        if (duel.busy) return
+        if (still) { Lounge.night = was.pick(left); return }
+        val whole = if (left) 1f else -1f
+        duel.busy = true
+        scope.launch {
+            try {
+                duel.push.animateTo(whole, tween(Motion.PAGE, easing = Motion.arrive))
+                duel.push.animateTo(whole, tween(Motion.QUICK))
+            } finally {
+                // A page left half way keeps the pick.
+                duel.busy = false
+                if (!isActive && Lounge.night === was) Lounge.night = was.pick(left)
+            }
+            if (Lounge.night === was) bring(was.pick(left))
+        }
+    }
     // A winner counts once towards the Host badge, however often its page is looked at.
     LaunchedEffect(champion?.id) {
         if (champion != null && !Lounge.nightCounted) { Lounge.nightCounted = true; Lounge.setCount(env, "nights", Lounge.count(env, "nights") + 1) }
     }
     LoungePage("Movie Night", if (champion == null) "Pick the one you'd rather watch tonight." else null, Trophy) {
-        val s = state
-        when {
+        Arrive(state, { it::class }) { s -> Column(Modifier.fillMaxWidth()) { when {
             s is Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
             s is Load.Failed -> Problem(s.message, onRetry = { tick++ })
             empty || b == null -> EmptyNote("Not enough unwatched films", "Movie Night needs four films this profile has not seen. Add more to Silo and try again.")
-            champion != null -> {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
-                    Art(env.catalog.imageUrl(champion.backdropUrl), champion.title, Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xCC000000))))
-                    MarqueeText("Tonight's winner", 28.sp, Modifier.align(Alignment.BottomStart).padding(12.dp), color = Color.White, shadow = true)
-                }
-                Gap(h = 12.dp)
-                T(champion.title, Type.headline, maxLines = 2)
-                MetaLine(champion)
-                Gap(h = 12.dp)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(if (champion.progress != null) "Resume" else "Play", Icons.play, primary = true, onClick = { env.start(champion, PlayRequest(champion.playTarget)) })
-                    PillButton("More info", Icons.info, onClick = { nav.open(Page.Title(champion.detailTarget, champion.title)) })
-                    PillButton("Replay the final", Icons.restart, onClick = { Lounge.night = b.undo(); Lounge.nightCounted = true })
-                    PillButton("New draw", Icons.shuffle, onClick = { redraw() })
-                }
-                Gap(h = 8.dp)
-                val beaten = b.seeds.filter { it.id in b.out }.map { it.title }
-                if (beaten.isNotEmpty()) T("It saw off " + beaten.dropLast(1).joinToString(", ") + (if (beaten.size > 1) " and " else "") + beaten.last() + ".", Type.caption, color = G.inkDim)
-            }
+            champion != null -> Winner(b, champion, width, onReplay = { Lounge.night = b.undo(); Lounge.nightCounted = true }, onDraw = { redraw() })
             else -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     T(b.round, Type.label, Modifier.weight(1f), color = G.inkDim)
-                    // One pip for each match: played, this one, still to come.
+                    // One pip for each match: played, this one, still to come. This one fills as its winner takes the picture.
+                    val won by remember(duel) { derivedStateOf { kotlin.math.abs(duel.push.value) > 0.5f } }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         repeat(b.matches) { m ->
-                            Box(Modifier.size(if (m == b.match) 10.dp else 7.dp).background(if (m < b.match) G.accentLine else androidx.compose.ui.graphics.SolidColor(if (m == b.match) G.ink else G.fill(0.25f)), CircleShape))
+                            Box(Modifier.size(if (m == b.match) 10.dp else 7.dp).background(if (m < b.match || m == b.match && won) G.accentLine else androidx.compose.ui.graphics.SolidColor(if (m == b.match) G.ink else G.fill(0.25f)), CircleShape))
                         }
                     }
                 }
                 Gap(h = 12.dp)
-                val pair = b.pair ?: return@LoungePage
-                // Two pictures that meet on a slanted line, as on the Lounge's own card: each half, with the words under it, is a button.
-                val high = if (isWide(width)) (windowHigh() - 330).coerceIn(200, 820) else (windowHigh() - 470).coerceIn(200, 420)
-                Box(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth()) {
-                        Contender(pair.first, high, true, Modifier.weight(1f)) { Lounge.night = b.pick(true) }
-                        Contender(pair.second, high, false, Modifier.weight(1f)) { Lounge.night = b.pick(false) }
+                val pair = b.pair
+                if (pair != null) {
+                    // Two pictures that meet on a slanted line, as on the Lounge's own card: each half, with the words under it, is a button.
+                    val high = if (isWide(width)) (windowHigh() - 330).coerceIn(200, 820) else (windowHigh() - 470).coerceIn(200, 420)
+                    val closing by remember(duel) { derivedStateOf { duel.apart.value > 0f } }
+                    Box(Modifier.fillMaxWidth().then(if (closing) Modifier.clipToBounds() else Modifier)) {
+                        Row(Modifier.fillMaxWidth()) {
+                            Contender(pair.first, high, true, duel, Modifier.weight(1f)) { pick(true) }
+                            Contender(pair.second, high, false, duel, Modifier.weight(1f)) { pick(false) }
+                        }
+                        MarqueeText("VS", Type.display.fontSize, Modifier.fillMaxWidth().padding(top = (high / 2 - if (isWide(width)) 32 else 24).dp).clearAndSetSemantics {}
+                            .graphicsLayer { alpha = (1f - kotlin.math.abs(duel.push.value) * 3f).coerceAtLeast(0f) * (1f - duel.apart.value) }, color = Color.White, align = TextAlign.Center, shadow = true)
                     }
-                    MarqueeText("VS", Type.display.fontSize, Modifier.fillMaxWidth().padding(top = (high / 2 - if (isWide(width)) 32 else 24).dp).clearAndSetSemantics {}, color = Color.White, align = TextAlign.Center, shadow = true)
                 }
                 Gap(h = 16.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (b.match > 0) Chip("Undo last pick") { Lounge.night = b.undo() }
+                    if (b.match > 0) Chip("Undo last pick") { if (!duel.busy) scope.launch { bring(b.undo()) } }
                     Chip("New draw") { redraw() }
                 }
             }
-        }
+        } } }
     }
 }
 
-/** Round at the outer side alone. At the inner side it lets the picture reach past the middle, as far as the slanted line leans. */
-private class OuterCorners(private val left: Boolean, private val r: androidx.compose.ui.unit.Dp, private val past: androidx.compose.ui.unit.Dp) : androidx.compose.ui.graphics.Shape {
-    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline = with(density) {
-        val c = androidx.compose.ui.geometry.CornerRadius(r.toPx()); val none = androidx.compose.ui.geometry.CornerRadius.Zero; val p = past.toPx()
-        androidx.compose.ui.graphics.Outline.Rounded(if (left) androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width + p, size.height, c, none, none, c)
-        else androidx.compose.ui.geometry.RoundRect(-p, 0f, size.width, size.height, none, c, c, none))
-    }
-}
+/** The two pictures of a match. [push]: how far the winner has moved the line between them, to 1 for the left one and to -1 for the right one. [apart]: how far the next two still stand from each other, 1 out of the picture and 0 met. */
+private class Duel { val push = Animatable(0f); val apart = Animatable(0f); var busy = false }
 
-/** One of the two: its half of the picture, [high] dp high and cut on the slant where the other begins, and its name and facts under it. */
+/** The film the night ended on: its picture, its name, and Play. */
 @Composable
-private fun Contender(item: Item, high: Int, left: Boolean, modifier: Modifier, onPick: () -> Unit) {
+private fun Winner(b: Bracket, champion: Item, width: Int, onReplay: () -> Unit, onDraw: () -> Unit) {
+    val env = LocalEnv.current
+    val nav = LocalNav.current
+    val low = windowHigh() < 480
+    Box(Modifier.fillMaxWidth().height((windowHigh() * if (low) 0.5f else if (isWide(width)) 0.56f else 0.44f).coerceIn(184f, 620f).dp).clip(RoundedCornerShape(G.rPanel))) {
+        app.aurora.touch.design.HeroArt(env.catalog.imageUrl(champion.backdropUrl ?: champion.posterUrl), champion.title, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.24f, 0.08f, 0.84f, 0.56f), app.aurora.touch.design.Melt(), grey = G.mono)
+        val shade = G.artShade
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.36f to shade.copy(alpha = 0f), 0.72f to shade.copy(alpha = 0.72f), 1f to shade.copy(alpha = 0.94f))))
+        app.aurora.touch.design.OnArt { Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (isWide(width) && !low) 24.dp else 16.dp)) {
+            T("Tonight's winner", Type.label)
+            T(champion.title, if (low) Type.page else Type.display, Modifier.semantics { heading() }, maxLines = 2, shadow = true)
+            Gap(h = 4.dp)
+            app.aurora.touch.design.FactsLine(champion)
+        } }
+    }
+    Gap(h = 16.dp)
+    val play: @Composable (Modifier) -> Unit = { m -> app.aurora.touch.design.PlayPill(if (champion.progress != null) "Resume" else "Play", m) { env.start(champion, PlayRequest(champion.playTarget)) } }
+    if (!isWide(width)) { play(Modifier.fillMaxWidth()); Gap(h = 8.dp) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (isWide(width)) play(Modifier.widthIn(min = 200.dp))
+        PillButton("More info", onClick = { nav.open(Page.Title(champion.detailTarget, champion.title)) })
+        PillButton("New draw", onClick = onDraw)
+        PillButton("Replay", onClick = onReplay, label = "Replay the final")
+    }
+    val beaten = b.seeds.filter { it.id in b.out }.map { it.title }
+    if (beaten.isNotEmpty()) T("It saw off " + beaten.dropLast(1).joinToString(", ") + (if (beaten.size > 1) " and " else "") + beaten.last() + ".", Type.body, Modifier.padding(top = 16.dp))
+}
+
+/** Round at the outer side. At the inner side it lets the picture reach [past] the middle, as far as the slanted line leans; the more of the page it has won ([won], 0 to 1) the rounder that side is too. */
+private class OuterCorners(private val left: Boolean, private val r: androidx.compose.ui.unit.Dp, private val past: androidx.compose.ui.unit.Dp, private val won: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline = with(density) {
+        val c = androidx.compose.ui.geometry.CornerRadius(r.toPx()); val inner = androidx.compose.ui.geometry.CornerRadius(r.toPx() * won); val p = past.toPx()
+        androidx.compose.ui.graphics.Outline.Rounded(if (left) androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width + p, size.height, c, inner, inner, c)
+        else androidx.compose.ui.geometry.RoundRect(-p, 0f, size.width, size.height, inner, c, c, inner))
+    }
+}
+
+/** One of the two: its half of the picture, [high] dp high and cut on the slant where the other begins, and its name and facts under it. The winner's half grows over the other's as [duel] says. */
+@Composable
+private fun Contender(item: Item, high: Int, left: Boolean, duel: Duel, modifier: Modifier, onPick: () -> Unit) {
     val env = LocalEnv.current
     val wide = isWide(windowWide())
     val r = G.rPanel
-    Column(modifier.tap("${item.title}. Pick as the winner", null, onPick)) {
-        Box(Modifier.fillMaxWidth().height(high.dp).clip(OuterCorners(left, r, 40.dp))) {
-            app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize().half(left, if (wide) 40.dp else 20.dp), androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.76f, 0.62f), app.aurora.touch.design.Melt(), grey = G.mono)
+    val lean = if (wide) 40.dp else 20.dp
+    val side = if (left) 1f else -1f
+    val winning by remember(duel, left) { derivedStateOf { duel.push.value * side > 0f } }
+    Column(modifier.zIndex(if (winning) 1f else 0f).graphicsLayer { translationX = -side * size.width * duel.apart.value }.tap("${item.title}. Pick as the winner", null, onPick)) {
+        Box(Modifier.fillMaxWidth().height(high.dp).layout { m, c ->
+            // The line stands where both sizes end; at the end of its way it has left the page with its whole lean.
+            val won = duel.push.value * side
+            val w = (c.maxWidth * (1f + won) + lean.toPx() * won).roundToInt().coerceAtLeast(1)
+            val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+            layout(c.maxWidth, p.height) { p.place(if (left) 0 else c.maxWidth - w, 0) }
+        }.graphicsLayer {
+            val won = (duel.push.value * side).coerceAtLeast(0f)
+            clip = true; shape = OuterCorners(left, r, 40.dp - (40.dp + lean) * won, won)
+        }) {
+            app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize().half(left, lean), androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.76f, 0.62f), app.aurora.touch.design.Melt(), grey = G.mono)
         }
-        Column(Modifier.fillMaxWidth().padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - (-duel.push.value * side * 1.6f).coerceIn(0f, 1f) }.padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             T(item.title, if (wide) Type.page else Type.tile, maxLines = 2)
             T(listOfNotNull(item.year?.toString(), minutes(item)).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
             T(listOfNotNull(item.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() }, item.ratingImdb?.let { "$it IMDb" }?.takeIf { wide }).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
@@ -254,86 +336,82 @@ private fun QuizPage(width: Int) {
     var timed by remember { mutableStateOf(Lounge.count(env, "quizNoClock") == 0) }
     var paused by rememberSaveable { mutableStateOf(false) }
     LoungePage("Quiz Night", null, QuizTint) {
-        when (val l = load.state) {
-            Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
-            is Load.Failed -> Problem(l.message, onRetry = load::retry)
-            is Load.Done -> {
-                val qs = l.value
-                val q = qs.getOrNull(index)
-                when {
-                    qs.size < 3 -> EmptyNote("Not enough films for a quiz yet", "Quiz Night writes its questions from the films on your server. It needs a few more of them.")
-                    q == null -> {
-                        LaunchedEffect(seed) { if (score > Lounge.count(env, "quizBest")) Lounge.setCount(env, "quizBest", score) }
-                        Centred {
-                            MarqueeText("Final score", 28.sp, color = QuizTint)
-                            MarqueeText(score.toString(), 84.sp)
-                            T("$right of ${qs.size} right", Type.title)
-                            Gap(h = 4.dp)
-                            T(Quiz.verdict(right, qs.size), Type.body, align = TextAlign.Center)
-                            Gap(h = 4.dp)
-                            T(when { score > bestBefore && bestBefore > 0 -> "A new best. The old one was $bestBefore."; score > bestBefore -> "Your first score on the board."; else -> "Your best: $bestBefore" }, Type.caption)
-                            Gap(h = 16.dp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillButton("New round", Icons.restart, primary = true, onClick = { seed += 1 })
-                                PillButton("Back to the Lounge", onClick = { nav.back() })
-                            }
+        Answer(load) { got ->
+            val qs = got
+            val q = qs.getOrNull(index)
+            when {
+                qs.size < 3 -> EmptyNote("Not enough films for a quiz yet", "Quiz Night writes its questions from the films on your server. It needs a few more of them.")
+                q == null -> {
+                    LaunchedEffect(seed) { if (score > Lounge.count(env, "quizBest")) Lounge.setCount(env, "quizBest", score) }
+                    Centred {
+                        MarqueeText("Final score", 28.sp, color = QuizTint)
+                        MarqueeText(score.toString(), 84.sp)
+                        T("$right of ${qs.size} right", Type.title)
+                        Gap(h = 4.dp)
+                        T(Quiz.verdict(right, qs.size), Type.body, align = TextAlign.Center)
+                        Gap(h = 4.dp)
+                        T(when { score > bestBefore && bestBefore > 0 -> "A new best. The old one was $bestBefore."; score > bestBefore -> "Your first score on the board."; else -> "Your best: $bestBefore" }, Type.caption)
+                        Gap(h = 16.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton("New round", Icons.restart, primary = true, onClick = { seed += 1 })
+                            PillButton("Back to the Lounge", onClick = { nav.back() })
                         }
                     }
-                    else -> {
-                        // The clock: one tick a second until an answer comes or time is up.
-                        LaunchedEffect(seed, index) { left = Quiz.SECONDS }
-                        LaunchedEffect(seed, index, timed, paused) {
-                            if (!timed || paused) return@LaunchedEffect
-                            while (left > 0 && picked == null) { delay(1000); if (picked == null) left-- }
-                            if (picked == null) picked = -1
-                        }
-                        // The right answer shows for a moment, longer after a miss, then the next question.
-                        LaunchedEffect(seed, index, picked) {
-                            val p = picked ?: return@LaunchedEffect
-                            delay(if (p == q.answer) 1500 else 2800)
-                            picked = null; index++
-                        }
-                        fun answer(i: Int) {
-                            if (picked != null) return
-                            gained = Quiz.points(i == q.answer, if (timed) left else Quiz.SECONDS / 2)
-                            if (i == q.answer) { right++; score += gained }
-                            picked = i
-                        }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                            T("Question ${index + 1} of ${qs.size}", Type.label, Modifier.weight(1f), color = QuizTint)
-                            MarqueeText("$score", 28.sp)
-                            Gap(w = 8.dp)
-                            T("points", Type.caption, Modifier.padding(bottom = 4.dp))
-                        }
-                        Gap(h = 8.dp)
-                        if (timed) TintBar(left / Quiz.SECONDS.toFloat(), if (left <= 5) G.poor else QuizTint, Modifier.fillMaxWidth())
-                        Gap(h = 8.dp)
-                        ClockRow(timed, paused, onTimed = { timed = it; paused = false; Lounge.setCount(env, "quizNoClock", if (it) 0 else 1) }, onPause = { paused = it })
-                        Gap(h = 8.dp)
-                        // A held question is covered, or a pause would be time to think.
-                        if (paused) { Centred { Icon(Icons.clock, null, Modifier.size(48.dp), tint = G.inkDim); Gap(h = 12.dp); T("The quiz is waiting for you", Type.lead); Gap(h = 16.dp); PillButton("Go on", Icons.play, primary = true, onClick = { paused = false }) }; return@LoungePage }
-                        val wide = isWide(width)
-                        if (wide) Row(Modifier.fillMaxWidth()) {
-                            Exhibit(q, Modifier.weight(1f).aspectRatio(16f / 9f))
-                            Gap(w = 16.dp)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                T(q.prompt, Type.headline, maxLines = 3)
-                                q.choices.forEachIndexed { i, c -> Answer("ABCD"[i], c, picked, i, q.answer) { answer(i) } }
-                            }
-                        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Exhibit(q, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                            T(q.prompt, Type.lead, maxLines = 3)
+                }
+                else -> {
+                    // The clock: one tick a second until an answer comes or time is up.
+                    LaunchedEffect(seed, index) { left = Quiz.SECONDS }
+                    LaunchedEffect(seed, index, timed, paused) {
+                        if (!timed || paused) return@LaunchedEffect
+                        while (left > 0 && picked == null) { delay(1000); if (picked == null) left-- }
+                        if (picked == null) picked = -1
+                    }
+                    // The right answer shows for a moment, longer after a miss, then the next question.
+                    LaunchedEffect(seed, index, picked) {
+                        val p = picked ?: return@LaunchedEffect
+                        delay(if (p == q.answer) 1500 else 2800)
+                        picked = null; index++
+                    }
+                    fun answer(i: Int) {
+                        if (picked != null) return
+                        gained = Quiz.points(i == q.answer, if (timed) left else Quiz.SECONDS / 2)
+                        if (i == q.answer) { right++; score += gained }
+                        picked = i
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        T("Question ${index + 1} of ${qs.size}", Type.label, Modifier.weight(1f), color = QuizTint)
+                        MarqueeText("$score", 28.sp)
+                        Gap(w = 8.dp)
+                        T("points", Type.caption, Modifier.padding(bottom = 4.dp))
+                    }
+                    Gap(h = 8.dp)
+                    if (timed) TintBar(left / Quiz.SECONDS.toFloat(), if (left <= 5) G.poor else QuizTint, Modifier.fillMaxWidth())
+                    Gap(h = 8.dp)
+                    ClockRow(timed, paused, onTimed = { timed = it; paused = false; Lounge.setCount(env, "quizNoClock", if (it) 0 else 1) }, onPause = { paused = it })
+                    Gap(h = 8.dp)
+                    // A held question is covered, or a pause would be time to think.
+                    if (paused) { Centred { Icon(Icons.clock, null, Modifier.size(48.dp), tint = G.inkDim); Gap(h = 12.dp); T("The quiz is waiting for you", Type.lead); Gap(h = 16.dp); PillButton("Go on", Icons.play, primary = true, onClick = { paused = false }) }; return@Answer }
+                    val wide = isWide(width)
+                    if (wide) Row(Modifier.fillMaxWidth()) {
+                        Exhibit(q, Modifier.weight(1f).aspectRatio(16f / 9f))
+                        Gap(w = 16.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            T(q.prompt, Type.headline, maxLines = 3)
                             q.choices.forEachIndexed { i, c -> Answer("ABCD"[i], c, picked, i, q.answer) { answer(i) } }
                         }
-                        Gap(h = 12.dp)
-                        val p = picked
-                        T(when {
-                            p == null -> if (timed) "$left seconds. A quick right answer scores more." else "Take your time."
-                            p == q.answer -> "Right. $gained points."
-                            p < 0 -> "Time's up. It was ${q.choices[q.answer]}."
-                            else -> "It was ${q.choices[q.answer]}."
-                        }, Type.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = when { p == null -> G.inkDim; p == q.answer -> G.good; else -> G.ink })
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Exhibit(q, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                        T(q.prompt, Type.lead, maxLines = 3)
+                        q.choices.forEachIndexed { i, c -> Answer("ABCD"[i], c, picked, i, q.answer) { answer(i) } }
                     }
+                    Gap(h = 12.dp)
+                    val p = picked
+                    T(when {
+                        p == null -> if (timed) "$left seconds. A quick right answer scores more." else "Take your time."
+                        p == q.answer -> "Right. $gained points."
+                        p < 0 -> "Time's up. It was ${q.choices[q.answer]}."
+                        else -> "It was ${q.choices[q.answer]}."
+                    }, Type.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = when { p == null -> G.inkDim; p == q.answer -> G.good; else -> G.ink })
                 }
             }
         }
@@ -391,27 +469,23 @@ private fun BlindTicketPage(width: Int) {
     var revealed by rememberSaveable(n) { mutableStateOf(false) }
     val load = rememberLoad(n, Lounge.key(env)) { Lounge.ticket(env, n).sure(env.catalog) { it == null } }
     LoungePage("Blind Ticket", "A film picked for you. No name, no poster, no trailer. Take your seat and find out.", StubRed) {
-        when (val l = load.state) {
-            Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
-            is Load.Failed -> Problem(l.message, onRetry = load::retry)
-            is Load.Done -> {
-                val ticket = l.value
-                if (ticket == null) EmptyNote("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.")
-                else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Stub(ticket, revealed, Modifier.weight(1f, fill = false).widthIn(max = 600.dp))
-                        if (revealed && isWide(width)) {
-                            Gap(w = 16.dp)
-                            Art(env.catalog.imageUrl(ticket.item.posterUrl), ticket.item.title, Modifier.width(130.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
-                        }
+        Answer(load) { got ->
+            val ticket = got
+            if (ticket == null) EmptyNote("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.")
+            else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Stub(ticket, revealed, Modifier.weight(1f, fill = false).widthIn(max = 600.dp))
+                    if (revealed && isWide(width)) {
+                        Gap(w = 16.dp)
+                        Art(env.catalog.imageUrl(ticket.item.posterUrl), ticket.item.title, Modifier.width(130.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
                     }
-                    Gap(h = 16.dp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton("Start the film", Icons.play, primary = true, onClick = { env.start(ticket.item, PlayRequest(ticket.item.playTarget)) })
-                        PillButton("Another ticket", Icons.shuffle, onClick = { n += 1 })
-                        PillButton(if (revealed) "More info" else "Reveal", if (revealed) Icons.info else Icons.eyeOff,
-                            onClick = { if (revealed) nav.open(Page.Title(ticket.item.detailTarget, ticket.item.title)) else revealed = true })
-                    }
+                }
+                Gap(h = 16.dp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Start the film", Icons.play, primary = true, onClick = { env.start(ticket.item, PlayRequest(ticket.item.playTarget)) })
+                    PillButton("Another ticket", Icons.shuffle, onClick = { n += 1 })
+                    PillButton(if (revealed) "More info" else "Reveal", if (revealed) Icons.info else Icons.eyeOff,
+                        onClick = { if (revealed) nav.open(Page.Title(ticket.item.detailTarget, ticket.item.title)) else revealed = true })
                 }
             }
         }
@@ -535,30 +609,26 @@ private fun ChannelsPage(width: Int) {
     LaunchedEffect(Unit) { while (true) { delay(20_000); now = Lounge.clock() } }
     var sel by rememberSaveable { mutableIntStateOf(0) }
     LoungePage("Channels", "Your films, on air. Every screen in the house sees the same film at the same moment.", G.accent) {
-        when (val l = load.state) {
-            Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
-            is Load.Failed -> Problem(l.message, onRetry = load::retry)
-            is Load.Done -> {
-                val channels = l.value
-                if (channels.isEmpty()) { EmptyNote("Not enough films for channels yet", "A channel needs six films of a kind. Add more films to Silo and the channels fill themselves."); return@LoungePage }
-                val tuned = remember(channels, now) { channels.map { Channels.tune(it, now) } }
-                val at = sel.coerceIn(0, channels.lastIndex)
-                fun join(i: Int) { Lounge.tuneIn(channels[i])?.let { (item, req) -> env.start(item, req) } }
-                val list: @Composable (Modifier) -> Unit = { m ->
-                    Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        channels.forEachIndexed { i, ch -> ChannelRow(ch.number, ch.name, tuned[i], i == at) { sel = i } }
-                    }
+        Answer(load) { got ->
+            val channels = got
+            if (channels.isEmpty()) { EmptyNote("Not enough films for channels yet", "A channel needs six films of a kind. Add more films to Silo and the channels fill themselves."); return@Answer }
+            val tuned = remember(channels, now) { channels.map { Channels.tune(it, now) } }
+            val at = sel.coerceIn(0, channels.lastIndex)
+            fun join(i: Int) { Lounge.tuneIn(channels[i])?.let { (item, req) -> env.start(item, req) } }
+            val list: @Composable (Modifier) -> Unit = { m ->
+                Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    channels.forEachIndexed { i, ch -> ChannelRow(ch.number, ch.name, tuned[i], i == at) { sel = i } }
                 }
-                val t = tuned[at]
-                if (isWide(width)) Row(Modifier.fillMaxWidth()) {
-                    list(Modifier.width(380.dp))
-                    Gap(w = 24.dp)
-                    if (t != null) OnAir(t, now, Modifier.weight(1f)) { join(at) }
-                } else {
-                    if (t != null) OnAir(t, now, Modifier.fillMaxWidth()) { join(at) }
-                    Gap(h = 16.dp)
-                    list(Modifier.fillMaxWidth())
-                }
+            }
+            val t = tuned[at]
+            if (isWide(width)) Row(Modifier.fillMaxWidth()) {
+                list(Modifier.width(380.dp))
+                Gap(w = 24.dp)
+                if (t != null) OnAir(t, now, Modifier.weight(1f)) { join(at) }
+            } else {
+                if (t != null) OnAir(t, now, Modifier.fillMaxWidth()) { join(at) }
+                Gap(h = 16.dp)
+                list(Modifier.fillMaxWidth())
             }
         }
     }
@@ -639,29 +709,25 @@ private fun AdventPage(width: Int) {
     var opened by remember(env.store.profile?.id) { mutableStateOf(Advent.opened(Lounge.adventSaved(env), year)) }
     LoungePage("Advent $year", "A film a night until Christmas Eve. ${opened.size} of ${Advent.DOORS} doors opened.", Color(0xFF5BA8FF)) {
         if (!Advent.inSeason(day0)) { EmptyNote("The calendar hangs in December", "Come back on 1 December for a film a night until Christmas Eve."); return@LoungePage }
-        when (val l = load.state) {
-            Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
-            is Load.Failed -> Problem(l.message, onRetry = load::retry)
-            is Load.Done -> {
-                val across = if (width >= 900) 8 else if (isWide(width)) 6 else 4
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    l.value.chunked(across).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { d ->
-                                AdventDoorTile(d, locked = d.day > upTo, open = d.day in opened, today = d.day == day0.day, Modifier.weight(1f)) {
-                                    when {
-                                        d.day > upTo -> Notice.show("Door ${d.day} opens on ${d.day} December.")
-                                        d.day !in opened -> {
-                                            opened = opened + d.day
-                                            Lounge.saveAdvent(env, Advent.save(opened, year))
-                                            Notice.show(d.item?.let { "Door ${d.day}: ${it.title}" } ?: "Door ${d.day}: a night off. Watch anything you like.")
-                                        }
-                                        else -> d.item?.let { nav.open(Page.Title(it.detailTarget, it.title)) }
+        Answer(load) { got ->
+            val across = if (width >= 900) 8 else if (isWide(width)) 6 else 4
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                got.chunked(across).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { d ->
+                            AdventDoorTile(d, locked = d.day > upTo, open = d.day in opened, today = d.day == day0.day, Modifier.weight(1f)) {
+                                when {
+                                    d.day > upTo -> Notice.show("Door ${d.day} opens on ${d.day} December.")
+                                    d.day !in opened -> {
+                                        opened = opened + d.day
+                                        Lounge.saveAdvent(env, Advent.save(opened, year))
+                                        Notice.show(d.item?.let { "Door ${d.day}: ${it.title}" } ?: "Door ${d.day}: a night off. Watch anything you like.")
                                     }
+                                    else -> d.item?.let { nav.open(Page.Title(it.detailTarget, it.title)) }
                                 }
                             }
-                            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
+                        repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -725,8 +791,8 @@ private fun YearPage(width: Int) {
     val nav = LocalNav.current
     val load = rememberLoad(Lounge.key(env)) { Lounge.history(env) }
     val day0 = today()
-    SkyBox {
-        when (val l = load.state) {
+    SkyBox { Arrive(load.state, { it::class }) { l ->
+        when (l) {
             Load.Waiting -> Headed("Your year") { Waiting() }
             is Load.Failed -> Headed("Your year") { Problem(l.message, onRetry = load::retry) }
             is Load.Done -> {
@@ -740,13 +806,15 @@ private fun YearPage(width: Int) {
                 val cards = yearCards(review, name, year == day0.year, isWide(width), G.tints)
                 val i = at.coerceIn(0, cards.lastIndex)
                 val card = cards[i]
+                val still = LocalStill.current
                 Box(Modifier.fillMaxSize()) {
-                    if (card.wall.isNotEmpty()) YearWall(card.wall, width)
-                    else {
-                        card.art?.let { Art(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), placeholder = G.ground) }
-                        // The picture is seen: its shade is for the words, deep at their side and thin at the other.
-                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9101012), 1f to Color(if (isWide(width)) 0x40101012 else 0xA6101012))))
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x99101012), 0.3f to Color(0x00101012), 0.7f to Color(0x00101012), 1f to Color(0xB3101012))))
+                    androidx.compose.animation.Crossfade(card, animationSpec = tween(if (still) 0 else Motion.PAGE), label = "ground") { c ->
+                        if (c.wall.isNotEmpty()) YearWall(c.wall, width)
+                        else Box(Modifier.fillMaxSize()) {
+                            c.art?.let { Art(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), placeholder = G.ground) }
+                            // The picture is seen: its shade is for the bar at the top and for the number at the foot.
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xA6101012), 0.18f to Color(0x33101012), 0.40f to Color(0x40101012), 0.72f to Color(0xCC101012), 1f to Color(0xF2101012))))
+                        }
                     }
                     Headed("Your year", foot = { Column {
                         if (years.size > 1 || year != day0.year) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -764,26 +832,51 @@ private fun YearPage(width: Int) {
                             cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(G.rSmall))) }
                         }
                         Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 24.dp)
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = G.gutter, end = G.gutter, top = if (windowHigh() < 480) 8.dp else 24.dp, bottom = if (windowHigh() < 480) 8.dp else if (app.aurora.touch.design.LocalRoomy.current) 48.dp else 24.dp)
                                 .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = if (card.wall.isNotEmpty()) Arrangement.Bottom else Arrangement.Center,
+                            // Every page of the year says its number at the foot, on its films.
+                            verticalArrangement = Arrangement.Bottom,
                         ) { card.content(this) }
                     } }
                 }
             }
         }
-    }
+    } }
 }
 
+/** A figure with what it means under it, and what bears it out: a chart below, or beside it where the window is low. */
 @Composable
-private fun Kicker(text: String, tint: Color) = T(text, Type.label, color = Color.White)
+private fun ColumnScope.Told(figure: String, means: String, share: Float, chart: @Composable ColumnScope.() -> Unit) {
+    if (windowHigh() < 480) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) { Figure(figure); T(means, Type.headline, color = Color.White) }
+        Column(Modifier.weight(1f), content = chart)
+    } else { Figure(figure, share); T(means, Type.headline, color = Color.White); Gap(h = 16.dp); chart() }
+}
 
+/** The size in sp at which words that are [at] px wide in 84 sp run across [room] px, as long as they stand no higher than [high] px. [sp] is how many px one sp is. */
+internal fun figureSp(at: Float, room: Float, high: Float, sp: Float): Float = minOf(84f * room / at.coerceAtLeast(1f), high / sp)
+
+/** The number or the name a page is about, across the width of it: one line where it stands at 84 sp or more, else a line for each word. */
 @Composable
-private fun BigStat(number: String, label: String, tint: Color, size: Int) {
-    Column {
-        MarqueeText(number, size.sp, color = Color.White, shadow = true)
-        T(label, Type.caption, color = G.ink)
+private fun Figure(text: String, share: Float = 0.36f) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val pen = rememberTextMeasurer()
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val style = Type.number
+    val room = constraints.maxWidth.toFloat()
+    val high = with(d) { (windowHigh() * share).dp.toPx() }
+    val (words, size) = remember(text, room, high, style, d) {
+        val sp = with(d) { style.fontSize.toPx() } / 84f
+        fun wide(w: String) = pen.measure(w, style, softWrap = false, maxLines = 1).size.width + 1f
+        val one = figureSp(wide(text), room, high, sp)
+        if (one >= 84f || ' ' !in text) listOf(text) to one
+        else text.split(' ').let { all -> all to figureSp(all.maxOf(::wide), room, high / all.size * 1.4f, sp) }
     }
+    // Set tight, and without the room a line keeps for tails where the word has none: the words under it belong to it.
+    val tails = words.last().any { it in "gjpqy" }
+    androidx.compose.foundation.text.BasicText(words.joinToString("\n"), Modifier.layout { m, c ->
+        val p = m.measure(c); val cut = (size.sp.toPx() * if (tails) 0.02f else 0.14f).roundToInt()
+        layout(p.width, p.height - cut) { p.place(0, 0) }
+    }, style = style.copy(color = Color.White, fontSize = size.sp, lineHeight = size.sp, shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), blurRadius = 16f)), softWrap = false)
 }
 
 /** Bars across the page, the longest full width: genres and decades. */
@@ -826,7 +919,7 @@ private fun Remembered(label: String, item: Item, note: String, tint: Color, mod
     Column(modifier) {
         Art(env.catalog.imageUrl(item.tall()), item.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
         Gap(h = 8.dp)
-        Kicker(label, tint)
+        T(label, Type.label, color = Color.White)
         T(item.title, Type.label, maxLines = 2)
         T(note, Type.caption, color = G.inkDim, maxLines = 1)
     }
@@ -835,95 +928,80 @@ private fun Remembered(label: String, item: Item, note: String, tint: Color, mod
 /** The cards for one year, as on the TV. A card with nothing to say is left out. */
 private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boolean, tints: List<Color>): List<YearCard> {
     val whose = if (name.isBlank()) "Your" else "$name's"
-    val big = 84
-    val mid = if (wide) 56 else 40
     if (r.empty) return listOf(YearCard(tints[0], null, "Nothing watched in ${r.year} yet.") {
-        Kicker("$whose year", tints[0])
-        MarqueeText("${r.year}", big.sp)
-        T(if (running) "Nothing watched yet this year. Play something and this page starts to fill." else "Nothing in your watch history for ${r.year}.", Type.title)
+        Figure("${r.year}")
+        T(if (running) "Nothing watched yet this year. Play something and this page starts to fill." else "Nothing in your watch history for ${r.year}.", Type.title, color = Color.White)
     })
     val out = ArrayList<YearCard>()
-    fun card(art: String?, spoken: String, content: @Composable ColumnScope.(Color) -> Unit) {
+    val posters = r.wall.filter { it.tall() != null }.distinctBy { it.tall() }
+    /** A page stands on the posters of the films it speaks of; where they are too few for a wall, on one picture. */
+    fun card(films: List<Item>, art: String?, spoken: String, content: @Composable ColumnScope.(Color) -> Unit) {
         val tint = tints[out.size % tints.size]
-        out += YearCard(tint, art, spoken) { content(tint) }
+        out += YearCard(tint, art ?: posters.firstNotNullOfOrNull { it.wide() }, spoken, films.takeIf { it.size >= 3 }.orEmpty()) { content(tint) }
     }
     val span = listOfNotNull(r.first, r.latest.takeIf { it?.id != r.first?.id })
     // The year is said once, as large as the page lets it be, on the films themselves.
-    out += YearCard(tints[0], null, "$whose ${r.year}. ${plural(r.titles, "title")}.", r.wall.filter { it.tall() != null }.distinctBy { it.tall() }) {
-        MarqueeText("${r.year}", Type.number.fontSize * if (wide) 2.8f else 1.8f, color = Color.White, shadow = true)
+    card(posters, null, "$whose ${r.year}. ${plural(r.titles, "title")}.") {
+        Figure("${r.year}")
         T(plural(r.titles, "title") + (if (running) " so far" else "") + (if (span.size == 2) ", from ${span[0].title} to ${span[1].title}." else "."), Type.title, color = Color.White, maxLines = 3)
     }
-    card(r.first?.wide(), "${plural(r.films, "film")}, ${r.series} series, ${plural(r.filmHours, "hour")} of film.") { tint ->
-        Kicker("The numbers", tint)
-        Gap(h = 8.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            BigStat("${r.titles}", if (r.titles == 1) "title" else "titles", tint, mid)
-            BigStat("${r.films}", if (r.films == 1) "film" else "films", tint, mid)
-            BigStat("${r.series}", "series", tint, mid)
-        }
-        Gap(h = 16.dp)
-        if (r.filmHours > 0) T(plural(r.filmHours, "hour") + " of film" + (if (r.filmHours >= 48) ": ${oneDecimal(r.filmHours / 24.0)} days end to end." else "."), Type.title)
+    // One number to a page: what was watched, then how long it took.
+    if (r.films > 0) card(posters.filter { !it.isSeries && !it.isEpisode }, r.first?.wide(), "${plural(r.films, "film")}.") {
+        Figure("${r.films}")
+        T(if (r.films == 1) "film watched" else "films watched", Type.headline, color = Color.White)
+        r.best?.takeIf { !it.isSeries && !it.isEpisode }?.let { b -> (b.ratingImdb ?: b.ratingTmdb)?.let { T("The best scored: ${b.title}, ${oneDecimal(it)} out of 10.", Type.title, color = Color.White, maxLines = 2) } }
     }
-    if (r.genres.isNotEmpty()) card(r.best?.wide(), "Your genre of the year: ${r.genres.first().first}.") { tint ->
-        Kicker("Your genre of the year", tint)
-        MarqueeText(r.genres.first().first, mid.sp, shadow = true, maxLines = 2)
-        Gap(h = 12.dp)
-        Bars(r.genres, tint)
+    if (r.series > 0) card(posters.filter { it.isSeries || it.isEpisode }, r.latest?.wide(), "${r.series} series.") {
+        Figure("${r.series}")
+        T("series followed", Type.headline, color = Color.White)
+    }
+    if (r.filmHours > 0) card(emptyList(), r.longest?.wide(), "${plural(r.filmHours, "hour")} of film.") {
+        Figure("${r.filmHours}")
+        T(if (r.filmHours == 1) "hour of film" else "hours of film", Type.headline, color = Color.White)
+        if (r.filmHours >= 48) T("${oneDecimal(r.filmHours / 24.0)} days end to end.", Type.title, color = Color.White)
+        r.longest?.let { l -> minutes(l)?.let { T("The longest sit: ${l.title}, $it.", Type.title, color = Color.White, maxLines = 2) } }
+    }
+    if (r.genres.isNotEmpty()) card(posters.filter { r.genres.first().first in it.genres }, r.best?.wide(), "Your genre of the year: ${r.genres.first().first}.") { tint ->
+        Told(r.genres.first().first, "your genre of the year", 0.28f) { Bars(if (windowHigh() < 480) r.genres.take(4) else r.genres, tint) }
     }
     r.busiestMonth?.let { m ->
         val day = r.busiestWeekday?.let { WEEKDAYS[it - 1] }
-        card(r.longest?.wide(), "Your busiest month: ${MONTHS[m - 1]}, ${plural(r.months[m - 1], "title")}.") { tint ->
-            Kicker("Your busiest month", tint)
-            MarqueeText(MONTHS[m - 1], mid.sp, shadow = true)
-            Gap(h = 8.dp)
-            MonthChart(r.months, tint)
-            Gap(h = 12.dp)
-            if (day != null) T("${day}s were your day: ${plural(r.weekdays[r.busiestWeekday!! - 1], "title")}.", Type.title)
+        val stamp = "${r.year}-${m.toString().padStart(2, '0')}"
+        card(posters.filter { it.watch?.watchedAt?.startsWith(stamp) == true }, r.longest?.wide(), "Your busiest month: ${MONTHS[m - 1]}, ${plural(r.months[m - 1], "title")}.") { tint ->
+            Told(MONTHS[m - 1], "your busiest month", 0.26f) { MonthChart(r.months, tint) }
+            if (day != null) T("${day}s were your day: ${plural(r.weekdays[r.busiestWeekday!! - 1], "title")}.", Type.title, Modifier.padding(top = 12.dp), color = Color.White)
         }
     }
-    if (r.decades.isNotEmpty()) card(r.oldest?.wide(), "Your favourite era: the ${r.decades.first().first}s.") { tint ->
-        Kicker("Your favourite era", tint)
-        MarqueeText("The ${r.decades.first().first}s", mid.sp, shadow = true)
-        Gap(h = 12.dp)
-        Bars(r.decades.take(5).sortedByDescending { it.first }.map { "${it.first}s" to it.second }, tint)
-        Gap(h = 12.dp)
-        r.oldest?.let { T("The oldest thing you watched: ${it.title} (${it.year}).", Type.title, maxLines = 2) }
+    if (r.decades.isNotEmpty()) card(posters.filter { i -> i.year?.let { it / 10 * 10 } == r.decades.first().first }, r.oldest?.wide(), "Your favourite era: the ${r.decades.first().first}s.") { tint ->
+        Told("${r.decades.first().first}s", "your favourite era", 0.26f) { Bars(r.decades.take(if (windowHigh() < 480) 3 else 5).sortedByDescending { it.first }.map { "${it.first}s" to it.second }, tint) }
+        r.oldest?.let { T("The oldest thing you watched: ${it.title} (${it.year}).", Type.title, Modifier.padding(top = 12.dp), color = Color.White, maxLines = 2) }
     }
     val three = listOfNotNull(
         r.first?.let { Triple("First of the year", it, it.year?.toString().orEmpty()) },
         r.longest?.let { Triple("Longest sit", it, minutes(it).orEmpty()) },
         r.best?.let { Triple("Best scored", it, (it.ratingImdb ?: it.ratingTmdb)?.let { s -> oneDecimal(s) + " out of 10" }.orEmpty()) },
     ).distinctBy { it.second.id }
-    if (three.size >= 2) card(null, "To remember: " + three.joinToString(", ") { "${it.first}, ${it.second.title}" } + ".") { tint ->
-        Kicker(if (three.size == 3) "Three to remember" else "Two to remember", tint)
+    if (three.size >= 2) card(emptyList(), three.last().second.wide(), "To remember: " + three.joinToString(", ") { "${it.first}, ${it.second.title}" } + ".") { tint ->
+        T(if (three.size == 3) "Three to remember" else "Two to remember", Type.page, color = Color.White)
         Gap(h = 12.dp)
-        Row(Modifier.widthIn(max = 560.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.widthIn(max = if (wide) (windowHigh() * 0.9f).dp else 560.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             three.forEach { (label, item, note) -> Remembered(label, item, note, tint, Modifier.weight(1f)) }
-            repeat(3 - three.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    card(r.latest?.wide(), "${plural(r.activeDays, "day")} with something on" + (if (r.streak > 1) ", ${r.streak} days in a row at best." else ".")) { tint ->
-        Kicker("Your habits", tint)
-        Gap(h = 8.dp)
-        val stats = buildList {
-            add("${r.activeDays}" to if (r.activeDays == 1) "day with something on" else "days with something on")
-            if (r.streak > 1) add("${r.streak}" to "days in a row")
-            add("${r.lateNights}" to if (r.lateNights == 1) "late night" else "late nights")
-            if (r.countries > 1) add("${r.countries}" to "countries")
-        }
-        stats.chunked(2).forEach { row ->
-            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { row.forEach { (n, label) -> BigStat(n, label, tint, mid) } }
-        }
-        r.bigDay?.let { (d, n) -> T("Your biggest day: ${d.day} ${MONTHS[d.month.ordinal]}, ${plural(n, "title")}.", Type.title) }
+    card(emptyList(), r.latest?.wide(), "${plural(r.activeDays, "day")} with something on" + (if (r.streak > 1) ", ${r.streak} days in a row at best." else ".")) {
+        Figure("${r.activeDays}")
+        T(if (r.activeDays == 1) "day with something on" else "days with something on", Type.headline, color = Color.White)
+        val more = listOfNotNull(
+            if (r.streak > 1) "${r.streak} days in a row at best" else null,
+            if (r.lateNights > 0) plural(r.lateNights, "late night") else null,
+            if (r.countries > 1) "films from ${r.countries} countries" else null,
+        )
+        if (more.isNotEmpty()) T(more.joinToString(", ").replaceFirstChar { it.uppercase() } + ".", Type.title, color = Color.White)
+        r.bigDay?.let { (d, n) -> T("Your biggest day: ${d.day} ${MONTHS[d.month.ordinal]}, ${plural(n, "title")}.", Type.title, color = Color.White) }
     }
-    card(null, if (running) "${r.year} so far." else "That was ${r.year}.") { tint ->
-        // A wall of what was watched, newest first.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            r.wall.take(if (wide) 7 else 4).forEach { WallPoster(it, Modifier.weight(1f)) }
-        }
-        Gap(h = 16.dp)
-        MarqueeText(if (running) "${r.year} so far" else "That was ${r.year}", mid.sp, shadow = true, maxLines = 2)
-        T(plural(r.titles, "title") + " down. See what they earned you.", Type.title)
+    card(posters.reversed(), null, if (running) "${r.year} so far." else "That was ${r.year}.") {
+        T(if (running) "${r.year} so far" else "That was ${r.year}", Type.display, color = Color.White, maxLines = 2, shadow = true)
+        T(plural(r.titles, "title") + " down. See what they earned you.", Type.title, color = Color.White)
     }
     return out
 }
@@ -942,14 +1020,8 @@ private fun YearWall(items: List<Item>, width: Int) {
                 repeat(across) { x -> Art(env.catalog.imageUrl(items[(y * (across + if (items.size % across == 0) 1 else 0) + x) % items.size].tall()), "", Modifier.weight(1f).aspectRatio(2f / 3f)) }
             } }
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB8101012), 0.16f to Color(0x59101012), 0.42f to Color(0x1F101012), 0.72f to Color(0xD1101012), 1f to Color(0xFA101012))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xC7101012), 0.16f to Color(0x59101012), 0.34f to Color(0x33101012), 0.56f to Color(0xB3101012), 0.72f to Color(0xEB101012), 1f to Color(0xFF101012))))
     }
-}
-
-@Composable
-private fun WallPoster(item: Item, modifier: Modifier) {
-    val env = LocalEnv.current
-    Art(env.catalog.imageUrl(item.tall()), item.title, modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
 }
 
 // ---- Badges ----
@@ -969,21 +1041,72 @@ private fun BadgesPage(width: Int) {
     val load = rememberLoad(Lounge.key(env)) { Badges.all(Lounge.badgeFacts(env), Lounge.zone()) }
     val done = (load.state as? Load.Done)?.value
     LoungePage("Badges", done?.let { b -> b.count { it.earned }.let { e -> "$e of ${b.size} earned" + if (e == b.size) ". A full set." else "" } }, Color(0xFFF2C94C)) {
-        when (val l = load.state) {
-            Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
-            is Load.Failed -> Problem(l.message, onRetry = load::retry)
-            is Load.Done -> {
-                val across = if (width >= 900) 6 else if (isWide(width)) 5 else 3
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    l.value.chunked(across).forEach { row ->
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { b -> BadgeCell(b, G.accent, isWide(width), Modifier.weight(1f).fillMaxHeight()) }
-                            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
+        Answer(load) { all ->
+            // The one nearest to being earned opens the page, with what it still asks for; the rest are an even set.
+            // A tablet has room for the three nearest side by side.
+            val near = nearestBadges(all, if (width >= 840) 3 else if (isWide(width)) 2 else 1)
+            if (near.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { near.forEach { NextBadge(it, Modifier.weight(1f).fillMaxHeight()) } }
+                Gap(h = 8.dp)
+            }
+            val rest = all - near.toSet()
+            val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
+            val across = badgeColumns(rest.size, if (large) (width / 180).coerceIn(2, 6) else if (width >= 840) 8 else if (isWide(width)) 6 else if (width >= 400) 4 else 3)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rest.chunked(across).forEach { row ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { b -> BadgeCell(b, G.accent, isWide(width), Modifier.weight(1f).fillMaxHeight()) }
+                        repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
+    }
+}
+
+/** The [n] badges furthest along that are not earned yet, the nearest first. None that has not been begun. */
+internal fun nearestBadges(all: List<Badge>, n: Int): List<Badge> = all.filter { !it.earned && it.progress > 0f }.sortedByDescending { it.progress }.take(n)
+
+/** The columns, [most] at most and two fewer at least, that leave the fewest gaps in the last row of [n] badges. */
+internal fun badgeColumns(n: Int, most: Int): Int = (most downTo maxOf(2, most - 2)).minBy { (it - n % it) % it }
+
+/** What to do for the next badge: its mark large, its name, and how far along the profile is. */
+@Composable
+private fun NextBadge(b: Badge, modifier: Modifier) = Row(
+    modifier.clip(RoundedCornerShape(G.rPanel)).background(G.surface).semantics(mergeDescendants = true) {}.padding(16.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    BadgeMark(b, G.accent, 96.dp)
+    Column(Modifier.weight(1f)) {
+        T("Nearly yours", Type.label, color = G.inkDim)
+        T(b.name, Type.sheet, Modifier.semantics { heading() }, maxLines = 2)
+        Gap(h = 4.dp)
+        T(b.how, Type.body, maxLines = 3)
+        b.count?.let { T(it, Type.label, Modifier.padding(top = 4.dp)) }
+    }
+}
+
+/** A badge's mark: whole and lit once earned, else a ring that says how far along. */
+@Composable
+private fun BadgeMark(b: Badge, tint: Color, size: androidx.compose.ui.unit.Dp) {
+    val rest = G.fill(0.15f)
+    val off = G.surfaceHi
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = 4.dp.toPx()
+            val inset = Offset(w / 2, w / 2)
+            val arc = Size(this.size.width - w, this.size.height - w)
+            if (b.earned) {
+                drawCircle(tint, this.size.minDimension / 2 - w)
+                drawCircle(tint.copy(alpha = 0.45f), this.size.minDimension / 2 - w / 2, style = Stroke(w))
+            } else {
+                drawCircle(off, this.size.minDimension / 2 - w)
+                drawArc(rest, 0f, 360f, false, inset, arc, style = Stroke(w))
+                // How far along, clockwise from the top.
+                if (b.progress > 0f) drawArc(tint, -90f, 360f * b.progress, false, inset, arc, style = Stroke(w, cap = StrokeCap.Round))
+            }
+        }
+        Icon(badgeIcon(b.icon), null, Modifier.size(size * 0.4f), tint = if (b.earned) G.on(tint) else G.muted)
     }
 }
 
@@ -993,30 +1116,13 @@ private fun BadgeCell(b: Badge, tint: Color, large: Boolean, modifier: Modifier)
     Column(
         modifier.clip(RoundedCornerShape(G.rCard)).background(if (b.earned) tint.copy(alpha = 0.16f).compositeOver(G.surface) else G.surface)
             .tap("${b.name}, $state. ${b.how}", null) { Notice.show(if (b.earned) "${b.name}: earned." else "${b.name}: ${b.how.replaceFirstChar { it.lowercase() }}.") }
-            .padding(vertical = if (large) 24.dp else 12.dp, horizontal = 8.dp),
+            .padding(vertical = if (large) 24.dp else 12.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val rest = G.fill(0.15f)
-        val off = G.surfaceHi
-        Box(Modifier.size(if (large) 88.dp else 54.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = 4.dp.toPx()
-                val inset = Offset(w / 2, w / 2)
-                val arc = Size(size.width - w, size.height - w)
-                if (b.earned) {
-                    drawCircle(tint, size.minDimension / 2 - w)
-                    drawCircle(tint.copy(alpha = 0.45f), size.minDimension / 2 - w / 2, style = Stroke(w))
-                } else {
-                    drawCircle(off, size.minDimension / 2 - w)
-                    drawArc(rest, 0f, 360f, false, inset, arc, style = Stroke(w))
-                    // How far along, clockwise from the top.
-                    if (b.progress > 0f) drawArc(tint, -90f, 360f * b.progress, false, inset, arc, style = Stroke(w, cap = StrokeCap.Round))
-                }
-            }
-            Icon(badgeIcon(b.icon), null, Modifier.size(if (large) 36.dp else 22.dp), tint = if (b.earned) G.on(tint) else G.muted)
-        }
+        BadgeMark(b, tint, if (large) 80.dp else 54.dp)
         Gap(h = 8.dp)
-        T(b.name, Type.label, maxLines = 2, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
+        // Every tile holds two lines of name, so all rows are of one height.
+        T(b.name, Type.label, maxLines = 2, minLines = 2, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
         T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, maxLines = 1, color = if (b.earned) G.inkDim else G.muted)
     }
 }
@@ -1064,7 +1170,7 @@ private fun TonightPage(width: Int) {
             SectionTab("Pick up again", mode == "continue") { mode = "continue" }
         }
         Gap(h = 16.dp)
-        when (val s = state) {
+        Arrive(state, { it::class }) { s -> Column(Modifier.fillMaxWidth()) { when (s) {
             Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
             is Load.Failed -> Problem(s.message, onRetry = { scope.launch { state = Load.Waiting; fill() } })
             is Load.Done -> if (pick == null) EmptyNote("That's every pick for now", if (mode == "continue") "Nothing is in progress. Try For you." else "You've passed on everything Silo had in mind. Come back later or start again.")
@@ -1093,6 +1199,6 @@ private fun TonightPage(width: Int) {
                 if (width >= 840) Row { picture(Modifier.weight(3f)); Gap(w = 24.dp); words(Modifier.weight(2f)) }
                 else { picture(Modifier.fillMaxWidth()); Gap(h = 12.dp); words(Modifier.fillMaxWidth()) }
             }
-        }
+        } } }
     }
 }

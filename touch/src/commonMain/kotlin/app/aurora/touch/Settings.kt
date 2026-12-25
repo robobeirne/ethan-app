@@ -72,7 +72,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Silo's groups of settings, in the web app's order, as the TV lists them. */
-enum class SettingsSection(val title: String) { Playback("Playback"), People("Children and easy use"), Appearance("Appearance"), Home("Home and discovery"), Account("Account"), App("This app") }
+enum class SettingsSection(val title: String) { Playback("Playback"), People("Profiles and kids"), Appearance("Appearance"), Home("Home and discovery"), Account("Account"), App("This app") }
 
 /** A page of settings. [web] is its path under /settings on Silo's web app. */
 class SettingsPage(val id: String, val section: SettingsSection, val title: String, val blurb: String, val web: String = id)
@@ -96,7 +96,8 @@ object SettingsPages {
         SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Languages, size, colour and place of subtitles.", "subtitle-appearance"),
         SettingsPage("downloads", SettingsSection.Playback, "Downloads", "Quality, Wi-Fi and storage."),
         SettingsPage("look", SettingsSection.Appearance, "Look", "The sky, the letters and the colours of the app."),
-        SettingsPage("kids", SettingsSection.People, "Kids and Simple mode", "Pages for a child with an age limit, or large type and three choices."),
+        SettingsPage("kids", SettingsSection.People, "Kids mode", "Pages for a child, with an age limit and a lock."),
+        SettingsPage("simple", SettingsSection.People, "Simple mode", "Large type and three choices, for whoever finds the full app too much."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Cards and title pages", "Scores, title art, spoilers and plots."),
         SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Next Up, watched titles and requests."),
         SettingsPage("libraries", SettingsSection.Home, "Libraries", "Hide libraries you never use."),
@@ -106,7 +107,7 @@ object SettingsPages {
         SettingsPage("app", SettingsSection.App, "About", "This app's version."),
     )
     /** Pages that joined a neighbour: a page kept open from before still finds its rows. */
-    private val joined = mapOf("simple" to "kids", "interface" to "title-pages", "personalize" to "home-screen", "sessions" to "devices")
+    private val joined = mapOf("interface" to "title-pages", "personalize" to "home-screen", "sessions" to "devices")
     fun idOf(id: String): String = joined[id] ?: id
     val byId = all.associateBy { it.id }
 
@@ -127,8 +128,8 @@ object SettingsPages {
         SettingFind("Download quality", "downloads", "smaller copy size"), SettingFind("Download on mobile data", "downloads", "wifi cellular 4g 5g roaming"),
         SettingFind("Delete after watching", "downloads", "storage space remove"), SettingFind(DELETE_ALL, "downloads", "storage space remove free"),
         SettingFind(PLAYS_ON, "devices", "your devices phone tv tablet forget"),
-        SettingFind("Kids mode", "kids", "child children parental control"), SettingFind(PLACE, "kids", "theme look night sea space jungle sweets pages"), SettingFind(GROWN_PIN, "kids", "door lock code sum parental control"), SettingFind("Age limit", "kids", "child children rating certificate pg parental control"),
-        SettingFind("Simple mode", "kids", "easy large grandparents pin"),
+        SettingFind("Kids mode", "kids", "child children parental control lock hand over family age limit profile"), SettingFind(PLACE, "kids", "theme look night sea space jungle sweets pages"), SettingFind(GROWN_PIN, "kids", "door lock code sum parental control"), SettingFind("Age limit", "kids", "child children rating certificate pg parental control"),
+        SettingFind("Simple mode", "simple", "easy large grandparents pin"),
         SettingFind("Score on cards", "title-pages", "imdb rotten tomatoes rating"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
@@ -495,9 +496,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             "kids" -> {
                 val name = env.store.profile?.name ?: "this profile"
                 val auto = if (env.store.profile?.isChild == true) "On for a child's profile, and $name is one." else "On for a child's profile. $name is not one."
-                if (!loading && !lost && data.children.isEmpty() && env.store.profile?.isChild != true)
-                    add(web("Add a child", "Make a profile for them on your server's web page and mark it as a child's. It opens in Kids mode by itself, with an age limit of its own.", "profiles"))
-                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A sum guards Settings, Switch profile and Sign out.", KIDS_MODES, Prefs.kidsMode) { v ->
+                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A PIN guards Settings, Switch profile and Sign out, or ${if (env.deviceLock() != null) "this device's screen lock" else "a sum"}.", KIDS_MODES, Prefs.kidsMode) { v ->
                     val was = KidsMode.on
                     Prefs.chooseKidsMode(v)
                     KidsMode.apply(env, true)
@@ -505,11 +504,14 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                     // A child who knows the times table passes the sum, so the PIN comes with the mode. Closing the pad leaves the sum.
                     if (KidsMode.on && !was && Prefs.grownPin.isEmpty()) GrownUps.offerPin(env)
                 })
+                // The switch itself stands first; whoever wants a profile for the child finds that right under it.
+                if (!loading && !lost && data.children.isEmpty() && env.store.profile?.isChild != true)
+                    add(web("Add a child", "Make a profile for them on your server's web page and mark it as a child's. It opens in Kids mode by itself, with an age limit of its own.", "profiles"))
                 fun level(who: String, now: String, set: (String) -> Unit) = SRow.Pick("Age limit" + (if (who.isEmpty()) "" else " for $who"), Kids.level(now).note,
                     app.aurora.silo.discover.KidsLevel.entries.map { it.key to "${it.label}. ${it.note.substringBefore(". ").trimEnd('.')}" }, now, set)
                 // This profile's own limit counts only while its pages are a child's. Until then it is no setting of theirs.
                 if (KidsMode.on) add(level("", Prefs.kidsLevel) { v -> Prefs.chooseKidsLevel(v); KidsMode.fresh() })
-                add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN a sum does. Three wrong tries and the pad rests for half a minute.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
+                add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN ${if (env.deviceLock() != null) "this device's screen lock does" else "a sum does"}. Three wrong tries and the pad rests for half a minute.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
                     if (Prefs.grownPin.isEmpty()) doorPin = true
                     else actions = Triple(GROWN_PIN, listOf("pin" to "Choose another PIN", "sum" to "Remove it and use a sum")) { v ->
                         if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show("A sum opens the door now") }
@@ -521,7 +523,8 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 others.forEach { p -> add(level(p.name, Prefs.levelOf(p.id)) { v -> Prefs.chooseLevelFor(p.id, v); reload++ }) }
                 add(SRow.Go("What passes", "A title passes when its certificate and its advised age are under the limit. Horror never passes. A title with no certificate passes only when it is filed as Family or Kids. Requests are off."))
                 add(SRow.Go("Where the limit counts", "On this device only. Your server's own limit for the profile counts everywhere, and whoever runs the server sets it."))
-                add(SRow.Head("For whoever finds the full app too much"))
+            }
+            "simple" -> {
                 add(SRow.Go("Simple mode", "Large type, large pictures and three choices: Continue, Films and Series. A tap plays. No menus and no settings. A PIN of four digits leads back.", if (Prefs.simple) "On" else "Set up") { settingPin = true })
             }
             "devices" -> {

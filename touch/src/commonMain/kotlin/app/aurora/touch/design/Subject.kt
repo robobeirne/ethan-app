@@ -108,34 +108,52 @@ object Subject {
      * right, no further than [most] of the box, until next to nothing of its [map] is left under them. What would leave the
      * box at the other side counts against it, so the picture never slides its own subject away.
      */
-    fun aside(box: Size, aspect: Float, at: Offset?, map: FloatArray?, free: Rect, words: Float, top: Float, left: Float, foot: Float, most: Float = 0.36f): Rect {
-        val r = place(box, aspect, at, free, left, foot)
+    fun aside(box: Size, aspect: Float, at: Offset?, map: FloatArray?, free: Rect, words: Float, top: Float, left: Float, foot: Float, most: Float = 0.36f, roof: Float = 0f): Rect {
+        val r = place(box, aspect, at, free, left, foot, roof)
         if (map == null || words <= 0f) return r
         var best = r; var least = Float.MAX_VALUE
         val steps = 24; val far = most * box.width
-        for (i in 0..steps) {
-            val x = r.left + (maxOf(far, r.left) - r.left) * i / steps
-            val under = under(map, Rect((0f - x) / r.width, (top * box.height - r.top) / r.height, (words * box.width - x) / r.width, 1f))
-            val lost = under(map, Rect((box.width * 0.97f - x) / r.width, 0f, 1f, 1f))
-            val cost = under + lost * 0.6f + 0.02f * i / steps
-            if (cost < least - 0.004f) { least = cost; best = Rect(Offset(x, r.top), r.size) }
+        // Two things that stand far apart do not fit beside the words at full size. Where the picture melts at its left it need not reach across, so it may be a little smaller.
+        for (z in if (left > 0f) SMALLER else WHOLE) {
+            val w = r.width * z; val h = w / aspect
+            if (h < box.height * (1f - foot)) break
+            val y = if (z == 1f) r.top else height(box, h, at, free, foot, roof)
+            val from = if (z == 1f) r.left else box.width - w
+            for (i in 0..steps) {
+                val x = from + (maxOf(far, from) - from) * i / steps
+                val p = Rect(Offset(x, y), Size(w, h))
+                val lost = under(map, Rect((box.width * 0.985f - x) / w, 0f, 1f, 1f))
+                // A thin thing, as a tower, weighs little and is still seen behind a name: the first few hundredths count most.
+                val under = covered(box, p, map, words, top)
+                val cost = under * 1.3f + minOf(under, 0.04f) * 4f + lost * 0.6f + 0.02f * i / steps + 0.10f * (1f - z)
+                if (cost < least - 0.004f) { least = cost; best = p }
+            }
         }
         return best
+    }
+
+    private val WHOLE = listOf(1f)
+    private val SMALLER = listOf(1f, 0.95f, 0.9f, 0.85f, 0.8f, 0.76f)
+
+    /** How much of the things in a picture that stands at [r] in [box] lies under a column of words, 0 to 1. */
+    fun covered(box: Size, r: Rect, map: FloatArray, words: Float, top: Float): Float =
+        under(map, Rect((0f - r.left) / r.width, (top * box.height - r.top) / r.height, (words * box.width - r.left) / r.width, 1f))
+
+    private fun height(box: Size, h: Float, at: Offset?, free: Rect, foot: Float, roof: Float): Float {
+        val y = if (at == null) 0f else (at.y * h).let { cy -> cy.coerceIn(free.top * box.height, free.bottom * box.height) - cy }
+        return y.coerceIn(minOf(box.height * (1f - foot) - h, 0f), roof * box.height)
     }
 
     /**
      * Where a picture of [aspect] stands behind a box of [box], so that its subject [at] lies inside [free], the part of
      * the box no word covers (in shares of it). It moves no further than it has to. [left] and [foot] say how far the
-     * picture may leave the box bare at its left side and its foot, where the page's ground takes over anyway.
+     * picture may leave the box bare at its left side and its foot, where the page's ground takes over anyway; [roof] the
+     * same at its top, under a page's name and tabs.
      */
-    fun place(box: Size, aspect: Float, at: Offset?, free: Rect, left: Float = 0f, foot: Float = 0f): Rect {
+    fun place(box: Size, aspect: Float, at: Offset?, free: Rect, left: Float = 0f, foot: Float = 0f, roof: Float = 0f): Rect {
         val w = maxOf(box.width, box.height * aspect); val h = w / aspect
-        var x = (box.width - w) / 2f; var y = 0f
-        if (at != null) {
-            val cx = x + at.x * w; val cy = y + at.y * h
-            x += cx.coerceIn(free.left * box.width, free.right * box.width) - cx
-            y += cy.coerceIn(free.top * box.height, free.bottom * box.height) - cy
-        }
-        return Rect(Offset(x.coerceIn(box.width - w, left * box.width), y.coerceIn(box.height * (1f - foot) - h, 0f)), Size(w, h))
+        var x = (box.width - w) / 2f
+        if (at != null) { val cx = x + at.x * w; x += cx.coerceIn(free.left * box.width, free.right * box.width) - cx }
+        return Rect(Offset(x.coerceIn(box.width - w, left * box.width), height(box, h, at, free, foot, roof)), Size(w, h))
     }
 }

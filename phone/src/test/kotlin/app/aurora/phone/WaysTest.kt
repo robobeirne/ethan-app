@@ -152,8 +152,8 @@ abstract class WaysBase(private val device: String) {
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("qqzx"); waitFor("on your server"); snap("empty-search")
         toYou(); find("My List"); onThePage(hasText("My List", substring = true)); waitFor("Collections")
         tap("Collections"); rule.mainClock.advanceTimeBy(800); snap("collections")
-        // What was watched and what was hidden stand together, on History.
-        toYou(); find("History"); tap(hasText("History", substring = true)); waitFor("Not interested")
+        // What was watched and what was hidden stand together, on one page with both in its name.
+        toYou(); find("History and hidden"); tap(hasText("History and hidden", substring = true)); waitFor("Not interested")
         rule.mainClock.advanceTimeBy(800); snap("watched")
         tap("Not interested"); waitFor("Nothing marked Not interested"); rule.mainClock.advanceTimeBy(800); snap("empty-hidden")
     }
@@ -172,13 +172,14 @@ abstract class WaysBase(private val device: String) {
             val line = hasText(f.title) and !hasSetTextAction()
             if (!shows(line)) { missing += "${f.title}: not found"; continue }
             // What is found is the setting itself; the page it lives on opens from its name above it.
-            val page = hasText(SettingsPages.byId[f.page]!!.title) and hasClickAction()
+            val page = hasText(SettingsPages.byId[f.page]!!.title) and hasClickAction() and !hasSetTextAction()
             if (!shows(page)) { missing += "${f.title}: no way to ${f.page}"; continue }
-            rule.onAllNodes(page).onLast().performSemanticsAction(SemanticsActions.OnClick)
+            // Kids mode and Simple mode carry the name of their page: the way to it is the first of the two, the setting stands under it.
+            rule.onAllNodes(page).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             rule.waitForIdle(); rule.mainClock.advanceTimeBy(700)
             val there = runCatching { rule.waitUntil(4_000) { rule.waitForIdle(); rule.onAllNodes(hasText(f.title, substring = true) and !hasSetTextAction()).fetchSemanticsNodes().size >= (if (device == "tablet") 2 else 1) } }.isSuccess
             if (!there) missing += "${f.title}: not on ${f.page}"
-            if (device != "tablet") { tap("Back"); rule.waitUntilAtLeastOneExists(hasSetTextAction(), 10_000) }
+            if (device != "tablet") { tap("Back"); try { rule.waitUntilAtLeastOneExists(hasSetTextAction(), 10_000) } catch (e: Throwable) { throw AssertionError("no way back from ${f.page}, opened for ${f.title}", e) } }
         }
         assertEquals("settings the search promises and the pages lack", emptyList<String>(), missing)
     }
@@ -228,14 +229,14 @@ abstract class WaysBase(private val device: String) {
     }
 
     @Test fun aGrownUpSetsTheLimitOfAChild() {
-        into(); settings("Kids and Simple mode")
+        into(); settings("Kids mode")
         waitFor("Age limit")
         snap("kids-settings")
         find("Kids"); assertTrue(shows(words("Age limit")))
     }
 
     @Test fun simpleModeAsksForAPinAndOpensOnThreeChoices() {
-        into(); settings("Kids and Simple mode")
+        into(); settings("Simple mode")
         rule.waitUntilAtLeastOneExists(hasText("Simple mode") and hasClickAction(), 10_000)
         rule.onAllNodes(hasText("Simple mode") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Choose a PIN"); digits("2468")

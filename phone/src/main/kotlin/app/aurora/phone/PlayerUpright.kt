@@ -3,6 +3,7 @@ package app.aurora.phone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,7 +93,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
             val edge = if (broad) 32.dp else EDGE
             Column(
                 Modifier.align(Alignment.TopCenter).then(if (broad) Modifier else Modifier.widthIn(max = 640.dp)).fillMaxWidth().rolls().heightIn(min = high).padding(bottom = if (broad) 32.dp else 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = EvenBeat,
             ) {
                 Column(Modifier.fillMaxWidth()) {
                     // Full screen stands at the end of the time bar, where the thumb is.
@@ -120,13 +122,13 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                 }
                 Transport(state, actions, play = if (broad) 128.dp else if (tight) 68.dp else 88.dp, jump = if (broad) 112.dp else if (tight) 60.dp else 72.dp, arrow = if (broad) 76.dp else if (tight) 42.dp else 50.dp, gap = if (broad) 72.dp else 32.dp, Modifier)
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(start = if (broad) edge else 8.dp, end = if (broad) edge else 8.dp, top = if (roomy) 16.dp else if (tight) 0.dp else 4.dp), maxItemsInEachRow = 4,
-                    horizontalArrangement = if (broad) Arrangement.spacedBy(12.dp) else Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(if (broad) 12.dp else if (roomy) 8.dp else 0.dp),
+                    Modifier.fillMaxWidth().padding(start = if (broad) edge else 16.dp, end = if (broad) edge else 16.dp, top = if (tight) 4.dp else 8.dp), maxItemsInEachRow = 4,
+                    horizontalArrangement = Arrangement.spacedBy(if (broad) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (broad) 12.dp else if (tight) 4.dp else 8.dp),
                 ) {
                     val room = Modifier.weight(1f).heightIn(min = if (broad) 96.dp else if (tight) 52.dp else 60.dp)
-                    val each = if (broad) room.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.10f)) else room
+                    val each = room.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.10f))
                     val all = buildList<@Composable () -> Unit> {
-                        add { Tile("Sound and subtitles", Icons.subtitles, each) { onPanel(ChromePanel.Tracks) } }
+                        add { Tile("Subtitles", Icons.subtitles, each, label = "Sound and subtitles", hold = "Subtitles on or off" to actions.subtitles) { onPanel(ChromePanel.Tracks) } }
                         if (state.episode) add { Tile("Episodes", Icons.episodes, each) { onPanel(ChromePanel.Episodes) } }
                         else if (state.others) add { Tile("More to watch", Icons.episodes, each) { onPanel(ChromePanel.Others) } }
                         state.quality?.let { q -> add { Tile("Quality", Icons.layers, each, label = "Quality, now $q", now = q) { onPanel(ChromePanel.Quality) } } }
@@ -134,7 +136,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                         if (state.chapters.size > 1) add { Tile("Chapters", Icons.chapters, each) { onPanel(ChromePanel.Chapters) } }
                         if (state.episode && state.hasNext) add { Tile("Next", Icons.next, each, label = "Next episode", onClick = actions.next) }
                         add { Tile(state.sleep ?: "Sleep timer", Icons.moon, each, label = "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), active = state.sleep != null) { onPanel(ChromePanel.Sleep) } }
-                        if (state.smallWindow) add { Tile("Small window", Icons.pip, each, onClick = actions.smallWindow) }
+                        if (state.smallWindow) add { Tile("Small window", Icons.pip, each, now = "Window", onClick = actions.smallWindow) }
                     }
                     all.forEach { it() }
                     // The last row keeps the columns of the ones above it.
@@ -145,16 +147,32 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
     }
 }
 
-/** One thing to choose: its mark over its word. Where a choice is in force, that stands in the mark's place: "1080p", "1.5×". */
+/**
+ * The page's four parts, one under the other: what plays, what comes and goes, the play button, the tools.
+ * The space above the play button is as deep as the one under it. What comes and goes lies in the first of
+ * them where it fits, so an empty place for it is no hole. The play button stands still either way.
+ */
+private object EvenBeat : Arrangement.Vertical {
+    override fun androidx.compose.ui.unit.Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        if (sizes.size != 4) { var y = 0; sizes.forEachIndexed { i, s -> outPositions[i] = y; y += s }; return }
+        val (head, slot, play, tools) = sizes
+        val free = (totalSize - head - play - tools).coerceAtLeast(0)
+        val over = maxOf(free / 2, minOf(slot, free))
+        outPositions[0] = 0; outPositions[1] = head + (over - slot) / 2
+        outPositions[2] = head + over; outPositions[3] = totalSize - tools
+    }
+}
+
+/** One thing to choose: its mark over its word. Where a choice is in force the word is that choice: "1080p", "1.5×". */
 @Composable
-private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: String = word, active: Boolean = false, now: String? = null, onClick: () -> Unit) = Column(
-    modifier.clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 4.dp),
+private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: String = word, active: Boolean = false, now: String? = null, hold: Pair<String, () -> Unit>? = null, onClick: () -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(G.rCard)).combinedClickable(role = Role.Button, onLongClickLabel = hold?.first, onLongClick = hold?.second, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
 ) {
     Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
-        if (now != null) T(now, Type.title, color = G.ink, maxLines = 1) else Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink)
+        Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink)
     }
-    T(word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 2, align = TextAlign.Center)
+    T(now ?: word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = if (LocalDensity.current.fontScale > 1.2f) 2 else 1, align = TextAlign.Center)
 }
 
 /** One of the picture's touches, told at the first tap on a film. It lies over the picture, stops nothing and goes by itself. */
@@ -170,18 +188,24 @@ private fun TouchRow(icon: ImageVector, how: String, does: String) = Row(
     Column(Modifier.weight(1f, fill = false)) { T(how, Type.label, color = G.ink); T(does, Type.caption, color = G.inkDim) }
 }
 
-/** Upright the next episode is one line in the place for all that comes and goes: it covers no button and not the film. */
+/**
+ * Upright the next episode stands in the place for all that comes and goes: it covers no button and not the
+ * film. Each button says what it does; on a phone they have a line of their own under the words.
+ */
 @Composable
-internal fun NextLine(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit) = Row(
-    Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(G.rPanel)).background(Color(0x1FFFFFFF)).padding(start = 16.dp, end = 8.dp).heightIn(min = 56.dp),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Next episode: $name" }) {
-        T(countLeft?.let { "Next in $it" } ?: "Up next", Type.label, color = G.ink, maxLines = 1)
-        T(name, Type.caption, color = G.inkDim, maxLines = 1)
+internal fun NextLine(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit) = BoxWithConstraints(Modifier.widthIn(max = 640.dp)) {
+    val broad = maxWidth >= 560.dp
+    val words: @Composable (Modifier) -> Unit = { m ->
+        val said = m.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Next episode: $name" }
+        val count = countLeft?.let { "Next in $it" } ?: "Up next"
+        if (broad) Column(said) { T(count, Type.label, color = G.ink, maxLines = 1); T(name, Type.caption, color = G.inkDim, maxLines = 1) }
+        else Row(said, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { T(count, Type.label, color = G.ink, maxLines = 1); T(name, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = 1) }
     }
-    PillButton("Play", primary = true, onClick = onPlay, label = "Play next episode")
-    PillButton(if (over) "Close" else "Credits", onClick = onStay, label = if (over) "Close" else EpisodeEnd.CREDITS)
+    val play: @Composable () -> Unit = { PillButton("Next episode", primary = true, onClick = onPlay, label = "Play next episode") }
+    val stay: @Composable () -> Unit = { PillButton(if (over) "Close" else "Watch credits", onClick = onStay, label = if (over) "Close" else EpisodeEnd.CREDITS) }
+    val plate = Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rPanel)).background(Color(0x1FFFFFFF))
+    if (broad) Row(plate.padding(start = 16.dp, end = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { words(Modifier.weight(1f)); play(); stay() }
+    else Column(plate.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { words(Modifier.padding(horizontal = 8.dp)); app.aurora.touch.EvenButtons { play(); stay() } }
 }
 
 /** A tap on the upright picture brings this, as on its side it brings the bars. The buttons under the film stay the way for a screen reader. */

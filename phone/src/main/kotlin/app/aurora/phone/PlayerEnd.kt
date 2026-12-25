@@ -78,7 +78,7 @@ internal fun EndPage(end: Finale, image: (String?) -> String?, picks: EndPicks, 
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             T("You watched", if (broad) Type.title else Type.meta, color = G.ink)
-            T(end.title, if (broad) Type.display else Type.headline, Modifier.semantics { heading() }, color = G.ink, maxLines = 3)
+            T(end.title, if (broad) Type.display else Type.page, Modifier.semantics { heading() }, color = G.ink, maxLines = 3)
             Spacer(Modifier.height(24.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 end.next?.let { n -> PillButton("Play the next film", Icons.play, { picks.play(n) }, primary = true) }

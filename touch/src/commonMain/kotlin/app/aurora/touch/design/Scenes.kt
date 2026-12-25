@@ -80,8 +80,10 @@ object SceneArt {
                 val w = full.width / density; val h = full.height / density
                 val all = Scenery.of(scene, w, h, part)
                 // A hand's screen shows more ground between the cards than the television does, and space is full of light.
-                // On a phone the bar lies where the new world's edge would rise, so it stays away there.
-                if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); if (w >= 600f) marks(all.drop(4)) }
+                // On a phone the new world's edge rises a little higher, clear of the bar.
+                if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); if (w >= 600f) marks(all.drop(4)) else translate(0f, -34f * density) { marks(all.drop(4)) } }
+                // On a phone a child's page of leaf cards ends early: the floor of the forest fills what is left.
+                else if (scene == Scene.Jungle && part.ground && w < 600f) { marks(all); marks(app.aurora.silo.look.Undergrowth.of(w, h)) }
                 else if (scene == Scene.Blinds && part.ground) { marks(all.take(1)); marks(slats(w, h)) }
                 else marks(all)
             }
@@ -93,12 +95,20 @@ object SceneArt {
 /** The clouds of light Outer Space hangs behind a child's cards: violet from the left, rose at the right, teal below, with a great pale planet low in them and a dust of stars. */
 private fun nebula(w: Float, h: Float): List<Mark> = buildList {
     val m = maxOf(w, h)
+    // Behind a list on a phone only the gutters and the gaps show the sky: there the clouds are lit brighter.
+    if (w < 600f) { add(Mark.Glow(w * 0.02f, h * 0.36f, m * 0.30f, 0x8C7A3BFF)); add(Mark.Glow(w * 1.0f, h * 0.56f, m * 0.30f, 0x80E0408F)); add(Mark.Glow(w * 0.50f, h * 0.68f, m * 0.26f, 0x702F6BFF)); add(Mark.Glow(w * 0.10f, h * 0.92f, m * 0.30f, 0x8018B5B0)) }
     add(Mark.Glow(w * 0.10f, h * 0.10f, m * 0.52f, 0x8C5B2FD6)); add(Mark.Glow(w * 0.92f, h * 0.30f, m * 0.46f, 0x73B5308F))
     add(Mark.Glow(w * 0.42f, h * 0.40f, m * 0.34f, 0x4D2F6BFF)); add(Mark.Glow(w * 0.06f, h * 0.74f, m * 0.42f, 0x6B148F9A)); add(Mark.Glow(w * 0.86f, h * 0.80f, m * 0.34f, 0x594A2BC4))
     val r = kotlin.random.Random(41)
     // No star stands behind words: not where the rows' names are at the left, nor beside the big picture of a wide page.
     fun read(x: Float, y: Float) = y > 0.16f && (x < 0.62f || w >= 600f && y in 0.30f..0.74f)
     repeat(190) { i -> val x = r.nextFloat(); val y = r.nextFloat(); if (!read(x, y)) add(Mark.Dot(w * x, h * y, 0.6f + (i % 5) * 0.28f, if (i % 7 == 0) 0xE6CFF7FF else if (i % 5 == 0) 0xD9FFE9C9 else 0x99FFFFFF)) }
+    // A few near stars with four points, in the gutters and between the rows.
+    if (w < 600f) listOf(0.022f to 0.30f, 0.978f to 0.245f, 0.976f to 0.47f, 0.024f to 0.55f, 0.50f to 0.655f, 0.975f to 0.71f, 0.025f to 0.80f, 0.60f to 0.90f).forEachIndexed { i, (x, y) ->
+        val r1 = if (i % 3 == 0) 7f else 5f; val a = w * x; val b = h * y; val q = r1 * 0.16f
+        add(Mark.Glow(a, b, r1 * 2.2f, 0x40CFF7FF))
+        add(Mark.Shape("M$a ${b - r1} Q${a + q} ${b - q} ${a + r1} $b Q${a + q} ${b + q} $a ${b + r1} Q${a - q} ${b + q} ${a - r1} $b Q${a - q} ${b - q} $a ${b - r1}Z", if (i % 2 == 0) 0xF2FFF3C4 else 0xF2CFF7FF))
+    }
 }
 
 /** The light of a window on a wall in Noir: seven clean slats leaning from the top right corner, each with sharp edges, thinner the further they fall. */

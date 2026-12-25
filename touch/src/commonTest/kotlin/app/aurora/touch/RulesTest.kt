@@ -43,7 +43,7 @@ class RulesTest {
     }
 
     @Test fun aFewCardsGrowToTakeTheRowAndManyKeepTheirSize() {
-        assertEquals(279.dp, roomyCard(279.dp, 12, 1100.dp, 12.dp))
+        assertEquals((1116.dp - 36.dp) / 3.4f, roomyCard(279.dp, 12, 1100.dp, 12.dp))
         assertEquals(279.dp * 1.4f, roomyCard(279.dp, 1, 1100.dp, 12.dp))
         assertEquals((1100.dp - 24.dp) / 3, roomyCard(279.dp, 3, 1100.dp, 12.dp))
         assertEquals(200.dp, roomyCard(200.dp, 1, 380.dp, 12.dp))

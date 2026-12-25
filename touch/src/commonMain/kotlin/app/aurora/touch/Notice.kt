@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,9 +63,10 @@ import kotlin.math.abs
  * asked their device for more time to act. What it does on
  * the server waits those seconds, so Undo is certain and needs no second call.
  *
- * A second act while the first can still be taken back joins it: "2 removed", and Undo takes back both.
- * A plain line that comes meanwhile stands over it and takes nothing away: Undo keeps its five seconds.
- * A finger swept to a side or down sends a line away.
+ * A second act of the same kind while the first can still be taken back joins it: "2 removed", and Undo
+ * takes back both. An act of another kind settles what came before, and Undo is for the new one alone.
+ * A plain line that comes meanwhile stands under it in the same pill and takes nothing away: Undo keeps
+ * its five seconds. A finger swept to a side or down sends the pill away.
  */
 object Notice {
     const val UNDO_MS = 5_000L
@@ -98,9 +102,12 @@ object Notice {
      * several of these at once: "removed" makes "2 removed".
      */
     fun undoable(text: String, undo: () -> Unit, many: String? = null, commit: (suspend () -> Unit)?) {
-        val deed = Deed(undo, commit, many)
-        val all = line?.deeds.orEmpty() + deed
-        line = Line(if (all.size == 1) text else if (all.all { it.many != null && it.many == many }) "${all.size} $many" else "${all.size} changes made", all)
+        val before = line?.deeds.orEmpty()
+        // Only like joins like: one Undo for two different acts would take back more than was meant.
+        val joins = many != null && before.isNotEmpty() && before.all { it.many == many }
+        if (!joins) carryOut(before)
+        val all = (if (joins) before else emptyList()) + Deed(undo, commit, many)
+        line = Line(if (all.size == 1) text else "${all.size} $many", all)
     }
 
     /** Carries out what waits. */
@@ -108,67 +115,90 @@ object Notice {
         val l = line ?: return
         // The line beside it stays for its own time, in its place.
         line = beside; beside = null
-        // Undo is over: from here the changes are made, in the order they were asked for.
-        val waiting = l.deeds.mapNotNull { it.commit }
+        carryOut(l.deeds)
+    }
+
+    /** Undo is over: from here the changes are made, in the order they were asked for. */
+    private fun carryOut(deeds: List<Deed>) {
+        val waiting = deeds.mapNotNull { it.commit }
         if (waiting.isNotEmpty()) scope.launch { waiting.forEach { it() } }
     }
 
     fun takeBack() { val l = line ?: return; line = beside; beside = null; l.undo?.invoke() }
 
-    /** Sent away by hand: what it could take back is done now. */
+    /** Its time is over: what it could take back is done now. */
     internal fun away(l: Line) { if (l === beside) beside = null else if (l === line) settle() }
 
-    /** Draws the line. The app's root holds one. [foot] is the room the phone's bar takes. */
+    /** The pill sent away by hand, with all that stands in it. */
+    internal fun sweep() { beside = null; settle() }
+
+    /**
+     * Draws the pill. The app's root holds one. [foot] is the room the phone's bar takes. It lies on a shade
+     * that softens the row under it, and where the finger was on that very row, it stands above it.
+     */
     @Composable
     fun Host(scope: BoxScope, foot: Int) = with(scope) {
         val still = app.aurora.touch.design.LocalStill.current
         OnLeave { beside = null; settle() }
-        Column(
-            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (foot + 12).dp).padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        val patience = androidx.compose.ui.platform.LocalAccessibilityManager.current
+        listOf(line, beside).forEach { now -> LaunchedEffect(now) { if (now != null) {
+            val time = if (now.undo != null) UNDO_MS else SHOW_MS
+            kotlinx.coroutines.delay(patience?.calculateRecommendedTimeoutMillis(time, containsText = true, containsControls = now.undo != null) ?: time)
+            away(now)
+        } } }
+        // Kept while the pill fades, so it does not empty as it goes.
+        var last by remember { mutableStateOf<Pair<Line, Line?>?>(null) }
+        line?.let { last = it to beside }
+        val high = windowHigh()
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val lift = remember(last?.first, foot, high) { liftOver(Touched.at?.let { it.y / density }, high, foot) }
+        val shade = Brush.verticalGradient(0f to Color.Transparent, 0.4f to G.ground.copy(alpha = 0.72f), 0.78f to G.ground.copy(alpha = 0.72f), 1f to Color.Transparent)
+        AnimatedVisibility(
+            line != null, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (foot + lift).dp),
+            enter = fadeIn(tween(160)) + (if (still) androidx.compose.animation.EnterTransition.None else slideInVertically(app.aurora.touch.design.Motion.soft(false)) { it / 2 }),
+            exit = fadeOut(tween(160)) + (if (still) androidx.compose.animation.ExitTransition.None else slideOutVertically(app.aurora.touch.design.Motion.soft(false)) { it / 2 }),
         ) {
-            listOf(beside, line).forEachIndexed { i, now ->
-                // Kept while the line fades, so it does not empty as it goes.
-                var last by remember { mutableStateOf<Line?>(null) }
-                if (now != null) last = now
-                val patience = androidx.compose.ui.platform.LocalAccessibilityManager.current
-                LaunchedEffect(now) { if (now != null) {
-                    val time = if (now.undo != null) UNDO_MS else SHOW_MS
-                    kotlinx.coroutines.delay(patience?.calculateRecommendedTimeoutMillis(time, containsText = true, containsControls = now.undo != null) ?: time)
-                    away(now)
-                } }
-                AnimatedVisibility(now != null, enter = fadeIn(tween(160)) + (if (still) androidx.compose.animation.EnterTransition.None else slideInVertically(app.aurora.touch.design.Motion.soft(false)) { it }), exit = fadeOut(tween(160)) + (if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(app.aurora.touch.design.Motion.soft(false)) { it })) {
-                    last?.let { l -> Said(l, Modifier.padding(bottom = if (i == 0) 8.dp else 0.dp)) }
-                }
-            }
+            last?.let { (l, second) -> Box(Modifier.fillMaxWidth().background(shade).padding(start = 24.dp, end = 24.dp, top = 48.dp, bottom = 12.dp), contentAlignment = Alignment.Center) { Said(l, second) } }
         }
     }
 
     @Composable
-    private fun Said(l: Line, modifier: Modifier) {
+    private fun Said(l: Line, second: Line?) {
         val shape = RoundedCornerShape(G.rPanel)
         // How far a finger has moved it. Past a quarter of its width, or half its height, it goes.
         var drawn by remember(l) { mutableStateOf(Offset.Zero) }
-        Row(
-            modifier
+        Column(
+            Modifier
                 .graphicsLayer { translationX = drawn.x; translationY = drawn.y; alpha = 1f - (abs(drawn.x) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.8f) }
                 .pointerInput(l) {
                     detectDragGestures(
-                        onDragEnd = { if (abs(drawn.x) > size.width / 4f || drawn.y > size.height / 2f) away(l) else drawn = Offset.Zero },
+                        onDragEnd = { if (abs(drawn.x) > size.width / 4f || drawn.y > size.height / 2f) sweep() else drawn = Offset.Zero },
                         onDragCancel = { drawn = Offset.Zero },
                     ) { change, by -> change.consume(); drawn = Offset(drawn.x + by.x, (drawn.y + by.y).coerceAtLeast(0f)) }
                 }
                 .widthIn(max = 520.dp).shadow(18.dp, shape).clip(shape).background(G.surfaceHi)
-                .padding(start = 16.dp, end = if (l.undo != null) 8.dp else 16.dp).heightIn(min = 48.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite; dismiss("Send this away") { away(l); true } },
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 16.dp, end = if (l.undo != null) 8.dp else 16.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite; dismiss("Send this away") { sweep(); true } },
         ) {
-            T(l.text, Type.label, Modifier.weight(1f, fill = false).padding(vertical = 8.dp), color = G.ink, weight = FontWeight.Medium, maxLines = 3)
-            if (l.undo != null) Box(Modifier.padding(start = 8.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { takeBack() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                T("Undo", Type.label, color = if (G.light) G.accent else G.lit(G.accent), weight = FontWeight.Bold)
+            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(l.text, Type.label, Modifier.weight(1f, fill = false).padding(vertical = 8.dp), color = G.ink, weight = FontWeight.Medium, maxLines = 3)
+                if (l.undo != null) Box(Modifier.padding(start = 8.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { takeBack() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    T("Undo", Type.label, color = if (G.light) G.accent else G.lit(G.accent), weight = FontWeight.Bold)
+                }
             }
+            if (second != null) T(second.text, Type.meta, Modifier.padding(end = 8.dp, bottom = 12.dp), color = G.inkDim, maxLines = 3)
         }
     }
+}
+
+/**
+ * How far above its place the pill stands, in dp. [touch] is where the finger last came down, from the top of a
+ * window [high] dp tall with a bar of [foot] at its foot. A row that was touched where the pill would lie keeps clear of it.
+ */
+internal fun liftOver(touch: Float?, high: Int, foot: Int): Int {
+    val up = high - foot - (touch ?: return 0)
+    // On the bar itself, or well above the pill: nothing to keep clear of.
+    return if (up < 0f || up > 96f) 0 else (up + 56f).toInt()
 }
 
 /** Runs [act] when the app leaves the screen. */
