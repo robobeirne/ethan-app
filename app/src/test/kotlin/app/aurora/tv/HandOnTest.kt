@@ -51,4 +51,12 @@ class HandOnTest : ScreensBase() {
         keys(listOf(Key.DirectionUp), 500)
         assertTrue("landed on ${focusedLabel()}", says("Season") && says("selected"))
     }
+
+    /** What a grown-up looked for is gone once a child has the remote, words and results alike. */
+    @Test fun aSearchDoesNotPassToTheChild() {
+        app.aurora.tv.ui.screens.SearchMemo.typed = "night"; app.aurora.tv.ui.screens.SearchMemo.query = "night"
+        app.aurora.tv.ui.screens.SearchMemo.results = listOf(app.aurora.silo.Item(id = "x", title = "Night"))
+        graph.settings.kidsMode = "on"; graph.kidsChanged()
+        assertTrue(app.aurora.tv.ui.screens.SearchMemo.typed.isEmpty() && app.aurora.tv.ui.screens.SearchMemo.query.isEmpty() && app.aurora.tv.ui.screens.SearchMemo.results == null)
+    }
 }

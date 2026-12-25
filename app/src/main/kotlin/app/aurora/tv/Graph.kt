@@ -177,7 +177,7 @@ class Graph(context: Context) {
     /** Kids mode went on or off, or its age band moved: everything kept for the other view is dropped. */
     fun kidsChanged() {
         dress()
-        PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()
+        PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.clear()
         memHome = null; lounge.forget(); networks.forget(); studios.forget(); kidsBook.forget()
         homeTick++
     }
