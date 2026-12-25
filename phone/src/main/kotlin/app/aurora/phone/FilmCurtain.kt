@@ -36,6 +36,20 @@ class FilmStage(val page: Bitmap?, val wide: Int, val high: Int, val from: Rect?
     /** The page and the player are the same shape, so a place on the one is a place on the other. */
     fun fits(w: Int, h: Int) = page != null && from != null && w == wide && h == high
 
+    /**
+     * Where the film goes in a player of [w] by [h] when the device has been turned since: the page will be set anew there, so its
+     * still is of no use, but its picture stands in the same part of it. As much of the width and of the height, about the same
+     * middle, in the film's own shape. Null for a page that was never seen, and for a window that was only resized.
+     */
+    fun turned(w: Int, h: Int): Rect? {
+        val r = from?.takeIf { w == high && h == wide && w != h } ?: return null
+        val x = r.center.x / wide * w; val y = r.center.y / high * h
+        val across = minOf(r.width / wide * w, r.height / high * h * 16f / 9f).coerceAtLeast(w * 0.2f)
+        val tall = across * 9f / 16f
+        val left = (x - across / 2f).coerceIn(0f, w - across); val top = (y - tall / 2f).coerceIn(0f, maxOf(0f, h - tall))
+        return Rect(left, top, left + across, top + tall)
+    }
+
     companion object {
         private var next: FilmStage? = null
         fun take(): FilmStage? = next.also { next = null }
@@ -86,19 +100,20 @@ private fun Modifier.at(r: () -> Rect): Modifier = layout { m, c ->
 /**
  * [open] runs from 0, the page, to 1, the film's place. [film] is that place. [frame] is the film's
  * last picture, on the way out; until the first one the artwork stands there. [veil] fades the lot
- * once the film shows through.
+ * once the film shows through. [toward]: where a film goes that has no page to lie on again, for the device has been turned: it
+ * shrinks to there on black and is gone by then.
  */
 @Composable
-internal fun FilmCurtain(stage: FilmStage?, grows: Boolean, art: String?, frame: Bitmap?, film: Rect, open: () -> Float, veil: () -> Float) {
+internal fun FilmCurtain(stage: FilmStage?, grows: Boolean, art: String?, frame: Bitmap?, film: Rect, open: () -> Float, veil: () -> Float, toward: Rect? = null) {
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil() }) {
         val page = stage?.page
         if (grows && page != null) Image(page.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (grows) (open() * 1.25f).coerceIn(0f, 1f) else 1f }.background(Color.Black))
         val from = stage?.from
         Box(
-            Modifier.at { if (grows && from != null) lerp(from, film, open().coerceIn(0f, 1.02f)) else film }.clipToBounds()
+            Modifier.at { val back = if (grows) from else toward; if (back != null) lerp(back, film, open().coerceIn(0f, 1.02f)) else film }.clipToBounds()
                 // It leaves the page out of the page's own picture: the still hands over to it in the first steps.
-                .graphicsLayer { val o = open().coerceIn(0f, 1f); if (grows) alpha = (o * 6f).coerceIn(0f, 1f) else { alpha = o; val s = 1.06f - 0.06f * o; scaleX = s; scaleY = s } },
+                .graphicsLayer { val o = open().coerceIn(0f, 1f); if (grows) alpha = (o * 6f).coerceIn(0f, 1f) else if (toward != null) alpha = (o * 2.4f).coerceIn(0f, 1f) else { alpha = o; val s = 1.06f - 0.06f * o; scaleX = s; scaleY = s } },
         ) {
             if (frame != null) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else if (art != null) Art(art, "", Modifier.fillMaxSize(), placeholder = Color.Black, onSeen = { s -> s.mood?.let(app.aurora.touch.design.Aura::take) })

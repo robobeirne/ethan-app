@@ -170,7 +170,7 @@ fun YouScreen(width: Int) {
     val yours = listOfNotNull(mine, history, kept, soon,
         if (notes) YouDoor("inbox", "Notifications", when (Inbox.unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "${Inbox.unread} unread." }, Icons.bell, 0) { nav.open(Page.Notifications) } else null)
     val places = listOf(
-        YouDoor("lounge", "The Lounge", "Channels, film nights, a quiz and your year.", Icons.sofa, 1, face(onAir)) { place(Tab.Lounge) },
+        YouDoor("lounge", "The Lounge", "Channels, film nights and your year.", Icons.sofa, 1, face(onAir)) { place(Tab.Lounge) },
         YouDoor("world", "International", "Films and series in other languages.", Icons.globe, 1, abroad) { place(Tab.World) },
         YouDoor("kids", "Kids", "Family films and cartoons.", Icons.kids, 1, family) { place(Tab.Kids) },
         YouDoor("settings", "Settings", "Playback, subtitles, the look.", Icons.gear, 2) { nav.open(Page.Settings()) },
@@ -188,18 +188,20 @@ fun YouScreen(width: Int) {
         T("${env.brandName} ${env.version}", Type.meta)
         T("${env.brandName} is an independent app for Silo servers. It is not made by the Silo project.", Type.caption, Modifier.padding(top = 4.dp))
     }
-    val tiles: @Composable (List<YouDoor>, Int) -> Unit = { doors, across ->
+    // On a tablet the two pictures take what the lines under them leave of the window, so the page ends at its foot.
+    val roomy = width >= 840 && windowHigh() >= 700 && !plain
+    val tiles: @Composable (List<YouDoor>, Int, Modifier) -> Unit = { doors, across, m ->
         doors.chunked(across).forEach { line ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height((if (width >= 840 && windowHigh() >= 700) (windowHigh() * 0.42f).toInt().coerceAtMost(420) else if (width >= 840) 176 else 148).dp * scale), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(m.fillMaxWidth().padding(bottom = 12.dp).height(if (roomy) 560.dp else (if (width >= 840) 176 else 148).dp * scale), horizontalArrangement = Arrangement.spacedBy(if (width >= 840) COLUMNS else 12.dp)) {
                 line.forEach { d -> DoorTile(d, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
     SkyBox {
-        if (width >= 840) Row(Modifier.fillMaxSize().padding(top = app.aurora.touch.design.topRoom())) {
+        if (width >= 840) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(top = app.aurora.touch.design.topRoom())) { val page = maxHeight; Row(Modifier.fillMaxSize()) {
             // Who is watching stands at the left; what is theirs and where to go fill the rest.
-            Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = foot(24)), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).heightIn(min = page).padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = foot(24)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.tap("Switch profile", null, switch)) { app.aurora.touch.design.Face(profile?.name, 120.dp) }
                 Gap(h = 16.dp)
                 T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, size = if (G.spec.names == app.aurora.silo.look.Face.Wide) app.aurora.touch.design.Scale.under(Type.page.fontSize) else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
@@ -209,16 +211,17 @@ fun YouScreen(width: Int) {
                 Gap(h = 12.dp)
                 WideButton(if (env.demo) "Leave the demo" else "Sign out", onClick = out)
                 Gap(h = 24.dp)
+                Spacer(Modifier.weight(1f))
                 Column(Modifier.fillMaxWidth()) { about() }
             }
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(list).padding(end = G.gutter, top = 32.dp, bottom = foot(24))) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(list).heightIn(min = page).padding(end = G.gutter, top = 32.dp, bottom = foot(24))) {
                 T("Yours", Type.lead, Modifier.padding(bottom = 12.dp).semantics { heading() })
-                if (!plain) tiles(yours.take(2), 2)
+                if (!plain) tiles(yours.take(2), 2, if (roomy) Modifier.weight(1f, fill = false) else Modifier)
                 // Everything else is a quiet line: two of them side by side where the page has room.
                 val lines: @Composable (List<YouDoor>) -> Unit = { doors ->
                     val across = if (width - 340 >= 560 && scale < 1.3f) 2 else 1
-                    doors.chunked(across).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        line.forEach { d -> DoorRow(d, Modifier.weight(1f)) }
+                    doors.chunked(across).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(COLUMNS)) {
+                        line.forEach { d -> DoorRow(d, Modifier.weight(1f), short = across > 1) }
                         repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
                     } }
                 }
@@ -226,7 +229,7 @@ fun YouScreen(width: Int) {
                 T("Places", Type.lead, Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
                 lines(places)
             }
-        } else Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter).padding(top = app.aurora.touch.design.topRoom() + 16.dp)) {
+        } } else Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter).padding(top = app.aurora.touch.design.topRoom() + 16.dp)) {
             // The face is the way to the other profiles, and says so.
             Row(Modifier.fillMaxWidth().tap("Switch profile", null, switch), verticalAlignment = Alignment.CenterVertically) {
                 app.aurora.touch.design.Face(profile?.name, 72.dp)
@@ -239,7 +242,7 @@ fun YouScreen(width: Int) {
                 }
             }
             Gap(h = 24.dp)
-            if (!plain) { tiles(yours.take(2), if (width / scale < 300) 1 else 2); Gap(h = 4.dp) }
+            if (!plain) { tiles(yours.take(2), if (width / scale < 300) 1 else 2, Modifier); Gap(h = 4.dp) }
             (if (plain) plainDoors(yours, places) else yours.drop(2) + places).forEach { d -> DoorRow(d, Modifier.fillMaxWidth()) }
             Gap(h = 24.dp)
             WideButton(if (env.demo) "Leave the demo" else "Sign out", onClick = out)
@@ -250,6 +253,9 @@ fun YouScreen(width: Int) {
     }
 }
 
+/** Between the two columns of a tablet's You page, whatever stands in them. */
+private val COLUMNS = 24.dp
+
 /** From this size of letters on the You page is a plain list. */
 internal const val PLAIN = 1.3f
 
@@ -258,14 +264,14 @@ internal fun plainDoors(yours: List<YouDoor>, places: List<YouDoor>): List<YouDo
 
 /** One place of the You page: its mark, in the one quiet tone all of them have, its name, and where the profile stands. */
 @Composable
-private fun DoorRow(d: YouDoor, modifier: Modifier) {
+private fun DoorRow(d: YouDoor, modifier: Modifier, /** Beside another: its note keeps to one line, so both stand at one height. */ short: Boolean = false) {
     Row(modifier.tap("${d.name}. ${d.line}", null, d.go).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // One kind of mark for all of them: the two pictures above are the only ones on the page.
         DoorMark(d.icon, G.inkDim, null)
         Gap(w = 16.dp)
         Column(Modifier.weight(1f)) {
             T(d.name, Type.title, maxLines = 2)
-            T(d.line, Type.meta, Modifier.padding(top = G.leading - 2.dp), color = G.muted, maxLines = 2)
+            T(d.line, Type.meta, Modifier.padding(top = G.leading - 2.dp), color = G.muted, maxLines = if (short) 1 else 2)
         }
         Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
     }

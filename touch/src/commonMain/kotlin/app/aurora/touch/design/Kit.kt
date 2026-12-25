@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -111,17 +112,18 @@ fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Ic
     }
 }
 
-/** An icon over its word. A row of four stands under Play; no icon in the app has to be guessed. */
+/** An icon over its word, both from the left edge of the place it is given. A row of four stands under Play; no icon in the app has to be guessed. */
 @Composable
 fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit, mark: @Composable () -> Unit) {
     Column(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label).semantics { contentDescription = label }
             .defaultMinSize(minWidth = 60.dp, minHeight = 60.dp).padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { mark() }
+        // An icon keeps some air in its own box: moved by that much, what is seen of it stands on the edge its word stands on.
+        Box(Modifier.offset(x = (-3).dp).size(28.dp), contentAlignment = Alignment.Center) { mark() }
         // Who sets a row of these measures the words first and takes a second row when they need one: none is cut, and none touches the next.
-        T(word, Type.meta, Modifier.wrapContentWidth(unbounded = true), color = if (active) G.ink else G.inkDim, maxLines = 1)
+        T(word, Type.meta, Modifier.wrapContentWidth(Alignment.Start, unbounded = true), color = if (active) G.ink else G.inkDim, maxLines = 1)
     }
 }
 
@@ -132,7 +134,7 @@ fun WordButton(word: String, icon: ImageVector, modifier: Modifier = Modifier, l
 /** One line of plain facts: "2016  2 h 11 min  12  7.7 IMDb". What does not fit is left off whole. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item.played, center: Boolean = false, lead: String? = null) {
+fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item.played, center: Boolean = false, lead: String? = null, /** One fact more, after the others. */ end: String? = null) {
     val year = item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull()
     val len = if (item.isSeries && item.seasonCount != null) (if (item.seasonCount == 1) "1 season" else "${item.seasonCount} seasons") else runtimeShort(item.totalSeconds)
     val score = item.allRatings.firstOrNull { it.source == "imdb" }?.let { it.display.ifBlank { it.score.toString() } }
@@ -152,6 +154,7 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
         if (paired) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { rated(); T(sharp!!, Type.fact, maxLines = 1) } else rated()
         if (watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(15.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.fact, color = G.ink, maxLines = 1) }
         if (!paired) sharp?.let { T(it, Type.fact, maxLines = 1) }
+        if (end != null) T(end, Type.fact, maxLines = 1)
     }
 }
 
@@ -314,18 +317,11 @@ fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = fals
 private fun RatingMark(r: ExternalRating, label: String) {
     val c = scoreColor(r)
     val value = r.display.ifBlank { r.score.toInt().toString() }
+    // Every score has one form and one line to stand on: its colour in a dot, the figure in ink, then who says so.
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        when (r.source) {
-            // The box grows with the letters: at a large text size a fixed one left the number out.
-            "metacritic" -> Box(Modifier.alignByBaseline().clip(RoundedCornerShape(G.rSmall)).background(c).defaultMinSize(28.dp, 24.dp).padding(horizontal = 4.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-                T(value, Type.caption, color = G.figure(c), weight = FontWeight.Bold)
-            }
-            // The best known score stands as plain figures, as it does in the line of facts.
-            "imdb" -> T(value, Type.label, Modifier.alignByBaseline(), color = G.ink, weight = FontWeight.Bold)
-            else -> Row(Modifier.alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(c))
-                T(" $value", Type.label, color = G.ink, weight = FontWeight.Bold)
-            }
+        Row(Modifier.alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(c))
+            T(" $value", Type.label, color = G.ink, weight = FontWeight.Bold)
         }
         T(label, Type.caption, Modifier.alignByBaseline(), color = G.inkDim, maxLines = 1)
     }

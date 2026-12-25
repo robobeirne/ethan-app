@@ -137,8 +137,8 @@ fun matchesKind(type: String, kind: String): Boolean = when (kind) {
 
 /** The line under a poster on a grid: the score or date the sort is about. */
 fun gridCaption(item: Item, sort: String): String? = when (sort) {
-    "rating_imdb" -> item.ratingImdb?.let { "IMDb $it" }
-    "rating_tmdb" -> item.ratingTmdb?.let { "TMDB " + (kotlin.math.round(it * 10) / 10.0) }
+    "rating_imdb" -> item.ratingImdb?.let { "$it IMDb" }
+    "rating_tmdb" -> item.ratingTmdb?.let { "${kotlin.math.round(it * 10) / 10.0} TMDB" }
     "rating_rt_critic" -> item.ratingRtCritic?.let { "$it%" }
     "release_date" -> (item.releaseDate ?: item.firstAirDate)?.let(::shortDate)
     "added_at" -> item.addedAt?.let { "Added " + shortDate(it) }

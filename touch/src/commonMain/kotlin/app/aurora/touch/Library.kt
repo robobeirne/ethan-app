@@ -210,7 +210,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
             CompositionLocalProvider(LocalTopTen provides emptyMap()) {
                 PicturePage(word, list) { m -> LazyColumn(m, state = list) {
                     item(key = "billboard") {
-                        HeadOver(featured, width, 136.dp, header)
+                        HeadOver(featured, width, if (app.aurora.touch.design.LocalRoomy.current) 160.dp else 136.dp, header)
                     }
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
                     items(rows, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
@@ -398,7 +398,7 @@ fun MyListScreen(width: Int) {
             val chosen = type != null || unseen
             val key = Triple(sort, type, unseen)
             PagedGrid(pager, width, rememberLazyGridState(),
-                caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
+                caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "$r IMDb" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "$r TMDB" } }; else -> null },
                 lead = "Next on your list",
                 empty = if (!chosen) "Your list is empty" to "Hold any title, or open its page, and press My List to save it here."
                     else "Nothing matches" to "No title on your list fits these choices. Take one off to see more.",

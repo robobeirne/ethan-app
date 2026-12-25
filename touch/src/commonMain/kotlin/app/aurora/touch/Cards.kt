@@ -107,10 +107,12 @@ internal fun posterLine(item: Item): String {
 /** The line under a card that has a menu to show: a fact, and the dots beside it, on the page and never on the picture. */
 @Composable
 private fun UnderLine(line: String, name: String, plays: Boolean, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Large letters keep to what matters first, what is left of the film: the card's picture and its menu say which episode it is.
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
+    val line = if (large && line.endsWith(" left")) line.substringAfterLast(", ") else line
     // A card that plays at once says so here: the picture above stays free.
     if (plays) { Icon(Icons.play, null, Modifier.size(16.dp), tint = G.ink); Spacer(Modifier.width(4.dp)) }
-    // Large letters take a second line: what is left of the film is what the card is there for.
-    T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN) 2 else 1)
+    T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = if (large) 2 else 1)
     // The mark ends where the picture ends; what a finger may touch reaches further.
     Box(Modifier.size(24.dp, 36.dp), contentAlignment = Alignment.Center) { MoreDots("Options for $name", Modifier.requiredSize(48.dp).offset(x = 4.dp), bare = true, onTap = menu) }
 }

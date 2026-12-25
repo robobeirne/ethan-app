@@ -11,6 +11,7 @@ import app.aurora.touch.design.lifts
 import app.aurora.touch.design.rememberLift
 import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,11 +135,16 @@ fun DoorTile(d: Door, word: String, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+/** How large a maker's tile is: a card as wide as a film's picture is, larger where the letters are, so a name of two words keeps to one line inside its frame. */
+@Composable
+internal fun makerSize(): Pair<Dp, Dp> = (if (app.aurora.touch.design.LocalRoomy.current) 192.dp to 108.dp else 160.dp to 90.dp).let { (w, h) -> w * grown() to h * grown() }
+
 /** Networks or studios as a strip of logo tiles, biggest first. */
 @Composable
 fun MakerStrip(title: String, tiles: List<NetworkTile>, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) {
     val top = remember(tiles) { topTiles(tiles) }
-    TileStrip(title, top, { it.name }, "All ${title.lowercase()}", onAll = onAll) { t -> NetworkCard(t, Modifier.size(160.dp * grown(), 90.dp * grown())) { onOpen(t) } }
+    val (across, high) = makerSize()
+    TileStrip(title, top, { it.name }, "All ${title.lowercase()}", across to high, onAll = onAll) { t -> NetworkCard(t, Modifier.size(across, high)) { onOpen(t) } }
 }
 
 /** One network or studio: its colour, its logo or its name, and how many titles it has here. */
@@ -162,16 +168,18 @@ fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spo
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
         if (still != null) {
             app.aurora.touch.design.HeroArt(env.catalog.imageUrl(still), "", Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.4f, 0.2f, 0.9f, 0.6f), app.aurora.touch.design.Melt(), grey = G.mono)
-            val deep = lerp(Color.Black, colour, 0.30f)
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(deep.copy(alpha = if (logo != null && !failed) 0.62f else 0.28f), deep.copy(alpha = 0.55f)))))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to Color.Transparent, 1f to deep.copy(alpha = 0.94f))))
+            // Only a breath of it: a maker's tile is its card, as it stands before a film, and no scene from one.
+            val deep = lerp(Color.Black, colour, 0.42f)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to deep.copy(alpha = 0.72f), 1f to deep.copy(alpha = 0.94f))))
         }
         if (logo != null && !failed) {
             AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), contentScale = ContentScale.Fit,
                 onError = { failed = true })
         }
-        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 4.dp, bottom = 12.dp)) {
-            T(name, Type.tile, color = Color.White, maxLines = 2, shadow = true)
+        // The card's own line, a step inside its edge.
+        Box(Modifier.fillMaxSize().padding(4.dp).border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(G.rSmall)))
+        if (typed) Column(Modifier.align(Alignment.Center).padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            T(name, Type.tile, color = Color.White, maxLines = 2, shadow = true, align = androidx.compose.ui.text.style.TextAlign.Center)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T(name, Type.caption, Modifier.weight(1f), color = Color.White, maxLines = 1)

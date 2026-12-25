@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -96,6 +97,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -118,6 +120,8 @@ import app.aurora.silo.Season
 import app.aurora.silo.Version
 import app.aurora.silo.bestTrailer
 import app.aurora.touch.design.G
+import app.aurora.touch.design.bone
+import app.aurora.touch.design.breathes
 import app.aurora.touch.design.lifts
 import app.aurora.touch.design.rememberLift
 import app.aurora.touch.design.Lifted
@@ -172,13 +176,13 @@ fun TitleScreen(id: String, width: Int) {
         val more = runCatching { env.catalog.moreLikeThis(id) }.getOrDefault(emptyList())
         TitleData(item, next, box, more)
     }
-    SkyBox(follow = true) {
+    SkyBox(follow = true, covered = !isWide(width) && (load.state is Load.Done || Glance.of(id) != null)) {
         Arrive(load.state, { it::class }) { s -> Box(Modifier.fillMaxSize()) { when (s) {
             Load.Waiting -> {
                 val glance = Glance.of(id)
                 if (glance == null) Headed("") { Waiting(bones = Bones.Home) }
                 else TitleTop(glance, width, null) {
-                    Skeleton(Bones.Words, Modifier.padding(horizontal = G.gutter).height(220.dp))
+                    TitleBones(glance, isWide(width))
                 }.also { BackDisc() }
             }
             is Load.Failed -> KeptTitle(id, s.message, width, load::retry)
@@ -263,15 +267,18 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
     Box(Modifier.fillMaxWidth()) {
         // It hangs over the head's end and takes no room there.
         Box(Modifier.matchParentSize()) {
-            app.aurora.touch.design.AuroraFall((if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().offset(y = (tall * 0.7f).dp).wrapContentHeight(Alignment.Top, unbounded = true).height((tall * 0.62f).dp))
+            app.aurora.touch.design.AuroraFall((if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().offset(y = (tall * 0.94f).dp).wrapContentHeight(Alignment.Top, unbounded = true).height((tall * 0.60f).dp))
         }
-        Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = if (framed) 0f else (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
+        // On a wide page its last part, melted by then, counts for nothing: few words under a name then leave no more air over the faces than many.
+        Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).then(if (wide && !framed && windowHigh() >= 480) Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, p.height - 72.dp.roundToPx()) { p.place(0, 0) } } else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = if (framed) 0f else (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
             HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 440) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled, words = if (wide) wordsTo(if (windowHigh() < 480) 420 else 440, name / tall.toFloat()) else null, blind = G.scene == app.aurora.silo.look.Scene.Blinds, plate = true) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
         }
         // The clock and the arrow read on a bright picture.
         if (!wide && (!framed || G.bare)) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
         Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (!wide) 640.dp else if (windowHigh() < 480) 420.dp else 440.dp)) {
-            TitleArt(item, env.catalog::imageUrl, height = if (wide) 96.dp else 84.dp, maxWidth = if (wide) 380.dp else 300.dp)
+            // In a low window the lettering is smaller: the left third is its own, and what the picture shows begins beside it.
+            val low = wide && windowHigh() < 480
+            TitleArt(item, env.catalog::imageUrl, height = if (low) 72.dp else if (wide) 96.dp else 84.dp, maxWidth = if (low) 248.dp else if (wide) 380.dp else 300.dp)
             Gap(h = 12.dp)
             words()
         }
@@ -640,7 +647,7 @@ private fun FaceLine(faces: List<CastMember>) {
                 Gap(w = 8.dp)
                 Column(Modifier.widthIn(max = 150.dp)) {
                     T(p.name, Type.label, color = G.ink, maxLines = 1)
-                    if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1)
+                    if (p.character.isNotBlank()) T(p.character, Type.caption, Modifier.padding(top = G.leading - 2.dp), maxLines = 1)
                 }
             }
         } }
@@ -813,25 +820,73 @@ private fun SeasonDots(env: TouchEnv, series: Item, s: Season, episodes: List<It
 }
 
 /**
- * The buttons under Play. The words are measured first. They stand in even places while each fits its
- * own with a step beside it, then in places as wide as each needs, and when even that is too much in
- * two even rows, two and two or three and two, so that none touches the next and none is left alone.
+ * Where the first edge of each of a row's words stands, in dp, for words [needs] wide in a row [room] wide: all at one step, the first
+ * on the row's own edge. The step is what the widest word asks for, and more where there is room, up to [most]. Where one long word
+ * makes that too much the air between them is even instead, and the last ends on the row's far edge. Null where they need two rows.
+ */
+internal fun wordPlaces(needs: List<Float>, room: Float, most: Float = 116f, air: Float = 8f): List<Float>? {
+    if (needs.size < 2) return needs.map { 0f }
+    val least = maxOf(needs.dropLast(1).max() + air, 60f)
+    val step = minOf((room - needs.last()) / (needs.size - 1), maxOf(most, least))
+    if (step >= least) return needs.indices.map { it * step }
+    val gap = (room - needs.sum()) / (needs.size - 1)
+    if (gap < air + 2f) return null
+    var x = 0f
+    return needs.map { n -> x.also { x += n + gap } }
+}
+
+/**
+ * The buttons under Play, each an icon over its word, set out by [wordPlaces]. What does not fit one row stands in two, on the
+ * same steps: two and two or three and two, so that none touches the next and none is left alone.
  */
 @Composable
 private fun WordRow(words: List<String>, modifier: Modifier, buttons: @Composable (List<Modifier>) -> Unit) = androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val density = LocalDensity.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val style = Type.meta
-    val needs = words.map { with(density) { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp() } + 8.dp }
-    val even = maxWidth / words.size
-    val fits = needs.all { it <= even }
-    val snug = !fits && needs.fold(0.dp) { a, n -> a + maxOf(n, 60.dp) } <= maxWidth
-    val inRow = if (fits || snug) words.size else (words.size + 1) / 2
-    // Whole pixels, rounded down, or the last one would fall to a row of its own.
-    fun place(w: androidx.compose.ui.unit.Dp) = Modifier.width(with(density) { kotlin.math.floor(w.toPx()).toDp() })
-    val all = needs.fold(0.dp) { a, n -> a + maxOf(n, 60.dp) }
-    val cells = needs.map { n -> place(if (snug) maxWidth * (maxOf(n, 60.dp) / all) else maxWidth / inRow) }
+    val needs = words.map { with(density) { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp().value } }
+    val room = maxWidth.value
+    val places = wordPlaces(needs, room, if (app.aurora.touch.design.LocalRoomy.current) 136f else 116f)
+    val inRow = if (places != null) words.size else (words.size + 1) / 2
+    // Each button reaches as far as the next one begins. Whole pixels, rounded down, or the last one would fall to a row of its own.
+    fun place(w: Float) = Modifier.width(with(density) { kotlin.math.floor(w.dp.toPx()).toDp() })
+    val cells = needs.indices.map { i -> place(if (places == null) room / inRow else (places.getOrNull(i + 1) ?: minOf(room, places[i] + maxOf(needs[i], 60f))) - places[i]) }
     FlowRow(maxItemsInEachRow = inRow) { buttons(cells) }
+}
+
+/**
+ * The shapes of a title's page while it is on its way: the page's own words and buttons, set by the same rules at the same edges, each
+ * drawn as a plain bar. What arrives then takes its place without a step. They know no more than what is alike on every page.
+ */
+@Composable
+private fun TitleBones(item: Item, wide: Boolean) {
+    val kids = KidsMode.on
+    val bar = @Composable { word: String, style: androidx.compose.ui.text.TextStyle, m: Modifier -> T(word, style, m.bone(), maxLines = 1) }
+    Column(Modifier.breathes()) {
+        bar("2016    2 h 11 min    12", Type.fact, Modifier.testTag("bone-facts"))
+        Gap(h = 16.dp)
+        val span = if (wide) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth()
+        val pill = Modifier.bone(G.pill)
+        // Play alone: whether there is a trailer is known only when the page is here.
+        PlayPill("Play", (if (wide) Modifier.widthIn(min = WIDE_PLAY) else span).testTag("bone-play").then(pill)) {}
+        Gap(h = 8.dp)
+        val o = rememberOffline()
+        val words = if (kids) listOf("My List") else listOfNotNull("My List", "Rate", "Mark watched", if (!item.isSeries && o?.usable == true) "Download" else null, "More")
+        WordRow(words, span) { cells ->
+            words.forEachIndexed { i, w -> WordShape(w, cells[i].testTag("bone-$w")) }
+        }
+        Gap(h = 16.dp)
+        if (item.isSeries) { bar("S1:E1  The first one", Type.label, Modifier); Gap(h = 4.dp) }
+        repeat(3) { bar("", Type.body, if (it < 2) Modifier.fillMaxWidth().testTag("bone-story") else Modifier.fillMaxWidth(0.6f)) }
+        if (!kids) bar("87% Critics    90% Audience", Type.label, Modifier.padding(top = 16.dp))
+    }
+}
+
+/** The shape of a [WordButton]: a round mark over a bar as long as its word. */
+@Composable
+private fun WordShape(word: String, modifier: Modifier) = Column(modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.size(28.dp).bone(CircleShape))
+    T(word, Type.meta, Modifier.bone().wrapContentWidth(Alignment.Start, unbounded = true), maxLines = 1)
 }
 
 /** An episode for a screen reader: which one, how far it was watched, how long it is, when it aired, then its story. */
@@ -911,6 +966,21 @@ private fun BoxSetSection(box: BoxSet, current: Item, onOpen: (Item) -> Unit) {
 private fun CastSection(item: Item) {
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
+    // A small cast on a wide page is set across all of it, each face with its name beside it: in a row of circles half the line would be bare.
+    if (people.size in 1..5 && windowWide() >= 840 && LocalDensity.current.fontScale < PLAIN) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            people.forEach { p -> PersonTap(p, Modifier.weight(1f)) { lift -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Lifted(lift, Modifier.size(112.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 112) }
+                Gap(w = 16.dp)
+                Column(Modifier.weight(1f)) {
+                    T(p.name, Type.title, maxLines = 2)
+                    if (p.character.isNotBlank()) T(p.character, Type.meta, Modifier.padding(top = G.leading), maxLines = 2)
+                }
+            } } }
+            repeat(3 - people.size) { Spacer(Modifier.weight(1f)) }
+        }
+        return
+    }
     val face = castFace(people.size, windowWide())
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
@@ -918,7 +988,7 @@ private fun CastSection(item: Item) {
                 Lifted(lift, Modifier.size(face.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, face) }
                 Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2)
-                if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2)
+                if (p.character.isNotBlank()) T(p.character, Type.caption, Modifier.padding(top = G.leading - 2.dp), maxLines = 2)
             } }
         }
     }

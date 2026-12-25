@@ -247,7 +247,7 @@ abstract class PlayerControlsBase(private val device: String) {
         assertEquals("de" to 0, picked to closed)
         rule.onNodeWithText("Louder voices").performScrollTo().performClick()
         assertEquals("a switch stays open", 0, closed)
-        rule.onNodeWithText("Done").performClick(); assertEquals(1, closed)
+        rule.onNodeWithContentDescription("Close").performClick(); assertEquals(1, closed)
     }
 
     /** What plays now, the sizes with what they cost, and the film's own files. */
@@ -600,13 +600,13 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.waitForIdle()
         snap("upright-tracks")
         val picture = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
-        assertTrue(rule.onNodeWithText("Done").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
+        assertTrue(rule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
         rule.onNodeWithContentDescription("Subtitles: French").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals("a pick leaves it open", ChromePanel.Tracks, p)
-        rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle()
         assertEquals(null, p)
-        rule.onNodeWithText("Done").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close").assertDoesNotExist()
     }
 
     @Test fun theLastEpisodeHasNoNext() {

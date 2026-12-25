@@ -210,7 +210,7 @@ fun SagaScreen(id: String, width: Int) {
                 Column(Modifier.fillMaxSize().verticalScroll(list)) {
                     Box(Modifier.fillMaxWidth()) {
                         Lands(Modifier.then(if (wide) Modifier.underRail(LocalRail.current) else Modifier).fillMaxWidth().height(top.dp)) { settled ->
-                            HeroArt(env.catalog.imageUrl(lead?.backdropUrl ?: lead?.seriesBackdropUrl), lead?.title.orEmpty(), Modifier.fillMaxSize(), if (wide) Rect(0.52f, 0.14f, 0.92f, 0.7f) else Rect(0.24f, 0.2f, 0.78f, 0.56f),
+                            HeroArt(env.catalog.imageUrl(lead?.backdropUrl ?: lead?.seriesBackdropUrl), lead?.title.orEmpty(), Modifier.fillMaxSize(), /* Whole above the melt, which begins at half the height: a sun is cut by no shade. */ if (wide) Rect(0.52f, 0.14f, 0.92f, 0.26f) else Rect(0.24f, 0.2f, 0.78f, 0.34f),
                                 if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.5f), grey = G.mono, settled = settled)
                         }
                         // The road's own light runs out before the words do: it has no edge against the ground.

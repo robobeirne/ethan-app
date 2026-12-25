@@ -60,6 +60,17 @@ class FilmCurtainTest {
         assertFalse(FilmStage(b, 822, 1782, null).fits(822, 1782))
     }
 
+    /** Turned in the meantime, the film goes home to the same part of the page, in its own shape and inside the window. */
+    @Test fun aTurnedFilmStillGoesHome() {
+        val stage = FilmStage(null, 822, 1782, Rect(0f, 0f, 822f, 940f))
+        val home = stage.turned(1782, 822)!!
+        assertTrue("$home", home.left >= 0f && home.top >= 0f && home.right <= 1782f && home.bottom <= 822f)
+        assertEquals(16f / 9f, home.width / home.height, 0.01f)
+        assertTrue("it stands where the picture stood, at the top", home.center.y < 822f / 2)
+        assertNull("not turned", stage.turned(822, 1782)); assertNull("only resized", stage.turned(900, 822))
+        assertNull("no page", FilmStage(null, 822, 1782, null).turned(1782, 822))
+    }
+
     @Test fun thePictureTravelsFromItsPlaceToTheFilms() {
         // The page as a still: its picture fills the upper half.
         val page = Bitmap.createBitmap(822, 1782, Bitmap.Config.ARGB_8888).apply {

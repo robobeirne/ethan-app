@@ -251,9 +251,8 @@ private fun PanelFrame(
                 val back = panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find
                 if (back) RoundButton(Icons.back, "Back to sound and subtitles", 48.dp) { onPanel(ChromePanel.Tracks) }
                 T(panel.title, Type.sheet, color = G.ink, modifier = Modifier.weight(1f).padding(start = if (back) 2.dp else 8.dp).semantics { heading() }, maxLines = 1)
-                // Picks here are tried by ear and eye, so the panel stays until it is told to go, by a word and not a cross.
-                if (panel == ChromePanel.Tracks) app.aurora.touch.design.PillButton("Done", onClick = { onPanel(null) }, primary = true)
-                else RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
+                // Picks are tried by ear and eye, so a panel stays until it is told to go: every one by the same quiet cross.
+                RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
             }
             Spacer(Modifier.height(4.dp))
             AnimatedContent(panel, Modifier.weight(1f, fill = false), transitionSpec = { (fadeIn(tween(Motion.QUICK, delayMillis = 60)) togetherWith fadeOut(tween(90))) using null }, label = "page") { p ->

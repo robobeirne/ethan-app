@@ -346,9 +346,11 @@ private fun LeadTitle(head: String, item: Item, shape: Float, line: String?, act
         Gap(h = 12.dp)
         T(name, Type.page, maxLines = 2)
         if (item.isEpisode) T(listOfNotNull(item.episodeLabel, item.title).joinToString("  "), Type.label, maxLines = 2)
-        if (line != null) T(line, Type.meta, maxLines = 1)
+        // What the posters say under them in this list the line of facts says here: a score stands on the page once.
+        val scored = line != null && "IMDb" in line
+        if (line != null && !scored) T(line, Type.meta, maxLines = 1)
         Gap(h = 8.dp)
-        app.aurora.touch.design.FactsLine(item)
+        app.aurora.touch.design.FactsLine(item, end = line?.substringBefore("  ·  ")?.takeIf { scored && it.endsWith("%") }?.let { "$it Critics" })
         item.overview?.takeIf { it.isNotBlank() && !(Prefs.hidePlots && !item.played) }?.let { Gap(h = 12.dp); T(it, Type.body, maxLines = 5) }
     }
     Gap(h = 16.dp)

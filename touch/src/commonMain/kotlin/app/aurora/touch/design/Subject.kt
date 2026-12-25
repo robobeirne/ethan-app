@@ -125,7 +125,7 @@ object Subject {
                 val lost = under(map, Rect((box.width * 0.985f - x) / w, 0f, 1f, 1f))
                 // A thin thing, as a tower, weighs little and is still seen behind a name: the first few hundredths count most.
                 val under = covered(box, p, map, words, top)
-                val cost = under * 1.3f + minOf(under, 0.04f) * 4f + lost * 0.6f + 0.02f * i / steps + 0.10f * (1f - z)
+                val cost = under * 1.3f + minOf(under, 0.04f) * 8f + lost * 0.6f + 0.02f * i / steps + 0.10f * (1f - z)
                 if (cost < least - 0.004f) { least = cost; best = p }
             }
         }

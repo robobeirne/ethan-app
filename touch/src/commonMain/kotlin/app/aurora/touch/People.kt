@@ -53,7 +53,7 @@ fun PersonScreen(id: String, name: String, width: Int) {
                 val face: @Composable (Int) -> Unit = { size -> Lands(Modifier.size(size.dp), CircleShape) { Avatar(shown, p?.photoUrl?.let { env.catalog.imageUrl(it) }, size) } }
                 val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(". ")
                 Column(Modifier.widthIn(max = 640.dp)) {
-                    if (wide) { face(200); Gap(h = 24.dp); if (life.isNotEmpty()) T(life, Type.meta, maxLines = 3) }
+                    if (wide) { /* As wide as its column: who this page is about is its picture. */ face((minOf(width * 0.3f, 400f) - 40f).coerceAtMost(windowHigh() * 0.42f).toInt().coerceIn(200, 340)); Gap(h = 24.dp); if (life.isNotEmpty()) T(life, Type.meta, maxLines = 3) }
                     else Row(verticalAlignment = Alignment.CenterVertically) { face(96); Gap(w = 16.dp); if (life.isNotEmpty()) T(life, Type.meta, Modifier.weight(1f), maxLines = 3) }
                     p?.bio?.takeIf { it.isNotBlank() }?.let { Gap(h = 16.dp); T(it, Type.body, maxLines = if (wide) 14 else 5) }
                     curated?.let { d ->

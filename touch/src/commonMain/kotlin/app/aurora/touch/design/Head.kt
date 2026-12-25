@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
@@ -114,6 +113,20 @@ private fun RowScope.Arrow() {
     Gap(w = 4.dp)
 }
 
+/** How a page's name is set, how high its head stands, and what hangs beside it, if anything. Every page asks here, whether its head lies on a picture or on the sky, so nothing in it moves from one part of a page to the next. */
+private class HeadSize(val style: androidx.compose.ui.text.TextStyle, val high: Dp, val sign: Pair<Dp, Dp>?)
+
+@Composable
+private fun headSize(name: String, arrow: Boolean, end: Boolean): HeadSize {
+    val roomy = LocalRoomy.current
+    val short = lowWindow()
+    // A long name starts at the size of a page's, so it stays on one line.
+    val long = name.length > (if (roomy) 34 else if (arrow) 15 else 17) || LocalDensity.current.fontScale > 1.3f
+    // What hangs beside a name never takes the name's own room: a long one has the line to itself. The Sweet Shop's hangs on phones alone, for on a tablet the cards begin beside it.
+    val sign = signRoom()?.takeIf { !end && !short && !(roomy && G.scene == Scene.Sweets) && (roomy || name.length <= 15) }
+    return HeadSize(if (short) barStyle(name) else if (long) Type.page else Type.called(name), maxOf(if (short) LOW.dp else if (roomy) 96.dp else 72.dp, sign?.second ?: 0.dp), sign)
+}
+
 /**
  * The one head of every page: its name set large, which shrinks in its own letters onto a low frosted bar as
  * the page scrolls. On its way there what lies under it melts; once the bar stands, the page shines through it.
@@ -125,16 +138,11 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
     val nav = LocalNav.current
     val arrow = back || LocalAsPage.current
     val d = LocalDensity.current
-    val roomy = LocalRoomy.current
     val short = lowWindow()
-    // A long name starts at the size of a page's, so it stays on one line.
-    val long = name.length > (if (roomy) 34 else if (arrow) 15 else 17) || d.fontScale > 1.3f
-    val style = if (short) barStyle(name) else if (long) Type.page else Type.called(name)
-    val sign = signRoom()
-    // What hangs beside a name never takes the name's own room: a long one has the line to itself. The Sweet Shop's hangs on phones alone, for on a tablet the cards begin beside it.
-    val showsSign = sign != null && end == null && !short && !(roomy && G.scene == Scene.Sweets) && (roomy || name.length <= 15)
+    val sized = headSize(name, arrow, end != null)
+    val style = sized.style; val sign = sized.sign; val showsSign = sign != null
     val low = with(d) { LOW.dp.toPx() }
-    val high = with(d) { maxOf(if (short) LOW.dp else if (roomy) 96.dp else 72.dp, if (showsSign) sign!!.second else 0.dp).toPx() }
+    val high = with(d) { sized.high.toPx() }
     val range = high - low
     var gone by remember(range) { mutableFloatStateOf(0f) }
     // A low page has its small head from the start: what lies under it melts only once it has moved.
@@ -170,7 +178,7 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
             {
                 // Classic's one red rule stands under every page's name. Where the page has tabs, the line under the chosen one is that rule.
                 val red = G.red; val ruled = G.bare && (tabs == null || short); val at = if (arrow) 56.dp else G.gutter
-                Row(Modifier.fillMaxSize().drawWithContent { drawContent(); if (ruled) drawRect(red, Offset(at.toPx(), size.height - 7.dp.toPx()), androidx.compose.ui.geometry.Size(40.dp.toPx(), RULE.dp.toPx())) }.padding(start = if (arrow) 4.dp else G.gutter, end = if (end != null) 8.dp else if (showsSign) sign!!.first else G.gutter), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxSize().drawWithContent { drawContent(); if (ruled) drawRect(red, Offset(at.toPx(), size.height - 7.dp.toPx()), androidx.compose.ui.geometry.Size(40.dp.toPx(), RULE.dp.toPx())) }.padding(start = if (arrow) 4.dp else G.gutter, end = if (end != null) 8.dp else sign?.first ?: G.gutter), verticalAlignment = Alignment.CenterVertically) {
                     if (arrow) Arrow()
                     val small = Type.bar.fontSize.value / style.fontSize.value
                     // The letters keep their own height while the head closes over them, or their feet are cut off.
@@ -243,10 +251,11 @@ fun OverHead(name: String, tabs: @Composable () -> Unit) {
         }
         return
     }
-    Column(Modifier.padding(top = topRoom() + 8.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = start, end = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+    val size = headSize(name, arrow, false)
+    Column(Modifier.padding(top = topRoom())) {
+        Row(Modifier.fillMaxWidth().height(size.high).padding(start = start, end = size.sign?.first ?: G.gutter), verticalAlignment = Alignment.CenterVertically) {
             if (arrow) Arrow()
-            T(name, Type.called(name), Modifier.semantics { heading() }, maxLines = 1)
+            T(name, size.style, Modifier.weight(1f).wrapContentHeight(unbounded = true).semantics { heading() }, maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1)
         }
         tabs()
     }

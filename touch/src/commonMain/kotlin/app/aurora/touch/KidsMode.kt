@@ -209,7 +209,8 @@ fun KidsHomeScreen(width: Int) {
         // What was being watched carries on at once; anything else opens its page.
         if (resume && !env.demo) env.play(item, PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
     }
-    SkyBox {
+    // Two rows of cards run over the foot of this page, so nothing grows there.
+    androidx.compose.runtime.CompositionLocalProvider(app.aurora.touch.design.LocalCovered provides wide) { SkyBox {
         when (val s = load.state) {
             Load.Waiting -> Column { KidsHeader(wide); Waiting(bones = Bones.Shelves) }
             // What is on the device plays without the server: it comes first, and what went wrong after it.
@@ -245,7 +246,7 @@ fun KidsHomeScreen(width: Int) {
                 }
             }
         }
-    }
+    } }
 }
 
 /** The name of a child's row, behind a dot in one of the place's colours. */
@@ -255,6 +256,9 @@ private fun KidsRowHead(title: String, dot: Color) = Row(Modifier.padding(horizo
     Gap(w = 8.dp)
     T(title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
 }
+
+/** What a cupcake on its icing needs over the picture more than who sits on a bare edge. */
+private val SWEET_AIR = 16.dp
 
 /** Who this is for, and the door for grown-ups. */
 @Composable
@@ -274,8 +278,8 @@ private fun KidsHeader(wide: Boolean) {
             Gap(w = 8.dp)
             GrownUpsButton()
         }
-        // Room for the head of whoever sits on the picture.
-        Gap(h = if (wide) 72.dp else 52.dp)
+        // Room for the head of whoever sits on the picture, with air over it. The icing lifts whoever stands on that.
+        Gap(h = (if (wide) 72.dp else 52.dp) + (if (app.aurora.touch.design.iced) SWEET_AIR else 0.dp))
     }
 }
 
@@ -293,14 +297,14 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     val beside = wide
     val over = room.nameOver && !beside
     // The picture takes what a head and one row with its name leave, so that row stands whole on the first screen. A wide one is twice as wide as it is high and no flatter, so a pillow stays a pillow.
-    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp else 0.dp)
+    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp + SWEET_AIR else 0.dp)
     val high = if (wide) minOf(left, ((windowWide() - LocalRail.current - 64f) * BESIDE / 2f).dp).coerceIn(150.dp, 460.dp) else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
     val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
     val picture: @Composable (Modifier) -> Unit = { m ->
         Box(m.height(high).sway(true)) {
-            // The parrot is tall: on a phone it is smaller, so its head stays clear of the Grown-ups button.
-            val parrot = G.scene == app.aurora.silo.look.Scene.Jungle
-            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (wide) 0.92f else if (parrot) 0.50f else 0.70f) }
+            // The parrot is tall and a cupcake stands on the icing: both are smaller, so their heads stay clear of the Grown-ups button.
+            val parrot = G.scene == app.aurora.silo.look.Scene.Jungle; val iced = app.aurora.touch.design.iced
+            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (iced) (if (wide) 0.78f else 0.58f) else if (wide) 0.92f else if (parrot) 0.56f else 0.70f, up = if (iced) 11.dp else 0.dp) }
             // Sweets stand behind the icing, their sticks in it; whoever else sits here sits in front.
             if (app.aurora.touch.design.iced) sitter()
             // The picture lights what is round it in its own colours: itself once more behind, out of focus, over a lamp's light.

@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -69,22 +70,36 @@ import kotlinx.coroutines.launch
 /** A poster for a title that is not on the server yet, with its request state along the foot, as on the TV. */
 @Composable
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, modifier: Modifier = Modifier, onTap: () -> Unit) {
-    // The words stand under the poster, as on every other card: the art's own lettering stays clean.
-    Column(modifier.tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
-        Box(Modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard))) {
+    val picture: @Composable (Modifier) -> Unit = { m ->
+        Box(m.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard))) {
             Art(posterUrl, title, Modifier.fillMaxSize())
             if (progress != null) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))))
                 ProgressLine(progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp))
             }
         }
+    }
+    val tapped = modifier.tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)
+    // With large letters it is a row, as what was found on the server is: under a small poster its words would stand one to a line.
+    if (asRows()) Row(tapped, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        picture(Modifier.width(96.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            T(title, Type.title, maxLines = 3)
+            T(status ?: "Request", Type.meta, color = if (status == null) G.ink else G.inkDim, maxLines = 4)
+        }
+    }
+    // The words stand under the poster, as on every other card: the art's own lettering stays clean.
+    else Column(tapped) {
+        picture(Modifier)
         Gap(h = 8.dp)
-        // Large letters take the lines they need: "On its way to your server, 42%" is what the card is there to say.
-        val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
-        T(title, Type.caption, color = G.ink, maxLines = if (large) 3 else 2)
-        T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.muted, maxLines = if (large) 5 else 3)
+        T(title, Type.caption, color = G.ink, maxLines = 2)
+        T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.muted, maxLines = 3)
     }
 }
+
+/** Whether the letters in use are so large that a card of this page is a row. */
+@Composable
+private fun asRows(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
 
 /** What the server is fetching. "Downloading" is kept for what comes to this device. */
 private fun onItsWay(r: app.aurora.silo.MediaRequest): String? =
@@ -147,8 +162,8 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
     // Open in full, so the button is never under the edge. Where the window is wide the picture stands at the left, the words and buttons beside it.
     val wide = windowWide() >= 600
     val low = windowHigh() < 480
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetMaxWidth = if (wide) 840.dp else 640.dp, containerColor = sheetGround(), dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
-        Box(Modifier.fillMaxWidth()) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetMaxWidth = if (wide) 840.dp else 640.dp, containerColor = sheetGlass(), scrimColor = Color.Black.copy(alpha = if (G.light) 0.36f else 0.5f), dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+        Box(Modifier.fillMaxWidth().border(1.dp, sheetEdge(), RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel))) {
         Row(Modifier.fillMaxWidth()) {
             if (wide) Art(m.posterUrl ?: m.backdropUrl, m.title, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 24.dp).width(if (low) 144.dp else 240.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -161,7 +176,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
             Column(Modifier.padding(horizontal = 24.dp)) {
                 T(m.title, Type.page, Modifier.semantics { heading() }, maxLines = 3)
                 Gap(h = 4.dp)
-                val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB " + oneDecimal(it) })
+                val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { oneDecimal(it) + " TMDB" })
                 T(meta.joinToString("  ·  "), Type.meta)
                 Gap(h = 8.dp)
                 m.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 8) }
@@ -290,7 +305,9 @@ fun RequestRow(title: String, line: String?, titles: List<RequestMedia>, cardWid
         if (line != null) T(line, Type.meta, Modifier.padding(horizontal = G.gutter))
         Gap(h = 8.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-            titles.forEach { m -> RequestCard(m, Modifier.width(cardWidth)) { onOpen(m) } }
+            // One row fills the line, and a sliver of the next says that there is more.
+            val each = if (asRows()) (windowWide() - app.aurora.touch.design.LocalRail.current - G.gutter.value * 2 - (if (titles.size > 1) 24 else 0)).coerceAtMost(420f).dp else cardWidth
+            titles.forEach { m -> RequestCard(m, Modifier.width(each)) { onOpen(m) } }
         }
     }
 }
@@ -369,7 +386,7 @@ private fun AskedPanes(all: List<Asked>, rest: List<Asked>, width: Int, pane: In
             }
         }
         if (rest.isNotEmpty() || !paned) LazyVerticalGrid(
-            GridCells.Fixed(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1).let { base -> if (paned) fillingColumns(rest.size, width - pane, windowHigh() - 200, base).let { c -> if (c == base) evenColumns(base, rest.size) else c } else if (rest.size in 1..2 && !isWide(width)) 2 else evenColumns(base, rest.size) }), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
+            GridCells.Fixed(if (asRows()) (if (paned || width >= 600) 2 else 1) else posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1).let { base -> if (paned) fillingColumns(rest.size, width - pane, windowHigh() - 200, base).let { c -> if (c == base) evenColumns(base, rest.size) else c } else if (rest.size in 1..2 && !isWide(width)) 2 else evenColumns(base, rest.size) }), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
             contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
             horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { items(rest, key = { it.key }) { a -> RequestCard(a.title, a.poster, a.status, a.progress, onTap = a.open) } }

@@ -701,7 +701,7 @@ internal const val HOME_ROWS = "Home rows"
 /** The row at [i] one place up or down. At either end nothing changes. */
 internal fun <E> List<E>.shifted(i: Int, by: Int): List<E> = if (i !in indices || i + by !in indices) this else toMutableList().apply { add(i + by, removeAt(i)) }
 
-/** Home's rows: a tap hides one or shows it, the arrows move it. The server hears of it once, when Done is pressed or the sheet is sent away. */
+/** Home's rows: a tap hides one or shows it, the arrows move it. The server hears of it once, when the sheet is closed. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeRowsSheet(rows: List<app.aurora.silo.SectionSetting>, onClose: () -> Unit, onSave: (List<app.aurora.silo.SectionSetting>) -> Unit) {
@@ -712,7 +712,7 @@ private fun HomeRowsSheet(rows: List<app.aurora.silo.SectionSetting>, onClose: (
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(Modifier.padding(start = 24.dp, end = 12.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(HOME_ROWS, Type.sheet, Modifier.weight(1f).semantics { heading() })
-                PillButton("Done", onClick = { leave(end) }, primary = true)
+                Box(Modifier.size(48.dp).clickable(role = Role.Button) { leave(end) }.semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) { Icon(Icons.close, null, Modifier.size(22.dp), tint = G.ink) }
             }
             T("Tap a row to hide it or show it. The arrows move it.", Type.meta, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {

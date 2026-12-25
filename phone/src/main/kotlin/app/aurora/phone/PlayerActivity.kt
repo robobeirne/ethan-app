@@ -994,7 +994,7 @@ class PlayerActivity : ComponentActivity() {
         if (leaving || isFinishing) return
         val v = window.decorView
         val film = surface?.videoSurfaceView as? android.view.SurfaceView
-        val smooth = !still && !small && problem == null && stage?.fits(v.width, v.height) == true && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
+        val smooth = !still && !small && problem == null && stage?.let { it.fits(v.width, v.height) || it.turned(v.width, v.height) != null } == true && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
         if (!smooth) { finish(); cut(0, if (still) android.R.anim.fade_out else R.anim.film_away); return }
         player.pause()
         chrome = false; panel = null; nextUp = null
@@ -1381,7 +1381,8 @@ class PlayerActivity : ComponentActivity() {
             if (!leaving) return@LaunchedEffect
             // A film that is still opening turns round where it is, with the speed it has.
             open.animateTo(0f, Motion.page(false))
-            finish(); cut(0, 0)
+            // Over the still of the page nothing is seen of the change. After a turn there is none: the black gives way to the page itself.
+            finish(); cut(0, if (grows) 0 else R.anim.film_away)
         }
         val arrived by remember { androidx.compose.runtime.derivedStateOf { open.value > 0.995f && !open.isRunning } }
         val covered = leaving || (problem == null && (!shown || !arrived))
@@ -1479,7 +1480,7 @@ class PlayerActivity : ComponentActivity() {
         // The timer takes the light down before it stops the film.
         sleepLeft?.let { left -> SleepTimer.dim(left).takeIf { it > 0f }?.let { d -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = d * 0.85f))) } }
         if (curtain) FilmCurtain(
-            stage, grows, art, lastFrame?.first, lastFrame?.second ?: filmAt, { open.value }, { veil.value },
+            stage, grows, art, lastFrame?.first, lastFrame?.second ?: filmAt, { open.value }, { veil.value }, toward = if (leaving) stage?.turned(wide, high) else null,
         )
         // In the small window Android draws the only controls.
         if (small || leaving || !arrived && grows) return@BoxWithConstraints

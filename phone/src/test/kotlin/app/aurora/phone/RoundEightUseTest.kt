@@ -109,7 +109,7 @@ abstract class RoundEightUseBase(protected val device: String) {
         into(); settings("Home screen"); waitFor("One row for"); find(words("Which rows Home shows")); tap(words("Which rows Home shows")); waitFor("Tap a row to hide it"); snap("home-rows")
         val first = rule.onAllNodes(SemanticsMatcher("a row") { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.endsWith(", shown") } == true }).onFirst()
         val name = first.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first().removeSuffix(", shown")
-        first.performSemanticsAction(SemanticsActions.OnClick); waitFor("$name, hidden"); tap("Done"); waitFor("Home rows changed"); find(words("1 hidden")); waitFor("1 hidden"); tap("Undo"); waitFor("All shown")
+        first.performSemanticsAction(SemanticsActions.OnClick); waitFor("$name, hidden"); tap("Close"); waitFor("Home rows changed"); find(words("1 hidden")); waitFor("1 hidden"); tap("Undo"); waitFor("All shown")
         gone("Home rows changed"); find(words("Genres, decades and more")); tap(words("Genres, decades and more")); waitFor("Add a row to Home"); snap("add-row")
         assertFalse(shows(words("Menu and card buttons")))
     }

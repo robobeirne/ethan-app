@@ -107,7 +107,7 @@ fun TouchApp(env: TouchEnv) {
         LaunchedEffect(env.store.profile?.id, env.demo, nav.gate) {
             if (nav.gate == Gate.Library) runCatching { Roaming.load(env.catalog) }
         }
-        CompositionLocalProvider(LocalEnv provides env, LocalNav provides nav, app.aurora.touch.design.LocalCardScore provides Prefs.cardScore) {
+        CompositionLocalProvider(LocalEnv provides env, LocalNav provides nav, app.aurora.touch.design.LocalCardScore provides Prefs.cardScore, LocalSoftens provides true) {
             SystemBack(nav.canGoBack, nav.drag) { nav.back() }
             Box(Modifier.fillMaxSize().background(G.ground).pointerInput(Unit) {
                 // Each touch says anew which card it is on: only that one's picture may lift off to a page.
@@ -117,7 +117,7 @@ fun TouchApp(env: TouchEnv) {
                         ?.let { app.aurora.touch.design.Lift.clear(); if (CardMenu.open == null) { Touched.at = it.position; Touched.card = null } }
                 }
             }) {
-                val soft = androidx.compose.animation.core.animateFloatAsState(if (CardMenu.aside) 1f else 0f, tween(if (LocalStill.current) 0 else Motion.QUICK), label = "focus")
+                val soft = androidx.compose.animation.core.animateFloatAsState(if (CardMenu.aside || Glass.open > 0) 1f else 0f, tween(if (LocalStill.current) 0 else Motion.QUICK), label = "focus")
                 AnimatedContent(nav.gate, (if (CardMenu.aside) Modifier.clearAndSetSemantics {} else Modifier).outOfFocus { soft.value }, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "gate") { g ->
                     when (g) {
                         Gate.SignIn -> SignInScreen()

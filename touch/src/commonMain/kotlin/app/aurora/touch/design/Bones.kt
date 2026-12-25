@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,6 +47,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -54,7 +57,7 @@ import androidx.compose.ui.unit.dp
 import app.aurora.touch.posterColumns
 
 /** What a page will hold, while it waits for it. */
-enum class Bones { Grid, Shelves, Rows, Home, Words }
+enum class Bones { Grid, Shelves, Rows, Home }
 
 /** The page's own shapes, breathing slowly, where its pictures and words will stand. */
 @Composable
@@ -74,10 +77,6 @@ fun Skeleton(kind: Bones, modifier: Modifier = Modifier) {
             Bones.Rows -> Column(Modifier.offsetless().padding(horizontal = G.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 repeat(7) { Row(verticalAlignment = Alignment.CenterVertically) { Bone(Modifier.size(64.dp, 96.dp), card); Gap(w = 16.dp); Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Bone(Modifier.width(180.dp).height(16.dp)); Bone(Modifier.width(120.dp).height(12.dp)) } } }
             }
-            Bones.Words -> Column(Modifier.offsetless(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Bone(Modifier.width(180.dp).height(16.dp)); Bone(Modifier.widthIn(max = 440.dp).fillMaxWidth().height(52.dp), G.pill)
-                Gap(h = 32.dp); Bone(Modifier.fillMaxWidth().height(14.dp)); Bone(Modifier.fillMaxWidth().height(14.dp)); Bone(Modifier.width(200.dp).height(14.dp))
-            }
             else -> Column(Modifier.offsetless()) {
                 if (kind == Bones.Home) Column(Modifier.fillMaxWidth().height((LocalWindowInfo.current.containerSize.height / androidx.compose.ui.platform.LocalDensity.current.density * 0.62f).dp).padding(horizontal = G.gutter), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom), horizontalAlignment = Alignment.Start) {
                     Bone(Modifier.width(240.dp).height(48.dp)); Bone(Modifier.width(160.dp).height(16.dp)); Bone(if (wide < 600) Modifier.fillMaxWidth().height(52.dp) else Modifier.width(320.dp).height(52.dp), G.pill)
@@ -88,6 +87,28 @@ fun Skeleton(kind: Bones, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+/** Breathes slowly, as everything does that stands where something is on its way, and says so once to a screen reader. */
+@Composable
+fun Modifier.breathes(): Modifier {
+    val breath by rememberInfiniteTransition(label = "waiting").animateFloat(0.55f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breath")
+    val still = LocalStill.current
+    return semantics { contentDescription = "Loading"; progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }.graphicsLayer { alpha = if (still) 0.8f else breath }
+}
+
+/**
+ * The shape of a word or a button in its own place: it is measured as itself and drawn as a bar, and nothing in it can be pressed or
+ * read out. A line of words is drawn as high as its letters, not as its line.
+ */
+@Composable
+fun Modifier.bone(shape: androidx.compose.ui.graphics.Shape? = null): Modifier {
+    val fill = G.fill(0.09f); val round = RoundedCornerShape(G.rSmall)
+    return clearAndSetSemantics {}.drawWithContent {
+        val high = if (shape != null) size.height else size.height * 0.62f
+        val outline = (shape ?: round).createOutline(androidx.compose.ui.geometry.Size(size.width, high), layoutDirection, this)
+        translate(0f, (size.height - high) / 2f) { drawOutline(outline, fill) }
     }
 }
 

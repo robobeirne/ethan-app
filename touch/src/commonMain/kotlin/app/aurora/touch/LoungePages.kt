@@ -224,7 +224,7 @@ private fun MovieNightPage(width: Int) {
                 val pair = b.pair
                 if (pair != null) {
                     // Two pictures that meet on a slanted line, as on the Lounge's own card: each half, with the words under it, is a button.
-                    val high = if (isWide(width)) (windowHigh() - (if (app.aurora.touch.design.LocalRoomy.current) 376 else 330)).coerceIn(200, 820) else (windowHigh() - 470).coerceIn(200, 420)
+                    val high = if (isWide(width)) (windowHigh() - (if (app.aurora.touch.design.LocalRoomy.current) 400 else 330)).coerceIn(200, 820) else (windowHigh() - 424).coerceIn(200, 620)
                     val closing by remember(duel) { derivedStateOf { duel.apart.value > 0f } }
                     Box(Modifier.fillMaxWidth().then(if (closing) Modifier.clipToBounds() else Modifier)) {
                         Row(Modifier.fillMaxWidth()) {
@@ -257,7 +257,7 @@ private fun Winner(b: Bracket, champion: Item, width: Int, onReplay: () -> Unit,
     val beaten = b.seeds.filter { it.id in b.out }
     // On a tablet the picture and the last ones it met fill the page together, down to the buttons.
     val beside = width >= 840 && !low && beaten.size >= 2
-    val high = (if (beside) windowHigh() - 250f else windowHigh() * if (low) 0.5f else if (isWide(width)) 0.56f else 0.44f).coerceIn(184f, if (beside) 900f else 620f).dp
+    val high = (if (beside) windowHigh() - 250f else windowHigh() * if (low) 0.5f else if (isWide(width)) 0.56f else 0.54f).coerceIn(184f, if (beside) 900f else 620f).dp
     val picture: @Composable (Modifier) -> Unit = { m -> Box(m.height(high).clip(RoundedCornerShape(G.rPanel))) {
         app.aurora.touch.design.HeroArt(env.catalog.imageUrl(champion.backdropUrl ?: champion.posterUrl), champion.title, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.24f, 0.08f, 0.84f, 0.56f), app.aurora.touch.design.Melt(), grey = G.mono)
         val shade = G.artShade
@@ -296,12 +296,18 @@ private fun Winner(b: Bracket, champion: Item, width: Int, onReplay: () -> Unit,
     if (names.isNotEmpty()) T((if (beside) "And before them " else "It saw off ") + names.dropLast(1).joinToString(", ") + (if (names.size > 1) " and " else "") + names.last() + ".", Type.body, Modifier.padding(top = 16.dp), maxLines = if (beside) 1 else 4)
 }
 
-/** Round at the outer side. At the inner side it lets the picture reach [past] the middle, as far as the slanted line leans; the more of the page it has won ([won], 0 to 1) the rounder that side is too. */
-private class OuterCorners(private val left: Boolean, private val r: androidx.compose.ui.unit.Dp, private val past: androidx.compose.ui.unit.Dp, private val won: Float) : androidx.compose.ui.graphics.Shape {
+/**
+ * Round at the outer side. At the inner side it lets the picture reach [past] the middle, as far as the slanted line leans, and no
+ * further than the whole picture's own far side: the line keeps its lean until it has left there, and only that side is round. [won]
+ * is how much of the other half it has taken, 0 to 1, and [lean] how much wider than that its half then stands.
+ */
+private class OuterCorners(private val left: Boolean, private val r: androidx.compose.ui.unit.Dp, private val past: androidx.compose.ui.unit.Dp, private val lean: androidx.compose.ui.unit.Dp, private val won: Float) : androidx.compose.ui.graphics.Shape {
     override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline = with(density) {
-        val c = androidx.compose.ui.geometry.CornerRadius(r.toPx()); val inner = androidx.compose.ui.geometry.CornerRadius(r.toPx() * won); val p = past.toPx()
-        androidx.compose.ui.graphics.Outline.Rounded(if (left) androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width + p, size.height, c, inner, inner, c)
-        else androidx.compose.ui.geometry.RoundRect(-p, 0f, size.width, size.height, inner, c, c, inner))
+        val c = androidx.compose.ui.geometry.CornerRadius(r.toPx())
+        val whole = 2f * (size.width - lean.toPx() * won) / (1f + won); val end = minOf(size.width + past.toPx(), whole)
+        val inner = androidx.compose.ui.geometry.CornerRadius((r.toPx() - (whole - end)).coerceAtLeast(0f))
+        androidx.compose.ui.graphics.Outline.Rounded(if (left) androidx.compose.ui.geometry.RoundRect(0f, 0f, end, size.height, c, inner, inner, c)
+        else androidx.compose.ui.geometry.RoundRect(size.width - end, 0f, size.width, size.height, inner, c, c, inner))
     }
 }
 
@@ -323,7 +329,7 @@ private fun Contender(item: Item, high: Int, left: Boolean, duel: Duel, modifier
             layout(c.maxWidth, p.height) { p.place(if (left) 0 else c.maxWidth - w, 0) }
         }.graphicsLayer {
             val won = (duel.push.value * side).coerceAtLeast(0f)
-            clip = true; shape = OuterCorners(left, r, 40.dp - (40.dp + lean) * won, won)
+            clip = true; shape = OuterCorners(left, r, 40.dp, lean, won)
         }) {
             app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize().half(left, lean), if (left) androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.48f, 0.62f) else androidx.compose.ui.geometry.Rect(0.52f, 0.2f, 0.76f, 0.62f), app.aurora.touch.design.Melt(), grey = G.mono)
         }
@@ -853,7 +859,7 @@ private fun YearPage(width: Int) {
                                 .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
                             // Every page of the year says its number at the foot, on its films.
                             verticalArrangement = Arrangement.Bottom,
-                        ) { Column(Modifier.fillMaxWidth().onGloballyPositioned { tops[card.spoken] = it.positionInRoot().y }) { card.content(this) } }
+                        ) { Column(Modifier.fillMaxWidth(if (isWide(width) && windowHigh() >= 480) YEAR_WORDS else 1f).onGloballyPositioned { tops[card.spoken] = it.positionInRoot().y }) { card.content(this) } }
                     } }
                 }
             }
@@ -1024,6 +1030,9 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
     return out
 }
 
+/** How much of a tablet's width the words of the year have. Its pictures have the rest, and run a little in under them. */
+private const val YEAR_WORDS = 0.46f
+
 /** The ground of a card of the year. Its pictures fill the page down to the first word and melt there: no number stands on a face, and no film's name behind a word. */
 @Composable
 private fun YearGround(c: YearCard, words: () -> Float?) {
@@ -1033,7 +1042,17 @@ private fun YearGround(c: YearCard, words: () -> Float?) {
     val low = windowHigh() < 480
     Box(Modifier.fillMaxSize().background(night).background(Brush.verticalGradient(0f to c.tint.copy(alpha = 0.10f), 0.6f to c.tint.copy(alpha = 0.16f), 1f to c.tint.copy(alpha = 0.04f))).clearAndSetSemantics {}) {
         var from by remember { mutableStateOf(0f) }
-        Box(Modifier.fillMaxWidth().onGloballyPositioned { from = it.positionInRoot().y }.layout { m, lim ->
+        // A tablet's page is wide: the pictures have its free side from top to foot, and the words the other.
+        val aside = isWide(windowWide()) && !low
+        if (aside) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(1f - YEAR_WORDS + 0.10f).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.10f to Color.Black.copy(alpha = 0.10f), 0.36f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            // Its foot goes down a little under the buttons.
+            drawRect(Brush.verticalGradient(0.72f to Color.Black, 1f to Color.Black.copy(alpha = 0.30f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }) {
+            if (c.wall.isNotEmpty()) YearWall(c.wall)
+            else c.art?.let { app.aurora.touch.design.HeroArt(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.5f, 0.24f, 0.74f, 0.6f), app.aurora.touch.design.Melt(), grey = G.mono) }
+        } else Box(Modifier.fillMaxWidth().onGloballyPositioned { from = it.positionInRoot().y }.layout { m, lim ->
             // Before the words have been measured, and where they begin high up, the pictures keep half the page.
             val high = (words()?.let { it - from + (if (low) 8.dp else 40.dp).toPx() } ?: (lim.maxHeight * 0.55f)).roundToInt().coerceIn((lim.maxHeight * (if (low) 0.34f else 0.42f)).roundToInt(), lim.maxHeight)
             val p = m.measure(lim.copy(minHeight = high, maxHeight = high)); layout(p.width, p.height) { p.place(0, 0) }
@@ -1129,7 +1148,8 @@ internal fun badgeColumns(n: Int, most: Int): Int = (most downTo maxOf(2, most -
 @Composable
 private fun NextBadge(b: Badge, modifier: Modifier) = Row(
     modifier.clip(RoundedCornerShape(G.rPanel)).background(G.surface).semantics(mergeDescendants = true) {}.padding(16.dp),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    // From the top: side by side, the same line of each stands at one height, however many lines another has.
+    verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp),
 ) {
     BadgeMark(b, G.accent, 96.dp)
     Column(Modifier.weight(1f)) {
