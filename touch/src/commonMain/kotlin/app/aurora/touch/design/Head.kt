@@ -104,7 +104,7 @@ fun lowWindow(): Boolean = with(LocalDensity.current) { LocalWindowInfo.current.
 
 /** A page's name as its small bar shows it: the letters of the big one, smaller. */
 @Composable
-fun barStyle(name: String): androidx.compose.ui.text.TextStyle = Type.called(name).copy(fontSize = Type.bar.fontSize, lineHeight = Type.bar.lineHeight)
+fun barStyle(name: String): androidx.compose.ui.text.TextStyle = Type.called(name).copy(fontSize = Type.bar.fontSize, lineHeight = Type.bar.lineHeight, shadow = null)
 
 /** The arrow of a page that another led to. */
 @Composable
@@ -168,7 +168,9 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
     Layout(
         contents = listOf(
             {
-                Row(Modifier.fillMaxSize().padding(start = if (arrow) 4.dp else G.gutter, end = if (end != null) 8.dp else if (showsSign) sign!!.first else G.gutter), verticalAlignment = Alignment.CenterVertically) {
+                // Classic's one red rule stands under every page's name. Where the page has tabs, the line under the chosen one is that rule.
+                val red = G.red; val ruled = G.bare && (tabs == null || short); val at = if (arrow) 56.dp else G.gutter
+                Row(Modifier.fillMaxSize().drawWithContent { drawContent(); if (ruled) drawRect(red, Offset(at.toPx(), size.height - 7.dp.toPx()), androidx.compose.ui.geometry.Size(40.dp.toPx(), RULE.dp.toPx())) }.padding(start = if (arrow) 4.dp else G.gutter, end = if (end != null) 8.dp else if (showsSign) sign!!.first else G.gutter), verticalAlignment = Alignment.CenterVertically) {
                     if (arrow) Arrow()
                     val small = Type.bar.fontSize.value / style.fontSize.value
                     // The letters keep their own height while the head closes over them, or their feet are cut off.
@@ -212,6 +214,18 @@ fun Modifier.melts(much: () -> Float): Modifier = graphicsLayer { compositingStr
     if (k > 0f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - k), 1f to Color.Black, startY = 0f, endY = 20.dp.toPx()), blendMode = BlendMode.DstIn)
 }
 
+/** What scrolls up under a look's garland or awning is gone 12 dp before the fringe, so it cuts through no word. At rest, when [left] is nothing, a big picture reaches up behind the cloth. */
+@Composable
+fun Modifier.underHem(left: () -> Float): Modifier {
+    if (hem() == 0.dp) return this
+    val top = topRoom()
+    return graphicsLayer { compositingStrategy = if (left() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+        drawContent()
+        val k = left()
+        if (k > 0f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - k), 1f to Color.Black, startY = (top + 2.dp).toPx(), endY = (top + 16.dp).toPx()), blendMode = BlendMode.DstIn)
+    }
+}
+
 /** How far a list has left its top, up to one: what goes under a row of tabs that stays melts away there too. */
 fun androidx.compose.foundation.lazy.LazyListState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
 fun androidx.compose.foundation.lazy.grid.LazyGridState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
@@ -247,7 +261,7 @@ fun PicturePage(name: String, list: LazyListState, content: @Composable (Modifie
     val shown by animateFloatAsState(if (past) 1f else 0f, tween(if (LocalStill.current) 0 else Motion.QUICK), label = "bar")
     val frost = rememberFrost()
     Box(Modifier.fillMaxSize()) {
-        content(Modifier.fillMaxSize().behindFrost(frost.takeIf { shown > 0f }))
+        content(Modifier.fillMaxSize().behindFrost(frost.takeIf { shown > 0f }).underHem { list.left() })
         if (shown > 0f) Box(Modifier.fillMaxWidth().graphicsLayer { alpha = shown }) {
             Frosted(frost, RectangleShape)
             Row(Modifier.padding(top = topRoom(), bottom = MELTS).fillMaxWidth().height(LOW.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {

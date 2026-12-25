@@ -226,7 +226,7 @@ fun YouScreen(width: Int) {
                 app.aurora.touch.design.Face(profile?.name, 72.dp)
                 Gap(w = 16.dp)
                 Column(Modifier.weight(1f)) {
-                    T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 2)
+                    T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, size = if (G.spec.names == app.aurora.silo.look.Face.Wide) app.aurora.touch.design.Scale.under(Type.page.fontSize) else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 2)
                     T(account, Type.meta, maxLines = 1)
                     Row(verticalAlignment = Alignment.CenterVertically) { T("Switch profile", Type.label, color = G.ink, weight = FontWeight.Bold); Icon(Icons.chevronRight, null, Modifier.size(18.dp), tint = G.ink) }
                 }

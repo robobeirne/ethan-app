@@ -201,6 +201,9 @@ expect fun SystemBack(enabled: Boolean, drag: BackDrag, onBack: () -> Unit)
 /** A film's own page and the Lounge's games take the whole screen, with the lights down. */
 val Page.dark: Boolean get() = this is Page.Title || this is Page.Lounge
 
+/** What this page wears. A game and the player have the room dark. A film's own page does as well, but on paper it stays on the paper, as its Home does. */
+internal val Page?.palette: app.aurora.touch.design.Palette get() = app.aurora.touch.design.Look.let { if (this is Page.Lounge || this is Page.Title && !it.now.light) it.stage else it.now }
+
 /** True inside a [Page.Place]: the place then wears a Back arrow beside its name. */
 val LocalAsPage = staticCompositionLocalOf { false }
 
