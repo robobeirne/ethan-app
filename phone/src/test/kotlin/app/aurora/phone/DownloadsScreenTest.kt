@@ -118,6 +118,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         override fun start() = Unit
         override fun net() = this@DownloadsScreenBase.net
         override fun freeBytes() = room
+        override fun wholeBytes() = 128_000_000_000
         override fun device(): DeviceProfile = PhoneCapabilities.measure(RuntimeEnvironment.getApplication(), "test")
         override suspend fun opens(path: String) = true
     }
@@ -492,7 +493,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         rule.onAllNodes(list).onLast().performScrollToNode(hasText("Downloads"))
         press(hasText("Downloads") and hasAnyAncestor(hasScrollToNodeAction()))
         waitFor("Download on mobile data")
-        snap("settings")
+        waitFor("Other"); snap("settings")
     }
 
     @Test fun signingOutAsksFirst() {
