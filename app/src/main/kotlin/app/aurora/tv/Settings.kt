@@ -195,6 +195,14 @@ class Settings(private val prefs: SharedPreferences) {
         get() = prefs.getString("faces", "").orEmpty()
         set(v) { prefs.edit().putString("faces", v).apply() }
 
+    /** The drawn face each profile wears on this TV, by its id: see DrawnFaces. Whoever has none shows the letter of their name. */
+    private val faced = mutableStateOf(app.aurora.silo.look.DrawnFaces.read(prefs.getString("drawn", null)))
+    val drawn: Map<String, String> get() = faced.value
+    fun draw(profileId: String, face: String?) {
+        val now = app.aurora.silo.look.DrawnFaces.write(drawn, profileId, face)
+        faced.value = app.aurora.silo.look.DrawnFaces.read(now); prefs.edit().putString("drawn", now).apply()
+    }
+
     /** When this television asks who is watching: one of [Door.choices], the same for everyone. */
     private val asked = mutableStateOf(prefs.getString("ask_who", null) ?: Door.BREAK)
     var askWho: String

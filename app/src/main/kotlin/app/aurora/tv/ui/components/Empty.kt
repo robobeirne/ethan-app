@@ -66,10 +66,8 @@ fun EmptyPage(title: String, text: String, icon: ImageVector, button: String, mo
 fun EmptySpot(title: String, text: String, icon: ImageVector, button: String? = null, grab: Boolean = true, onClick: (() -> Unit)? = null) {
     val nav = app.aurora.tv.ui.nav.LocalNav.current
     val home = nav.stack.size < 2
-    // In a child's place its friend keeps the empty half of the page company.
-    app.aurora.tv.ui.theme.Room.Company()
-    // Anywhere else a small painted room does: an evening's picture on a wall, waiting for a film.
-    if (!app.aurora.tv.ui.theme.Room.friends(app.aurora.tv.ui.theme.Look.now.scene)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(end = G.safeX), contentAlignment = Alignment.CenterEnd) {
+    // In a child's place the picture behind keeps the empty half of the page company. Anywhere else a small painted room does: an evening's picture on a wall, waiting for a film.
+    if (!(app.aurora.tv.ui.theme.Look.now.spec in app.aurora.silo.look.Looks.children)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(end = G.safeX), contentAlignment = Alignment.CenterEnd) {
         if (maxWidth > 860.dp) app.aurora.tv.ui.screens.EmptyRoom(Modifier.width(272.dp))
     }
     Box(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX), contentAlignment = Alignment.CenterStart) {

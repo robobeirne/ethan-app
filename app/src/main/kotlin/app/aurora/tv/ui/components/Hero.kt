@@ -79,7 +79,7 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, /
     if (bleed && Look.now.print) Print(url, frame, under)
     else if (bleed) Bleed(frame ?: { TitleFoot.at }, whole = frame == null) { BackdropArt(url, Modifier, 1f, page = title, logo) } else BackdropArt(url, modifier, foot, page = title, logo, rows = frame != null)
     // The room round it, in light and in what hangs before it: never a line.
-    app.aurora.tv.ui.theme.Room.Over(frame?.let { f -> { ((f() - ROWS_FOOT).value / BILL_RISE).coerceIn(0f, 1f) } }, bare = url == null)
+    app.aurora.tv.ui.theme.Room.Over(rows = frame != null, bare = url == null)
 }
 
 /** How wide a story runs over a picture: its last word stands where the shade beside it is still deep. */
@@ -108,7 +108,7 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float, page: Boo
         // One pass for each side. The shade carries a little of the picture's own colour, so the dark belongs to it.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
         // A child's film keeps its colours: the dark stands under the words and lets go sooner.
-        val child = app.aurora.tv.ui.theme.Room.friends(Look.now.scene)
+        val child = Look.now.spec in app.aurora.silo.look.Looks.children
         if (child) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.86f), 0.28f to shade.copy(alpha = 0.72f), 0.44f to shade.copy(alpha = 0.54f), 0.55f to shade.copy(alpha = 0.26f), 0.66f to Color.Transparent)))
         else Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.80f), 0.46f to shade.copy(alpha = 0.66f), 0.57f to shade.copy(alpha = 0.52f), 0.68f to shade.copy(alpha = 0.22f), 0.84f to Color.Transparent)))
         if (rows) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, 0.45f to shade.copy(alpha = if (child) 0f else 0.06f), 0.62f to shade.copy(alpha = if (child) 0.36f else 0.52f), 0.74f to shade.copy(alpha = 0.92f), 0.80f to shade, 1f to shade)))

@@ -83,6 +83,8 @@ sealed interface Route {
     data object KidsSetup : Route { override val key = "kids-setup" }
     /** The looks to choose from: a grown-up's, or a child's places. */
     data class Looks(val kids: Boolean) : Route { override val key = "looks:$kids" }
+    /** The drawn faces, for the profile in use. */
+    data object Faces : Route { override val key = "faces" }
     /** Every director the server holds films of. A director's own road is a [Saga] whose id starts "dir-". */
     data object Directors : Route { override val key = "directors" }
     /** Every actor the server holds films of. An actor's own road is a [Saga] whose id starts "act-". */
@@ -370,6 +372,7 @@ fun paneName(route: Route): String? = when (route) {
     Route.Sagas -> "Sagas"
     Route.KidsSetup -> "Kids mode"
     is Route.Looks -> "Look"
+    Route.Faces -> "Your picture"
     Route.Directors -> "Directors"
     Route.Actors -> "Actors"
     Route.Studios -> "Studios"

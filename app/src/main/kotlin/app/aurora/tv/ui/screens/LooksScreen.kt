@@ -1,6 +1,5 @@
 package app.aurora.tv.ui.screens
 
-import app.aurora.silo.look.Rooms
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,28 +132,20 @@ fun LooksScreen(kids: Boolean) {
 
 /**
  * A look seen through a doorway: its scene from top to foot. In a child's place one poster hangs in the place's own cut.
- * A grown-up look shows a small Home: the first of [art] as the big picture, a name and a button on it, and the others as posters in a row.
+ * A grown-up look shows its picture too, with a small Home on its foot: a name, a button and the others of [art] as posters in a row.
+ * Classic has no picture, and Daylight's is a wall: there the first of [art] hangs as the film.
  */
 @Composable
 fun LookDoor(p: Palette, modifier: Modifier, art: List<String> = emptyList()) {
     val density = LocalDensity.current.density
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val scene by produceState<ImageBitmap?>(null, p.id, size) {
-        if (size.width > 0 && p.scene != Scene.Plain && p.scene != Scene.Aurora) value = SceneArt.door(p.scene, size.width / density, size.height / density, density)
-    }
-    val hung by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, p.id, size) {
-        val k = size.height / Rooms.H
-        if (size.width > 0 && p.scene == Scene.Velvet) value = SceneArt.paint("door:cloth", k) { Rooms.cloth } to SceneArt.paint("door:swag", k) { Rooms.front(Scene.Velvet)!! }
-    }
+    val scene by produceState<ImageBitmap?>(null, p.id, size) { if (size.width > 0) value = SceneArt.door(p.scene, size.width, size.height) }
     Box(modifier.clip(RoundedCornerShape(G.rCard)).onSizeChanged { size = it }.drawBehind {
         drawRect(p.ground)
         scene?.let { drawImage(it) }
     }) {
-        if (p.scene == Scene.Aurora) Sky(look = p, strength = 1.5f)
         if (p.spec in Looks.children) art.firstOrNull()?.let { Hung(p, it, Modifier.align(Alignment.Center).size(84.dp, 126.dp), remember(p.id) { CutShape(p.spec.cut, p.spec.corner * 0.6f) }) }
         else SmallHome(p, art)
-        // The theatre's curtain hangs before everything in its door, as it does in the room.
-        if (hung != null) Canvas(Modifier.fillMaxSize()) { hung?.let { (cloth, swag) -> drawImage(cloth, androidx.compose.ui.geometry.Offset(this.size.width - cloth.width, 0f)); drawImage(swag, androidx.compose.ui.geometry.Offset(this.size.width - swag.width, 0f)) } }
         Box(Modifier.fillMaxSize().border(1.dp, G.ink.copy(alpha = 0.14f), RoundedCornerShape(G.rCard)))
     }
 }
@@ -164,19 +155,13 @@ fun LookDoor(p: Palette, modifier: Modifier, art: List<String> = emptyList()) {
 private fun androidx.compose.foundation.layout.BoxScope.SmallHome(p: Palette, art: List<String>) {
     val s = p.spec
     val round = RoundedCornerShape((s.corner * 0.5f).dp)
-    // The picture fills the top and goes into the page at its foot. On paper it is a print on the wall.
-    val whole = s.bleed
     val print = p.print
     art.firstOrNull()?.let { film ->
         // On the wall of Daylight it hangs as a print, and the words stand beside and under it in ink.
-        if (print) Box(Modifier.padding(start = 40.dp, end = 12.dp, top = 12.dp).fillMaxWidth().height(72.dp).shadow(6.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
+        if (print) Box(Modifier.padding(start = 32.dp, end = 12.dp, top = 12.dp).fillMaxWidth().height(72.dp).shadow(6.dp, round).clip(round)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalLit provides false) { Art(film, Modifier.fillMaxSize(), placeholder = p.surface) }
         }
-        else if (whole) Box(Modifier.padding(start = if (s.bleed) 4.dp else 0.dp, top = 0.dp).fillMaxWidth().height(PICTURE)
-            .then(if (s.bleed) Modifier.background(Color(0xFFFFFDF8), RoundedCornerShape(bottomStart = 12.dp)).padding(start = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(bottomStart = 8.dp)) else Modifier)) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalLit provides false) { Art(film, Modifier.fillMaxSize(), placeholder = p.surface, mono = s.mono) }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to p.artShade.copy(alpha = 0f), 0.35f to p.artShade.copy(alpha = 0.3f), 1f to p.artShade.copy(alpha = 0.78f))))
-        }
+        else if (s.scene != Scene.Plain) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.30f to p.ground.copy(alpha = 0f), 0.56f to p.ground.copy(alpha = 0.72f), 1f to p.ground.copy(alpha = 0.94f))))
         else Box(Modifier.fillMaxWidth().height(PICTURE).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
             drawRect(Brush.verticalGradient(0f to p.artShade.copy(alpha = 0f), 0.45f to p.artShade.copy(alpha = 0.35f), 0.75f to p.artShade.copy(alpha = 0.75f), 1f to p.artShade.copy(alpha = 0.85f)))

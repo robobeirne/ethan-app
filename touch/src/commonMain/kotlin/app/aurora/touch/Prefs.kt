@@ -23,7 +23,8 @@ object Prefs {
     private var profile = "none"
     private var keep: Keep = Keep.Memory
 
-    /** "aurora" or "classic". */
+    /** The drawn face each profile wears on this device, by its id. Whoever has none shows the letter of their name. */
+    var faces by mutableStateOf(emptyMap<String, String>()); private set
     /** The place a child's pages stand in. */
     var kidsLook by mutableStateOf("night"); private set
     var look by mutableStateOf("aurora"); private set
@@ -70,6 +71,7 @@ object Prefs {
     fun load(env: TouchEnv) {
         keep = env.keep
         profile = env.store.profile?.id ?: "none"
+        faces = app.aurora.silo.look.DrawnFaces.read(keep["prefs.faces"])
         look = app.aurora.silo.look.Looks.adult(read("look")).id
         kidsLook = app.aurora.silo.look.Looks.child(read("kidsLook")).id
         cardScore = read("cardScore") ?: "off"
@@ -99,6 +101,8 @@ object Prefs {
     private fun write(name: String, v: String) { keep["prefs.$profile.$name"] = v }
 
     fun chooseLook(v: String) { look = v; write("look", v); Look.id = v }
+    /** [face] beside the name of whoever watches now, or their letter again when null. */
+    fun chooseFace(face: String?) { val s = app.aurora.silo.look.DrawnFaces.write(faces, profile, face); keep["prefs.faces"] = s; faces = app.aurora.silo.look.DrawnFaces.read(s) }
     fun chooseKidsLook(v: String) { kidsLook = v; write("kidsLook", v); if (KidsMode.on) Look.child(v) }
     fun chooseCardScore(v: String) { cardScore = v; write("cardScore", v) }
     /** What was read under the other choice is let go, and what is in view is asked for again. */

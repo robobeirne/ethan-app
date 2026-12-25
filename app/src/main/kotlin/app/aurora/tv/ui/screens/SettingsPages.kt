@@ -629,6 +629,8 @@ internal fun SettingsPageContent(
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), s.scoreOnCards) { s.scoreOnCards = it })
                 add(SRow.Go("Look", "The colours, letters and scenery of the whole app: " + app.aurora.silo.look.Looks.adults.dropLast(1).joinToString(", ") { it.name } + " and " + app.aurora.silo.look.Looks.adults.last().name + ". Stand on one to try it on.",
                     app.aurora.silo.look.Looks.adult(s.look).name, opens = true) { nav.go(Route.Looks(kids = false)) })
+                add(SRow.Go("Your picture", "The face beside your name on this Fire TV: a singer, a fox, a dragon and nine more, or your letter.",
+                    app.aurora.silo.look.DrawnFaces.of(s.drawn[graph.store.profile?.id])?.name ?: "Letter", opens = true) { nav.go(Route.Faces) })
                 add(local("lift", "Pages open from the card", "A title’s page grows out of the card you pressed, and folds back into it on Back. Off, pages fade. Reduce motion switches this off too.", onOff, b(s.pageLift)) {
                     s.pageLift = it == "on"; app.aurora.tv.ui.nav.Lift.on = s.pageLift
                 })

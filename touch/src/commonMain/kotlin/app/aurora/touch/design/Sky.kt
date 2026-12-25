@@ -123,11 +123,11 @@ object Aurora {
  */
 @Composable
 fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = G, breathes: (() -> Boolean)? = null) {
-    when (look.scene) {
-        Scene.Aurora -> {}
-        Scene.Plain -> { if (look.worn == Worn.Stage && look.spec.id != Look.now.spec.id) EveningLight(look, modifier) else Canvas(modifier) { drawRect(look.ground) }; return }
-        else -> { SceneGround(look, modifier); return }
-    }
+    if (look.scene == Scene.Plain) { if (look.worn == Worn.Stage && look.spec.id != Look.now.spec.id) EveningLight(look, modifier) else Canvas(modifier) { drawRect(look.ground) }; return }
+    // Aurora's rows keep the moving light alone, in the colour of the film in view. Its pages without a film stand before the picture, with the same light over it.
+    val photo = look.scene != Scene.Aurora || !follow
+    if (photo) PictureGround(look, modifier, if (drift) 1f else if (follow) 0f else when (look.scene) { Scene.Blinds -> 0.15f; Scene.Aurora, Scene.Sweets -> 0.25f; else -> 0.4f })
+    if (look.scene != Scene.Aurora) return
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val room = remember(lit) { lit?.let(Aurora::own) }
     val front by animateColorAsState(room?.first ?: Lights.green, tween(1_100), label = "sky-front")
@@ -140,9 +140,10 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
         val r = kotlin.random.Random(7)
         List(54) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, 0.5f + r.nextFloat() * 1.1f, 0.18f + r.nextFloat() * 0.42f) }
     }
+    @Suppress("NAME_SHADOWING") val strength = if (photo) strength * 0.5f else strength
     Canvas(modifier.graphicsLayer()) {
-        drawRect(Brush.verticalGradient(0f to lerp(Color(0xFF0B1424), front, 0.05f), 0.7f to look.ground, 1f to look.ground), size = size)
-        if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
+        if (!photo) drawRect(Brush.verticalGradient(0f to lerp(Color(0xFF0B1424), front, 0.05f), 0.7f to look.ground, 1f to look.ground), size = size)
+        if (stars && !photo) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
         val p = t.value
         // A phone stands tall: the curtains cover the top of the screen, not all of it.
         val h = min(size.height, size.width * 0.9f)
@@ -222,12 +223,10 @@ private fun Modifier.overBar(): Modifier {
     if (!G.busy) return this
     val under = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     if (app.aurora.touch.LocalFoot.current.dp - under < BAR_LEAST) return this
-    val space = G.scene == Scene.Space
     return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         val foot = size.height - under.toPx()
-        // Over a new world it ends above that world's edge: no rim is ever seen through a card.
-        val gone = if (space) WORLD.dp + 2.dp else 72.dp
+        val gone = 72.dp
         drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - (gone + 14.dp).toPx(), endY = foot - gone.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
     }
 }
@@ -237,21 +236,15 @@ private val BAR_LEAST = 60.dp
 
 @Composable
 fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, breathes: (() -> Boolean)? = null, /** A big picture lies over the curtains: they are out, or they would shine through where it melts. */ covered: Boolean = false, content: @Composable BoxScope.() -> Unit) {
-    // Under a page of words the road stands back; under pictures it shows in full.
-    val hush = if (follow || drift) null else when (G.scene) { Scene.Horizon -> G.ground.copy(alpha = 0.76f); Scene.Blinds -> G.ground.copy(alpha = 0.45f); Scene.Aurora -> G.ground.copy(alpha = 0.35f); else -> null }
-    val place = remember { HeadPlace() }
     val land = LocalLanding.current
     val rail = LocalRail.current
     Box(modifier.fillMaxSize()) {
         // While a picture flies here it crosses the ground below this page, which wears the same sky.
         Box(Modifier.fillMaxSize().underRail(rail).graphicsLayer { alpha = if (land?.aloft?.invoke() == true) 0f else 1f }) {
             Sky(follow = follow, drift = drift, strength = if (covered) 0f else if (drift) 1.35f else 1f, tint = tint, breathes = breathes)
-            if (hush != null) Box(Modifier.matchParentSize().background(hush))
-            // The bedroom's lamp goes down as the evening goes on; the moon, drawn over it, does not.
+            // The bedroom's lamp goes down as the evening goes on.
             if (G.scene == Scene.Night) evening(app.aurora.touch.library.hourNow()).let { if (it > 0f) Box(Modifier.matchParentSize().background(Color(0xFF05030F).copy(alpha = it))) }
         }
-        SceneSign { place.sign() }
-        CompositionLocalProvider(LocalHeadPlace provides place) { Box(Modifier.fillMaxSize().overBar(), content = content) }
-        SceneHem(Modifier.underRail(rail))
+        Box(Modifier.fillMaxSize().overBar(), content = content)
     }
 }

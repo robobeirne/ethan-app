@@ -274,27 +274,17 @@ private val Settled: () -> Float = { 1f }
  */
 class Melt(val left: Float = 0f, val foot: Float = 1f, val roof: Float = 0f)
 
-/** The frame of a cinema: how much wider than high Classic shows a film. */
-const val CINEMA = 1.85f
-
 /**
- * Where the picture of a film's own page stands in a box of [box] in a look that melts nothing: on paper a plate with the
- * page's own margins, in Classic a cinema's frame from edge to edge. It ends above the name on a phone and stands beside the
- * words, from [words] on, on a wide page. [top] is the room of the clock and the arrow, which paper keeps clear and Classic lies under.
+ * Where the print of a film's own page hangs in a box of [box] on paper, with the page's own margins. It ends above the name on
+ * a phone and stands beside the words, from [words] on, on a wide page. [top] is the room of the clock and the arrow, which stays clear.
  */
-internal fun plate(box: Size, words: Float?, bare: Boolean, top: Float, gutter: Float, name: Float = NAME_AT): Rect {
+internal fun plate(box: Size, words: Float?, top: Float, gutter: Float, name: Float = NAME_AT): Rect {
     if (words == null) {
         val foot = box.height * name - gutter * 1.25f
-        val head = top + gutter * 3.5f
-        if (!bare) return Rect(gutter, minOf(head, foot - gutter * 6), box.width - gutter, foot)
-        // Classic's frame begins at the top edge of the window, under the clock: a black band over it would only be a gap.
-        return Rect(0f, 0f, box.width, foot)
+        return Rect(gutter, minOf(top + gutter * 3.5f, foot - gutter * 6), box.width - gutter, foot)
     }
-    val left = box.width * words
-    val right = if (bare) box.width else box.width - gutter
-    val head = if (bare) 0f else top + gutter
-    val high = minOf((right - left) / (if (bare) CINEMA else 1.5f), box.height * 0.92f - head)
-    return Rect(left, head, right, head + high)
+    val left = box.width * words; val right = box.width - gutter; val head = top + gutter
+    return Rect(left, head, right, head + minOf((right - left) / 1.5f, box.height * 0.92f - head))
 }
 
 /** The name on a film's page begins at seven tenths of its picture's box. */
@@ -367,13 +357,11 @@ fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Me
 /** The picture of a film's page in a look that melts nothing: whole and clear in its [plate], with clean ground round it. On its way there it fills its box, as the card's picture does. */
 @Composable
 private fun Plate(url: String?, name: String, modifier: Modifier, at: Offset?, grey: Boolean, words: Words?, onSeen: (Seen) -> Unit) {
-    val bare = G.bare
     val top = topRoom()
     val gutter = G.gutter
-    val round = if (bare) 0f else with(androidx.compose.ui.platform.LocalDensity.current) { G.rCard.toPx() }
-    val red = G.red
+    val round = with(androidx.compose.ui.platform.LocalDensity.current) { G.rCard.toPx() }
     val flight = LocalFlight.current
-    fun androidx.compose.ui.unit.Density.rest(box: Size): Rect = plate(flight?.landed() ?: box, words?.to, bare, top.toPx(), gutter.toPx())
+    fun androidx.compose.ui.unit.Density.rest(box: Size): Rect = plate(flight?.landed() ?: box, words?.to, top.toPx(), gutter.toPx())
     fun androidx.compose.ui.unit.Density.stand(box: Size): Rect = rest(box).let { flight?.frame(it, box) ?: it }
     /** Where the whole picture stands in the box: its crop goes with its frame. */
     fun androidx.compose.ui.unit.Density.whole(box: Size): Rect {
@@ -381,7 +369,7 @@ private fun Plate(url: String?, name: String, modifier: Modifier, at: Offset?, g
         val end = within(rest(box), at)
         return if (flight == null) end else cropAt(flight.from() ?: within(Rect(Offset.Zero, box), null), end, flight.k())
     }
-    Box(modifier.grey(grey).then(if (!bare) Modifier else Modifier.drawBehind { val r = stand(size); drawRect(red, Offset(r.left, r.bottom), Size(r.width, RULE * density), alpha = flight?.k?.invoke()?.coerceIn(0f, 1f) ?: 1f) })) {
+    Box(modifier.grey(grey)) {
         Art(url, name, Modifier.layout { m, c ->
             val box = Size(c.maxWidth.toFloat(), c.maxHeight.toFloat()); val r = stand(box); val inside = whole(box).translate(-r.topLeft)
             val p = m.measure(Constraints.fixed(inside.width.roundToInt(), inside.height.roundToInt()))
@@ -390,7 +378,7 @@ private fun Plate(url: String?, name: String, modifier: Modifier, at: Offset?, g
     }
 }
 
-/** How thick Classic's red rule is, in dp. */
+/** How thick Classic's red line under a face is, in dp. */
 internal const val RULE = 3f
 
 /** A round-cornered opening at [at] in what it is cut out of. */

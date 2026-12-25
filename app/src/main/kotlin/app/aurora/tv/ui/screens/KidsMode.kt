@@ -142,10 +142,10 @@ fun KidsHome() {
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
     val list = rememberLazyListState()
-    // Before the page moves its friend stands beside the greeting in full. Among the rows it is smaller, and clear of every card.
+    // Before the page moves, the picture of the place is what it shows. Among the rows it steps back.
     val atTop by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
     LaunchedEffect(atTop) { app.aurora.tv.ui.theme.Room.large = atTop }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.aurora.tv.ui.theme.Room.large = false; app.aurora.tv.ui.theme.Room.low = false } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.aurora.tv.ui.theme.Room.large = false } }
     // Hold OK, or Menu, on any card. What a menu takes away leaves the row at once.
     var menu by remember { mutableStateOf<Pair<KidsRow, Item>?>(null) }
     var hidden by remember { mutableStateOf(setOf<String>()) }
@@ -167,7 +167,7 @@ fun KidsHome() {
                     }
                 } else app.aurora.tv.ui.components.RowPages(
                     // The first row keeps the greeting over it. Every other row comes up whole, its heading at the top.
-                    head = { if (last == null || last?.startsWith("${rows.first().id}|") == true) 400.dp else 60.dp },
+                    head = { if (last == null || last?.startsWith("${rows.first().id}|") == true) 464.dp else 60.dp },
                 ) { inRow -> LazyColumn(state = list, modifier = Modifier.fillMaxSize().topFade { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, contentPadding = PaddingValues(top = G.safeTop + 2.dp, bottom = 192.dp)) {
                     item(key = "head") { KidsHeader(graph.store.profile?.name) }
                     rows.forEachIndexed { ri, row ->
@@ -193,7 +193,6 @@ fun KidsHome() {
                         }
                     }
                 } }
-                LaunchedEffect(rows, last, atTop) { app.aurora.tv.ui.theme.Room.low = !atTop && rows.size > 1 && last?.startsWith("${rows.last().id}|") == true }
                 LaunchedEffect(rows.isEmpty()) { if (last == null && rows.isNotEmpty()) first.focusSoon() }
             }
         }
@@ -205,14 +204,17 @@ fun KidsHome() {
     }
 }
 
+/** The greeting. Under it the look's picture keeps the room its moon, its whale or its stage needs to be seen before the first card. */
 @Composable
 private fun KidsHeader(name: String?) {
     val nav = LocalNav.current
-    Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 80.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 144.dp), verticalAlignment = Alignment.CenterVertically) {
         // The face itself stands in the side bar, right beside this line.
         T(name?.let { "Hi, $it!" } ?: "Hi!", KidsLook.head, maxLines = 1)
         Gap(w = 24.dp)
         PillButton(LocalGraph.current.kidsPlace.name, Icons.sparkle, onClick = { nav.go(Route.Looks(kids = true)) }, label = "Change the place. Now: " + LocalGraph.current.kidsPlace.name)
+        Gap(w = 12.dp)
+        PillButton("My picture", Icons.person, onClick = { nav.go(Route.Faces) }, label = "Change my picture")
     }
 }
 

@@ -504,7 +504,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         // A framed picture goes up with the page. One that fills the screen stays, and steps back.
         val framed = app.aurora.tv.ui.theme.Look.now.framed; val paper = app.aurora.tv.ui.theme.Look.now.spec.light; val print = app.aurora.tv.ui.theme.Look.now.print
         // The page goes on under a print, so it has the wall behind it too.
-        if (print) app.aurora.tv.ui.theme.SceneGround(app.aurora.tv.ui.theme.Look.now.scene, Modifier.fillMaxSize())
+        if (print) app.aurora.tv.ui.theme.SceneGround(app.aurora.tv.ui.theme.Look.now, Modifier.fillMaxSize())
         // Over a film's one row a print stays where it hangs. A series' episodes take its place.
         Box(if (print) Modifier.graphicsLayer { if (item.isSeries) { translationY = -page.value.toFloat(); alpha = 1f - (page.value / 160.dp.toPx()).coerceIn(0f, 1f) } } else if (framed) Modifier.graphicsLayer {
             // Over a film's one row it comes to rest with its foot above the row's name.
@@ -519,7 +519,6 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         if (!framed) Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.background(
             if (item.isSeries) Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.14f to G.ground.copy(alpha = 0.16f), 0.25f to G.ground.copy(alpha = 0.70f), 0.36f to G.ground, 1f to G.ground)
             else Brush.verticalGradient(0f to G.ground.copy(alpha = 0.3f), 0.3f to G.ground.copy(alpha = 0.12f), 0.56f to G.ground.copy(alpha = 0.8f), 0.7f to G.ground, 1f to G.ground)))
-        if (section == null) app.aurora.tv.ui.theme.Room.Edge { (folded() / whole).coerceIn(0f, 1f) }
         // Down among the rows the page folds: its words go, and the title stands small at the top.
         if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) {
             // Beside a print the words have the room to stay.

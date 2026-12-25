@@ -9,6 +9,10 @@ A redesign of the television, phone and tablet apps, judged screen by screen aga
 Looks
 - Six looks for grown-ups: Aurora, Daylight, Picture House, Noir, Neon and Classic. Settings, Look shows each as a door with a film in it.
 - Five places for children: Bedtime, Deep Sea, Outer Space, Jungle and Sweet Shop. A child picks one, and every kids page lives in it.
+- Four looks for children of eight to twelve: On Stage, Match Day, Level Up and Hero City, with Outer Space as the fifth. Older kids sees these in place of the five for small children, with sharper cards, grown-up letters and its own words. Its Home adds rows for anime, superheroes, music, football and sport.
+- Every look except Classic stands before a painted picture made for it, wide for a television or a tablet and upright for a phone. A child's Home opens on it. Rows of films lie over a darker one.
+- Daylight is built anew: warm paper, light through a window, one ember for the main button. Classic is black, red and square.
+- Twelve drawn faces for a profile, from a singer to a dragon. Settings, Your picture, or a tap on the face in kids mode. The choice stays on the device.
 - One family of letters, one set of icons, six sizes, three corners and one ruler for space on every device. Tests hold every page to them.
 
 Television

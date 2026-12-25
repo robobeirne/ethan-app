@@ -511,7 +511,7 @@ fun PillButton(
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
         Focusable(onClick, Modifier, shape = G.pill, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
-            val one = app.aurora.tv.ui.theme.Room.friends(Look.now.scene)
+            val one = Look.now.spec in app.aurora.silo.look.Looks.children
             val rest = if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
             // In Classic the button that starts the film is red the moment you stand on it. Everything else you stand on is white there.
             val red = lead && Look.now.spec.scope && !Look.film

@@ -164,16 +164,13 @@ private fun BoxScope.SmallHome(l: LookSpec, shown: Shown, wide: Dp, high: Dp) {
                 Iced(10.dp)
             }
         }
-        // Classic: a wide frame from side to side. The others hang the picture in their room, so the room is seen round it.
-        G.bare -> HeroArt(art, "", Modifier.padding(top = high * 0.33f).fillMaxWidth().height(high * 0.37f).clipToBounds(), free, Melt())
+        // The picture hangs in the look's room, so the room is seen round it.
         else -> HeroArt(art, "", Modifier.padding(start = edge.dp, top = high * 0.34f).fillMaxWidth(0.56f).height(high * 0.36f).clip(RoundedCornerShape((G.spec.corner * 0.5f).dp)), free, Melt(), grey = G.mono)
     }
-    // Who lives in the place is seen in it. Outer Space's own sky has none, so the rocket that sits on its big picture flies here, whole.
-    if (G.scene == app.aurora.silo.look.Scene.Space) Box(Modifier.align(Alignment.TopEnd).padding(end = edge.dp, top = high * 0.36f)) { app.aurora.touch.design.SceneSitter(scale = wide.value / 620f) }
     if (!kids) {
-        // The page's name in the look's own letters says more of it than any film's. Classic's picture runs from side to side, so its button stands on the name's line and not on the film.
+        // The page's name in the look's own letters says more of it than any film's.
         T("Films", Type.page, Modifier.padding(start = edge.dp, top = high * 0.08f).then(words), maxLines = 1)
-        SmallPlay(Modifier.align(Alignment.TopEnd).padding(end = edge.dp, top = high * (if (G.bare) 0.12f else 0.57f)), wide * 0.24f, high * 0.10f)
+        SmallPlay(Modifier.align(Alignment.TopEnd).padding(end = edge.dp, top = high * 0.57f), wide * 0.24f, high * 0.10f)
     } else Box(Modifier.padding(start = edge.dp + minOf(wide * 0.54f, high * 0.94f) - high * 0.17f, top = high * 0.17f + high * 0.29f).size(high * 0.13f).background(G.main, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(high * 0.08f), tint = G.onMain) }
     // Whole pictures from margin to margin: a strip of one more would be a trim and no row.
     val gap = wide * 0.03f

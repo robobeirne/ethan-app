@@ -280,11 +280,11 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
             HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 440) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled, words = if (wide) wordsTo(if (windowHigh() < 480) 420 else 440, name / tall.toFloat()) else null, blind = G.scene == app.aurora.silo.look.Scene.Blinds, plate = true) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
         }
         // The clock and the arrow read on a bright picture.
-        if (!wide && (!framed || G.bare)) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
+        if (!wide && !framed) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
         Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (!wide) 640.dp else if (windowHigh() < 480) 420.dp else 440.dp)) {
             // In a low window the lettering is smaller: the left third is its own, and what the picture shows begins beside it.
             val low = wide && windowHigh() < 480
-            TitleArt(item, env.catalog::imageUrl, height = if (low) 60.dp else if (wide) 96.dp else 84.dp, maxWidth = if (low) 248.dp else if (wide) 380.dp else 300.dp)
+            TitleArt(item, env.catalog::imageUrl, height = if (low) 60.dp else if (wide) 96.dp else if (framed) 64.dp else 84.dp, maxWidth = if (low) 248.dp else if (wide) 380.dp else 300.dp)
             Gap(h = 12.dp)
             words()
         }

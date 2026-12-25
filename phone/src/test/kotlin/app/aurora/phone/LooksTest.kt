@@ -77,8 +77,10 @@ abstract class LooksBase(private val device: String) {
             assertTrue("${it.id}: the row is seen", rule.onAllNodes(rows).fetchSemanticsNodes().any { n -> n.boundsInRoot.height > 0f && n.boundsInRoot.top > 0f })
         }
         rule.onAllNodes(tall).onFirst().performScrollToIndex(0)
-        tap("Films"); waitFor("Genres"); everyLook("films"); tap("Home")
-        rule.onAllNodes(hasContentDescription("Meridian", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
+        tap("Films"); waitFor("Genres"); everyLook("films"); tap("Home");
+        val hero = hasContentDescription("Meridian", substring = true) and hasClickAction()
+        // A phone's big picture opens the film. A tablet's has a button for it.
+        if (shows(hero)) rule.onAllNodes(hero).onLast().performSemanticsAction(SemanticsActions.OnClick) else tap("More info")
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
         if (!shows(words("Rate")) && shows(words("Details"))) tap(hasText("Details"))
         everyLook("title")
@@ -100,16 +102,38 @@ abstract class LooksBase(private val device: String) {
 
     @Test fun childrensPlaces() {
         into("Kids", "Hi, Kids!")
-        for (p in Looks.children) { rule.runOnUiThread { Prefs.chooseKidsLook(p.id) }; snap("kids-${p.id}") }
+        for (p in Looks.little) { rule.runOnUiThread { Prefs.chooseKidsLook(p.id) }; snap("kids-${p.id}") }
         tap("Films"); waitFor("Cartoons")
-        for (p in Looks.children) { rule.runOnUiThread { Prefs.chooseKidsLook(p.id) }; snap("kids-films-${p.id}") }
+        for (p in Looks.little) { rule.runOnUiThread { Prefs.chooseKidsLook(p.id) }; snap("kids-films-${p.id}") }
         tap("Home"); waitFor("Hi, Kids!")
         tap("Change the place"); waitFor("Where shall we go?")
         snap("kids-places")
-        tap(hasContentDescription("Under the sea", substring = true) or hasContentDescription(Looks.children[1].name, substring = true))
-        assertEquals("a tap takes the child there", Looks.children[1].id, Look.now.spec.id)
+        tap(hasContentDescription("Under the sea", substring = true) or hasContentDescription(Looks.little[1].name, substring = true))
+        assertEquals("a tap takes the child there", Looks.little[1].id, Look.now.spec.id)
         assertTrue(KidsMode.on)
         rule.runOnUiThread { Prefs.chooseKidsLook("night") }
+    }
+    /** From eight to twelve: pictures of their own, on Home, among the rows, on Films, a title's page and in the chooser, and no nursery words. */
+    @Test fun olderChildrensPlaces() {
+        into("Kids", "Hi, Kids!")
+        rule.runOnUiThread { Prefs.chooseKidsLevel("older") }; rule.waitForIdle()
+        for (p in Looks.older) { rule.runOnUiThread { Prefs.chooseKidsLook(p.id) }; snap("older-${p.id}"); assertEquals(p.id, Look.now.spec.id) }
+        tap("Change the place"); waitFor("Pick your look"); snap("older-places")
+        assertTrue("no sweet shop at eleven", !shows(words("Sweet Shop")))
+        rule.runOnUiThread { Prefs.chooseKidsLevel("kids"); Prefs.chooseKidsLook("night") }
+    }
+
+    /** A drawn face beside the name: chosen with one tap, worn on Home at once, and taken off again. */
+    @Test fun aFaceIsChosenAndTakenOff() {
+        into("Kids", "Hi, Kids!")
+        tap("Change my picture"); waitFor("Who are you today?"); snap("faces-letter")
+        assertTrue("the letter stands until a face is chosen", !shows(words("Use my letter instead")))
+        for (f in app.aurora.silo.look.DrawnFaces.all) assertTrue(f.name, shows(words(f.name)))
+        tap("Fox"); waitFor("Fox, in use"); snap("faces-fox")
+        assertEquals(listOf("fox"), Prefs.faces.values.toList())
+        tap("Back"); waitFor("Hi, Kids!"); snap("faces-home")
+        tap("Change my picture"); waitFor("Use my letter instead"); tap("Use my letter instead")
+        assertTrue(Prefs.faces.isEmpty())
     }
 }
 

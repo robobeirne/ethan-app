@@ -6,8 +6,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.silo.look.Looks
-import app.aurora.silo.look.Rooms
-import app.aurora.silo.look.Scene
 import app.aurora.tv.ui.components.cardWord
 import app.aurora.tv.ui.nav.Lift
 import app.aurora.tv.ui.nav.Route
@@ -107,10 +105,10 @@ class RoundSevenLookTest : UseBase() {
         assertNotEquals("nor do they share a button", classic.control, noir.control)
     }
 
-    @Test fun aChildsPlaceKeepsAFriendOnAFilmAndNoSunIsSliced() {
-        for (s in listOf(Scene.Night, Scene.Sea, Scene.Space, Scene.Jungle)) { assertTrue(Room.friends(s)); assertNotNull(Rooms.sign(s, false)) }
-        assertTrue(Room.sunny(Route.Main(), Tab.Settings))
-        for (t in listOf(Tab.Home, Tab.Films, Tab.MyList)) assertFalse("$t has cards on the road", Room.sunny(Route.Main(), t))
+    /** The picture behind a page steps back as far as the page needs: whole on its own, less behind words, least under cards. */
+    @Test fun thePictureStepsBackForWordsAndCards() {
+        assertTrue(Room.words(Route.Main(), Tab.Settings))
+        for (t in listOf(Tab.Home, Tab.Films, Tab.MyList)) assertFalse("$t has cards on it", Room.words(Route.Main(), t))
     }
 
     @Test fun choosersStandOnThePagesMargin() = assertTrue(G.titleX > G.safeX)

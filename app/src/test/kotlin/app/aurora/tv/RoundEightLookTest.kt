@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.look.Cut
 import app.aurora.silo.look.Looks
-import app.aurora.silo.look.Rooms
 import app.aurora.tv.ui.components.MARK
 import app.aurora.tv.ui.nav.Lift
 import app.aurora.tv.ui.nav.Route
@@ -143,14 +142,21 @@ class RoundEightLookTest : UseBase() {
         assertTrue("$a $b", a.left >= -0.5f && b.top >= -0.5f && a.right <= size.width + 0.5f && b.bottom <= size.height + 0.5f)
     }
 
-    /** Neon's horizon is no part of a page with cards, and its sun stands where no words are. */
-    @Test fun neonKeepsItsHorizonToEmptySpace() {
-        assertTrue("the ground has no line", Rooms.ground(app.aurora.silo.look.Scene.Horizon).all { it is app.aurora.silo.look.Mark.Glow || it is app.aurora.silo.look.Mark.Run && it.path == null })
-        wear("neon"); show(Route.Main(Tab.Settings)); snap("r8-neon-settings")
-        val sun = Rect(806f - 122f, 368f, 806f + 122f, 490f)
-        val under = rule.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes().filter { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.any { t -> t.text.isNotBlank() } == true }
-            .map { it.boundsInRoot }.filter { it.width > 0 && Rect(it.left / d, it.top / d, it.right / d, it.bottom / d).overlaps(sun) }
-        assertTrue("words on the sun: $under", under.isEmpty())
+    /** The quiet words of a page read over the look's picture, as clear as it stands behind a page of words, in every look. */
+    @Test fun wordsReadOverEveryPicture() {
+        for (l in Looks.adults + Looks.children) {
+            val p = Look.of(l); val veil = 0.84f * (1f - app.aurora.tv.ui.theme.Room.behindWords(l.scene)); val name = app.aurora.silo.look.Scenery.picture(l.scene) ?: continue
+            val art = android.graphics.BitmapFactory.decodeStream(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().assets.open("$name.webp"))
+            // Where words stand: right of the menu and left of what the picture shows.
+            val seen = ArrayList<Float>()
+            for (x in 90..470 step 6) for (y in 32..500 step 6) {
+                val c = Color(art.getPixel(x * art.width / 960, y * art.height / 540))
+                val a = c.copy(alpha = 1f).let { if (l.light) it else p.ground.copy(alpha = veil).compositeOver(p.ground.copy(alpha = 0.72f * (1f - x / 326f).coerceAtLeast(0f)).compositeOver(it)) }
+                seen += contrast(p.inkDim, a)
+            }
+            seen.sort()
+            assertTrue("${l.id}: ${seen[seen.size / 50]}", seen[seen.size / 50] >= 4.5f)
+        }
     }
 
     /** Whose settings they are has one place in every look, and the page's name keeps one line with the group's beside it. */

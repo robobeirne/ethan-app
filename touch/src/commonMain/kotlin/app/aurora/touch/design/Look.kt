@@ -80,10 +80,9 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val id get() = spec.id
     /** Classic has no scene: true black, larger pictures and closer letters are its own idea. */
     val bare: Boolean = spec.id == "classic"
-    /** A look that melts no picture into the page: on paper a film is a plate, in Classic a cinema's frame. */
-    val framed: Boolean get() = light || bare
-    /** Classic's black is the warm one of a dark house, not the cold one of a set that is off. */
-    val ground = if (bare) Color(0xFF090605) else Color(if (worn == Worn.Art) spec.artShade else spec.ground)
+    /** A look that melts no picture into the page: on paper a film is a print. */
+    val framed: Boolean get() = light
+    val ground = Color(if (worn == Worn.Art) spec.artShade else spec.ground)
     /** How much larger this look draws the pictures of its rows. */
     val grown: Float = if (bare) 1.2f else 1f
     val surface = Color(spec.surface)
@@ -111,7 +110,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val light: Boolean get() = spec.light && worn == Worn.Page
     val scene: Scene get() = if (worn == Worn.Art) Scene.Plain else spec.scene
     /** A lively scene stands behind the page: quiet fills are then plates of colour, not glass. */
-    val busy: Boolean = scene !in setOf(Scene.Plain, Scene.Aurora, Scene.Paper, Scene.Blinds)
+    val busy: Boolean = scene !in setOf(Scene.Plain, Scene.Aurora, Scene.Paper)
     /** Every picture is grey until a finger is on it: on a film's own page too, for a rule with holes is none. */
     val mono: Boolean get() = spec.mono
     val round: Boolean get() = spec.reading == Face.Round

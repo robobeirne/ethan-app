@@ -261,6 +261,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     is Route.RowMaker -> app.aurora.tv.ui.screens.RowMakerScreen(route.index)
                     Route.SimpleSetup -> app.aurora.tv.ui.screens.SimpleSetupScreen()
                     is Route.Looks -> app.aurora.tv.ui.screens.LooksScreen(route.kids)
+                    Route.Faces -> app.aurora.tv.ui.screens.FacesScreen()
                     Route.KidsSetup -> app.aurora.tv.ui.screens.KidsSetupScreen()
                     is Route.Categories -> RailPage { app.aurora.tv.ui.theme.SkyBox(follow = true) { app.aurora.tv.ui.screens.CategoriesTab(route.kind) } }
                     Route.Coming -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.ComingUpTab() } }
@@ -268,9 +269,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Inbox -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.InboxTab() } }
                 }
             }
-            // The room's own front: a curtain, a hill along the foot. Never before a film, nor on the pages before anyone has chosen a profile.
-            app.aurora.tv.ui.theme.Room.Front(film = nav.current is Route.Details || nav.current is Route.Saga,
-                shown = !film && !saver && app.aurora.tv.ui.components.FocusTrail.panels == 0 && nav.current !is Route.SignIn && nav.current != Route.Connect && nav.current != Route.Profiles)
+            // The room's own front. Never before a film, nor on the pages before anyone has chosen a profile.
+            app.aurora.tv.ui.theme.Room.Front(shown = !film && !saver && app.aurora.tv.ui.components.FocusTrail.panels == 0 && nav.current !is Route.SignIn && nav.current != Route.Connect && nav.current != Route.Profiles)
             app.aurora.tv.ui.components.Side.Host()
             if (saver) Screensaver()
             app.aurora.tv.ui.components.Confirm.Host()

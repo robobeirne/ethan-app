@@ -307,6 +307,7 @@ private const val COLUMN = 720
  */
 @Composable
 private fun QuickSettings(onLook: () -> Unit) {
+    val nav = LocalNav.current
     val env = LocalEnv.current
     val scope = rememberCoroutineScope()
     var remote by remember { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
@@ -336,6 +337,7 @@ private fun QuickSettings(onLook: () -> Unit) {
         }
         if (o?.capability?.usable == true) add(SRow.Pick("Download on mobile data", "Off waits for Wi-Fi.", listOf("on" to "On", "off" to "Off"), if (o.book.settings.wifiOnly) "off" else "on") { v -> scope.launch { o.library.choose { it.copy(wifiOnly = v != "on") } } })
         add(SRow.Go("Look", "", app.aurora.silo.look.Looks.adult(Prefs.look).name, opens = true) { onLook() })
+        add(SRow.Go("Your picture", "", app.aurora.silo.look.DrawnFaces.of(Prefs.faces[env.store.profile?.id])?.name ?: "Letter", opens = true) { nav.open(Page.Faces) })
     }
     Column { rows.forEachIndexed { i, r -> SettingLine(r, i == 0, i == rows.lastIndex) { open = it } } }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }, find = "Find a language".takeIf { r.options.size > LONG }) { open = null } }

@@ -80,8 +80,9 @@ android {
             }
         }
     }
-    // The pictures of the looks are the phone's own files: one set for every screen.
+    // The pictures of the looks and the drawn faces are the phone's own files: one set for every screen.
     sourceSets.getByName("main").assets.directories += "../touch/src/commonMain/composeResources/files/looks"
+    sourceSets.getByName("main").assets.directories += "../touch/src/commonMain/composeResources/files/faces"
     // The store overlay removes REQUEST_INSTALL_PACKAGES from the merged manifest.
     if (storeBuild) brands.forEach { b -> sourceSets.getByName(b.key).manifest.srcFile("src/store/AndroidManifest.xml") }
 

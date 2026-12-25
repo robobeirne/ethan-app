@@ -76,7 +76,6 @@ import androidx.compose.ui.unit.dp
 import app.aurora.touch.design.Frosted
 import app.aurora.touch.design.G
 import app.aurora.touch.design.behindFrost
-import app.aurora.touch.design.hem
 import app.aurora.touch.design.Motion
 import app.aurora.touch.design.Look
 import app.aurora.touch.design.T
@@ -194,6 +193,7 @@ private fun PageBody(page: Page, width: Int) {
         is Page.List -> ListScreen(page.kind, page.id, width)
         Page.ComingUp -> ComingUpScreen(width)
         Page.Places -> PlacesScreen()
+        Page.Faces -> FacesScreen()
         Page.Notifications -> NotificationsScreen(width)
         Page.History -> HistoryScreen(width)
         is Page.Person -> PersonScreen(page.id, page.name, width)
@@ -285,10 +285,6 @@ private fun LibraryShell(nav: Nav) {
         }
         if (rail) app.aurora.touch.design.Wear(nav.pages.lastOrNull().palette) {
             Rail(nav, beside, frost)
-            // The garland hangs in front of the rail, over the whole width of the window, on a film's page as on Home. A game has none.
-            if (nav.pages.lastOrNull() !is Page.Lounge) Box(Modifier.width(beside.dp).clipToBounds()) {
-                app.aurora.touch.design.SceneHem(Modifier.layout { m, c -> val w = this@BoxWithConstraints.constraints.maxWidth; val p = m.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, p.height) { p.place(0, 0) } })
-            }
         }
         else FloatingBar(nav, places, frost, Modifier.align(Alignment.BottomCenter))
     }
@@ -389,7 +385,7 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
         // A small tablet on its side: the face gives way, so that every place still fits.
         val tight = !low && maxHeight < 720.dp
         val small = low || tight
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = if (low) 4.dp else (if (tight) 4.dp else 16.dp) + hem(), bottom = if (tight) 4.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = if (low || tight) 4.dp else 16.dp, bottom = if (tight) 4.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val you = lit == Tab.More
             if (!kids) Column(Modifier.fillMaxWidth().clickable(role = Role.Tab) { haptic.notch(); nav.choose(Tab.More) }.semantics(mergeDescendants = true) { selected = you; contentDescription = "You" + (if (name.isBlank()) "" else ", $name") + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" }.heightIn(min = 48.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 // The ring is drawn inside the face's own box, so nothing below moves when You opens.

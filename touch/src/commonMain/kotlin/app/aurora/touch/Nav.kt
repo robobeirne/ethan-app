@@ -51,6 +51,8 @@ sealed interface Page {
     @Serializable data object Notifications : Page
     /** The places a child chooses from. */
     @Serializable data object Places : Page
+    /** The drawn faces, for the profile in use. */
+    @Serializable data object Faces : Page
     /** What this profile watched, and the titles it hid. */
     @Serializable data object History : Page
     /** One person and everything of theirs on the server. */

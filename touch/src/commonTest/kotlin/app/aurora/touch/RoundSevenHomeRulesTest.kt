@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
-import app.aurora.touch.design.CINEMA
 import app.aurora.touch.design.Subject
 import app.aurora.touch.design.plate
 import app.aurora.touch.design.riseOf
@@ -59,17 +58,10 @@ class RoundSevenHomeRulesTest {
     }
 
     @Test fun aFilmsPlateStandsClearOfItsWords() {
-        for (bare in listOf(true, false)) {
-            val phone = plate(Size(411f, 457f), null, bare, 24f, 16f)
-            assertTrue(phone.bottom < 457f * 0.7f && phone.height > 180f, "$phone")
-            // Paper keeps the clock clear; Classic's frame begins at the very top, with no black band over it.
-            if (bare) assertEquals(0f, phone.top) else assertTrue(phone.top >= 24f, "$phone")
-            val wide = plate(Size(1280f, 576f), 0.46f, bare, 24f, 16f)
-            assertTrue(wide.left >= 1280f * 0.46f - 1f && wide.bottom < 576f && wide.width > 600f, "$wide")
-        }
-        val c = plate(Size(1280f, 576f), 0.46f, true, 24f, 16f)
-        assertEquals(CINEMA, c.width / c.height, 0.01f)
-        assertEquals(1280f, c.right, "a cinema's frame runs to the edge"); assertEquals(0f, c.top, "and to the top")
+        val phone = plate(Size(411f, 457f), null, 24f, 16f)
+        assertTrue(phone.bottom < 457f * 0.7f && phone.height > 180f && phone.top >= 24f, "whole, above the name and under the clock: $phone")
+        val wide = plate(Size(1280f, 576f), 0.46f, 24f, 16f)
+        assertTrue(wide.left >= 1280f * 0.46f - 1f && wide.right < 1280f && wide.bottom < 576f && wide.width > 600f, "$wide")
     }
 
     @Test fun rowsRiseOneAfterAnother() {

@@ -199,7 +199,7 @@ fun YouTab() {
                     var lit by remember { mutableStateOf(false) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Focusable({ nav.go(Route.Profiles) }, Modifier.size(FACE), shape = CircleShape, scale = 1.05f, focusRequester = if (first && doors.isEmpty()) back else null,
-                            onFocus = { lit = it; if (it) YouMemo.last = null }, label = "${p.name}, watching now" + if (more) ". Switch profile" else "") { Avatar(p, FACE) }
+                            onFocus = { lit = it; if (it) YouMemo.last = null }, onLongClick = { nav.go(Route.Faces) }, label = "${p.name}, watching now" + (if (more) ". Switch profile" else "") + ". Hold OK to change your picture") { Avatar(p, FACE) }
                         if (more) { Gap(h = 12.dp); T("Switch profile", Type.label, color = if (lit) G.ink else G.inkDim, maxLines = 1) }
                     }
                     Gap(w = 24.dp)

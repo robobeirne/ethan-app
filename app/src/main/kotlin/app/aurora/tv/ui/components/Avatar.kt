@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
@@ -51,20 +52,31 @@ object Faces {
 }
 
 /**
- * One person's face: a circle in their own colour with the first letter of their name, or their
- * picture. The same on every page. [locked] hangs a small lock on its rim, clear of the name.
+ * One person's face: the drawn one they chose on this TV, or their picture on the server, or a circle
+ * in their own colour with the first letter of their name. The same on every page. [locked] hangs a small lock on its rim, clear of the name.
  */
 @Composable
 fun Avatar(p: Profile?, size: Dp, modifier: Modifier = Modifier, locked: Boolean = false) {
     // A look in black and white keeps one colour nowhere, faces included.
-    val color = Faces.of(LocalGraph.current.settings, p?.id).let { G.tint(it) }
+    val settings = LocalGraph.current.settings
+    val color = Faces.of(settings, p?.id).let { G.tint(it) }
+    val drawn = settings.drawn[p?.id]
     Box(modifier.size(size)) {
         Box(Modifier.fillMaxSize().clip(CircleShape).background(color).facelight(color), contentAlignment = Alignment.Center) {
-            if (p?.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
+            if (drawn != null) Drawn(drawn, Modifier.fillMaxSize())
+            else if (p?.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
             else T(p?.name?.take(1)?.uppercase() ?: "?", Type.marquee, color = Color.White, size = when { size < 32.dp -> 16.sp; size < 60.dp -> 20.sp; size < 100.dp -> 40.sp; else -> 84.sp })
         }
         if (locked) LockBadge(size, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** One of the drawn faces, by its id. Grey in a look in black and white. */
+@Composable
+fun Drawn(id: String, modifier: Modifier) {
+    val face by androidx.compose.runtime.produceState(app.aurora.tv.ui.theme.SceneArt.face(id), id) { value = app.aurora.tv.ui.theme.SceneArt.readFace(id) }
+    val grey = androidx.compose.runtime.remember { androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }) }
+    face?.let { androidx.compose.foundation.Image(it, null, modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop, colorFilter = if (app.aurora.tv.ui.theme.Look.now.spec.mono) grey else null) }
 }
 
 /** The painted light of the app's pages, in one person's colour: a low sun, haze round it, and two hills with their feet in the dark. */

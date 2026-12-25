@@ -20,6 +20,7 @@ import app.aurora.touch.design.Icons
 import app.aurora.touch.design.Chip
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -204,7 +205,7 @@ fun YouScreen(width: Int) {
             Column(Modifier.fillMaxSize().verticalScroll(list).heightIn(min = page).padding(start = G.gutter, end = G.gutter, top = 24.dp, bottom = foot(24))) {
                 androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.tap("Switch profile", null, switch), verticalAlignment = Alignment.CenterVertically) {
-                        app.aurora.touch.design.Face(profile?.name, 88.dp)
+                        OwnFace(profile?.name, 88.dp)
                         Gap(w = 16.dp)
                         Column {
                             T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 2)
@@ -236,7 +237,7 @@ fun YouScreen(width: Int) {
         } else Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter).padding(top = app.aurora.touch.design.topRoom() + 16.dp)) {
             // The face is the way to the other profiles, and says so.
             Row(Modifier.fillMaxWidth().tap("Switch profile", null, switch), verticalAlignment = Alignment.CenterVertically) {
-                app.aurora.touch.design.Face(profile?.name, 72.dp)
+                OwnFace(profile?.name, 72.dp)
                 Gap(w = 16.dp)
                 Column(Modifier.weight(1f)) {
                     // A wide face takes the next size down, so the greeting stays in one piece.
@@ -254,6 +255,16 @@ fun YouScreen(width: Int) {
             about()
             Gap(h = foot(24))
         }
+    }
+}
+
+/** Your own face, large: a tap on it changes the picture, and the small brush on its rim says so. */
+@Composable
+private fun OwnFace(name: String?, size: androidx.compose.ui.unit.Dp) {
+    val nav = LocalNav.current
+    Box(Modifier.size(size).tap("Change your picture", null) { nav.open(Page.Faces) }) {
+        app.aurora.touch.design.Face(name, size)
+        Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(G.pill).background(G.surfaceHi).border(1.dp, G.line, G.pill), contentAlignment = Alignment.Center) { Icon(Icons.brush, null, Modifier.size(14.dp), tint = G.ink) }
     }
 }
 

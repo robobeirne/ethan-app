@@ -131,11 +131,15 @@ object Aurora {
  */
 @Composable
 fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = Look.now) {
-    when (val scene = look.scene) {
+    when (look.scene) {
         app.aurora.silo.look.Scene.Aurora -> {}
         app.aurora.silo.look.Scene.Plain -> { Plain(modifier, follow, look); return }
-        else -> { SceneGround(scene, modifier); return }
+        else -> { SceneGround(look, modifier); return }
     }
+    // Pages with no film on them stand before the picture: snow, still water, and the same light moving over them.
+    val clear = Room.clear()
+    val photo = look === Look.now && clear > 0.5f
+    if (photo) SceneGround(look, modifier, clear)
     // A sky that does not follow never reads the colour, so a change of colour leaves it alone.
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val lead by animateColorAsState(lit ?: G.aurora, tween(Motion.ms(900)), label = "sky-lead")
@@ -158,11 +162,12 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
         // The ground, with a deep blue lift at the top that keeps the black from reading as a switched-off
         // screen, and at the foot a breath of the light that falls on it. One fill of the screen for all three.
         val lift = Color(0xFF0B1424); val fallen = androidx.compose.ui.graphics.lerp(look.ground, lead, 0.055f * strength.coerceAtMost(1f))
-        drawRect(Brush.verticalGradient(0f to lift, 0.55f to androidx.compose.ui.graphics.lerp(look.ground, fallen, 0.2f), 1f to fallen), size = size)
-        if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
+        if (!photo) drawRect(Brush.verticalGradient(0f to lift, 0.55f to androidx.compose.ui.graphics.lerp(look.ground, fallen, 0.2f), 1f to fallen), size = size)
+        if (stars && !photo) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
+        val glow = if (photo) 0.55f * strength else strength
         val p = if (drift) t.value else sin(2 * PI.toFloat() * beat / WANDER_S)
-        curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p - lean * 0.6f, stretch = 1.12f + 0.28f * abs(lean) / 0.2f)
-        curtain(Aurora.near, lead, 0.42f * strength, shift = 0.035f * p + lean, stretch = 1.10f + 0.34f * abs(lean) / 0.2f)
+        curtain(Aurora.far, back, 0.30f * glow, shift = -0.045f * p - lean * 0.6f, stretch = 1.12f + 0.28f * abs(lean) / 0.2f)
+        curtain(Aurora.near, lead, 0.42f * glow, shift = 0.035f * p + lean, stretch = 1.10f + 0.34f * abs(lean) / 0.2f)
     }
 }
 

@@ -176,8 +176,8 @@ suspend fun kidsRows(catalog: Catalog): List<KidsRow> = coroutineScope {
     out
 }
 
-/** The most of a wide page's width its big picture takes; its words stand in the rest. */
-private const val BESIDE = 0.66f
+/** The most of a wide page's width its big picture takes. The rest belongs to the place. */
+private const val BESIDE = 0.56f
 
 /** How much larger a child's cards stand on a tablet. */
 private const val WIDE_CARD = 1.25f
@@ -226,11 +226,10 @@ fun KidsHomeScreen(width: Int) {
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Notice.show(NO_REACH) } finally { starting = false }
         }
     }
-    // Two rows of cards run over the foot of this page, so nothing grows there.
     // Where the place is a picture, the page opens on it. It steps back over the first stretch of the way down.
     val stretch = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
     val stage = remember(list, stretch) { app.aurora.touch.design.Stage { if (list.firstVisibleItemIndex > 0) 0f else 1f - list.firstVisibleItemScrollOffset / stretch } }
-    androidx.compose.runtime.CompositionLocalProvider(app.aurora.touch.design.LocalCovered provides wide, app.aurora.touch.design.LocalStage provides stage) { SkyBox {
+    androidx.compose.runtime.CompositionLocalProvider(app.aurora.touch.design.LocalStage provides stage) { SkyBox {
         when (val s = load.state) {
             Load.Waiting -> Column { KidsHeader(wide); Waiting(bones = Bones.Shelves) }
             // What is on the device plays without the server: it comes first, and what went wrong after it.
@@ -286,9 +285,6 @@ private fun KidsRowHead(title: String, dot: Color) = Row(Modifier.padding(horizo
     T(title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
 }
 
-/** What a cupcake on its icing needs over the picture more than who sits on a bare edge. */
-private val SWEET_AIR = 16.dp
-
 /** Who this is for, and the door for grown-ups. */
 @Composable
 private fun KidsHeader(wide: Boolean) {
@@ -297,19 +293,18 @@ private fun KidsHeader(wide: Boolean) {
     val name = env.store.profile?.name
     Column(Modifier.fillMaxWidth().padding(top = app.aurora.touch.design.topRoom() + 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = G.gutter, end = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-            app.aurora.touch.design.Face(name, if (wide) 64.dp else 48.dp)
+            Box(Modifier.tap("Change my picture", null) { nav.open(Page.Faces) }) { app.aurora.touch.design.Face(name, if (wide) 64.dp else 48.dp) }
             Gap(w = 12.dp)
             T(name?.let { "Hi, $it!" } ?: "Hi!", Type.page, Modifier.weight(1f).semantics { heading() }, maxLines = 1)
-            // The door to the five places: a child may change the room alone.
+            // The door to the places: a child may change the room alone.
             Box(Modifier.size(48.dp).tap("Change the place", null) { nav.open(Page.Places) }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp).quiet(CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.brush, null, Modifier.size(22.dp), tint = G.ink) }
             }
             Gap(w = 8.dp)
             GrownUpsButton()
         }
-        // Room for the head of whoever sits on the picture, with air over it. The icing lifts whoever stands on that.
-        // A picture shows what it has here, between the greeting and the first card.
-        Gap(h = if (app.aurora.touch.design.pictured) (if (wide) 88.dp else (screenHigh() * 0.20f).dp) else (if (wide) 72.dp else 52.dp) + (if (app.aurora.touch.design.iced) SWEET_AIR else 0.dp))
+        // What the place shows, it shows here: between the greeting and the first card.
+        Gap(h = if (wide) 88.dp else (screenHigh() * 0.20f).dp)
     }
 }
 
@@ -323,50 +318,32 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onP
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val line = if (resume) remainingText(item)?.let { l -> (item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " } ?: "") + l } ?: "Resume" else if (item.isSeries) "Series" else "Film"
     val art = env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl)
-    // On a wide page the words stand beside the picture, on a phone on its foot: the same place in every world.
-    val beside = wide
-    val over = !beside
     // The picture takes what a head and one row with its name leave, so that row stands whole on the first screen. A wide one is twice as wide as it is high and no flatter, so a pillow stays a pillow.
-    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp + SWEET_AIR else 0.dp)
+    val left = windowHigh().dp - app.aurora.touch.design.topRoom() - 210.dp - room.wide * WIDE_CARD / room.ratio - foot(12) - (if (app.aurora.touch.design.iced) 16.dp else 0.dp)
     val high = if (wide) minOf(left, ((windowWide() - LocalRail.current - 64f) * BESIDE / 2f).dp).coerceIn(150.dp, 460.dp) else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
     val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
     val picture: @Composable (Modifier) -> Unit = { m ->
         Box(m.height(high).sway(true)) {
-            // The parrot is tall and a cupcake stands on the icing: both are smaller, so their heads stay clear of the Grown-ups button.
-            val parrot = G.scene == app.aurora.silo.look.Scene.Jungle; val iced = app.aurora.touch.design.iced
-            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (iced) (if (wide) 0.78f else 0.58f) else if (wide) 0.92f else if (parrot) 0.56f else 0.70f, up = 0.dp) }
-            // Sweets stand behind the icing, their sticks in it; whoever else sits here sits in front.
-            if (app.aurora.touch.design.iced) sitter()
             // The picture lights what is round it in its own colours: itself once more behind, out of focus, over a lamp's light.
             if (!app.aurora.touch.design.iced) {
                 Box(Modifier.matchParentSize().glow(shape, G.halo, 0.8f))
                 if (app.aurora.touch.design.canFrost) Art(art, "", Modifier.matchParentSize().blur(22.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded).clip(shape).graphicsLayer { alpha = 0.7f }, grey = G.mono)
             }
             Lifted(lift, Modifier.fillMaxSize(), shape) {
-                app.aurora.touch.design.HeroArt(art, name, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.3f, 0.2f, 0.8f, if (over) 0.55f else 0.7f), app.aurora.touch.design.Melt(), grey = G.mono, onSeen = { it.mood?.let { m -> mood = m } })
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to G.artShade.copy(alpha = if (over) 0.86f else 0.4f))))
-                if (over) OnArt { Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 96.dp, bottom = 24.dp)) {
+                app.aurora.touch.design.HeroArt(art, name, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.3f, 0.2f, 0.8f, 0.55f), app.aurora.touch.design.Melt(), grey = G.mono, onSeen = { it.mood?.let { m -> mood = m } })
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.86f))))
+                OnArt { Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 96.dp, bottom = 24.dp)) {
                     T(name, Type.page, maxLines = 2, shadow = true); T(line, Type.fact, maxLines = 1, shadow = true)
                 } }
-                if (over) HeroPlay(name, Modifier.align(Alignment.BottomEnd).padding(24.dp), onTap = onPlay)
+                HeroPlay(name, Modifier.align(Alignment.BottomEnd).padding(24.dp), large = wide, onTap = onPlay)
                 Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
                 Iced(24.dp)
                 KidsRim(shape, mood)
             }
-            // The moon, the fish, the rocket or the parrot sits on the picture's edge, most of it outside, whole and clear of every word.
-            if (!app.aurora.touch.design.iced) sitter()
         }
     }
-    if (beside) Row(whole, verticalAlignment = Alignment.Bottom) {
-        picture(Modifier.width(high * 2))
-        Gap(w = 32.dp)
-        Column(Modifier.weight(1f).padding(bottom = 16.dp)) {
-            // Large enough to stand up to the picture beside it.
-            val room = windowWide() - LocalRail.current
-            T(name, if (room >= 960 && name.length <= 24) Type.display else Type.page, maxLines = 3); T(line, Type.fact, Modifier.padding(top = 4.dp), maxLines = 1)
-            Gap(h = 24.dp); HeroPlay(name, Modifier, large = true, onTap = onPlay)
-        }
-    } else Box(whole) { picture(Modifier.fillMaxWidth()) }
+    // On a wide page the picture takes the left and leaves the right to what the place shows: the moon, the whale, the toucan look on.
+    Box(whole) { picture(if (wide) Modifier.width(high * 2) else Modifier.fillMaxWidth()) }
 }
 
 @Composable

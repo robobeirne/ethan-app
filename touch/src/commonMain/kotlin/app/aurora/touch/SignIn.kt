@@ -247,7 +247,7 @@ fun ProfilesScreen() {
                                 Modifier.width(face + 24.dp).tap(p.name + if (locked) ", has a PIN" else "", null, "Watch as ${p.name}") { if (locked) pinFor = p else choose(p, null) }.padding(vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Face(p.name, face)
+                                Face(p.name, face, id = p.id)
                                 Gap(h = 12.dp)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (locked) { Icon(Icons.lock, null, Modifier.size(16.dp), tint = G.inkDim); Gap(w = 4.dp) }

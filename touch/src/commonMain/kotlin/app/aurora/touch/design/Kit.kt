@@ -1,6 +1,7 @@
 package app.aurora.touch.design
 
 import androidx.compose.ui.semantics.text
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -231,9 +232,10 @@ fun TopTenMark(modifier: Modifier) {
 /** The colours a profile's face may wear, each deep enough for a white letter. */
 private val faces = listOf(0xFFB93A1E, 0xFF0E7C7B, 0xFF9A5B00, 0xFF7D5BA6, 0xFF2B7A57, 0xFF2A6FA8).map { Color(it) }
 
-/** A profile's face: its letter on its own colour, the same on every page, so people know themselves at a glance. Square in a look with square corners. */
+/** A profile's face: the drawn one it chose on this device, or its letter on its own colour, the same on every page, so people know themselves at a glance. Square in a look with square corners. */
 @Composable
-fun Face(name: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+fun Face(name: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, id: String? = app.aurora.touch.LocalEnv.current.store.profile?.id) {
+    val drawn = app.aurora.touch.Prefs.faces[id]
     val n = name.orEmpty()
     val style = when { size >= 80.dp -> Type.display; size >= 52.dp -> Type.headline; else -> Type.title }
     // A ring in the look's own colour, so a face belongs to the room and never sinks into its ground.
@@ -243,7 +245,31 @@ fun Face(name: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = 
     Box(modifier.size(size).clip(G.pill).then(ring).background(plate)
         // Classic's own mark, a red rule, under the letter.
         .then(if (G.bare) Modifier.drawBehind { val t = RULE.dp.toPx(); drawRect(red, Offset(0f, this.size.height - t), Size(this.size.width, t)) } else Modifier), contentAlignment = Alignment.Center) {
-        T(n.take(1).uppercase().ifBlank { "?" }, style, color = if (G.mono) G.ground else Color.White, weight = FontWeight.Bold, maxLines = 1)
+        if (drawn != null) Drawn(drawn, Modifier.matchParentSize().clip(G.pill).then(ring))
+        else T(n.take(1).uppercase().ifBlank { "?" }, style, color = if (G.mono) G.ground else Color.White, weight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** The drawn faces, each read once and kept: there are twelve, and they stand on many pages. */
+private object FaceArt {
+    val kept = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
+    suspend fun read(id: String) {
+        if (id in kept) return
+        val face = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try { app.aurora.touch.res.Res.readBytes("files/faces/$id.webp").decodeToImageBitmap() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+        }
+        if (face != null) kept[id] = face
+    }
+}
+
+/** One of the drawn faces, by its id. Grey in a look in black and white. */
+@Composable
+fun Drawn(id: String, modifier: Modifier) {
+    androidx.compose.runtime.LaunchedEffect(id) { FaceArt.read(id) }
+    val grey = G.mono
+    FaceArt.kept[id]?.let { face ->
+        androidx.compose.foundation.Image(face, null, modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            colorFilter = if (grey) androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }) else null)
     }
 }
 

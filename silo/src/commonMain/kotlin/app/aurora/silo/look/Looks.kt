@@ -199,7 +199,7 @@ enum class Sway {
  */
 object Looks {
     val aurora = LookSpec(
-        "aurora", "Aurora", "Northern light over a night sky",
+        "aurora", "Aurora", "Northern light over snow and still water",
         ground = 0xFF0B0C10, surface = 0xFF1A1C22, surfaceHi = 0xFF282B33, panel = 0xFA14161C,
         ink = 0xFFF5F5F2, inkDim = 0xFFCACAC9, muted = 0xFFA2A4AC,
         accent = 0xFF52E8B4, onAccent = 0xFF04241A, accentTo = 0xFF45C8F2, scene = Scene.Aurora,
@@ -221,7 +221,7 @@ object Looks {
         focus = 0xFFC93F14, onFocus = 0xFFFFFFFF, corner = 14, haloOwn = true, halo = 0xFFFF9A5C,
     )
     val house = LookSpec(
-        "house", "Picture House", "Red velvet, gold and a serif",
+        "house", "Picture House", "A gilded theatre with the lights going down",
         ground = 0xFF16070B, surface = 0xFF2C1218, surfaceHi = 0xFF421C25, panel = 0xFA220C12,
         ink = 0xFFFBF0DC, inkDim = 0xFFDDC9AE, muted = 0xFFB39C86,
         accent = 0xFFE9B949, onAccent = 0xFF2A1803, accentTo = 0xFFF6DD94,
@@ -238,7 +238,7 @@ object Looks {
         control = 2,
     )
     val neon = LookSpec(
-        "neon", "Neon", "A sign of a pink sun over an open road",
+        "neon", "Neon", "A wet road by the sea, and a city lit in pink and blue",
         ground = 0xFF0F0722, surface = 0xFF221440, surfaceHi = 0xFF35205E, panel = 0xFA180C33,
         ink = 0xFFFDF5FF, inkDim = 0xFFD6C6EE, muted = 0xFFAD9BD0,
         accent = 0xFFFF5CA8, onAccent = 0xFF2E0218, accentTo = 0xFFFFA3CF,
@@ -254,7 +254,7 @@ object Looks {
     )
 
     val night = LookSpec(
-        "night", "Bedtime", "Soft lights over a violet night",
+        "night", "Bedtime", "A sleeping moon over a quiet village",
         ground = 0xFF1C1A66, surface = 0xFF2F2A80, surfaceHi = 0xFF423CA0, panel = 0xFA241F70,
         ink = 0xFFFFFFFF, inkDim = 0xFFE3E0FF, muted = 0xFFBDB8F2,
         accent = 0xFFFFD23F, onAccent = 0xFF2A1B7A, focus = 0xFFFFD23F, onFocus = 0xFF2A1B7A,
@@ -262,7 +262,7 @@ object Looks {
         marks = listOf(0xFFFF6B6B, 0xFFFFD23F, 0xFF4ECDC4, 0xFF7BD389, 0xFFFF9F1C, 0xFFB388FF, 0xFF64B5F6),
     )
     val sea = LookSpec(
-        "sea", "Deep Sea", "Bubbles, fish and a sandy floor",
+        "sea", "Deep Sea", "A friendly whale where the sun comes down",
         ground = 0xFF063353, surface = 0xFF0E4F7E, surfaceHi = 0xFF155C8D, panel = 0xFA052B47,
         ink = 0xFFFFFFFF, inkDim = 0xFFD6F1FF, muted = 0xFFA9D6EE,
         accent = 0xFFFF9466, onAccent = 0xFF3B1302, focus = 0xFFFFE066, onFocus = 0xFF06304F,
@@ -270,7 +270,7 @@ object Looks {
         marks = listOf(0xFFFF9466, 0xFFFFE066, 0xFF7CF0D0, 0xFFFF8FB8, 0xFFA8E6FF, 0xFFC6F68D),
     )
     val space = LookSpec(
-        "space", "Outer Space", "A ringed planet, a rocket and the edge of a new world",
+        "space", "Outer Space", "A ringed planet and a rocket on its way round it",
         ground = 0xFF070B14, surface = 0xFF1A2438, surfaceHi = 0xFF2B3A57, panel = 0xFA0F1626,
         ink = 0xFFFFFFFF, inkDim = 0xFFD5E2F5, muted = 0xFF9FB4D3,
         accent = 0xFFFF9A78, onAccent = 0xFF2A0B02, focus = 0xFF7BF0C8, onFocus = 0xFF04291D,
@@ -278,7 +278,7 @@ object Looks {
         marks = listOf(0xFF6CF0C2, 0xFFFF7A59, 0xFFFFD166, 0xFFB79CFF, 0xFF6EC6FF, 0xFFFF9ACB),
     )
     val jungle = LookSpec(
-        "jungle", "Jungle", "Big leaves, warm sun and a parrot",
+        "jungle", "Jungle", "Big leaves, warm sun and a toucan",
         ground = 0xFF0A3224, surface = 0xFF124A36, surfaceHi = 0xFF1A5F46, panel = 0xFA08291D,
         ink = 0xFFFFFFFF, inkDim = 0xFFDDF5DF, muted = 0xFFAED9BA,
         accent = 0xFFFFC145, onAccent = 0xFF33210A, focus = 0xFFFFD447, onFocus = 0xFF17321F,
@@ -286,7 +286,7 @@ object Looks {
         marks = listOf(0xFFFF7F50, 0xFFFFD447, 0xFFB7F171, 0xFF66D9E8, 0xFFFF9BC2, 0xFFFFB267),
     )
     val sweets = LookSpec(
-        "sweets", "Sweet Shop", "A striped awning, lollipops and a cupcake",
+        "sweets", "Sweet Shop", "A striped awning and a window full of sweets",
         ground = 0xFFFFE9F0, surface = 0xFFFFFFFF, surfaceHi = 0xFFFFD3E2, panel = 0xFCFFF6F9,
         ink = 0xFF4A2116, inkDim = 0xFF6A3A2B, muted = 0xFF7E4E3E,
         accent = 0xFFC2256B, onAccent = 0xFFFFFFFF, focus = 0xFFD62B73, onFocus = 0xFFFFFFFF, onArt = 0xFFFFF6FA, artShade = 0xFF3B0D2A,
