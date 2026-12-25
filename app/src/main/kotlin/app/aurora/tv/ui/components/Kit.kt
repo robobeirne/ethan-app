@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import kotlinx.coroutines.launch
@@ -75,6 +76,10 @@ sealed interface Load<out T> {
 val <T> Load<T>.value: T? get() = (this as? Load.Ready<T>)?.value
 
 class Loader<T>(val state: MutableState<Load<T>>, private val retryTick: MutableState<Int>) {
+    /** The last refresh failed and what shows is from before it: the reason. Null once the server answers again. */
+    var stale by mutableStateOf<Throwable?>(null)
+    /** When what shows was read, in milliseconds. 0 for a copy kept from another day. */
+    var readAt by androidx.compose.runtime.mutableLongStateOf(0L)
     val load: Load<T> get() = state.value
     fun retry() { retryTick.value++ }
     fun set(v: T) { state.value = Load.Ready(v) }
@@ -97,8 +102,10 @@ fun <T> rememberLoader(key: Any?, initial: T? = null, block: suspend () -> T): L
     val loader = remember(key) { Loader(state, tick) }
     LaunchedEffect(key, tick.intValue) {
         if (tick.intValue > 0 && state.value !is Load.Ready) state.value = Load.Loading
-        state.value = try { Load.Ready(kotlinx.coroutines.withContext(loaderDispatcher) { block() }) } catch (c: CancellationException) { throw c } catch (t: Throwable) {
-            if (state.value is Load.Ready) state.value else Load.Failed(t)
+        state.value = try {
+            Load.Ready(kotlinx.coroutines.withContext(loaderDispatcher) { block() }).also { loader.stale = null; loader.readAt = System.currentTimeMillis() }
+        } catch (c: CancellationException) { throw c } catch (t: Throwable) {
+            if (state.value is Load.Ready) { loader.stale = t; state.value } else Load.Failed(t)
         }
     }
     return loader
@@ -470,3 +477,14 @@ fun SideShade(shown: Boolean, width: Dp) {
 
 fun sideIn(): androidx.compose.animation.EnterTransition = androidx.compose.animation.slideInHorizontally(Motion.soft()) { it / 8 } + androidx.compose.animation.fadeIn(Motion.soft())
 fun sideOut(): androidx.compose.animation.ExitTransition = androidx.compose.animation.slideOutHorizontally(Motion.soft()) { it / 8 } + androidx.compose.animation.fadeOut(Motion.brisk())
+
+/**
+ * A picture with words over its left foot: a fifth larger than its place and held to the left edge, so what the
+ * picture shows moves to the right, out from under the words.
+ */
+fun Modifier.asideFromWords(): Modifier = layout { m, c ->
+    if (!c.hasBoundedWidth || !c.hasBoundedHeight) { val p = m.measure(c); return@layout layout(p.width, p.height) { p.place(0, 0) } }
+    val w = (c.maxWidth * 1.2f).toInt(); val h = (c.maxHeight * 1.2f).toInt()
+    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+    layout(c.maxWidth, c.maxHeight) { p.place(0, -((h - c.maxHeight) * 0.4f).toInt()) }
+}

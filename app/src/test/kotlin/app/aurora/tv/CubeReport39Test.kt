@@ -47,6 +47,8 @@ class CubeReport39Test {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @org.junit.Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph.enterDemo(true)
         graph.store.profile = app.aurora.silo.Profile("p1", "Alex", isPrimary = true)
@@ -72,7 +74,7 @@ class CubeReport39Test {
         val card = focusedLabel()
         key(Key.Menu)
         val info = rule.onAllNodes(androidx.compose.ui.test.hasText("info", substring = true, ignoreCase = true)).fetchSemanticsNodes()
-        assertTrue("the menu offers the title page: ${focusedLabel()}", info.isNotEmpty())
+        assertTrue("the menu offers the title page: ${focusedLabel()}, over it ${panes()}, undo ${app.aurora.tv.ui.components.Undo.text}", info.isNotEmpty())
         var n = 0
         while (!focusedLabel().contains("info", ignoreCase = true) && n++ < 8) key(Key.DirectionDown, 400)
         key(Key.Enter, 4000)

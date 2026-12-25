@@ -54,6 +54,7 @@ import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
+import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Load
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.focusSoon
@@ -164,9 +165,13 @@ private fun ShelfHeading(shelf: NetworkShelf, size: Int) {
 
 /** One network: its colour, its name in the marquee face, and how many series it has here. */
 @Composable
-fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 21, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) =
+fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 20, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+    // A picture from one of its own titles stands behind the name.
+    val top = (rememberTileArt(tile.filter()) as? Load.Ready)?.value?.item
     BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
-        modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(), onFocus = onFocus, onClick = onClick)
+        modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(),
+        art = top?.backdropUrl ?: top?.seriesBackdropUrl, onFocus = onFocus, onClick = onClick)
+}
 
 /** Where a brand's logo loads from, or null when its tile keeps the name in type: no logo known, logos off, or the demo. */
 @Composable
@@ -186,7 +191,7 @@ fun brandLogo(name: String): String? {
 @Composable
 fun BrandCard(
     name: String, tint: Long, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, fr: FocusRequester? = null,
-    nameSize: Int = 21, spoken: String = name, tally: String? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
+    nameSize: Int = 20, spoken: String = name, tally: String? = null, art: String? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
 ) {
     val colour = G.tint(Color(tint))
     val logo = brandLogo(name)
@@ -197,7 +202,14 @@ fun BrandCard(
     val typed = logo == null || failed || (!shown && slow)
     Focusable(onClick, modifier, shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = fr, onFocus = onFocus, label = spoken) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        if (typed) Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
+        if (art != null) {
+            // The maker's colour lies over the picture, thin at the top and deep under the words.
+            Art(LocalGraph.current.catalog.imageUrl(art) ?: art, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to colour.copy(alpha = if (typed) 0.12f else 0.6f), 0.35f to colour.copy(alpha = if (typed) 0.3f else 0.72f),
+                1f to colour.copy(alpha = 0.55f).compositeOver(Color.Black).copy(alpha = 0.94f))))
+        }
+        if (typed && art == null) Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
         if (logo != null && !failed) {
             val ctx = LocalContext.current
             val request = remember(logo) { ImageRequest.Builder(ctx).data(logo).crossfade(G.normal).build() }
@@ -206,7 +218,7 @@ fun BrandCard(
             if (shown) AsyncImage(request, null, box.offset(y = 1.5.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.35f)))
             AsyncImage(request, null, box.testTag("logo:$name"), contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
         }
-        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -228,20 +240,16 @@ private const val LOGO_WAIT = 450L
 fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: Boolean = false, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) {
     val top = remember(tiles) { tiles.sortedWith(compareBy({ -(it.count ?: 0) }, { it.shelf.ordinal }, { it.name })).take(ROW_TILES) }
     Column {
-        Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T(if (studios) STUDIO_ROW else NETWORK_ROW, Type.title)
-            Gap(w = 12.dp)
-            T("${tiles.size}", Type.meta, Modifier.padding(bottom = 2.dp))
-        }
+        T(if (studios) STUDIO_ROW else NETWORK_ROW, Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
         CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(190.dp, 106.dp), if (i == 0) head else null, nameSize = 24) { onOpen(t) } } }
+            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(TILE_W, TILE_H), if (i == 0) head else null, nameSize = 20) { onOpen(t) } } }
             item(key = "all-networks") {
-                app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
+                app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(TILE_W, TILE_H), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
                     Box(Modifier.fillMaxSize().background(G.surface))
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(if (studios) "All studios" else "All networks", 28.sp, maxLines = 1)
+                        MarqueeText(if (studios) "All studios" else "All networks", 20.sp, maxLines = 1)
                         T("${tiles.size} on shelves", Type.caption, maxLines = 1)
                     }
                 } }

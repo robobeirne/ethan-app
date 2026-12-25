@@ -12,6 +12,7 @@ import app.aurora.tv.ui.nav.Tab
 import org.junit.Test
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 
 /** More of [ScreensTest], part 2 of 4. */
@@ -126,7 +127,8 @@ class Screens2Test : ScreensBase() {
         page().performScrollToNode(androidx.compose.ui.test.hasText("Award Collections", ignoreCase = true)); settle(1500)
         rule.onNodeWithText("Oscar Winners").assertExists()
         snap("54-home-collections")
-        rule.onNodeWithText("Oscar Winners").performClick(); settle()
+        // The row stands under the fold here, where a tap reaches nothing: OK is pressed on the card itself.
+        rule.onNodeWithText("Oscar Winners").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()
         rule.onNodeWithText("7 titles").assertExists()
         rule.onNodeWithText("Shuffle").assertExists()
         snap("55-server-collection")

@@ -3,6 +3,8 @@ package app.aurora.tv
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,6 +48,8 @@ class ScoresScreenTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -147,7 +151,12 @@ class ScoresScreenTest {
     @Test fun homeCardsCarryTheScore() {
         graph.settings.scoreOnCards = "best"
         show(Route.Main(), 7000)
-        assertTrue(texts().count { bare.matches(it) } >= 4)
+        // The first row shows what is in progress, one or two cards. The rows under it are full ones.
+        repeat(3) {
+            rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+            rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        }
+        assertTrue("scores on view: ${texts().filter { bare.matches(it) }}", texts().count { bare.matches(it) } >= 4)
         snap("158-score-on-home-cards")
     }
 

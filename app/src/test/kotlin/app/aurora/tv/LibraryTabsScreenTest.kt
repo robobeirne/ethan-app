@@ -45,6 +45,8 @@ class LibraryTabsScreenTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -134,9 +136,10 @@ class LibraryTabsScreenTest {
 
     @Test fun aSeriesPageMarksTheWholeSeries() {
         show(Route.Details("s1")); settle(1500)
-        assertTrue("the series page has its own button: ${texts()}", rule.onAllNodesWithContentDescription("Mark series watched").fetchSemanticsNodes().isNotEmpty())
+        // One row of buttons stands on the page. The mark for the whole series waits under More.
+        rule.onAllNodesWithContentDescription("More")[0].performClick(); settle(900)
         snap("241-series-mark-watched")
-        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(1500)
+        rule.onNodeWithText("Mark every episode watched").performClick(); settle(1500)
         assertTrue("it asks first: ${texts()}", has("Mark every episode watched"))
         snap("242-series-mark-ask")
         rule.onNodeWithText("Cancel").performClick(); settle(800)

@@ -189,6 +189,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     var open by remember { mutableStateOf<String?>(null) }
     // Set when a pick opens the next panel (a custom range's top), so the panel's close leaves it open.
     var chained by remember { mutableStateOf(false) }
+    // The lower end of a range being chosen. Nothing is filtered until both ends are picked.
+    var low by remember { mutableStateOf<Double?>(null) }
     val facets = rememberLoader(f.type to graph.demo) { graph.catalog.facets(f.type?.takeIf { it != "video" }) }
     // A to Z jump on a title sort: the letter's position seeks the server's list.
     var jump by rememberSaveable(f.encode()) { mutableStateOf<Letter?>(null) }
@@ -274,7 +276,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             "score" -> Triple("IMDb score" + held("rating_imdb"), SCORE_RANGES + ("custom" to "Choose a range…"), rangeKey(f.minImdb, f.maxImdb))
             "tmdb" -> Triple("TMDB score" + held("rating_tmdb"), TMDB_RANGES, f.tmdb.orEmpty())
             "from" -> Triple("IMDb score from", SCORE_STEPS.dropLast(1).map { "$it" to "$it" }, f.minImdb?.toString())
-            "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
+            "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (low ?: f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
             "critics" -> Triple("Tomatometer", PCT_RANGES, f.critics.orEmpty())
             "audience" -> Triple("Audience score", PCT_RANGES, f.audience.orEmpty())
             "watched" -> Triple("Watched", listOf("all" to "Watched or not", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched"), f.watched)
@@ -283,15 +285,15 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
         }
         OptionPanel(title, options, current, onPick = { v ->
             // A custom range asks for its bottom, then its top.
-            if (open == "score" && v == "custom") { open = "from"; chained = true; return@OptionPanel }
-            if (open == "from") { update(f.copy(minImdb = v.toDouble(), maxImdb = null)); open = "to"; chained = true; return@OptionPanel }
+            if (open == "score" && v == "custom") { low = null; open = "from"; chained = true; return@OptionPanel }
+            if (open == "from") { low = v.toDouble(); open = "to"; chained = true; return@OptionPanel }
             update(when (open) {
                 "type" -> f.copy(type = v.ifEmpty { null }, genre = null, title = f.title.takeIf { v == f.type.orEmpty() })
                 "genre" -> f.copy(genre = v.ifEmpty { null })
                 "decade" -> f.copy(decade = v.toIntOrNull())
                 "language" -> f.copy(language = v.removePrefix("lang:").takeIf { v.startsWith("lang:") }, country = v.removePrefix("country:").takeIf { v.startsWith("country:") })
                 "score" -> v.split('-').let { (a, b) -> f.copy(minImdb = a.toDoubleOrNull(), maxImdb = b.toDoubleOrNull()) }
-                "to" -> f.copy(maxImdb = v.toDoubleOrNull())
+                "to" -> f.copy(minImdb = low, maxImdb = v.toDoubleOrNull())
                 "tmdb" -> f.copy(tmdb = v.ifEmpty { null })
                 "critics" -> f.copy(critics = v.ifEmpty { null })
                 "audience" -> f.copy(audience = v.ifEmpty { null })

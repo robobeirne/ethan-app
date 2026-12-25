@@ -46,6 +46,7 @@ import app.aurora.silo.lounge.Badges
 import app.aurora.silo.lounge.plays
 import app.aurora.tv.Graph
 import app.aurora.tv.LocalGraph
+import app.aurora.tv.ui.components.asideFromWords
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -232,7 +233,7 @@ internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modi
     var tint by remember(art) { mutableStateOf(G.artShade) }
     Focusable(onClick, modifier.height(124.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
         Box(Modifier.fillMaxSize().background(G.artShade))
-        if (art != null) Art(art, Modifier.fillMaxSize(), placeholder = Color.Transparent, onColor = { tint = it })
+        if (art != null) Art(art, Modifier.fillMaxSize().asideFromWords(), placeholder = Color.Transparent, onColor = { tint = it })
         // The shade under the words carries a little of the picture's own colour.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.22f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.10f), 0.42f to shade.copy(alpha = 0.38f), 0.72f to shade.copy(alpha = 0.86f), 1f to shade.copy(alpha = 0.95f))))

@@ -151,6 +151,9 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
     if (rank != null) add("Number $rank in the Top 10")
     episodesLeft(item)?.let { add(if (it == 1) "1 unwatched episode" else "$it unwatched episodes") }
     if (item.resumeSeconds > 0 && item.totalSeconds > 0) add("${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched")
+    else if (item.played) add("Watched")
+    if (item.progress == null) calloutOf(item)?.let { add(it.short) }
+    if (Listed.of(item.detailTarget, item.userState?.inWatchlist)) add("In My List")
 }.joinToString(", ")
 
 /** A 2:3 poster for grids that need density: browse, a person's films, My List. */

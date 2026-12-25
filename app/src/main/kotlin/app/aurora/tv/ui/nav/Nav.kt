@@ -404,7 +404,7 @@ object Lift {
         }.getOrNull()
         if (o != null) origins[key] = o else origins.remove(key)
         val a = art
-        val c = if (o == null || a == null || !key.startsWith("details:")) null else runCatching { focus?.boundsInRoot() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }
+        val c = if (o == null || a == null || CARRIED.none { key.startsWith(it) }) null else runCatching { focus?.boundsInRoot() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }
         val f = if (c == null || a == null) null else {
             val still = a.second == behind && billed != null
             // A wide card shows the lettering low on its left. A poster has it painted in, so it comes up on the way.
@@ -420,7 +420,9 @@ object Lift {
     @Synchronized fun of(key: String): TransformOrigin? = origins[key]
     @Synchronized fun flight(key: String): Flight? = flights[key]
     /** The wide picture that travelled to the title page of [id], for the page to show until its own words are there. */
-    fun pictureOf(id: String): String? = flight("details:$id")?.large
+    fun pictureOf(id: String, kind: String = "details:"): String? = flight("$kind$id")?.large
+    /** Pages that open on the very picture their tile carries. */
+    private val CARRIED = listOf("details:", "saga:", "channels")
     @Synchronized fun put(key: String, f: Flight) { flights[key] = f }
     @Synchronized fun keys(): Set<String> = origins.keys.toSet()
     /** Pages that left the stack are forgotten. */

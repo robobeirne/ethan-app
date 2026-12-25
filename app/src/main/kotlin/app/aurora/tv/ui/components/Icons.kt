@@ -51,6 +51,8 @@ object Icons {
     val home = icon("home", stroke = "M4 11l8-7 8 7v9h-5v-6H9v6H4z", width = 2f)
     val film = icon("film", stroke = "M4 4h16v16H4zM8 4v16M16 4v16M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4", width = 1.8f)
     val tv = icon("tv", stroke = "M3 7h18v12H3zM8 3l4 4 4-4", width = 2f)
+    val funnel = icon("funnel", stroke = "M4 6h16M7 12h10M10 18h4", width = 2f)
+    val refresh = icon("refresh", stroke = "M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6", width = 2f)
     val grid = icon("grid", stroke = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", width = 2f)
     val phone = icon("phone", stroke = "M7 2h10v20H7zM11 18h2", width = 2f)
     val bookmark = icon("bookmark", stroke = "M6 3h12v18l-6-4-6 4z", width = 2f)

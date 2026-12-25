@@ -103,7 +103,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
             CollectionTile(c, if (i == 0) first else null) { nav.go(Route.Collection(c.id, c.name)) }
         }
         if (canAdd) item {
-            Focusable({ picking = true }, Modifier.size(240.dp, 135.dp), scale = 1.04f, focusRequester = if (state.collections.isEmpty()) first else null,
+            Focusable({ picking = true }, Modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = if (state.collections.isEmpty()) first else null,
                 label = "Add a list from MDBList") { f ->
                 Box(Modifier.fillMaxSize().background(if (f) G.focus else G.surface))
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -159,12 +159,12 @@ private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, onClick: 
             ?.let { it.backdropUrl ?: it.posterUrl }
     }
     val url = (art.load as? Load.Ready)?.value
-    Focusable(onClick, Modifier.size(240.dp, 135.dp), scale = 1.04f, focusRequester = fr, label = "${c.name}, ${titlesLabel(c.itemCount)}") {
+    Focusable(onClick, Modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = fr, label = "${c.name}, ${titlesLabel(c.itemCount)}") {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            T(c.name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            TileName(c.name)
             T(listOfNotNull(titlesLabel(c.itemCount), "MDBList".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · "), Type.caption, color = Color(0xCCFFFFFF))
         }
     }

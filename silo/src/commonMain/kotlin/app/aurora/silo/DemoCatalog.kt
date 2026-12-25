@@ -244,7 +244,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 ),
                 cast = cast(f.cast, i), crew = listOf(CrewMember(people[f.director], "Director", art("face", f.director, people[f.director]), "p${f.director}")),
                 studios = listOf(studio),
-                releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = "2026-${if (i >= 17) 12 else 10 + i % 2}-${10 + i % 18}",
+                releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = if (i >= 17) "2026-12-${(5 + i % 18).toString().padStart(2, '0')}" else "2026-${10 + i % 2}-${10 + i % 18}",
                 preview = TimeRange(600.0, 630.0),
                 badges = if (i == 19 || i == 4) listOf("new") else emptyList(),
             )

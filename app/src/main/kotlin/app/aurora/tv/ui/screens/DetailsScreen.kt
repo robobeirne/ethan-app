@@ -1,6 +1,9 @@
 package app.aurora.tv.ui.screens
 
 import app.aurora.tv.ui.components.CardRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
@@ -109,6 +112,7 @@ import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private enum class Section(val label: String) {
@@ -135,7 +139,27 @@ object DetailsMemo {
     }
     @Synchronized operator fun get(k: String) = map[k]
     @Synchronized operator fun set(k: String, v: Triple<Item, Item?, BoxSet?>) { map[k] = v }
-    @Synchronized fun clear() = map.clear()
+    /** The rows at the foot of the last few pages: Back finds the card you left without waiting for the server. */
+    private val feet = object : LinkedHashMap<String, List<Item>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Item>>?) = size > 24
+    }
+    @Synchronized fun foot(k: String) = feet[k]
+    @Synchronized fun foot(k: String, v: List<Item>) { feet[k] = v }
+    @Synchronized fun clear() { map.clear(); feet.clear() }
+}
+
+/** The entry of a list a page was left from. [at] is where the list opens and which entry takes focus. */
+private class Place(val at: Int, val fr: FocusRequester, private val keep: (Int) -> Unit) {
+    fun mark(i: Int): Modifier = (if (i == at) Modifier.focusRequester(fr) else Modifier).onFocusChanged { if (it.hasFocus) keep(i) }
+}
+
+/** Back from a title opened inside a title lands on the card it was opened from, not on the first one. [first] takes focus on a first visit. */
+@Composable
+private fun rememberPlace(size: Int, first: Int = 0): Place {
+    var last by rememberSaveable { mutableStateOf(-1) }
+    val fr = remember { FocusRequester() }
+    val at = remember(size > 0) { (last.takeIf { it in 0 until size } ?: first).coerceAtLeast(0) }
+    return remember(at) { Place(at, fr) { last = it } }
 }
 
 /**
@@ -185,7 +209,7 @@ fun DetailsScreen(id: String) {
         }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> {
-            Details(l.value.first, l.value.second, l.value.third)
+            Details(l.value.first, l.value.second, l.value.third, reload = loader::retry)
             app.aurora.tv.ui.components.ThemeMusic(l.value.first)
         }
     }
@@ -195,14 +219,16 @@ fun DetailsScreen(id: String) {
 internal const val OPEN_ON_PLAY_MS = 1_500L
 
 @Composable
-private fun Details(item: Item, next: Item?, box: BoxSet?) {
+private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
     var rating by remember(item.id) { mutableStateOf(item.userRating) }
     val inList = app.aurora.tv.ui.components.Listed.of(item.id, item.userState?.inWatchlist)
-    var watched by remember(item.id) { mutableStateOf(item.played) }
+    var watched by remember(item.id, item.played) { mutableStateOf(item.played) }
+    // Marked in this visit: the progress goes, Play says Play and the episodes take their ticks at once, before the server has answered.
+    var marked by remember(item) { mutableStateOf<Boolean?>(null) }
     var rateOpen by remember { mutableStateOf(false) }
     // A film with more than one file: an edition, or 4K beside 1080p. The pick holds for this visit.
     val versions = if (item.isSeries) emptyList() else item.versions
@@ -225,6 +251,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     var keyed by remember { mutableStateOf(false) }
     // Back from a section or the rating row lands on the tab or button that opened it, not on Play.
     var cameFrom by rememberSaveable { mutableStateOf<String?>(null) }
+    // The card or episode of the rows below that opened another page: Back lands on it. Focus reaching anything else here ends that.
+    var leftFrom by rememberSaveable { mutableStateOf<String?>(null) }
     val tabFocus = remember { Section.entries.associateWith { FocusRequester() } }
     var tabFocused by remember { mutableStateOf<Section?>(null) }
 
@@ -248,7 +276,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         canAskMissing = d != null && d.request.requestable && d.missing.isNotEmpty()
     }
     // A film's page ends on titles like it, as a series' page ends on its episodes.
-    val similar = rememberLoader(item.id to "shelf") { if (item.isSeries) emptyList() else graph.catalog.moreLikeThis(item.id) }
+    val footKey = "${item.id}|${graph.demo}|${graph.store.profile?.id}"
+    val similar = rememberLoader(item.id to "shelf", initial = remember(footKey) { DetailsMemo.foot(footKey) }) {
+        if (item.isSeries) emptyList() else graph.catalog.moreLikeThis(item.id).also { DetailsMemo.foot(footKey, it) }
+    }
     val alike = (similar.load as? Load.Ready)?.value.orEmpty()
     // What a card's menu hides here leaves the shelf at once, and a mark it sets shows at once.
     var gone by remember(item.id) { mutableStateOf(setOf<String>()) }
@@ -270,7 +301,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
     }
 
     val target = next ?: item
-    val resumable = target.progress != null
+    val progress = target.progress.takeIf { marked == null }
+    val resumable = progress != null
     // Everything a visit rarely needs, by name, in one panel. Kids mode has none of it.
     val hasTrailer = item.bestTrailer() != null
     val showTrailer: () -> Unit = {
@@ -290,6 +322,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         }
         Unit
     }
+    val road = if (item.isSeries && !graph.kids) rememberRoad(item) else null
     val moreOptions = if (graph.kids) emptyList() else buildList {
         add("rate" to (thumbOf(rating)?.let { "Your rating: ${it.label}" } ?: "Rate"))
         if (item.isSeries) add("watched" to if (watched) "Mark every episode unwatched" else "Mark every episode watched")
@@ -305,6 +338,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         if (graph.features.issues != null) add("report" to "Report a problem")
         if (graph.features.allowances && graph.store.profile?.isPrimary == true) add("allow" to "Who can watch")
         if (canAskMissing && tmdb != null) add("missing" to "Get missing seasons")
+        // A series page has its episodes and five tabs: its road waits here, by name.
+        road?.let { (r, _) -> add("road" to "Follow the ${r.saga.name} road") }
     }
     // A second panel or question waits for this one to close, so focus has a button to come back to.
     fun afterMore(block: () -> Unit) { scope.launch { kotlinx.coroutines.delay(G.fast + 130L); block() } }
@@ -314,14 +349,15 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
      */
     fun markWatched(fromMore: Boolean) {
         val on = !watched
-        val mark = {
-            watched = on
-            Toast.show(if (on) "Marked as watched" else "Marked as unwatched")
+        fun set(v: Boolean, then: () -> Unit) {
+            watched = v; marked = v
             scope.launch {
-                runCatching { graph.catalog.setWatched(item.id, on) }.onSuccess { if (item.isSeries) DetailsMemo.clear() }
-                    .onFailure { watched = !on; Toast.show("Couldn’t reach Silo. Try again.") }
+                runCatching { graph.catalog.setWatched(item.id, v) }.onSuccess { if (item.isSeries) DetailsMemo.clear(); changed++; then(); reload() }
+                    .onFailure { watched = !v; marked = null; Toast.show("Couldn’t reach Silo. Try again.") }
             }
-            Unit
+        }
+        val mark = {
+            set(on) { app.aurora.tv.ui.components.Undo.after(if (on) "Marked as watched" else "Marked as unwatched") { set(!on) { Toast.show("Undone") } } }
         }
         val ask = {
             app.aurora.tv.ui.components.Confirm.ask(app.aurora.tv.ui.components.seriesMarkTitle(item.title, on),
@@ -339,10 +375,16 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             "watched" -> markWatched(true)
             "hide" -> {
                 val on = !notInterested; notInterested = on
-                Toast.show(if (on) "Hidden from your recommendations" else "Back in your recommendations")
-                scope.launch { runCatching { graph.catalog.setNotInterested(item.id, on) }.onFailure { notInterested = !on; Toast.show("Couldn’t reach Silo. Try again.") } }
+                fun send(v: Boolean, then: () -> Unit) = scope.launch {
+                    runCatching { graph.catalog.setNotInterested(item.id, v) }.onSuccess { then() }.onFailure { notInterested = !v; Toast.show("Couldn’t reach Silo. Try again.") }
+                }
+                send(on) {
+                    if (on) app.aurora.tv.ui.components.Undo.after("Hidden from your recommendations") { notInterested = false; send(false) { Toast.show("Undone") } }
+                    else Toast.show("Back in your recommendations")
+                }
             }
             "report" -> afterMore { report = true }
+            "road" -> road?.let { (r, _) -> nav.go(Route.Saga(r.saga.id)) }
             "allow" -> afterMore { allow = true }
             "missing" -> if (tmdb != null) afterMore {
                 askFor = RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
@@ -363,21 +405,23 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         while (android.os.SystemClock.elapsedRealtime() < until && !keyed) {
             kotlinx.coroutines.delay(120)
             if (nav.current != mine) break
-            if (!playHas && !keyed && section == null && !rateOpen && !moreOpen && !versionsOpen && !synopsis && menu == null && cameFrom == null) playFocus.focusSoon()
+            if (!playHas && !keyed && section == null && !rateOpen && !moreOpen && !versionsOpen && !synopsis && menu == null && cameFrom == null && leftFrom == null && !below) playFocus.focusSoon()
         }
     }
     Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { keyed = true; false }) {
         Backdrop(item.backdropUrl, foot = 0.55f)
         // As the page moves up its words cross the bright part of the picture: the picture steps back to let them read.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (page.value / 200.dp.toPx()).coerceIn(0f, 1f) * 0.82f }.background(G.ground))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (page.value / 200.dp.toPx()).coerceIn(0f, 1f) * 0.9f }.background(G.ground))
+        // Down among the rows the page folds: its words go, and the title stands small at the top.
+        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((page.value - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp) }
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
           val screenH = maxHeight
           // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
           // episodes sit under the buttons, as on Netflix, Max and Disney+.
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
             // The words stand low on the page, so the picture has the top of it.
-            Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - 84.dp else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(560.dp), verticalArrangement = Arrangement.Bottom) {
+            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - ((page.value - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
+            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - 84.dp else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(480.dp), verticalArrangement = Arrangement.Bottom) {
                 TitleArt(item, maxWidth = 480.dp, height = 104.dp, modifier = Modifier.onGloballyPositioned { app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot() })
                 Gap(h = 12.dp)
                 val full = graph.settings.fullFacts
@@ -401,7 +445,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     Synopsis(next.overview ?: item.overview.orEmpty(), 2) { synopsis = true }
                 } else if (plotHidden) HiddenPlot { plotShown = true }
                 else Synopsis(item.overview ?: item.tagline.orEmpty(), 2) { synopsis = true }
-                if (target.progress != null) { Gap(h = 12.dp); ProgressLine(target.progress ?: 0f, Modifier.size(200.dp, 4.dp)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
+                if (progress != null) { Gap(h = 12.dp); ProgressLine(progress, Modifier.size(200.dp, 4.dp)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
                 if (full) {
                     // A series gives these two lines to its episodes, which then show at the foot of the page. Cast and crew holds the names.
                     val stars = if (item.isSeries) emptyList() else item.cast.take(3)
@@ -465,15 +509,21 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 }
             }
             // The other end of the buttons' line: where this film stands on its saga's road.
-            if (!graph.kids) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 84.dp))
+            if (!graph.kids && !item.isSeries) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 84.dp))
             }
             Column(Modifier.onFocusChanged { below = it.hasFocus }) {
-                if (item.isSeries) InlineEpisodes(item, next, changed) { menu = it }
-                else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
+                if (item.isSeries) InlineEpisodes(item, next, changed, marked, leftFrom?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { leftFrom = "ep|$it" }, onMarked = { changed++; reload() }) { menu = it }
+                else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, leftFrom?.takeIf { it.startsWith("card|") }?.drop(5), onLeave = { leftFrom = "card|$it" }, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
             }
           }
             LaunchedEffect(rateOpen) {
                 if (!rateOpen) {
+                    if (leftFrom != null && cameFrom == null) {
+                        // The row draws, takes focus and says so by clearing the mark. If the card has gone, Play takes it.
+                        kotlinx.coroutines.withTimeoutOrNull(1_200L) { androidx.compose.runtime.snapshotFlow { leftFrom }.first { it == null } }
+                        if (leftFrom == null) return@LaunchedEffect
+                        leftFrom = null
+                    }
                     val back = when (val c = cameFrom) {
                         null -> playFocus
                         "rate" -> moreFocus
@@ -493,10 +543,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                     T(section!!.label, Type.headline)
                 }
                 when (section!!) {
-                    Section.Episodes -> EpisodesPanel(item, next, changed) { menu = it }
-                    Section.Collection -> CollectionPanel(box!!, item)
+                    Section.Episodes -> EpisodesPanel(item, next, changed, onMarked = { changed++; reload() }) { menu = it }
+                    Section.Collection -> CollectionPanel(box!!, item) { menu = it }
                     Section.Cast -> CastPanel(item)
-                    Section.More -> MorePanel(item)
+                    Section.More -> MorePanel(item, gone) { menu = it }
                     Section.AlsoIn -> AlsoInPanel(item)
                     Section.Extras -> ExtrasPanel(item)
                     Section.About -> AboutPanel(item)
@@ -517,7 +567,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
 
 /** Titles like this film, in a row at the foot of its page. Past the first fourteen, a last tile opens them all as a grid. */
 @Composable
-private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.foundation.lazy.LazyListState, allFocus: FocusRequester, onAll: () -> Unit, onMenu: (Item) -> Unit) {
+private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.foundation.lazy.LazyListState, allFocus: FocusRequester, from: String?, onLeave: (String?) -> Unit, onAll: () -> Unit, onMenu: (Item) -> Unit) {
     val nav = LocalNav.current
     val pad = G.titleX
     val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -530,12 +580,19 @@ private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.fou
         CardRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
-                app.aurora.tv.ui.components.PosterCard(m, onClick = { nav.go(Route.Details(m.detailTarget)) }, onMenu = { onMenu(m) })
+                val fr = remember { FocusRequester() }
+                app.aurora.tv.ui.components.PosterCard(m, onClick = { onLeave(m.id); nav.go(Route.Details(m.detailTarget)) }, onMenu = { onMenu(m) }, focusRequester = fr)
+                if (m.id == from) LaunchedEffect(Unit) { takeBack(fr) { onLeave(null) } }
             }
             // The server knows more than the row holds: the last tile opens them all as a grid.
             if (total > list.size) item(key = "all") { SeeAllTile(total, "More like this", G.posterW, G.posterH, Modifier.focusRequester(allFocus), onClick = onAll) }
         }
     }
+}
+
+/** Asks until the card has focus: for some frames after Back the page above still holds it. */
+private suspend fun takeBack(fr: FocusRequester, done: () -> Unit) {
+    kotlinx.coroutines.withTimeoutOrNull(1_000L) { while (!fr.focusSoon()) kotlinx.coroutines.delay(60) }?.let { done() }
 }
 
 /** How long focus rests on a season before its episodes show. */
@@ -546,7 +603,7 @@ private const val SEASON_REST_MS = 450L
  * on the one you're up to. OK plays; Menu or a long press marks one watched.
  */
 @Composable
-private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, onMenu: (Item) -> Unit) {
+private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: Boolean? = null, from: String? = null, onLeave: (String?) -> Unit = {}, onMarked: () -> Unit = {}, onMenu: (Item) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val seasons = rememberLoader(series.id to "inline") { graph.catalog.seasons(series.id).sortedBy { if (it.isSpecials) 9999 else it.number } }
@@ -555,7 +612,10 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, onMenu: 
     LaunchedEffect(seasonList) {
         if (season == null || seasonList?.none { it.number == season } == true) season = seasonList?.firstOrNull { !it.isSpecials }?.number ?: seasonList?.firstOrNull()?.number
     }
-    val episodes = rememberLoader(series.id to season) { season?.let { graph.catalog.episodes(series.id, it) } ?: emptyList() }
+    val key = "${series.id}|$season|${graph.demo}|${graph.store.profile?.id}"
+    val episodes = rememberLoader(series.id to season, initial = remember(key) { DetailsMemo.foot(key) }) {
+        (season?.let { graph.catalog.episodes(series.id, it) } ?: emptyList()).also { if (it.isNotEmpty()) DetailsMemo.foot(key, it) }
+    }
     LaunchedEffect(changed) { if (changed > 0) episodes.retry() }
     val upTo = remember { FocusRequester() }
     val pad = G.titleX
@@ -565,15 +625,16 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, onMenu: 
     Column(Modifier.fillMaxWidth()
         .bringIntoViewRequester(whole)
         .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
-        .padding(top = 8.dp, bottom = 48.dp)) {
-        T("Episodes", Type.label, Modifier.padding(start = pad, bottom = 8.dp))
+        .padding(top = 8.dp, bottom = 24.dp)) {
+        // The chips name the season, so the row needs no heading over them. One season has none, and says so itself.
+        if (seasonList != null && seasonList.size == 1) T("Episodes", Type.label, Modifier.padding(start = pad, bottom = 12.dp))
         if (seasonList != null && seasonList.size > 1) {
             // Down lands on the season that shows. Resting on another one shows it, as a glance along a shelf would.
             val on = remember { FocusRequester() }
             var rest by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(rest) { rest?.let { kotlinx.coroutines.delay(SEASON_REST_MS); season = it } }
             val at = seasonList.indexOfFirst { it.number == season }
-            CardRow(Modifier.padding(bottom = 12.dp).focusRestorer(on), state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardRow(Modifier.padding(bottom = 20.dp).focusRestorer(on), state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasonList.size) { i ->
                     val s = seasonList[i]
                     Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == season, focusRequester = if (s.number == season) on else null,
@@ -585,16 +646,18 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, onMenu: 
             Load.Loading -> Box(Modifier.height(196.dp).padding(start = pad)) { Spinner(24.dp) }
             is Load.Failed -> ErrorPanel(l.error, episodes::retry, Modifier.padding(start = pad), grab = false)
             is Load.Ready -> {
-                val list = l.value
+                val list = remember(l.value, marked) { l.value.map { it.marked(marked) } }
                 val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) (list.indexOfLast { e -> e.played } + 1).coerceAtMost(list.lastIndex) else it }.coerceAtLeast(0)
                 // A new season starts at its own place, never at the last season's scroll (the Cube showed episodes 21 to 23 of Season 2).
                 val state = androidx.compose.runtime.key(season, list.firstOrNull()?.id) { rememberLazyListState((nextAt - 1).coerceAtLeast(0)) }
                 val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
                 CardRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
-                        EpisodeCard(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (i == nextAt) upTo else null, onMenu = { onMenu(e) }) {
-                            nav.go(Route.Player(PlayRequest(e.id)))
+                        val back = remember { FocusRequester() }
+                        EpisodeCard(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (e.id == from) back else if (i == nextAt) upTo else null, onMenu = { onMenu(e) }) {
+                            onLeave(e.id); nav.go(Route.Player(PlayRequest(e.id)))
                         }
+                        if (e.id == from) LaunchedEffect(Unit) { takeBack(back) { onLeave(null) } }
                     }
                 }
             }
@@ -602,11 +665,21 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, onMenu: 
     }
 }
 
+/** The episode as it stands once the whole series has been marked. Null: as the server has it. */
+private fun Item.marked(on: Boolean?): Item =
+    if (on == null || (played == on && progress == null)) this
+    else copy(userState = (userState ?: app.aurora.silo.UserState()).copy(played = on), userData = userData?.copy(played = on), positionSeconds = 0.0)
+
+/** "Episode 4, Lost bearings, 48 minutes, watched". */
+private fun spokenEpisode(e: Item): String = listOfNotNull("Episode ${e.episodeNumber ?: ""}".trim(), e.title, runtimeText(e.totalSeconds).ifBlank { null },
+    when { e.progress != null -> "${((e.progress ?: 0f) * 100).toInt()}% watched"; e.played -> "watched"; else -> null }).joinToString(", ")
+
 @Composable
 private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onMenu: () -> Unit, onClick: () -> Unit) {
+    var on by remember { mutableStateOf(false) }
     Column(Modifier.width(248.dp)) {
-        Focusable(onClick, Modifier.size(248.dp, 140.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick,
-            label = "Episode ${e.episodeNumber ?: ""}, ${e.title}") { f ->
+        Focusable(onClick, Modifier.size(248.dp, 140.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick, onFocus = { on = it },
+            label = spokenEpisode(e)) { f ->
             Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
             if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, 20.dp, Color.White)
@@ -617,7 +690,10 @@ private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onM
         Gap(h = 8.dp)
         T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 1)
         T(listOfNotNull(runtimeText(e.totalSeconds).ifBlank { null }, e.airDate?.take(10)?.let { "Aired " + shortDate(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
-        if (!hideSpoilers) e.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 4.dp); T(it, Type.caption, maxLines = 2, color = G.inkDim) }
+        // Three lines at rest, the whole of it in focus. The room for it is kept, so nothing moves.
+        Box(Modifier.height(96.dp).padding(top = 4.dp)) {
+            if (!hideSpoilers) e.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.caption, maxLines = if (on) 5 else 3, color = if (on) G.ink else G.inkDim) }
+        }
     }
 }
 
@@ -641,7 +717,7 @@ private fun RateRow(current: Thumb?, onPick: (Thumb) -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMenu: (Item) -> Unit) {
+private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMarked: () -> Unit, onMenu: (Item) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val density = LocalDensity.current
@@ -662,7 +738,7 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMenu: (Item
                 val id = s.contentId
                 if (id != null) graph.catalog.setWatched(id, on)
                 else graph.catalog.episodes(series.id, s.number).filter { it.played != on }.forEach { graph.catalog.setWatched(it.id, on) }
-            }.onSuccess { Toast.show("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}"); DetailsMemo.clear(); episodes.retry() }
+            }.onSuccess { Toast.show("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}"); DetailsMemo.clear(); onMarked() }
                 .onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
         }
     }
@@ -732,7 +808,7 @@ private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark:
 
 @Composable
 private fun EpisodeRow(e: Item, hideSpoilers: Boolean, sayWhy: Boolean, modifier: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
-    Focusable(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1.02f, onLongClick = onMenu, onPlay = onClick) { f ->
+    Focusable(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1.02f, onLongClick = onMenu, onPlay = onClick, label = spokenEpisode(e)) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) G.fill(0.15f) else Color.Transparent).padding(8.dp)) {
             Box(Modifier.size(176.dp, 99.dp)) {
                 Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
@@ -753,7 +829,7 @@ private fun EpisodeRow(e: Item, hideSpoilers: Boolean, sayWhy: Boolean, modifier
                 }
                 Gap(h = 8.dp)
                 // Said once, on the first of them: the crossed-out eye says it on the rest.
-                if (hideSpoilers) { if (sayWhy) T("From here on, descriptions wait until you reach the episode..", Type.meta, color = G.muted, maxLines = 2) }
+                if (hideSpoilers) { if (sayWhy) T("From here on, descriptions wait until you reach the episode.", Type.meta, color = G.muted, maxLines = 2) }
                 else T(e.overview.orEmpty(), Type.meta, maxLines = 3)
                 e.airDate?.take(10)?.let { Gap(h = 4.dp); T("Aired ${shortDate(it)}", Type.caption) }
             }
@@ -764,17 +840,18 @@ private fun EpisodeRow(e: Item, hideSpoilers: Boolean, sayWhy: Boolean, modifier
 // ---------------------------------------------------------------- More, extras, about
 
 @Composable
-private fun MorePanel(item: Item) {
+private fun MorePanel(item: Item, gone: Set<String>, onMenu: (Item) -> Unit) {
     val graph = LocalGraph.current
     val l = rememberLoader(item.id) { graph.catalog.moreLikeThis(item.id) }
-    val first = remember { FocusRequester() }
+    val list = (l.load as? Load.Ready)?.value.orEmpty().filter { "*|${it.detailTarget}" !in gone }
+    val place = rememberPlace(list.size)
     when (val s = l.load) {
         Load.Loading -> Box(Modifier.padding(start = G.safeX)) { Spinner(28.dp) }
         is Load.Failed -> ErrorPanel(s.error, l::retry, Modifier.padding(start = G.safeX), grab = false)
         is Load.Ready -> if (s.value.isEmpty()) T("No similar titles on your server yet.", Type.body, Modifier.padding(start = G.safeX))
         else {
-            CardGrid(null, s.value, topPad = 4.dp, firstFocus = first)
-            LaunchedEffect(Unit) { first.focusSoon() }
+            CardGrid(null, list, topPad = 4.dp, startAt = place.at, mark = place::mark, onMenu = onMenu)
+            LaunchedEffect(Unit) { place.fr.focusSoon() }
         }
     }
 }
@@ -853,11 +930,11 @@ private fun AlsoInPanel(item: Item) {
 @Composable
 private fun ExtrasPanel(item: Item) {
     val nav = LocalNav.current
-    val first = remember { FocusRequester() }
-    CardRow(Modifier.padding(top = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
+    val place = rememberPlace(item.extras.size)
+    CardRow(Modifier.padding(top = 8.dp), state = rememberLazyListState((place.at - 1).coerceAtLeast(0)), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
         items(item.extras.size) { i -> val x = item.extras[i]
             Column(Modifier.width(G.cardW)) {
-                Focusable({ nav.go(Route.Player(PlayRequest(x.contentId))) }, Modifier.size(G.cardW, G.cardH), focusRequester = if (i == 0) first else null, label = "Play ${x.title}") {
+                Focusable({ nav.go(Route.Player(PlayRequest(x.contentId))) }, place.mark(i).size(G.cardW, G.cardH), label = "Play ${x.title}") {
                     Art(x.stillUrl ?: item.backdropUrl, Modifier.fillMaxSize())
                 }
                 Gap(h = 8.dp)
@@ -865,16 +942,24 @@ private fun ExtrasPanel(item: Item) {
             }
         }
     }
-    LaunchedEffect(Unit) { first.focusSoon() }
+    LaunchedEffect(Unit) { place.fr.focusSoon() }
 }
 
 @Composable
 private fun AboutPanel(item: Item) {
+    val density = LocalDensity.current.density
     val fr = remember { FocusRequester() }
     val v = item.versions.firstOrNull()
     // One focusable column so Back and the remote behave, with the facts set out in two columns.
-    Focusable({}, Modifier.padding(start = G.safeX, end = G.safeX).fillMaxWidth(), scale = 1f, ring = false, focusRequester = fr) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    // Longer than the screen, it moves under Up and Down: every fact is within reach.
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    Focusable({}, Modifier.padding(start = G.titleX, end = G.safeX).fillMaxSize().fadeEdges(top = 24.dp, bottom = 48.dp, moved = { scroll.value > 0 }).onPreviewKeyEvent { e ->
+        val by = when (e.key) { Key.DirectionDown -> if (scroll.canScrollForward) 160 else 0; Key.DirectionUp -> if (scroll.canScrollBackward) -160 else 0; else -> 0 }
+        if (by != 0 && e.type == KeyEventType.KeyDown) scope.launch { scroll.animateScrollBy(by * density) }
+        by != 0
+    }, scale = 1f, ring = false, focusRequester = fr) {
+        Row(Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = 8.dp, bottom = 60.dp)) {
             Column(Modifier.weight(1f).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Fact("About", item.overview ?: "")
                 Fact("Cast", item.cast.take(10).joinToString(", ") { if (it.character.isNotBlank()) "${it.name} (${it.character})" else it.name })
@@ -964,20 +1049,21 @@ private fun Face(name: String, role: String?, photo: String?) {
 
 /** A franchise in release order, numbered, so the order to watch is never a guess. */
 @Composable
-private fun CollectionPanel(box: BoxSet, current: Item) {
+private fun CollectionPanel(box: BoxSet, current: Item, onMenu: (Item) -> Unit) {
     val nav = LocalNav.current
-    val first = remember { FocusRequester() }
     Column(Modifier.padding(start = G.safeX)) {
         T(listOfNotNull(box.title, box.firstYear?.let { f -> if (box.lastYear != null && box.lastYear != f) "$f to ${box.lastYear}" else "$f" }).joinToString("  ·  "), Type.meta)
         Gap(h = 12.dp)
         // Scrolls: a franchise of ten films keeps every one reachable.
         val films = box.items.sortedBy { it.releaseDate ?: it.year?.toString() }
-        val state = androidx.compose.foundation.lazy.rememberLazyListState((films.indexOfFirst { it.id == current.id } - 1).coerceAtLeast(0))
+        val place = rememberPlace(films.size, films.indexOfFirst { it.id == current.id })
+        val state = androidx.compose.foundation.lazy.rememberLazyListState((place.at - 1).coerceAtLeast(0))
+        LaunchedEffect(Unit) { place.fr.focusSoon() }
         CardRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
             items(films.size) { i -> val it = films[i]
                 Column(Modifier.width(G.cardW + 20.dp)) {
                     app.aurora.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.id)) }, width = G.cardW + 20.dp,
-                        modifier = if (it.id == current.id) Modifier.focusRequester(first) else Modifier)
+                        modifier = place.mark(i), onMenu = { onMenu(it) })
                     Gap(h = 8.dp)
                     T("${i + 1}. ${it.title}", Type.label, maxLines = 1, color = if (it.id == current.id) G.ink else G.inkDim)
                     T(listOfNotNull(it.year?.toString(), if (it.played) "Watched" else null).joinToString(" · "), Type.caption)
@@ -985,39 +1071,66 @@ private fun CollectionPanel(box: BoxSet, current: Item) {
             }
         }
     }
-    LaunchedEffect(Unit) { first.focusSoon() }
 }
 
 /** Everyone in front of and behind the camera. Each opens their page and what else of theirs is on the server. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun CastPanel(item: Item) {
     val nav = LocalNav.current
-    val first = remember { FocusRequester() }
+    val graph = LocalGraph.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     // A face with a page of its own takes focus. One without only stands there, unless none of them has one: the row must still scroll.
     val open = people.any { it.personId != null }
     val start = people.indexOfFirst { !open || it.personId != null }
-    CardRow(
-        contentPadding = PaddingValues(start = G.titleX, end = G.safeX, top = 16.dp, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p ->
-            Column(Modifier.width(132.dp)) {
-                val face: @Composable () -> Unit = {
-                    Art(p.photoUrl, Modifier.fillMaxSize().clip(CircleShape))
-                    if (p.photoUrl == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { T(p.name.split(' ').mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.headline, color = G.inkDim) }
+    val place = rememberPlace(people.size, start)
+    val faces = remember(people.size) { List(people.size) { FocusRequester() } }
+    var on by rememberSaveable { mutableStateOf(place.at) }
+    Column(Modifier.fillMaxSize()) {
+        CardRow(
+            state = rememberLazyListState((place.at - 1).coerceAtLeast(0)),
+            contentPadding = PaddingValues(start = G.titleX, end = G.safeX, top = 8.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p ->
+                Column(Modifier.width(FACE)) {
+                    val face: @Composable () -> Unit = {
+                        Art(p.photoUrl, Modifier.fillMaxSize().clip(CircleShape))
+                        if (p.photoUrl == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { T(p.name.split(' ').mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.headline, color = G.inkDim) }
+                    }
+                    if (open && p.personId == null) Box(Modifier.size(FACE)) { face() }
+                    else Focusable({ p.personId?.let { nav.go(Route.Person(it, p.name)) } }, place.mark(i).focusRequester(faces[i]).size(FACE), shape = CircleShape,
+                        onFocus = { if (it) on = i }, label = listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", ")) { face() }
+                    Gap(h = 12.dp)
+                    T(p.name, Type.label, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    if (p.character.isNotBlank()) T(p.character, Type.caption, color = G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
-                if (open && p.personId == null) Box(Modifier.size(132.dp)) { face() }
-                else Focusable({ p.personId?.let { nav.go(Route.Person(it, p.name)) } }, Modifier.size(132.dp), shape = CircleShape, focusRequester = if (i == start) first else null,
-                    label = listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", ")) { face() }
-                Gap(h = 12.dp)
-                T(p.name, Type.label, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                if (p.character.isNotBlank()) T(p.character, Type.caption, color = G.inkDim, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        // What else the face in focus is in on this server. Asked once focus rests, so a run along the faces asks nothing.
+        val who = people.getOrNull(on)
+        val works by androidx.compose.runtime.produceState<Pair<CastMember, List<Item>>?>(null, who?.personId, graph.demo) {
+            val pid = who?.personId ?: run { value = null; return@produceState }
+            kotlinx.coroutines.delay(300)
+            value = runCatching { graph.catalog.query(app.aurora.silo.CatalogQuery(personId = pid, sort = "release_date", limit = 14)).items }.getOrNull()
+                ?.filter { it.id != item.id && it.id != item.seriesId }?.let { who to it }
+        }
+        androidx.compose.animation.Crossfade(works, animationSpec = androidx.compose.animation.core.tween(G.normal), label = "works") { w ->
+            if (w != null) Column(Modifier.fillMaxWidth()) {
+                T(if (w.second.isEmpty()) "Nothing else with ${w.first.name} on your server" else "Also with ${w.first.name}", Type.heading, Modifier.padding(start = G.titleX))
+                if (w.second.isNotEmpty()) CardRow(
+                    // Up from a poster returns to the face it belongs to.
+                    Modifier.focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up) faces.getOrNull(on)?.requestFocus() } }.focusGroup(),
+                    contentPadding = PaddingValues(start = G.titleX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                    items(w.second, key = { it.id }) { t -> app.aurora.tv.ui.components.PosterCard(t, { nav.go(Route.Details(t.detailTarget)) }) }
+                }
             }
         }
     }
-    LaunchedEffect(Unit) { first.focusSoon() }
+    LaunchedEffect(Unit) { place.fr.focusSoon() }
 }
+
+private val FACE = 112.dp
 
 /** Plays a YouTube trailer in the YouTube app, or says how to get one. */
 /**

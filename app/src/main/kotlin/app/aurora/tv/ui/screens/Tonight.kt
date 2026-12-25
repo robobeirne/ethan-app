@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.asideFromWords
 import app.aurora.tv.ui.components.CardRow
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinTimeZone
@@ -94,7 +95,7 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
     }
     if (Advent.inSeason(day.toKotlinLocalDate())) {
         val door = Advent.openUpTo(day.toKotlinLocalDate())
-        if (door !in facts.adventOpened) add(Bill("advent", "Advent · ${day.dayOfMonth} December", "Door $door", "Today\u2019s door is ready to open", 0xFFC62828, Icons.gift, null, Route.Advent))
+        if (door !in facts.adventOpened) add(Bill("advent", "Advent calendar", "Door $door", "A film for tonight", 0xFFC62828, Icons.gift, null, Route.Advent))
     }
     facts.roads.firstOrNull { it.started && !it.complete }?.let { r ->
         val next = r.next?.item
@@ -120,7 +121,11 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
 suspend fun tonightFacts(graph: Graph): TonightFacts = coroutineScope {
     val lounge = graph.lounge
     val onAir = async { runCatching { lounge.channels().firstOrNull()?.let(lounge::tune) }.getOrNull() }
-    val film = async { runCatching { graph.catalog.watchTonightCards("discover", emptyList()).items.firstOrNull { !it.isSeries && !it.isEpisode } }.getOrNull() }
+    val film = async { runCatching { graph.catalog.watchTonightCards("discover", emptyList()).items.filter { !it.isSeries && !it.isEpisode }.let { films ->
+            // Not the film Home already leads with or carries on with: one film once on a screen.
+            val home = graph.memoryHome().orEmpty().filter { it.isResumeRow || it.isNextUpRow || it.featured }.flatMap { it.items }.map { it.detailTarget }.toSet()
+            films.firstOrNull { it.detailTarget !in home } ?: films.firstOrNull()
+        } }.getOrNull() }
     val roads = async { runCatching { lounge.roads() }.getOrDefault(emptyList()) }
     val year = Today.date.year
     val watched = async {
@@ -137,12 +142,18 @@ suspend fun tonightFacts(graph: Graph): TonightFacts = coroutineScope {
  * evening. [restore] names the tile Back returns to; [onTile] tells the page where focus is.
  */
 @Composable
-fun TonightStrip(bill: List<Bill>, day: LocalDate, restore: String?, onTile: (String) -> Unit, onOpen: (Bill) -> Unit) {
+fun TonightStrip(plain: List<Bill>, day: LocalDate, restore: String?, onTile: (String) -> Unit, pool: List<String> = emptyList(), onOpen: (Bill) -> Unit) {
+    // Every tile hangs a picture of the library: its own film, or one the page does not show yet. The Advent door is drawn.
+    val bill = remember(plain, pool) {
+        val hung = shareArt(plain.map { it.art }, pool)
+        plain.mapIndexed { i, b -> if (b.key == "advent" || b.art != null) b else Bill(b.key, b.kicker, b.name, b.line, b.tint, b.icon, hung[i], b.route) }
+    }
     val back = remember { FocusRequester() }
     val at = remember(bill) { bill.indexOfFirst { it.key == restore }.coerceAtLeast(0) }
     val state = rememberLazyListState(at)
     Column(Modifier.padding(bottom = 16.dp)) {
-        Row(Modifier.padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
+        // The same distance over its tiles as every row's name keeps.
+        Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T("Tonight", Type.heading)
             Gap(w = 8.dp)
             T(programmeDay(day), Type.meta, color = G.onArtDim, shadow = true)
@@ -151,14 +162,14 @@ fun TonightStrip(bill: List<Bill>, day: LocalDate, restore: String?, onTile: (St
             items(bill, key = { it.key }) { b ->
                 val tint = G.tint(Color(b.tint))
                 Focusable({ onOpen(b) }, Modifier.size(248.dp, 124.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = if (b.key == restore) back else null,
-                    onFocus = { if (it) onTile(b.key) }, label = "${b.kicker}. ${b.name}. ${b.line}", aura = b.art) {
-                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.62f).compositeOver(G.surface), tint.copy(alpha = 0.14f).compositeOver(G.surface)))))
-                    if (b.art != null) {
-                        Art(b.art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+                    onFocus = { if (it) onTile(b.key) }, label = "${b.kicker}. ${b.name}. ${b.line}", aura = b.art,
+                    land = b.art.takeIf { b.route is Route.Details || b.route is Route.Saga || b.route is Route.Channels }) {
+                    if (b.key == "advent") DoorAjar(b.name.filter { it.isDigit() })
+                    else {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.5f).compositeOver(G.artShade), G.artShade))))
+                        if (b.art != null) Art(b.art, Modifier.fillMaxSize().asideFromWords(), placeholder = Color.Transparent)
                         // The film itself, whole. Its own dark side carries the words: no colour of ours laid over it.
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x59000000), 0.4f to Color(0x73000000), 1f to Color(0xD9000000))))
-                    } else {
-                        Icon(b.icon, 78.dp, Color.White.copy(alpha = 0.1f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x26000000), 0.36f to Color(0x59000000), 1f to Color(0xE6000000))))
                     }
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                         T(b.kicker, Type.caption, color = Color.White.copy(alpha = 0.86f), weight = FontWeight.Bold, maxLines = 1, shadow = true)
@@ -170,4 +181,37 @@ fun TonightStrip(bill: List<Bill>, day: LocalDate, restore: String?, onTile: (St
         }
     }
     LaunchedEffect(restore) { if (restore != null && bill.any { it.key == restore }) back.focusSoon() }
+}
+
+/** Today's door of the Advent calendar: a painted door standing a hand's width open, with the light of the room behind it. */
+@Composable
+private fun DoorAjar(number: String) {
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF14100E), 0.5f to Color(0xFF2A1410), 1f to Color(0xFF3A1B12)))) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val top = size.height * 0.1f; val foot = size.height * 1.02f
+            val left = size.width * 0.62f; val right = size.width * 0.9f
+            val gap = size.width * 0.075f; val lean = size.height * 0.055f
+            val warm = Color(0xFFFFD98A)
+            // The light on the wall and on the floor.
+            drawRect(Brush.radialGradient(listOf(warm.copy(alpha = 0.5f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(right - gap / 2, size.height * 0.55f), radius = size.height * 0.95f))
+            // The room behind.
+            drawRect(Brush.verticalGradient(listOf(Color(0xFFFFF3CF), Color(0xFFFFC65C))), androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Size(right - left, foot - top))
+            // The leaf, hung on the left, turned a little into the room.
+            val leaf = androidx.compose.ui.graphics.Path().apply { moveTo(left, top); lineTo(right - gap, top + lean); lineTo(right - gap, foot); lineTo(left, foot); close() }
+            drawPath(leaf, Brush.horizontalGradient(listOf(Color(0xFF7A161B), Color(0xFFB3262C)), left, right - gap))
+            fun panel(y0: Float, y1: Float) {
+                val x0 = left + (right - left) * 0.12f; val x1 = right - gap - (right - left) * 0.1f
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(x0, y0); lineTo(x1, y0 + lean * 0.7f); lineTo(x1, y1); lineTo(x0, y1); close() }
+                drawPath(p, Color(0xFF8F1B21)); drawPath(p, Color(0x66FFD98A), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
+            }
+            panel(size.height * 0.2f, size.height * 0.52f); panel(size.height * 0.6f, size.height * 0.94f)
+            drawCircle(warm, size.height * 0.022f, androidx.compose.ui.geometry.Offset(right - gap - (right - left) * 0.05f, size.height * 0.57f))
+            // The frame.
+            val post = 3.dp.toPx()
+            drawLine(Color(0xFFE9D3A2), androidx.compose.ui.geometry.Offset(left, foot), androidx.compose.ui.geometry.Offset(left, top), post)
+            drawLine(Color(0xFFE9D3A2), androidx.compose.ui.geometry.Offset(left - post / 2, top), androidx.compose.ui.geometry.Offset(right + post / 2, top), post)
+            drawLine(Color(0xFFE9D3A2), androidx.compose.ui.geometry.Offset(right, top), androidx.compose.ui.geometry.Offset(right, foot), post)
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xB3000000), 0.6f to Color.Transparent)))
+    }
 }

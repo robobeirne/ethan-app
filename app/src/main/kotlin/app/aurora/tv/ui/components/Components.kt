@@ -105,6 +105,8 @@ fun Focusable(
     land: String? = null,
     /** The title's own lettering, which travels with that picture. */
     logo: String? = null,
+    /** Grows from its left edge, so what stands on the page's margin stays there. */
+    fromLeft: Boolean = false,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -142,7 +144,10 @@ fun Focusable(
                 if (label != null) contentDescription = label
                 if (onLongClick != null) customActions = listOf(CustomAccessibilityAction("More actions") { onLongClick(); true })
             }
-            .graphicsLayer { scaleX = s; scaleY = s }
+            .graphicsLayer {
+                // A button grows by the same few points whatever its width: in proportion, a long one ran into its neighbour.
+                val k = if (ring || size.width <= 0f || scale <= 1f) s else 1f + (s - 1f) * minOf(1f, 7.dp.toPx() / ((scale - 1f) * size.width))
+                scaleX = k; scaleY = k; if (fromLeft) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
             // Light falls from the ring onto what lies around it, in the artwork's colour, and fades to nothing.
             .then(if (glow) Modifier.drawBehind { Glow.draw(this, halo, lit.value * 0.5f, G.cardRadius) } else Modifier)
             .then(if (ring) Modifier.drawWithContent {
@@ -333,7 +338,7 @@ fun PillButton(
     val h = if (lead) 44.dp else 40.dp
     var on by remember { mutableStateOf(false) }
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
-        Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
+        Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
             val bg = if (f) G.focus else fillHere(if (active || lead) 0.42f else 0.16f)
             val fg = if (f) G.onFocus else inkHere()

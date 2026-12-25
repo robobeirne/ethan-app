@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.aurora.silo.CatalogQuery
 import app.aurora.silo.Item
 import app.aurora.silo.discover.ListGroup
@@ -140,7 +141,7 @@ fun CategoriesTab(start: String = MOVIES) {
             if (jumps.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
             Chip("Filter everything", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter())) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop { listState.canScrollBackward }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop { listState.canScrollBackward }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
             if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Brand(it.filter())) } }
             if (awardRow == 1) item(key = "awards-$kind") { AwardsRow(AWARD_ROW, awards, heads.head(1 + netRow)) }
@@ -163,11 +164,7 @@ fun CategoriesTab(start: String = MOVIES) {
             itemsIndexed(groups, key = { _, it -> "$kind-${it.first}" }) { gi, (group, lists) ->
                 val head = heads.head(lead + gi)
                 Column {
-                    Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-                        T(group.label(kind), Type.title)
-                        Gap(w = 12.dp)
-                        T("${lists.size}", Type.meta, Modifier.padding(bottom = 2.dp))
-                    }
+                    T(group.label(kind), Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
                     CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
                         itemsIndexed(lists, key = { _, it -> it.id }) { li, list -> app.aurora.tv.ui.components.TileSpot("group-${group.name}|${list.id}") { ListTile(list, whole = app.aurora.silo.discover.ListQueries.of(list.id, d?.library.orEmpty()) != null, fr = if (li == 0) head else null) { nav.go(Route.Lists(kind, list.id)) } } }
                     }
@@ -194,11 +191,7 @@ const val YEAR_ROW = "The best of each year"
 private fun AwardsRow(title: String, roads: List<app.aurora.silo.discover.Saga>, head: FocusRequester?) {
     val nav = LocalNav.current
     Column {
-        Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T(title, Type.title)
-            Gap(w = 12.dp)
-            T("${roads.size}", Type.meta, Modifier.padding(bottom = 2.dp))
-        }
+        T(title, Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
         CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             itemsIndexed(roads, key = { _, it -> it.id }) { i, r ->
                 app.aurora.tv.ui.components.TileSpot("$title|${r.id}") { AwardTile(r, if (i == 0) head else null) { nav.go(Route.Saga(r.id)) } }
@@ -227,12 +220,12 @@ private fun AwardTile(road: app.aurora.silo.discover.Saga, fr: FocusRequester? =
     val url = top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl
     val gold = G.tint(Color(road.accent))
     val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics’ order" else "${road.titles.size} winners, oldest first"
-    Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, focusRequester = fr, label = "${road.name}, $line") {
+    Focusable(onClick, Modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = fr, label = "${road.name}, $line") {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to gold.copy(alpha = 0.18f), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            T(road.name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            TileName(road.name)
             T(line, Type.caption, color = Color(0xCCFFFFFF))
         }
     }
@@ -261,7 +254,7 @@ private fun serverRows(kind: String, facets: app.aurora.silo.Facets?): List<Pair
 
 /** A row of [Tile]s under a heading. */
 @Composable
-private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.size}", head: FocusRequester? = null, rowKey: String = "libraries") {
+private fun TileRow(title: String, tiles: List<Tile>, head: FocusRequester? = null, rowKey: String = "libraries") {
     val nav = LocalNav.current
     val graph = LocalGraph.current
     // A tile found empty on an earlier look is left out: a list the server cannot fill is a dead end, not a choice.
@@ -270,11 +263,7 @@ private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.s
         tiles.filter { t -> TileArt["${t.third.encode()}|${graph.demo}|${graph.store.profile?.id}"]?.let { it.item != null } ?: true }.ifEmpty { tiles }
     }
     Column {
-        Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T(title, Type.title)
-            Gap(w = 12.dp)
-            T(if (count == "${tiles.size}") "${shown.size}" else count, Type.meta, Modifier.padding(bottom = 2.dp))
-        }
+        T(title, Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
         CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             itemsIndexed(shown, key = { _, it -> it.third.encode() }) { i, (name, tag, filter) -> app.aurora.tv.ui.components.TileSpot("$rowKey|${filter.encode()}") { LibraryTile(name, tag, filter, if (i == 0) head else null) { nav.go(Route.Browse(filter)) } } }
         }
@@ -306,7 +295,7 @@ private fun LibrariesRow(kind: String) {
     // Drawn once the library list is in: tiles added in front later would leave the row scrolled past them.
     if (libs.load is Load.Loading) Column {
         T("Libraries", Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
-        Box(Modifier.fillMaxWidth().height(153.dp))
+        Box(Modifier.fillMaxWidth().height(TILE_H))
     } else TileRow("Libraries", tiles)
 }
 
@@ -326,9 +315,17 @@ object TileArt {
     fun clear() = map.clear()
 }
 
-/** A library as a wide tile, with the artwork of its newest title. */
+/** The size of every wide tile: three and a half of them fill a row, so the row shows it goes on. */
+val TILE_W = 240.dp
+val TILE_H = 135.dp
+
+/** The name on a wide tile, in the display face. One face for every tile of the app. */
 @Composable
-private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: FocusRequester? = null, onClick: () -> Unit) {
+fun TileName(name: String) = MarqueeText(name, 20.sp, color = Color.White, maxLines = 2, shadow = true)
+
+/** The title whose picture stands for the grid behind [filter]: a different one for each tile of a page where the server has enough. */
+@Composable
+fun rememberTileArt(filter: BrowseFilter): Load<TileArt.Found> {
     val graph = LocalGraph.current
     val key = "${filter.encode()}|${graph.demo}|${graph.store.profile?.id}"
     val art = rememberLoader("lib-art" to key, initial = remember(key) { TileArt[key] }) {
@@ -343,16 +340,24 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: Foc
             }
         }.also { TileArt[key] = it }
     }
-    val top = (art.load as? Load.Ready)?.value?.item
-    val empty = art.load is Load.Ready && top == null
+    return art.load
+}
+
+/** A library as a wide tile, with the artwork of its newest title. */
+@Composable
+private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: FocusRequester? = null, onClick: () -> Unit) {
+    val graph = LocalGraph.current
+    val art = rememberTileArt(filter)
+    val top = (art as? Load.Ready)?.value?.item
+    val empty = art is Load.Ready && top == null
     val url = top?.backdropUrl ?: top?.posterUrl
     // An empty tile says so instead of opening an empty grid.
-    Focusable({ if (empty) app.aurora.tv.ui.components.Toast.show("Nothing on your server matches $name yet.") else onClick() }, Modifier.size(272.dp, 153.dp).alpha(if (empty) 0.45f else 1f), scale = 1.04f, focusRequester = fr, label = if (empty) "$name. None on your server yet" else name) {
+    Focusable({ if (empty) app.aurora.tv.ui.components.Toast.show("Nothing on your server matches $name yet.") else onClick() }, Modifier.size(TILE_W, TILE_H).alpha(if (empty) 0.45f else 1f), scale = 1.04f, focusRequester = fr, label = if (empty) "$name. None on your server yet" else name) {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            T(name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            TileName(name)
             val line = if (empty) "None on your server yet" else tag
             if (line.isNotEmpty()) T(line, Type.caption, color = Color(0xCCFFFFFF))
         }
@@ -364,11 +369,11 @@ private fun LibraryTile(name: String, tag: String, filter: BrowseFilter, fr: Foc
 private fun ListTile(list: TitleList, whole: Boolean = false, fr: FocusRequester? = null, onClick: () -> Unit) {
     val graph = LocalGraph.current
     val art = list.items.firstNotNullOfOrNull { it.backdropUrl ?: it.posterUrl }
-    Focusable(onClick, Modifier.size(272.dp, 153.dp), scale = 1.04f, focusRequester = fr, label = list.title) {
+    Focusable(onClick, Modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = fr, label = list.title) {
         Art(graph.catalog.imageUrl(art) ?: art, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            T(list.title, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            TileName(list.title)
             // A list Silo answers holds more on the server than the TV knows of: no count to mislead.
             T(if (whole) "Whole server" else titlesLabel(list.items.size), Type.caption, color = Color(0xCCFFFFFF))
         }

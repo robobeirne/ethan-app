@@ -182,7 +182,8 @@ internal fun SagaCard(r: SagaRoad, fr: FocusRequester?, modifier: Modifier = Mod
     val lead = if (face != null) 70.dp else 0.dp
     val countdown = finaleLine(r.saga, Today.date)
     Focusable(onClick, modifier.height(122.dp), shape = RoundedCornerShape(G.rCard), scale = 1.03f, focusRequester = fr, onFocus = onFocus,
-        label = "${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", aura = fan.firstOrNull()?.item?.posterUrl) {
+        label = "${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", aura = fan.firstOrNull()?.item?.posterUrl,
+        land = (r.next?.item ?: owned.firstOrNull()?.item)?.let { it.backdropUrl ?: it.seriesBackdropUrl }) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.3f).compositeOver(G.surface), G.surface))))
         Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(lead + 62.dp + 26.dp * (fan.size - 1).coerceAtLeast(0)).height(96.dp)) {
@@ -254,7 +255,13 @@ fun SagaScreen(id: String) {
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
         when (val l = loader.load) {
-            Load.Loading -> Centered { Spinner(36.dp) }
+            Load.Loading -> {
+                // The picture that came here with its card stays while the road loads.
+                app.aurora.tv.ui.nav.Lift.pictureOf(id, "saga:")?.let { Backdrop(it) }
+                var late by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); late = true }
+                if (late) Centered { Spinner(36.dp) }
+            }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> {
                 // A director's road already holds the films the server credits beyond the table.
@@ -271,7 +278,7 @@ fun SagaScreen(id: String) {
                     Backdrop(lead?.backdropUrl ?: lead?.seriesBackdropUrl)
                     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = 1300f)))
                     // Ground under the road, so its signs read over any artwork.
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(330.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to G.ground.copy(alpha = 0.9f), 1f to G.ground)))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(400.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to G.ground.copy(alpha = 0.9f), 1f to G.ground)))
 
                     Column(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).width(560.dp)) {
                         val face = directorFace(saga)
@@ -291,7 +298,7 @@ fun SagaScreen(id: String) {
                                 TintBar(road.progress, tint, Modifier.width(260.dp))
                             }
                         }
-                        Gap(h = 12.dp)
+                        Gap(h = 20.dp)
                         Row(Modifier.focusProperties { down = nextFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val target = next ?: road.stops.first { it.owned }
                             val item = target.item!!
@@ -332,7 +339,7 @@ fun SagaScreen(id: String) {
                     val pivot = remember(density) { PivotSpec(with(density) { 130.dp.toPx() }) }
                     // Few stops: the road still crosses the screen.
                     val count = stops.size + if (saga.finale != null) 1 else 0
-                    val cell = maxOf(CELL_W, minOf(188.dp, (960.dp - G.contentX - G.safeX + 12.dp) / count.coerceAtLeast(1)))
+                    val cell = maxOf(CELL_W, minOf(200.dp, (960.dp - G.contentX - G.safeX + 12.dp) / count.coerceAtLeast(1)))
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot, LocalCell provides cell) {
                         CardRow(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = G.safeBottom - 8.dp).height(ROAD_H), state = state,
                             contentPadding = PaddingValues(start = G.contentX - 12.dp, end = G.safeX)) {
@@ -352,17 +359,17 @@ fun SagaScreen(id: String) {
     }
 }
 
-private val ROAD_H = 296.dp
+private val ROAD_H = 305.dp
 /** A stop is at least this wide. A short road spreads its stops over the whole screen. */
-private val CELL_W = 124.dp
+private val CELL_W = 160.dp
 private val LocalCell = androidx.compose.runtime.compositionLocalOf { CELL_W }
 /** Clear air between a poster and the road under it. */
-private val ROAD_GAP = 24.dp
-private val POSTER_W = 96.dp
-private val POSTER_H = 144.dp
+private val ROAD_GAP = 18.dp
+private val POSTER_W = 122.dp
+private val POSTER_H = 183.dp
 /** How far the road swings above and below its middle. */
-private val SWING = 16.dp
-private val LABEL_H = 22.dp
+private val SWING = 9.dp
+private val LABEL_H = 30.dp
 
 /** Where the road passes a cell's sign: high for even stops, low for odd ones, so the road winds. */
 private fun nodeY(index: Int) = LABEL_H + POSTER_H + ROAD_GAP + if (index % 2 == 0) 0.dp else SWING * 2
@@ -404,6 +411,19 @@ private fun RoadPiece(index: Int, tint: Color, lit: Boolean, node: String, ends:
     }
 }
 
+/** The road this title stands on and its place there. Null when it stands on none, or alone. */
+@Composable
+internal fun rememberRoad(item: Item): Pair<SagaRoad, Int>? {
+    val graph = LocalGraph.current
+    val road by androidx.compose.runtime.produceState<SagaRoad?>(null, item.id) {
+        value = runCatching {
+            graph.lounge.roadsNow()?.firstOrNull { r -> r.stops.any { it.item?.id == item.id } }
+                ?: graph.catalog.sagas().firstOrNull { s -> s.titles.any { Sagas.match(it, listOf(item)) != null } }?.let { Sagas.road(graph.catalog, it) }
+        }.getOrNull()?.takeIf { it.owned > 1 }
+    }
+    return road?.let { r -> r.stops.indexOfFirst { it.item?.id == item.id }.takeIf { it >= 0 }?.let { r to it } }
+}
+
 /**
  * A title page's own piece of the road: a small winding line with a sign for each film of the saga, the ones you
  * have seen filled, this one ringed. OK opens the whole road. Nothing shows for a film outside every saga, or
@@ -413,23 +433,16 @@ private fun RoadPiece(index: Int, tint: Color, lit: Boolean, node: String, ends:
 internal fun SagaMark(item: Item, modifier: Modifier = Modifier) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    val road by androidx.compose.runtime.produceState<SagaRoad?>(null, item.id) {
-        value = runCatching {
-            graph.lounge.roadsNow()?.firstOrNull { r -> r.stops.any { it.item?.id == item.id } }
-                ?: graph.catalog.sagas().firstOrNull { s -> s.titles.any { Sagas.match(it, listOf(item)) != null } }?.let { Sagas.road(graph.catalog, it) }
-        }.getOrNull()?.takeIf { it.owned > 1 }
-    }
-    val r = road ?: return
-    val here = r.stops.indexOfFirst { it.item?.id == item.id }
-    if (here < 0) return
+    val (r, here) = rememberRoad(item) ?: return
     val shown = remember { androidx.compose.animation.core.Animatable(if (app.aurora.tv.ui.theme.Motion.reduced) 1f else 0f) }
     LaunchedEffect(r.saga.id) { shown.animateTo(1f, app.aurora.tv.ui.theme.Motion.soft()) }
     val tint = r.saga.tint
     val place = "Number ${here + 1} of ${r.stops.size}"
     Focusable({ nav.go(Route.Saga(r.saga.id)) }, modifier.width(256.dp).graphicsLayer { alpha = shown.value }, RoundedCornerShape(G.rCard), scale = 1.03f, label = "${r.saga.name}. $place. Open the road") { f ->
-        Column(Modifier.background(if (f) G.panel else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            T(r.saga.name, Type.label, color = G.onArt, maxLines = 1, shadow = !f)
-            T(place, Type.caption, color = G.onArtDim, maxLines = 1, shadow = !f)
+        // In focus the picture stays in view: the same light the buttons beside it stand in at rest, and a road at full strength.
+        Column(Modifier.background(if (f) G.onArt.copy(alpha = 0.2f) else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            T(r.saga.name, Type.label, color = G.onArt, maxLines = 1, shadow = true)
+            T(place, Type.caption, color = if (f) G.onArt else G.onArtDim, maxLines = 1, shadow = true)
             Canvas(Modifier.padding(top = 4.dp).fillMaxWidth().height(40.dp)) {
                 // Long sagas show the stretch around this film.
                 val n = r.stops.size.coerceAtMost(9)
@@ -441,7 +454,7 @@ internal fun SagaMark(item: Item, modifier: Modifier = Modifier) {
                 val path = Path()
                 for (i in 0 until n) { val x = pad + i * step; if (i == 0) path.moveTo(x, y(0)) else path.cubicTo(x - step / 2, y(i - 1), x - step / 2, y(i), x, y(i)) }
                 drawPath(path, Color(0x99000000), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(path, tint.copy(alpha = 0.55f).compositeOver(Color(0xFF26262A)), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, tint.copy(alpha = if (f) 1f else 0.55f).compositeOver(Color(0xFF26262A)), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
                 for (i in 0 until n) {
                     if (i + 1 > end + 0.01f) break
                     val stop = r.stops[from + i]; val c = Offset(pad + i * step, y(i)); val at = from + i == here
@@ -462,7 +475,7 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
     val cell = LocalCell.current
     Box(Modifier.width(cell).height(ROAD_H)) {
         RoadPiece(index, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" }, ends = last)
-        if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = 12.dp).wrapContentWidth(Alignment.Start, unbounded = true),
+        if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = (cell - POSTER_W) / 2).wrapContentWidth(Alignment.Start, unbounded = true),
             color = tint.copy(alpha = 0.6f).compositeOver(Color.White), size = 14.sp, maxLines = 1)
         val top = nodeY(index) - ROAD_GAP - POSTER_H
         val card = Modifier.offset(x = (cell - POSTER_W) / 2, y = top).width(POSTER_W)
@@ -472,14 +485,22 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
             }
         } else {
             Focusable(onMissing, card.height(POSTER_H), focusRequester = fr, onFocus = onFocus, label = "${stop.title.title}, ${stop.title.year}. Not on your server. Search for it") { f ->
-                // The film you do not have, as the ghost of a poster in the road's colour. Its name stands under the road, as every name does.
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = if (f) 0.34f else 0.2f), tint.copy(alpha = 0.06f)))), contentAlignment = Alignment.Center) {
-                    Icon(Icons.search, 24.dp, if (f) G.ink else G.inkDim)
+                // The film you do not have, as a poster still to be printed: its name in type on dark paper, a line of the road's colour under it.
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = if (f) 0.3f else 0.16f).compositeOver(Color(0xFF17171A)), Color(0xFF111113)))))
+                Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                    MarqueeText(stop.title.title, 20.sp, color = Color.White.copy(alpha = if (f) 1f else 0.82f), maxLines = 4)
+                    Gap(h = 8.dp)
+                    Box(Modifier.size(28.dp, 2.dp).background(tint))
+                    Gap(h = 8.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.search, 12.dp, Color.White.copy(alpha = if (f) 1f else 0.62f)); Gap(w = 4.dp)
+                        T("Look for it", Type.caption, color = Color.White.copy(alpha = if (f) 1f else 0.62f), maxLines = 1)
+                    }
                 }
             }
         }
-        Column(Modifier.offset(y = LABEL_H + POSTER_H + ROAD_GAP + SWING * 2 + 12.dp).padding(horizontal = 8.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 14.sp)
+        Column(Modifier.offset(y = LABEL_H + POSTER_H + ROAD_GAP + SWING * 2 + 14.dp).padding(horizontal = 8.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 1, size = 14.sp)
             T(if (stop.owned) "${stop.title.year}" + (if (stop.title.series) " · Series" else "") else "Not here yet", Type.caption, size = 14.sp, maxLines = 1)
         }
     }

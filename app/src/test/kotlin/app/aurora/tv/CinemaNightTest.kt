@@ -53,6 +53,8 @@ class CinemaNightTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         Today.now = { LocalDate.of(2026, 12, 9) }
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
@@ -106,7 +108,7 @@ class CinemaNightTest {
         show(Route.Main(Tab.Lounge)); settle(2000)
         listOf("SAGAS", "DIRECTORS", "ACTORS", "CHANNELS", "MOVIE NIGHT", "QUIZ NIGHT", "BLIND TICKET", "TIME MACHINE", "ADVENT CALENDAR", "YOUR 2026", "BADGES", "CAN’T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
         val first = read { graph.lounge.channels() }.first()
-        assertTrue("the channels tile says what is on", has("On ${first.name} now: ${graph.lounge.tune(first)!!.now.item.title}"))
+        assertTrue("the channels tile says what is on", has("Now: ${graph.lounge.tune(first)!!.now.item.title}"))
         keys(listOf(Key.DirectionRight))
         assertTrue("right of Sagas is Directors: ${focusedLabel()}", focusedLabel().startsWith("Directors"))
         keys(listOf(Key.DirectionRight))
