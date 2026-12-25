@@ -23,9 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.onFillData
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -143,10 +145,10 @@ internal object Proof {
                 T(line, Type.body, color = G.inkDim, maxLines = 6)
                 Gap(h = 16.dp)
                 if (known == null) {
-                    SignField(name, { name = it }, "Username", Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }, KeyboardOptions(imeAction = ImeAction.Next))
+                    SignField(name, { name = it }, "Username", Modifier.fillMaxWidth().semantics { unfilled() }, KeyboardOptions(imeAction = ImeAction.Next))
                     Gap(h = 12.dp)
                 }
-                SignField(typed, { typed = it; wrong = null }, if (known != null) "Password of $known" else "Password", Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+                SignField(typed, { typed = it; wrong = null }, if (known != null) "Password of $known" else "Password", Modifier.fillMaxWidth().semantics { unfilled() },
                     KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), KeyboardActions(onGo = { send() }), hidden = !plain,
                     end = { IconButton(onClick = { plain = !plain }) { Icon(if (plain) Icons.eyeOff else Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } })
                 val said = when { rest > 0 -> "Three wrong tries. Wait ${PadGuard.words(rest)}."; busy -> "Asking your server…"; else -> wrong }
@@ -159,3 +161,9 @@ internal object Proof {
         }
     }
 }
+
+/**
+ * A field of the grown-ups' door takes only what is typed. Whoever holds the device is asked: a password the device keeps would
+ * fill itself in and prove nothing. A hidden field calls itself a password, so the filling is refused too.
+ */
+internal fun SemanticsPropertyReceiver.unfilled() { contentDataType = ContentDataType.None; onFillData { false } }

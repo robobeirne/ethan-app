@@ -128,11 +128,11 @@ fun SignInScreen() {
             SignField(server, { server = it }, "Server address", Modifier, KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), hint = "silo.example.com")
             Spacer(Modifier.height(12.dp))
         }
-        // A password manager fills both fields by these names.
+        // A password manager fills both fields by these names. In a child's hands it fills nothing: a grown-up types.
         if (known == null) SignField(user, { user = it }, "Username", Modifier.semantics { contentType = ContentType.Username }, KeyboardOptions(imeAction = ImeAction.Next))
         if (known == null) Spacer(Modifier.height(12.dp))
         SignField(
-            password, { password = it }, if (known != null) "Password of $known" else "Password", Modifier.semantics { contentType = ContentType.Password },
+            password, { password = it }, if (known != null) "Password of $known" else "Password", Modifier.semantics { if (held) unfilled() else contentType = ContentType.Password },
             KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), KeyboardActions(onGo = { go() }), hidden = !plain,
             end = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) Icons.eyeOff else Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
         )

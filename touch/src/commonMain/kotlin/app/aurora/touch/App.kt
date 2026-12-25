@@ -242,9 +242,10 @@ private fun LibraryShell(nav: Nav) {
         // A child's Home shows what is ready to watch by itself.
         if (!KidsMode.on && nav.pages.isEmpty() && nav.tab == Tab.Home && o.reach() == app.aurora.silo.offline.Net.None && o.mine().isNotEmpty()) nav.open(Page.Place(Tab.Downloads))
         launch { runCatching { o.capability() } }
-        env.asked.collect { t -> if (t != null) { env.asked.value = null; if (KidsMode.on && t != Tab.Downloads && t !in KidsMode.tabs) Unit else if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
+        // Simple mode has one page, and its own list of what is kept.
+        env.asked.collect { t -> if (t != null) { env.asked.value = null; if (Prefs.simple || KidsMode.on && t != Tab.Downloads && t !in KidsMode.tabs) Unit else if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
     }
-    LaunchedEffect(TitleAsked.page) { TitleAsked.page?.let { TitleAsked.page = null; nav.open(it) } }
+    LaunchedEffect(TitleAsked.page) { TitleAsked.page?.let { TitleAsked.page = null; if (!Prefs.simple) nav.open(it) } }
     LaunchedEffect(env.store.server, env.demo) { KnownServer.learn(env) }
     RateDownloads(env)
     HoldHint(env, nav, kids)

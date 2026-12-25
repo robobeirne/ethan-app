@@ -715,7 +715,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             SettingLine(rows[i], first = i == 0 || rows[i - 1] is SRow.Head, last = i == rows.lastIndex || rows[i + 1] is SRow.Head, lit = lit == rows[i].title) { r -> open = r }
         }
     }
-    if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it) }
+    if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it); nav.anew() }
     if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
     if (rowsOpen) HomeRowsSheet(data.rows, { rowsOpen = false }) { next ->
         val was = data.rows
@@ -804,13 +804,13 @@ internal fun SubtitleSample(modifier: Modifier = Modifier) {
     }
 }
 
-/** A new PIN, typed twice. [onPin] gets its hash. */
+/** A new PIN, typed twice. [onPin] gets its hash. [later] says in words how to go on with none, and [without] does so: Cancel never does. */
 @Composable
-internal fun PinSetUp(title: String, line: String, onClose: () -> Unit, later: String? = null, onPin: (String) -> Unit) {
+internal fun PinSetUp(title: String, line: String, onClose: () -> Unit, later: String? = null, without: () -> Unit = {}, onPin: (String) -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
     val f = first
     androidx.compose.runtime.key(f) {
-        if (f == null) PadSheet(title, line, SimpleLock.DIGITS, hide = true, other = later?.let { it to {} }, onClose = onClose) { pin -> first = pin; null }
+        if (f == null) PadSheet(title, line, SimpleLock.DIGITS, hide = true, other = later?.let { it to without }, onClose = onClose) { pin -> first = pin; null }
         else PadSheet("$title, once more", "Type the same PIN again.", SimpleLock.DIGITS, hide = true, onClose = onClose) { pin ->
             if (pin != f) { first = null; Notice.show("Those two PINs differ. Start again."); null }
             else { onClose(); onPin(SimpleLock.hash(pin)); null }

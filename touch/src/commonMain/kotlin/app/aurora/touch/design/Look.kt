@@ -131,8 +131,8 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     fun fill(alpha: Float): Color = if (light) (if (alpha <= 0.08f) surface else lerp(surfaceHi, stone, ((alpha - 0.1f) * 4f).coerceIn(0f, 1f))).copy(alpha = 0.96f) else if (busy) lerp(ground, ink, alpha).copy(alpha = 0.88f) else ink.copy(alpha = alpha)
     /** What every button that is not the main one is made of, [on] when it is the chosen one. Neon's is clear violet glass with a lit edge: grey laid over violet turns to mud. */
     fun quiet(on: Boolean = false): Color = if (neon) NEON_GLASS.copy(alpha = if (on) 0.62f else 0.36f) else fill(if (on) 0.32f else 0.14f)
-    /** The thin lit edge of that glass, in the one look that has it. */
-    val quietEdge: Brush? = if (neon) Brush.verticalGradient(listOf(Color(0xFFCDB8FF).copy(alpha = 0.72f), Color(0xFF9B7BFF).copy(alpha = 0.30f))) else null
+    /** The thin lit edge of that glass; on paper a fine line in ink, for stone barely shows on cream. */
+    val quietEdge: Brush? = if (neon) Brush.verticalGradient(listOf(Color(0xFFCDB8FF).copy(alpha = 0.72f), Color(0xFF9B7BFF).copy(alpha = 0.30f))) else if (light) SolidColor(ink.copy(alpha = 0.20f)) else null
     /** The ground of the row or the place that is chosen: an ember on paper, a light glass elsewhere. */
     val chosen: Color = if (light) lerp(surface, accent, 0.17f) else fill(0.18f)
     /** What floats over a page and lets it through: the bar, round buttons. */

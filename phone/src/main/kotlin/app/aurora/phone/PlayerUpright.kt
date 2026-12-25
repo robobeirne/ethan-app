@@ -245,7 +245,7 @@ internal fun NextUpCard(name: String, countLeft: Int?, over: Boolean, onPlay: ()
 
 /** Asked over the paused film when episode after episode began by itself. [name] is the one that would come. */
 @Composable
-internal fun StillThere(name: String?, onGo: () -> Unit, onClose: () -> Unit) = Box(Modifier.fillMaxSize().background(Color(0xE6000000)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+internal fun StillThere(name: String?, onGo: () -> Unit, onClose: () -> Unit) = Box(Modifier.fillMaxSize().background(Color(0xF7000000)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
     Column(Modifier.rolls().padding(24.dp).widthIn(max = 480.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
         T("Are you still watching?", Type.lead, Modifier.semantics { heading() }, color = G.ink, align = TextAlign.Center)
         Spacer(Modifier.height(8.dp))

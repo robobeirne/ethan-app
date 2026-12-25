@@ -161,8 +161,8 @@ data class ChromeState(
     val chapterNow: Int get() = chapters.indexOfLast { positionMs >= (it.start * 1000).toLong() }
 }
 
-/** One line in the sound or subtitle list. */
-data class TrackChoice(val label: String, val chosen: Boolean, val described: Boolean = false, val pick: () -> Unit)
+/** One line in the sound or subtitle list. [part]: forced subtitles, which show foreign speech and signs alone. */
+data class TrackChoice(val label: String, val chosen: Boolean, val described: Boolean = false, val language: String? = null, val part: Boolean = false, val pick: () -> Unit)
 
 enum class ChromePanel(val title: String) {
     Tracks("Sound and subtitles"), Quality("Quality"), Chapters("Chapters"), Speed("Speed"), Episodes("Episodes"), Others("More to watch"), Sleep("Sleep timer"),
@@ -201,12 +201,13 @@ internal const val OFF = "Off"
 internal object LastSubtitles {
     private var label: String? = null
     fun forget() { label = null }
-    /** Off when some are on; else the last ones, or the first there are. False when there is nothing to turn on. */
-    fun turn(all: List<TrackChoice>): Boolean {
+    /** Off when some are on; else the last ones, else full ones in the viewer's own language, [mine], else the first full ones there are. False when there is nothing to turn on. */
+    fun turn(all: List<TrackChoice>, mine: String? = null): Boolean {
         val on = all.firstOrNull { it.chosen && it.label != OFF }
         if (on != null) { label = on.label; all.firstOrNull { it.label == OFF }?.pick?.invoke(); return true }
         val some = all.filter { it.label != OFF }
-        (some.firstOrNull { it.label == label } ?: some.firstOrNull() ?: return false).pick()
+        val full = some.filter { !it.part }
+        (some.firstOrNull { it.label == label } ?: full.firstOrNull { app.aurora.silo.lounge.SubtitleRules.same(it.language, mine) } ?: full.firstOrNull() ?: some.firstOrNull() ?: return false).pick()
         return true
     }
 }

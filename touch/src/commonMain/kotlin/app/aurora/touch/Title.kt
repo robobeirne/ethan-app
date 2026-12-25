@@ -304,6 +304,8 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     val item = data.item
     val next = data.next
     val wide = isWide(width)
+    // Two episodes side by side need a tablet on its side.
+    val pairs = wide && windowWide() - LocalRail.current >= 840
     var listed by remember(item.id) { mutableStateOf(Listed.of(item.id, item.userState?.inWatchlist)) }
     val watched = Changed.played(item)
     var rating by remember(item.id) { mutableStateOf(item.userRating) }
@@ -478,7 +480,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 Gap(h = 4.dp)
             }
             when (sections.firstOrNull { it.name == section } ?: sections.first()) {
-                Section.Episodes -> episodes(eps!!, item, next, wide, listState, scope, with(density) { (roof + BAR.dp.roundToPx()) }) { e, req -> play(e, req) }
+                Section.Episodes -> episodes(eps!!, item, next, wide, pairs, listState, scope, with(density) { (roof + BAR.dp.roundToPx()) }) { e, req -> play(e, req) }
                 Section.More -> data.more.chunked(posterColumns(width)).forEachIndexed { i, line ->
                     item(key = "more-$i") {
                         Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -749,12 +751,14 @@ private fun episodeFacts(e: Item): String = listOfNotNull(runtimeText(e.runtime 
 private fun EpisodeHead(e: Item, ahead: Boolean, beside: Boolean) {
     val env = LocalEnv.current
     var read by remember(e.id) { mutableStateOf(!(ahead && Roaming.hideEpisodeText)) }
+    // On a phone on its side the picture alone would fill the sheet, with everything there is to do below the edge.
+    val low = windowHigh() < 480
     Column {
-        if (!beside) Box(Modifier.fillMaxWidth().aspectRatio(2.1f)) {
+        if (!beside && !low) Box(Modifier.fillMaxWidth().aspectRatio(2.1f)) {
             Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), "", if (ahead && Roaming.hideEpisodeImages) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.35f to Color(0x26000000), 1f to G.surface)))
         }
-        Column(if (beside) Modifier.padding(horizontal = 12.dp).padding(top = 12.dp) else Modifier.padding(horizontal = 24.dp)) {
+        Column(if (beside) Modifier.padding(horizontal = 12.dp).padding(top = 12.dp) else Modifier.padding(horizontal = 24.dp).padding(top = if (low) 32.dp else 0.dp)) {
             T(episodeLine(e), Type.lead, maxLines = 3)
             episodeFacts(e).takeIf { it.isNotBlank() }?.let { T(it, Type.meta, Modifier.padding(top = 4.dp)) }
             e.overview?.takeIf { it.isNotBlank() }?.let { story ->
@@ -771,9 +775,9 @@ private const val STORY_HIDDEN = "Story hidden. Tap to read it."
  * A series' episodes: season chips, what can be done with the whole season, then its episodes, each
  * a row of its own in the page's list. A tap plays; a hold or the dots mark one watched or play it
  * from the start. Far into a season the list opens at the episode that is next, with the seen ones
- * folded into one line above it. A tablet lays two side by side.
+ * folded into one line above it. A tablet on its side lays [two] side by side.
  */
-private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide: Boolean, page: LazyListState, scope: kotlinx.coroutines.CoroutineScope, under: Int, onPlay: (Item, PlayRequest) -> Unit) {
+private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide: Boolean, two: Boolean, page: LazyListState, scope: kotlinx.coroutines.CoroutineScope, under: Int, onPlay: (Item, PlayRequest) -> Unit) {
     val list = (e.seasons.state as? Load.Done)?.value
     val shown = (e.list.state as? Load.Done)?.value
     val s = list?.firstOrNull { it.number == e.season }
@@ -805,10 +809,11 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
                 EpisodeRow(series, ep, broad, now = ep.id == next?.id, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { e.hold(ep) }, modifier = at) { onPlay(ep, PlayRequest(ep.id)) }
             }
             val shows = state.value.drop(fold)
-            if (!wide) items(shows, key = { "e:" + it.id }) { ep -> row(ep, Modifier, false) }
-            else items(shows.chunked(2), key = { "e:" + it.first().id }) { two -> Row {
-                two.forEach { ep -> androidx.compose.runtime.key(ep.id) { row(ep, Modifier.weight(1f), false) } }
-                if (two.size == 1) Spacer(Modifier.weight(1f))
+            // Two side by side only where each has room for whole lines of its story: a tablet held upright has one.
+            if (!two) items(shows, key = { "e:" + it.id }) { ep -> row(ep, Modifier, wide) }
+            else items(shows.chunked(2), key = { "e:" + it.first().id }) { pair -> Row {
+                pair.forEach { ep -> androidx.compose.runtime.key(ep.id) { row(ep, Modifier.weight(1f), false) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             } }
         }
     }
@@ -1019,13 +1024,16 @@ private fun BoxSetSection(box: BoxSet, current: Item, onOpen: (Item) -> Unit) {
     }
 }
 
+/** What a face and a whole name beside it need. */
+private const val BESIDE_FACE = 232
+
 /** Everyone in front of and behind the camera. Each opens their page. */
 @Composable
 private fun CastSection(item: Item) {
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     // A small cast on a wide page is set across all of it, each face with its name beside it: in a row of circles half the line would be bare.
-    if (people.size in 1..5 && windowWide() >= 840 && LocalDensity.current.fontScale < PLAIN) {
+    if (people.size in 1..5 && (windowWide() - LocalRail.current.toInt()) / maxOf(people.size, 3) >= BESIDE_FACE && LocalDensity.current.fontScale < PLAIN) {
         Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             people.forEach { p -> PersonTap(p, Modifier.weight(1f)) { lift -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Lifted(lift, Modifier.size(112.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 112) }
