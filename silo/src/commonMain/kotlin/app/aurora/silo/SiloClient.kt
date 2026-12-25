@@ -581,6 +581,14 @@ class SiloClient(
     // Not retry-safe on the server: a second send could clear a position saved in between. The app never repeats it.
     override suspend fun clearProgress(id: String) { callRaw("DELETE", "/progress/${enc(id)}/position", null).close() }
 
+    // Without a time of its own a write counts as made now, so an older one on its way cannot win over it.
+    override suspend fun putProgress(places: List<ResumePlace>): List<String> = places.chunked(100).flatMap { some ->
+        val body = PlaceBatch(some.map { PlaceWrite(it.id, (it.seconds * 1000).toLong(), (it.duration * 1000).toLong()) })
+        val taken = call<ProgressAnswer>("POST", "/sync/progress", SiloJson.encodeToString(PlaceBatch.serializer(), body), serializer()).items
+            .filter { it.status == "success" }.map { it.index }.toSet()
+        some.filterIndexed { i, _ -> i !in taken }.map { it.id }
+    }
+
     override suspend fun serverCollectionItems(id: String, cursor: String?, limit: Int): ItemPage =
         browsePage(BrowseQuery(source = "library_collection", collectionId = id, sort = null, cursor = cursor, limit = limit))
 
@@ -1254,6 +1262,17 @@ class SiloClient(
 
 @kotlinx.serialization.Serializable
 private data class ProgressBatch(val items: List<ProgressEvent>)
+
+@kotlinx.serialization.Serializable
+private data class PlaceBatch(val items: List<PlaceWrite>)
+
+@kotlinx.serialization.Serializable
+private data class PlaceWrite(
+    @kotlinx.serialization.SerialName("media_item_id") val id: String,
+    @kotlinx.serialization.SerialName("position_ms") val positionMs: Long,
+    @kotlinx.serialization.SerialName("duration_ms") val durationMs: Long,
+    @kotlinx.serialization.SerialName("force_overwrite") val force: Boolean = true,
+)
 
 @kotlinx.serialization.Serializable
 private data class ProgressAnswer(val items: List<ProgressResult> = emptyList())
