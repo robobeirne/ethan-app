@@ -195,9 +195,9 @@ private fun KeptTitle(id: String, message: String, width: Int, retry: () -> Unit
     val env = LocalEnv.current
     val nav = LocalNav.current
     val o = rememberOffline()
-    // A child's page goes through the age check, which needs the server: no way round it here.
-    val may = message == NO_SERVER && !KidsMode.on
-    val copy by androidx.compose.runtime.produceState<Item?>(null, id, may) { value = if (!may || env.demo) null else runCatching { env.offline?.open(id)?.started?.watch }.getOrNull() }
+    // A child's page goes through the age check here too: the certificate is kept with the download.
+    val may = message == NO_SERVER
+    val copy by androidx.compose.runtime.produceState<Item?>(null, id, may) { value = if (!may || env.demo) null else runCatching { env.offline?.open(id)?.takeIf { KidsMode.allows(it.download) }?.started?.watch }.getOrNull() }
     val film = copy
     val here = if (may) o?.mine.orEmpty().filter { it.isEpisode && it.contentId == id && it.stage == app.aurora.silo.offline.Stage.Done } else emptyList()
     if (film == null) return Headed("") { Problem(message, onRetry = retry, more = if (here.isEmpty()) null else
@@ -393,7 +393,9 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             val kept = if (keeps) downloadWord(o, item.id) else null
             // An empty ring asks for something, a filled tick says that it is so.
             val seen = if (watched) "Watched" else "Mark watched"
-            WordRow(listOfNotNull("My List", rated.takeIf { !kids }, seen.takeIf { !kids }, kept, "More"), span) { cells ->
+            // For a child it holds Start again alone, so on a title not begun there is no such button.
+            val more = !kids || resumable
+            WordRow(listOfNotNull("My List", rated.takeIf { !kids }, seen.takeIf { !kids }, kept, "More".takeIf { more }), span) { cells ->
                 val cell = cells.iterator()
                 WordButton("My List", if (listed) Icons.check else Icons.plus, cell.next(), label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
@@ -403,7 +405,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     WordButton(seen, if (watched) Icons.checkCircle else Icons.circle, cell.next(), label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
                 if (kept != null) FilmDownload(item, picked, cell.next())
-                WordButton("More", Icons.more, cell.next()) { moreOpen = true }
+                if (more) WordButton("More", Icons.more, cell.next()) { moreOpen = true }
             }
             Gap(h = 16.dp)
             if (item.isSeries && next != null) {
@@ -522,7 +524,6 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 put(!notInterested, true)
             })
         }
-        if (isEmpty()) add(Act("Play", Icons.play) { begin() })
     }, { moreOpen = false }) { T(item.title, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
     var naming by remember { mutableStateOf(false) }
     if (naming) NewCollection({ naming = false }) { c ->
@@ -745,7 +746,7 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
                 if (list.size > 1) ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season) { e.choose(s.number) } } }
                 else T(listOfNotNull(seasonName(s), s.episodeCount.takeIf { it > 0 }?.let { if (it == 1) "1 episode" else "$it episodes" }).joinToString("  ·  "), Type.label, Modifier.padding(start = G.gutter), color = G.inkDim, maxLines = 1)
             }
-            SeasonDots(e.env, series, s, shown.orEmpty())
+            SeasonDots(e.env, series, s, shown.orEmpty(), list)
         }
     }
     if (back) item(key = "ahead") { SlimLine("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown) { scope.launch { page.animateScrollToItem(first + here, -under) } } }
@@ -782,17 +783,28 @@ private fun SlimLine(words: String, icon: androidx.compose.ui.graphics.vector.Im
     }
 }
 
-/** The dots at the end of the seasons: mark the one that is open, or fetch it. */
+/** The dots at the end of the seasons: mark the one that is open or fetch it, and the same for all of them. */
 @Composable
-private fun SeasonDots(env: TouchEnv, series: Item, s: Season, episodes: List<Item>) {
+private fun SeasonDots(env: TouchEnv, series: Item, s: Season, episodes: List<Item>, all: List<Season>) {
     var open by remember(s.number) { mutableStateOf(false) }
     val name = seasonName(s)
     val fetch = rememberSeasonDownload(series, s, name, episodes)
+    val fetchAll = rememberSeriesDownload(series, all)
+    if (KidsMode.on && fetch == null && fetchAll == null) return
     Box(Modifier.size(56.dp, 48.dp).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Options for $name" }, contentAlignment = Alignment.Center) { Icon(Icons.more, null, Modifier.size(24.dp), tint = G.ink) }
-    if (open) ActSheet(listOfNotNull(
-        Act("Mark season", Icons.checkTwo) { askSeason(env, series, s) },
-        fetch?.let { Act("Download season", Icons.download, run = it) },
-    ), { open = false }) { T(name, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
+    if (open) ActSheet(buildList {
+        // One step each, and Undo takes it back whole: the server hears of a mark when Undo is over. A child marks nothing.
+        if (!KidsMode.on) {
+            val seen = episodes.count { Changed.played(it) }
+            if (episodes.isEmpty() || seen < episodes.size) add(Act("Mark season as watched", Icons.checkCircle) { Doing.season(env, series, s, true) })
+            if (seen > 0 || episodes.any { Changed.progress(it) != null }) add(Act("Mark season as unwatched", Icons.circle) { Doing.season(env, series, s, false) })
+        }
+        fetch?.let { add(Act("Download the season", Icons.download, run = it)) }
+        if (all.size > 1) {
+            if (!KidsMode.on && !Changed.played(series)) add(Act("Mark the whole series as watched", Icons.checkTwo) { Doing.watched(env, series, true) })
+            fetchAll?.let { add(Act("Download the whole series", Icons.layers, run = it)) }
+        }
+    }, { open = false }) { T(name, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
 }
 
 /**
@@ -816,14 +828,6 @@ private fun WordRow(words: List<String>, modifier: Modifier, buttons: @Composabl
     val cells = needs.map { n -> place(if (snug) maxWidth * (maxOf(n, 60.dp) / all) else maxWidth / inRow) }
     FlowRow(maxItemsInEachRow = inRow) { buttons(cells) }
 }
-
-/** The question behind "Mark season": both ways, and a way out. */
-private fun askSeason(env: TouchEnv, series: Item, s: Season) = Ask.put(Ask.Question(
-    "Mark all of ${seasonName(s)}?",
-    (if (s.episodeCount > 0) "${s.episodeCount} episode${if (s.episodeCount == 1) "" else "s"} of ${series.title}. " else "Every episode of this season of ${series.title}. ") +
-        "Each one also loses the place where you stopped. Your watch history stays.",
-    listOf(Ask.Choice("Mark as watched") { Doing.season(env, series, s, true) }, Ask.Choice("Mark as unwatched") { Doing.season(env, series, s, false) }),
-))
 
 /** An episode for a screen reader: which one, how far it was watched, how long it is, when it aired, then its story. */
 internal fun spokenEpisode(e: Item, now: Boolean, story: String?): String = buildList {

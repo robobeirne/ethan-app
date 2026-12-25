@@ -151,11 +151,11 @@ abstract class RoundSevenUseBase(private val device: String) {
         start(); toPlace("Kids")
         waitFor("Hand over to a child"); snap("hand-over")
         tap("Hand over to a child"); waitFor("Set a PIN before you hand it over")
-        assertTrue(KidsMode.on); tap("Use a sum for now")
-        waitFor("Hi, Alex!"); snap("handed-over")
+        assertFalse("the PIN comes before the child's pages, never in them", KidsMode.on); tap("Go on without a PIN")
+        waitFor("Hi, Alex!"); assertTrue(KidsMode.on); snap("handed-over")
     }
 
-    /** Where the device has a screen lock it stands before Settings, Sign out and the way out of Kids mode; the sum opens Switch profile alone. */
+    /** Where the device has a screen lock it stands before Settings, Sign out and the way out of Kids mode, and Switch profile too. */
     @Test fun theScreenLockKeepsTheGrownUpsDoors() {
         Prefs.chooseKidsMode("on"); start0()
         waitFor("Grown-ups"); tap("Grown-ups"); waitFor("Turn off Kids mode"); snap("doors")
@@ -178,9 +178,11 @@ abstract class RoundSevenUseBase(private val device: String) {
         }
         rule.setContent { TouchApp(env) }
     }
-    @Test fun theSumOpensSwitchProfileAlone() {
-        start0(); waitFor("Grown-ups"); tap("Grown-ups"); waitFor("Switch profile"); tap("Switch profile"); waitFor("What is")
-        assertEquals("the lock is not asked for that", 0, asks)
+    @Test fun theScreenLockKeepsSwitchProfileToo() {
+        start0(); waitFor("Grown-ups"); tap("Grown-ups"); waitFor("Switch profile"); tap("Switch profile"); rule.waitUntil(5_000) { rule.waitForIdle(); asks == 1 }
+        assertFalse("a child who knows the times table is no grown-up", shows("What is"))
+        assertFalse("nothing opens before the lock does", shows("Who's watching"))
+        rule.runOnUiThread { behind!!() }; gone("Turn off Kids mode"); gone("Hi, Noa!")
     }
 
     /** The empty ring asks, the filled tick says; and a list at the finger springs back before it goes. */

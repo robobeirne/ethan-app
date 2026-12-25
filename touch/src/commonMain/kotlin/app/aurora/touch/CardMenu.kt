@@ -133,9 +133,10 @@ object CardMenu {
     var aside by mutableStateOf(false)
         internal set
 
-    fun open(item: Item, resume: Boolean = false, extra: List<Pair<String, () -> Unit>> = emptyList()) { open = Open(item, resume, extra, app.aurora.touch.design.Lift.of(item.id)) }
+    fun open(item: Item, resume: Boolean = false, extra: List<Pair<String, () -> Unit>> = emptyList()) { open = Open(item, resume, extra, lift(item.id)) }
+    private fun lift(id: String) = app.aurora.touch.design.Lift.of(id).also { l -> Touched.card = l?.rect()?.let { it.top to it.bottom } }
     /** The menu of one episode in its list: the same menu, with what can be done to an episode there. [head] tells what it is about. */
-    fun episode(ep: Item, acts: List<Act>, head: @Composable (beside: Boolean) -> Unit) { open = Open(ep, false, emptyList(), app.aurora.touch.design.Lift.of(ep.id), acts, head) }
+    fun episode(ep: Item, acts: List<Act>, head: @Composable (beside: Boolean) -> Unit) { open = Open(ep, false, emptyList(), lift(ep.id), acts, head) }
     fun close() { open = null }
 
     @Composable
@@ -375,6 +376,6 @@ fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false
 /** Another person, another place: no question, menu, line or mark of the last one stays. What was still waiting for Undo is carried out first. */
 fun clearTheTable() {
     Notice.settle()
-    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop(); PadGuard.clear()
+    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop()
     Changed.clear(); Listed.now.clear(); SearchMemo.clear(); app.aurora.touch.Lounge.night = null
 }

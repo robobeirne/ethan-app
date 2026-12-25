@@ -121,6 +121,14 @@ class TextMemory(private val keep: Keep, profile: String?) {
     fun says(i: Item): Boolean = i.isEpisode && keep[told] == null && true.also { keep[told] = "yes" }
 }
 
+/** The picture size picked for a film or a series, kept on this device for each profile. */
+class SizeMemory(keep: Keep, profile: String?) {
+    private val sizes = Rows(keep, "player.size." + (profile ?: ""), 2, 80)
+    fun of(i: Item): String? = sizes.of(i.belongs())?.get(1)?.ifEmpty { null }
+    /** Null forgets it. */
+    fun put(i: Item, label: String?) = if (label == null) sizes.drop(i.belongs()) else sizes.put(i.belongs(), label)
+}
+
 /** The film a box set goes on with after [id], by the day each came out. Null at its end, or when it is not in it. */
 fun app.aurora.silo.BoxSet.after(id: String): Item? {
     val order = items.sortedBy { it.releaseDate ?: it.year?.toString() ?: "9999" }

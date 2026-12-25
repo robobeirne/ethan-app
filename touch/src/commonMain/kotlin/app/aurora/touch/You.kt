@@ -431,11 +431,11 @@ fun NotificationsScreen(width: Int) {
                         val tap: (() -> Unit)? = if (paned) ({ chosen = n.id; read() }) else n.seriesId?.let { id -> { read(); nav.open(Page.Title(id, n.seriesTitle ?: "")) } } ?: if (n.unread) ({ read() }) else null
                         NotificationRow(n, Modifier.rise(i), chosen = at?.id == n.id, mute = sid?.let { id -> (id in muted) to {
                             val on = id !in muted
-                            muted = if (on) muted + id else muted - id
-                            scope.launch {
-                                runCatching { env.catalog.muteSeries(id, on) }
-                                    .onSuccess { Notice.show(if (on) "No more new-episode alerts for ${n.seriesTitle ?: "this series"}" else "Alerts back on for ${n.seriesTitle ?: "this series"}") }
-                                    .onFailure { muted = if (on) muted - id else muted + id; Notice.show(NO_REACH) }
+                            fun put(want: Boolean) { muted = if (want) muted + id else muted - id }
+                            put(on)
+                            // The server hears of it when Undo is over.
+                            Notice.undoable(if (on) "No more new-episode alerts for ${n.seriesTitle ?: "this series"}" else "Alerts back on for ${n.seriesTitle ?: "this series"}", undo = { put(!on) }) {
+                                runCatching { env.catalog.muteSeries(id, on) }.onFailure { put(!on); Notice.show(NO_REACH) }
                             }
                         } }, onTap = tap)
                     }

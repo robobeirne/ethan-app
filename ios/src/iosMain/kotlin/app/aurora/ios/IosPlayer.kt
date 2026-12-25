@@ -280,6 +280,7 @@ class IosPlayer(private val env: IosEnv) {
             session = s
             try {
                 val i = env.silo.watch(req.contentId)
+                if (!app.aurora.touch.KidsMode.allows(env, i)) { problem(app.aurora.touch.KidsMode.NOT_HERE); return@launch }
                 load(req, s.start(wishFor(i)?.ask(req, i, s.device, size.qualityPreference) ?: req, i), play)
             } catch (e: PlaybackUnavailable) {
                 problem(e.message ?: "This title can't play here.")
@@ -298,6 +299,12 @@ class IosPlayer(private val env: IosEnv) {
         if (req.channelId != null || req.shuffleId != null || env.demo) return false
         val found = withContext(Dispatchers.IO) { library.open(req.contentId) } ?: return false
         if (req.fileId != null && req.fileId != found.download.fileId) return false
+        // Every way to a file on this device ends here, so the age check stands here.
+        if (!app.aurora.touch.KidsMode.allows(found.download)) {
+            if (library.reach() != Net.None) return false
+            problem(app.aurora.touch.KidsMode.NOT_HERE)
+            return true
+        }
         // Another device may have gone further since: the server's place counts when it answers in good time.
         val copy = if (req.startAt != null || library.reach() == Net.None) found else {
             withTimeoutOrNull(2_500) { runCatching { env.silo.item(req.contentId) }.getOrNull() }?.let { library.place(found.download, it.resumeSeconds, it.played) }
@@ -343,7 +350,9 @@ class IosPlayer(private val env: IosEnv) {
     }
 
     /** The next episode: one on this device first, so a train ride goes on; else the server's, when it is in reach. */
-    private suspend fun findNext(): Item? {
+    private suspend fun findNext(): Item? = followUp()?.takeIf { n -> env.offline.find(n.id)?.let(app.aurora.touch.KidsMode::allows) == true || app.aurora.touch.KidsMode.allows(env, n) }
+
+    private suspend fun followUp(): Item? {
         local?.let { l ->
             env.offline.after(l.download)?.let { d -> withContext(Dispatchers.IO) { env.offline.open(d.itemId) } }?.let { return it.started.watch }
             if (env.offline.reach() == Net.None) return null

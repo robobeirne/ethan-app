@@ -145,6 +145,9 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     /** What each cursor's question was narrowed by, newest last. */
     private val minted = SharedMap<String, Pair<List<QueryRule>, List<List<QueryRule>>>>(MINTED)
 
+    /** The check of every list, for a title that came another way: the player's next episode, a film begun before. */
+    suspend fun allows(item: Item): Boolean = ok(item)
+
     private suspend fun ok(item: Item): Boolean {
         val lv = level()
         Kids.judge(item, lv)?.let { return it }

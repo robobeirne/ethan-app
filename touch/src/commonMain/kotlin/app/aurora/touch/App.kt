@@ -60,9 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -113,7 +113,8 @@ fun TouchApp(env: TouchEnv) {
                 // Each touch says anew which card it is on: only that one's picture may lift off to a page.
                 awaitPointerEventScope {
                     while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull { it.pressed && !it.previousPressed }
-                        ?.let { app.aurora.touch.design.Lift.clear(); Touched.at = it.position }
+                        // What is pressed in a menu beside its card is the menu's: the card is still what it is about.
+                        ?.let { app.aurora.touch.design.Lift.clear(); if (CardMenu.open == null) { Touched.at = it.position; Touched.card = null } }
                 }
             }) {
                 val soft = androidx.compose.animation.core.animateFloatAsState(if (CardMenu.aside) 1f else 0f, tween(if (LocalStill.current) 0 else Motion.QUICK), label = "focus")
@@ -177,6 +178,8 @@ private fun TabPage(tab: Tab, width: Int) {
 
 @Composable
 private fun PageBody(page: Page, width: Int) {
+    // In Kids mode only what a child's pages lead to opens, whatever way a page was asked for.
+    if (!KidsMode.opens(page)) { val nav = LocalNav.current; LaunchedEffect(page) { nav.anew() }; return }
     when (page) {
         is Page.Title -> TitleScreen(page.id, width)
         is Page.Row -> RowScreen(page.sectionId, page.name, width)
@@ -215,6 +218,15 @@ private fun HoldHint(env: TouchEnv, nav: Nav, kids: Boolean) {
     }
 }
 
+/** Downloads from before their certificate was kept: it is asked for once, so that a child's screen can judge them. */
+@Composable
+private fun RateDownloads(env: TouchEnv) {
+    val library = env.offline?.takeIf { !env.demo } ?: return
+    val book by library.book.collectAsState()
+    val lacking = library.unrated(book)
+    LaunchedEffect(library, lacking) { if (lacking.isNotEmpty()) library.rate { env.silo.item(it) } }
+}
+
 internal const val HOLD_HINT = "hint.hold"
 
 @Composable
@@ -225,12 +237,14 @@ private fun LibraryShell(nav: Nav) {
     // Opened with no connection: the page of what plays without one, and not a Home that cannot load.
     LaunchedEffect(Unit) {
         val o = env.offline?.takeIf { !env.demo } ?: return@LaunchedEffect
-        if (nav.pages.isEmpty() && nav.tab == Tab.Home && o.reach() == app.aurora.silo.offline.Net.None && o.mine().isNotEmpty()) nav.open(Page.Place(Tab.Downloads))
+        // A child's Home shows what is ready to watch by itself.
+        if (!KidsMode.on && nav.pages.isEmpty() && nav.tab == Tab.Home && o.reach() == app.aurora.silo.offline.Net.None && o.mine().isNotEmpty()) nav.open(Page.Place(Tab.Downloads))
         launch { runCatching { o.capability() } }
-        env.asked.collect { t -> if (t != null) { env.asked.value = null; if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
+        env.asked.collect { t -> if (t != null) { env.asked.value = null; if (KidsMode.on && t != Tab.Downloads && t !in KidsMode.tabs) Unit else if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
     }
     LaunchedEffect(TitleAsked.page) { TitleAsked.page?.let { TitleAsked.page = null; nav.open(it) } }
     LaunchedEffect(env.store.server, env.demo) { KnownServer.learn(env) }
+    RateDownloads(env)
     HoldHint(env, nav, kids)
     // A child's bar has fewer places. One that is not among them goes Home.
     LaunchedEffect(kids) { if (kids && nav.tab !in KidsMode.tabs) nav.to(Tab.Home) }
@@ -251,8 +265,10 @@ private fun LibraryShell(nav: Nav) {
         }
         Box(Modifier.fillMaxSize().behindFrost(frost)) {
             val still = LocalStill.current
+            // While Undo stands the page gives way, so the card it speaks of stands clear of it.
+            val room by androidx.compose.animation.core.animateFloatAsState(Notice.room.toFloat(), if (still) androidx.compose.animation.core.snap() else Motion.soft(false), label = "room")
             // A place comes in from its own side: from the right when it stands further along the bar, from below on the rail.
-            AnimatedContent(nav.tab, transitionSpec = {
+            AnimatedContent(nav.tab, Modifier.graphicsLayer { translationY = -room * density }, transitionSpec = {
                 val way = if (places.indexOf(targetState) >= places.indexOf(initialState)) 1 else -1
                 if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(60))
                 else if (rail) (fadeIn(tween(200, 40)) + slideInVertically(Motion.page(still)) { way * it / 10 }) togetherWith (fadeOut(tween(110)) + slideOutVertically(Motion.page(still)) { -way * it / 10 })

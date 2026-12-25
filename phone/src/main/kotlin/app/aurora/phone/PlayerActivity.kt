@@ -121,6 +121,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -230,11 +231,29 @@ class PlayerActivity : ComponentActivity() {
     private var soundWish: SoundWish? = null
     /** The new stream's tracks are not read yet: the wish is still to be put on them. */
     private var soundWaits = false
-    /** The size picked by hand, for as long as the player is open. */
-    /** The size picked by hand. It holds for this device from title to title, until Auto is picked or the setting it stood over is changed. */
-    private var qualityWish: String?
-        get() = QualityKept.read(graph.keep, graph.store.profile)
-        set(v) = QualityKept.write(graph.keep, graph.store.profile, v)
+    /** The size picked by hand and the film or series it is for. */
+    private var sizeWish: Pair<String, String>? = null
+    /** "Keep for all" in the Quality panel, read when the panel is drawn. */
+    private var sizeForAll by mutableStateOf(false)
+    private fun sizes() = app.aurora.touch.SizeMemory(graph.keep, graph.store.profile?.id)
+
+    /** The size to ask for: the one picked for this film or series, else the one kept for all. Null is the setting. */
+    private fun sizeFor(i: Item): String? {
+        val all = QualityKept.read(graph.keep, graph.store.profile)
+        sizeForAll = all != null
+        return sizeWish?.takeIf { it.first == i.belongs() }?.second ?: sizes().of(i) ?: all
+    }
+
+    /** Auto lets go of what was picked, for this title and for all. */
+    private fun sizePicked(label: String) {
+        val i = watching ?: return
+        val free = label == "auto"
+        sizeWish = if (free) null else i.belongs() to label
+        if (!request.leavesNoTrace) sizes().put(i, label.takeIf { !free })
+        if (free) keepForAll(null) else if (sizeForAll) keepForAll(label)
+    }
+
+    private fun keepForAll(label: String?) { QualityKept.write(graph.keep, graph.store.profile, label); sizeForAll = label != null && label != "auto" }
     /** The stream in the player, for the Quality panel. Null for a title kept on this device. */
     private var streaming by mutableStateOf<StartedPlayback?>(null)
     /** Where the film stood before the last jump along the time bar, while "Back to" is offered. */
@@ -271,6 +290,11 @@ class PlayerActivity : ComponentActivity() {
     private var sleepAt = 0L
     private var sleepLeft by mutableStateOf<Long?>(null)
     private var slept by mutableStateOf(false)
+    /**
+     * The player's own lock, against small hands on the glass. It opens by holding Unlock, in Kids mode too: with a PIN
+     * here a child alone with a film would have no way to stop it. What a child must not reach stands outside the player,
+     * behind the grown-ups' door.
+     */
     private var locked by mutableStateOf(false)
     private var small by mutableStateOf(false)
     private var level by mutableStateOf<Pair<Boolean, Float>?>(null)
@@ -346,6 +370,10 @@ class PlayerActivity : ComponentActivity() {
         }
         stage = if (savedInstanceState == null) FilmStage.take() else null
         if (graph.keep[LAID] != null) { laid = true; if (!onTablet) requestedOrientation = SIDEWAYS; watchTurns() }
+        // Android may rebuild the player first, with no page before it: whose app it is, and Kids mode, are read here then.
+        app.aurora.touch.KidsMode.ready(graph)
+        // The device goes to a child while a film plays in the small window: the film goes.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { app.aurora.touch.KidsMode.on }.drop(1).collect { if (it) finish() } }
         title = intent.getStringExtra(TITLE).orEmpty()
         art = intent.getStringExtra(ART)
         fill = Prefs.pictureFit == "fill"
@@ -366,7 +394,7 @@ class PlayerActivity : ComponentActivity() {
         mediaSession = runCatching { MediaSession.Builder(this, player).setId(BuildConfig.BRAND_KEY + "-phone").build() }.getOrNull()
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) loading = false
+                if (state == Player.STATE_READY) { loading = false; lineTries = 0 }
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) ended()
             }
@@ -377,8 +405,11 @@ class PlayerActivity : ComponentActivity() {
             override fun onVideoSizeChanged(videoSize: VideoSize) { offerSmallWindow() }
             override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
             override fun onPlayerError(error: PlaybackException) {
-                if (!anotherWay(error)) { problem = PlayerWords.stopped(error.errorCode, device, watching?.isEpisode == true); loading = false }
+                if (PlayerWords.lineGone(error.errorCode) && local == null && player.playWhenReady && !away) { loading = false; waitForLine() }
+                else if (!anotherWay(error)) { problem = PlayerWords.stopped(error.errorCode, device, watching?.isEpisode == true); loading = false }
             }
+            // Paused by hand, by headphones or by a call while it waits: then it does not start by itself.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (!playWhenReady) letLineGo() }
         })
 
         if (Prefs.louderVoices) voicesOffered = voices.set(player.audioSessionId, true)
@@ -417,8 +448,36 @@ class PlayerActivity : ComponentActivity() {
         open(request(intent))
     }
 
+    /** The wait for a connection that dropped, and how often the server was asked in vain since. */
+    private var line: Job? = null
+    private var lineTries = 0
+
+    /**
+     * The connection is gone while a film was asked for: it goes on at the same second when it is back. Who pauses,
+     * leaves, closes or opens something else ends the wait. A stall ([stalled]) may still mend itself, so there only a new connection counts.
+     */
+    private fun waitForLine(stalled: Boolean = false) {
+        line?.cancel()
+        if (!stalled) problem = PlayerWords.goesOn(watching?.isEpisode == true)
+        line = lifecycleScope.launch {
+            val pause = if (stalled) null else LineBack.pause(lineTries)
+            if (LineBack.wait(this@PlayerActivity, pause)) lineTries = 0 else lineTries++
+            line = null
+            if (!away && !leaving && !isFinishing) again()
+        }
+    }
+
+    /** Ends the wait, and the words that promised it. */
+    private fun letLineGo() {
+        if (line == null) return
+        line?.cancel(); line = null; lineTries = 0
+        if (problem != null && problem != STALLED) problem = PlayerWords.stopped(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, device, watching?.isEpisode == true)
+    }
+
     /** Starts a Silo session for [req] and hands its stream to the player. */
-    private fun open(req: PlayRequest, play: Boolean = true) {
+    private fun open(req: PlayRequest, play: Boolean = true, byItself: Boolean = false) {
+        line?.cancel(); line = null
+        if (!byItself) lineTries = 0
         if (req.contentId != request.contentId) { shown = false; if (watching != null) art = null; failedFiles.clear() }
         problem = null; loading = true; nextLost = false; triedOther = false; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false; hasNext = true
         if (finale != null) { finale = null; surface?.keepScreenOn = true; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
@@ -429,11 +488,12 @@ class PlayerActivity : ComponentActivity() {
             val profile = graph.store.profile
             if (profile == null) { problem = "Choose a profile first."; loading = false; return@launch }
             if (openLocal(req, play)) return@launch
-            val size = qualityWish?.let { profile.copy(qualityPreference = it) } ?: profile
-            val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), size)
-            session = s
             try {
                 val i = graph.silo.watch(req.contentId)
+                if (!app.aurora.touch.KidsMode.allows(graph, i)) throw PlaybackUnavailable(app.aurora.touch.KidsMode.NOT_HERE)
+                val size = sizeFor(i)?.let { profile.copy(qualityPreference = it) } ?: profile
+                val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), size)
+                session = s
                 val st = s.start(wishFor(i)?.ask(req, i, s.device, size.qualityPreference) ?: req, i)
                 title = heading(st.watch, title)
                 watching = st.watch
@@ -443,7 +503,8 @@ class PlayerActivity : ComponentActivity() {
                 problem = e.message; loading = false
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                problem = failureText(e); loading = false
+                loading = false
+                if (play && !away && e is app.aurora.silo.SiloException && e.isOffline) waitForLine() else problem = failureText(e)
             }
         }
     }
@@ -454,6 +515,12 @@ class PlayerActivity : ComponentActivity() {
         if (req.channelId != null || req.shuffleId != null || graph.demo) return false
         val found = withContext(Dispatchers.IO) { graph.offline.open(req.contentId) } ?: return false
         if (req.fileId != null && req.fileId != found.download.fileId) return false
+        // Every way to a file on this device ends here, so the age check stands here. With a server in reach the server's own copy is judged by what the server says.
+        if (!app.aurora.touch.KidsMode.allows(found.download)) {
+            if (graph.offline.reach() != Net.None) return false
+            problem = app.aurora.touch.KidsMode.NOT_HERE; loading = false
+            return true
+        }
         // Another device may have gone further since: the server's place counts when it answers in good time.
         val copy = if (req.startAt != null || graph.offline.reach() == Net.None) found else {
             withTimeoutOrNull(2_500) { runCatching { graph.silo.item(req.contentId) }.getOrNull() }?.let { graph.offline.place(found.download, it.resumeSeconds, it.played) }
@@ -563,9 +630,9 @@ class PlayerActivity : ComponentActivity() {
         val waiting = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
         val now = android.os.SystemClock.elapsedRealtime()
         when {
-            !waiting -> { bufferingSince = 0L; if (problem == STALLED && player.playbackState == Player.STATE_READY) problem = null }
+            !waiting -> { bufferingSince = 0L; if (problem == STALLED && player.playbackState == Player.STATE_READY) { problem = null; line?.cancel(); line = null } }
             bufferingSince == 0L -> bufferingSince = now
-            problem == null && now - bufferingSince >= STALL_MS -> { problem = STALLED; loading = false }
+            problem == null && now - bufferingSince >= STALL_MS -> { problem = STALLED; loading = false; waitForLine(stalled = true) }
         }
     }
 
@@ -620,10 +687,16 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Opens the stream again where it was: the same title, version, tracks and incognito choice. */
-    private fun retry() {
+    private fun retry() = open(here())
+
+    /** The same, asked by no one: the connection is back, or it is time to look. */
+    private fun again() = open(here(), byItself = true)
+
+    /** What plays, from the second it is at. */
+    private fun here(): PlayRequest {
         // The player's place counts only once this request's stream is in it; a start that failed leaves the last one there.
         val at = player.currentPosition.takeIf { it > 0 && loaded == request }?.let { it / 1000.0 }
-        open(request.copy(startAt = at ?: request.startAt))
+        return request.copy(startAt = at ?: request.startAt)
     }
 
     /** Shows the Next Up card once, with the countdown this device asks for. */
@@ -661,7 +734,7 @@ class PlayerActivity : ComponentActivity() {
     /** Asks for the next episode. False when the server gave no answer, which the end of the episode then says. */
     private suspend fun lookForNext(): Boolean {
         val asked = request
-        val found = try { findNext() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Throwable) { if (asked == request) nextLost = true; return false }
+        val found = try { findNext()?.takeIf { local?.let { l -> graph.offline.find(it.id)?.let(app.aurora.touch.KidsMode::allows) } == true || app.aurora.touch.KidsMode.allows(graph, it) } } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Throwable) { if (asked == request) nextLost = true; return false }
         if (asked != request) return true
         next = found; nextLost = false; nextAsked = true; hasNext = found != null
         return true
@@ -763,14 +836,18 @@ class PlayerActivity : ComponentActivity() {
         super.onStop()
         away = true
         // Asked to play and not at its end. Playing in the small window counts, a sleep timer that ran out does not.
-        playedAway = player.playWhenReady && !over && problem == null
+        playedAway = !over && (line != null || player.playWhenReady && problem == null)
         leftAt = android.os.SystemClock.elapsedRealtime()
         // A lock outlives a look at another app: who locked it for a child finds it locked. The small window has no lock to undo.
         if (small || leaving) locked = false
         if (leaving) finish()
+        // Nothing starts out of sight. Back in time, it is asked for again.
+        val waited = line != null
+        letLineGo()
         player.pause()
         // A file on this phone holds no stream: it stays in the player, and only its place is written down.
         if (local != null) note() else park()
+        if (waited && parked == null) parked = here()
     }
 
     /** Closes the stream and keeps the request, the second and the chosen languages for [onStart]. */
@@ -953,6 +1030,9 @@ class PlayerActivity : ComponentActivity() {
         return QualityDesk(
             now, PictureQuality.cost(st.plan.deliveredKbps), PictureQuality.choices(st, s.quality, s.lowered), ::pickQuality,
             files.map { v -> QualityDesk.File(app.aurora.touch.versionLabel(v), v.fileId == st.playing.fileId) { playFile(v.fileId) } },
+            // Only a size picked by hand can be kept for all. Auto is what plays without a pick.
+            forAll = sizeForAll.takeIf { s.quality != "auto" && !request.leavesNoTrace }, setForAll = { on -> touched++; keepForAll(s.quality.takeIf { on }) },
+            what = if (st.watch.isEpisode) "series" else "film",
         )
     }
 
@@ -967,7 +1047,7 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             val r = try { if (label == "auto" && s.lowered) s.restore(at) else s.pick(at, label) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (x: Throwable) { null }
             if (session !== s || request != req) return@launch
-            if (r is app.aurora.silo.QualityChange.Changed) { qualityWish = label; show("Quality: $name", 2_000); load(req.copy(startAt = at), r.started, plays) }
+            if (r is app.aurora.silo.QualityChange.Changed) { sizePicked(label); show("Quality: $name", 2_000); load(req.copy(startAt = at), r.started, plays) }
             else { loading = false; show("Couldn’t change the quality. Try again.", 3_000) }
         }
     }

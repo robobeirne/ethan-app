@@ -161,8 +161,10 @@ abstract class RoundFiveUseBase(private val device: String) {
         rule.waitForIdle(); snap("series")
         val row = rule.onAllNodes(hasContentDescription("Up next", substring = true) or hasContentDescription("Resume. Episode", substring = true)).onFirst().getUnclippedBoundsInRoot()
         assertTrue("the next episode at ${row.top} of ${foot()}", row.top + 48.dp <= foot())
-        tap(hasContentDescription("Options for Season 1")); waitFor("Mark season"); snap("season-dots")
-        tap("Mark season"); waitFor("Mark all of Season 1?")
+        tap(hasContentDescription("Options for Season 1")); waitFor("Mark season as watched"); snap("season-dots")
+        // One step, and Undo takes it back: no question in between.
+        tap("Mark season as watched"); waitFor("Season 1 marked as watched"); waitFor("Undo"); tap("Undo")
+        rule.waitUntil(5_000) { rule.waitForIdle(); !shows("Season 1 marked as watched") }
         // Nothing on the page asks for a season by its own button any more.
         assertEquals(1, rule.onAllNodes(hasContentDescription("Options for Season 1")).fetchSemanticsNodes().size)
     }
@@ -176,8 +178,8 @@ abstract class RoundFiveUseBase(private val device: String) {
     @Test fun aChildsFirstTimeAsksTheGrownUpOnce() {
         start(null); waitFor("Kids"); tap("Kids")
         waitFor("Set a PIN before you hand it over"); snap("hand-over")
-        assertTrue("the way out is the lesser choice", shows("Use a sum for now"))
-        tap("Use a sum for now"); waitFor("Hi, Kids!")
+        assertTrue("the way out is the lesser choice", shows("Go on without a PIN"))
+        tap("Go on without a PIN"); waitFor("Hi, Kids!")
         assertFalse("no sum stands before a child's own profile", shows("What is "))
         tap("Grown-ups"); waitFor("What is ")
         assertEquals("1", keep5["kids.pin.asked"])

@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -86,6 +87,9 @@ object Notice {
     var beside by mutableStateOf<Line?>(null)
         private set
     val text: String? get() = beside?.text ?: line?.text
+    /** How far the page moves up while the pill stands, in dp, so that the card that was changed is not under it. */
+    var room by mutableStateOf(0)
+        private set
 
     /** Outlives the page the tap was on. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -134,7 +138,7 @@ object Notice {
 
     /**
      * Draws the pill. The app's root holds one. [foot] is the room the phone's bar takes. It lies on a shade
-     * that softens the row under it, and where the finger was on that very row, it stands above it.
+     * that softens what is under it, and where the card it speaks of would lie there too, the page moves up by [room].
      */
     @Composable
     fun Host(scope: BoxScope, foot: Int) = with(scope) {
@@ -151,14 +155,19 @@ object Notice {
         line?.let { last = it to beside }
         val high = windowHigh()
         val density = androidx.compose.ui.platform.LocalDensity.current.density
-        val lift = remember(last?.first, foot, high) { liftOver(Touched.at?.let { it.y / density }, high, foot) }
+        val letters = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        // Two lines at large text: the page gives way to the pill as it stands.
+        var tall by remember { mutableStateOf(PILL) }
+        val sill = foot + with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp().value.toInt() }
+        val give = remember(last?.first, sill, high, tall, letters) { giveWay(Touched.at?.let { it.y / density }, Touched.card?.let { it.first / density to it.second / density }, high, sill, tall, letters) }
+        androidx.compose.runtime.SideEffect { room = if (line?.undo != null) give else 0 }
         val shade = Brush.verticalGradient(0f to Color.Transparent, 0.4f to G.ground.copy(alpha = 0.72f), 0.78f to G.ground.copy(alpha = 0.72f), 1f to Color.Transparent)
         AnimatedVisibility(
-            line != null, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (foot + lift).dp),
+            line != null, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = foot.dp),
             enter = fadeIn(tween(160)) + (if (still) androidx.compose.animation.EnterTransition.None else slideInVertically(app.aurora.touch.design.Motion.soft(false)) { it / 2 }),
             exit = fadeOut(tween(160)) + (if (still) androidx.compose.animation.ExitTransition.None else slideOutVertically(app.aurora.touch.design.Motion.soft(false)) { it / 2 }),
         ) {
-            last?.let { (l, second) -> Box(Modifier.fillMaxWidth().background(shade).padding(start = 24.dp, end = 24.dp, top = 48.dp, bottom = 12.dp), contentAlignment = Alignment.Center) { Said(l, second) } }
+            last?.let { (l, second) -> Box(Modifier.fillMaxWidth().background(shade).padding(start = 24.dp, end = 24.dp, top = 48.dp, bottom = 12.dp), contentAlignment = Alignment.Center) { Box(Modifier.onSizeChanged { tall = (it.height / density).toInt() }) { Said(l, second) } } }
         }
     }
 
@@ -192,14 +201,23 @@ object Notice {
 }
 
 /**
- * How far above its place the pill stands, in dp. [touch] is where the finger last came down, from the top of a
- * window [high] dp tall with a bar of [foot] at its foot. A row that was touched where the pill would lie keeps clear of it.
+ * How far a page [high] dp tall moves up for the pill of [tall] dp that stands right above the bar, which with the
+ * system's own takes [sill] at its foot. [card] is the top and the foot of the card whose menu was open, [touch] where
+ * the finger last came down on a page: what was changed is the one or the other. Nothing under the pill, nothing moves.
  */
-internal fun liftOver(touch: Float?, high: Int, foot: Int): Int {
-    val up = high - foot - (touch ?: return 0)
-    // On the bar itself, or well above the pill: nothing to keep clear of.
-    return if (up < 0f || up > 96f) 0 else (up + 56f).toInt()
+internal fun giveWay(touch: Float?, card: Pair<Float, Float>?, high: Int, sill: Int, tall: Int = PILL, letters: Float = 1f): Int {
+    // A card has a line under it, two with large letters, and a row reaches a little beyond the finger.
+    val under = if (letters >= PLAIN) (UNDER_CARD * letters).toInt() else UNDER_CARD
+    val (top, foot) = card?.let { (a, b) -> a to b + under } ?: touch?.let { it - 28f to it + 28f } ?: return 0
+    val bar = high - sill
+    val pill = bar - tall - PILL_AIR
+    return if (top >= bar || foot <= pill) 0 else (foot - pill).toInt().coerceAtMost(tall + PILL_AIR + under)
 }
+
+/** The pill with one line of words, the air around it, and the line under a card. */
+private const val PILL = 48
+private const val PILL_AIR = 20
+private const val UNDER_CARD = 40
 
 /** Runs [act] when the app leaves the screen. */
 @Composable
