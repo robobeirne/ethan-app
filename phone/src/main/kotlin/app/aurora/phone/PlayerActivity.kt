@@ -12,6 +12,26 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import app.aurora.touch.design.Motion
+import app.aurora.touch.design.LocalStill
+import app.aurora.touch.design.Aura
+import app.aurora.touch.belongs
+import app.aurora.touch.WayBack
+import app.aurora.touch.SoundWish
+import app.aurora.touch.PictureTouches
+import app.aurora.touch.PictureQuality
+import app.aurora.touch.EpisodeEnd
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.input.pointer.pointerInput
@@ -128,6 +148,10 @@ class PlayerActivity : ComponentActivity() {
         /** Skip buttons and the skipped pill sit above the time bar whether the controls show or not:
          *  a button that moves as the controls hide lands a tap on the bar, which seeks. */
         val CLEAR_OF_BAR = 116.dp
+        /** The same on a tablet, whose bars are taller. */
+        val CLEAR_OF_BAR_BIG = 148.dp
+        /** Kept on the device: films open across the screen, as the viewer last asked with "Full screen". */
+        private const val LAID = "player.laid"
         /** The controls hide this long after the last touch while the film plays. */
         const val HIDE_MS = 4_000L
         const val STALLED = "The stream stopped loading. Try again opens it afresh where you are."
@@ -191,6 +215,35 @@ class PlayerActivity : ComponentActivity() {
     private var chosenInside: Int? = null
     private var streamTracks: List<TrackChoice> = emptyList()
     private var delayMs by mutableStateOf(0)
+    /** Subtitle timing belongs to one file of one title. The next one starts with its own. */
+    private val delays = HashMap<String, Int>()
+    /** The sound picked by hand. It holds for the whole series, and for this film through a fresh stream. */
+    private var soundWish: SoundWish? = null
+    /** The new stream's tracks are not read yet: the wish is still to be put on them. */
+    private var soundWaits = false
+    /** The size picked by hand, for as long as the player is open. */
+    private var qualityWish: String? = null
+    /** The stream in the player, for the Quality panel. Null for a title kept on this device. */
+    private var streaming by mutableStateOf<StartedPlayback?>(null)
+    /** Where the film stood before the last jump along the time bar, while "Back to" is offered. */
+    private var wayBack by mutableStateOf<Long?>(null)
+    private var wayBackJob: Job? = null
+    /** Quick taps add up: how many, which way, and until when the next one counts. */
+    private var jumps = 0
+    private var jumpWay = 0
+    private var jumpUntil = 0L
+    /** The page this film grew out of, and the film's last picture on the way back into it. */
+    private var stage: FilmStage? = null
+    private var leaving by mutableStateOf(false)
+    private var lastFrame by mutableStateOf<Pair<android.graphics.Bitmap, Rect>?>(null)
+    /** The film lies across the screen because the viewer tapped Full screen, not because the device was turned. */
+    private var laid by mutableStateOf(false)
+    /** Asked for in this sitting: Back then stands the screen up again instead of leaving. */
+    private var laidNow = false
+    private var turning: android.view.OrientationEventListener? = null
+    /** The card that shows the picture's touches, once, over the first film. */
+    private var teaching by mutableStateOf(false)
+    private var surface: PlayerView? = null
     /** Seconds the server cut off the front of this stream. */
     private var offsetMs = 0L
     private var trick by mutableStateOf<Trickplay?>(null)
@@ -270,9 +323,11 @@ class PlayerActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
         }
+        stage = if (savedInstanceState == null) FilmStage.take() else null
+        if (graph.keep[LAID] != null) { laid = true; if (!onTablet) requestedOrientation = SIDEWAYS; watchTurns() }
         title = intent.getStringExtra(TITLE).orEmpty()
         art = intent.getStringExtra(ART)
         fill = Prefs.pictureFit == "fill"
@@ -304,7 +359,7 @@ class PlayerActivity : ComponentActivity() {
             override fun onVideoSizeChanged(videoSize: VideoSize) { offerSmallWindow() }
             override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
             override fun onPlayerError(error: PlaybackException) {
-                if (!anotherWay(error)) { problem = PlayerWords.stopped(error.errorCode); loading = false }
+                if (!anotherWay(error)) { problem = PlayerWords.stopped(error.errorCode, device, watching?.isEpisode == true); loading = false }
             }
         })
 
@@ -315,9 +370,12 @@ class PlayerActivity : ComponentActivity() {
                 BackHandler {
                     when {
                         locked -> show("Locked. Tap Unlock first")
+                        leaving -> Unit
+                        teaching -> taught()
                         panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find -> panel = ChromePanel.Tracks
                         panel != null -> panel = null
-                        else -> finish()
+                        laidNow -> lay(false)
+                        else -> leave()
                     }
                 }
                 Screen()
@@ -337,7 +395,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        art = intent.getStringExtra(ART)
+        art = intent.getStringExtra(ART); stage = null; FilmStage.take()
         failedFiles.clear()
         open(request(intent))
     }
@@ -347,16 +405,18 @@ class PlayerActivity : ComponentActivity() {
         if (req.contentId != request.contentId) { shown = false; if (watching != null) art = null; failedFiles.clear() }
         problem = null; loading = true; nextLost = false; triedOther = false; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
         skip = null; undo = null; marks = null; request = req; bufferingSince = 0L; slept = false
-        hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null
+        hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null; streaming = null; dropWayBack()
         lifecycleScope.launch {
             closeSession()
             val profile = graph.store.profile
             if (profile == null) { problem = "Choose a profile first."; loading = false; return@launch }
             if (openLocal(req, play)) return@launch
-            val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), profile)
+            val size = qualityWish?.let { profile.copy(qualityPreference = it) } ?: profile
+            val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), size)
             session = s
             try {
-                val st = s.start(req)
+                val i = graph.silo.watch(req.contentId)
+                val st = s.start(wishFor(i)?.ask(req, i, s.device, size.qualityPreference) ?: req, i)
                 title = heading(st.watch, title)
                 watching = st.watch
                 if (art == null) art = graph.catalog.imageUrl(st.watch.seriesBackdropUrl ?: st.watch.backdropUrl)
@@ -410,6 +470,10 @@ class PlayerActivity : ComponentActivity() {
         marks = PlayMarks(st)
         chapters = st.playing.chapters.filter { it.end > it.start || it.start > 0 }.sortedBy { it.start }
         offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong()
+        streaming = st.takeIf { local == null }
+        soundWish = wishFor(st.watch)
+        soundWaits = soundWish != null
+        timing(delays[delayKey(st)] ?: 0)
         startSubtitles(st)
         around(st)
         player.prepare()
@@ -429,6 +493,9 @@ class PlayerActivity : ComponentActivity() {
         // The viewer left while the stream was starting: give it straight back.
         if (away) park()
     }
+
+    private fun delayKey(st: StartedPlayback) = st.watch.id + "/" + st.playing.fileId
+    private fun timing(ms: Int) { delayMs = ms; renderers.textDelayMs = ms }
 
     /** Twice a second: the Skip button, skips the profile asked for, and the Next Up card. */
     private fun watch() {
@@ -487,7 +554,7 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             val st = try { s.recover(at, kind, e.errorCodeName) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (x: Throwable) { null }
             if (session !== s || request != req) return@launch
-            if (st == null) { problem = PlayerWords.stopped(e.errorCode); loading = false }
+            if (st == null) { problem = PlayerWords.stopped(e.errorCode, device, watching?.isEpisode == true); loading = false }
             else load(req.copy(startAt = at), st)
         }
         return true
@@ -584,7 +651,10 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** The end of a film closes the player; the end of an episode offers the next. */
+    /**
+     * The end of a film closes the player; the end of an episode offers the next. Someone who asked for
+     * the credits has the card again, without a countdown: the next episode waits for a tap.
+     */
     private fun ended() {
         over = true
         if (session == null && local == null) return
@@ -594,8 +664,8 @@ class PlayerActivity : ComponentActivity() {
             val n = next
             when {
                 n == null && nextLost -> { problem = NO_NEXT; loading = false }
-                n == null -> finish()
-                PlayMarks.countdown() != null -> open(nextRequest(n))
+                n == null -> leave()
+                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> open(nextRequest(n))
                 else -> { nextDismissed = false; nextUp = n; countLeft = null }
             }
         }
@@ -632,6 +702,7 @@ class PlayerActivity : ComponentActivity() {
         super.onStop()
         away = true
         locked = false
+        if (leaving) finish()
         player.pause()
         // A file on this phone holds no stream: it stays in the player, and only its place is written down.
         if (local != null) note() else park()
@@ -678,6 +749,7 @@ class PlayerActivity : ComponentActivity() {
             graph.scope.launch { withTimeoutOrNull(5_000) { runCatching { s.stop(at, true) } }; graph.playbackEnded() }
         } else graph.playbackEnded()
         if (inFront?.get() === this) inFront = null
+        turning?.disable()
         voices.release()
         mediaSession?.release()
         player.release()
@@ -686,16 +758,17 @@ class PlayerActivity : ComponentActivity() {
 
     /** The player's buttons. Each touch starts the hide timer again. */
     private val actions = ChromeActions(
-        close = { finish() },
+        close = { leave() },
         playPause = {
             touched++
             if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }
         },
-        back = { touched++; player.seekBack(); show("Back ${Roaming.skipBack} s") },
-        forward = { touched++; player.seekForward(); show("Forward ${Roaming.skipForward} s") },
+        back = { jump(-1) },
+        forward = { jump(1) },
         seekTo = { ms ->
             touched++
             val at = ms.coerceIn(0, player.duration.takeIf { d -> d > 0 } ?: Long.MAX_VALUE)
+            offerWayBack(player.currentPosition, at)
             player.seekTo(at)
             clock = clock.copy(first = at) // now, not at the next read: the thumb would jump back for a moment
         },
@@ -705,7 +778,8 @@ class PlayerActivity : ComponentActivity() {
             Prefs.choosePictureFit(if (f) "fill" else "fit")
             show(if (f) "Filling the screen" else "Showing the whole picture")
         },
-        setSpeed = { v -> touched++; speed = v; player.setPlaybackSpeed(v) },
+        setSpeed = { v -> touched++; speed = v; player.setPlaybackSpeed(v); show(if (v == 1f) "Normal speed" else "Speed ${speedText(v)}") },
+        lay = { on -> lay(on) },
         next = { touched++; playNext() },
         poke = { touched++ },
         lock = { locked = true; chrome = false; panel = null },
@@ -717,6 +791,126 @@ class PlayerActivity : ComponentActivity() {
             else heldFrom?.let { player.setPlaybackSpeed(it); heldFrom = null; flash = null }
         },
     )
+
+    /** One more jump of the profile's length. Quick ones add up, and the line says how far they went together. */
+    private fun jump(way: Int) {
+        touched++
+        val now = android.os.SystemClock.elapsedRealtime()
+        jumps = if (now < jumpUntil && jumpWay == way) jumps + 1 else 1
+        jumpWay = way; jumpUntil = now + 1_200
+        if (way < 0) player.seekBack() else player.seekForward()
+        clock = clock.copy(first = player.currentPosition)
+        show(if (way < 0) "Back ${jumps * Roaming.skipBack} s" else "Forward ${jumps * Roaming.skipForward} s")
+    }
+
+    /** A jump along the bar can be a slip of the thumb: for a few seconds one tap leads back. */
+    private fun offerWayBack(from: Long, to: Long) {
+        wayBack = WayBack.after(wayBack, from, to)
+        wayBackJob?.cancel()
+        if (wayBack != null) wayBackJob = lifecycleScope.launch { delay(WayBack.SECONDS * 1000L); wayBack = null }
+    }
+
+    private fun dropWayBack() { wayBackJob?.cancel(); wayBack = null }
+
+    // ------------------------------------------------------------------ the page, the film, and which way up
+
+    private val onTablet by lazy { resources.configuration.smallestScreenWidthDp >= 600 }
+    private val device get() = if (onTablet) "tablet" else "phone"
+    private val still get() = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+    /** Lays the film across the screen by a tap, or stands it up again. The stream goes on: only its frame moves. */
+    private fun lay(on: Boolean) {
+        touched++
+        laid = on; laidNow = on; panel = null
+        graph.keep[LAID] = if (on) "yes" else null
+        if (!onTablet) requestedOrientation = if (on) SIDEWAYS else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        chrome = true
+        if (on) watchTurns() else turning?.disable()
+    }
+
+    /**
+     * Once the phone itself lies on its side the tap has done its work: from there on it turns with the
+     * hand again. With the phone's own rotation switched off the tap stays the only way, and holds.
+     */
+    private fun watchTurns() {
+        if (onTablet) return
+        val l = turning ?: object : android.view.OrientationEventListener(this) {
+            override fun onOrientationChanged(degrees: Int) {
+                if (!laid || (degrees !in 60..120 && degrees !in 240..300)) return
+                if (android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, 0) != 1) return
+                laid = false; laidNow = false; graph.keep[LAID] = null
+                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                disable()
+            }
+        }.also { turning = it }
+        if (l.canDetectOrientation()) l.enable()
+    }
+
+    /** Back to the page: the film shrinks into the picture it came from. Where that cannot be, it fades. */
+    private fun leave() {
+        if (leaving || isFinishing) return
+        val v = window.decorView
+        val film = surface?.videoSurfaceView as? android.view.SurfaceView
+        val smooth = !still && !small && problem == null && stage?.fits(v.width, v.height) == true && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
+        if (!smooth) { finish(); cut(0, android.R.anim.fade_out); return }
+        player.pause()
+        chrome = false; panel = null; nextUp = null
+        WindowInsetsControllerCompat(window, v).show(WindowInsetsCompat.Type.systemBars())
+        if (!shown || film == null) { leaving = true; return }
+        val at = IntArray(2).also { film.getLocationInWindow(it) }
+        val place = Rect(androidx.compose.ui.geometry.Offset(at[0].toFloat(), at[1].toFloat()), androidx.compose.ui.geometry.Size(film.width.toFloat(), film.height.toFloat()))
+        FilmStage.frame(film) { b -> lastFrame = b?.let { it to place }; leaving = true }
+    }
+
+    /** How this screen gives way to the page under it. */
+    @Suppress("DEPRECATION")
+    private fun cut(enter: Int, exit: Int) {
+        if (android.os.Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, enter, exit) else overridePendingTransition(enter, exit)
+    }
+
+    /** The first film shows what the picture answers to, and waits. A screen reader has its own ways. */
+    private fun teach() {
+        if (teaching || PictureTouches.seen(graph.keep)) return
+        teaching = true; chrome = false; panel = null
+        player.pause()
+    }
+
+    private fun taught() { teaching = false; PictureTouches.saw(graph.keep); chrome = true; touched++; player.play() }
+
+    // ------------------------------------------------------------------ quality
+
+    private fun quality(): QualityDesk? {
+        val st = streaming ?: return null
+        val s = session ?: return null
+        val now = PictureQuality.now(st) ?: return null
+        val files = st.watch.versions
+        return QualityDesk(
+            now, PictureQuality.cost(st.plan.deliveredKbps), PictureQuality.choices(st, s.quality, s.lowered), ::pickQuality,
+            files.map { v -> QualityDesk.File(app.aurora.touch.versionLabel(v), v.fileId == st.playing.fileId) { playFile(v.fileId) } },
+        )
+    }
+
+    /** The same second in another size. The film goes on from where it is; a server that cannot leaves all as it was. */
+    private fun pickQuality(label: String) {
+        val s = session ?: return
+        val at = player.currentPosition / 1000.0
+        val req = request
+        val name = streaming?.let { PictureQuality.choices(it, label, false) }?.firstOrNull { it.label == label }?.name ?: label
+        val plays = player.playWhenReady
+        touched++; loading = true
+        lifecycleScope.launch {
+            val r = try { if (label == "auto" && s.lowered) s.restore(at) else s.pick(at, label) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (x: Throwable) { null }
+            if (session !== s || request != req) return@launch
+            if (r is app.aurora.silo.QualityChange.Changed) { qualityWish = label; show("Quality: $name", 2_000); load(req.copy(startAt = at), r.started, plays) }
+            else { loading = false; show("Couldn’t change the quality. Try again.", 3_000) }
+        }
+    }
+
+    /** Another file of the same film, from the same second. */
+    private fun playFile(id: String) {
+        touched++
+        open(request.copy(fileId = id, startAt = player.currentPosition / 1000.0, audioTrackIndex = null, subtitleTrackIndex = null))
+    }
 
     /** Light on the left half, sound on the right. Both change this film only, not the phone's own setting for light. */
     private fun setLevel(left: Boolean, by: Float) {
@@ -756,7 +950,7 @@ class PlayerActivity : ComponentActivity() {
     private fun goSmall() {
         panel = null; chrome = false
         val went = hasSmall && runCatching { enterPictureInPictureMode(smallParams()) }.getOrDefault(false)
-        if (!went) show("Small windows are off for this app in the phone's settings")
+        if (!went) show("Small windows are off for this app in your $device’s settings", 2_500)
     }
 
     override fun onUserLeaveHint() {
@@ -854,7 +1048,7 @@ class PlayerActivity : ComponentActivity() {
             var n = 1
             while (!seen.add(if (n == 1) name else "$name ($n)")) n++
             if (n > 1) name = "$name ($n)"
-            TrackChoice(name, now?.trackId == t.trackId) { touched++; wish = TextWish(language = t.language, label = t.label); showSide(t) }
+            TrackChoice(name, now?.trackId == t.trackId) { touched++; wish = TextWish(language = t.language, label = t.label); show("Subtitles: $name"); showSide(t) }
         }
         val inside = if (now == null) streamTracks else streamTracks.map { it.copy(chosen = false) }
         subtitles = listOf(TrackChoice("Off", now == null && inside.none { it.chosen }) { subtitlesOff() }) + inside + files
@@ -866,6 +1060,8 @@ class PlayerActivity : ComponentActivity() {
         sideBefore = side.map { it.trackId }.toSet()
         graph.catalog.downloadSubtitle(file, r)
         wish = TextWish(language = r.language, newest = true)
+        // A new file has its own timing.
+        streaming?.let { delays.remove(delayKey(it)) }
         show("Subtitles added", 2_000)
         retry()
     }
@@ -892,7 +1088,7 @@ class PlayerActivity : ComponentActivity() {
     /** Another title from inside the player. The place in this one is saved first, as when it closes. */
     private fun playOther(i: Item) {
         touched++
-        open(PlayRequest(i.id, startAt = if (i.isEpisode && i.seriesId == watching?.seriesId && i.played) 0.0 else null, incognito = request.incognito))
+        open(PlayRequest(i.playTarget, startAt = if (i.isEpisode && i.seriesId == watching?.seriesId && i.played) 0.0 else null, incognito = request.incognito))
     }
 
     private fun desk() = PlayerDesk(
@@ -901,9 +1097,9 @@ class PlayerActivity : ComponentActivity() {
         setLouder = { on ->
             touched++
             val ok = voices.set(player.audioSessionId, on)
-            if (ok) Prefs.chooseLouderVoices(on) else { voicesOffered = false; Prefs.chooseLouderVoices(false); show("This phone has no such sound effect") }
+            if (ok) Prefs.chooseLouderVoices(on) else { voicesOffered = false; Prefs.chooseLouderVoices(false); show("This $device has no such sound effect", 2_500) }
         },
-        delayMs = delayMs, setDelay = { v -> touched++; delayMs = v; renderers.textDelayMs = v },
+        delayMs = delayMs, setDelay = { v -> touched++; timing(v); loaded?.let { l -> delays[l.contentId + "/" + (fileId ?: "")] = v } },
         sleep = sleep, setSleep = ::chooseSleep,
         seasons = { watching?.seriesId?.let { graph.catalog.seasons(it) }.orEmpty() },
         episodes = { n -> watching?.seriesId?.let { graph.catalog.episodes(it, n) }.orEmpty() },
@@ -914,6 +1110,10 @@ class PlayerActivity : ComponentActivity() {
         fetch = ::fetchSubtitle,
         titlesOf = { id -> graph.catalog.query(app.aurora.silo.CatalogQuery(personId = id, sort = "release_date", limit = 60)).items },
         image = { graph.catalog.imageUrl(it) },
+        quality = quality(),
+        about = { graph.catalog.item(it.id) },
+        listed = { app.aurora.touch.Listed.of(it.id, it.userState?.inWatchlist) },
+        list = { i, on -> graph.catalog.setWatchlist(i.id, on); app.aurora.touch.Listed.now[i.id] = on },
     )
 
     /** A short line in the middle of the picture for a moment. */
@@ -945,12 +1145,14 @@ class PlayerActivity : ComponentActivity() {
                     val n = (seen[name] ?: 0) + 1
                     seen[name] = n
                     if (n > 1) name = "$name ($n)"
-                    out += TrackChoice(name, g.isTrackSelected(i), described) { pickTrack(g, i) }
+                    val said = name
+                    out += TrackChoice(name, g.isTrackSelected(i), described) { show((if (type == C.TRACK_TYPE_AUDIO) "Sound: " else "Subtitles: ") + said); pickTrack(g, i) }
                 }
             }
             return out
         }
         sound = choices(C.TRACK_TYPE_AUDIO)
+        if (soundWaits) wishedSound(t)
         // The server chose one of the film's own for this profile: switch it on now that the tracks are known.
         chosenInside?.let { n ->
             val own = t.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.length > 0 }
@@ -962,8 +1164,26 @@ class PlayerActivity : ComponentActivity() {
 
     private fun pickTrack(g: Tracks.Group, i: Int) {
         touched++
+        if (g.type == C.TRACK_TYPE_AUDIO) watching?.let { w -> val f = heard(g, i); soundWish = SoundWish(w.belongs(), f.language, f.label, f.described, f.channels).also { if (!request.leavesNoTrace) sounds().put(it) } }
         if (g.type == C.TRACK_TYPE_TEXT) { hideSide(); wish = g.getTrackFormat(i).let { TextWish(language = it.language, label = it.label) } }
         selectTrack(g, i)
+    }
+
+    private fun sounds() = app.aurora.touch.SoundMemory(graph.keep, graph.store.profile?.id)
+
+    /** The sound picked by hand for [i]: a moment ago, or in an episode of the series some other day. */
+    private fun wishFor(i: Item): SoundWish? = soundWish?.takeIf { it.holds(i) } ?: sounds().of(i)
+
+    private fun heard(g: Tracks.Group, i: Int) = g.getTrackFormat(i).let { f -> SoundWish.Track(f.language, f.label, Described.says(f), f.channelCount.takeIf { it > 0 }) }
+
+    /** Puts the sound picked in another episode, or before a fresh stream, on this one's tracks. Once: a new pick wins. */
+    private fun wishedSound(t: Tracks) {
+        val all = t.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it, true) }.map { g to it } }
+        if (all.isEmpty()) return
+        soundWaits = false
+        val at = soundWish?.match(all.map { (g, i) -> heard(g, i) }) ?: return
+        val (g, i) = all[at]
+        if (!g.isTrackSelected(i)) selectTrack(g, i)
     }
 
     private fun selectTrack(g: Tracks.Group, i: Int) {
@@ -974,21 +1194,50 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun subtitlesOff() {
-        touched++
+        touched++; show("Subtitles off")
         hideSide(); wish = TextWish(off = true); chosenInside = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         listSubtitles()
     }
 
     @Composable
-    private fun Screen() {
+    private fun Screen() = BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val talkBack = remember { (getSystemService(ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true }
-        // The controls hide while the film plays and nobody touches them. A screen reader keeps them.
-        LaunchedEffect(chrome, playing, panel, touched) {
-            if (chrome && playing && panel == null && !talkBack) { delay(HIDE_MS); chrome = false }
+        // Held upright, the film stands at the top and its controls stay under it. Laid across, they come and go.
+        val upright = if (small || laid) null else uprightPicture(maxWidth, maxHeight, WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+        val bigScreen = maxWidth >= 1000.dp && maxHeight >= 600.dp
+        val clearOfBar = if (bigScreen) CLEAR_OF_BAR_BIG else CLEAR_OF_BAR
+        val wide = constraints.maxWidth; val high = constraints.maxHeight
+        val filmAt = with(LocalDensity.current) { upright?.let { (top, tall) -> Rect(0f, top.toPx(), wide.toFloat(), (top + tall).toPx()) } ?: Rect(0f, 0f, wide.toFloat(), high.toFloat()) }
+
+        // ---- from the page to the film, and back
+        val calm = LocalStill.current
+        val grows = !calm && stage?.fits(wide, high) == true
+        val open = remember { Animatable(if (stage == null) 1f else 0f) }
+        LaunchedEffect(Unit) { open.animateTo(1f, if (calm || !grows) tween(Motion.QUICK) else Motion.page(false)) }
+        LaunchedEffect(leaving) {
+            if (!leaving) return@LaunchedEffect
+            open.snapTo(1f)
+            open.animateTo(0f, Motion.page(false))
+            finish(); cut(0, 0)
         }
-        LaunchedEffect(chrome, panel) {
-            while (chrome || panel != null) {
+        val arrived by remember { androidx.compose.runtime.derivedStateOf { open.value > 0.995f && !open.isRunning } }
+        val covered = leaving || (problem == null && (!shown || !arrived))
+        val veil = animateFloatAsState(if (covered) 1f else 0f, if (covered) snap() else tween(400), label = "veil")
+        val curtain by remember { androidx.compose.runtime.derivedStateOf { veil.value > 0f } }
+        // Upright the clock and the battery stay in sight, as on every page. Across the screen the film has it all.
+        LaunchedEffect(upright == null, arrived, small) {
+            if (leaving || small || !arrived) return@LaunchedEffect
+            WindowInsetsControllerCompat(window, window.decorView).apply { if (upright == null) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars()) }
+        }
+        LaunchedEffect(shown, arrived) { if (shown && arrived && !talkBack && problem == null) teach() }
+
+        // The controls hide while the film plays and nobody touches them. A screen reader keeps them.
+        LaunchedEffect(chrome, playing, panel, touched, upright == null) {
+            if (upright == null && chrome && playing && panel == null && !talkBack) { delay(HIDE_MS); chrome = false }
+        }
+        LaunchedEffect(chrome, panel, upright == null) {
+            while (chrome || panel != null || upright != null) {
                 clock = Triple(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L, player.bufferedPosition)
                 delay(250)
             }
@@ -999,6 +1248,7 @@ class PlayerActivity : ComponentActivity() {
             ShowTimes.endsAt(kotlinx.datetime.LocalTime(now.hour, now.minute, now.second), (dur - pos) / 1000.0, speed)
         } else null
         val ep = watching?.takeIf { it.isEpisode }
+        val desk = desk()
         val state = ChromeState(
             title = ep?.seriesTitle ?: title,
             detail = listOfNotNull(ep?.episodeLabel, ep?.title?.takeIf { it.isNotBlank() && ep.seriesTitle != null }, ends).joinToString("  ·  ").ifBlank { null },
@@ -1008,6 +1258,8 @@ class PlayerActivity : ComponentActivity() {
             sleep = when (sleep) { null -> null; END -> "At the end"; else -> sleepLeft?.let { SleepTimer.label(it) } },
             faces = faces, trick = trick, trickOffsetMs = offsetMs, picture = { graph.catalog.imageUrl(it) }, smallWindow = hasSmall,
             others = local == null && request.channelId == null && request.shuffleId == null,
+            logo = watching?.logoUrl?.takeIf { Roaming.titleArt }?.let { graph.catalog.imageUrl(it) },
+            quality = desk.quality?.now, laid = laid && maxHeight > maxWidth || laid && !onTablet,
         )
         // A wait that lasts gets words, so nobody wonders whether the app hangs.
         var waited by remember { mutableStateOf(0) }
@@ -1015,124 +1267,139 @@ class PlayerActivity : ComponentActivity() {
             waited = 0
             if ((loading || buffering) && problem == null) { delay(5_000); waited = 1; if (loading) { delay(20_000); waited = 2 } }
         }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        player = this@PlayerActivity.player
-                        useController = false
-                        keepScreenOn = true
-                        resizeMode = resize(fill)
-                        // Media3 draws subtitles inside the picture's frame, and Fill makes that frame taller
-                        // than the screen: the last line would be cut off. They get a layer of their own.
-                        subtitleView?.visibility = android.view.View.GONE
-                    }
-                },
-                update = { it.resizeMode = resize(fill) },
-                modifier = Modifier.fillMaxSize(),
-            )
-            // The film's own artwork while the stream starts, giving way to the first picture in half a second.
-            androidx.compose.animation.AnimatedVisibility(!shown && art != null && problem == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(500))) {
-                Box(Modifier.fillMaxSize()) {
-                    app.aurora.touch.Art(art, "", Modifier.fillMaxSize(), placeholder = Color.Black)
-                    Box(Modifier.fillMaxSize().background(Color(0x8C000000)))
+        val waiting = if (waited > 0 && local == null && problem == null && (loading || buffering))
+            (when { waited == 2 -> "Still preparing. A large file takes a while."; loading -> "Your server is preparing this"; else -> "Waiting for your server" }) else null
+
+        // One frame for the film, its subtitles and its touches: turning the device moves the frame, and the film goes on in it.
+        val frame = if (upright != null) Modifier.padding(top = upright.first).fillMaxWidth().height(upright.second) else Modifier.fillMaxSize()
+        val fills = fill && upright == null
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = this@PlayerActivity.player
+                    useController = false
+                    keepScreenOn = true
+                    resizeMode = resize(fills)
+                    // Media3 draws subtitles inside the picture's frame, and Fill makes that frame taller
+                    // than the screen: the last line would be cut off. They get a layer of their own.
+                    subtitleView?.visibility = android.view.View.GONE
+                    surface = this
                 }
-            }
-            AndroidView(
-                factory = { ctx -> SubtitleView(ctx) },
-                update = {
-                    SubtitleLook.dress(it, small)
-                    val low = SubtitleLook.bottom(Prefs.subHeight)
-                    it.setBottomPaddingFraction(if (chrome && panel == null) maxOf(0.3f, low) else low)
-                    // With the timing or look sheet open and no line on screen, a sample shows what the change does.
-                    val lines = if (sideNow != null) sideCues else cues.cues
-                    it.setCues(if (lines.isEmpty() && panel == ChromePanel.Look) SubtitleLook.sample else lines)
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                Modifier.fillMaxSize()
-                    .pictureGestures({ fill }, toggle = { chrome = !chrome; touched++ }, actions)
-                    .semantics {
-                        contentDescription = "Video"
-                        onClick(label = if (chrome) "Hide the controls" else "Show the controls") { chrome = !chrome; true }
-                    },
-            )
-            // The timer takes the light down before it stops the film.
-            sleepLeft?.let { left -> SleepTimer.dim(left).takeIf { it > 0f }?.let { d -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = d * 0.85f))) } }
-            // In the small window Android draws the only controls.
-            if (small) return@Box
-            if (problem == null) PlayerControls(state, chrome && !locked, actions) { p -> panel = p; touched++ }
-            if ((loading || buffering) && !chrome && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-            if (waited > 0 && local == null && problem == null && (loading || buffering)) Column(
-                Modifier.align(Alignment.Center).padding(top = 176.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                T(when { waited == 2 -> "Still preparing. A large file takes a while."; loading -> "Your server is preparing this"; else -> "Waiting for your server" }, Type.label, color = G.ink, align = TextAlign.Center, shadow = true)
-                if (waited == 2) PillButton("Try again", onClick = { retry() })
-            }
-            Flash(flash, Modifier.align(Alignment.Center).padding(bottom = 140.dp))
-            level?.let { (left, v) -> LevelBar(left, v, Modifier.align(if (left) Alignment.CenterEnd else Alignment.CenterStart).safeDrawingPadding().padding(24.dp)) }
-            sleepLeft?.takeIf { it < SleepTimer.FADE_SECONDS * 1000L }?.let {
-                PillButton("Keep watching", primary = true, onClick = { chooseSleep(null) }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = CLEAR_OF_BAR))
-            }
-            if (!locked) skip?.let { m ->
-                PillButton(
-                    PlayMarks.label(m.kind), primary = true,
-                    onClick = { player.seekTo((m.end * 1000).toLong()); skip = null },
-                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = CLEAR_OF_BAR),
+            },
+            update = { it.resizeMode = resize(fills) },
+            modifier = frame,
+        )
+        AndroidView(
+            factory = { ctx -> SubtitleView(ctx) },
+            update = {
+                SubtitleLook.dress(it, small, upright != null)
+                val low = SubtitleLook.bottom(Prefs.subHeight)
+                it.setBottomPaddingFraction(if (chrome && panel == null && upright == null) maxOf(0.3f, low) else low)
+                // With the timing or look sheet open and no line on screen, a sample shows what the change does.
+                val lines = if (sideNow != null) sideCues else cues.cues
+                it.setCues(if (lines.isEmpty() && panel == ChromePanel.Look) SubtitleLook.sample else lines)
+            },
+            modifier = frame,
+        )
+        Box(
+            frame
+                .pictureGestures(
+                    { fill && upright == null },
+                    // Upright nothing hides, so a tap on the picture stops and starts it.
+                    toggle = { if (upright != null) actions.playPause() else { chrome = !chrome; touched++ } }, if (upright != null) uprightActions else actions,
                 )
-            }
-            if (!locked) undo?.let { m ->
+                .semantics {
+                    contentDescription = "Video"
+                    if (upright == null) onClick(label = if (chrome) "Hide the controls" else "Show the controls") { chrome = !chrome; true }
+                },
+        )
+        // The timer takes the light down before it stops the film.
+        sleepLeft?.let { left -> SleepTimer.dim(left).takeIf { it > 0f }?.let { d -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = d * 0.85f))) } }
+        if (curtain) FilmCurtain(
+            stage, grows, art, lastFrame?.first, lastFrame?.second ?: filmAt, { open.value }, { veil.value },
+        )
+        // In the small window Android draws the only controls.
+        if (small || leaving || !arrived && grows) return@BoxWithConstraints
+
+        val skipPill: (@Composable (Modifier) -> Unit)? = skip?.takeIf { nextUp == null || nextDismissed }?.let { m ->
+            { mod -> PillButton(PlayMarks.label(m.kind), primary = true, onClick = { player.seekTo((m.end * 1000).toLong()); skip = null }, modifier = mod) }
+        }
+        val undoPill: (@Composable (Modifier) -> Unit)? = undo?.let { m ->
+            { mod ->
                 Row(
-                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = CLEAR_OF_BAR)
-                        .clip(RoundedCornerShape(G.rCard)).background(G.surface.copy(alpha = 0.92f)).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    mod.clip(RoundedCornerShape(G.rCard)).background(G.surface.copy(alpha = GLASS)).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     T(PlayMarks.skippedLabel(m.kind), Type.label, color = G.ink)
                     PillButton(PlayMarks.undoLabel(m.kind), onClick = { player.seekTo((m.start * 1000).toLong()); undo = null })
                 }
             }
-            nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
-                Column(
-                    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = CLEAR_OF_BAR).widthIn(max = 420.dp)
-                        .clip(RoundedCornerShape(G.rPanel)).background(G.surface.copy(alpha = 0.95f)).padding(24.dp),
-                ) {
-                    T(countLeft?.let { "Next episode in $it" } ?: "Up next", Type.meta, color = G.inkDim)
-                    T(heading(n, n.title), Type.lead, color = G.ink, maxLines = 2)
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PillButton("Play next episode", primary = true, onClick = { open(nextRequest(n)) })
-                        PillButton(if (over) "Close" else "Hide", onClick = {
-                            if (over) finish() else { nextDismissed = true; countLeft = null }
-                        })
-                    }
-                }
+        }
+        val backPill: (@Composable (Modifier) -> Unit)? = wayBack?.let { ms ->
+            { mod -> PillButton("Back to ${clockText(ms)}", app.aurora.touch.design.Icons.restart, onClick = { touched++; player.seekTo(ms); clock = clock.copy(first = ms); dropWayBack() }, modifier = mod.clip(androidx.compose.foundation.shape.CircleShape).background(G.panel.copy(alpha = GLASS))) }
+        }
+        val stay: (@Composable (Modifier) -> Unit)? = sleepLeft?.takeIf { it < SleepTimer.FADE_SECONDS * 1000L }?.let { { mod -> PillButton("Keep watching", primary = true, onClick = { chooseSleep(null) }, modifier = mod) } }
+        val say: @Composable (Modifier) -> Unit = { mod ->
+            Column(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                T(waiting.orEmpty(), Type.label, color = G.ink, align = TextAlign.Center, shadow = true)
+                if (waited == 2) PillButton("Try again", onClick = { retry() })
             }
-            panel?.let { p -> PlayerPanel(p, state, actions, { panel = it; touched++ }, sound, subtitles, desk()) }
-            if (locked) LockLayer { locked = false; chrome = true; touched++ }
-            if (slept) Asleep()
-            problem?.let { p ->
-                Column(
-                    Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 480.dp)
-                        .clip(RoundedCornerShape(G.rPanel)).background(G.surface.copy(alpha = 0.97f)).padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    T(p, Type.body, color = G.ink, align = TextAlign.Center)
-                    Spacer(Modifier.height(16.dp))
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (p == NO_NEXT) PillButton("Try again", primary = true, onClick = { problem = null; loading = true; ended() })
-                        else {
-                            PillButton("Try again", primary = true, onClick = { retry() })
-                            if (p == STALLED && session?.canLower == true) PillButton("Lower quality", onClick = { lighter() })
-                            else if (otherFile() != null) PillButton("Try another version", onClick = { playOtherFile() })
-                        }
-                        PillButton("Close", onClick = { finish() })
+        }
+
+        if (upright != null) {
+            if (problem == null && !locked) UprightPlayer(state, actions, { p -> panel = p; touched++ }, upright.first, upright.second, Aura.color.takeIf { Aura.on && Aura.lit }, (stay ?: undoPill ?: skipPill ?: backPill ?: say.takeIf { waiting != null })?.let { one -> { one(Modifier) } })
+        } else {
+            if (problem == null) PlayerControls(state, chrome && !locked && (panel == null || bigScreen), actions) { p -> panel = p; touched++ }
+            if ((loading || buffering) && !chrome && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            if (waiting != null) say(Modifier.align(Alignment.Center).padding(top = if (bigScreen) 208.dp else 176.dp))
+            stay?.invoke(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = clearOfBar))
+            if (!locked) skipPill?.invoke(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar))
+            if (!locked) (undoPill ?: backPill)?.invoke(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = clearOfBar))
+        }
+        Box(frame) {
+            Flash(flash, Modifier.align(Alignment.Center).padding(bottom = if (upright != null) 0.dp else if (bigScreen) 196.dp else 140.dp))
+            level?.let { (left, v) -> LevelBar(left, v, Modifier.align(if (left) Alignment.CenterEnd else Alignment.CenterStart).then(if (upright == null) Modifier.safeDrawingPadding() else Modifier).padding(if (upright == null) 24.dp else 12.dp)) }
+        }
+        nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
+            NextUpCard(
+                heading(n, n.title), countLeft, over, onPlay = { open(nextRequest(n)) },
+                onStay = { if (over) leave() else { nextDismissed = true; countLeft = null } },
+                modifier = if (upright != null) Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).widthIn(max = 560.dp).fillMaxWidth()
+                else Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar).widthIn(max = 440.dp),
+                upright = upright != null,
+            )
+        }
+        PlayerPanels(panel, state, actions, { panel = it; touched++ }, sound, subtitles, desk, upright?.let { it.first + it.second })
+        if (teaching) Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.Center) { TouchesCard(Modifier) { taught() } }
+        if (locked) LockLayer { locked = false; chrome = true; touched++ }
+        if (slept) Asleep()
+        problem?.let { p ->
+            Column(
+                Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 480.dp)
+                    .clip(RoundedCornerShape(G.rPanel)).background(G.surface.copy(alpha = 0.97f)).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                T(p, Type.body, color = G.ink, align = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (p == NO_NEXT) PillButton("Try again", primary = true, onClick = { problem = null; loading = true; ended() })
+                    else {
+                        PillButton("Try again", primary = true, onClick = { retry() })
+                        if (p == STALLED && session?.canLower == true) PillButton("Lower quality", onClick = { lighter() })
+                        else if (otherFile() != null) PillButton("Try another version", onClick = { playOtherFile() })
                     }
+                    PillButton("Close", onClick = { leave() })
                 }
             }
         }
     }
+
+    /** Upright, two fingers pulled apart lay the film across the screen: there is nothing to fill in a small frame. */
+    private val uprightActions = ChromeActions(
+        playPause = { actions.playPause() }, back = { actions.back() }, forward = { actions.forward() }, setFill = { if (it) lay(true) },
+        level = { l, by -> actions.level(l, by) }, levelDone = { actions.levelDone() }, hold = { actions.hold(it) }, poke = { actions.poke() },
+    )
+
 
     /** What the viewer finds after dozing off. */
     @Composable
@@ -1148,7 +1415,7 @@ class PlayerActivity : ComponentActivity() {
                     slept = false
                     if (over) playNext() else player.play()
                 })
-                PillButton("Close", onClick = { finish() })
+                PillButton("Close", onClick = { leave() })
             }
         }
     }
@@ -1171,3 +1438,6 @@ class PlayerActivity : ComponentActivity() {
         return (listOf(head) + bits).joinToString(" · ")
     }
 }
+
+/** Across the screen, whichever way the hand holds it. */
+private const val SIDEWAYS = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

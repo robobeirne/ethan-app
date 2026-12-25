@@ -9,6 +9,18 @@ import app.aurora.silo.PlaybackUnavailable
 import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
 import app.aurora.touch.failureText
+import app.aurora.silo.QualityChange
+import app.aurora.touch.EpisodeEnd
+import app.aurora.touch.PictureQuality
+import app.aurora.touch.SoundMemory
+import app.aurora.touch.SoundWish
+import app.aurora.touch.belongs
+import app.aurora.touch.versionLabel
+import kotlinx.cinterop.useContents
+import platform.AVFoundation.AVMediaCharacteristicDescribesVideoForAccessibility
+import platform.AVFoundation.AVMediaSelectionOption
+import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPad
 import app.aurora.silo.Cues
 import app.aurora.silo.findEpisodeAfter
 import app.aurora.silo.offline.LocalPlayback
@@ -122,6 +134,16 @@ class IosPlayer(private val env: IosEnv) {
     /** What the viewer picked in this player, for the episodes that follow. Null until then. */
     private var picked: Picked? = null
     private class Picked(val language: String?)
+    /** The sound picked by hand in Apple's menu. It holds for the whole series, and through a fresh stream. */
+    private var soundWish: SoundWish? = null
+    /** The item whose sound was looked at last, and the track it had then: another one means a pick. */
+    private var soundOf: AVPlayerItem? = null
+    private var soundSeen: AVMediaSelectionOption? = null
+    /** Subtitle timing belongs to one file of one title. The next one starts with its own. */
+    private val delays = HashMap<String, Int>()
+    /** The size picked by hand, for as long as the player is open. */
+    private var qualityWish: String? = null
+    private val device get() = if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) "iPad" else "iPhone"
     /** What plays, for the options: its chapters, its series, its people. */
     private var started: StartedPlayback? = null
     private var optionsButton: UIButton? = null
@@ -159,10 +181,12 @@ class IosPlayer(private val env: IosEnv) {
     /** Where the note stands: at the bottom, or above the Skip button when both show. */
     private var undoLow: NSLayoutConstraint? = null
     private var undoHigh: NSLayoutConstraint? = null
+    private var undoTop: NSLayoutConstraint? = null
     private var nextCard: UIStackView? = null
     private var nextHead: UILabel? = null
     private var nextName: UILabel? = null
     private var nextClose: UIButton? = null
+    private var nextButtons: UIStackView? = null
     private var ticks = 0L
     /** Ticks in a row the player has waited for data with play asked for. */
     private var waitingTicks = 0L
@@ -224,11 +248,13 @@ class IosPlayer(private val env: IosEnv) {
             closeSession()
             val profile = env.store.profile
             if (profile == null) { problem("Choose a profile first."); return@launch }
-            val s = PlaybackSession(env.silo, env.silo, IosCapabilities.measure(env.version), profile)
+            val size = qualityWish?.let { profile.copy(qualityPreference = it) } ?: profile
+            val s = PlaybackSession(env.silo, env.silo, IosCapabilities.measure(env.version), size)
             if (openLocal(req, play)) return@launch
             session = s
             try {
-                load(req, s.start(req), play)
+                val i = env.silo.watch(req.contentId)
+                load(req, s.start(wishFor(i)?.ask(req, i, s.device, size.qualityPreference) ?: req, i), play)
             } catch (e: PlaybackUnavailable) {
                 problem(e.message ?: "This title can't play here.")
             } catch (e: CancellationException) {
@@ -309,7 +335,7 @@ class IosPlayer(private val env: IosEnv) {
     private fun load(req: PlayRequest, st: StartedPlayback, play: Boolean = true) {
         val here = local
         if (here == null) subtitles?.offer(emptyList(), null)
-        val url = (if (here != null) NSURL.fileURLWithPath(here.file) else NSURL.URLWithString(st.url)) ?: run { problem("The server sent a stream address this phone can't open."); return }
+        val url = (if (here != null) NSURL.fileURLWithPath(here.file) else NSURL.URLWithString(st.url)) ?: run { problem("The server sent a stream address this $device can't open."); return }
         // The stream comes from the same server: sign it with a header, as the API calls are.
         val headers = mutableMapOf<Any?, Any?>()
         val token = env.store.accessToken
@@ -325,11 +351,39 @@ class IosPlayer(private val env: IosEnv) {
         if (at > 0) p.seekToTime(CMTimeMakeWithSeconds(at, 600))
         marks = PlayMarks(st)
         started = st
+        soundWish = wishFor(st.watch); soundOf = null; soundSeen = null
+        subtitles?.delayMs = delays[fileKey(st)] ?: 0
         loaded = req
         if (play) p.play() else p.pause()
         firstFrameSent = false
         endObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         endObserver = NSNotificationCenter.defaultCenter.addObserverForName(AVPlayerItemDidPlayToEndTimeNotification, item, NSOperationQueue.mainQueue) { _ -> ended() }
+    }
+
+    private fun fileKey(st: StartedPlayback) = st.watch.id + "/" + st.playing.fileId
+
+    private fun sounds() = SoundMemory(env.keep, env.store.profile?.id)
+
+    /** The sound picked by hand for [i]: a moment ago, or in an episode of the series some other day. */
+    private fun wishFor(i: Item): SoundWish? = soundWish?.takeIf { it.holds(i) } ?: sounds().of(i)
+
+    private fun heard(o: AVMediaSelectionOption) = SoundWish.Track(o.extendedLanguageTag, o.displayName, SoundWish.describes(o.displayName) || o.hasMediaCharacteristic(AVMediaCharacteristicDescribesVideoForAccessibility))
+
+    /** Puts the sound picked for this series on a new item once, then notices a new pick in Apple's own menu, which tells nobody. */
+    private fun watchSound(item: AVPlayerItem) {
+        val watch = started?.watch ?: return
+        val group = AVMediaCharacteristicAudible?.let { item.asset.mediaSelectionGroupForMediaCharacteristic(it) } ?: return
+        val all = group.options.filterIsInstance<AVMediaSelectionOption>()
+        if (all.size < 2) return
+        val now = item.currentMediaSelection.selectedMediaOptionInMediaSelectionGroup(group)
+        if (soundOf !== item) {
+            val want = soundWish?.match(all.map(::heard))?.let(all::get)
+            if (want != null && want != now) item.selectMediaOption(want, inMediaSelectionGroup = group)
+            soundOf = item; soundSeen = want ?: now
+        } else if (now != null && now != soundSeen) {
+            soundSeen = now
+            soundWish = heard(now).let { SoundWish(watch.belongs(), it.language, it.label, it.described) }.also { if (loaded?.leavesNoTrace != true) sounds().put(it) }
+        }
     }
 
     /** Runs while the player shows: notices readiness, failure and closing, and reports progress. */
@@ -344,6 +398,7 @@ class IosPlayer(private val env: IosEnv) {
                 AVPlayerItemStatusReadyToPlay -> {
                     spinner?.stopAnimating()
                     watchSubtitles(item)
+                    watchSound(item)
                     if (!firstFrameSent) { firstFrameSent = true; session?.let { s -> env.scope.launch { try { s.firstFrame(null) } catch (_: Exception) {} } } }
                 }
                 // The loop keeps running after a failure: Try again needs the marks, reports and close check back.
@@ -485,7 +540,8 @@ class IosPlayer(private val env: IosEnv) {
             when {
                 n == null && nextLost -> problem("Couldn't ask your server for the next episode.")
                 n == null -> close()
-                PlayMarks.countdown() != null -> start(nextRequest(n))
+                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> start(nextRequest(n))
+                // Asked for the credits, or no countdown wanted: the card comes back and waits.
                 else -> { nextDismissed = false; nextShown = true; countLeft = null; refresh() }
             }
         }
@@ -542,14 +598,15 @@ class IosPlayer(private val env: IosEnv) {
         val head = label(14.0, true)
         val name = label(18.0, false)
         val play = pill("Play next episode", true) { next?.let { n -> start(nextRequest(n)) } }
-        val hide = pill("Hide", false) { if (over) close() else { nextDismissed = true; countLeft = null; refresh() } }
+        val hide = pill(EpisodeEnd.CREDITS, false) { if (over) close() else { nextDismissed = true; countLeft = null; refresh() } }
         val buttons = UIStackView(arrangedSubviews = listOf(play, hide)).apply { axis = UILayoutConstraintAxisHorizontal; spacing = 12.0 }
         val nextBox = card(UILayoutConstraintAxisVertical, listOf(head, name, buttons))
         root.addSubview(nextBox)
         nextBox.trailingAnchor.constraintEqualToAnchor(guide.trailingAnchor, constant = -20.0).active = true
         nextBox.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -24.0).active = true
         nextBox.widthAnchor.constraintLessThanOrEqualToConstant(420.0).active = true
-        nextCard = nextBox; nextHead = head; nextName = name; nextClose = hide
+        undoTop = undo.bottomAnchor.constraintEqualToAnchor(nextBox.topAnchor, constant = -12.0)
+        nextCard = nextBox; nextHead = head; nextName = name; nextClose = hide; nextButtons = buttons
 
         // The dark that comes down before the sleep timer stops the film: under Apple's controls, and no touch lands on it.
         val dark = UIView().apply { backgroundColor = UIColor.blackColor; alpha = 0.0; userInteractionEnabled = false; translatesAutoresizingMaskIntoConstraints = false }
@@ -582,10 +639,42 @@ class IosPlayer(private val env: IosEnv) {
         sheet(null, null, buildList {
             if (st.watch.seriesId != null) add("Episodes" to ::episodes)
             if (st.playing.chapters.size > 1) add("Chapters" to ::chapters)
+            // A title kept on this device has one size, the file's own.
+            if (local == null && session != null) add((PictureQuality.now(st)?.let { "Quality: $it" } ?: "Quality") to ::quality)
             if (st.watch.cast.isNotEmpty()) add("Who is in it" to ::people)
             add((sleepLeft()?.let { "Sleep timer: $it" } ?: "Sleep timer") to ::sleepSheet)
             if (subtitles?.on != null) { add("Subtitle timing" to ::timing); add("Subtitle size" to ::sizes) }
         })
+    }
+
+    /** What plays now, each size with what an hour of it takes, and the film's own files. */
+    private fun quality() {
+        val st = started ?: return
+        val s = session ?: return
+        val now = listOfNotNull(PictureQuality.now(st)?.let { "Playing now: $it" }, PictureQuality.cost(st.plan.deliveredKbps)).joinToString("\n")
+        val sizes = PictureQuality.choices(st, s.quality, s.lowered).map { c ->
+            (listOfNotNull(c.name, c.under.takeIf { c.label != "auto" }).joinToString("  ·  ") + if (c.chosen) " ✓" else "") to { if (!c.chosen || c.label == "auto") pickQuality(c.label) }
+        }
+        val files = st.watch.versions.takeIf { it.size > 1 }.orEmpty().map { v ->
+            "Version: " + versionLabel(v) + (if (v.fileId == st.playing.fileId) " ✓" else "") to {
+                if (v.fileId != st.playing.fileId) lastRequest?.let { r -> start(r.copy(fileId = v.fileId, startAt = position(), audioTrackIndex = null, subtitleTrackIndex = null)) }; Unit
+            }
+        }
+        sheet("Quality", now + if (sizes.isEmpty()) "\nYour server sends this title in one size only." else "", sizes + files)
+    }
+
+    private fun pickQuality(label: String) {
+        val s = session ?: return
+        val r = lastRequest ?: return
+        val at = position()
+        val plays = playing()
+        spinner?.startAnimating()
+        env.scope.launch {
+            val c = try { if (label == "auto" && s.lowered) s.restore(at) else s.pick(at, label) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
+            if (session !== s || lastRequest != r) return@launch
+            if (c is QualityChange.Changed) { qualityWish = label; load(r.copy(startAt = at), c.started, plays) }
+            else { spinner?.stopAnimating(); sheet("Quality", "Couldn’t change the quality. Try again.", listOf("Try again" to { pickQuality(label) })) }
+        }
     }
 
     private fun episodes(season: Int?) {
@@ -662,8 +751,13 @@ class IosPlayer(private val env: IosEnv) {
 
     private fun timing() {
         val s = subtitles ?: return
-        sheet("Subtitle timing", SubtitleDelay.text(s.delayMs), SubtitleDelay.steps.map { by -> SubtitleDelay.stepLabel(by) to { s.delayMs = SubtitleDelay.step(s.delayMs, by); timing() } } +
-            if (s.delayMs != 0) listOf("Back to original timing" to { s.delayMs = 0 }) else emptyList())
+        sheet("Subtitle timing", SubtitleDelay.text(s.delayMs), SubtitleDelay.steps.map { by -> SubtitleDelay.stepLabel(by) to { late(SubtitleDelay.step(s.delayMs, by)); timing() } } +
+            if (s.delayMs != 0) listOf("Back to original timing" to { late(0) }) else emptyList())
+    }
+
+    private fun late(ms: Int) {
+        subtitles?.delayMs = ms
+        started?.let { delays[fileKey(it)] = ms }
     }
 
     private fun sizes() = sheet("Subtitle size", null, SUB_SIZES.map { v -> (subSizeWord(v) + if (v == Prefs.subSize) " ✓" else "") to { Prefs.chooseSubSize(v); subtitles?.dress(); Unit } })
@@ -682,22 +776,25 @@ class IosPlayer(private val env: IosEnv) {
     /** Brings the overlay in line with the state. */
     private fun refresh() {
         val seg = skipSeg
-        skipButton?.hidden = seg == null
+        val n = next
+        val showCard = n != null && nextShown && !nextDismissed
+        // The card stands in the same corner and offers more than a skip of the credits.
+        skipButton?.hidden = seg == null || showCard
         seg?.let { retitle(skipButton, PlayMarks.label(it.kind)) }
         val u = undoSeg
         undoRow?.hidden = u == null
-        // An intro often follows the recap at once: the note then stands above the Skip button, not on it. Off first, for the two rule each other out.
-        val (on, off) = if (seg != null) undoHigh to undoLow else undoLow to undoHigh
-        off?.active = false
+        // An intro often follows the recap at once: the note then stands above the Skip button, not on it, and above the card too. Off first, for they rule each other out.
+        val on = if (showCard) undoTop else if (seg != null) undoHigh else undoLow
+        listOf(undoLow, undoHigh, undoTop).forEach { if (it !== on) it?.active = false }
         on?.active = true
         u?.let { undoLabel?.text = PlayMarks.skippedLabel(it.kind); retitle(undoButton, PlayMarks.undoLabel(it.kind)) }
-        val n = next
-        val showCard = n != null && nextShown && !nextDismissed
         nextCard?.hidden = !showCard
         if (showCard && n != null) {
             nextHead?.text = countLeft?.let { "Next episode in $it" } ?: "Up next"
             nextName?.text = heading(n)
-            retitle(nextClose, if (over) "Close" else "Hide")
+            retitle(nextClose, if (over) "Close" else EpisodeEnd.CREDITS)
+            // Side by side the two need more than a phone held upright is wide.
+            nextButtons?.axis = if (screen?.view?.bounds?.useContents { size.width }.let { it != null && it < 440.0 }) UILayoutConstraintAxisVertical else UILayoutConstraintAxisHorizontal
         }
     }
 
@@ -730,6 +827,7 @@ class IosPlayer(private val env: IosEnv) {
     private fun finish() {
         note(last = true)
         local = null; picked = null
+        soundWish = null; soundOf = null; soundSeen = null; delays.clear(); qualityWish = null
         subtitles?.close(); subtitles = null
         val s = session
         session = null
@@ -751,7 +849,7 @@ class IosPlayer(private val env: IosEnv) {
         alert = null; alertMessage = null; loaded = null
         marks = null
         skipButton = null; undoRow = null; undoLabel = null; undoButton = null
-        nextCard = null; nextHead = null; nextName = null; nextClose = null
+        nextCard = null; nextHead = null; nextName = null; nextClose = null; nextButtons = null; undoTop = null
         env.scope.launch {
             if (s != null && s.isStarted) withTimeoutOrNull(5_000) { runCatching { s.stop(at, true) } }
             env.playbackEnded()

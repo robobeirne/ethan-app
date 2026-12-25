@@ -307,7 +307,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).height(480.dp)
                         .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.55f), 0.66f to Color.Black))
                         .fade(Brush.verticalGradient(0.45f to Color.Black, 1f to Color.Transparent))) {
-                        Art(art, item.title, Modifier.fillMaxSize(), onMood = app.aurora.touch.design.Aura::take, placeholder = Color.Transparent)
+                        Art(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), onMood = app.aurora.touch.design.Aura::take, placeholder = Color.Transparent)
                     }
                     Column(Modifier.padding(top = 140.dp)) { head() }
                 }
@@ -318,7 +318,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                         // The picture lags a little behind the words, as if it stood further off.
                         if (listState.firstVisibleItemIndex == 0) translationY = listState.firstVisibleItemScrollOffset * 0.35f
                     }.fade(Brush.verticalGradient(0.42f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent))) {
-                        Art(art, item.title, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, onMood = app.aurora.touch.design.Aura::take, placeholder = Color.Transparent)
+                        Art(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), alignment = Alignment.TopCenter, onMood = app.aurora.touch.design.Aura::take, placeholder = Color.Transparent)
                     }
                     Box(Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent))))
                     // The name stands on the faded foot of the picture; Play comes at once after one line.

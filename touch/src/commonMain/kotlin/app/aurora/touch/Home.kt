@@ -189,7 +189,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
             Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxSize()
                 .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.6f), 0.7f to Color.Black))
                 .fade(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent))) {
-                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
+                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().filmPicture(item.id, env.catalog.imageUrl(art)).ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
                 if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
             }
             WideWords(item, word, inList, play, info, Modifier.align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), brief = low)
@@ -219,7 +219,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
             }
         } else Box(Modifier.fillMaxWidth().heightIn(min = (high * 0.565f).dp).origin().tap("More info", { CardMenu.open(item, resume = item.progress != null) }, info), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.matchParentSize().fade(Brush.verticalGradient(0.52f to Color.Black, 0.82f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent))) {
-                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
+                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().filmPicture(item.id, env.catalog.imageUrl(art)).ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
                 if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
             }
             // A shade under the status bar, so the clock and the buttons read on a bright picture; the northern light runs through it.

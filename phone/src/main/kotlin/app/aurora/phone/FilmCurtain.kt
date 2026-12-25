@@ -1,0 +1,104 @@
+package app.aurora.phone
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.Window
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import app.aurora.silo.Item
+import app.aurora.touch.Art
+import app.aurora.touch.FilmPicture
+import kotlin.math.roundToInt
+
+/**
+ * From the page to the film and back. The page's picture grows until it is the film's, stands there
+ * as the curtain until the first frame is in, and on the way out the film shrinks back to the place
+ * it came from. The player's window lies over the page's, so it carries a still of the page to grow from.
+ */
+class FilmStage(val page: Bitmap?, val wide: Int, val high: Int, val from: Rect?) {
+    /** The page and the player are the same shape, so a place on the one is a place on the other. */
+    fun fits(w: Int, h: Int) = page != null && from != null && w == wide && h == high
+
+    companion object {
+        private var next: FilmStage? = null
+        fun take(): FilmStage? = next.also { next = null }
+
+        /** Takes the still of [a]'s window, then runs [go] with the address of the picture it grows from. Never holds a tap up for long. */
+        fun set(a: Activity, item: Item, go: (String?) -> Unit) {
+            val v = a.window.decorView
+            val spot = FilmPicture.of(item)
+            val at = spot?.at ?: app.aurora.touch.Origin.take()
+            val url = spot?.url
+            // What of the picture is scrolled out of sight does not count: the film grows out of what is seen.
+            val seen = at?.intersect(Rect(0f, 0f, v.width.toFloat(), v.height.toFloat()))?.takeIf { it.width > 8f && it.height > 8f }
+            still(a.window, v.width, v.height) { b -> next = FilmStage(b, v.width, v.height, seen); go(url) }
+        }
+
+        private const val LONGEST = 1600
+        private const val WAIT_MS = 160L
+
+        private fun still(w: Window, wide: Int, high: Int, done: (Bitmap?) -> Unit) = copy(wide, high, done) { b, l, h -> PixelCopy.request(w, b, l, h) }
+        /** The frame of the film on screen now. */
+        fun frame(s: SurfaceView, done: (Bitmap?) -> Unit) = copy(s.width, s.height, done) { b, l, h -> PixelCopy.request(s, b, l, h) }
+
+        private fun copy(wide: Int, high: Int, done: (Bitmap?) -> Unit, ask: (Bitmap, PixelCopy.OnPixelCopyFinishedListener, Handler) -> Unit) {
+            val hand = Handler(Looper.getMainLooper())
+            var told = false
+            fun tell(b: Bitmap?) { if (!told) { told = true; done(b) } }
+            if (wide <= 0 || high <= 0) return tell(null)
+            val k = minOf(1f, LONGEST / maxOf(wide, high).toFloat())
+            try {
+                val b = Bitmap.createBitmap((wide * k).roundToInt(), (high * k).roundToInt(), Bitmap.Config.ARGB_8888)
+                ask(b, { r -> tell(b.takeIf { r == PixelCopy.SUCCESS }) }, hand)
+                hand.postDelayed({ tell(null) }, WAIT_MS)
+            } catch (_: Exception) { tell(null) } catch (_: OutOfMemoryError) { tell(null) }
+        }
+    }
+}
+
+/** Puts a layer at a place on the screen, whatever its parent offers. */
+private fun Modifier.at(r: () -> Rect): Modifier = layout { m, c ->
+    val b = r()
+    val p = m.measure(Constraints.fixed(b.width.roundToInt().coerceAtLeast(1), b.height.roundToInt().coerceAtLeast(1)))
+    layout(c.maxWidth, c.maxHeight) { p.place(b.left.roundToInt(), b.top.roundToInt()) }
+}
+
+/**
+ * [open] runs from 0, the page, to 1, the film's place. [film] is that place. [frame] is the film's
+ * last picture, on the way out; until the first one the artwork stands there. [veil] fades the lot
+ * once the film shows through.
+ */
+@Composable
+internal fun FilmCurtain(stage: FilmStage?, grows: Boolean, art: String?, frame: Bitmap?, film: Rect, open: () -> Float, veil: () -> Float) {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil() }) {
+        val page = stage?.page
+        if (grows && page != null) Image(page.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (grows) (open() * 1.25f).coerceIn(0f, 1f) else 1f }.background(Color.Black))
+        val from = stage?.from
+        Box(
+            Modifier.at { if (grows && from != null) lerp(from, film, open().coerceIn(0f, 1.02f)) else film }.clipToBounds()
+                // It leaves the page out of the page's own picture: the still hands over to it in the first steps.
+                .graphicsLayer { val o = open().coerceIn(0f, 1f); if (grows) alpha = (o * 6f).coerceIn(0f, 1f) else { alpha = o; val s = 1.06f - 0.06f * o; scaleX = s; scaleY = s } },
+        ) {
+            if (frame != null) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else if (art != null) Art(art, "", Modifier.fillMaxSize(), placeholder = Color.Black, onMood = app.aurora.touch.design.Aura::take)
+        }
+    }
+}
