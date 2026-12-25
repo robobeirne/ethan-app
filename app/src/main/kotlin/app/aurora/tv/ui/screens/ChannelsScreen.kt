@@ -159,6 +159,6 @@ private fun OnAir(t: Tuned, now: Long, modifier: Modifier) {
         Channels.guide(t.channel, now, 2).drop(1).firstOrNull()?.let { p ->
             T("Next at ${wallClock(p.start)}: ${p.item.title}", Type.meta, color = G.onArtDim, maxLines = 1, shadow = true)
         }
-        T("OK joins the film. Your resume points stay as they are.", Type.caption, color = G.onArtDim, shadow = true)
+        T("OK joins the film", Type.body, color = G.onArtDim, shadow = true)
     }
 }

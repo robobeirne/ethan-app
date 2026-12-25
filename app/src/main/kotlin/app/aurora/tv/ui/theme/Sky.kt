@@ -2,6 +2,10 @@ package app.aurora.tv.ui.theme
 
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -173,8 +177,28 @@ private fun Plain(modifier: Modifier, follow: Boolean, look: Palette) {
     Canvas(modifier.graphicsLayer()) {
         val top = androidx.compose.ui.graphics.lerp(look.ground, wash, 0.16f)
         drawRect(Brush.verticalGradient(0f to top, 0.5f to look.ground, 1f to look.ground))
+        // The cinema with no film on: the wide screen stands there, a shade off black between its two bars, lit from the top.
+        if (look.spec.scope) {
+            val bar = 24.dp.toPx(); val wide = Size(size.width, size.height - 2 * bar)
+            drawRect(Color.White.copy(alpha = 0.045f), Offset(0f, bar), wide)
+            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent), Offset(size.width * 0.72f, bar), size.width * 0.6f), Offset(0f, bar), wide)
+        }
     }
 }
+
+/** The foot of the aurora's curtain along the top edge of a page that is all film: it lights the edge, and the film goes on under it. */
+@Composable
+internal fun Crown() {
+    val near = G.aurora; val far = G.auroraFar
+    Canvas(Modifier.fillMaxWidth().height(CROWN).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+        val whole = 540.dp.toPx()
+        for ((mask, c, a) in listOf(Triple(Aurora.far, far, 0.60f), Triple(Aurora.near, near, 0.95f))) drawImage(mask, IntOffset.Zero, IntSize(mask.width, mask.height),
+            IntOffset((size.width * 0.10f).toInt(), 0), IntSize((size.width * 1.1f).toInt(), whole.toInt()), alpha = a, colorFilter = ColorFilter.tint(c), filterQuality = FilterQuality.Low)
+        drawRect(Brush.verticalGradient(0f to Color.Black, 0.35f to Color.Black.copy(alpha = 0.55f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawRect(Brush.horizontalGradient(0.30f to Color.Transparent, 0.62f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }
+}
+private val CROWN = 128.dp
 
 private fun DrawScope.curtain(mask: ImageBitmap, color: Color, alpha: Float, shift: Float, stretch: Float) {
     val w = size.width * stretch

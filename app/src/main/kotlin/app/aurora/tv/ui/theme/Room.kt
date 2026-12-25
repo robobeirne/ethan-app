@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -19,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -43,6 +45,8 @@ import app.aurora.silo.look.Scene
 object Room {
     /** True while the page shows its sign at full size: a child's Home before it scrolls. Anywhere else the sign is smaller. */
     var large by mutableStateOf(false)
+    /** True while a child stands on the last row of Home, with half a page free under it: the friend of the place comes down there. */
+    var low by mutableStateOf(false)
     /** The arrow that moved focus last. Colour floods into a black and white picture from the side focus came from. */
     var went: Key? = null
 
@@ -57,26 +61,52 @@ object Room {
 
     /** One layer of the room, at its own place on the page unless [placed] is off. */
     @Composable
-    fun Layer(key: String, modifier: Modifier = Modifier, placed: Boolean = true, fade: Pair<Float, Float>? = null, /** Drawn this much larger, out from the lower right corner of the page. */ large: Float = 1f, make: () -> Rooms.Sheet) {
+    fun Layer(key: String, modifier: Modifier = Modifier, placed: Boolean = true, fade: Pair<Float, Float>? = null, /** Drawn this much larger, out from the lower right corner of the page. */ large: Float = 1f, /** Painted this much finer than it is laid out, for a layer that is drawn larger. */ crisp: Float = 1f, make: () -> Rooms.Sheet) {
         val density = LocalDensity.current.density
         val sheet = remember(key) { if (SceneArt.layer(key) == null) null else make() }
         var art by remember(key) { mutableStateOf(SceneArt.layer(key)) }
         var at by remember(key) { mutableStateOf(sheet) }
-        LaunchedEffect(key) { if (art == null || at == null) { val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { make() }; art = SceneArt.paint(key, density * large, fade) { s }; at = s } }
+        LaunchedEffect(key) { if (art == null || at == null) { val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { make() }; art = SceneArt.paint(key, density * large * crisp, fade) { s }; at = s } }
         val s = at ?: return
         val a: ImageBitmap = art ?: return
-        Canvas((if (placed) Modifier.offset((Rooms.W - (Rooms.W - s.left) * large).dp, (Rooms.H - (Rooms.H - s.top) * large).dp) else Modifier).wrapContentSize(Alignment.TopStart, unbounded = true).then(modifier).size(s.wide.dp * large, s.high.dp * large)) { drawImage(a) }
+        Canvas((if (placed) Modifier.offset((Rooms.W - (Rooms.W - s.left) * large).dp, (Rooms.H - (Rooms.H - s.top) * large).dp) else Modifier).wrapContentSize(Alignment.TopStart, unbounded = true).then(modifier).size(s.wide.dp * large, s.high.dp * large)) { if (crisp == 1f) drawImage(a) else drawImage(a, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium) }
     }
 
-    /** The moon, the fish, the rocket: beside the page's name, in full on a child's Home and at 60% anywhere else. */
+    /** The moon, the fish, the rocket: beside the page's name, the picture of a child's Home and at 60% anywhere else. */
     @Composable
     fun Sign(scene: Scene, late: Boolean = remember { late() }) {
         // The sea's small fish and the planet reach further in than the moon does, so they go smaller, clear of a page's own chips.
         val small = if (scene == Scene.Sea || scene == Scene.Space) 0.5f else 0.6f
-        val k = animateFloatAsState(if (large) 1f else small, Motion.soft(), label = "sign")
-        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = k.value; scaleY = k.value; transformOrigin = TransformOrigin(1f, 0f) }) {
-            Layer("sign:$scene:$late") { Rooms.sign(scene, late)!! }
+        val k = animateFloatAsState(if (large) HOME else small, Motion.soft(), label = "sign")
+        // On My List the page's own buttons stand up there: the friend leaves them the corner.
+        if (buttonsAbove()) return
+        // The doughnut hangs from the awning by its strings, and stays there.
+        val down = animateFloatAsState(if (low && scene != Scene.Sweets) 1f else 0f, Motion.soft(), label = "sign-low")
+        Box(Modifier.fillMaxSize().graphicsLayer { val z = k.value + (1.1f - k.value) * down.value; scaleX = z; scaleY = z; translationY = (if (scene == Scene.Jungle) 248.dp else LOWER).toPx() * down.value; transformOrigin = TransformOrigin(1f, 0f)
+            compositingStrategy = if (down.value > 0f) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.drawWithContent { drawContent(); if (down.value > 0f && scene != Scene.Jungle) loose() }) {
+            if (scene != Scene.Jungle) Layer("sign:$scene:$late", crisp = HOME) { Rooms.sign(scene, late)!! }
+            else {
+                // The branch grows from the edge it hangs on: up there from under the ceiling, down here whole.
+                Layer("sign:$scene:$late", Modifier.graphicsLayer { alpha = 1f - down.value }, crisp = HOME) { Rooms.sign(scene, late)!! }
+                if (low) Layer("perch", Modifier.graphicsLayer { alpha = down.value }) { Rooms.perch }
+            }
         }
+    }
+
+    @Composable
+    private fun buttonsAbove(): Boolean = app.aurora.tv.ui.nav.LocalNav.current.let { it.tab == app.aurora.tv.ui.nav.Tab.MyList && it.stack.size < 2 }
+    private val LOWER = 288.dp
+    /** Away from the page's top edge the friend's light has no edge of its own: it comes up out of nothing. */
+    private fun androidx.compose.ui.graphics.drawscope.DrawScope.loose() = drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 26.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    /** At the top of a child's Home the friend is the picture of the page, and stands there larger than its own measure. */
+    private const val HOME = 1.4f
+
+    /** Beside the words of an empty page in a child's place: its friend, in full, where no button stands. */
+    @Composable
+    fun Company() {
+        val scene = place; val late = remember { late() }
+        if (!friends(scene) || scene == Scene.Sweets || !buttonsAbove()) return
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f; translationY = 84.dp.toPx(); transformOrigin = TransformOrigin(1f, 0f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); if (scene != Scene.Jungle) loose() }) { if (scene == Scene.Jungle) Layer("perch") { Rooms.perch } else Layer("sign:$scene:$late", crisp = HOME) { Rooms.sign(scene, late)!! } }
     }
 
     /**
@@ -87,17 +117,40 @@ object Room {
     @Composable
     fun Over(risen: (() -> Float)? = null) {
         val scene = place
+        if (risen != null && scene == Scene.Aurora) { Crown(); return }
         if (risen == null || scene != Scene.Velvet && scene != Scene.Horizon) return
         Layer("melt:$scene", fade = Rooms.MELT to Rooms.MELT + 130f) { Rooms.Sheet(0f, Rooms.MELT, Rooms.W, Rooms.H - Rooms.MELT, Rooms.melt(scene)!!) }
         if (scene == Scene.Velvet) { Hung(); return }
-        Layer("skyline", Modifier.offset(y = SKY - 14.dp).graphicsLayer { alpha = risen() }, placed = false) { Rooms.skyline }
+        // The road begins where the picture ends, and sinks with it as the page goes down among the rows.
+        Layer("skyline", Modifier.graphicsLayer { translationY = (Rooms.HORIZON - Rooms.SKYLINE).dp.toPx() * (1f - risen()) }, fade = Rooms.SKYLINE - 130f to Rooms.SKYLINE - 40f) { Rooms.skyline }
     }
-    /** Where Neon's line of light runs on a main page: at the foot of the big picture. */
-    private val SKY = 384.dp
+
+    /**
+     * The one quiet piece of its place a film's own page keeps, at an edge: the curtains drawn aside to a hem, the light of the
+     * aurora along the top, the road of Neon, a child's hill or sand low on the right. It fades before the words and stands
+     * behind every card. [folded] is 0 with the page at its top and 1 among its rows.
+     */
+    @Composable
+    fun Edge(folded: () -> Float) {
+        val scene = place
+        if (scene == Scene.Aurora) { Crown(); return }
+        if (scene == Scene.Velvet) { Cloth(left = true, narrow = 0.30f) { 0f }; Cloth(left = false, narrow = 0.62f) { 0f }; return }
+        if (Rooms.edge(scene) == null) return
+        val soil = Color(Rooms.soil(scene))
+        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(Rooms.H.dp + LIFT).graphicsLayer {
+            translationY = -LIFT.toPx() * (1f - folded()); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        }.drawWithContent {
+            drawRect(soil, androidx.compose.ui.geometry.Offset(0f, Rooms.H.dp.toPx() - 1f), androidx.compose.ui.geometry.Size(size.width, LIFT.toPx() + 1f))
+            drawContent()
+            drawRect(Brush.horizontalGradient(0.40f to Color.Transparent, 0.56f to Color.Black.copy(alpha = 0.35f), 0.76f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }) { Layer("edge:$scene") { Rooms.edge(scene)!! } }
+    }
+    /** How far above the foot of the screen that piece stands while the first cards of the page show there. */
+    private val LIFT = 60.dp
 
     /** What stands along the foot of a child's place: a hill, the sand, the edge of a world. It stands on the ground, so every card passes before it. */
     @Composable
-    fun Foot(scene: Scene) = Layer("front:$scene", large = 1.35f) { Rooms.front(scene)!! }
+    fun Foot(scene: Scene) = Layer("front:$scene", /* The world's bright edge passes well under the lock of the menu. */ large = if (scene == Scene.Space) 1f else 1.35f) { Rooms.front(scene)!! }
 
     /** Both curtains of the Picture House, behind the page's words and cards. The one on the side of the menu keeps clear of the icons and the name. */
     @Composable
@@ -115,6 +168,7 @@ object Room {
     @Composable
     private fun Cloth(left: Boolean, narrow: Float = 1f, open: () -> Float) = Layer("cloth", Modifier.graphicsLayer {
         if (left) { transformOrigin = TransformOrigin(0f, 0f); scaleX = -narrow; translationX = -(Rooms.cloth.left * density) + size.width * narrow }
+        else if (narrow < 1f) { transformOrigin = TransformOrigin(1f, 0f); scaleX = narrow }
         translationX += (if (left) -1f else 1f) * size.width * open()
     }) { Rooms.cloth }
 

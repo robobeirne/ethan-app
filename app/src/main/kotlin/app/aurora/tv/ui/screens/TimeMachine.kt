@@ -107,7 +107,7 @@ fun TimeMachineScreen() {
                         val pool = years.filter { it != year }
                         if (pool.isNotEmpty()) { jumps++; year = pool.shuffled(kotlin.random.Random(year * 31L + jumps)).first() }
                     },
-                    modifier = Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(144.dp).onPreviewKeyEvent { ev ->
+                    modifier = Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(104.dp).onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val step = when (ev.key.nativeKeyCode) {
                             AKey.KEYCODE_DPAD_RIGHT -> 1
@@ -131,12 +131,12 @@ fun TimeMachineScreen() {
                         }
                     }
                 }
-                Gap(h = 8.dp)
+                Gap(h = 12.dp)
                 T(when {
                     shelves == null || settled != year -> "Travelling to $year"
                     else -> TimeMachine.headline(shelves.premieres)
                 }, Type.title, Modifier.padding(start = G.contentX, end = G.safeX), maxLines = 1)
-                T("Left and right turn the dial. Rewind and fast-forward jump ten years. OK picks a year for you.", Type.caption, Modifier.padding(start = G.contentX, end = G.safeX), maxLines = 1)
+                T("Left and right turn the dial. OK picks a year for you.", Type.body, Modifier.padding(start = G.contentX, end = G.safeX), maxLines = 1)
                 Gap(h = 12.dp)
                 if (shelves != null) {
                     val onMenu: (Item) -> Unit = { menu = it }

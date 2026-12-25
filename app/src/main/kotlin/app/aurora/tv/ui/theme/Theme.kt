@@ -221,7 +221,9 @@ object Type {
         val body = base.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
         val meta = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
         val label = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-        val heading = title.copy(fontFeatureSettings = "lnum", fontFamily = p.headings, fontSize = p.spec.headingSize.sp, letterSpacing = (p.spec.headingSize * p.spec.headingAir).sp)
+        val heading = title.copy(fontFeatureSettings = "lnum", fontFamily = p.headings, fontSize = p.spec.headingSize.sp, letterSpacing = (p.spec.headingSize * p.spec.headingAir).sp,
+            // The wide face stands a little closer over a row, so its names are as tall as any look's and no longer.
+            textGeometricTransform = if (p.spec.headings == app.aurora.silo.look.Face.Wide) androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.86f) else null)
         val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
         val marquee = name.copy(fontSize = 40.sp, lineHeight = 41.sp)
     }

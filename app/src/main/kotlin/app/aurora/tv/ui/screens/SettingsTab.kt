@@ -152,7 +152,8 @@ fun HelpPane(modifier: Modifier = Modifier, rest: RowHelp? = null) {
     // The place is kept while it is empty: the list beside it never changes its width.
     if (h == null) { androidx.compose.foundation.layout.Spacer(modifier); return }
     Column(modifier) {
-        if (h.picture != null && hasPicture(h.picture.key)) { SettingPicture(h.picture); Gap(h = 16.dp) }
+        val drawn = h.picture?.takeIf { hasPicture(it.key) } ?: rest?.let { r -> hubPicture(SettingsPages.hubs.firstOrNull { it.blurb == r.title }?.id) }
+        if (drawn != null) { SettingPicture(drawn); Gap(h = 16.dp) }
         if (h.from != null) { T(h.from, Type.caption, color = G.accent); Gap(h = 4.dp) }
         // The row in focus has said its name already: a screen reader hears it once.
         T(h.title, Type.title, Modifier.clearAndSetSemantics {}, maxLines = 3)

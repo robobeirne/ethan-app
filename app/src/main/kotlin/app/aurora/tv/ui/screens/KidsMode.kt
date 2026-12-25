@@ -140,7 +140,7 @@ fun KidsHome() {
     // Before the page moves its friend stands beside the greeting in full. Among the rows it is smaller, and clear of every card.
     val atTop by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
     LaunchedEffect(atTop) { app.aurora.tv.ui.theme.Room.large = atTop }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.aurora.tv.ui.theme.Room.large = false } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.aurora.tv.ui.theme.Room.large = false; app.aurora.tv.ui.theme.Room.low = false } }
     // Hold OK, or Menu, on any card. What a menu takes away leaves the row at once.
     var menu by remember { mutableStateOf<Pair<KidsRow, Item>?>(null) }
     var hidden by remember { mutableStateOf(setOf<String>()) }
@@ -196,6 +196,7 @@ fun KidsHome() {
                         }
                     }
                 } }
+                LaunchedEffect(rows, last, atTop) { app.aurora.tv.ui.theme.Room.low = !atTop && rows.size > 1 && last?.startsWith("${rows.last().id}|") == true }
                 LaunchedEffect(rows.isEmpty()) { if (last == null && rows.isNotEmpty()) first.focusSoon() }
             }
         }
@@ -210,7 +211,7 @@ fun KidsHome() {
 @Composable
 private fun KidsHeader(name: String?) {
     val nav = LocalNav.current
-    Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 80.dp), verticalAlignment = Alignment.CenterVertically) {
         // The face itself stands in the side bar, right beside this line.
         T(name?.let { "Hi, $it!" } ?: "Hi!", KidsLook.head, maxLines = 1)
         Gap(w = 24.dp)

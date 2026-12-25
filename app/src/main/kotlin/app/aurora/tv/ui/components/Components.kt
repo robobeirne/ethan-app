@@ -180,11 +180,16 @@ fun Focusable(
                 val a = lit.value
                 // A cut shows at rest too, by a thin line, and its ring is as strong as on a child's Home.
                 if (cut && !tray && a < 0.99f) drawOutline(shape.createOutline(size, layoutDirection, this), G.ink.copy(alpha = 0.3f * (1f - a).coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
-                if (a > 0.01f) {
+                if (a > 0.01f && !tray) {
                     val w = (if (cut) 4.dp else G.focusRing).toPx()
                     val o = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - w, size.height - w), layoutDirection, this)
                     translate(w / 2, w / 2) { drawOutline(o, G.focus.copy(alpha = a.coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
                 }
+            } else Modifier)
+            // A biscuit in focus wears one ring, outside its scallops: drawn first, twice as wide, with the biscuit over its inner half.
+            .then(if (tray) Modifier.drawBehind {
+                val a = lit.value.coerceIn(0f, 1f)
+                if (a > 0.01f) drawOutline(shape.createOutline(size, layoutDirection, this), Color.White.copy(alpha = a), style = androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
             } else Modifier)
             .clip(shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
@@ -269,6 +274,8 @@ fun Art(
     onColor: ((Color) -> Unit)? = null,
     /** Leave out the clear margin round a logo, so its first letter stands on the line the text below it keeps. */
     ink: Boolean = false,
+    /** Lettering drawn for the dark, set in this colour instead. */
+    tint: Color? = null,
 ) {
     val graph = LocalGraph.current
     val resolved = remember(url) { graph.catalog.imageUrl(url) }
@@ -297,7 +304,7 @@ fun Art(
                 contentScale = scale,
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
-                colorFilter = if (bare) MONO else null,
+                colorFilter = if (tint != null) androidx.compose.ui.graphics.ColorFilter.tint(tint) else if (bare) MONO else null,
                 // A picture cut to fit a card is drawn a hair past its edges: rounded to whole points it left a pale line of ground at the foot.
                 modifier = over.then(if (scale == ContentScale.Crop && !obscure) Modifier.fillMaxSize().drawWithContent { clipRect { scale(1f + 2f / size.minDimension.coerceAtLeast(200f)) { this@drawWithContent.drawContent() } } }
                 else if (!ink || alignment == Alignment.BottomCenter) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
@@ -449,14 +456,17 @@ fun PillButton(
     lead: Boolean = false,
     /** What the remote's Play key does here. On a page about one title the page itself answers it. */
     onPlay: (() -> Unit)? = null,
+    /** The one thing to do on a page with nothing else on it: it wears the look's own colour before anyone stands on it. */
+    only: Boolean = false,
 ) {
     val h = if (lead) 44.dp else 40.dp
     var on by remember { mutableStateOf(false) }
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
         Focusable(onClick, Modifier, shape = G.pill, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
-            val bg by turning(if (f) G.focus else fillHere(if (active || lead) 0.42f else 0.16f))
-            val fg by turning(if (f) G.onFocus else inkHere())
+            val rest = if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
+            val bg by turning(if (f) G.focus else if (only) rest else fillHere(if (active || lead) 0.42f else 0.16f))
+            val fg by turning(if (f) G.onFocus else if (only) G.onAccent else inkHere())
             Column(Modifier.background(bg)) {
                 Row(
                     (if (text == null) Modifier.size(h) else Modifier.height(h).padding(horizontal = if (lead) 24.dp else 16.dp)),

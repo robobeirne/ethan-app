@@ -69,6 +69,11 @@ private val tiny get() = RoundedCornerShape(G.rSmall * 0.5f)
 
 internal fun hasPicture(key: String) = key in SCENES
 
+/** The picture that stands for a whole group of settings, while nobody is on one of its lines yet. */
+internal fun hubPicture(hub: String?): Pictured? = when (hub) {
+    "watching" -> "next"; "sound" -> "Subtitle style"; "people" -> "Kids mode"; "looks" -> "Look"; "access" -> "text"; "homes" -> "Home rows"; "yours" -> "logos"; "about" -> "lift"; else -> null
+}?.takeIf(::hasPicture)?.let { Pictured(it, "on", "On") }
+
 private fun on(p: Pictured) = p.says != "Off" && p.value != "off" && p.value != "false"
 
 /** A film: an evening sky, the moon, and hills. [dim] takes the light down. */
