@@ -385,6 +385,8 @@ interface Extras {
     /** True when the server clears a resume position without touching watched state. */
     suspend fun canClearProgress(): Boolean = false
     suspend fun clearProgress(id: String) {}
+    /** Writes each place as given, over what stands there. Answers the ids the server did not take. */
+    suspend fun putProgress(places: List<ResumePlace>): List<String> = places.map { it.id }
 
     /** One page of a server collection, in its own order. */
     suspend fun serverCollectionItems(id: String, cursor: String? = null, limit: Int = 60): ItemPage = ItemPage(emptyList())
