@@ -137,7 +137,9 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The search key left the keyboard up.")
         snap("search-salt")
         tap("Salt Flats", part: true)
-        wait("Downloading 43%")
+        // The card under the sheet says how far it is as well. Only the sheet has the way to take it back.
+        wait("On its way to your server, 43%")
+        wait("Cancel request")
         snap("request")
     }
 }
