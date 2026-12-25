@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.remember
 import app.aurora.touch.design.Headed
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -181,6 +183,24 @@ fun LoungeScreen(width: Int) {
     val best = Lounge.count(env, "quizBest")
 
     class Tile(val name: String, val line: String, val icon: ImageVector, val group: Int, val go: () -> Unit)
+    // What is behind each door now, for its picture: the film on air, tonight's first match, the next stop of a road.
+    val films = (rememberLoad(k, memo = "lounge-films:$k") { Lounge.films(env) }.state as? Load.Done)?.value.orEmpty().filter { it.backdropUrl != null }
+    val match = (rememberLoad(k, memo = "lounge-match:$k") { (Lounge.night ?: Lounge.bracket(env, Lounge.nightSeed))?.let { b -> b.pair ?: b.champion?.let { c -> c to null } } }.state as? Load.Done)?.value
+    fun stop(list: List<SagaRoad>?) = list?.let { l -> (l.firstOrNull { it.started && !it.complete } ?: l.firstOrNull())?.let { r -> (r.next ?: r.stops.firstOrNull { it.owned })?.item } }
+    val behind = remember(roads, directors, actors, onAir?.now?.item?.id, films, match, history, badges, day) {
+        val first = stop(roads); val second = stop(directors?.filter { stop(listOf(it))?.id != first?.id })
+        val told = setOfNotNull(first?.id, second?.id, onAir?.now?.item?.id, match?.first?.id, match?.second?.id)
+        // Doors that open on the whole library show one of its films each, never one that another door shows.
+        val spare = films.filter { it.id !in told }.sortedBy { it.id }.iterator()
+        fun one() = if (spare.hasNext()) spare.next() else null
+        mapOf(
+            "Sagas" to Behind.of(first), "Directors" to Behind.of(second), "Actors" to Behind.of(stop(actors) ?: one()), "Channels" to Behind.of(onAir?.now?.item),
+            "Movie Night" to Behind.of(match?.first, match?.second), "Quiz Night" to Behind.of(one()), "Can't Decide?" to Behind.of(one()),
+            "Time Machine" to Behind.of(films.filter { it.id !in told && it.year != null }.minByOrNull { it.year!! }),
+            "Your $year" to Behind.of(history?.firstOrNull()), "Advent Calendar" to Behind(sign = "$day"),
+            "Badges" to Behind(sign = badges?.count { it.earned }?.toString()),
+        )
+    }
     val tiles = buildList {
         add(Tile("Sagas", roadLine(roads, "Finding the roads on your server", "A saga shows once your server holds two of its titles", "1 road to follow", "roads to follow"),
             Icons.road, 0) { nav.open(Page.Roads("sagas")) })
@@ -221,7 +241,7 @@ fun LoungeScreen(width: Int) {
                 val across = if (wide) here.size.coerceAtMost(if (width >= 840) 5 else 3) else 2
                 here.chunked(across).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { t -> LoungeTile(t.name, t.line, t.icon, G.tints[group], Modifier.weight(1f), if (wide) 156 else 132, t.go) }
+                        row.forEach { t -> PictureDoor(t.name, t.line, t.icon, G.tints[group], behind[t.name] ?: Behind(), Modifier.weight(1f).height(((if (wide) (if (windowHigh() >= 700) 176 else 156) else 148) * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp), t.go) }
                         if (wide) repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -229,16 +249,4 @@ fun LoungeScreen(width: Int) {
             Gap(h = foot(20))
         }
     } }
-}
-
-/** A Lounge tile, all of one design: its icon at the top, its name and two lines under it, every name on the same line. */
-@Composable
-fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Color, modifier: Modifier, height: Int, onClick: () -> Unit) {
-    val grown = (height * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
-    Column(modifier.height(grown).clip(RoundedCornerShape(G.rCard)).background(G.wash(tint, 0.16f)).tap("$name. $line", null, onClick).padding(12.dp)) {
-        Icon(icon, null, Modifier.size(28.dp), tint = G.lit(tint))
-        Spacer(Modifier.weight(1f))
-        T(name, Type.tile, maxLines = 1)
-        T(line, Type.caption, color = G.inkDim, maxLines = 2, minLines = 2)
-    }
 }

@@ -57,6 +57,7 @@ abstract class WaysBase(private val device: String) {
     private fun snap(name: String) {
         rule.waitForIdle()
         repeat(3) { Thread.sleep(120); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
+        rule.hung()
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-ways-$name.png")
     }
     private fun into(who: String = "Alex", then: String = "Continue watching") {

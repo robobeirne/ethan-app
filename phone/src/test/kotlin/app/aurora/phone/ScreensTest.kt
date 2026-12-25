@@ -54,8 +54,12 @@ abstract class ScreensBase(private val device: String) {
         rule.waitForIdle()
         // The demo's pictures are drawn on another thread: let them arrive and fade in.
         repeat(if (name.endsWith("home")) 12 else 4) { Thread.sleep(150); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
+        rule.hung()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$device-$name.png")
     }
+
+    /** A place on the bar or the rail, which shows icons alone in a low window. */
+    private fun tab(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(name) and androidx.compose.ui.test.hasClickAction()).onFirst().performClick()
 
     @Test fun walk() {
         waitFor("Try the demo library")
@@ -71,15 +75,15 @@ abstract class ScreensBase(private val device: String) {
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Resume", substring = true) or androidx.compose.ui.test.hasText("Play"), 10_000)
         snap("4-title")
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        rule.onAllNodesWithText("Films").onFirst().performClick()
+        tab("Films")
         waitFor("Genres")
         rule.mainClock.advanceTimeBy(1_000)
         snap("5-films")
-        rule.onAllNodesWithText("Series").onFirst().performClick()
+        tab("Series")
         waitFor("Genres")
         rule.mainClock.advanceTimeBy(1_000)
         snap("6-series")
-        rule.onAllNodesWithText("Films").onFirst().performClick()
+        tab("Films")
         waitFor("Genres")
         rule.onNodeWithText("Best of").performScrollTo().performClick()
         waitFor("IMDb")
@@ -105,7 +109,7 @@ abstract class ScreensBase(private val device: String) {
         // Films stands as it was left, on the road; a tap closes it, one more brings back its first part.
         rule.place("Home", "Continue watching")
         waitFor("Continue watching")
-        rule.onAllNodesWithText("Films").onFirst().performClick()
+        tab("Films")
         waitFor("Saga ·")
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Films") and androidx.compose.ui.test.hasClickAction()).onFirst().performClick()
         waitFor("Best of")
@@ -198,7 +202,7 @@ abstract class ScreensBase(private val device: String) {
         rule.mainClock.advanceTimeBy(1_000)
         snap("25-my-list-requests")
         // The rail of a phone on its side scrolls; the bar of an upright one does not.
-        rule.onAllNodesWithText("Search").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Search") and androidx.compose.ui.test.hasClickAction()).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.seek("Top picks for you")
         rule.mainClock.advanceTimeBy(1_000)
         snap("26-search")

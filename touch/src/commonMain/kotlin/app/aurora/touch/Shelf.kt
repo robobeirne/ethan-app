@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -62,7 +63,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -189,6 +189,9 @@ fun RowScreen(sectionId: String, name: String, width: Int) {
 /** The width from which a grid has a pane of its own at the left. */
 private const val PANE = 840
 
+/** A grid whose cards are the page's own: how many stand side by side, the room between them, and how one is drawn. */
+class Cell(val across: Int, val gap: Dp, val draw: @Composable (Item) -> Unit)
+
 /**
  * Posters in a grid, more loading near the end. [caption] adds a line under each title: a score,
  * a date, a share watched. [empty] is the heading and line an empty grid shows. On a tablet [lead]
@@ -200,6 +203,8 @@ fun PagedGrid(
     pager: Pager, width: Int, state: LazyGridState, header: (@Composable () -> Unit)? = null,
     caption: ((Item) -> String?)? = null, empty: Pair<String, String> = "Nothing here" to "Silo returned no titles.",
     actions: ((Item) -> List<Pair<String, () -> Unit>>)? = null, lead: String? = null, aside: (@Composable () -> Unit)? = null, dots: Boolean = false,
+    /** Another cell than the poster, as a child's place has. */
+    cell: Cell? = null,
     /** Titles begun: a tap plays, the cards say so, and their menu can take them out of Continue watching. */
     resume: Boolean = false,
     /** Puts what was read in another order, or shows a part of it. The page has then read all of it. */
@@ -229,14 +234,14 @@ fun PagedGrid(
             if (first != null) LeadTitle(lead!!, first, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
         }
         Grid(pager, shown.drop(if (first != null) 1 else 0), if (side) width - pane else width, state, if (side || aside == null) header else ({ Column(Modifier.fillMaxWidth()) { if (!paned) aside(); header?.invoke() } }),
-            caption, empty, actions, dots, first != null, resume) { scope.launch { pager.more() } }
+            caption, empty, actions, dots, first != null, cell, resume) { scope.launch { pager.more() } }
     }
 }
 
 @Composable
 private fun Grid(
     pager: Pager, shown: List<Item>, width: Int, state: LazyGridState, header: (@Composable () -> Unit)?, caption: ((Item) -> String?)?, empty: Pair<String, String>,
-    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, resume: Boolean, retry: () -> Unit,
+    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, cell: Cell?, resume: Boolean, retry: () -> Unit,
 ) {
     val env = LocalEnv.current
     val nav = LocalNav.current
@@ -252,18 +257,30 @@ private fun Grid(
         }
         return
     }
-    val columns = posterColumns(width).let { if (pager.done) evenColumns(it, shown.size) else it }
+    val seen = windowHigh()
+    val columns = posterColumns(width).let { base ->
+        when {
+            cell != null -> cell.across
+            // In a low window, a phone on its side, a whole poster and its name fit between the head and the foot.
+            seen < 480 -> maxOf(base, kotlin.math.ceil((width - 48f) / ((seen - 172f) / 1.5f + 8f)).toInt())
+            // A short list on a tablet takes larger posters until they fill the window.
+            pager.done && isWide(width) && header == null -> fillingColumns(shown.size, width, seen - 172, base).let { c -> if (c == base) evenColumns(base, shown.size) else c }
+            pager.done -> evenColumns(base, shown.size)
+            else -> base
+        }
+    }
     // A narrow card's mark says it in one short word, and is never cut.
     val narrow = (width.dp - G.gutter * 2 - G.cardGap * (columns - 1)) / columns < 112.dp
     LazyVerticalGrid(
         GridCells.Fixed(columns), state = state, modifier = Modifier.fillMaxSize().melts { state.left() },
         contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
-        horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(cell?.gap ?: G.cardGap), verticalArrangement = Arrangement.spacedBy(cell?.gap ?: 16.dp),
     ) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
         // The grid's own actions (Remove from history) join the card's menu.
         items(shown, key = { it.id }) { item ->
-            CompositionLocalProvider(LocalDots provides dots) {
+            if (cell != null) Box(Modifier.animateItem()) { cell.draw(item) }
+            else CompositionLocalProvider(LocalDots provides dots) {
                 // A series no episode is known of opens its page; everything else that was begun plays on.
                 val plays = resume && !item.isSeries
                 PosterCard(item, env.catalog, onHold = { CardMenu.open(item, plays, actions?.invoke(item).orEmpty()) }, modifier = Modifier.animateItem(), small = narrow, line = caption?.invoke(item), plays = plays) {
@@ -297,7 +314,7 @@ private fun LeadTitle(head: String, item: Item, line: String?, actions: List<Pai
         Lifted(lift, Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(G.surface, RoundedCornerShape(G.rPanel)), RoundedCornerShape(G.rPanel)) {
             app.aurora.touch.design.HeroArt(env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl), name, Modifier.fillMaxSize(),
                 androidx.compose.ui.geometry.Rect(0.25f, 0.2f, 0.75f, 0.7f), app.aurora.touch.design.Melt(), grey = G.mono)
-            item.progress?.let { app.aurora.touch.design.ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) }
+            Changed.progress(item)?.let { app.aurora.touch.design.ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) }
         }
         Gap(h = 12.dp)
         T(name, Type.page, maxLines = 2)
@@ -309,7 +326,7 @@ private fun LeadTitle(head: String, item: Item, line: String?, actions: List<Pai
     }
     Gap(h = 16.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PillButton(if (item.progress != null) "Resume" else "Play", Icons.play, primary = true, onClick = { if (env.demo) open() else env.play(item, PlayRequest(item.playTarget)) })
+        PillButton(if (Changed.progress(item) != null) "Resume" else "Play", Icons.play, primary = true, onClick = { if (env.demo) open() else env.play(item, PlayRequest(item.playTarget)) })
         Box(Modifier.size(48.dp).tap("Options for $name", null, menu), contentAlignment = Alignment.Center) { Icon(Icons.more, null, Modifier.size(24.dp), tint = G.ink) }
     }
 }
@@ -322,11 +339,11 @@ fun EmptyNote(head: String, line: String, modifier: Modifier = Modifier, icon: a
 /** A list to pick one from, rising from the bottom, as the TV's option panel. What follows a line break in a name is its small print. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, off: Set<K> = emptySet(), onClose: () -> Unit) {
+fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, off: Set<K> = emptySet(), icon: ((K) -> androidx.compose.ui.graphics.vector.ImageVector?)? = null, onClose: () -> Unit) {
     if (title == null) return
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+    LowSheet(onClose, androidx.compose.material3.rememberModalBottomSheetState()) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-            T(title.substringBefore('\n'), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = if ('\n' in title) 0.dp else 8.dp).semantics { heading() }, maxLines = 3)
+            T(title.substringBefore('\n'), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if ('\n' in title) 0.dp else 8.dp).semantics { heading() }, maxLines = 3)
             if ('\n' in title) T(title.substringAfter('\n'), Type.meta, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 items(options, key = { it.second }) { (k, label) ->
@@ -337,6 +354,7 @@ fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?,
                         Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(can, role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        icon?.invoke(k)?.let { Icon(it, null, Modifier.size(24.dp), tint = G.ink); app.aurora.touch.design.Gap(w = 16.dp) }
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                             T(label.substringBefore('\n'), Type.body, color = if (on) G.ink else if (can) G.inkDim else G.muted, weight = if (on) FontWeight.SemiBold else null)
                             if ('\n' in label) T(label.substringAfter('\n'), Type.caption, color = G.muted)

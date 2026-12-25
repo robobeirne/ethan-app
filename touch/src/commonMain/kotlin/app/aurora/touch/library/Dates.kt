@@ -109,9 +109,12 @@ fun notificationText(n: NotificationItem): Pair<String, String?> {
 }
 
 /** "Good morning", "Good afternoon", "Good evening", and "Up late" in the small hours, by this device's clock. */
-fun greeting(hour: Int = kotlin.time.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZoneContext.System.currentTimeZone()).hour): String = when (hour) {
+fun greeting(hour: Int = hourNow()): String = when (hour) {
     in 5..11 -> "Good morning"
     in 12..17 -> "Good afternoon"
     in 18..23 -> "Good evening"
     else -> "Up late"
 }
+
+/** The hour of the day here, 0 to 23. */
+fun hourNow(): Int = kotlin.time.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZoneContext.System.currentTimeZone()).hour

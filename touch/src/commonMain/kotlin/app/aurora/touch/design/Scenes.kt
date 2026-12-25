@@ -1,5 +1,7 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,13 +29,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
@@ -111,8 +111,8 @@ internal fun SceneGround(look: Palette, modifier: Modifier) {
     val d = LocalDensity.current
     val drop = WindowInsets.statusBars.getTop(d)
     val foot = with(d) { app.aurora.touch.LocalFoot.current.dp.roundToPx() }
-    LaunchedEffect(look.scene, size) { if (size.width > 0 && size.height > 0) art = SceneArt.paint(look.scene, size, d.density) }
-    Box(modifier.onSizeChanged { full -> val it = IntSize(full.width, (full.height - drop - foot).coerceAtLeast(1)); size = it; SceneArt.ready(look.scene, it)?.let { a -> art = a } }.graphicsLayer().drawBehind {
+    LaunchedEffect(look.scene, size) { if (size.width > 0 && size.height > 0) art = SceneArt.paint(look.scene, size, d.density, Scenery.Part.Wall) }
+    Box(modifier.onSizeChanged { full -> val it = IntSize(full.width, (full.height - drop - foot).coerceAtLeast(1)); size = it; SceneArt.ready(look.scene, it, Scenery.Part.Wall)?.let { a -> art = a } }.graphicsLayer().drawBehind {
         val a = art
         if (a == null || a.width < this.size.width || a.height + drop + foot < this.size.height) drawRect(look.ground)
         if (a != null) {
@@ -131,11 +131,24 @@ internal fun BoxScope.SceneSign(clear: () -> Float) {
     ScenePiece(Scenery.Part.Sign, w, h, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = clear().coerceIn(0f, 1f) })
 }
 
-/** The same creature or light sitting on the edge of a big picture, and leaving with it. */
+/**
+ * Who sits on the edge of a child's big picture and leaves with it: a drawing of its own, whole on every side, with two thirds
+ * of it above the edge. It is painted once and then only copied. [scale] makes it larger on a tablet.
+ */
 @Composable
-internal fun SceneSitter(modifier: Modifier = Modifier) {
-    val (w, h) = signRoom() ?: return
-    ScenePiece(Scenery.Part.Sign, w, h, modifier, clock = false)
+internal fun SceneSitter(modifier: Modifier = Modifier, scale: Float = 1f) {
+    val scene = G.scene
+    val piece = remember(scene) { Scenery.sitter(scene) } ?: return
+    val d = LocalDensity.current.density
+    val art by produceState<ImageBitmap?>(null, piece, d, scale) {
+        value = withContext(Dispatchers.Default) {
+            val size = IntSize((piece.w * scale * d).toInt().coerceAtLeast(1), (piece.h * scale * d).toInt().coerceAtLeast(1)); val out = ImageBitmap(size.width, size.height)
+            CanvasDrawScope().draw(Density(d * scale), LayoutDirection.Ltr, Canvas(out), Size(size.width.toFloat(), size.height.toFloat())) { marks(piece.marks) }
+            out
+        }
+    }
+    // Two thirds of it stand above the edge it sits on; it takes no room of its own.
+    Box(modifier.layout { m, c -> val p = m.measure(androidx.compose.ui.unit.Constraints()); layout(p.width, 0) { p.place(0, -(p.height * 0.72f).toInt()) } }.size((piece.w * scale).dp, (piece.h * scale).dp).drawBehind { art?.let { drawImage(it) } })
 }
 
 /** A scene's garland or awning, hung in front of the page along its top edge: what scrolls goes away behind it, so no word is ever struck through. */
@@ -160,7 +173,7 @@ internal fun SceneHem(modifier: Modifier = Modifier) {
 
 /** The top right [w] by [h] of one part of a scene, below the clock. */
 @Composable
-private fun ScenePiece(part: Scenery.Part, w: Dp, h: Dp, modifier: Modifier, clock: Boolean = true) {
+private fun ScenePiece(part: Scenery.Part, w: Dp, h: Dp, modifier: Modifier) {
     val scene = G.scene
     val page = LocalWindowInfo.current.containerSize
     val d = LocalDensity.current
@@ -168,7 +181,7 @@ private fun ScenePiece(part: Scenery.Part, w: Dp, h: Dp, modifier: Modifier, clo
     var art by remember(scene, page, part) { mutableStateOf(SceneArt.ready(scene, page, part)) }
     LaunchedEffect(scene, page, part) { if (page.width > 0 && page.height > 0) art = SceneArt.paint(scene, page, d.density, part, cut) }
     // A glow that is cut off shows a corner: the piece melts away at its left side and its foot.
-    Box(modifier.then(if (clock) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier).width(w).height(h).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawBehind {
+    Box(modifier.windowInsetsPadding(WindowInsets.statusBars).width(w).height(h).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawBehind {
         val a = art ?: return@drawBehind
         drawImage(a, topLeft = Offset(size.width - a.width, 0f))
         drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
@@ -181,14 +194,9 @@ private fun ScenePiece(part: Scenery.Part, w: Dp, h: Dp, modifier: Modifier, clo
 internal fun EveningLight(look: Palette, modifier: Modifier) = androidx.compose.foundation.Canvas(modifier) {
     drawRect(look.ground)
     val w = size.width; val h = size.height
-    drawCircle(Brush.radialGradient(listOf(look.halo.copy(alpha = 0.30f), look.halo.copy(alpha = 0f)), Offset(w * 0.96f, h * 0.42f), maxOf(w, h) * 0.5f), maxOf(w, h) * 0.5f, Offset(w * 0.96f, h * 0.42f))
-    // Four panes of light on the wall, leaning, soft at both ends.
-    val pane = minOf(w, h) * 0.15f
-    for (i in 0 until 4) {
-        val x = w * 0.42f + i * pane * 1.25f; val lean = -h * 0.22f
-        val p = Path().apply { moveTo(x, h * 0.30f); lineTo(x + pane, h * 0.30f); lineTo(x + pane + lean, h); lineTo(x + lean, h); close() }
-        drawPath(p, Brush.verticalGradient(0f to look.halo.copy(alpha = 0f), 0.35f to look.halo.copy(alpha = 0.10f), 1f to look.halo.copy(alpha = 0.02f), startY = h * 0.30f, endY = h))
-    }
+    // One lamp, low at the right: wide, soft and without an edge, so it never runs behind the words as a stripe.
+    val r = maxOf(w, h) * 0.72f; val at = Offset(w * 1.04f, h * 0.46f)
+    drawCircle(Brush.radialGradient(0f to look.halo.copy(alpha = 0.26f), 0.35f to look.halo.copy(alpha = 0.13f), 0.7f to look.halo.copy(alpha = 0.035f), 1f to look.halo.copy(alpha = 0f), center = at, radius = r), r, at)
 }
 
 /** A look's scene in small, filling a card [wide] dp wide and [ratio] times as wide as high. */
@@ -202,13 +210,19 @@ fun LookPicture(p: Palette, wide: Float, ratio: Float, modifier: Modifier) {
     }) { if (p.scene == Scene.Aurora) Sky(Modifier.fillMaxSize(), look = p, strength = 1.3f) }
 }
 
-/** The shadow of a venetian blind across the bright side of a picture: the Noir look's own light. */
+/**
+ * The shadow of a venetian blind in the far top corner of a picture: the Noir look's own light. Five wide slats, soft on both
+ * sides, no darker than a sixth, which thin out towards the middle and leave [subject] alone.
+ */
 @Composable
-fun BlindShadow(modifier: Modifier = Modifier) = androidx.compose.foundation.Canvas(modifier.fillMaxSize()) {
-    val slat = 18.dp.toPx(); val thick = slat * 0.42f; val from = size.width * 0.18f; val rise = size.width * 0.12f
-    val ink = Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color(0x4D000000), 1f to Color(0x73000000), startX = from, endX = size.width)
-    val p = Path()
-    var y = -rise
-    while (y < size.height * 0.62f) { p.moveTo(from, y + rise); p.lineTo(size.width, y); p.lineTo(size.width, y + thick); p.lineTo(from, y + rise + thick); p.close(); y += slat }
-    clipRect { drawPath(p, ink) }
+internal fun BoxScope.BlindShadow(subject: (Size) -> Offset?) = androidx.compose.foundation.Canvas(Modifier.matchParentSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+    val reach = minOf(size.width, size.height) * 0.86f; val slat = reach * 0.15f
+    // One gradient square across the slats, over and over: each comes and goes without an edge.
+    val lean = 0.14f; val along = kotlin.math.sqrt(1f + lean * lean); val from = Offset(size.width, 0f)
+    val to = from + Offset(lean / along * slat, slat / along)
+    val shade = Color.Black
+    drawRect(Brush.linearGradient(0f to shade.copy(alpha = 0f), 0.22f to shade.copy(alpha = 0.10f), 0.40f to shade.copy(alpha = 0.17f), 0.52f to shade.copy(alpha = 0.17f), 0.70f to shade.copy(alpha = 0.10f), 0.92f to shade.copy(alpha = 0f), 1f to shade.copy(alpha = 0f), start = from, end = to, tileMode = androidx.compose.ui.graphics.TileMode.Repeated))
+    val keep = androidx.compose.ui.graphics.BlendMode.DstIn
+    drawRect(Brush.radialGradient(0f to shade, 0.45f to shade.copy(alpha = 0.85f), 1f to Color.Transparent, center = Offset(size.width * 1.02f, -size.height * 0.02f), radius = reach), blendMode = keep)
+    subject(size)?.let { s -> val r = reach * 0.42f; drawCircle(Brush.radialGradient(0f to shade, 0.55f to shade.copy(alpha = 0.9f), 1f to Color.Transparent, center = s, radius = r), r, s, blendMode = androidx.compose.ui.graphics.BlendMode.DstOut) }
 }

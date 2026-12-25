@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -124,19 +123,29 @@ class Act(val label: String, val icon: ImageVector, val sub: String? = null, val
 
 /** The menu of a card: held, or opened by its three dots. The app's root draws it over any page. */
 object CardMenu {
-    class Open(val item: Item, val resume: Boolean, val extra: List<Pair<String, () -> Unit>>)
+    class Open(val item: Item, val resume: Boolean, val extra: List<Pair<String, () -> Unit>>, val lift: app.aurora.touch.design.Lift? = null, val own: List<Act>? = null, val head: (@Composable (beside: Boolean) -> Unit)? = null)
 
     var open by mutableStateOf<Open?>(null)
         private set
 
-    fun open(item: Item, resume: Boolean = false, extra: List<Pair<String, () -> Unit>> = emptyList()) { open = Open(item, resume, extra) }
+    /** True while the menu stands beside its card: the page under both is out of focus. */
+    var aside by mutableStateOf(false)
+        internal set
+
+    fun open(item: Item, resume: Boolean = false, extra: List<Pair<String, () -> Unit>> = emptyList()) { open = Open(item, resume, extra, app.aurora.touch.design.Lift.of(item.id)) }
+    /** The menu of one episode in its list: the same menu, with what can be done to an episode there. [head] tells what it is about. */
+    fun episode(ep: Item, acts: List<Act>, head: @Composable (beside: Boolean) -> Unit) { open = Open(ep, false, emptyList(), app.aurora.touch.design.Lift.of(ep.id), acts, head) }
     fun close() { open = null }
 
     @Composable
     fun Host() {
         val o = open
         val ask = DownloadAsk.item
-        if (o != null) MenuSheet(o)
+        if (o != null) { when {
+            besideCard(o) -> MenuBeside(o, o.own ?: actsOf(o))
+            o.own != null -> ActSheet(o.own, CardMenu::close) { o.head?.invoke(false) }
+            else -> MenuSheet(o)
+        } }
         if (ask != null) DownloadAsk.Sheet(ask)
     }
 }
@@ -181,7 +190,7 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
                     .onFailure { Changed.hidden -= target; Notice.show(NO_REACH) }
             }
         })
-        add(Act("Details", Icons.info) { nav.open(Page.Title(target, item.title)) })
+        add(Act("Details", Icons.info) { o.lift?.let(app.aurora.touch.design.Lift::mark); nav.open(Page.Title(target, item.title)) })
     }
 }
 
@@ -265,10 +274,6 @@ private fun MenuSheet(o: CardMenu.Open) {
     }
 }
 
-/** The short bar at the top of a sheet: it follows the finger. */
-@Composable
-internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(G.rSmall)).background(G.ink.copy(alpha = 0.5f)))
-
 /** A sheet of actions, each an icon and words. [head] stands on top. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -276,26 +281,15 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+    LowSheet(onClose, state) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth()) {
-                head()
-                SheetGrip(Modifier.align(Alignment.TopCenter))
-            }
+            head()
             Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
                 acts.forEach { a ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button) {
-                            haptic.choice()
-                            // The sheet leaves first, so what follows is seen.
-                            scope.launch { state.hide() }.invokeOnCompletion { onClose(); a.run() }
-                        }.semantics { contentDescription = listOfNotNull(a.label, a.sub).joinToString(", ") }.heightIn(min = 52.dp).padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(a.icon, null, Modifier.size(24.dp), tint = if (a.danger) G.alert else G.ink)
-                        Gap(w = 16.dp)
-                        T(a.label, Type.title, Modifier.weight(1f), color = if (a.danger) G.alert else G.ink, weight = FontWeight.Medium, maxLines = 2)
-                        a.sub?.let { T(it, Type.meta, Modifier.padding(start = 12.dp), color = G.muted, maxLines = 1) }
+                    ActRow(a) {
+                        haptic.choice()
+                        // The sheet leaves first, so what follows is seen.
+                        scope.launch { state.hide() }.invokeOnCompletion { onClose(); a.run() }
                     }
                 }
             }
@@ -322,7 +316,7 @@ object Ask {
         val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         fun leave(then: () -> Unit) { scope.launch { state.hide() }.invokeOnCompletion { if (now === q) now = null; then() } }
-        ModalBottomSheet(onDismissRequest = { now = null }, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+        LowSheet({ now = null }, state) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(q.title, Type.lead)
                 q.text?.let { T(it, Type.body) }
@@ -350,10 +344,11 @@ fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false
 
 /** The line of small dots on a card that opens its menu without a hold. */
 @Composable
-fun MoreDots(label: String, modifier: Modifier = Modifier, onTap: () -> Unit) {
+fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false, onTap: () -> Unit) {
     // The mark is small, the target is not.
     Box(modifier.size(48.dp).clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(30.dp).clip(G.pill).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
+        if (bare) Icon(Icons.moreUp, null, Modifier.size(20.dp), tint = G.inkDim)
+        else Box(Modifier.size(30.dp).clip(G.pill).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
             Icon(Icons.moreUp, null, Modifier.size(18.dp), tint = Color.White)
         }
     }

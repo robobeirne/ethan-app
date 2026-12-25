@@ -88,11 +88,17 @@ object Press : IndicationNodeFactory {
             }
         }
 
+        /** The corner of what is in focus: a button, a chip and a round mark end in half circles, a card and a row have the look's own corner. */
+        private fun ContentDrawScope.round(p: Palette): Float {
+            val low = size.minDimension
+            return if (p.sharp) p.rCard.toPx() else if (low <= 60.dp.toPx() && (size.maxDimension <= 280.dp.toPx() || size.width == size.height)) low / 2 else minOf(p.rCard.toPx(), low / 2)
+        }
+
         override fun ContentDrawScope.draw() {
             val most = 7.dp.toPx() / size.maxDimension.coerceAtLeast(1f)
             val s = 1f - minOf(0.03f, most) * sink.value
             if (s == 1f) drawContent() else scale(s) { this@draw.drawContent() }
-            if (focused) drawRoundRect(currentValueOf(LocalPalette).main, Offset.Zero, Size(size.width, size.height), CornerRadius(8.dp.toPx()), style = Stroke(2.dp.toPx()))
+            if (focused) drawRoundRect(currentValueOf(LocalPalette).main, Offset.Zero, Size(size.width, size.height), CornerRadius(round(currentValueOf(LocalPalette))), style = Stroke(2.dp.toPx()))
         }
     }
 }

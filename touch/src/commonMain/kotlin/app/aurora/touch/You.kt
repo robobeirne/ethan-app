@@ -113,7 +113,7 @@ object Inbox {
 }
 
 /** One door on the You page, as on the TV's profile page: a name, where the profile stands, where it leads. */
-class YouDoor(val key: String, val name: String, val line: String, val icon: ImageVector, val group: Int, val go: () -> Unit)
+class YouDoor(val key: String, val name: String, val line: String, val icon: ImageVector, val group: Int, val art: String? = null, val go: () -> Unit)
 
 /** This device's zone id, for the calendar. */
 private fun zoneId(): String = kotlinx.datetime.TimeZoneContext.System.currentTimeZone().id
@@ -139,11 +139,23 @@ fun YouScreen(width: Int) {
         runCatching { monthAhead(env.catalog, "following") }.getOrDefault(emptyList())
     }
     val next = (coming.state as? Load.Done)?.value?.let { nextUpLine(it) }
+    // What is behind each door: the last film watched, the first one saved, the film on air in the Lounge. Each comes when it comes.
+    val who = "${env.demo}:${profile?.id}"
+    fun face(i: app.aurora.silo.Item?): String? = i?.let { (it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl ?: it.posterUrl)?.takeIf { u -> u.isNotBlank() } }
+    val plays by env.playbacks.collectAsState()
+    val seenLast = (rememberLoad(who, plays, memo = "you-seen:$who") { runCatching { env.catalog.watchHistory(null, 1).items.firstOrNull() }.getOrNull() }.state as? Load.Done)?.value
+    val saved = (rememberLoad(who, plays, memo = "you-saved:$who") { runCatching { env.catalog.browse(app.aurora.silo.BrowseQuery(source = "watchlist", sort = null, limit = 1)).items.firstOrNull() }.getOrNull() }.state as? Load.Done)?.value
+    val onAir = (rememberLoad(who, memo = "you-air:$who") { runCatching { Lounge.channels(env).firstOrNull()?.let { Lounge.tune(it)?.now?.item } }.getOrNull() }.state as? Load.Done)?.value
+    val soonest = (coming.state as? Load.Done)?.value?.firstNotNullOfOrNull { d -> d.items.firstOrNull() }
+    // The calendar has posters alone, and a poster's lettering would stand behind the door's: its title is asked for the picture.
+    val soonArt = (rememberLoad(who, soonest?.target, memo = "you-soon:$who:${soonest?.target}") { soonest?.let { s -> face(runCatching { env.catalog.item(s.target) }.getOrNull()) } }.state as? Load.Done)?.value
+    val abroad = (rememberLoad(who, memo = "you-abroad:$who") { runCatching { env.catalog.query(internationalFilter(true).copy(sort = "rating_imdb").toQuery(foreignApart = true).copy(limit = 6, skipTotal = true)).items.firstNotNullOfOrNull { face(it) } }.getOrNull() }.state as? Load.Done)?.value
+    val family = (rememberLoad(who, memo = "you-kids:$who") { runCatching { env.catalog.query(app.aurora.silo.CatalogQuery(type = "movie", sort = "rating_imdb", desc = true, limit = 6, skipTotal = true, kidsShelf = true, rules = listOf(app.aurora.silo.Rules.genre("Animation")))).items.firstNotNullOfOrNull { face(it) } }.getOrNull() }.state as? Load.Done)?.value
     val o = rememberOffline()
     fun place(t: Tab) = nav.open(Page.Place(t))
-    val history = YouDoor("history", "History", "What you watched, and titles you hid.", Icons.history, 0) { nav.open(Page.History) }
-    val soon = YouDoor("coming", "Coming up", next?.let { "Next: $it." } ?: "New episodes and releases over the next 30 days.", Icons.calendar, 0) { nav.open(Page.ComingUp) }
-    val mine = YouDoor("list", "My List", "Films and series you saved.", Icons.bookmark, 0) { place(Tab.MyList) }
+    val history = YouDoor("history", "History", "What you watched, and titles you hid.", Icons.history, 0, face(seenLast)) { nav.open(Page.History) }
+    val soon = YouDoor("coming", "Coming up", next?.let { "Next: $it." } ?: "New episodes and releases over the next 30 days.", Icons.calendar, 0, soonArt) { nav.open(Page.ComingUp) }
+    val mine = YouDoor("list", "My List", "Films and series you saved.", Icons.bookmark, 0, face(saved)) { place(Tab.MyList) }
     val kept = if (o?.shown == true) YouDoor("downloads", "Downloads", when {
         o.mine.any { it.active } -> "${o.mine.count { it.active }} on the way."
         o.mine.isEmpty() -> "Watch without a connection."
@@ -153,9 +165,9 @@ fun YouScreen(width: Int) {
     val yours = listOfNotNull(kept, mine, history, soon,
         if (notes) YouDoor("inbox", "Notifications", when (Inbox.unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "${Inbox.unread} unread." }, Icons.bell, 0) { nav.open(Page.Notifications) } else null)
     val places = listOf(
-        YouDoor("lounge", "The Lounge", "Channels, film nights, a quiz and your year.", Icons.sofa, 1) { place(Tab.Lounge) },
-        YouDoor("world", "International", "Films and series in other languages.", Icons.globe, 1) { place(Tab.World) },
-        YouDoor("kids", "Kids", "Family films and cartoons.", Icons.kids, 1) { place(Tab.Kids) },
+        YouDoor("lounge", "The Lounge", "Channels, film nights, a quiz and your year.", Icons.sofa, 1, face(onAir)) { place(Tab.Lounge) },
+        YouDoor("world", "International", "Films and series in other languages.", Icons.globe, 1, abroad) { place(Tab.World) },
+        YouDoor("kids", "Kids", "Family films and cartoons.", Icons.kids, 1, family) { place(Tab.Kids) },
         YouDoor("settings", "Settings", "Playback, subtitles, the look.", Icons.gear, 2) { nav.open(Page.Settings()) },
     )
     val switch = { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
@@ -171,7 +183,7 @@ fun YouScreen(width: Int) {
     }
     val tiles: @Composable (List<YouDoor>, Int) -> Unit = { doors, across ->
         doors.chunked(across).forEach { line ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height((if (width >= 840 && windowHigh() >= 700) 176 else 148).dp * scale), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 line.forEach { d -> DoorTile(d, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -183,7 +195,7 @@ fun YouScreen(width: Int) {
             Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = foot(24)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.tap("Switch profile", null, switch)) { app.aurora.touch.design.Face(profile?.name, 120.dp) }
                 Gap(h = 16.dp)
-                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
                 T(account, Type.meta, maxLines = 1)
                 Gap(h = 24.dp)
                 WideButton("Switch profile", Icons.person, onClick = switch)
@@ -234,27 +246,19 @@ private fun YouDoor.tint(): Color = if (group < 2) G.tints[group] else G.inkDim
 private fun DoorRow(d: YouDoor, modifier: Modifier) {
     val tint = d.tint()
     Row(modifier.tap("${d.name}. ${d.line}", null, d.go).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(G.rCard)).background(G.wash(tint, 0.18f)), contentAlignment = Alignment.Center) { Icon(d.icon, null, Modifier.size(24.dp), tint = G.lit(tint)) }
+        DoorMark(d.icon, tint, d.art)
         Gap(w = 16.dp)
         Column(Modifier.weight(1f)) {
             T(d.name, Type.title, maxLines = 1)
-            T(d.line, Type.meta, color = G.muted, maxLines = 2)
+            T(d.line, Type.meta, Modifier.padding(top = G.leading - 2.dp), color = G.muted, maxLines = 2)
         }
         Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
     }
 }
 
-/** A door as a tile: its icon at the top, its name and its line at the foot, every name on one line across a row. */
+/** A door as a tile, with the picture of what is behind it. */
 @Composable
-private fun DoorTile(d: YouDoor, modifier: Modifier) {
-    val tint = d.tint()
-    Column(modifier.heightIn(min = 132.dp).clip(RoundedCornerShape(G.rCard)).background(G.wash(tint, 0.16f)).tap("${d.name}. ${d.line}", null, d.go).padding(16.dp)) {
-        Icon(d.icon, null, Modifier.size(28.dp), tint = G.lit(tint))
-        Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
-        T(d.name, Type.tile, maxLines = 1)
-        T(d.line, Type.caption, color = G.inkDim, maxLines = 2, minLines = 2)
-    }
-}
+private fun DoorTile(d: YouDoor, modifier: Modifier) = PictureDoor(d.name, d.line, d.icon, d.tint(), Behind(listOfNotNull(d.art)), modifier, d.go)
 
 /**
  * Coming Up: the next month of new episodes for shows this profile follows, and films that

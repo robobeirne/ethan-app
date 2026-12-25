@@ -690,7 +690,7 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
     // A long value beside a long line squeezes both: it goes below.
     val under = value.length > 8 && help.length > 72
     val shape = RoundedCornerShape(topStart = if (first) round else 0.dp, topEnd = if (first) round else 0.dp, bottomStart = if (last) round else 0.dp, bottomEnd = if (last) round else 0.dp)
-    val ground by androidx.compose.animation.animateColorAsState(if (lit) G.accent.copy(alpha = 0.28f) else if (on) G.fill(0.18f) else G.fill(0.07f), label = "line")
+    val ground by androidx.compose.animation.animateColorAsState(if (lit) G.accent.copy(alpha = 0.28f) else if (on) G.chosen else G.fill(0.07f), label = "line")
     Column(Modifier.fillMaxWidth().clip(shape).background(ground)) {
         Row(
             Modifier.fillMaxWidth()
@@ -705,7 +705,7 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
         ) {
             Column(Modifier.weight(1f)) {
                 T(title, Type.fact, color = G.ink, weight = FontWeight.SemiBold)
-                if (help.isNotBlank()) T(help, Type.caption.copy(fontSize = 14.sp, lineHeight = 16.sp), Modifier.padding(top = 2.dp), color = G.muted)
+                if (help.isNotBlank()) T(help, Type.caption.copy(fontSize = 14.sp, lineHeight = 16.sp), Modifier.padding(top = G.leading), color = G.muted)
                 if (under) T(value, Type.label, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
             }
             // What is switched off reads fainter, so a page of settings shows at a glance what is on.
@@ -721,8 +721,8 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
 @Composable
 fun SwitchMark(on: Boolean) {
     val x by androidx.compose.animation.core.animateDpAsState(if (on) 22.dp else 2.dp, androidx.compose.animation.core.spring(0.7f, 600f), label = "switch")
-    val ground by androidx.compose.animation.animateColorAsState(if (on) G.accent else G.fill(0.20f), label = "switch-ground")
+    val ground by androidx.compose.animation.animateColorAsState(if (on) (if (G.bare) G.main else G.accent) else G.fill(0.20f), label = "switch-ground")
     Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(ground)) {
-        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(if (on && G.mono) Color.Black else Color.White))
+        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(if (on && (G.mono || G.bare)) Color.Black else Color.White))
     }
 }

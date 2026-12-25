@@ -62,11 +62,14 @@ fun DemoArt(spec: String, modifier: Modifier = Modifier, scale: ContentScale = C
     val kind = parts.getOrElse(0) { "backdrop" }
     val seed = parts.getOrElse(1) { "0" }.toIntOrNull() ?: 0
     val title = parts.getOrElse(2) { "" }
-    if (kind == "logo") { DemoLogo(title, modifier, alignLeft = true); return }
+    if (kind == "logo") { DemoLogo(title, modifier, TextAlign.Start); return }
     val key = "$kind/$seed"
     val bmp by produceState(DemoScenes.cached(key), key) {
         // A picture that cannot be drawn (no memory for it) leaves the grade's flat colour in its place.
-        if (value == null) value = withContext(Dispatchers.Default) { runCatching { DemoScenes.draw(kind, seed) }.getOrNull() }?.also { DemoScenes.keep(key, it) }
+        if (value == null) {
+            DemoScenes.drawing++
+            try { value = withContext(Dispatchers.Default) { runCatching { DemoScenes.draw(kind, seed) }.getOrNull() }?.also { DemoScenes.keep(key, it) } } finally { DemoScenes.drawing-- }
+        }
     }
     Box(modifier) {
         val b = bmp
@@ -82,14 +85,14 @@ private fun PosterTitle(title: String) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth; val h = maxHeight
         Box(Modifier.offset(x = w * 0.072f, y = h * 0.627f).size(w * 0.856f, h * 0.24f)) {
-            DemoLogo(title, Modifier.fillMaxSize(), alignLeft = false)
+            DemoLogo(title, Modifier.fillMaxSize(), TextAlign.Center)
         }
     }
 }
 
 /** A title set as a film logo: typeface, case, spacing, colour and rule all follow the title. */
 @Composable
-fun DemoLogo(title: String, modifier: Modifier = Modifier, alignLeft: Boolean = true) {
+fun DemoLogo(title: String, modifier: Modifier = Modifier, side: TextAlign = TextAlign.Start) {
     val t = DemoScenes.treatment(title)
     val family = demoFamily(t.font)
     val text = if (t.upper) title.uppercase() else title
@@ -97,22 +100,22 @@ fun DemoLogo(title: String, modifier: Modifier = Modifier, alignLeft: Boolean = 
     val pre = if (main != text) text.substringBefore(": ") else null
     val lines = DemoScenes.wrap(main, t.maxChars)
     val colour = Color(t.color)
-    val align = if (alignLeft) TextAlign.Start else TextAlign.Center
-    val shadow = Shadow(Color(0x99000000), Offset(0f, 2f), 6f)
-    BoxWithConstraints(modifier, contentAlignment = if (alignLeft) Alignment.BottomStart else Alignment.BottomCenter) {
+    val alignLeft = side == TextAlign.Start
+    val shadow = if (LocalPrint.current) null else Shadow(Color(0x99000000), Offset(0f, 2f), 6f)
+    BoxWithConstraints(modifier, contentAlignment = when (side) { TextAlign.Start -> Alignment.BottomStart; TextAlign.End -> Alignment.BottomEnd; else -> Alignment.BottomCenter }) {
         val d = LocalDensity.current
         val boxH = with(d) { maxHeight.toPx() }
         val preH = if (pre != null) boxH * 0.2f else 0f
         val top = with(d) { ((boxH - preH) / lines.size * 0.92f).toSp() }
-        Column(horizontalAlignment = if (alignLeft) Alignment.Start else Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Column(horizontalAlignment = when (side) { TextAlign.Start -> Alignment.Start; TextAlign.End -> Alignment.End; else -> Alignment.CenterHorizontally }, modifier = Modifier.fillMaxWidth()) {
             if (pre != null) BasicText(
                 pre.uppercase(), maxLines = 1,
-                style = TextStyle(color = colour, fontFamily = family, letterSpacing = 0.3.em, shadow = shadow, textAlign = align),
+                style = TextStyle(color = colour, fontFamily = family, letterSpacing = 0.3.em, shadow = shadow, textAlign = side),
                 autoSize = TextAutoSize.StepBased(5.sp, with(d) { (preH * 0.7f).toSp() }, 0.5.sp),
             )
             BasicText(
                 lines.joinToString("\n"), maxLines = lines.size,
-                style = TextStyle(color = colour, fontFamily = family, letterSpacing = t.spacing.em, lineHeight = 0.98.em, shadow = shadow, textAlign = align),
+                style = TextStyle(color = colour, fontFamily = family, letterSpacing = t.spacing.em, lineHeight = 0.98.em, shadow = shadow, textAlign = side),
                 autoSize = TextAutoSize.StepBased(6.sp, if (top.value < 6f) 6.sp else top, 0.5.sp),
             )
             if (t.rule) Box(Modifier.padding(top = 3.dp).fillMaxWidth(if (alignLeft) 0.3f else 0.4f).height(2.dp).background(colour))
@@ -128,6 +131,9 @@ private fun demoFamily(i: Int): FontFamily {
 
 /** The scenes, ported line by line from the TV's DemoArtFetcher. Same seed, same picture. */
 object DemoScenes {
+    /** How many pictures are being drawn now. Counted on the main thread; a test waits for none before it takes a picture. */
+    var drawing = 0
+
     private const val MOTIFS = 8
     private const val KEEP = 36
 
@@ -148,6 +154,26 @@ object DemoScenes {
         "still" -> scene(640, 360, seed, still = true)
         "face" -> face(seed)
         else -> scene(1280, 720, seed)
+    }
+
+    private val seen = app.aurora.silo.SharedMap<String, app.aurora.touch.Seen>(64)
+    private fun keyOf(spec: String) = spec.removePrefix("demo:").split('/', limit = 3).take(2).joinToString("/")
+    fun known(spec: String): app.aurora.touch.Seen? = seen[keyOf(spec)]
+
+    /** What a real picture's samples would say of this scene: read from the drawing itself. Off the main thread. */
+    fun see(spec: String): app.aurora.touch.Seen? {
+        val key = keyOf(spec); val kind = key.substringBefore('/'); val seed = key.substringAfter('/', "").toIntOrNull() ?: return null
+        if (kind == "logo") return null
+        val bmp = cached(key) ?: draw(kind, seed).also { keep(key, it) }
+        val row = IntArray(bmp.width); val w = Subject.W; val h = Subject.H
+        // Each place is the mean of a few points in it, as a picture made small would be.
+        val r = IntArray(w * h); val g = IntArray(w * h); val b = IntArray(w * h); val n = IntArray(w * h)
+        for (y in 0 until h * 4) {
+            bmp.readPixels(row, 0, (y * 2 + 1) * bmp.height / (h * 8), bmp.width, 1)
+            for (x in 0 until w * 4) { val c = row[(x * 2 + 1) * bmp.width / (w * 8)]; val i = y / 4 * w + x / 4; r[i] += c shr 16 and 0xFF; g[i] += c shr 8 and 0xFF; b[i] += c and 0xFF; n[i]++ }
+        }
+        val px = IntArray(w * h) { i -> (0xFF shl 24) or (r[i] / n[i] shl 16) or (g[i] / n[i] shl 8) or (b[i] / n[i]) }
+        return app.aurora.touch.Seen(mood(spec)?.let { Color(it) }, subject(spec), Subject.map(px)).also { seen[key] = it }
     }
 
     /** The light of a scene's grade, for the aurora to follow. Null for a logo or a bad spec. */

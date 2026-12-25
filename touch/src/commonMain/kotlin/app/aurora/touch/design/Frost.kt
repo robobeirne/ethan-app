@@ -1,5 +1,8 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -49,19 +52,28 @@ fun Modifier.behindFrost(f: Frost?): Modifier = if (f == null) this else this
         drawLayer(f.page)
     }
 
+/** Which edges of a bar carry its thin line: all round a bar that floats, the foot of one that hangs from the top, the side of the rail. */
+private enum class Rule { Round, Foot, Side }
+
 /** A bar's own ground: the page behind it, blurred, under a thin veil of the look's colour. Frosted glass where the device can, a panel elsewhere. */
 @Composable
-fun BoxScope.Frosted(f: Frost?, shape: Shape, rail: Boolean = false) {
+fun BoxScope.Frosted(f: Frost?, shape: Shape, rail: Boolean = false, shift: () -> Offset = { Offset.Zero }) {
     // The rail is a pane of glass and no slab: more of the page shines through, and it has one soft edge.
     val veil = if (rail) G.veil.copy(alpha = G.veil.alpha * 0.72f) else G.veil
-    if (f == null) { Box(Modifier.matchParentSize().clip(shape).background(G.panel).border(1.dp, G.line.copy(alpha = 0.08f), shape)); return }
+    val rule = if (rail) Rule.Side else if (shape == RectangleShape) Rule.Foot else Rule.Round
+    val edge = Modifier.ruled(rule, G.line.copy(alpha = if (rule == Rule.Round) 0.10f else 0.12f), shape)
+    if (f == null) { Box(Modifier.matchParentSize().clip(shape).background(G.panel).then(edge)); return }
     var here by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.matchParentSize().clip(shape).background(G.ground)) {
         Box(Modifier.matchParentSize().onGloballyPositioned { here = it.positionInRoot() }
             .graphicsLayer { renderEffect = BlurEffect(22.dp.toPx(), 22.dp.toPx(), TileMode.Clamp); clip = true }
-            .drawBehind { translate(f.at.x - here.x, f.at.y - here.y) { drawLayer(f.page) } })
-        val line = G.line.copy(alpha = 0.07f)
-        if (rail) Box(Modifier.matchParentSize().background(veil).drawBehind { drawRect(line, Offset(size.width - 1.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) })
-        else Box(Modifier.matchParentSize().background(veil).border(1.dp, G.line.copy(alpha = 0.10f), shape))
+            .drawBehind { val by = shift(); translate(f.at.x - here.x + by.x, f.at.y - here.y + by.y) { drawLayer(f.page) } })
+        Box(Modifier.matchParentSize().background(veil).then(edge))
     }
+}
+
+private fun Modifier.ruled(rule: Rule, line: Color, shape: Shape): Modifier = when (rule) {
+    Rule.Round -> border(1.dp, line, shape)
+    Rule.Foot -> drawBehind { val t = 1.dp.toPx(); drawRect(line, Offset(0f, size.height - t), Size(size.width, t)) }
+    Rule.Side -> drawBehind { val t = 1.dp.toPx(); drawRect(line, Offset(size.width - t, 0f), Size(t, size.height)) }
 }

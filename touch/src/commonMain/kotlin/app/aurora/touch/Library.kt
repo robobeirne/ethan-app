@@ -128,8 +128,7 @@ fun LibraryScreen(kind: String, width: Int) {
     SystemBack(tab != LibraryTabs.HOME && nav.pages.isEmpty(), remember { BackDrag() }) { tab = LibraryTabs.HOME }
     SkyBox(follow = tab == LibraryTabs.HOME) {
         if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width) { OverHead(word, parts) }
-        else Headed(word, back = false) { Column(Modifier.fillMaxSize()) {
-            parts()
+        else Headed(word, back = false, tabs = parts) { Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
                     LibraryTabs.ALL -> AllGrid(kind, width)
@@ -183,10 +182,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
             CompositionLocalProvider(LocalTopTen provides emptyMap()) {
                 PicturePage(word, list) { m -> LazyColumn(m, state = list) {
                     item(key = "billboard") {
-                        Box {
-                            if (featured != null) Billboard(featured, width, head = 136.dp) else Spacer(Modifier.height(140.dp))
-                            header()
-                        }
+                        HeadOver(featured, width, 136.dp, header)
                     }
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
                     items(rows, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
@@ -392,6 +388,36 @@ internal fun listOrder(all: List<Item>, sort: String, type: String?, unseen: Boo
 /** Which of My List's extra chips this server and profile have. */
 private class ListExtras(val collections: Boolean, val requests: Boolean, val titles: Boolean)
 
+/** What a collection shows of itself: its own picture, else the one of the first title in it. */
+@Composable
+private fun rememberCover(c: app.aurora.silo.PersonalCollection): String? {
+    val env = LocalEnv.current
+    val own = c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }
+    val lent by androidx.compose.runtime.produceState<String?>(null, c.id) {
+        if (own == null) value = runCatching { env.catalog.personalCollectionItems(c.id, null, 1).items.firstOrNull()?.let { it.backdropUrl ?: it.posterUrl } }.getOrNull()
+    }
+    return own ?: env.catalog.imageUrl(lent)
+}
+
+private fun saidOf(c: app.aurora.silo.PersonalCollection) = listOfNotNull("${c.itemCount} titles", "From MDBList, a list site".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · ")
+
+/** One of a few collections on a tablet: its picture across the page, its name on the calm side of it. */
+@Composable
+private fun WideCollection(c: app.aurora.silo.PersonalCollection, modifier: Modifier) {
+    val nav = LocalNav.current
+    val lift = rememberLift()
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(G.rPanel)
+    Box(modifier.lifts(lift).tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
+        Lifted(lift, Modifier.fillMaxSize().background(G.surface, shape), shape) {
+            app.aurora.touch.design.HeroArt(rememberCover(c), c.name, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.56f, 0.2f, 0.9f, 0.7f), app.aurora.touch.design.Melt(left = 0.36f), grey = G.mono, words = app.aurora.touch.design.Words(0.40f, 0.4f))
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).padding(24.dp)) {
+                T(c.name, Type.page, maxLines = 2)
+                T(saidOf(c), Type.meta, Modifier.padding(top = 4.dp), maxLines = 2)
+            }
+        }
+    }
+}
+
 /** My List's Collections view: the profile's own collections and those shared with it, as tiles. */
 @Composable
 private fun CollectionsGrid(width: Int) {
@@ -402,6 +428,10 @@ private fun CollectionsGrid(width: Int) {
         Load.Waiting -> Waiting()
         is Load.Failed -> Problem(s.message, onRetry = load::retry)
         is Load.Done -> if (s.value.isEmpty()) EmptyNote("No collections yet", "Open a title, then tap More, then Add to a collection.")
+        // Two or three on a tablet share the page's height, each a picture as wide as the page.
+        else if (width >= 840 && windowHigh() >= 600 && s.value.size <= 3) Column(Modifier.fillMaxSize().padding(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            s.value.forEach { c -> WideCollection(c, Modifier.weight(1f).fillMaxWidth()) }
+        }
         else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (isWide(width)) evenColumns(4, s.value.size) else 2), Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
@@ -411,15 +441,10 @@ private fun CollectionsGrid(width: Int) {
                 val c = s.value[i]
                 val lift = rememberLift()
                 Column(Modifier.lifts(lift).tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
-                    // No picture of its own: the first title in it lends one. The name stands below, once.
-                    val own = c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }
-                    val lent by androidx.compose.runtime.produceState<String?>(null, c.id) {
-                        if (own == null) value = runCatching { env.catalog.personalCollectionItems(c.id, null, 1).items.firstOrNull()?.let { it.backdropUrl ?: it.posterUrl } }.getOrNull()
-                    }
-                    Lifted(lift, Modifier.fillMaxWidth().aspectRatio(16f / 9f), androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)) { Art(own ?: env.catalog.imageUrl(lent), c.name, Modifier.fillMaxSize().ink(lift), placeholder = G.surface, grey = false) }
+                    Lifted(lift, Modifier.fillMaxWidth().aspectRatio(16f / 9f), androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)) { Art(rememberCover(c), c.name, Modifier.fillMaxSize().ink(lift), placeholder = G.surface, grey = false) }
                     Gap(h = 8.dp)
                     T(c.name, Type.title, maxLines = 2)
-                    T(listOfNotNull("${c.itemCount} titles", "From MDBList, a list site".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · "), Type.caption, maxLines = 1)
+                    T(saidOf(c), Type.caption, maxLines = 1)
                 }
             }
         }

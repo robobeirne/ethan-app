@@ -374,7 +374,7 @@ class PlayerActivity : ComponentActivity() {
         if (Prefs.louderVoices) voicesOffered = voices.set(player.audioSessionId, true)
 
         setContent {
-            TouchTheme(stage = true) {
+            TouchTheme(stage = true) { androidx.compose.runtime.CompositionLocalProvider(LocalFilmLight provides rememberFilmLight(panel != null || nextUp != null || undo != null || wayBack != null || level != null) { surface?.videoSurfaceView as? android.view.SurfaceView }) {
                 BackHandler {
                     when {
                         locked -> show("Locked. Tap Unlock first")
@@ -386,7 +386,7 @@ class PlayerActivity : ComponentActivity() {
                     }
                 }
                 Screen()
-            }
+            } }
         }
         // Android ended the app out of sight and has now rebuilt this screen: come back paused where the
         // viewer left, not from the start of what the intent asked for.
@@ -1348,7 +1348,7 @@ class PlayerActivity : ComponentActivity() {
         val undoPill: (@Composable (Modifier) -> Unit)? = undo?.let { m ->
             { mod ->
                 Row(
-                    mod.clip(RoundedCornerShape(G.rCard)).background(G.surface.copy(alpha = GLASS)).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    mod.filmGlass(RoundedCornerShape(G.rCard)).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     T(PlayMarks.skippedLabel(m.kind), Type.label, color = G.ink)
@@ -1357,10 +1357,10 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         val backPill: (@Composable (Modifier) -> Unit)? = wayBack?.let { ms ->
-            { mod -> PillButton("Back to ${clockText(ms)}", app.aurora.touch.design.Icons.restart, onClick = { touched++; player.seekTo(ms); clock = clock.copy(first = ms); dropWayBack() }, modifier = mod.clip(androidx.compose.foundation.shape.CircleShape).background(G.panel.copy(alpha = GLASS))) }
+            { mod -> PillButton("Back to ${clockText(ms)}", app.aurora.touch.design.Icons.restart, onClick = { touched++; player.seekTo(ms); clock = clock.copy(first = ms); dropWayBack() }, modifier = mod.filmGlass(G.pill)) }
         }
         val lastPill: (@Composable (Modifier) -> Unit)? = cameFrom?.let { (words, req) ->
-            { mod -> PillButton(words, app.aurora.touch.design.Icons.restart, onClick = { touched++; open(req) }, modifier = mod.clip(androidx.compose.foundation.shape.CircleShape).background(G.panel.copy(alpha = GLASS))) }
+            { mod -> PillButton(words, app.aurora.touch.design.Icons.restart, onClick = { touched++; open(req) }, modifier = mod.filmGlass(G.pill)) }
         }
         val stay: (@Composable (Modifier) -> Unit)? = sleepLeft?.takeIf { it < SleepTimer.FADE_SECONDS * 1000L }?.let { { mod -> PillButton("Keep watching", primary = true, onClick = { chooseSleep(null) }, modifier = mod) } }
         val say: @Composable (Modifier) -> Unit = { mod ->
@@ -1382,7 +1382,7 @@ class PlayerActivity : ComponentActivity() {
         }
         Box(frame) {
             Flash(flash, Modifier.align(Alignment.Center).padding(bottom = if (upright != null) 0.dp else if (bigScreen) 196.dp else 140.dp))
-            level?.let { (left, v) -> LevelBar(left, v, Modifier.align(if (left) Alignment.CenterEnd else Alignment.CenterStart).then(if (upright == null) Modifier.safeDrawingPadding() else Modifier).padding(if (upright == null) 24.dp else 12.dp)) }
+            LevelSide(level, Modifier.then(if (upright == null) Modifier.safeDrawingPadding() else Modifier).padding(if (upright == null) 24.dp else 12.dp))
         }
         nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
             NextUpCard(

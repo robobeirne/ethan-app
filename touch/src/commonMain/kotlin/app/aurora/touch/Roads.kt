@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.Lands
 import app.aurora.touch.design.HeroArt
@@ -114,18 +115,26 @@ fun RoadsScreen(which: String, width: Int) {
                 else -> EmptyNote("No sagas on your server yet", "A saga shows here once your server holds two of its titles.")
             } else {
                 val roads = s.value
-                LazyVerticalGrid(
+                val sum: @Composable () -> Unit = {
+                    val going = roads.count { it.started && !it.complete }
+                    val done = roads.count { it.complete }
+                    val what = when (which) { "directors" -> "directors"; "actors" -> "actors"; else -> "roads" }
+                    T(listOfNotNull("${roads.size} $what with films on your server".let { if (which == "sagas") "${roads.size} road${if (roads.size == 1) "" else "s"} on your server" else it },
+                        going.takeIf { it > 0 }?.let { "$it in progress" }, done.takeIf { it > 0 }?.let { "$it finished" }).joinToString(" · "), Type.body, color = G.inkDim)
+                }
+                // Three roads or fewer on a tablet stand side by side, each as high as the page.
+                if (width >= 840 && windowHigh() >= 600 && roads.size <= 3) Column(Modifier.fillMaxSize().padding(start = G.gutter, end = G.gutter, bottom = foot(24) + app.aurora.touch.design.LocalSpill.current)) {
+                    sum()
+                    Row(Modifier.padding(top = 16.dp).weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        roads.forEach { r -> RoadPanel(r, Modifier.weight(1f).fillMaxHeight()) { nav.open(Page.Saga(r.saga.id)) } }
+                    }
+                }
+                else LazyVerticalGrid(
                     GridCells.Fixed(if (width >= 1100) 3 else if (width >= 600) 2 else 1), Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = foot(32)),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        val going = roads.count { it.started && !it.complete }
-                        val done = roads.count { it.complete }
-                        val what = when (which) { "directors" -> "directors"; "actors" -> "actors"; else -> "roads" }
-                        T(listOfNotNull("${roads.size} $what with films on your server".let { if (which == "sagas") "${roads.size} roads on your server" else it },
-                            going.takeIf { it > 0 }?.let { "$it in progress" }, done.takeIf { it > 0 }?.let { "$it finished" }).joinToString(" · "), Type.body, color = G.inkDim)
-                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) { sum() }
                     items(roads, key = { it.saga.id }) { r -> SagaCard(r, tall = isWide(width)) { nav.open(Page.Saga(r.saga.id)) } }
                 }
             }
@@ -304,7 +313,7 @@ private fun RoadStop(stop: SagaStop, index: Int, at: RoadSize, tint: Color, isNe
     val item = stop.item
     Box(Modifier.width(at.cell).height(at.high)) {
         RoadPiece(index, at, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" })
-        if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = 12.dp), color = G.lit(tint), maxLines = 1)
+        if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = (at.cell - at.poster) / 2), color = G.lit(tint), maxLines = 1)
         val card = Modifier.offset(x = (at.cell - at.poster) / 2, y = at.top(index)).width(at.poster)
         if (item != null) {
             Box(card) { PosterCard(item, env.catalog, Modifier.width(at.poster), named = false, small = true) { nav.open(Page.Title(item.detailTarget, item.title)) } }

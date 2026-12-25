@@ -1,5 +1,6 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,13 +72,16 @@ fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, leave
     }
 }
 
-/** A part of the page: words with a line in the accent under the open one. */
+/** A part of the page: words with a line in the accent under the open one. Letters and line start on the page's edge; only the room for a finger reaches past them. */
 @Composable
 fun SectionTab(label: String, selected: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val line = G.accentLine
     Box(
-        Modifier.seenWhen(selected).heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onClick() }.semantics { this.selected = selected; contentDescription = label }.padding(horizontal = 8.dp)
+        Modifier.seenWhen(selected).layout { m, c ->
+            val out = 8.dp.roundToPx(); val p = m.measure(c)
+            layout((p.width - out).coerceAtLeast(0), p.height) { p.place(-out, 0) }
+        }.heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onClick() }.semantics { this.selected = selected; contentDescription = label }.padding(horizontal = 8.dp)
             .drawBehind { if (selected) drawRoundRect(line, Offset(0f, size.height - 6.dp.toPx()), Size(size.width, 3.dp.toPx()), CornerRadius(2.dp.toPx())) },
         contentAlignment = Alignment.Center,
     ) { T(label, Type.title, color = if (selected) G.ink else G.inkDim, maxLines = 1) }

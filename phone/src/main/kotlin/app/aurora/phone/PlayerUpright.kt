@@ -164,7 +164,7 @@ private fun TouchRow(icon: ImageVector, how: String, does: String) = Row(
 @Composable
 internal fun NextUpCard(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit, modifier: Modifier, upright: Boolean = false) =
     // Upright it lies over buttons, not over the film: no glass there.
-    Column(modifier.clip(RoundedCornerShape(G.rPanel)).background(if (upright) G.panel.copy(alpha = 1f) else G.panel.copy(alpha = GLASS)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(if (upright) 16.dp else 24.dp)) {
+    Column(modifier.then(if (upright) Modifier.clip(RoundedCornerShape(G.rPanel)).background(G.panel.copy(alpha = 1f)) else Modifier.filmGlass(RoundedCornerShape(G.rPanel))).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(if (upright) 16.dp else 24.dp)) {
         T(countLeft?.let { "Next episode in $it" } ?: "Up next", Type.meta, color = G.inkDim)
         T(name, Type.lead, color = G.ink, maxLines = 2)
         Spacer(Modifier.height(16.dp))

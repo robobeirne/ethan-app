@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -74,7 +76,14 @@ abstract class PlayerControlsBase(private val device: String) {
     @androidx.compose.runtime.Composable
     private fun Film(content: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Color(0xFF14161C))) {
         app.aurora.touch.Art("demo:backdrop/7/Night Signal", "", Modifier.fillMaxSize())
-        content()
+        // The film's light, as the player reads it from the frame on screen.
+        val light = androidx.compose.runtime.remember {
+            val b = app.aurora.touch.design.DemoScenes.draw("backdrop", 7).asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            val small = android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createScaledBitmap(b, 96, 54, true), 16, 9, true)
+            val m = org.robolectric.RuntimeEnvironment.getApplication().resources.displayMetrics
+            androidx.compose.runtime.mutableStateOf<FilmLight?>(FilmLight(small.asImageBitmap(), androidx.compose.ui.geometry.Rect(0f, 0f, m.widthPixels.toFloat(), m.heightPixels.toFloat())))
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalFilmLight provides light) { content() }
     }
 
     /** One sheet of small pictures for the time bar: a sun that climbs over a hill, a little further in each. */

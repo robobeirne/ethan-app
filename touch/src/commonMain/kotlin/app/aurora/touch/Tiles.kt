@@ -68,10 +68,10 @@ internal val tileShape: RoundedCornerShape
 @Composable
 fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp to 90.dp, onAll: (() -> Unit)? = null, tile: @Composable (T) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
-        Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.Bottom) {
-            T(title, Type.lead, Modifier.semantics { heading() })
+        Row(Modifier.padding(horizontal = G.gutter)) {
+            T(title, Type.lead, Modifier.alignByBaseline().semantics { heading() })
             Gap(w = 8.dp)
-            T("${items.size}", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
+            T("${items.size}", Type.meta, Modifier.alignByBaseline(), color = G.muted)
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -102,15 +102,20 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, onOpen: (Door) -> 
 @Composable
 fun DoorTile(d: Door, word: String, modifier: Modifier, onClick: () -> Unit) {
     val env = LocalEnv.current
-    val plate = lerp(Color.Black, G.tone(Color(d.tint)), 0.42f)
+    // In a look with colours of its own a tile takes its dark side from its own picture, held to them. On paper the plate is a pale wash and the word is ink.
+    val url = env.catalog.imageUrl(d.art) ?: d.art
+    var mood by remember(url) { mutableStateOf(seenOf(url)?.mood) }
+    val light = G.light
+    val tint = G.tone(if (G.ranged) mood ?: Color(d.tint) else Color(d.tint))
+    val plate = if (light) lerp(G.surface, tint, 0.24f) else lerp(Color.Black, tint, 0.42f)
     Box(modifier.clip(tileShape).background(plate).tap("${d.name}, $word", null, onClick)) {
         if (d.art != null) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.66f)) {
-            Art(env.catalog.imageUrl(d.art) ?: d.art, d.name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+            Art(url, d.name, Modifier.fillMaxSize(), placeholder = Color.Transparent, onSeen = { s -> s.mood?.let { mood = it } })
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to plate, 0.5f to plate.copy(alpha = 0.35f), 1f to plate.copy(alpha = 0f))))
         }
         // The word never lies on the bright part of the picture.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to plate.copy(alpha = 0.8f))))
-        T(d.name, Type.tile, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), color = Color.White, maxLines = 2, shadow = true)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (light) 0.28f else 0.35f) to plate.copy(alpha = 0f), (if (light) 0.66f else 1f) to plate.copy(alpha = if (light) 0.94f else 0.8f), 1f to plate.copy(alpha = if (light) 1f else 0.8f))))
+        T(d.name, Type.tile, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), color = if (light) G.ink else Color.White, maxLines = 2, shadow = !light)
     }
 }
 
@@ -124,14 +129,15 @@ fun MakerStrip(title: String, tiles: List<NetworkTile>, onAll: () -> Unit, onOpe
 /** One network or studio: its colour, its logo or its name, and how many titles it has here. */
 @Composable
 fun NetworkCard(tile: NetworkTile, modifier: Modifier, onClick: () -> Unit) =
-    BrandCard(tile.name, tile.tint, tile.holds(), modifier, if (tile.count == null) tile.name else "${tile.name}, ${tile.holds()}", tile.count?.toString(), onClick)
+    BrandCard(tile.name, tile.tint, tile.holds(), modifier, if (tile.count == null) tile.name else "${tile.name}, ${tile.holds()}", tile.count?.toString(), rememberStill(tile), onClick)
 
 /**
  * A maker's tile: its colour, its logo in white with its name in small type under it, or, with no
  * logo or one that fails to load, its name in the marquee face over [caption]. The demo has no logos.
+ * [still] is a picture from one of its titles: it stands dark behind all of that, with the maker's colour as a light on it.
  */
 @Composable
-fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spoken: String = name, tally: String? = null, onClick: () -> Unit) {
+fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spoken: String = name, tally: String? = null, still: String? = null, onClick: () -> Unit) {
     val env = LocalEnv.current
     val colour = G.tone(Color(tint))
     val logo = remember(name, env.demo) { if (env.demo) null else BrandArt.logo(name) }
@@ -139,6 +145,12 @@ fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spo
     val typed = logo == null || failed
     Box(modifier.clip(tileShape).tap(spoken, null, onClick)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
+        if (still != null) {
+            app.aurora.touch.design.HeroArt(env.catalog.imageUrl(still), "", Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.4f, 0.2f, 0.9f, 0.6f), app.aurora.touch.design.Melt(), grey = G.mono)
+            val deep = lerp(Color.Black, colour, 0.30f)
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(deep.copy(alpha = if (logo != null && !failed) 0.62f else 0.28f), deep.copy(alpha = 0.55f)))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to Color.Transparent, 1f to deep.copy(alpha = 0.94f))))
+        }
         if (logo != null && !failed) {
             AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), contentScale = ContentScale.Fit,
                 onError = { failed = true })
@@ -233,9 +245,9 @@ private fun TallSaga(r: SagaRoad, tint: Color, countdown: String?, lift: app.aur
 /** A shelf heading with its count. */
 @Composable
 fun ShelfHeading(title: String, size: Int, modifier: Modifier = Modifier) {
-    Row(modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-        T(title, Type.lead, Modifier.semantics { heading() })
+    Row(modifier.padding(top = 16.dp, bottom = 8.dp)) {
+        T(title, Type.lead, Modifier.alignByBaseline().semantics { heading() })
         Gap(w = 8.dp)
-        T("$size", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
+        T("$size", Type.meta, Modifier.alignByBaseline(), color = G.muted)
     }
 }

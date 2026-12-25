@@ -35,8 +35,10 @@ object Scenery {
     enum class Part {
         All, Ground, Sign,
         /** The hem alone, for a page whose picture fills its top: the garland then hangs over the picture. */
-        Hem;
-        val ground get() = this == All || this == Ground
+        Hem,
+        /** [Ground] without what runs across it from side to side: for a page whose words scroll over the scene. Neon's road is gone; other scenes have no such line. */
+        Wall;
+        val ground get() = this == All || this == Ground || this == Wall
         val sign get() = this == All || this == Sign
     }
 
@@ -60,6 +62,65 @@ object Scenery {
         Scene.Space -> space(w, h, part)
         Scene.Jungle -> jungle(w, h, part)
         Scene.Sweets -> sweets(w, h, part)
+    }
+
+    /** A drawing on its own, [w] by [h], whole on every side: nothing of it is cut and its light runs out before its edges. It stands with its lowest third on the edge of a picture. */
+    class Piece(val w: Float, val h: Float, val marks: List<Mark>)
+
+    /**
+     * Who sits on the edge of a child's big picture: the moon behind its cloud, the fish on its way past, the rocket as it
+     * leaves, the parrot on its perch, a cupcake. Drawn round the middle of the piece, with room for the light round it.
+     */
+    fun sitter(scene: Scene): Piece? = when (scene) {
+        Scene.Night -> Piece(176f, 132f, buildList {
+            val mx = 88f; val my = 62f; val mr = 32f
+            add(Mark.Glow(mx, my, 62f, 0x52FFE9A8)); add(Mark.Run(mx - mr, my - mr, mx + mr, my + mr, listOf(0f to 0xFFFFF6D2, 1f to 0xFFFFD97F), circle(mx, my, mr)))
+            add(Mark.Dot(mx + 13f, my - 15f, 4f, 0x33D9A63C)); add(Mark.Dot(mx + 21f, my + 1f, 2.8f, 0x33D9A63C))
+            add(Mark.Shape("M${n(mx - 17)},${n(my - 3)} q5.5,5.5 11,0 M${n(mx + 3)},${n(my - 3)} q5.5,5.5 11,0", 0xFF9A6B1F, 2.1f)); add(Mark.Shape("M${n(mx - 6)},${n(my + 9)} q4.5,4.5 9,0", 0xFF9A6B1F, 1.9f))
+            add(Mark.Dot(mx - 18, my + 6, 3.8f, 0x59FF9A7A)); add(Mark.Dot(mx + 15, my + 6, 3.8f, 0x59FF9A7A))
+            cloud(mx - 38f, my + 32f, 0.80f, 0xFFC9C3FA, 0xFF9A93E6); cloud(mx + 40f, my + 35f, 0.56f, 0xFFB9B2F4, 0xFF8A83DC)
+            spark(26f, 34f, 4.5f, 0xE6FFF3C4); spark(150f, 26f, 4f, 0xE6FFF3C4); add(Mark.Dot(40f, 18f, 1.1f, 0xB3FFFFFF)); add(Mark.Dot(138f, 52f, 1f, 0x99FFFFFF)); add(Mark.Dot(20f, 62f, 0.9f, 0x99FFFFFF))
+        })
+        Scene.Sea -> Piece(176f, 112f, buildList {
+            fish(100f, 54f, 0.86f, 0xFFFFB05E, 0xFFF27B3C, 0xFFFFE9A6)
+            listOf(Triple(46f, 60f, 3.4f), Triple(38f, 45f, 2.2f), Triple(47f, 33f, 4f), Triple(37f, 20f, 2.6f), Triple(45f, 9f, 1.8f)).forEach { (x, y, b) ->
+                add(Mark.Shape(circle(x, y, b), 0xA6FFFFFF, 0.9f)); add(Mark.Dot(x - b * 0.3f, y - b * 0.35f, b * 0.26f, 0xCCFFFFFF)) }
+        })
+        Scene.Space -> Piece(150f, 126f, buildList {
+            add(Mark.Glow(76f, 62f, 60f, 0x2E6EC6FF)); rocket(80f, 58f, 0.86f)
+            spark(28f, 32f, 5f, 0xE6FFF3C4); spark(134f, 74f, 4f, 0xE6CFF7FF)
+            listOf(18f to 58f, 44f to 14f, 126f to 18f, 138f to 46f, 56f to 40f).forEachIndexed { i, (x, y) -> add(Mark.Dot(x, y, 0.8f + i % 3 * 0.35f, 0xB3FFFFFF)) }
+        })
+        Scene.Jungle -> Piece(150f, 132f, buildList { parrot(80f, 48f, 0.98f) })
+        Scene.Sweets -> Piece(150f, 118f, buildList {
+            lolly(112f, 40f, 19f, 56f, 0xFFB79CFF, 0xFFFFFFFF); cupcake(66f, 80f, 0.92f)
+            listOf(Triple(26f, 44f, 0xFFFFB84D), Triple(34f, 22f, 0xFF5CC9B0), Triple(94f, 16f, 0xFFFF6FA5), Triple(138f, 66f, 0xFF6BB8FF)).forEach { (x, y, c) -> add(Mark.Shape("M${n(x)},${n(y)} l3.8,-3.2", c, 2.5f)) }
+        })
+        else -> null
+    }
+
+    /**
+     * The last sun over the road, [w] by [h], for the foot of Neon's big picture: the sun stands behind the horizon at
+     * [line] of the height and [at] of the width, with the picture over its top. All of it fades out at the sides.
+     */
+    fun sunrise(w: Float, h: Float, line: Float, r: Float, at: Float): List<Mark> = buildList {
+        val cx = w * at; val base = h * line; val cy = base - r * 0.30f
+        add(Mark.Glow(cx, base, r * 2.6f, 0x66FF5CA8)); add(Mark.Glow(cx - r * 2.2f, base, r * 2.2f, 0x2E3FE0FF))
+        fun half(y: Float): Float { val d = (y - cy) / r; return if (d * d >= 1f) 0f else r * kotlin.math.sqrt(1f - d * d) }
+        var y0 = cy - r; val bands = 7
+        repeat(bands) { b ->
+            val hgt = (base - (cy - r)) / bands; val y1 = y0 + hgt - (0.2f + b * 0.55f)
+            val p = StringBuilder()
+            for (q in 0..8) { val y = y0 + (y1 - y0) * q / 8; p.append(if (q == 0) "M" else " L").append("${n(cx - half(y))},${n(y)}") }
+            for (q in 8 downTo 0) { val y = y0 + (y1 - y0) * q / 8; p.append(" L${n(cx + half(y))},${n(y)}") }
+            add(Mark.Run(0f, cy - r, 0f, base, listOf(0f to 0xFFFFD98A, 0.45f to 0xFFFF7F8E, 1f to 0xFFFF3D9A), p.append(" Z").toString()))
+            y0 += hgt
+        }
+        val road = StringBuilder()
+        for (q in -7..7) road.append("M${n(cx + q * w * 0.055f)},${n(base)} L${n(cx + q * w * 0.17f)},${n(h)} ")
+        for (t in listOf(0.22f, 0.58f)) road.append("M0,${n(base + (h - base) * t)} L${n(w)},${n(base + (h - base) * t)} ")
+        add(Mark.Shape(road.toString(), 0x3D3FE0FF, 1f))
+        add(Mark.Run(0f, 0f, w, 0f, listOf(0f to 0x00FF8AC4, 0.4f to 0x80FF8AC4, (at + 0.01f).coerceIn(0.45f, 0.95f) to 0xFFFFB3D8, 1f to 0x4DFF8AC4), "M0,${n(base - 0.8f)} L${n(w)},${n(base - 0.8f)} L${n(w)},${n(base + 0.8f)} L0,${n(base + 0.8f)} Z"))
     }
 
     private fun down(h: Float, vararg s: Pair<Float, Long>, path: String? = null) = Mark.Run(0f, 0f, 0f, h, s.toList(), path)
@@ -157,7 +218,8 @@ object Scenery {
     /** A sign of the last sun, in tubes of light, over a road that runs into the dark. */
     private fun horizon(w: Float, h: Float, part: Part) = buildList {
         val s = min(w, h) / 540f; val floor = h * 0.905f
-        if (part.ground) add(down(h, 0f to 0xFF140A2E, 0.5f to 0xFF150A30, 0.905f to 0xFF1C0C3C, 0.907f to 0xFF140829, 1f to 0xFF0D061F))
+        if (part == Part.Wall) add(down(h, 0f to 0xFF140A2E, 0.5f to 0xFF150A30, 1f to 0xFF1C0C3C))
+        else if (part.ground) add(down(h, 0f to 0xFF140A2E, 0.5f to 0xFF150A30, 0.905f to 0xFF1C0C3C, 0.907f to 0xFF140829, 1f to 0xFF0D061F))
         if (part.ground) { add(Mark.Glow(w * 0.90f, floor, h * 0.62f, 0x2EFF5CA8)); add(Mark.Glow(w * 0.70f, floor, h * 0.5f, 0x1F3FE0FF)) }
         if (part.sign) {
             // The sign hangs whole in the clear corner by the page's name.
@@ -178,7 +240,7 @@ object Scenery {
             tube("M${n(cx - 46 * s)},${n(base + 4 * s)} L${n(cx + 46 * s)},${n(base + 4 * s)}", 0x3FE0FF)
             tube("M${n(cx - 30 * s)},${n(base + 11 * s)} L${n(cx + 30 * s)},${n(base + 11 * s)}", 0xFF5CA8)
         }
-        if (part.ground) {
+        if (part.ground && part != Part.Wall) {
             // The floor: a few lines, brightest far off on the right, gone before they reach the menu.
             val vx = w * 0.78f; val lines = StringBuilder()
             for (q in -9..9) lines.append("M${n(vx + q * w * 0.05f)},${n(floor)} L${n(vx + q * w * 0.16f)},${n(h)} ")

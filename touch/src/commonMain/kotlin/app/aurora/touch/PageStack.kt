@@ -1,5 +1,12 @@
 package app.aurora.touch
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -106,6 +113,11 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
     fun outOf(s: Sheet): Float = if (s === top && nav.drag.at > s.out.value) nav.drag.at else s.out.value
     /** True while the picture of [s] is between its card and its page. A page scrolled past its picture has none to give back. */
     fun flies(s: Sheet): Boolean = !still && !s.fades && s.lift != null && outOf(s) > 0f && s.landing.rect?.let { it.bottom - root.y > it.height * 0.3f } == true
+    /**
+     * True while the page of [s] goes back into its card as a whole: it was scrolled past its picture, so there is no
+     * picture left to give back, but the card it came from is still there.
+     */
+    fun folds(s: Sheet): Boolean = !still && !s.fades && s.lift != null && outOf(s) > 0f && (s.leaving || (s === top && nav.drag.at > 0f)) && !flies(s) && s.lift.rect() != null
     /** How far what lies under sheet number [i] is uncovered: 1 when nothing covers it. */
     fun clear(i: Int): Float = if (i >= sheets.size) 1f else minOf(outOf(sheets[i]), clear(i + 1))
     @Composable
@@ -116,7 +128,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                 val c = clear(i)
                 alpha = when { c <= 0f -> 0f; still -> 1f; else -> 0.45f + 0.55f * c }
                 // Fully covered, it lies still: moved aside it would reach under the tablet's rail and take the rail's taps.
-                if (!still && c > 0f && c < 1f && sheets.getOrNull(i)?.let { !it.fades && !flies(it) } == true) translationX = -0.22f * size.width * (1f - c)
+                if (!still && c > 0f && c < 1f && sheets.getOrNull(i)?.let { !it.fades && !flies(it) && !folds(it) } == true) translationX = -0.22f * size.width * (1f - c)
             }.then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
         ) { content() }
     }
@@ -135,6 +147,12 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                             when {
                                 o <= 0f || aloft.value -> {}
                                 still || s.fades -> alpha = 1f - o
+                                folds(s) -> s.lift?.rect()?.translate(-root)?.let { card ->
+                                    val r = androidx.compose.ui.geometry.lerp(Rect(Offset.Zero, size), card, o.coerceIn(0f, 1f)); val z = r.width / size.width
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = z; scaleY = z; translationX = r.left; translationY = r.top
+                                    // It is the top of the page that goes into the card, and it is gone by the time it lies on it.
+                                    clip = true; shape = Pane((r.height / z).coerceAtMost(size.height), 20f * density * o / z.coerceAtLeast(0.1f)); alpha = ((1f - o) * 3f).coerceIn(0f, 1f)
+                                }
                                 else -> { translationX = o * size.width; shadowElevation = 24f * density * (1f - o) }
                             }
                         }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
@@ -152,6 +170,33 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
     }
 }
 
+/** The top [high] of a page, with corners of [round]. */
+private data class Pane(val high: Float, val round: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rounded(RoundRect(0f, 0f, size.width, high, CornerRadius(round)))
+}
+
+/**
+ * A card's own shape on its way to the straight edges of a page, [k] of the way there. Round corners open out. A child's cut
+ * grows past the edges of the picture until none of it is left.
+ */
+private data class Morph(val from: Shape, val to: Shape, val k: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        if (k >= 0.995f) return to.createOutline(size, layoutDirection, density)
+        val o = from.createOutline(size, layoutDirection, density)
+        if (k <= 0f) return o
+        fun CornerRadius.less() = CornerRadius(x * (1f - k), y * (1f - k))
+        return when (o) {
+            is Outline.Rectangle -> o
+            is Outline.Rounded -> o.roundRect.let { r -> Outline.Rounded(RoundRect(r.left, r.top, r.right, r.bottom, r.topLeftCornerRadius.less(), r.topRightCornerRadius.less(), r.bottomRightCornerRadius.less(), r.bottomLeftCornerRadius.less())) }
+            is Outline.Generic -> {
+                val z = 1f + 0.9f * k * k
+                val m = androidx.compose.ui.graphics.Matrix().apply { translate(size.width / 2f, size.height / 2f); scale(z, z); translate(-size.width / 2f, -size.height / 2f) }
+                Outline.Generic(Path().apply { addPath(o.path); transform(m) })
+            }
+        }
+    }
+}
+
 /** The picture between its card and its page, [k] of the way there: first the card's own face, then the page's picture in its place. */
 @Composable
 private fun Flying(lift: Lift, land: Landing, root: () -> Offset, k: () -> Float) {
@@ -162,7 +207,7 @@ private fun Flying(lift: Lift, land: Landing, root: () -> Offset, k: () -> Float
             val r = now() ?: Rect.Zero
             val p = m.measure(Constraints.fixed(r.width.roundToInt().coerceAtLeast(1), r.height.roundToInt().coerceAtLeast(1)))
             layout(c.maxWidth, c.maxHeight) { p.place(r.left.roundToInt(), r.top.roundToInt()) }
-        }.graphicsLayer { shape = if (k() < 0.5f) lift.shape else land.shape; clip = true },
+        }.graphicsLayer { shape = Morph(lift.shape, land.shape, k().coerceIn(0f, 1f)); clip = true },
     ) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (k() * 2.6f).coerceIn(0f, 1f) }) { draw { wordsAt(k()) } }
         lift.face?.let { face -> Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - k() * 2.2f).coerceIn(0f, 1f) }) { face() } }

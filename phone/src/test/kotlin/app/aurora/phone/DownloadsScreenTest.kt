@@ -170,6 +170,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         // A sheet or a dialog is a window of its own, on top.
+        rule.hung()
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-downloads-$name.png")
     }
 
