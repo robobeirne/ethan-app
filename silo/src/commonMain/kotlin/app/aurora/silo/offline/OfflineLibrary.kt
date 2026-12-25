@@ -272,6 +272,9 @@ class OfflineLibrary(
         return OfflineRules.skipped(skipped)
     }
 
+    /** Whether it is a child who asks for a download now. The app sets it. */
+    var childAsks: () -> Boolean = { false }
+
     /** Takes the server's entries into the book. One already here keeps its bytes. */
     private suspend fun adopt(owner: Owner, entries: List<DownloadEntry>, names: Map<String, Item>, seriesTitle: String?, series: Item?) {
         edit { b ->
@@ -283,7 +286,7 @@ class OfflineLibrary(
                     fileId = e.fileId, quality = e.quality, deliveryFormat = e.deliveryFormat, revision = e.revision,
                     title = i?.title.orEmpty(), seriesTitle = seriesTitle.takeIf { e.itemId != e.contentId }, season = i?.seasonNumber, episode = i?.episodeNumber, year = i?.year,
                     stage = if (e.status == "preparing") Stage.Preparing else Stage.Queued, bytes = e.fileSize, addedAt = now(),
-                    duration = i?.totalSeconds ?: 0.0,
+                    duration = i?.totalSeconds ?: 0.0, byChild = childAsks(),
                     rated = i?.let(Rated::of), seriesRated = series?.takeIf { e.itemId != e.contentId }?.let(Rated::of),
                 )
             }

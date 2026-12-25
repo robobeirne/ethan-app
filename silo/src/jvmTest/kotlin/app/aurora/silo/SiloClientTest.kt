@@ -1097,6 +1097,20 @@ class SiloClientTest {
         for (h in listOf("silo.example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2001:db8::1"))
             assertFalse(h, isPrivateHost(h))
     }
+
+    /** The password is asked of the server under another device name; the session here goes on, and the one it brought is ended. */
+    @Test fun aPasswordIsCheckedWithoutEndingTheSession() = runTest {
+        client.login(base, "robin", "pw")
+        val before = listOf(store.accessToken, store.refreshToken, store.account?.id); seen.clear()
+        assertTrue(client.checkPassword("pw"))
+        assertEquals(before, listOf(store.accessToken, store.refreshToken, store.account?.id))
+        assertEquals(listOf("/api/v2/auth/login", "/api/v2/auth/logout"), seen.map { it.url.encodedPath })
+        assertTrue("a device name of its own", seen.all { it.headers["X-Silo-Device-Id"] == store.deviceId + "-check" })
+        seen.clear()
+        assertFalse(client.checkPassword("wrong")); assertEquals(1, seen.size)
+        assertFalse("the right password of another account", client.checkPassword("temp", "gran"))
+        assertEquals(before, listOf(store.accessToken, store.refreshToken, store.account?.id))
+    }
 }
 
 object TestDevice {
@@ -1112,5 +1126,4 @@ object TestDevice {
         PlaybackContext(appVersion = "test", device = DeviceContext("firetv", model = "AFTKA"), output = OutputContext(hdr),
             deliveries = mapOf("original_http" to d(listOf("mp4", "mkv")), "progressive" to d(listOf("mp4")), "hls" to d(listOf("hls")))),
     )
-
 }
