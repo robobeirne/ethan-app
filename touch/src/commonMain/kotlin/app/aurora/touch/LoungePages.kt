@@ -1029,11 +1029,13 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
 private fun YearGround(c: YearCard, words: () -> Float?) {
     val env = LocalEnv.current
     val night = Color(0xFF101012)
+    // A phone on its side has little height: its pictures end higher, and nearer the figure.
+    val low = windowHigh() < 480
     Box(Modifier.fillMaxSize().background(night).background(Brush.verticalGradient(0f to c.tint.copy(alpha = 0.10f), 0.6f to c.tint.copy(alpha = 0.16f), 1f to c.tint.copy(alpha = 0.04f))).clearAndSetSemantics {}) {
         var from by remember { mutableStateOf(0f) }
         Box(Modifier.fillMaxWidth().onGloballyPositioned { from = it.positionInRoot().y }.layout { m, lim ->
             // Before the words have been measured, and where they begin high up, the pictures keep half the page.
-            val high = (words()?.let { it - from + 40.dp.toPx() } ?: (lim.maxHeight * 0.55f)).roundToInt().coerceIn((lim.maxHeight * 0.42f).roundToInt(), lim.maxHeight)
+            val high = (words()?.let { it - from + (if (low) 8.dp else 40.dp).toPx() } ?: (lim.maxHeight * 0.55f)).roundToInt().coerceIn((lim.maxHeight * (if (low) 0.34f else 0.42f)).roundToInt(), lim.maxHeight)
             val p = m.measure(lim.copy(minHeight = high, maxHeight = high)); layout(p.width, p.height) { p.place(0, 0) }
         }.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()

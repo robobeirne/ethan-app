@@ -409,7 +409,7 @@ private fun CinemaHero(item: Item, art: String?, name: String, lift: app.aurora.
     }
     val high = low?.dp ?: maxOf(wide / app.aurora.touch.design.CINEMA, head + 270.dp * wordsGrown(), 340.dp)
     Box(Modifier.fillMaxWidth().height(high)) {
-        frame(Modifier.align(Alignment.BottomEnd).width(wide).height(minOf(high, wide / 1.5f)))
+        frame(Modifier.align(Alignment.BottomEnd).width(wide).fillMaxHeight())
         words(Modifier.lifts(lift).align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), low != null)
     }
 }
