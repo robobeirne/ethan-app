@@ -39,13 +39,17 @@ import org.junit.Test
 /** The demo's library behind a link that breaks: [reads] or [writes] fail as they do when nobody answers. */
 private class Patchy(val inner: DemoCatalog) : Catalog by inner {
     var reads = true; var writes = true; var lookups = true
+    /** How long the server takes over a profile's settings. */
+    var wait = 0L
     private fun gone(ok: Boolean) { if (!ok) throw SiloException(0, "offline") }
     override suspend fun profiles() = gone(reads).let { inner.profiles() }
-    override suspend fun profileSettings(keys: List<String>) = gone(reads).let { inner.profileSettings(keys) }
+    override suspend fun profileSettings(keys: List<String>) = kotlinx.coroutines.delay(wait).let { gone(reads) }.let { inner.profileSettings(keys) }
     override suspend fun saveProfileSetting(key: String, value: JsonElement) = gone(writes).let { inner.saveProfileSetting(key, value) }
     override suspend fun saveHomeRows(rows: List<SectionSetting>) = gone(writes).let { inner.saveHomeRows(rows) }
     override suspend fun resetHomeRows() = gone(writes).let { inner.resetHomeRows() }
     override suspend fun saveSubtitleStyle(style: SubtitleStyle) = gone(writes).let { inner.saveSubtitleStyle(style) }
+    override suspend fun home() = gone(reads).let { inner.home() }
+    override suspend fun query(q: app.aurora.silo.CatalogQuery) = gone(reads).let { inner.query(q) }
     override suspend fun cancelRequest(id: String) = gone(writes).let { inner.cancelRequest(id) }
     override suspend fun searchRequests(text: String): List<RequestMedia> = gone(lookups).let { inner.searchRequests(text) }
 }
@@ -53,6 +57,7 @@ private class Patchy(val inner: DemoCatalog) : Catalog by inner {
 abstract class HonestBase : ScreensBase() {
     private lateinit var patchy: Patchy
     protected var reads: Boolean get() = patchy.reads; set(v) { patchy.reads = v }
+    protected var wait: Long get() = patchy.wait; set(v) { patchy.wait = v }
     protected var writes: Boolean get() = patchy.writes; set(v) { patchy.writes = v }
     protected var lookups: Boolean get() = patchy.lookups; set(v) { patchy.lookups = v }
 
@@ -187,7 +192,7 @@ class HonestChangesTest : HonestBase() {
         assertTrue("there is somewhere to go from here", has("Browse by genre"))
     }
 
-    @Test fun backLeavesTheResultsThenClearsTheWordThenThePage() {
+    @Test fun backLeavesTheResultsThenThePageAndTheWordStays() {
         graph.pendingSearch = "meridian"
         show(Route.Main(Tab.Search)); settle(1500)
         keys(listOf(Key.MediaPlayPause), 1500)
@@ -196,10 +201,8 @@ class HonestChangesTest : HonestBase() {
         assertEquals("first Back: the keys", "a", focusedLabel())
         assertTrue(has("meridian"))
         back(1000)
-        assertEquals("second Back: the word goes", "", SearchMemo.typed)
-        assertTrue("and the page stays", "Search" in panes())
-        back(1500)
-        assertFalse("third Back: the page goes", "Search" in panes())
+        assertFalse("second Back: the page goes", "Search" in panes())
+        assertEquals("the word waits for the next visit", "meridian", SearchMemo.typed)
     }
 
     @Test fun aWordSurvivesAVisitElsewhere() {

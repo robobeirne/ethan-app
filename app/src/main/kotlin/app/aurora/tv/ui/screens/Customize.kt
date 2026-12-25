@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -126,6 +127,7 @@ fun HomeRowsScreen() {
     }
 
     app.aurora.tv.ui.theme.SkyBox {
+        Box(Modifier.fillMaxSize().calm())
         Column(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp)) {
             Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
                 T("Home rows", Type.page)
@@ -133,21 +135,21 @@ fun HomeRowsScreen() {
             }
             Gap(h = 4.dp)
             T("Press OK on a row to hide it or move it. Saved to your profile on the server, so every screen matches.", Type.meta, Modifier.padding(start = 16.dp))
-            Gap(h = 12.dp)
+            Gap(h = 16.dp)
             when (val l = loader.load) {
                 Load.Loading -> Spinner(28.dp)
                 is Load.Failed -> ErrorPanel(l.error, loader::retry)
                 is Load.Ready -> {
                     val list = rows.orEmpty()
                     if (list.isEmpty()) T("This server doesn’t let profiles change its rows. Your own rows still work.", Type.body)
-                    LazyColumn(Modifier.width(640.dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+                    KeepInSight(above = 72.dp, below = 96.dp) { LazyColumn(Modifier.width(640.dp).softEnds { listState.canScrollBackward }, state = listState, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
                         itemsIndexed(list, key = { _, r -> r.id }) { i, r ->
                             Box(if (i == 0) Modifier.focusRequester(first) else Modifier) {
-                                SettingRow("${i + 1}.  ${r.label}", "", if (r.hidden) "Hidden" else "Shown") { open = r }
+                                SettingRow(r.label, "", if (r.hidden) "Hidden" else "Shown", place = i + 1, ticked = !r.hidden) { open = r }
                             }
                         }
                         item {
-                            Gap(h = 12.dp)
+                            Gap(h = 16.dp)
                             T("Your own rows", Type.caption, Modifier.padding(start = 16.dp, bottom = 4.dp))
                         }
                         itemsIndexed(own, key = { i, _ -> "own-$i" }) { i, r ->
@@ -159,12 +161,12 @@ fun HomeRowsScreen() {
                                     ownLeft = true; nav.go(app.aurora.tv.ui.nav.Route.RowMaker(own.size))
                                 } else SettingRow("Make your own row", "You have ${app.aurora.tv.OwnRows.MAX} rows, the most Home holds. Delete one to make another.", "") { }
                             }
-                            Gap(h = 12.dp)
+                            Gap(h = 16.dp)
                             if ((recipes.load as? Load.Ready)?.value?.isNotEmpty() == true)
                                 SettingRow("Add a row", "Hidden gems, short films, a genre you love and more, from your server’s row gallery.", "") { gallery = true }
                             SettingRow("Reset to the server’s layout", "Shows every row in the order whoever runs your server set.", "") { if (!saving) reset() }
                         }
-                    }
+                    } }
                     LaunchedEffect(Unit) {
                         // Back from the row maker lands on the rows it changed, not at the top of the page.
                         if (ownLeft) { ownLeft = false; listState.scrollToItem(list.size + own.size + 1); ownFocus.focusSoon() } else first.focusSoon()
@@ -275,12 +277,13 @@ fun SubtitleStyleScreen() {
             when (val l = loader.load) { is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }; else -> Centered { Spinner(28.dp) } }
             return@SkyBox
         }
+        Box(Modifier.fillMaxSize().calm())
         Row(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp, end = G.safeX)) {
-            Column(Modifier.width(436.dp)) {
+            Column(Modifier.width(404.dp)) {
                 T("Subtitle style", Type.page, Modifier.padding(start = 16.dp))
                 Gap(h = 4.dp)
                 T("Applies to text subtitles on this Fire TV. Image subtitles from discs keep their own look.", Type.meta, Modifier.padding(start = 16.dp))
-                Gap(h = 12.dp)
+                Gap(h = 16.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.focusRequester(first)) { SettingRow("Size", "", SIZES.label(s.fontSize)) { open = "size" } }
                     SettingRow("Font", "", FONTS.label(s.fontFamily)) { open = "font" }
@@ -292,7 +295,7 @@ fun SubtitleStyleScreen() {
                 }
             }
             Gap(w = 32.dp)
-            Box(Modifier.weight(1f).aspectRatio(16f / 9f).border(1.dp, G.line, RoundedCornerShape(G.rSmall))) {
+            Box(Modifier.weight(1f).padding(top = 8.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
                 Art("demo:still/23/Preview", Modifier.fillMaxSize())
                 SubtitlePreview(s, "I said I’d come back for you.\nI never said when.", Modifier.fillMaxSize())
             }
@@ -328,6 +331,9 @@ fun parseHex(hex: String, alpha: Float = 1f): Color = runCatching {
     Color(c).copy(alpha = alpha)
 }.getOrDefault(Color.White.copy(alpha = alpha))
 
+/** The box behind a subtitle: corners no rounder than its padding, so no letter meets one. */
+private val BOX_CORNER = 8.dp
+
 /** One line in the chosen style, at the size a 540 dp high picture shows it. */
 @Composable
 fun SubtitleSample(s: SubtitleStyle, text: String) {
@@ -335,7 +341,7 @@ fun SubtitleSample(s: SubtitleStyle, text: String) {
     val family = when (s.fontFamily) { "serif" -> FontFamily.Serif; "monospace" -> FontFamily.Monospace; else -> FontFamily.SansSerif }
     val base = TextStyle(color = parseHex(s.fontColor, s.textOpacity / 100f), fontSize = px.sp, lineHeight = (px * 1.25f).sp, fontFamily = family, fontWeight = FontWeight.SemiBold,
         shadow = if (s.backgroundStyle == "shadow") Shadow(Color(0xE6000000), Offset(2f, 2f), 6f) else null)
-    Box(Modifier.background(if (s.backgroundStyle == "box") parseHex(s.backgroundColor, s.backgroundOpacity / 100f) else Color.Transparent, CircleShape).padding(horizontal = 8.dp, vertical = 1.dp)) {
+    Box(Modifier.background(if (s.backgroundStyle == "box") parseHex(s.backgroundColor, s.backgroundOpacity / 100f) else Color.Transparent, RoundedCornerShape(BOX_CORNER)).padding(horizontal = 12.dp, vertical = 4.dp)) {
         if (s.backgroundStyle == "outline" || s.textOutline) BasicText(text, style = base.copy(color = parseHex(s.textOutlineColor), drawStyle = Stroke(width = px * 0.18f)))
         BasicText(text, style = base)
     }
@@ -354,7 +360,7 @@ fun SubtitlePreview(s: SubtitleStyle, text: String, modifier: Modifier, covered:
         val pad: Dp = when (s.position) { "lower-third" -> maxHeight * maxOf(0.22f, covered); "top" -> maxHeight * 0.07f; else -> maxHeight * maxOf(0.07f, covered) }
         Box(Modifier.fillMaxSize().padding(top = if (s.position == "top") pad else 0.dp, bottom = if (s.position != "top") pad else 0.dp), contentAlignment = align) {
             val boxBg = if (s.backgroundStyle == "box") parseHex(s.backgroundColor, s.backgroundOpacity / 100f) else Color.Transparent
-            Box(Modifier.background(boxBg, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
+            Box(Modifier.background(boxBg, RoundedCornerShape(BOX_CORNER)).padding(horizontal = 12.dp, vertical = 4.dp)) {
                 if (s.backgroundStyle == "outline" || s.textOutline) BasicText(text, style = base.copy(color = parseHex(s.textOutlineColor), drawStyle = Stroke(width = px / 7f), shadow = null))
                 BasicText(text, style = base)
             }

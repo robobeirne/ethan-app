@@ -1,0 +1,50 @@
+package app.aurora.tv.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.T
+import app.aurora.tv.ui.theme.Type
+
+/**
+ * A page with nothing on it yet: a small drawing, what belongs here, and one button, all on the page's
+ * own left edge. The button takes focus, so the remote always has something to press. [grab] is false
+ * where the page has other things to stand on and focus should stay with them.
+ */
+@Composable
+fun EmptyPage(title: String, text: String, icon: ImageVector, button: String, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null, grab: Boolean = true, onClick: () -> Unit) {
+    val fr = focusRequester ?: remember { FocusRequester() }
+    Column(modifier.widthIn(max = 520.dp)) {
+        // Three blank posters, the front one with the page's own mark.
+        Box(Modifier.size(156.dp, 120.dp).clearAndSetSemantics {}, contentAlignment = Alignment.BottomCenter) {
+            val card = RoundedCornerShape(G.rSmall)
+            Box(Modifier.offset(x = (-36).dp, y = (-4).dp).rotate(-10f).size(64.dp, 92.dp).background(G.fill(0.05f), card).border(1.5.dp, G.fill(0.22f), card))
+            Box(Modifier.offset(x = 36.dp, y = (-4).dp).rotate(10f).size(64.dp, 92.dp).background(G.fill(0.05f), card).border(1.5.dp, G.fill(0.22f), card))
+            Box(Modifier.size(76.dp, 112.dp).background(G.surface, card).border(1.5.dp, G.fill(0.35f), card), contentAlignment = Alignment.Center) { Icon(icon, 32.dp, G.accent) }
+        }
+        Gap(h = 24.dp)
+        T(title, Type.headline, maxLines = 2)
+        Gap(h = 8.dp)
+        T(text, Type.body, maxLines = 4)
+        Gap(h = 24.dp)
+        PillButton(button, onClick = onClick, focusRequester = fr)
+    }
+    if (grab) LaunchedEffect(Unit) { fr.focusSoon() }
+}

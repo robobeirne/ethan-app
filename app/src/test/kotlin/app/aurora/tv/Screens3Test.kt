@@ -250,8 +250,8 @@ class Screens3Test : ScreensBase() {
     /** Alerts: Silo's per-profile switches, from Settings. */
     @Test fun alertsSetting() {
         show(Route.SettingsPage("notifications")); settle(1200)
-        rule.onNodeWithText("New episodes and requests").assertExists()
-        rule.onNodeWithText("Alerts on this Fire TV").performClick(); settle(800)
+        rule.onNodeWithText("All alerts").assertExists()
+        rule.onNodeWithText("Alerts on this TV").performClick(); settle(800)
         rule.onNodeWithText("Requests only").performClick(); settle(1500)
         assertFalse(kotlinx.coroutines.runBlocking { graph.demoCatalog.notificationPrefs() }.notifyNextUp)
     }

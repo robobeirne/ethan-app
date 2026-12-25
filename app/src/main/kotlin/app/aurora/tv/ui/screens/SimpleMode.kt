@@ -36,8 +36,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.HomeSection
@@ -46,7 +46,7 @@ import app.aurora.silo.PlayRequest
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Centered
-import app.aurora.tv.ui.components.EmptyNote
+import app.aurora.tv.ui.components.EmptyPage
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -122,13 +122,23 @@ fun SimpleHome() {
     Box(Modifier.fillMaxSize().background(G.ground)) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(40.dp) }
-            is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+            // The way back to the full app stands on every state of the page: an error here was a trap.
+            is Load.Failed -> Centered {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ErrorPanel(l.error, loader::retry, grab = !asking && !forgot)
+                    Gap(h = 16.dp)
+                    PillButton("Grown-ups", Icons.lock, onClick = { asking = true })
+                }
+            }
             is Load.Ready -> {
                 val rows = remember(l.value) { simpleRows(l.value) }
-                if (rows.isEmpty()) Centered { EmptyNote("Nothing to watch yet", "Films and series show up here once they are on the server.") }
+                if (rows.isEmpty()) Box(Modifier.fillMaxSize().padding(start = G.safeX), contentAlignment = Alignment.CenterStart) {
+                    EmptyPage("Nothing to watch yet", "Films and series show up here once they are on the server.", Icons.film, "Look again", focusRequester = first, onClick = loader::retry)
+                    Box(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) { PillButton("Grown-ups", Icons.lock, onClick = { asking = true }) }
+                }
                 else LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = G.safeTop + 4.dp, bottom = 90.dp)) {
                     item(key = "head") {
-                        Row(Modifier.fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             T(graph.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.page, Modifier.weight(1f))
                             T("Press the big round button to watch", Type.meta)
                         }
@@ -186,7 +196,7 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(w)) {
         val shape = RoundedCornerShape(G.rCard)
-        Focusable(onClick, modifier.size(w, w * 9 / 16).border(5.dp, if (focused) G.focus else Color.Transparent, shape), shape = shape, scale = 1.04f, ring = false,
+        Focusable(onClick, modifier.size(w, w * 9 / 16), shape = shape, scale = 1.04f, ring = false,
             onFocus = { focused = it; onFocus(it) }, label = "Play $name" + if (under.isNotEmpty()) ", $under" else "") { f ->
             Art((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.7f))))
@@ -194,8 +204,9 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
                 Icon(Icons.play, 24.dp, G.onFocus)
             }
             item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().height(5.dp)) }
+            if (f) Box(Modifier.fillMaxSize().border(5.dp, G.focus, shape))
         }
-        Gap(h = 8.dp)
+        Gap(h = 12.dp)
         T(name, Type.title, size = 20.sp, maxLines = 1, color = if (focused) G.ink else G.inkDim)
         if (under.isNotEmpty()) T(under, Type.meta, maxLines = 1)
     }
@@ -213,13 +224,13 @@ fun SimpleSetupScreen() {
     val first = remember { FocusRequester() }
     fun off(said: String) { settings.simpleMode = false; settings.pinTries = ""; step = null; Toast.show(said) }
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(520.dp)) {
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(440.dp)) {
             T("Simple mode", Type.page)
             Gap(h = 8.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                T("For a young child, or for anyone who finds the full app too much.", Type.body)
-                T("Large cards, and OK plays at once. No menus, no search, no settings.", Type.body)
-                T("Grown-ups, at the foot of the page, asks for your PIN and brings the full app back.", Type.body)
+                T("For a young child, or anyone who wants less.", Type.body)
+                T("Large cards, and OK plays at once. No menus, no search.", Type.body)
+                T("Your PIN, behind Grown-ups, brings the full app back.", Type.body)
             }
             Gap(h = 32.dp)
             if (settings.simpleMode) PillButton("Turn off Simple mode", Icons.lock, onClick = { step = "off" }, focusRequester = first)
@@ -246,19 +257,31 @@ fun SimpleSetupScreen() {
     LaunchedEffect(Unit) { first.focusSoon() }
 }
 
-/** Simple mode in small: a greeting, three big cards, one of them in focus. */
+/** Simple mode in small, with this profile's own films: the greeting, a row's name and three large cards, the first in focus. */
 @Composable
 private fun SimplePicture(modifier: Modifier) {
-    val card = RoundedCornerShape(G.rSmall)
-    Column(modifier.size(288.dp, 176.dp).background(G.ground, RoundedCornerShape(G.rCard)).border(1.dp, G.line, RoundedCornerShape(G.rCard)).padding(16.dp).semantics { contentDescription = "A picture of Simple mode: three large cards" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(96.dp, 8.dp).background(G.ink, CircleShape))
-        repeat(2) { r ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val graph = LocalGraph.current
+    val rows = remember { graph.memoryHome()?.let(::simpleRows).orEmpty() }
+    val cards = remember(rows) { rows.firstOrNull { it.items.size >= 3 }?.items?.take(3) ?: rows.flatMap { it.items }.take(3) }
+    val shape = RoundedCornerShape(G.rSmall)
+    Column(
+        modifier.width(336.dp).background(G.ground, RoundedCornerShape(G.rCard)).border(1.dp, G.line, RoundedCornerShape(G.rCard)).padding(16.dp).clearAndSetSemantics { contentDescription = "A picture of Simple mode: three large cards" },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        T(graph.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.title, maxLines = 1)
+        Column {
+            T("Carry on watching", Type.label, maxLines = 1)
+            Gap(h = 8.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) { i ->
-                    val here = r == 0 && i == 0
-                    Box(Modifier.size(77.dp, 48.dp).background(G.surfaceHi, card).then(if (here) Modifier.border(3.dp, G.focus, card) else Modifier), contentAlignment = Alignment.Center) { if (here) Icon(Icons.play, 18.dp, G.focus) }
+                    val item = cards.getOrNull(i)
+                    Box(Modifier.size(96.dp, 54.dp).then(if (i == 0) Modifier.border(3.dp, G.focus, shape) else Modifier).padding(if (i == 0) 3.dp else 0.dp).clip(shape), contentAlignment = Alignment.Center) {
+                        Art(item?.let { (it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl) ?: it.posterUrl } ?: "demo:still/${23 + i}/Preview", Modifier.fillMaxSize())
+                        if (i == 0) Box(Modifier.size(24.dp).clip(CircleShape).background(G.focus), contentAlignment = Alignment.Center) { Icon(Icons.play, 12.dp, G.onFocus) }
+                    }
                 }
             }
         }
+        cards.firstOrNull()?.let { T(if (it.isEpisode) it.seriesTitle ?: it.title else it.title, Type.label, maxLines = 1) }
     }
 }

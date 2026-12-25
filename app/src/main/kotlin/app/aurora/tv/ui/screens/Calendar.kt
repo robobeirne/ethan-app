@@ -33,7 +33,7 @@ import app.aurora.silo.CalendarEvent
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Centered
-import app.aurora.tv.ui.components.EmptyNote
+import app.aurora.tv.ui.components.EmptyPage
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -140,17 +140,19 @@ fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
                 else listOf("following" to "Shows you watch", "watchlist" to "My List", "all" to "Everything")
             choices.forEach { (k, label) -> Chip(label, selected = filter == k) { filter = k } }
         }
-        Gap(h = 12.dp)
+        Gap(h = 16.dp)
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.all { it.items.isEmpty() }) {
-                Centered {
-                    EmptyNote("Nothing coming up", when (filter) {
+                run {
+                    EmptyPage("Nothing coming up", when (filter) {
                         "following" -> "New episodes of shows you’re part way through show here. Try Everything for the whole library."
                         "watchlist" -> "Add a series or an upcoming film to My List to see its dates here."
                         else -> "Silo has no air dates or release dates in the next 30 days."
-                    })
+                    }, Icons.calendar, if (filter != "all") "Show everything" else if (films) "Browse films" else "Browse series", Modifier.padding(start = G.contentX, top = 24.dp), grab = false) {
+                        if (filter != "all") filter = "all" else nav.home(if (films) app.aurora.tv.ui.nav.Tab.Films else app.aurora.tv.ui.nav.Tab.Series)
+                    }
                 }
             } else DayRows(l.value, today) { e -> nav.go(Route.Details(e.target)) }
         }
@@ -186,13 +188,13 @@ private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (Calendar
         for (d in rest) { val last = out.lastOrNull(); if (last != null && d.items.size <= 2 && last.last().items.size <= 2) last.add(d) else out.add(mutableListOf(d)) }
         out
     }
-    app.aurora.tv.ui.components.RowPages(head = { 72.dp }) { inRow -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    app.aurora.tv.ui.components.RowPages(head = { 80.dp }) { inRow -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (hero != null) item(key = "hero") { EventHero(hero.date, hero.items.first(), today) { onOpen(hero.items.first()) } }
         rows.forEachIndexed { at, run ->
             item(key = run.first().date) {
                 Column {
                     // Every card stands as far below its row's top, so each row lands alike.
-                    if (run.size == 1 && (at > 0 || hero != null)) Gap(h = 24.dp)
+                    if (run.size == 1 && (at > 0 || hero != null)) Gap(h = 32.dp)
                     T(if (run.size > 1) (if (hero != null) "After that" else "Coming days") else dayHeading(run.first().date, today), Type.title, Modifier.padding(start = G.contentX))
                     Gap(h = 8.dp)
                     inRow { CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -237,12 +239,12 @@ private fun EventCard(e: CalendarEvent, day: String?, onClick: () -> Unit) {
     val name = episodeName(e)
     val spoken = listOfNotNull(e.title, day, name, line, flag, if (e.watched) "Watched" else null).joinToString(", ")
     Column(Modifier.width(150.dp)) {
-        if (day != null) { T(day, Type.meta, color = G.inkDim, maxLines = 1); Gap(h = 4.dp) }
+        if (day != null) { T(day, Type.meta, color = G.inkDim, maxLines = 1); Gap(h = 12.dp) }  // clear of the poster at its largest
         Focusable(onClick, Modifier.size(144.dp, 216.dp), label = spoken) { _ ->
             Art(e.posterUrl, Modifier.size(144.dp, 216.dp))
             flag?.let {
-                T(it, Type.caption, color = G.onAccent, maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(G.accent, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp))
+                T(it, Type.caption, color = G.onArt, maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(G.artShade.copy(alpha = 0.85f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp))
             }
             if (e.watched) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(G.artShade.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.check, 14.dp, G.onArt)

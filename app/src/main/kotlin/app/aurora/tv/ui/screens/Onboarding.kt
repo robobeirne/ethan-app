@@ -77,6 +77,11 @@ import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -239,11 +244,14 @@ fun SignInScreen(server: String, name: String?) {
 
     if (!usePassword) {
         var code by remember { mutableStateOf<app.aurora.silo.DeviceLoginStart?>(null) }
-        var status by remember { mutableStateOf("Waiting for you to approve…") }
+        var status by remember { mutableStateOf(WAITING) }
+        // Said over the new code when the last one was turned down.
+        var declined by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<Throwable?>(null) }
         var round by remember { mutableStateOf(0) }
         LaunchedEffect(round) {
-            failure = null
+            failure = null; code = null
+            status = if (declined) "The last code was declined on your phone. This is a new one." else WAITING
             try {
                 val start = graph.silo.startDeviceLogin(server)
                 code = start
@@ -251,7 +259,12 @@ fun SignInScreen(server: String, name: String?) {
                 var wait = start.interval.coerceAtLeast(2)
                 while (System.currentTimeMillis() < deadline) {
                     delay(wait * 1000L)
-                    val p = graph.silo.pollDeviceLogin(server, start.deviceCode)
+                    // One lost answer says nothing about the code, which is still good: ask again a little later.
+                    val p = try { graph.silo.pollDeviceLogin(server, start.deviceCode) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        if (e is SiloException && e.status in 400..499 && e.status != 429 && e.status != 408) break
+                        status = "Your server isn’t answering. Still trying…"; wait = (wait + 2).coerceAtMost(15); continue
+                    }
+                    if (status.startsWith("Your server")) status = WAITING
                     if (p.tokens != null) {
                         if (p.profileId.isNotEmpty() && p.profileToken.isNotEmpty()) {
                             graph.store.profileToken = p.profileToken
@@ -261,7 +274,7 @@ fun SignInScreen(server: String, name: String?) {
                         finish(); return@LaunchedEffect
                     }
                     when (p.status) {
-                        "denied", "rejected" -> { status = "Sign-in was declined on your phone."; return@LaunchedEffect }
+                        "denied", "rejected" -> { declined = true; round++; return@LaunchedEffect }
                         "expired" -> break
                     }
                     if (p.opened) status = "Code opened. Approve on your phone to finish."
@@ -273,28 +286,38 @@ fun SignInScreen(server: String, name: String?) {
         val help = "On your phone or computer, open the link or scan the code, then approve this Fire TV."
         OnboardingFrame("Sign in to ${name ?: "Silo"}", help) {
             val f = failure
-            when {
-                f != null -> ErrorPanel(f, onRetry = { round++ })
-                code == null -> Spinner()
-                else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    val c = code!!
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        T("1. Go to", Type.meta)
-                        T(c.verificationUri.removePrefix("http://").removePrefix("https://"), Type.title, maxLines = 2, modifier = Modifier.width(300.dp))
-                        Gap(h = 8.dp)
-                        T("2. Enter this code", Type.meta)
-                        T(c.userCode.chunked(4).joinToString(" "), Type.display, size = 40.sp, weight = FontWeight.ExtraBold)
-                        Gap(h = 4.dp)
-                        T(status, Type.meta, color = G.muted, modifier = Modifier.width(300.dp))
-                        Gap(h = 8.dp)
-                        val fr = remember { FocusRequester() }
-                        PillButton("Use a password instead", onClick = { usePassword = true }, focusRequester = fr)
-                        PillButton("Use another server", onClick = otherServer)
-                        LaunchedEffect(Unit) { fr.focusSoon() }
+            val c = code
+            val fr = remember { FocusRequester() }
+            val again = remember { FocusRequester() }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        f != null -> {
+                            T("Can’t get a code", Type.title)
+                            T(friendly(f), Type.meta, maxLines = 4)
+                            Gap(h = 8.dp)
+                            PillButton("Try again", Icons.restart, onClick = { round++ }, focusRequester = again)
+                        }
+                        // The place of the code is kept, so the buttons under it never move.
+                        c == null -> Box(Modifier.height(168.dp), contentAlignment = Alignment.CenterStart) { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(24.dp); Gap(w = 12.dp); T("Asking for a code…", Type.meta) } }
+                        else -> {
+                            T("1. Go to", Type.meta)
+                            T(c.verificationUri.removePrefix("http://").removePrefix("https://"), Type.title, maxLines = 2)
+                            Gap(h = 8.dp)
+                            T("2. Enter this code", Type.meta)
+                            T(c.userCode.chunked(4).joinToString(" "), Type.display, size = 40.sp, weight = FontWeight.ExtraBold)
+                            Gap(h = 4.dp)
+                            T(status, Type.meta, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = G.inkDim, maxLines = 2)
+                        }
                     }
-                    QrCode(c.verificationUriComplete, Modifier.size(180.dp))
+                    Gap(h = 8.dp)
+                    // The other ways in stand on every state of the page.
+                    PillButton("Use a password instead", onClick = { usePassword = true }, focusRequester = fr)
+                    PillButton("Use another server", onClick = otherServer)
                 }
+                if (c != null && f == null) QrCode(c.verificationUriComplete, Modifier.size(180.dp))
             }
+            LaunchedEffect(f != null) { if (f != null) again.focusSoon() else fr.focusSoon() }
         }
     } else {
         var user by rememberSaveable { mutableStateOf("") }
@@ -360,12 +383,21 @@ fun ProfilesScreen() {
 
     fun choose(p: Profile, token: String? = null) = become(graph, nav, p, token)
 
+    val leaving: @Composable () -> Unit = {
+        PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
+            val leave: () -> Unit = { scope.launch { if (graph.demo) graph.enterDemo(false) else runCatching { graph.silo.logout() }; nav.reset(Route.Connect) } }
+            if (graph.demo) leave()
+            else app.aurora.tv.ui.components.Confirm.ask("Sign out of this TV?", "Everyone here will need the username and password, or a code, to come back.", "Sign out" to leave, stay = "Stay signed in")
+        })
+    }
+
     // The sky wears the colour of the profile in focus: move along the row and the light follows.
     var lit by remember { mutableStateOf<Color?>(null) }
     app.aurora.tv.ui.theme.SkyBox(drift = true, tint = lit) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner() }
-            is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
+            // A server that moved is mended by signing out and typing its new address, so that way stands here too.
+            is Load.Failed -> Centered { Column(horizontalAlignment = Alignment.CenterHorizontally) { ErrorPanel(l.error, loader::retry); Gap(h = 16.dp); leaving() } }
             is Load.Ready -> {
                 val first = remember { FocusRequester() }
                 var held by remember { mutableStateOf(false) }
@@ -396,11 +428,7 @@ fun ProfilesScreen() {
                         }
                     }
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
-                        val leave: () -> Unit = { scope.launch { if (graph.demo) graph.enterDemo(false) else runCatching { graph.silo.logout() }; nav.reset(Route.Connect) } }
-                        if (graph.demo) leave()
-                        else app.aurora.tv.ui.components.Confirm.ask("Sign out of this TV?", "Everyone here will need the username and password, or a code, to come back.", "Sign out" to leave, stay = "Stay signed in")
-                    })
+                    leaving()
                 }
                 // A first request made while the page before is still turning away can fail, and then nothing holds focus:
                 // on the Cube Back did nothing until a direction key was pressed. Ask until the page holds it, for up to 3 s.
@@ -454,7 +482,7 @@ internal fun ProfileTile(p: Profile, fr: FocusRequester?, size: Dp, note: String
             // The lock hangs on the rim, outside the ring's clip, so the name under the face stays on its middle.
             if (p.hasPin) app.aurora.tv.ui.components.LockBadge(size, Modifier.align(Alignment.BottomEnd))
         }
-        Gap(h = 12.dp)
+        Gap(h = if (size < 100.dp) 8.dp else 12.dp)
         T(p.name, if (size < 100.dp) Type.label else Type.title, color = if (focused) G.ink else G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
         if (line != null) T(line, Type.caption, Modifier.wrapContentWidth(unbounded = true), color = if (note != null) G.accent else G.muted, maxLines = 1)
     }
@@ -464,8 +492,9 @@ internal fun ProfileTile(p: Profile, fr: FocusRequester?, size: Dp, note: String
 @Composable
 internal fun BrandMark(modifier: Modifier = Modifier, size: Dp = 30.dp) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.mark), null, Modifier.size(size))
-        Gap(w = size / 3)
+        // The drawing keeps air round itself: cut away here, so the mark stands on the page's edge and close to the name.
+        Box(Modifier.size(size * 0.46f, size), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.mark), null, Modifier.requiredSize(size).offset(x = -size * 0.028f)) }
+        Gap(w = size * 0.26f)
         T(Brand.MARK, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.ExtraBold)
         if (Brand.TAG.isNotEmpty()) {
             Gap(w = 8.dp)
@@ -473,6 +502,8 @@ internal fun BrandMark(modifier: Modifier = Modifier, size: Dp = 30.dp) {
         }
     }
 }
+
+private const val WAITING = "Waiting for you to approve…"
 
 /** What a PIN check came to. Wrong guesses count on the server; five lock the profile for five minutes. */
 sealed interface PinOutcome {
@@ -495,25 +526,46 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val pause = pinPause(ProfileTries.now[p.id].orEmpty())
+    val shut = pause > 0
     fun submit() {
-        if (busy || pin.isEmpty()) return
+        if (busy || shut || pin.isEmpty()) return
         busy = true
         scope.launch {
             when (val r = verify(pin)) {
-                PinOutcome.Ok -> {}
-                PinOutcome.Wrong -> { message = "Wrong PIN. Try again."; delay(350); pin = "" }
-                PinOutcome.Locked -> { message = "Too many tries. ${p.name}’s profile is locked for five minutes."; pin = "" }
+                PinOutcome.Ok -> ProfileTries.now.remove(p.id)
+                PinOutcome.Wrong -> {
+                    val left = ProfileTries.wrong(p.id)
+                    message = if (left <= 0) null else if (left == 1) "Wrong PIN. One try left." else "Wrong PIN. $left tries left."
+                    delay(350); pin = ""
+                }
+                PinOutcome.Locked -> { ProfileTries.lock(p.id); message = null; pin = "" }
                 is PinOutcome.Problem -> message = r.message
             }
             busy = false
         }
     }
     CodePad(
-        message ?: "Enter ${p.name}’s PIN", wrong = message != null, typed = if (pin.length > 12) pin.take(12) else pin, slots = maxOf(knownLength ?: 4, minOf(pin.length, 12)),
+        if (shut) "Too many tries. Wait ${PinTries.words(pause)}." else message ?: "Enter ${p.name}’s PIN",
+        wrong = shut || message != null, typed = if (pin.length > 12) pin.take(12) else pin, slots = maxOf(knownLength ?: 4, minOf(pin.length, 12)),
         onDigit = { d -> if (!busy && pin.length < MAX_PIN) { message = null; pin += d; if (knownLength != null && pin.length == knownLength) submit() } },
         onDelete = { pin = pin.dropLast(1); message = null }, onCancel = onCancel,
-        foot = if (busy) "Checking…" else "Press Unlock when done. Back cancels.", done = "Unlock", onDone = ::submit,
+        foot = if (shut) "The pad opens again by itself." else if (busy) "Checking…" else "Press Unlock when done. Back cancels.", done = "Unlock", onDone = ::submit, closed = shut,
     )
+}
+
+/** Wrong guesses at each profile's own PIN. Silo counts them too and shuts the profile for five minutes at the fifth: the pad says so before and after. */
+internal object ProfileTries {
+    val now = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    fun lock(id: String) { now[id] = "${PinTries.FREE}:${pinClock() + PinTries.NEXT_MS}" }
+    /** One more wrong guess. The tries that are left. */
+    fun wrong(id: String): Int {
+        val (n, until) = now[id].orEmpty().split(':').let { (it.getOrNull(0)?.toIntOrNull() ?: 0) to (it.getOrNull(1)?.toLongOrNull() ?: 0L) }
+        // A lock that has run out starts the count again, as it does on the server.
+        val next = if (until > 0L) 1 else n + 1
+        if (next >= PinTries.FREE) lock(id) else now[id] = "$next:0"
+        return PinTries.FREE - next
+    }
 }
 
 /** The username and the password as two boxes. [at] is the one the keyboard types in. */

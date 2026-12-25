@@ -43,7 +43,7 @@ import app.aurora.tv.OwnRows
 import app.aurora.tv.Settings
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Centered
-import app.aurora.tv.ui.components.EmptyNote
+import app.aurora.tv.ui.components.EmptyPage
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -166,6 +166,7 @@ fun SeeAllTile(count: Int?, rowTitle: String, width: Dp, height: Dp, modifier: M
 @Composable
 fun RowGridScreen(id: String, title: String) {
     val graph = LocalGraph.current
+    val nav = LocalNav.current
     val row = remember(id) { RowShelf.get(id) }
     val loader = rememberLoader(id to graph.demo) {
         val r = row ?: return@rememberLoader emptyList<Item>()
@@ -179,7 +180,9 @@ fun RowGridScreen(id: String, title: String) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Centered { EmptyNote("This row has moved on", "Press Back and open it from Home again.") } else {
+            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.fillMaxSize().padding(start = G.contentX, top = G.safeTop + 8.dp)) {
+                Column { T(title, Type.page); EmptyPage("This row has moved on", "Home has a fresh one in its place.", Icons.home, "Go to Home", Modifier.padding(top = 48.dp)) { nav.home(app.aurora.tv.ui.nav.Tab.Home) } }
+            } else {
                 PosterGrid(title, l.value, loader::retry, firstFocus = first, subtitle = titlesLabel(l.value.size))
                 LaunchedEffect(Unit) { first.focusSoon() }
             }

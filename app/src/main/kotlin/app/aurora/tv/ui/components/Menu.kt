@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Catalog
 import app.aurora.silo.HomeSection
@@ -80,14 +86,28 @@ object MyList {
     }
 }
 
+/** The title's facts in the panel's own ink: the line over a hero is lit for dark art, and vanishes on paper. */
+@Composable
+private fun MenuFacts(item: Item, modifier: Modifier) {
+    val graph = app.aurora.tv.LocalGraph.current
+    val year = (item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull())?.toString()
+    val length = item.seasonCount?.takeIf { item.isSeries }?.let { if (it == 1) "1 season" else "$it seasons" } ?: runtimeText(item.totalSeconds).takeIf { it.isNotEmpty() }
+    val facts = if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title) else listOfNotNull(year, length, item.contentRating, qualityBadge(item)?.takeIf { it == "4K" })
+    val best = item.allRatings.firstOrNull { it.source == "imdb" }?.takeIf { !item.isEpisode && !graph.kids && graph.settings.showScores }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        facts.forEach { T(it, Type.meta, color = G.inkDim, maxLines = 1) }
+        best?.let { T("${it.display.ifBlank { it.score.toInt().toString() }} IMDb", Type.meta, color = G.inkDim, maxLines = 1) }
+    }
+}
+
 /**
  * A side panel of actions for one title, opened by holding OK or pressing
  * Menu. Back or any action closes it. Every list in the app offers the same
  * actions, so a title can always be tidied away from where it is.
  */
 @Composable
-fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
-    SideShade(item != null, 372.dp)
+fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = Side.Panel {
+    Side.Ground(item != null, 372.dp)
     AnimatedVisibility(
         item != null, Modifier.fillMaxSize(),
         enter = sideIn(),
@@ -95,6 +115,9 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
     ) {
         val it = item ?: return@AnimatedVisibility
         val first = remember { FocusRequester() }
+        // The last change made stands first while it can still be taken back.
+        val undo = remember { Undo.text }?.let { t -> MenuAction("Undo: ${t.replaceFirstChar(Char::lowercase)}", Icons.restart, apart = false) { Undo.take() } }
+        val lines = listOfNotNull(undo) + actions
         // The card that opened this panel: a question one of its actions asks returns focus there.
         val opener = remember { FocusTrail.last }
         androidx.compose.runtime.DisposableEffect(Unit) { FocusTrail.origin = opener; onDispose { if (FocusTrail.origin === opener) FocusTrail.origin = null } }
@@ -103,22 +126,23 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Column(
                 Modifier.fillMaxHeight().width(372.dp)
-                    .modal()
+                    .modal().semantics { paneTitle = "Actions for ${it.title}" }
                     // Long menus scroll: the last line is as reachable as the first.
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = G.safeTop),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TitleArt(it, maxWidth = 220.dp, height = 48.dp, modifier = Modifier.padding(start = 16.dp))
+                // In plain type: the page behind may be showing the title's own lettering.
+                T(if (it.isEpisode) it.seriesTitle ?: it.title else it.title, Type.title, Modifier.padding(start = 16.dp).semantics { heading() }, maxLines = 2)
                 Gap(h = 4.dp)
-                FactLine(it, Modifier.padding(start = 16.dp))
+                MenuFacts(it, Modifier.padding(start = 16.dp))
                 Gap(h = 8.dp)
-                actions.forEachIndexed { i, a ->
-                    if (a.apart) Gap(h = 8.dp)
+                lines.forEachIndexed { i, a ->
+                    if (a.apart || undo != null && i == 1) Gap(h = 8.dp)
                     Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                         focusRequester = if (i == 0) first else null) { f ->
                         Row(
-                            Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { a.icon?.let { ic -> Icon(ic, 18.dp, if (f) G.onFocus else G.inkDim) } }
@@ -210,8 +234,8 @@ fun OptionPanel(
     /** A second, smaller line under an option's name, by value. A row with one stands taller. */
     notes: Map<String, String> = emptyMap(),
     onClose: () -> Unit,
-) {
-    SideShade(title != null, 320.dp)
+) = Side.Panel {
+    Side.Ground(title != null, 320.dp)
     AnimatedVisibility(
         title != null, Modifier.fillMaxSize(),
         enter = sideIn(),
@@ -221,15 +245,17 @@ fun OptionPanel(
         BackHandler { onClose() }
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxHeight().width(320.dp).padding(top = G.safeTop + 8.dp, start = 24.dp, end = 24.dp)) {
-                T(title.orEmpty(), Type.title)
+            Column(Modifier.fillMaxHeight().width(320.dp).semantics { paneTitle = title.orEmpty() }.padding(top = G.safeTop + 8.dp, start = 24.dp, end = 24.dp)) {
+                T(title.orEmpty(), Type.title, Modifier.semantics { heading() }, maxLines = 2)
                 Gap(h = 12.dp)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.modal(), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
                     items(options.size) { i ->
                         val (value, label) = options[i]
                         val isSel = value == selected || (selected == null && i == 0)
                         val ticked = if (checked != null) value in checked else isSel && ticks
-                        Focusable({ onPick(value); if (checked == null) onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
+                        Focusable({ onPick(value); if (checked == null) onClose() },
+                            // The tick is a picture: said aloud, with where this one stands among the others.
+                            Modifier.fillMaxWidth().semantics { if (checked == null && ticks) this.selected = ticked; stateDescription = if (ticked && checked == null) "Chosen, ${i + 1} of ${options.size}" else "${i + 1} of ${options.size}" }, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                             focusRequester = if (isSel) sel else null, label = if (checked != null) "$label, ${if (ticked) "in" else "not in"}" else null) { f ->
                             val note = notes[value]
                             Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -298,7 +324,7 @@ object Confirm {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.graphicsLayer { alpha = rise.value.coerceIn(0f, 1f); val z = 0.94f + 0.06f * rise.value; scaleX = z; scaleY = z }
-                    .width(520.dp).background(G.panel, RoundedCornerShape(G.rPanel)).padding(32.dp)
+                    .width(520.dp).semantics { paneTitle = a.title }.background(G.panel, RoundedCornerShape(G.rPanel)).padding(32.dp)
                     .focusProperties { onExit = { cancelFocusChange() } }.focusGroup(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

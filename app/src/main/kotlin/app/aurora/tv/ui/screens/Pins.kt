@@ -169,7 +169,7 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, guard: Settings? = null, r
     val pause = if (guard == null) 0L else pinPause(guard.pinTries)
     val shut = pause > 0
     CodePad(
-        if (shut) "Too many tries. Try again in ${PinTries.words(pause)}." else message ?: title, wrong = shut || message != null, typed = pin, slots = SimpleLock.DIGITS,
+        if (shut) "Too many tries. Wait ${PinTries.words(pause)}." else message ?: title, wrong = shut || message != null, typed = pin, slots = SimpleLock.DIGITS,
         onDigit = { d ->
             if (pin.length < SimpleLock.DIGITS) {
                 message = null; pin += d
