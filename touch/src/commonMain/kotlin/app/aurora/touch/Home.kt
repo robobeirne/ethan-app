@@ -279,7 +279,9 @@ internal fun HeadOver(featured: Item?, width: Int, head: Dp, header: @Composable
 internal fun NeonSunrise(modifier: Modifier, high: Dp, line: Float, r: Dp, mid: Boolean = false) {
     if (G.scene != Scene.Horizon) return
     // The sun and its road fade as one: nothing of them has an edge, and the road is gone before the name stands on it.
-    Box(modifier.fillMaxWidth().height(high).fade(Brush.verticalGradient(0f to Color.Transparent, 0.06f to Color.Black, line + (1f - line) * 0.25f to Color.Black, 1f to Color.Transparent)).drawWithCache {
+    Box(modifier.fillMaxWidth().height(high).fade(Brush.verticalGradient(0f to Color.Transparent, 0.06f to Color.Black, line + (1f - line) * 0.25f to Color.Black, 1f to Color.Transparent))
+        // On a tablet the buttons stand at the left: the road comes out of the dark beside them, and strikes none.
+        .then(if (mid) Modifier else Modifier.fade(Brush.horizontalGradient(0.46f to Color.Transparent, 0.64f to Color.Black))).drawWithCache {
         val marks = app.aurora.silo.look.Scenery.sunrise(size.width / density, high.value, line, r.value, if (mid) 0.5f else 0.80f)
         val art = androidx.compose.ui.graphics.ImageBitmap(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
         androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(art), size) { marks(marks) }

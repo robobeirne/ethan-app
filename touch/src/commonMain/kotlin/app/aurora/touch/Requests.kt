@@ -236,7 +236,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                 }
                 error?.let { Gap(h = 8.dp); T(it, Type.meta, color = G.poor) }
                 Gap(h = 16.dp)
-                T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 3)
+                T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 8)
                 Gap(h = 24.dp)
             }
         }
