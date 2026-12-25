@@ -35,6 +35,30 @@ class RoundThreeRulesTest {
         assertTrue(mine.says(one)); assertFalse(mine.says(two), "it is said once")
     }
 
+    @Test fun aSearchIsRememberedForOneProfileAndALittleWhile() {
+        val time = kotlin.time.TestTimeSource()
+        val env = object : TouchEnv {
+            override val brandName = "Test"; override val builtInServer = ""; override val version = "1"
+            override val store = app.aurora.silo.InMemorySessionStore("test")
+            override val silo get() = error("no server here"); override val demoCatalog get() = error("no library here")
+            override var demo = false
+            override val playbacks = kotlinx.coroutines.flow.MutableStateFlow(0)
+            override fun play(item: Item, request: app.aurora.silo.PlayRequest) = Unit
+        }
+        val found = listOf(Item("m1", "movie", "Harbour Lights"))
+        val was = SearchMemo.clock
+        try {
+            SearchMemo.clock = time
+            env.store.profile = app.aurora.silo.Profile("p1", "Sam"); SearchMemo.put(env, "harbour", found)
+            assertEquals(found, SearchMemo.get(env, "harbour")); assertNull(SearchMemo.get(env, "harb"))
+            env.store.profile = app.aurora.silo.Profile("p2", "Robin"); assertNull(SearchMemo.get(env, "harbour"), "the next profile asks for itself")
+            env.store.profile = app.aurora.silo.Profile("p1", "Sam"); env.demo = true; assertNull(SearchMemo.get(env, "harbour"), "nor does the demo show it"); env.demo = false
+            assertEquals(found, SearchMemo.get(env, "harbour"))
+            time += kotlin.time.Duration.parse("121s"); assertNull(SearchMemo.get(env, "harbour"), "what is on the server changes")
+            SearchMemo.put(env, "harbour", found); clearTheTable(); assertNull(SearchMemo.get(env, "harbour"), "gone at a switch and at sign-out")
+        } finally { SearchMemo.clock = was; SearchMemo.clear() }
+    }
+
     @Test fun aBoxSetGoesOnByTheDayEachCameOut() {
         val set = app.aurora.silo.BoxSet("b", items = listOf(Item("c", "movie", "C", releaseDate = "2010-01-01"), Item("a", "movie", "A", releaseDate = "2001-05-01"), Item("b", "movie", "B", releaseDate = "2004-05-01")))
         assertEquals("b", set.after("a")?.id); assertEquals("c", set.after("b")?.id); assertNull(set.after("c")); assertNull(set.after("nobody"))

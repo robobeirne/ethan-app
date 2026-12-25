@@ -448,18 +448,19 @@ private fun <K> FilterChip(p: FilterPart<K>, open: Boolean, onOpen: (Boolean) ->
     val roomy = isWide(with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }) && windowHigh() >= 480
     Box {
         if (p.held) app.aurora.touch.design.HeldChip(p.word, p::off) { onOpen(true) } else Chip(p.word, opens = true) { onOpen(true) }
-        if (roomy) ChoiceMenu(open, p.options, p.now, p.pick) { onOpen(false) }
+        if (roomy) ChoiceMenu(open, p.title, p.options, p.now, p.pick) { onOpen(false) }
     }
     if (!roomy) ChoiceSheet(if (open) p.title else null, p.options, p.now, p.pick) { onOpen(false) }
 }
 
 /** The list of a chip, at the chip. A long one stands in two or three columns, all of it in view. */
 @Composable
-private fun <K> ChoiceMenu(open: Boolean, options: List<Pair<K, String>>, now: K, onPick: (K) -> Unit, onClose: () -> Unit) {
+private fun <K> ChoiceMenu(open: Boolean, title: String, options: List<Pair<K, String>>, now: K, onPick: (K) -> Unit, onClose: () -> Unit) {
     val rows = ((windowHigh() - 240) / 48).coerceIn(4, 9)
     val columns = ((options.size + rows - 1) / rows).coerceIn(1, 3)
     val deep = (options.size + columns - 1) / columns
     androidx.compose.material3.DropdownMenu(open, onClose, containerColor = G.surface, shape = RoundedCornerShape(G.rPanel)) {
+        T(title, Type.label, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() }, color = G.inkDim)
         Row(Modifier.padding(horizontal = 8.dp)) {
             options.chunked(deep).forEach { line -> Column(Modifier.width(if (columns == 1) 264.dp else 200.dp)) {
                 line.forEach { (k, word) ->
