@@ -382,7 +382,7 @@ abstract class PlayerControlsBase(private val device: String) {
         var played = ""; var saved: Pair<String, Boolean>? = null
         val film = Item("m1", "movie", "Harbour Lights", year = 2021, posterUrl = "demo:poster/5/Harbour Lights")
         val desk = PlayerDesk(titlesOf = { listOf(film) }, about = { it.copy(overview = "A keeper leaves the lamp dark for one night, and the town finds out who was counting on it.", runtime = 104, genres = listOf("Drama", "Mystery")) }, play = { played = it.id }, list = { i, on -> saved = i.id to on })
-        rule.setContent { TouchTheme { Film { PlayerControls(st, true, ChromeActions()) { p = it }; p?.let { PlayerPanel(it, st, ChromeActions(), { n -> p = n }, sound, subs, desk) } } } }
+        rule.setContent { TouchTheme { Film { PlayerControls(st, p == null || device == "tablet", ChromeActions()) { p = it }; p?.let { PlayerPanel(it, st, ChromeActions(), { n -> p = n }, sound, subs, desk) } } } }
         snap("paused")
         rule.onNodeWithContentDescription("Who is in it").performClick()
         snap("cast")
@@ -492,7 +492,7 @@ abstract class UprightPlayerBase(private val device: String) {
     @get:Rule val rule = createComposeRule()
     private val state = ChromeState(
         title = "Night Signal", detail = "S1:E1  ·  First Light  ·  Ends 22:41", playing = true, positionMs = 1_234_000, durationMs = 3_100_000, bufferedMs = 1_500_000,
-        episode = true, quality = "1080p", smallWindow = true, chapters = listOf("Cold open", "The harbour", "Low tide").mapIndexed { i, t -> Chapter(i, t, i * 600.0, (i + 1) * 600.0) },
+        episode = true, quality = "1080p", smallWindow = true, logo = "demo:logo/7/Night Signal", chapters = listOf("Cold open", "The harbour", "Low tide").mapIndexed { i, t -> Chapter(i, t, i * 600.0, (i + 1) * 600.0) },
     )
     private val sound = listOf(TrackChoice("English · 5.1", true) {}, TrackChoice("French · Stereo", false) {})
     private val subs = listOf(TrackChoice("Off", false) {}, TrackChoice("English · SDH", true) {}, TrackChoice("French", false) {})
@@ -560,7 +560,7 @@ abstract class UprightPlayerBase(private val device: String) {
         var touches by mutableStateOf(false)
         rule.setContent { TouchTheme(stage = true) { Page(state, over = {
             if (touches) Box(Modifier.fillMaxSize().background(Color(0x99000000)).padding(16.dp), contentAlignment = Alignment.Center) { TouchesCard(Modifier) {} }
-            else NextUpCard("Night Signal  ·  S1:E2  ·  Low Tide", 9, false, {}, {}, Modifier.align(Alignment.BottomCenter).padding(12.dp).widthIn(max = 560.dp).fillMaxWidth(), upright = true)
+            else NextUpCard("Night Signal  ·  S1:E2  ·  Low Tide", 9, false, {}, {}, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 560.dp).fillMaxWidth(), upright = true)
         }) } }
         rule.onNodeWithText("Watch the credits").assertIsDisplayed()
         snap("upright-next")

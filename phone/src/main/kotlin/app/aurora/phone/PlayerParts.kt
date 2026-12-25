@@ -27,11 +27,9 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -172,7 +170,8 @@ internal fun EpisodesPanel(desk: PlayerDesk, onDone: () -> Unit) {
                 else Reading(at, { desk.episodes(at) }) { list ->
                     val here = list.indexOfFirst { it.id == now?.id }
                     if (list.isEmpty()) T("No episodes on your server in this season.", Type.body, Modifier.padding(8.dp))
-                    LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = here.coerceAtLeast(0)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val rows = rememberLazyListState(initialFirstVisibleItemIndex = here.coerceAtLeast(0))
+                    LazyColumn(Modifier.footFades(rows), state = rows, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(list, key = { _, e -> e.id }) { i, e -> StillRow(e, desk, here = i == here, veiled = app.aurora.touch.Roaming.hideEpisodeImages && i != here && !e.played && e.progress == null, name = e.title, under = listOfNotNull(e.episodeLabel, (e.totalSeconds / 60).toInt().takeIf { it > 0 }?.let { "$it min" }).joinToString("  ·  ")) { if (i != here) desk.play(e); onDone() } }
                     }
                 }
@@ -187,7 +186,8 @@ private const val OTHERS = Int.MIN_VALUE
 @Composable
 internal fun OthersPanel(desk: PlayerDesk, onDone: () -> Unit) = Reading("others", desk.others) { list ->
     if (list.isEmpty()) T("Nothing else begun. Films and series you start show here.", Type.body, Modifier.padding(8.dp))
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val rows = rememberLazyListState()
+    LazyColumn(Modifier.footFades(rows), state = rows, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(list, key = { _, e -> e.id }) { _, e ->
             StillRow(e, desk, false, name = if (e.isEpisode) e.seriesTitle ?: e.title else e.title, under = e.episodeLabel?.takeIf { e.isEpisode } ?: listOfNotNull(e.year?.toString(), if (e.isSeries) "Series" else "Film").joinToString("  ·  ")) { desk.play(e); onDone() }
         }
@@ -229,7 +229,7 @@ private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
 /** Off, the minutes, or the end of what plays. */
 @Composable
 internal fun SleepPanel(desk: PlayerDesk, onDone: () -> Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column(Modifier.rolls()) {
         T("The picture dims, then playback stops. Your place is saved.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted)
         fun set(v: Int?) { desk.setSleep(v); onDone() }
         ChoiceRow("Off", desk.sleep == null, "Sleep timer") { set(null) }
@@ -241,7 +241,7 @@ internal fun SleepPanel(desk: PlayerDesk, onDone: () -> Unit) {
 /** Size, colour, ground and height, each a row of choices. The film shows every change at once. */
 @Composable
 internal fun LookPanel() {
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column(Modifier.rolls()) {
         Head("Size", first = true)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val at = SUB_SIZES.indexOf(Prefs.subSize).coerceAtLeast(0)
@@ -295,7 +295,7 @@ private fun StepButton(text: String, size: Int, name: String, on: Boolean, onCli
 @Composable
 internal fun TimingPanel(desk: PlayerDesk) {
     val haptic = LocalHapticFeedback.current
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.rolls().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         T(SubtitleDelay.text(desk.delayMs), Type.headline, color = G.ink)
         T("Words before the speech? Move them later. Words after the speech? Move them earlier.", Type.caption, color = G.inkDim)
         SubtitleDelay.steps.chunked(2).forEach { pair ->
@@ -322,7 +322,7 @@ internal fun FindPanel(desk: PlayerDesk, onDone: () -> Unit) {
     var fault by remember { mutableStateOf<String?>(null) }
     val first = remember { SubtitleLanguages.first(java.util.Locale.getDefault().language.ifBlank { null }, desk.item?.originalLanguage) }
     val l = language
-    if (l == null) Column(Modifier.verticalScroll(rememberScrollState())) {
+    if (l == null) Column(Modifier.rolls()) {
         T("Which language?", Type.meta, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), color = G.muted)
         first.forEach { c -> LeadRow(languageName(c).ifBlank { c }, null) { language = c } }
         if (!all) LeadRow("More languages", null) { all = true }
@@ -398,7 +398,7 @@ private fun kindLine(i: Item) = listOfNotNull(i.year?.toString(), if (i.isSeries
 
 /** A title met in the player: what it is, and Play. The film that runs goes on until then. */
 @Composable
-private fun AboutTitle(first: Item, from: String, desk: PlayerDesk, onBack: () -> Unit, onDone: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) {
+private fun AboutTitle(first: Item, from: String, desk: PlayerDesk, onBack: () -> Unit, onDone: () -> Unit) = Column(Modifier.rolls()) {
     // The words in the list are on screen at once; the plot and the length follow.
     var i by remember(first.id) { mutableStateOf(first) }
     var listed by remember(first.id) { mutableStateOf(desk.listed(first)) }

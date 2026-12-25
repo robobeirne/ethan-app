@@ -10,6 +10,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -37,10 +40,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -228,7 +234,7 @@ private fun PanelFrame(
                 .width(wide)
                 .onSizeChanged { slide.travel = it.height + if (sheet) 0 else gap }
                 .graphicsLayer { val o = slide.out.value; if (still) alpha = (1f - o).coerceIn(0f, 1f) else translationY = o * slide.travel * if (slide.high) -1f else 1f }
-                .clip(shape).background(if (sheet) G.panel else G.panel.copy(alpha = GLASS)).border(1.dp, Color(0x24FFFFFF), shape)
+                .clip(shape).background(if (sheet) G.panel.copy(alpha = 1f) else G.panel.copy(alpha = GLASS)).border(1.dp, Color(0x24FFFFFF), shape)
                 // Eats a tap beside a row. Not a button: a screen reader would read the whole panel as one.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .draggable(rememberDraggableState { slide.pull(it) }, Orientation.Vertical, onDragStopped = { slide.let(it) })
@@ -265,19 +271,22 @@ private fun PanelBody(
 ) = Column {
     val done = { onPanel(null) }
     when (panel) {
-        ChromePanel.Speed -> Column(Modifier.verticalScroll(rememberScrollState())) {
+        ChromePanel.Speed -> Column(Modifier.rolls()) {
             SPEEDS.forEach { s -> ChoiceRow(speedText(s), s == state.speed, "Speed") { actions.setSpeed(s); done() } }
         }
         // Opened at the chapter that plays: a long film has thirty.
-        ChromePanel.Chapters -> LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = (state.chapterNow - 1).coerceAtLeast(0))) {
-            itemsIndexed(state.chapters) { i, c ->
-                ChoiceRow(clockText((c.start * 1000).toLong()) + "   " + c.title.ifBlank { "Chapter ${i + 1}" }, i == state.chapterNow, "Chapter") { actions.seekTo((c.start * 1000).toLong()); done() }
+        ChromePanel.Chapters -> {
+            val list = rememberLazyListState(initialFirstVisibleItemIndex = (state.chapterNow - 1).coerceAtLeast(0))
+            LazyColumn(Modifier.footFades(list), state = list) {
+                itemsIndexed(state.chapters) { i, c ->
+                    ChoiceRow(clockText((c.start * 1000).toLong()) + "   " + c.title.ifBlank { "Chapter ${i + 1}" }, i == state.chapterNow, "Chapter") { actions.seekTo((c.start * 1000).toLong()); done() }
+                }
             }
         }
         ChromePanel.Tracks -> if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { SoundSide(sound, desk, done) }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { SubtitleSide(subtitles, desk, onPanel) }
-        } else Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).rolls()) { SoundSide(sound, desk, done) }
+            Column(Modifier.weight(1f).rolls()) { SubtitleSide(subtitles, desk, onPanel) }
+        } else Column(Modifier.rolls()) {
             SoundSide(sound, desk, done)
             Spacer(Modifier.height(12.dp))
             SubtitleSide(subtitles, desk, onPanel)
@@ -346,15 +355,26 @@ internal fun QualityPanel(q: QualityDesk?, wide: Boolean, done: () -> Unit) {
     if (wide) Column {
         now()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { sizes() }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Head("Versions on your server", first = true); files(); holds() }
+            Column(Modifier.weight(1f).rolls()) { sizes() }
+            Column(Modifier.weight(1f).rolls()) { Head("Versions on your server", first = true); files(); holds() }
         }
-    } else Column(Modifier.verticalScroll(rememberScrollState())) {
+    } else Column(Modifier.rolls()) {
         now(); sizes()
         if (q.files.size > 1) { Head("Versions on your server"); files() }
         holds()
     }
 }
+
+/** The foot melts away while there is more below it, so a list that goes on never looks cut off. */
+internal fun Modifier.footFades(of: ScrollableState): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val h = 32.dp.toPx()
+    if (of.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height), topLeft = Offset(0f, size.height - h), size = Size(size.width, h), blendMode = BlendMode.DstIn)
+}
+
+/** A column that scrolls where it must, and shows when it does. */
+@Composable
+internal fun Modifier.rolls(): Modifier { val s = rememberScrollState(); return footFades(s).verticalScroll(s) }
 
 @Composable
 internal fun Head(text: String, first: Boolean = false) =

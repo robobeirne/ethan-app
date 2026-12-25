@@ -20,10 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -39,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.aurora.touch.Art
 import app.aurora.touch.EpisodeEnd
 import app.aurora.touch.PictureTouches
 import app.aurora.touch.design.G
@@ -78,7 +78,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
             val high = maxHeight
             val roomy = high >= 460.dp
             Column(
-                Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = high).padding(bottom = 8.dp),
+                Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxWidth().rolls().heightIn(min = high).padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.fillMaxWidth()) {
@@ -89,8 +89,12 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                         Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
                     }
                     Column(Modifier.padding(start = EDGE, end = EDGE, top = if (roomy) 16.dp else 8.dp)) {
-                        T(state.title, Type.lead, Modifier.semantics { heading() }, color = G.ink, maxLines = 1)
-                        state.detail?.let { T(it, Type.meta, Modifier.padding(top = 2.dp), color = G.inkDim, maxLines = 1) }
+                        // With room, the film carries its own lettering, playing or not: nothing moves when it stops.
+                        if (roomy && state.logo != null) Art(
+                            state.logo, state.title, Modifier.widthIn(max = 260.dp).fillMaxWidth().height(56.dp).semantics { contentDescription = state.title; heading() },
+                            scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true,
+                        ) else T(state.title, Type.lead, Modifier.semantics { heading() }, color = G.ink, maxLines = 1)
+                        state.detail?.let { T(it, Type.meta, Modifier.padding(top = if (roomy && state.logo != null) 8.dp else 2.dp), color = G.inkDim, maxLines = 1) }
                     }
                 }
                 // One place for all that comes and goes, always as high: the play button never moves under the thumb.
@@ -100,7 +104,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                 }
                 Transport(state, actions, play = 88.dp, jump = 72.dp, arrow = 50.dp, gap = 32.dp, Modifier)
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(top = if (roomy) 16.dp else 4.dp), maxItemsInEachRow = 4,
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = if (roomy) 16.dp else 4.dp), maxItemsInEachRow = 4,
                     horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else 0.dp),
                 ) {
                     val each = Modifier.weight(1f)
@@ -140,13 +144,13 @@ private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: Str
 @Composable
 internal fun TouchesCard(modifier: Modifier, onDone: () -> Unit) {
     Column(
-        modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(G.rPanel)).background(G.panel.copy(alpha = GLASS)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+        modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(G.rPanel)).background(G.panel.copy(alpha = 1f)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             T("Your fingers on the picture", Type.lead, Modifier.weight(1f).semantics { heading() }, color = G.ink, maxLines = 2)
             PillButton("Got it", primary = true, onClick = onDone)
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 8.dp)) { PictureTouches.all.forEach { TouchRow(it.icon, it.how, it.does) } }
+        Column(Modifier.weight(1f, fill = false).rolls().padding(top = 8.dp)) { PictureTouches.all.forEach { TouchRow(it.icon, it.how, it.does) } }
     }
 }
 
@@ -163,7 +167,7 @@ private fun TouchRow(icon: ImageVector, how: String, does: String) = Row(
 @Composable
 internal fun NextUpCard(name: String, countLeft: Int?, over: Boolean, onPlay: () -> Unit, onStay: () -> Unit, modifier: Modifier, upright: Boolean = false) =
     // Upright it lies over buttons, not over the film: no glass there.
-    Column(modifier.clip(RoundedCornerShape(G.rPanel)).background(if (upright) G.panel else G.panel.copy(alpha = GLASS)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(if (upright) 16.dp else 24.dp)) {
+    Column(modifier.clip(RoundedCornerShape(G.rPanel)).background(if (upright) G.panel.copy(alpha = 1f) else G.panel.copy(alpha = GLASS)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(G.rPanel)).padding(if (upright) 16.dp else 24.dp)) {
         T(countLeft?.let { "Next episode in $it" } ?: "Up next", Type.meta, color = G.inkDim)
         T(name, Type.lead, color = G.ink, maxLines = 2)
         Spacer(Modifier.height(16.dp))

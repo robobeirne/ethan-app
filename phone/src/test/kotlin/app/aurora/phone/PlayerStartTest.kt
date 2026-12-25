@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.os.Looper
 import androidx.media3.common.Player
 import app.aurora.silo.Account
+import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.Profile
 import app.aurora.silo.SiloJson
@@ -76,5 +77,36 @@ class PlayerStartTest {
         assertFalse("it plays out of sight", player.playWhenReady)
         screen.start()
         assertFalse("coming back is paused, as for a stream", player.playWhenReady)
+    }
+
+    private fun set(name: String, v: Any?) = PlayerActivity::class.java.getDeclaredMethod("set" + name.replaceFirstChar(Char::uppercase), v?.javaClass?.let { if (it == java.lang.Boolean::class.java) Boolean::class.java else it } ?: Any::class.java).apply { isAccessible = true }.invoke(screen.get(), v)
+    private fun get(name: String): Any? = PlayerActivity::class.java.getDeclaredMethod("get" + name.replaceFirstChar(Char::uppercase)).apply { isAccessible = true }.invoke(screen.get())
+    private fun run(name: String) { PlayerActivity::class.java.getDeclaredMethod(name).apply { isAccessible = true }.invoke(screen.get()); shadowOf(Looper.getMainLooper()).idle() }
+
+    /** Whoever asked for the credits is asked again at the very end, with no countdown, and is not carried off to the next episode. */
+    @Test fun afterTheCreditsTheNextEpisodeWaits() {
+        screen.create().start(); untilLoaded()
+        val next = Item("e2", "episode", "Low Tide", seriesId = "s1")
+        PlayerActivity::class.java.getDeclaredField("next").apply { isAccessible = true }.set(screen.get(), next)
+        set("nextDismissed", true)
+        run("ended")
+        assertTrue("the card is back: ${get("nextUp")}", get("nextUp") == next && get("nextDismissed") == false)
+        assertTrue("no countdown", get("countLeft") == null)
+        val asked = PlayerActivity::class.java.getDeclaredField("request").apply { isAccessible = true }.get(screen.get()) as PlayRequest
+        assertTrue("the film just seen is still the one in the player", asked.contentId == "m1")
+    }
+
+    /** Held upright, across the screen and back: one screen, one player, and the film goes on. */
+    @Test fun turningKeepsTheFilm() {
+        RuntimeEnvironment.setQualifiers("w411dp-h891dp-port-xxhdpi")
+        screen.create().start().resume(); untilLoaded()
+        val before = player; val at = screen.get()
+        val on = org.robolectric.RuntimeEnvironment.getApplication().resources.configuration
+        for (turn in listOf(android.content.res.Configuration.ORIENTATION_LANDSCAPE, android.content.res.Configuration.ORIENTATION_PORTRAIT)) {
+            screen.configurationChange(android.content.res.Configuration(on).apply { orientation = turn; if (turn == android.content.res.Configuration.ORIENTATION_LANDSCAPE) { screenWidthDp = 891; screenHeightDp = 411 } })
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("the same screen", screen.get() === at && !at.isFinishing)
+            assertTrue("the same player with its film", player === before && player.mediaItemCount == 1 && player.playWhenReady)
+        }
     }
 }

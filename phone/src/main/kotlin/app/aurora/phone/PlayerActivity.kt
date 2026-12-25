@@ -1364,7 +1364,7 @@ class PlayerActivity : ComponentActivity() {
             NextUpCard(
                 heading(n, n.title), countLeft, over, onPlay = { open(nextRequest(n)) },
                 onStay = { if (over) leave() else { nextDismissed = true; countLeft = null } },
-                modifier = if (upright != null) Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).widthIn(max = 560.dp).fillMaxWidth()
+                modifier = if (upright != null) Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(8.dp).widthIn(max = 560.dp).fillMaxWidth()
                 else Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = clearOfBar).widthIn(max = 440.dp),
                 upright = upright != null,
             )
