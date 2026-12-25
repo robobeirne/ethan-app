@@ -31,6 +31,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -519,8 +520,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
-                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-3).dp).size(14.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape), contentAlignment = Alignment.Center) {
-                        T(if (unread > 9) "9+" else "$unread", Type.caption, color = G.ground, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
+                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                        T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = G.ground, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Gap(w = 12.dp)

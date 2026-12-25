@@ -215,8 +215,10 @@ private fun DayRows(days: List<CalendarDay>, today: LocalDate, spot: app.aurora.
         for (d in rest) { val last = out.lastOrNull(); if (last != null && d.items.size <= 2 && last.last().items.size <= 2) last.add(d) else out.add(mutableListOf(d)) }
         out
     }
-    app.aurora.tv.ui.components.RowPages(head = { 80.dp }) { inRow -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (hero != null) item(key = "hero") { EventHero(hero.date, hero.items.first(), star, open, today, spot.here(hero.date + hero.items.first().contentId), { onMenu(hero.items.first()) }) { onOpen(hero.items.first()) } }
+    // With the premiere in focus the page stands at its top, so its lettering is never pushed out by its own button.
+    var onStar by remember { mutableStateOf(open && !spot.returning) }
+    app.aurora.tv.ui.components.RowPages(head = { if (onStar) 1000.dp else 80.dp }) { inRow -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (hero != null) item(key = "hero") { Box(Modifier.onFocusChanged { onStar = open && it.hasFocus }) { EventHero(hero.date, hero.items.first(), star, open, today, spot.here(hero.date + hero.items.first().contentId), { onMenu(hero.items.first()) }) { onOpen(hero.items.first()) } } }
         rows.forEachIndexed { at, run ->
             item(key = run.first().date) {
                 Column {

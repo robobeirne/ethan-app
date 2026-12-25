@@ -106,17 +106,18 @@ class CinemaNightTest {
 
     @Test fun theLoungeHoldsTwelveTilesInDecember() {
         show(Route.Main(Tab.Lounge)); settle(2000)
-        listOf("SAGAS", "DIRECTORS", "ACTORS", "CHANNELS", "MOVIE NIGHT", "QUIZ NIGHT", "BLIND TICKET", "TIME MACHINE", "ADVENT CALENDAR", "YOUR 2026", "BADGES", "CAN’T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
         val first = read { graph.lounge.channels() }.first()
-        assertTrue("the channels tile says what is on", has("Now: ${graph.lounge.tune(first)!!.now.item.title}"))
-        keys(listOf(Key.DirectionRight))
-        assertTrue("right of Sagas is Directors: ${focusedLabel()}", focusedLabel().startsWith("Directors"))
-        keys(listOf(Key.DirectionRight))
-        assertTrue("then Actors, new in 0.39: ${focusedLabel()}", focusedLabel().startsWith("Actors"))
-        keys(listOf(Key.DirectionRight))
-        assertTrue("then Channels: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
-        keys(listOf(Key.DirectionDown, Key.DirectionDown))
-        assertTrue("two rows down lands in the third row: ${focusedLabel()}", focusedLabel().startsWith("Badges") || focusedLabel().startsWith("Your 2026") || focusedLabel().startsWith("Can’t"))
+        assertTrue("the channels door says what is on", has("On now: ${graph.lounge.tune(first)!!.now.item.title}"))
+        assertTrue("what is on now leads the page: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
+        val met = linkedSetOf("Channels")
+        fun step(k: Key): String { keys(listOf(k)); return focusedLabel().substringBefore('.').also { met += it } }
+        assertEquals("right of it is the road under way", "Sagas", step(Key.DirectionRight))
+        assertEquals("and under that today’s door", "Advent Calendar", step(Key.DirectionDown))
+        step(Key.DirectionDown); keys(List(4) { Key.DirectionLeft })
+        met += focusedLabel().substringBefore('.')
+        repeat(9) { step(Key.DirectionRight) }
+        listOf("Directors", "Actors", "Movie Night", "Quiz Night", "Blind Ticket", "Time Machine", "Your 2026", "Badges", "Can’t Decide?").forEach { assertTrue("no $it door: $met", it in met) }
+        assertEquals("twelve doors in December: $met", 12, met.size)
     }
 
     // ---- Channels
@@ -128,12 +129,12 @@ class CinemaNightTest {
         assertTrue(has("CHANNELS"))
         val one = graph.lounge.tune(channels[0])!!
         assertTrue("focus starts on channel 1: ${focusedLabel()}", focusedLabel().startsWith("Channel 1, ${channels[0].name}. On now: ${one.now.item.title}"))
-        assertTrue(has("COMING UP"))
+        assertTrue(has("Next at"))
         assertTrue("the film after it is listed", has(one.next.item.title))
         snap("122-channels")
         keys(listOf(Key.DirectionDown))
         assertTrue("down moves to channel 2: ${focusedLabel()}", focusedLabel().startsWith("Channel 2, ${channels[1].name}"))
-        assertTrue("the page follows focus", has("CHANNEL 2"))
+        assertTrue("the page follows focus", has("Next at") && has(graph.lounge.tune(channels[1])!!.next.item.title))
     }
 
     @Test fun tuningInJoinsTheFilmAndLeavesNoTrace() {
@@ -154,7 +155,7 @@ class CinemaNightTest {
         assertTrue("no button on the row is cut: $last of $edge", last < edge - 1f)
         snap("123-channel-on-air")
         back(600); back(2000)
-        assertTrue("Back returns to the guide", has("COMING UP"))
+        assertTrue("Back returns to the guide", has("Next at"))
         assertEquals("a channel moves no resume point", before, read { graph.demoCatalog.watch(film.id) }.resumeSeconds, 0.001)
     }
 

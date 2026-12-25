@@ -136,7 +136,7 @@ class ActorsAwardsScreensTest {
         show(Route.Main(Tab.Lounge)); settle(2000)
         snap("223-lounge-actors")
         assertTrue("the Lounge offers Actors: ${texts()}", has("Actors") && has("The faces you know"))
-        assertTrue("beside the doors it had", has("Sagas") && has("Directors") && has("Channels") && has("Badges"))
+        assertTrue("beside the doors it had", has("Sagas") && has("Directors") && has("Channels") && has("Movie Night"))
     }
 
     @Test fun categoriesLeadsWithPrizesAndTheBestOfAllTime() {
