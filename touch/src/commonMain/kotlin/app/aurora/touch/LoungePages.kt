@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.blur
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.SectionTab
 import app.aurora.touch.design.Icons
@@ -171,23 +173,24 @@ private fun MovieNightPage(width: Int) {
             }
             else -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    T(b.round, Type.label, Modifier.weight(1f), color = Color(0xFFF2B36B))
+                    T(b.round, Type.label, Modifier.weight(1f), color = G.lit(G.accent))
                     // One pip for each match: played, this one, still to come.
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         repeat(b.matches) { m ->
-                            Box(Modifier.size(if (m == b.match) 10.dp else 7.dp).background(when { m < b.match -> Trophy; m == b.match -> Color.White; else -> Color(0x40FFFFFF) }, CircleShape))
+                            Box(Modifier.size(if (m == b.match) 10.dp else 7.dp).background(if (m < b.match) G.accentLine else androidx.compose.ui.graphics.SolidColor(if (m == b.match) G.ink else G.fill(0.25f)), CircleShape))
                         }
                     }
                 }
                 Gap(h = 12.dp)
                 val pair = b.pair ?: return@LoungePage
                 if (isWide(width)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Contender(pair.first, Modifier.weight(1f), large = width >= 840) { Lounge.night = b.pick(true) }
-                    MarqueeText("VS", 40.sp, Modifier.width(64.dp), color = Trophy, align = TextAlign.Center)
-                    Contender(pair.second, Modifier.weight(1f), large = width >= 840) { Lounge.night = b.pick(false) }
+                    val large = width >= 840 && windowHigh() >= 600
+                    Contender(pair.first, Modifier.weight(1f), large) { Lounge.night = b.pick(true) }
+                    MarqueeText("VS", 40.sp, Modifier.width(64.dp), color = G.lit(G.accent), align = TextAlign.Center)
+                    Contender(pair.second, Modifier.weight(1f), large) { Lounge.night = b.pick(false) }
                 } else Column {
                     Contender(pair.first, Modifier.fillMaxWidth()) { Lounge.night = b.pick(true) }
-                    MarqueeText("VS", 28.sp, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Trophy, align = TextAlign.Center)
+                    MarqueeText("VS", 28.sp, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = G.lit(G.accent), align = TextAlign.Center)
                     Contender(pair.second, Modifier.fillMaxWidth()) { Lounge.night = b.pick(false) }
                 }
                 Gap(h = 16.dp)
@@ -203,16 +206,31 @@ private fun MovieNightPage(width: Int) {
 @Composable
 private fun Contender(item: Item, modifier: Modifier, large: Boolean = false, onPick: () -> Unit) {
     val env = LocalEnv.current
+    // On a tablet the two posters are the page: as high as the window lets them stand, the words on the film's own picture under them.
+    if (large) {
+        Column(modifier.tap("${item.title}. Pick as the winner", null, onPick)) {
+            val high = (windowHigh() - 336).coerceIn(300, 900)
+            Box(Modifier.fillMaxWidth().height(high.dp).clip(RoundedCornerShape(G.rPanel))) {
+                Art(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), "", Modifier.fillMaxSize().blur(if (app.aurora.touch.design.canFrost) 24.dp else 0.dp))
+                Box(Modifier.fillMaxSize().background(Color(0x59000000)))
+                Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.align(Alignment.Center).padding(vertical = 16.dp).fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(G.rCard)))
+            }
+            Gap(h = 12.dp)
+            T(item.title, Type.headline, maxLines = 1)
+            T(listOfNotNull(item.year?.toString(), minutes(item), item.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() }, item.ratingImdb?.let { "$it IMDb" }).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
+            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, Modifier.padding(top = 4.dp), maxLines = 1, minLines = 1)
+        }
+        return
+    }
     Row(modifier.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.12f)).tap("${item.title}. Pick as the winner", null, onPick).padding(8.dp)) {
-        Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.width(if (large) 220.dp else 96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
-        Gap(w = if (large) 16.dp else 12.dp)
-        Column(Modifier.padding(top = if (large) 8.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(if (large) 8.dp else 4.dp)) {
-            T(item.title, if (large) Type.headline else Type.title, maxLines = 2)
+        Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
+        Gap(w = 12.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            T(item.title, Type.title, maxLines = 2)
             T(listOfNotNull(item.year?.toString(), minutes(item)).joinToString(" · "), Type.caption, color = G.inkDim, maxLines = 1)
             if (item.genres.isNotEmpty()) T(item.genres.take(2).joinToString(" · "), Type.caption, maxLines = 1)
             RatingsStrip(item, max = 2)
-            if (large) T(item.overview ?: item.tagline.orEmpty(), Type.body, maxLines = 7)
-            else T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 4, size = 14.sp)
+            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 4, size = 14.sp)
         }
     }
 }

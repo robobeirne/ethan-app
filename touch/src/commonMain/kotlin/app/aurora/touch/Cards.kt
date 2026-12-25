@@ -1,5 +1,14 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.Row
+import app.aurora.touch.design.remainingText
+import androidx.compose.foundation.layout.requiredSize
+import app.aurora.touch.design.Subject
+import app.aurora.touch.design.rim
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxScope
 import app.aurora.touch.design.Icons
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -56,6 +65,7 @@ import app.aurora.silo.Item
 import app.aurora.silo.cardScore
 import app.aurora.touch.design.CalloutStrip
 import app.aurora.touch.design.G
+import app.aurora.touch.design.Iced
 import app.aurora.touch.design.LocalRail
 import app.aurora.touch.design.LeftMark
 import app.aurora.touch.design.LocalCardScore
@@ -74,8 +84,14 @@ import app.aurora.touch.design.episodesLeft
 import app.aurora.touch.design.spokenTitle
 import app.aurora.touch.design.tap
 
-private val cardShape: RoundedCornerShape
-    @Composable get() = RoundedCornerShape(G.rCard)
+private val cardShape: androidx.compose.ui.graphics.Shape
+    @Composable get() = if (G.spec.cut == app.aurora.silo.look.Cut.Round) RoundedCornerShape(G.rCard) else app.aurora.touch.design.rememberCut()
+
+/** A card's own edge: a hairline of light, so a picture whose foot is as dark as the page keeps its corners. */
+@Composable
+internal fun BoxScope.CardEdge(shape: androidx.compose.ui.graphics.Shape = cardShape) {
+    if (!G.light) Box(Modifier.matchParentSize().rim(shape, G.onArt.copy(alpha = if (G.sharp) 0.16f else 0.13f)))
+}
 
 /** True where a card carries its three dots: the grids whose own actions live in the menu alone. */
 val LocalDots = androidx.compose.runtime.compositionLocalOf { false }
@@ -86,6 +102,14 @@ internal fun posterLine(item: Item): String {
     val year = item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull()
     val long = if (item.isSeries && item.seasonCount != null) (if (item.seasonCount == 1) "1 season" else "${item.seasonCount} seasons") else app.aurora.touch.design.runtimeShort(item.totalSeconds)
     return listOfNotNull(year?.toString(), long.ifBlank { null }).joinToString(" · ").ifBlank { item.title }
+}
+
+/** The line under a card that has a menu to show: a fact, and the dots beside it, on the page and never on the picture. */
+@Composable
+private fun UnderLine(line: String, name: String, menu: () -> Unit) = Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+    T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = 1)
+    // The mark ends where the picture ends; what a finger may touch reaches further.
+    Box(Modifier.size(24.dp, 36.dp), contentAlignment = Alignment.Center) { MoreDots("Options for $name", Modifier.requiredSize(48.dp).offset(x = 4.dp), bare = true, onTap = menu) }
 }
 
 /**
@@ -102,10 +126,11 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
     // A hold opens the card's menu, on every card in the app.
     Column(modifier.lifts(lift).tap(spokenTitle(item, rank), menu, onTap)) {
         Box {
+            Iced(6.dp)
             Lifted(lift, Modifier.fillMaxWidth().aspectRatio(2f / 3f), cardShape) {
                 Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(lift), grey = false)
                 item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (item.progress != null) 20.dp else 8.dp)) }
-                // For a child nothing is news: the picture alone. Beside the dots there is no room for words.
+                // For a child nothing is news: the picture alone.
                 val callout = calloutOf(item).takeUnless { KidsMode.on || LocalDots.current }
                 // One mark a card: what is new says more than what is left.
                 if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart), brief = small)
@@ -113,18 +138,20 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
                 else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopStart))
                 else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
                 item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+                CardEdge()
             }
-            if (LocalDots.current) MoreDots("Options for ${item.title}", Modifier.align(Alignment.TopEnd), menu)
         }
+        if (LocalDots.current) UnderLine(line ?: posterLine(item), item.title, menu)
         // Nor are the year and the minutes a child's to read.
-        if (named && (line != null || !KidsMode.on)) T(line ?: posterLine(item), Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
+        else if (named && (line != null || !KidsMode.on)) T(line ?: posterLine(item), Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
     }
 }
 
 /**
  * Landscape box art, the TV's main card: backdrop, the title's logo over it, a callout strip
  * along the top, a Top 10 mark and progress inside the frame. With [still], an episode's own
- * picture and no logo. [plays]: a tap plays at once, and a screen reader says so.
+ * picture and no logo. [plays]: a tap plays at once, and a screen reader says so. The lettering never lies on
+ * what the picture is of: it goes to the side that is free, and where neither is, the picture moves over.
  */
 @Composable
 fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, still: Boolean = false, plays: Boolean = false, onTap: () -> Unit) {
@@ -140,31 +167,42 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
     val lift = rememberLift(item)
     // Paper keeps its light: there a card's foot is a thin shade, on a dark page a deep one.
     val foot = G.artShade.copy(alpha = if (G.light) 0.62f else 0.78f)
-    Box(modifier.lifts(lift).aspectRatio(16f / 9f).tap(spokenTitle(item, rank), onHold ?: menu, does = if (plays) "Play" else "Open", onTap = onTap)) { Lifted(lift, Modifier.fillMaxSize(), cardShape) {
-        Art(catalog.imageUrl(img), name, Modifier.fillMaxSize().ink(lift), grey = false)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (G.light) 0.56f else 0.42f) to Color.Transparent, 1f to foot)))
+    val dots = resume || LocalDots.current
+    Column(modifier.lifts(lift).tap(spokenTitle(item, rank), onHold ?: menu, does = if (plays) "Play" else "Open", onTap = onTap)) { Lifted(lift, Modifier.fillMaxWidth().aspectRatio(16f / 9f), cardShape) {
         val bottom = if (item.progress != null) 20.dp else 10.dp
-        val logo = item.logoUrl?.takeIf { Roaming.titleArt }
-        if (logo != null && !still) {
-            Art(catalog.imageUrl(logo), name, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = bottom).fillMaxWidth(0.58f).fillMaxHeight(0.3f),
-                scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true)
+        val logo = item.logoUrl?.takeIf { Roaming.titleArt && !still }
+        val url = catalog.imageUrl(img)
+        var seen by remember(url) { mutableStateOf(seenOf(url)) }
+        // What stands where is known a moment before the picture shows. The lettering waits for that, but not for ever.
+        var late by remember(url) { mutableStateOf(false) }
+        if (logo != null && seen == null) LaunchedEffect(url) { kotlinx.coroutines.delay(900); late = true }
+        val at = remember(seen, logo != null, item.progress != null) { if (logo == null) Subject.Letters() else Subject.letters(seen?.map, foot = if (item.progress != null) 0.88f else 0.93f) }
+        Art(url, name, Modifier.fillMaxSize().then(if (at.zoom == 1f) Modifier else Modifier.graphicsLayer { scaleX = at.zoom; scaleY = at.zoom; translationX = at.shift * size.width }).ink(lift), grey = false, onSeen = if (logo == null) null else ({ seen = it }))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (G.light) 0.56f else 0.42f) to Color.Transparent, 1f to foot)))
+        val side = if (at.end) Alignment.BottomEnd else Alignment.BottomStart
+        val other = if (at.end) Alignment.BottomStart else Alignment.BottomEnd
+        if (logo != null) {
+            if (seen != null || late) Art(catalog.imageUrl(logo), name, Modifier.align(side).padding(start = 12.dp, end = 12.dp, bottom = bottom).fillMaxWidth(at.wide).fillMaxHeight(0.3f),
+                scale = ContentScale.Fit, alignment = side, placeholder = Color.Transparent, logo = true)
         } else if (name.isNotBlank()) {
             T(name, Type.title, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = bottom), color = G.onArt, maxLines = 2, shadow = true)
         }
-        if (item.isEpisode && !still) item.episodeLabel?.let {
-            T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottom), color = G.onArt, shadow = true)
+        if (item.isEpisode && !still && !dots) item.episodeLabel?.let {
+            T(it, Type.caption, Modifier.align(other).padding(horizontal = 12.dp).padding(bottom = bottom), color = G.onArt, shadow = true)
         }
-        item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottom)) }
+        item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(other).padding(horizontal = 8.dp).padding(bottom = bottom)) }
         val callout = calloutOf(item).takeIf { item.progress == null && !LocalDots.current }
-        // A card in Continue Watching wears its menu, for a hold is found by few.
-        if (resume || LocalDots.current) MoreDots("Options for $name", Modifier.align(Alignment.TopEnd), menu)
         if (resume) {}
         else if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
         else if (rank != null && rank <= 3 && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
         else if (Changed.played(item) && !item.isSeries) Tick(Modifier.align(Alignment.TopStart))
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) }
-    } }
+        CardEdge()
+    }
+        // A card in Continue Watching wears its menu, for a hold is found by few.
+        if (dots) UnderLine(listOfNotNull(item.episodeLabel?.takeIf { item.isEpisode }, remainingText(item) ?: posterLine(item)).joinToString(", "), name, menu)
+    }
 }
 
 /** The old name for a wide card: an episode's still, or the title's backdrop. */
@@ -184,9 +222,12 @@ fun TopTenCard(rank: Int, item: Item, catalog: Catalog, posterWidth: Dp, onHold:
     // A number is a picture here: it keeps its size when the text grows.
     val plain = androidx.compose.ui.unit.Density(still.density, 1f)
     val wide = androidx.compose.runtime.remember(rank, style) { with(plain) { measure.measure(rank.toString(), style, density = plain).size.width.toDp() } }
-    Box(Modifier.width(wide * 0.92f + posterWidth).height(height)) {
+    // Every number has the same room in every look, so the posters keep one step. A wider one is drawn narrower.
+    val room = posterWidth * (if (rank < 10) 0.62f else 0.92f)
+    val squeeze = (room / wide).coerceAtMost(1f)
+    Box(Modifier.width(room * 0.92f + posterWidth).height(height)) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides plain) {
-            BasicText(rank.toString(), Modifier.align(Alignment.BottomStart).offset(y = height * 0.13f).clearAndSetSemantics {}, style = style.copy(brush = Brush.verticalGradient(listOf(G.ink, G.ink.copy(alpha = 0.62f)))), softWrap = false)
+            BasicText(rank.toString(), Modifier.align(Alignment.BottomStart).offset(y = height * 0.13f).graphicsLayer { scaleX = squeeze; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }.offset(x = ((room - wide * squeeze) / 2f / squeeze)).clearAndSetSemantics {}, style = style.copy(brush = Brush.verticalGradient(listOf(G.ink, G.ink.copy(alpha = 0.62f)))), softWrap = false)
         }
         CompositionLocalProvider(LocalTopTen provides emptyMap()) {
             PosterCard(item, catalog, Modifier.align(Alignment.BottomEnd).width(posterWidth), onHold, named = false, onTap = onTap)
@@ -232,6 +273,12 @@ fun ShelfRow(
     }
 }
 
+/** What may be done but need not: words alone, with the room of a button round them. */
+@Composable
+internal fun PlainButton(word: String, onClick: () -> Unit) = Box(
+    Modifier.heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center,
+) { T(word, Type.title, color = G.inkDim, maxLines = 1) }
+
 /** The shapes of what is on its way. */
 @Composable
 fun Waiting(modifier: Modifier = Modifier, bones: Bones = Bones.Shelves) = Skeleton(bones, modifier)
@@ -265,10 +312,11 @@ fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit
         else (if (net != null) "This $device is online, so the fault is at the server or on the way to it." else "Check your connection, then try again.") + (where?.let { "\nServer: $it" } ?: ""),
         modifier,
     ) {
-        if (onRetry != null) { Spacer(Modifier.height(24.dp)); PillButton("Try again", Icons.restart, onClick = onRetry) }
-        if (more != null) { Spacer(Modifier.height(8.dp)); PillButton(more.first, onClick = more.second) }
-        if (where != null && env.builtInServer.isBlank() && !none) { val leave = rememberSignOut(); Spacer(Modifier.height(8.dp)); PillButton("Change server", Icons.swap, onClick = {
+        // One thing to do first, filled. What else there is stands under it as plain words.
+        if (onRetry != null) { Spacer(Modifier.height(24.dp)); PillButton("Try again", Icons.restart, primary = true, onClick = onRetry, modifier = Modifier.widthIn(min = 200.dp)) }
+        if (more != null) { Spacer(Modifier.height(8.dp)); if (onRetry == null) PillButton(more.first, primary = true, onClick = more.second) else PlainButton(more.first, more.second) }
+        if (where != null && env.builtInServer.isBlank() && !none) { val leave = rememberSignOut(); Spacer(Modifier.height(if (more == null) 8.dp else 0.dp)); PlainButton("Change server") {
             Ask.put(Ask.Question("Change server?", "You sign out of $where, then type the new address.", listOf(Ask.Choice("Change server") { leave() })))
-        }) }
+        } }
     }
 }

@@ -76,7 +76,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -211,8 +210,7 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
     val rail = LocalRail.current
     Box(Modifier.fillMaxWidth()) {
         Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
-            HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 480) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
-            if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
+            HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 480) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled, words = if (wide) wordsTo(if (windowHigh() < 480) 420 else 480, name / tall.toFloat()) else null, blind = G.scene == app.aurora.silo.look.Scene.Blinds) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
         }
         // The clock and the arrow read on a bright picture.
         if (!wide) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
@@ -322,13 +320,15 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             FactsLine(item, watched = watched)
             Gap(h = 16.dp)
             val left = remainingText(target)
-            // On a wide page the button stands under the name, not across the picture.
+            // On a wide page Play is the button of Home's picture: as large, and at the same edge.
             val span = if (wide) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth()
-            PlayPill(playLabel + (left?.let { ", $it" } ?: ""), span) { play(target, PlayRequest(target.id, fileId = picked)) }
+            PlayPill(playLabel + (left?.let { ", $it" } ?: ""), if (wide) Modifier.widthIn(min = WIDE_PLAY) else span) { play(target, PlayRequest(target.id, fileId = picked)) }
             Gap(h = 8.dp)
             // Each button keeps its place on every title: Watched is always the third, More always the last.
             val big = density.fontScale > 1.2f
-            FlowRow(span, maxItemsInEachRow = if (big) 3 else 5, horizontalArrangement = Arrangement.SpaceBetween) {
+            val many = 2 + (if (kids) 0 else 2) + (if (keeps) 1 else 0)
+            // Large letters take two even rows: two and two, or three and two.
+            FlowRow(span, maxItemsInEachRow = if (big) (many + 1) / 2 else 5, horizontalArrangement = Arrangement.SpaceBetween) {
                 val cell = Modifier.weight(1f)
                 WordButton("My List", if (listed) Icons.check else Icons.plus, cell, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
@@ -419,7 +419,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 Box(Modifier.size(40.dp).graphicsLayer { alpha = 1f - barred }.clip(G.pill).background(G.veil))
                 Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)
             }
-            if (barred > 0f) T(item.title, Type.lead, Modifier.weight(1f).padding(end = 16.dp).graphicsLayer { alpha = barred }.clearAndSetSemantics {}, maxLines = 1)
+            if (barred > 0f) T(item.title, app.aurora.touch.design.barStyle(item.title), Modifier.weight(1f).padding(end = 16.dp).graphicsLayer { alpha = barred }.clearAndSetSemantics {}, maxLines = 1)
         }
     }
     }
@@ -533,8 +533,8 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TextSheet(title: String, parts: List<Pair<String, String>>, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LowSheet(onClose) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             T(title, Type.lead, maxLines = 2)
             parts.forEach { (head, body) ->
                 if (head.isNotBlank()) T(head, Type.label)
@@ -576,7 +576,7 @@ private fun PersonTap(p: CastMember, modifier: Modifier, content: @Composable Bo
 /** A round face, or initials when the server has no photo. */
 @Composable
 fun Avatar(name: String, url: String?, size: Int) {
-    Box(Modifier.size(size.dp).clip(CircleShape).background(G.fill(0.22f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(G.pill).background(G.fill(0.22f)), contentAlignment = Alignment.Center) {
         if (url != null) Art(url, name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
         else T(name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), Type.caption, color = G.ink, weight = FontWeight.Bold)
     }
@@ -585,7 +585,7 @@ fun Avatar(name: String, url: String?, size: Int) {
 internal fun seasonName(s: Season) = s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }
 
 /** The height of a title page's own bar, in dp. */
-private const val BAR = 56
+private const val BAR = app.aurora.touch.design.LOW
 
 /** What the episode list of a series page holds: its seasons, the one in view, and that season's episodes. */
 private class Episodes(val env: TouchEnv, val seasons: Loader<List<Season>>, val list: Loader<List<Item>>, val season: Int?, val choose: (Int) -> Unit, val again: () -> Unit, val hold: (Item) -> Unit)

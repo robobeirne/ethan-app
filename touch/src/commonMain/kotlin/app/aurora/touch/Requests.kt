@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, modifier: Modifier = Modifier, onTap: () -> Unit) {
     // The words stand under the poster, as on every other card: the art's own lettering stays clean.
     Column(modifier.tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
-        Box(Modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall))) {
+        Box(Modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard))) {
             Art(posterUrl, title, Modifier.fillMaxSize())
             if (progress != null) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))))
@@ -279,13 +279,42 @@ private fun AskedGrid(head: String, all: List<Asked>, width: Int) {
     val rest = if (paned) all.drop(1) else all
     val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     ToTop { state.animateScrollToItem(0) }
+    val seen = windowHigh()
+    // Two or three stand side by side at one size, as large as the window lets them, with one line over all of them.
+    if (paned && seen >= 600 && all.size <= 3) {
+        val high = (seen - 300).coerceAtLeast(300)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24))) {
+            T(head, Type.lead, Modifier.semantics { heading() })
+            Gap(h = 12.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                val w = minOf((width - 48 - 24 * (all.size - 1)) / all.size, (high / 1.5f).toInt())
+                all.forEach { a ->
+                    Column(Modifier.width(w.dp).tap(listOfNotNull(a.title, a.status).joinToString(", "), null, a.open)) {
+                        Art(a.poster, a.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
+                        Gap(h = 12.dp)
+                        T(a.title, Type.tile, maxLines = 2)
+                        a.status?.let { T(it, Type.meta, maxLines = 2) }
+                        a.progress?.let { Gap(h = 12.dp); ProgressLine(it, Modifier.fillMaxWidth(), onArt = false) }
+                    }
+                }
+            }
+        }
+        return
+    }
+    if (paned) Column(Modifier.fillMaxSize()) {
+        // The heading stands over both parts, so every picture starts on one line.
+        T(head, Type.lead, Modifier.padding(start = G.gutter, top = 8.dp).semantics { heading() })
+        AskedPanes(all, rest, width, pane, state, true)
+    } else AskedPanes(all, rest, width, pane, state, false)
+}
+
+@Composable
+private fun AskedPanes(all: List<Asked>, rest: List<Asked>, width: Int, pane: Int, state: androidx.compose.foundation.lazy.grid.LazyGridState, paned: Boolean) {
     Row(Modifier.fillMaxSize()) {
         if (paned) all.first().let { a ->
             Column(Modifier.width(pane.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24))) {
-                T(head, Type.lead, Modifier.semantics { heading() })
-                Gap(h = 12.dp)
                 Column(Modifier.fillMaxWidth().tap(listOfNotNull(a.title, a.status).joinToString(", "), null, a.open)) {
-                    Art(a.poster, a.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rPanel)))
+                    Art(a.poster, a.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
                     Gap(h = 12.dp)
                     T(a.title, Type.page, maxLines = 3)
                     a.status?.let { T(it, Type.meta, maxLines = 2) }
@@ -294,7 +323,7 @@ private fun AskedGrid(head: String, all: List<Asked>, width: Int) {
             }
         }
         if (rest.isNotEmpty() || !paned) LazyVerticalGrid(
-            GridCells.Fixed(evenColumns(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1), rest.size)), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
+            GridCells.Fixed(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1).let { base -> if (paned) fillingColumns(rest.size, width - pane, windowHigh() - 200, base).let { c -> if (c == base) evenColumns(base, rest.size) else c } else evenColumns(base, rest.size) }), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
             contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { items(rest, key = { it.key }) { a -> RequestCard(a.title, a.poster, a.status, a.progress, onTap = a.open) } }

@@ -1,5 +1,6 @@
 package app.aurora.touch.design
 
+import app.aurora.touch.seenOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -78,6 +79,8 @@ class Lift(private val item: app.aurora.silo.Item? = null) {
         private var next: Lift? = null
         fun clear() { next = null }
         internal fun mark(l: Lift) { l.rect(); l.item?.let(Glance::keep); next = l }
+        /** The card under the finger, for the menu a hold opens beside it. */
+        fun held(): Lift? = next
         fun take(): Lift? = next.also { next = null }
     }
 }
@@ -136,17 +139,26 @@ private val Settled: () -> Float = { 1f }
 /** How a big picture gives way to the page: its left side from [left] and its foot from [foot], in shares of the box. 0 and 1 leave them whole. */
 class Melt(val left: Float = 0f, val foot: Float = 1f)
 
+/** The column of words at the left of a wide picture: how far it reaches, and from which height down, in shares of the box. */
+class Words(val to: Float, val top: Float = 0.2f)
+
 /**
  * The big picture of a page. It is moved so that its subject stands in [free], the part of the box no
- * words cover, and melts into the page where [melt] says. The subject is found once on the device.
+ * words cover, and melts into the page where [melt] says. The subject is found once on the device. Beside a
+ * column of [words] it slides on until nothing with an edge lies under them. [blind] lays the shadow of a
+ * window's slats over its far top corner, clear of the subject.
  */
 @Composable
-fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Melt, grey: Boolean = false, settled: () -> Float = Settled, onSeen: ((Seen) -> Unit)? = null) {
-    var at by remember(url) { mutableStateOf(url?.let { Subject.known(it)?.subject ?: if (it.startsWith("demo:")) DemoScenes.subject(it) else null }) }
+fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Melt, grey: Boolean = false, settled: () -> Float = Settled, words: Words? = null, blind: Boolean = false, onSeen: ((Seen) -> Unit)? = null) {
+    var at by remember(url) { mutableStateOf(url?.let { seenOf(it)?.subject ?: if (it.startsWith("demo:")) DemoScenes.subject(it) else null }) }
+    var map by remember(url) { mutableStateOf(seenOf(url)?.map) }
     val spareLeft = if (melt.left > 0f) 0.24f else 0f
     val spareFoot = if (melt.foot < 1f) 0.16f else 0f
+    // The picture is itself again right after the words, however far it had to move for them.
+    fun clear(x: Float, wide: Float): Float = if (words == null) x + wide * melt.left else (wide * (words.to + 0.05f)).coerceIn(x + wide * minOf(0.18f, melt.left), x + wide * melt.left)
     fun lie(box: Size): Rect {
-        val end = Subject.place(box, HERO, at, free, spareLeft, spareFoot); val k = settled()
+        val end = if (words == null) Subject.place(box, HERO, at, free, spareLeft, spareFoot) else Subject.aside(box, HERO, at, map, free, words.to, words.top, spareLeft, spareFoot)
+        val k = settled()
         if (k >= 1f) return end
         val from = Subject.place(box, HERO, null, free)
         return androidx.compose.ui.geometry.lerp(from, end, k.coerceAtLeast(0f))
@@ -155,15 +167,18 @@ fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Me
         drawContent()
         val k = settled().coerceIn(0f, 1f); val pic = lie(size)
         fun dim(a: Float) = Color.Black.copy(alpha = 1f - (1f - a) * k)
-        if (melt.left > 0f) { val x = pic.left.coerceAtLeast(0f); drawRect(Brush.horizontalGradient(0f to dim(0f), 0.5f to dim(0.55f), 1f to Color.Black, startX = x, endX = x + size.width * melt.left), blendMode = BlendMode.DstIn) }
+        if (melt.left > 0f) { val x = pic.left.coerceAtLeast(0f); drawRect(Brush.horizontalGradient(0f to dim(0f), 0.5f to dim(0.55f), 1f to Color.Black, startX = x, endX = clear(x, size.width)), blendMode = BlendMode.DstIn) }
         if (melt.foot < 1f) { val y = minOf(pic.bottom, size.height); val from = size.height * melt.foot - (size.height - y); drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to dim(0.34f), 1f to dim(0f), startY = from, endY = y), blendMode = BlendMode.DstIn) }
     }
     Box(modifier.then(if (melt.left > 0f || melt.foot < 1f) soft else Modifier).grey(grey)) {
         Art(url, name, Modifier.layout { m, c ->
+            // Asked how large it would be, a picture that fills its place has no size of its own.
+            if (!c.hasBoundedWidth || !c.hasBoundedHeight) { val p = m.measure(Constraints.fixed(c.minWidth, c.minHeight)); return@layout layout(p.width, p.height) { p.place(0, 0) } }
             val r = lie(Size(c.maxWidth.toFloat(), c.maxHeight.toFloat()))
             val p = m.measure(Constraints.fixed(r.width.roundToInt(), r.height.roundToInt()))
             layout(c.maxWidth, c.maxHeight) { p.place(r.left.roundToInt(), r.top.roundToInt()) }
-        }, placeholder = Color.Transparent, grey = false, onSeen = { s -> if (s.subject != null) at = s.subject; onSeen?.invoke(s) })
+        }, placeholder = Color.Transparent, grey = false, onSeen = { s -> if (s.subject != null) at = s.subject; if (s.map != null) map = s.map; onSeen?.invoke(s) })
+        if (blind) BlindShadow { box -> lie(box).let { r -> at?.let { Offset(r.left + it.x * r.width, r.top + it.y * r.height) } } }
     }
 }
 

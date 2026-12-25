@@ -216,7 +216,13 @@ fun DownloadSheet(d: LocalDownload?, o: Offline, onPlay: ((LocalDownload) -> Uni
             "delete" -> away(o, listOf(d.key), if (d.stage == Stage.Done) "Deleted from this ${o.device}" else "Download cancelled")
             else -> askSmaller(o, d, pick.removePrefix("size:"))
         }
-    }, onClose)
+    }, icon = { k -> downloadIcon(k) }, onClose = onClose)
+}
+
+/** The mark of each thing that can be done with a download. */
+private fun downloadIcon(what: String): androidx.compose.ui.graphics.vector.ImageVector? = when {
+    what == "play" -> Icons.play; what == "pause" -> Icons.pause; what == "resume" -> Icons.download; what == "delete" -> Icons.minusCircle
+    what == "open" -> Icons.layers; what.startsWith("size:") -> Icons.layers; else -> null
 }
 
 private fun sizeLine(preset: String, d: LocalDownload, cap: DownloadCapability): String {
@@ -534,7 +540,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                     "resume" -> scope.launch { o.library.resume(rest.map { it.key }) }
                     "delete" -> away(o, open.keys, "$n of ${open.title} deleted")
                 }
-            }) { pile = null }
+            }, icon = { k -> downloadIcon(k) }) { pile = null }
         }
     } }
     if (o != null) DownloadSheet(sheet?.let { k -> all.firstOrNull { it.key == k } }, o, onPlay = ::play) { sheet = null }

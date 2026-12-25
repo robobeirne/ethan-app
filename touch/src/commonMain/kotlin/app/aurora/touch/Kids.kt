@@ -107,10 +107,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
         ToTop { list.animateScrollToItem(0) }
         PicturePage("Kids", list) { m -> LazyColumn(m, state = list) {
             item(key = "billboard") {
-                Box {
-                    if (featured != null) Billboard(featured, width, head = 152.dp) else Spacer(Modifier.height(140.dp))
-                    header()
-                }
+                HeadOver(featured, width, 152.dp, header)
             }
             item(key = "all") {
                 Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {

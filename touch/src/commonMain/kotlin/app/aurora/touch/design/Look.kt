@@ -38,6 +38,7 @@ import app.aurora.silo.look.LookSpec
 import app.aurora.silo.look.Looks
 import app.aurora.silo.look.Scene
 import app.aurora.touch.res.Res
+import app.aurora.touch.res.syne_bold
 import app.aurora.touch.res.aurora_bold
 import app.aurora.touch.res.aurora_medium
 import app.aurora.touch.res.aurora_narrow
@@ -113,31 +114,56 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     fun on(c: Color): Color = if (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue > 0.56f) Color(0xFF14102E) else Color.White
 
     val line = ink.copy(alpha = 0.18f)
+    /** On paper a quiet fill is a warm stone, a little darker than the page: ink laid over cream turns grey and cold. */
+    private val stone = lerp(surfaceHi, Color(spec.accentTo), 0.22f)
     /** A quiet fill over the ground or a picture: buttons at rest, chips, rows. */
-    fun fill(alpha: Float): Color = if (busy) lerp(ground, ink, alpha).copy(alpha = 0.88f) else if (light) lerp(surface, ink, if (alpha <= 0.08f) 0f else alpha).copy(alpha = 0.94f) else ink.copy(alpha = alpha)
+    fun fill(alpha: Float): Color = if (light) (if (alpha <= 0.08f) surface else lerp(surfaceHi, stone, ((alpha - 0.1f) * 4f).coerceIn(0f, 1f))).copy(alpha = 0.96f) else if (busy) lerp(ground, ink, alpha).copy(alpha = 0.88f) else ink.copy(alpha = alpha)
+    /** The ground of the row or the place that is chosen: an ember on paper, a light glass elsewhere. */
+    val chosen: Color = if (light) lerp(surface, accent, 0.17f) else fill(0.18f)
     /** What floats over a page and lets it through: the bar, round buttons. */
     val veil = lerp(ground, surfaceHi, if (light) 0f else 0.35f).copy(alpha = if (light) 0.74f else 0.66f)
     val accentLine: Brush = if (spec.accent == spec.accentTo) SolidColor(accent) else Brush.horizontalGradient(listOf(accent, Color(spec.accentTo)))
     val frame: Brush? = spec.frameLine.takeIf { it.size > 1 }?.let { l -> Brush.linearGradient(l.map { Color(it) }) }
 
     /**
-     * [c] as this look shows it: black and white where pictures are. A look of few colours keeps to them:
-     * a brand or a face there is a shade between the look's own panel and its own accent.
+     * [c] as this look shows it: grey where pictures are, and in Classic, which keeps its one red for what is
+     * going on now. A look of few colours answers with the nearest of its own: wine, brass and bottle green in
+     * the Picture House, pink, violet and cyan in Neon. How bright it was, it stays.
      */
     fun tone(c: Color): Color {
         val l = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
-        return if (mono) Color(l, l, l, c.alpha) else if (spec.id == "house" || spec.id == "neon") lerp(surfaceHi, accent, (0.1f + l * 0.8f).coerceAtMost(0.8f)).copy(alpha = c.alpha) else c
+        if (mono || bare) return Color(l, l, l, c.alpha)
+        val own = range ?: return c
+        val (h, s, v) = c.hsv()
+        val near = if (s < 0.08f) own.first() else own.minBy { o -> abs((h - o.first + 540f).mod(360f) - 180f) }
+        return hsvColor(near.first, near.second, (0.24f + v * 0.52f).coerceAtMost(near.third)).copy(alpha = c.alpha)
+    }
+
+    /** The air between a name and the note under it: letters with long tails need more of it. */
+    val leading: Dp get() = if (spec.id == "house") 6.dp else 2.dp
+
+    /** True in a look that holds every tint to a few colours of its own. */
+    val ranged: Boolean get() = range != null
+
+    /** The few colours of a look that has few: hue, strength and how bright each may get. */
+    private val range: List<Triple<Float, Float, Float>>? get() = when (spec.id) {
+        "house" -> listOf(Triple(348f, 0.68f, 0.56f), Triple(36f, 0.62f, 0.66f), Triple(152f, 0.46f, 0.42f))
+        "neon" -> listOf(Triple(328f, 0.72f, 0.80f), Triple(262f, 0.60f, 0.78f), Triple(192f, 0.74f, 0.66f))
+        else -> null
     }
 
     /** Three tints and what they mean: what is yours, what is on tonight, what looks back. The same on every page that sorts by them. */
     val tints: List<Color> = when {
         marks.size > 1 -> marks.take(3)
+        bare -> listOf(Color(0xFFD6D6D6), Color(0xFFB2B2B2), Color(0xFF8E8E8E))
+        neon -> listOf(accent, Color(0xFF9B7BFF), Color(spec.accentTo))
+        spec.id == "house" -> listOf(accent, Color(0xFFC2475C), Color(0xFF5FA98A))
         spec.scene == Scene.Aurora -> listOf(Lights.green, Lights.ice, Lights.far)
         else -> listOf(accent, lerp(accent, ink, 0.45f), lerp(accent, surfaceHi, 0.45f))
     }
 
     /** A tint as letters on the ground: lifted on a dark look, deepened on a light one, so it reads on both. */
-    fun lit(tint: Color): Color = if (light) lerp(tint, Color.Black, 0.5f) else lerp(tone(tint), Color.White, 0.42f)
+    fun lit(tint: Color): Color = if (light) lerp(tint, Color.Black, 0.5f) else if (range != null) lerp(tint, Color.White, 0.3f) else lerp(tone(tint), Color.White, 0.42f)
     /** A card's ground with [share] of [tint] in it. */
     fun wash(tint: Color, share: Float): Color = lerp(surface, tone(tint), if (light) share * 0.6f else share)
 
@@ -232,7 +258,7 @@ fun OnArt(content: @Composable () -> Unit) { val p = G; Wear(remember(p.spec.id)
 fun OnStage(content: @Composable () -> Unit) { val p = G; Wear(remember(p.spec.id) { Look.of(Looks.onStage(p.spec), Worn.Stage) }, content) }
 
 /** The faces, loaded once at the root. */
-class Faces(val letters: FontFamily, val narrow: FontFamily, val round: FontFamily, val serif: FontFamily, val wide: FontFamily, val book: FontFamily, val grid: FontFamily, val demo: List<FontFamily> = emptyList()) {
+class Faces(val letters: FontFamily, val narrow: FontFamily, val round: FontFamily, val serif: FontFamily, val wide: FontFamily, val book: FontFamily, val grid: FontFamily, val syne: FontFamily, val demo: List<FontFamily> = emptyList()) {
     fun of(f: Face): FontFamily = when (f) { Face.Letters -> letters; Face.Narrow -> narrow; Face.Serif -> serif; Face.Wide -> wide; Face.Round -> round; Face.Book -> book; Face.Grid -> grid }
 }
 
@@ -257,21 +283,30 @@ object Scale {
 class TypeSet(f: Faces, p: Palette, roomy: Boolean = false) {
     private val base = TextStyle(fontFamily = f.of(p.spec.reading), color = p.ink, letterSpacing = 0.sp)
     // Each display face has one cut. Asking for it by its own weight keeps a system from thickening it.
-    private val name = TextStyle(fontFamily = f.of(p.spec.names), fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = if (p.bare) (-0.02).em else 0.sp, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
+    // The wide face is for a word or two set large ([wide]). Everything longer wears the narrower cut of the same family.
+    private val broad = p.spec.names == Face.Wide
+    private val cut = if (broad) f.syne else f.of(p.spec.names)
+    private val name = TextStyle(fontFamily = cut, fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = if (p.bare) (-0.02).em else 0.sp, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
         // A name in neon is a tube of light: it glows on the wall behind it.
         shadow = if (p.neon) androidx.compose.ui.graphics.Shadow(p.accent.copy(alpha = 0.75f), Offset.Zero, 22f) else null)
-    // The wide face takes near twice the room of the others: one step down the scale keeps its words whole.
-    private val broad = p.spec.names == Face.Wide
     /** A number that fills the page: a year, a countdown. */
     val number = name.copy(fontSize = 84.sp, lineHeight = 84.sp)
     /** The name of a place, and big words. */
-    val display = when { roomy && broad -> name.copy(fontSize = 40.sp, lineHeight = 46.sp); roomy -> name.copy(fontSize = 56.sp, lineHeight = 58.sp); broad -> name.copy(fontSize = 28.sp, lineHeight = 34.sp); else -> name.copy(fontSize = 40.sp, lineHeight = 42.sp) }
+    val display = when { roomy -> name.copy(fontSize = 56.sp, lineHeight = if (broad) 62.sp else 58.sp); broad -> name.copy(fontSize = 40.sp, lineHeight = 46.sp); else -> name.copy(fontSize = 40.sp, lineHeight = 42.sp) }
+    /** The name of a place in one short word: a look with a wide face sets it in that one. */
+    fun called(place: String): TextStyle = if (broad && place.length <= 7) display.copy(fontFamily = f.wide) else display
+    private val f = f
     /** The name of a page that another led to, and of a tile. */
-    val page = when { roomy && broad -> name.copy(fontSize = 24.sp, lineHeight = 30.sp); roomy -> name.copy(fontSize = 40.sp, lineHeight = 44.sp); broad -> name.copy(fontSize = 20.sp, lineHeight = 26.sp); else -> name.copy(fontSize = 28.sp, lineHeight = 32.sp) }
-    val tile = when { roomy && broad -> name.copy(fontSize = 16.sp, lineHeight = 20.sp); roomy -> name.copy(fontSize = 24.sp, lineHeight = 26.sp); broad -> name.copy(fontSize = 14.sp, lineHeight = 18.sp); else -> name.copy(fontSize = 20.sp, lineHeight = 22.sp) }
+    val page = if (roomy) name.copy(fontSize = 40.sp, lineHeight = if (broad) 46.sp else 44.sp) else name.copy(fontSize = 28.sp, lineHeight = if (broad) 34.sp else 32.sp)
+    val tile = if (roomy) name.copy(fontSize = 24.sp, lineHeight = if (broad) 29.sp else 26.sp) else name.copy(fontSize = 20.sp, lineHeight = if (broad) 25.sp else 22.sp)
+    /** The page's own name in its bar once the page has moved: its own face, small. */
+    val bar = name.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 26.sp)
     val headline = base.copy(fontSize = if (roomy) 24.sp else 28.sp, lineHeight = if (roomy) 30.sp else 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
     /** The name above a row, and of a sheet. */
-    val lead = base.copy(fontSize = when { broad -> 16.sp; roomy -> 24.sp; else -> 20.sp }, lineHeight = if (roomy && !broad) 30.sp else 25.sp, fontWeight = if (p.bare) FontWeight.Bold else FontWeight.SemiBold, fontFamily = f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
+    val lead = base.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 25.sp, fontWeight = if (p.bare || broad) FontWeight.Bold else FontWeight.SemiBold, fontFamily = if (p.spec.headings == Face.Wide) f.syne else f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
+    /** The same for a name so long that a phone would break it. */
+    val longLead = if (roomy) lead else lead.copy(fontSize = 16.sp, lineHeight = 21.sp)
+    fun leadOf(name: String): TextStyle = if (broad && name.length > 27) longLead else lead
     val title = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
     val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
     val fact = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
@@ -297,6 +332,7 @@ fun DesignRoot(stage: Boolean = false, content: @Composable () -> Unit) {
     val round = FontFamily(Font(Res.font.fredoka_medium, FontWeight.Medium), Font(Res.font.fredoka_semibold, FontWeight.SemiBold))
     val serif = FontFamily(Font(Res.font.demo_dm_serif_display, FontWeight.Bold))
     val wide = FontFamily(Font(Res.font.demo_syne, FontWeight.Bold))
+    val syne = FontFamily(Font(Res.font.syne_bold, FontWeight.Bold))
     val book = FontFamily(Font(Res.font.book_regular, FontWeight.Normal), Font(Res.font.book_medium, FontWeight.Medium), Font(Res.font.book_semibold, FontWeight.SemiBold))
     val grid = FontFamily(Font(Res.font.grid_regular, FontWeight.Normal), Font(Res.font.grid_medium, FontWeight.Medium), Font(Res.font.grid_semibold, FontWeight.SemiBold))
     // The demo library's title faces, in the TV's order.
@@ -304,7 +340,7 @@ fun DesignRoot(stage: Boolean = false, content: @Composable () -> Unit) {
         Res.font.demo_bebas_neue, Res.font.demo_cinzel, Res.font.demo_abril_fatface, Res.font.demo_archivo_black,
         Res.font.demo_dm_serif_display, Res.font.demo_oswald, Res.font.demo_space_grotesk, Res.font.demo_fraunces, Res.font.demo_syne,
     ).map { FontFamily(Font(it)) }
-    val faces = remember(letters, narrow, round, serif, wide, book, grid, demo) { Faces(letters, narrow, round, serif, wide, book, grid, demo) }
+    val faces = remember(letters, narrow, round, serif, wide, book, grid, syne, demo) { Faces(letters, narrow, round, serif, wide, book, grid, syne, demo) }
     val roomy = with(androidx.compose.ui.platform.LocalWindowInfo.current.containerSize) { minOf(width, height) } / androidx.compose.ui.platform.LocalDensity.current.density >= 600f
     CompositionLocalProvider(LocalFaces provides faces, LocalRoomy provides roomy) { Wear(if (stage) Look.stage else Look.now, content) }
 }
@@ -388,7 +424,8 @@ object Aura {
 
     fun take(mood: Color) {
         val (h, s, _) = mood.hsv()
-        color = hsvColor(h, s.coerceIn(0.4f, 0.8f), 0.96f); lit = true
+        // A picture of snow or fog has no hue of its own: it lights the room like the winter it is.
+        color = if (s < 0.1f) hsvColor(205f, 0.4f, 0.96f) else hsvColor(h, s.coerceIn(0.4f, 0.8f), 0.96f); lit = true
     }
 
     fun rest() { lit = false }

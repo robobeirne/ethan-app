@@ -46,8 +46,11 @@ internal fun meanOf(px: IntArray): Color {
     return Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
 }
 
-/** What a big picture tells the page it stands on, once it is in: its colour, and where its subject is, in shares of the picture. */
-class Seen(val mood: Color?, val subject: Offset?)
+/** What a big picture tells the page it stands on, once it is in: its colour, where its subject is, in shares of the picture, and where all its things stand ([Subject.map]). */
+class Seen(val mood: Color?, val subject: Offset?, val map: FloatArray? = null)
+
+/** What is known of a picture already, before it is on the screen. */
+internal fun seenOf(url: String?): Seen? = url?.let { Subject.known(it) ?: if (it.startsWith("demo:")) DemoScenes.known(it) else null }
 
 /** How long a picture takes to come up through the colours that held its place. */
 private const val FADE = 200
@@ -73,9 +76,9 @@ fun Art(
 ) {
     @Suppress("NAME_SHADOWING") val modifier = modifier.then(if (grey) Modifier.grey() else Modifier)
     if (url != null && url.startsWith("demo:")) {
-        if (logo || url.startsWith("demo:logo/")) DemoLogo(url.substringAfter('/').substringAfter('/'), modifier, alignLeft = alignment != Alignment.BottomCenter && alignment != Alignment.Center)
+        if (logo || url.startsWith("demo:logo/")) DemoLogo(url.substringAfter('/').substringAfter('/'), modifier, side = when (alignment) { Alignment.BottomCenter, Alignment.Center -> TextAlign.Center; Alignment.BottomEnd -> TextAlign.End; else -> TextAlign.Start })
         else {
-            if (onSeen != null) LaunchedEffect(url) { onSeen(Seen(DemoScenes.mood(url)?.let { Color(it) }, DemoScenes.subject(url))) }
+            if (onSeen != null) LaunchedEffect(url) { DemoScenes.known(url)?.let(onSeen) ?: withContext(Dispatchers.Default) { runCatching { DemoScenes.see(url) }.getOrNull() }?.let(onSeen) }
             DemoArt(url, modifier, scale)
         }
         return
@@ -93,7 +96,7 @@ fun Art(
         if (tell != null) {
             val known = Subject.known(real)
             if (known != null) tell?.invoke(known)
-            else withContext(Dispatchers.Default) { runCatching { samplesOf(image, Subject.W, Subject.H) }.getOrNull()?.let { px -> Seen(meanOf(px), Subject.find(px)) } }
+            else withContext(Dispatchers.Default) { runCatching { samplesOf(image, Subject.W, Subject.H) }.getOrNull()?.let { px -> Seen(meanOf(px), Subject.find(px), Subject.map(px)) } }
                 ?.let { Subject.keep(real, it); tell?.invoke(it) }
         }
         if (held || still) up.snapTo(1f) else up.animateTo(1f, tween(FADE))

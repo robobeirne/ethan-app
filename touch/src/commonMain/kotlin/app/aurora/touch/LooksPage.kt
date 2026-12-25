@@ -1,5 +1,25 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.rim
+import app.aurora.touch.design.TitleArt
+import app.aurora.touch.design.Melt
+import app.aurora.touch.design.Iced
+import app.aurora.touch.design.HeroArt
+import app.aurora.touch.design.CutShape
+import app.aurora.silo.look.Cut
+import app.aurora.silo.Item
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.aurora.touch.design.Headed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,34 +68,48 @@ internal fun LookSpec.said(): String = if (mono) "Black and white, until you beg
 @Composable
 fun PlacesScreen() = SkyBox { Headed("Where shall we go?") { LookChooser(kids = true) } }
 
+/** The film every look is shown with, and three more for the row under it: from this server, the same in each. */
+private class Shown(val film: Item?, val row: List<Item>)
+
+@Composable
+private fun rememberShown(kids: Boolean): Shown {
+    val env = LocalEnv.current
+    val who = "${env.demo}:${env.store.profile?.id}"
+    val all = (rememberLoad(who, kids, memo = "looks-shown:$kids:$who") {
+        runCatching { if (kids) kidsRows(env.catalog).flatMap { it.items } else Lounge.films(env) }.getOrDefault(emptyList()).filter { it.backdropUrl != null }.distinctBy { it.id }.take(40)
+    }.state as? Load.Done)?.value.orEmpty()
+    return remember(all) { val film = all.filter { it.logoUrl != null && ':' !in it.title }.minByOrNull { it.title.length } ?: all.firstOrNull(); Shown(film, all.filter { it.id != film?.id }.take(4)) }
+}
+
 /**
- * The looks as cards, each painted with its own scene and set in its own letters. A tap wears one at
- * once, on the page it is chosen from. Three stand side by side on a tablet, two on a phone.
+ * The looks as cards, each a small Home of its own: its scene, one film's picture, the film's name, Play and a row, with the
+ * look's name in its own letters under it. A tap wears one at once, on the page it is chosen from. Three stand side by side
+ * on a tablet, two on a phone; one left over at the end takes the whole line.
  */
 @Composable
 fun LookChooser(kids: Boolean) {
     val haptic = LocalHapticFeedback.current
     val looks = if (kids) Looks.children else Looks.adults
     val worn = if (kids) Prefs.kidsLook else Prefs.look
+    val shown = rememberShown(kids)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val across = if (maxWidth >= 560.dp) 3 else 2
         val wide = (maxWidth - G.gutter * 2 - 12.dp * (across - 1)) / across
         // Where a page is wide and low the cards are too, so all of them stand on the first screen.
         val lines = (looks.size + across - 1) / across
-        // The page's head stands at its full height at first, as high as the sign beside it.
-        val head = maxOf(40.dp, (app.aurora.touch.design.signRoom()?.second ?: 0.dp) - 56.dp)
-        val ratio = if (maxHeight.value.isInfinite()) 1.04f else (wide / ((maxHeight - head - foot(24).coerceAtLeast(24.dp) - 64.dp) / lines - 12.dp).coerceAtLeast(168.dp)).coerceIn(1.04f, 2f)
+        val high = if (maxHeight.value.isInfinite()) wide else ((maxHeight - foot(24).coerceAtLeast(24.dp) - 100.dp) / lines - 56.dp).coerceIn(minOf(150.dp, wide), maxOf(150.dp, minOf(wide * 1.04f, 320.dp)))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter)) {
             T(looks.first { it.id == worn }.said() + ".", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), maxLines = 2)
             looks.chunked(across).forEach { line ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     line.forEach { l ->
-                        LookCard(l, l.id == worn, wide.value, ratio, Modifier.weight(1f)) {
+                        // The last of an odd number takes the width that is left.
+                        val w = if (line.size == across) wide else (wide * across + 12.dp * (across - 1) - 12.dp * (line.size - 1)) / line.size
+                        LookCard(l, l.id == worn, shown, w, high, Modifier.weight(1f)) {
                             haptic.choice()
                             if (kids) Prefs.chooseKidsLook(l.id) else Prefs.chooseLook(l.id)
                         }
                     }
-                    repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             Gap(h = foot(24))
@@ -83,24 +117,62 @@ fun LookChooser(kids: Boolean) {
     }
 }
 
-/** One look in small: its scene, its name in its own letters, its button and a line of progress. */
+/** One look: a small Home in it, and under that its name, with a tick when it is worn. */
 @Composable
-private fun LookCard(l: LookSpec, worn: Boolean, wide: Float, ratio: Float, modifier: Modifier, onTap: () -> Unit) {
+private fun LookCard(l: LookSpec, worn: Boolean, shown: Shown, wide: Dp, high: Dp, modifier: Modifier, onTap: () -> Unit) {
     val shape = RoundedCornerShape(G.rCard)
-    val edge = if (worn) G.main else G.line
-    Box(modifier.aspectRatio(ratio).tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }.clip(shape).border(if (worn) 2.dp else 1.dp, edge, shape)) {
-        Wear(Look.of(l)) {
-            LookPicture(G, wide, ratio, Modifier.fillMaxSize())
-            Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                T(l.name, Type.tile, maxLines = 2)
-                Gap(h = 12.dp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp, 16.dp).background(G.main, G.pill))
-                    Gap(w = 8.dp)
-                    Box(Modifier.size(56.dp, 4.dp).clip(G.pill).background(G.ink.copy(alpha = 0.22f))) { Box(Modifier.size(36.dp, 4.dp).background(G.accentLine, G.pill)) }
-                }
-            }
-            if (worn) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(24.dp).background(G.main, G.pill), contentAlignment = Alignment.Center) { Icon(Icons.check, null, Modifier.size(14.dp), tint = G.onMain) }
+    val ink = if (worn) G.ink else G.inkDim
+    val mark = G.main; val on = G.onMain
+    Column(modifier.tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }) {
+        Box(Modifier.fillMaxWidth().height(high).clip(shape).border(if (worn) 2.dp else 1.dp, if (worn) mark else G.line, shape)) {
+            Wear(Look.of(l)) { SmallHome(l, shown, wide, high) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Wear(Look.of(l)) { T(l.name, Type.tile, Modifier.weight(1f), color = ink, maxLines = 1) }
+            if (worn) Box(Modifier.size(24.dp).background(mark, G.pill), contentAlignment = Alignment.Center) { Icon(Icons.check, null, Modifier.size(14.dp), tint = on) }
         }
     }
 }
+
+/** Home in small, [wide] by [high] dp: a grown-up's opens on the film's picture, a child's hangs it in the place, clear of who lives there. */
+@Composable
+private fun BoxScope.SmallHome(l: LookSpec, shown: Shown, wide: Dp, high: Dp) {
+    val env = LocalEnv.current
+    val kids = l in Looks.children
+    LookPicture(G, wide.value, wide / high, Modifier.fillMaxSize())
+    val art = shown.film?.let { env.catalog.imageUrl(it.backdropUrl) }
+    val edge = wide.value * 0.07f
+    val cardHigh = high * 0.20f
+    val cut: Shape = if (kids && l.cut != Cut.Scallop) CutShape(l.cut, l.corner * 0.45f) else RoundedCornerShape((G.spec.corner * 0.4f).dp)
+    val free = Rect(0.3f, 0.2f, 0.7f, 0.62f)
+    val words = Modifier.clearAndSetSemantics { }
+    when {
+        art == null -> {}
+        kids -> Box(Modifier.padding(start = edge.dp, top = high * 0.12f).size(minOf(wide * 0.60f, high * 1.0f), high * 0.46f)) {
+            Iced(5.dp)
+            HeroArt(art, "", Modifier.fillMaxSize().clip(cut).rim(cut, G.halo.copy(alpha = 0.6f)), free, Melt(), grey = G.mono)
+        }
+        G.light -> HeroArt(art, "", Modifier.padding(start = edge.dp, end = edge.dp, top = edge.dp).fillMaxWidth().height(high * 0.40f).clip(RoundedCornerShape((G.spec.corner * 0.5f).dp)), free, Melt())
+        else -> HeroArt(art, "", Modifier.fillMaxWidth().height(high * 0.56f), free, Melt(foot = 0.45f), grey = G.mono)
+    }
+    if (!kids) {
+        shown.film?.let { TitleArt(it, env.catalog::imageUrl, Modifier.align(Alignment.TopCenter).padding(top = high * 0.46f).then(words), maxWidth = wide * 0.62f, height = high * 0.12f, center = true) }
+        SmallPlay(Modifier.align(Alignment.TopCenter).padding(top = high * 0.63f), wide * 0.42f, high * 0.10f)
+    } else Box(Modifier.padding(start = edge.dp + minOf(wide * 0.60f, high * 1.0f) - high * 0.17f, top = high * 0.12f + high * 0.29f).size(high * 0.13f).background(G.main, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(high * 0.08f), tint = G.onMain) }
+    // The row runs out of the card at the right, as it does on the page.
+    val gap = wide * 0.03f
+    val small = cardHigh * (if (kids) 1.15f else 1.5f)
+    Row(Modifier.align(Alignment.BottomStart).padding(start = edge.dp, bottom = high * 0.05f).width(wide).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        val many = (((wide * (if (kids) 0.62f else 1f)) / (small + gap)).toInt() + if (kids) 0 else 1).coerceIn(2, 6)
+        repeat(many) { i ->
+            val item = shown.row.getOrNull(i % shown.row.size.coerceAtLeast(1))
+            Box(Modifier.size(small, cardHigh)) {
+                if (kids) Iced(3.dp)
+                Box(Modifier.fillMaxSize().clip(cut).background(G.surfaceHi)) { if (item != null) Art(env.catalog.imageUrl(item.backdropUrl), "", Modifier.fillMaxSize(), placeholder = Color.Transparent, grey = G.mono) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallPlay(modifier: Modifier, wide: Dp, high: Dp) = Box(modifier.size(wide, high).background(G.main, G.pill), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(high * 0.62f), tint = G.onMain) }

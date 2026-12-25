@@ -1,0 +1,181 @@
+package app.aurora.touch
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import app.aurora.touch.design.G
+import app.aurora.touch.design.Gap
+import app.aurora.touch.design.LocalStill
+import app.aurora.touch.design.Motion
+import app.aurora.touch.design.T
+import app.aurora.touch.design.Type
+import app.aurora.touch.design.canFrost
+import app.aurora.touch.design.choice
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** The short bar at the top of a sheet: it follows the finger. */
+@Composable
+internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(G.rSmall)).background(G.ink.copy(alpha = 0.5f)))
+
+/** Every sheet that rises from the foot of the window: one paper, one corner, one grip at one height. What is in it leaves 24 dp free at the top. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LowSheet(onClose: () -> Unit, state: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), content: @Composable ColumnScope.() -> Unit) =
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(content = content)
+            SheetGrip(Modifier.align(Alignment.TopCenter))
+        }
+    }
+
+/** One line of a menu: an icon and words, and at its end what it stands at. */
+@Composable
+internal fun ActRow(a: Act, tight: Boolean = false, onTap: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClick = onTap)
+        .semantics { contentDescription = listOfNotNull(a.label, a.sub).joinToString(", ") }.heightIn(min = if (tight) 48.dp else 52.dp).padding(horizontal = if (tight) 12.dp else 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(a.icon, null, Modifier.size(24.dp), tint = if (a.danger) G.alert else G.ink)
+    Gap(w = if (tight) 12.dp else 16.dp)
+    T(a.label, Type.title, Modifier.weight(1f).padding(vertical = 4.dp), color = if (a.danger) G.alert else G.ink, weight = FontWeight.Medium, maxLines = 2)
+    a.sub?.let { T(it, Type.meta, Modifier.padding(start = 12.dp), color = G.muted, maxLines = 1) }
+}
+
+/** Where the point of a menu is, and on which side of the card the menu stands. */
+private class Aim { var y = 0f; var right = true }
+
+private const val MENU = 320
+
+/** Whether the menu of a held card has room beside that card: on a tablet, with the card in view. Else it rises as a sheet. */
+@Composable
+internal fun besideCard(o: CardMenu.Open): Boolean {
+    val r = o.lift?.rect() ?: return false
+    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    val wide = windowWide(); val high = windowHigh()
+    // As much room as the menu needs, at the one side or the other. A picture across the whole page leaves none.
+    return isWide(wide) && high >= 480 && maxOf(r.left / d, wide - r.right / d) >= MENU + 32
+}
+
+/** What a page under an open menu does: it goes out of focus. */
+internal fun Modifier.outOfFocus(k: () -> Float): Modifier = if (!canFrost) this else graphicsLayer {
+    val r = 18.dp.toPx() * k()
+    renderEffect = if (r < 0.5f) null else BlurEffect(r, r, TileMode.Clamp)
+}
+
+/**
+ * The menu of a held card on a wide window: the page goes dim and soft, the card stays bright where it is, a
+ * little larger, and its menu opens beside it with a point towards it.
+ */
+@Composable
+internal fun MenuBeside(o: CardMenu.Open, acts: List<Act>) {
+    val lift = o.lift ?: return
+    val still = LocalStill.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val come = remember(o) { Animatable(0f) }
+    var root by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(o) { come.animateTo(1f, if (still) tween(0) else Motion.soft(false)) }
+    fun leave(then: () -> Unit = {}) { scope.launch { come.animateTo(0f, tween(if (still) 0 else 110)) }.invokeOnCompletion { CardMenu.close(); then() } }
+    val aim = remember(o) { Aim() }
+    DisposableEffect(o) { CardMenu.aside = true; onDispose { CardMenu.aside = false } }
+    SystemBack(true, remember { BackDrag() }) { leave() }
+    val at = lift.rect() ?: return
+    Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = come.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = if (G.light) 0.36f else 0.5f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", role = Role.Button) { leave() }.semantics { contentDescription = "Close the menu" })
+        lift.face?.let { face ->
+            Box(Modifier.layout { m, c ->
+                val p = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt()))
+                layout(c.maxWidth, c.maxHeight) { p.place((at.left - root.x).roundToInt(), (at.top - root.y).roundToInt()) }
+            }.clearAndSetSemantics {}.graphicsLayer { val s = 1f + 0.04f * come.value; scaleX = s; scaleY = s }
+                .dropShadow(lift.shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = 0.5f))).clip(lift.shape)) { face() }
+        }
+        val ground = G.surface
+        Column(
+            Modifier.layout { m, c ->
+                val gap = 20.dp.roundToPx(); val edge = 16.dp.roundToPx()
+                val card = Rect(at.left - root.x, at.top - root.y, at.right - root.x, at.bottom - root.y)
+                val w = MENU.dp.roundToPx()
+                val p = m.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = c.maxHeight - 2 * edge))
+                val right = c.maxWidth - card.right >= w + gap + edge
+                val x = if (right) (card.right + gap).roundToInt() else (card.left - gap - w).roundToInt()
+                val y = (card.center.y - p.height / 2f).roundToInt().coerceIn(edge, maxOf(edge, c.maxHeight - edge - p.height))
+                aim.right = right; aim.y = (card.center.y - y).coerceIn(28.dp.toPx(), p.height - 28.dp.toPx())
+                layout(c.maxWidth, c.maxHeight) {
+                    p.placeWithLayer(x, y) {
+                        alpha = (come.value * 1.6f).coerceIn(0f, 1f); val s = 0.86f + 0.14f * come.value; scaleX = s; scaleY = s
+                        transformOrigin = TransformOrigin(if (right) 0f else 1f, aim.y / p.height)
+                    }
+                }
+            }.drawBehind {
+                // Its point stands level with the card's middle.
+                val t = 9.dp.toPx(); val x = if (aim.right) 1f else size.width - 1f; val out = if (aim.right) -t else t
+                drawPath(Path().apply { moveTo(x, aim.y - t); lineTo(x + out, aim.y); lineTo(x, aim.y + t); close() }, ground)
+            }.dropShadow(RoundedCornerShape(G.rPanel), Shadow(radius = 32.dp, color = Color.Black.copy(alpha = 0.42f))).clip(RoundedCornerShape(G.rPanel)).background(ground)
+                .semantics { paneTitle = "Options for ${o.item.title}" }.verticalScroll(rememberScrollState()).padding(8.dp),
+        ) {
+            val item = o.item
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+                T(item.seriesTitle?.takeIf { item.isEpisode } ?: item.title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
+                val line = if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title).joinToString("  ") else factsLine(item)
+                if (line.isNotBlank()) T(line, Type.meta, Modifier.padding(top = 4.dp), maxLines = 1)
+            }
+            acts.forEach { a -> ActRow(a, tight = true) { haptic.choice(); leave { a.run() } } }
+        }
+    }
+}

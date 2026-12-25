@@ -1,5 +1,7 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -198,12 +200,12 @@ fun TopTenMark(modifier: Modifier) {
 /** The colours a profile's face may wear, each deep enough for a white letter. */
 private val faces = listOf(0xFFB93A1E, 0xFF0E7C7B, 0xFF9A5B00, 0xFF7D5BA6, 0xFF2B7A57, 0xFF2A6FA8).map { Color(it) }
 
-/** A profile's face: its letter on its own colour, the same on every page, so people know themselves at a glance. */
+/** A profile's face: its letter on its own colour, the same on every page, so people know themselves at a glance. Square in a look with square corners. */
 @Composable
 fun Face(name: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val n = name.orEmpty()
     val style = when { size >= 80.dp -> Type.display; size >= 52.dp -> Type.headline; else -> Type.title }
-    Box(modifier.size(size).clip(CircleShape).background(G.tone(faces[(n.hashCode() and 0x7fffffff) % faces.size])), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(G.pill).background(G.tone(faces[(n.hashCode() and 0x7fffffff) % faces.size])), contentAlignment = Alignment.Center) {
         T(n.take(1).uppercase().ifBlank { "?" }, style, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -289,21 +291,20 @@ fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = fals
 private fun RatingMark(r: ExternalRating, label: String) {
     val c = scoreColor(r)
     val value = r.display.ifBlank { r.score.toInt().toString() }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         when (r.source) {
             // The box grows with the letters: at a large text size a fixed one left the number out.
-            "metacritic" -> Box(Modifier.clip(RoundedCornerShape(G.rSmall)).background(c).defaultMinSize(20.dp, 20.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+            "metacritic" -> Box(Modifier.alignByBaseline().clip(RoundedCornerShape(G.rSmall)).background(c).defaultMinSize(20.dp, 20.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                 T(value, Type.caption, color = Color.Black, weight = FontWeight.Black)
             }
-            "imdb" -> Box(Modifier.clip(RoundedCornerShape(G.rSmall)).border(1.dp, c, RoundedCornerShape(G.rSmall)).padding(horizontal = 4.dp, vertical = 0.dp)) {
-                T(value, Type.label, color = c, weight = FontWeight.ExtraBold)
-            }
-            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            // The best known score stands as plain figures, as it does in the line of facts.
+            "imdb" -> T(value, Type.label, Modifier.alignByBaseline(), color = G.ink, weight = FontWeight.Bold)
+            else -> Row(Modifier.alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(c))
                 T(" $value", Type.label, color = G.ink, weight = FontWeight.Bold)
             }
         }
-        T(label, Type.caption, color = G.inkDim, maxLines = 1)
+        T(label, Type.caption, Modifier.alignByBaseline(), color = G.inkDim, maxLines = 1)
     }
 }
 
@@ -363,14 +364,25 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier, ends: Boolean = false) {
     }
 }
 
-/** Title logo when the server has one, else the title set large. Logos are drawn for dark pictures: on a bright page the name is set in type. */
+/** True where letters are printed in ink on paper: no shade under them. */
+val LocalPrint = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** What this draws, in [ink] alone: light letters made for dark pictures, printed on paper. */
+fun Modifier.printed(ink: Color?): Modifier = if (ink == null) this else graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent(); drawRect(ink, blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn)
+}
+
+/** Title logo when the server has one, else the title set large. */
 @Composable
 fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Modifier, maxWidth: Dp = 280.dp, height: Dp = 72.dp, center: Boolean = false) {
     val logo = item.logoUrl
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
-    if (logo != null && !G.light) {
-        Art(imageUrl(logo), name, modifier.widthIn(max = maxWidth).fillMaxWidth().height(height), scale = ContentScale.Fit,
-            alignment = if (center) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent, logo = true)
+    // On paper a film keeps its own letters too, printed in ink: the shape of the lettering says which film it is, on this page as on the next.
+    if (logo != null) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalPrint provides G.light) {
+            Art(imageUrl(logo), name, modifier.widthIn(max = maxWidth).fillMaxWidth().height(height).printed(G.ink.takeIf { G.light }), scale = ContentScale.Fit,
+                alignment = if (center) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent, logo = true)
+        }
     } else {
         Box(modifier.widthIn(max = maxWidth + 80.dp).height(height), contentAlignment = if (center) Alignment.BottomCenter else Alignment.BottomStart) {
             // The largest step of the scale at which the name stands on two lines at most.
@@ -385,7 +397,7 @@ fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Mo
 @Composable
 fun RowHead(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-        T(app.aurora.silo.look.RowNames.plain(title), Type.lead, Modifier.weight(1f).semantics { heading() }, maxLines = 2)
+        T(app.aurora.silo.look.RowNames.plain(title), Type.leadOf(title), Modifier.weight(1f).semantics { heading() }, maxLines = 2)
         if (onSeeAll != null) Box(Modifier.heightIn(min = 48.dp).combinedClickable(onClick = onSeeAll, role = Role.Button).semantics { contentDescription = "See all, $title" }.padding(start = 12.dp), contentAlignment = Alignment.Center) { T("See all", Type.label, color = G.inkDim) }
     }
 }

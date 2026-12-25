@@ -1,5 +1,19 @@
 package app.aurora.touch.design
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -8,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -32,14 +45,57 @@ data class CutShape(val cut: Cut, val corner: Float) : Shape {
         Outline.Generic(PathParser().parsePathString(cut.path(size.width, size.height, corner * density.density)).toPath())
 }
 
-/** The cut of the look in use. */
-@Composable
-fun rememberCut(): Shape { val l = G.spec; return remember(l.cut, l.corner) { CutShape(l.cut, l.corner.toFloat()) } }
+/**
+ * The edge of the icing round a sweet: full round drops side by side, one on every corner, none of them flat. [rim] is how far
+ * the icing reaches past the picture on it, and a drop's size follows from that, so the picture's own edge never shows between two.
+ */
+data class IcingShape(val rim: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = minOf(with(density) { rim.toPx() } * 2.1f, size.minDimension / 4)
+        val w = size.width - 2 * r; val h = size.height - 2 * r
+        val nx = maxOf(1, (w / (r * 1.6f)).roundToInt()); val ny = maxOf(1, (h / (r * 1.6f)).roundToInt())
+        val p = Path()
+        p.addRect(Rect(r, r, size.width - r, size.height - r))
+        fun drop(x: Float, y: Float) = p.addOval(Rect(Offset(x, y), r))
+        for (i in 0..nx) { drop(r + w * i / nx, r); drop(r + w * i / nx, size.height - r) }
+        for (i in 1 until ny) { drop(r, r + h * i / ny); drop(size.width - r, r + h * i / ny) }
+        return Outline.Generic(p)
+    }
+}
 
-/** A soft light round [shape], in [color]: four wide strokes, each fainter, and no blur to pay for. */
-fun Modifier.glow(shape: Shape, color: Color, strength: Float = 1f): Modifier = drawBehind {
+/** The cut of the look in use, for a picture. A sweet's own edge is its icing ([Iced]); the picture in it has plain round corners. */
+@Composable
+fun rememberCut(): Shape { val l = G.spec; return remember(l.cut, l.corner) { if (l.cut == Cut.Scallop) RoundedCornerShape((l.corner * 0.7f).dp) else CutShape(l.cut, l.corner.toFloat()) } }
+
+/** Whether a child's cards lie on a plate of icing. */
+val iced: Boolean @Composable get() = G.spec.cut == Cut.Scallop
+
+/**
+ * A plate of cream icing under a picture in the Sweet Shop: few drops, each a full curve, with a soft pink shade under it.
+ * Give it the picture's place; it reaches [rim] past it on every side. Nothing is drawn in any other look.
+ */
+@Composable
+fun BoxScope.Iced(rim: Dp) {
+    if (!iced) return
+    val shape = remember(rim) { IcingShape(rim) }
+    val shade = G.accent
+    Box(Modifier.matchParentSize().layout { m, c ->
+        val more = rim.roundToPx() * 2
+        val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth + more, c.maxHeight + more))
+        layout(c.maxWidth, c.maxHeight) { p.place(-more / 2, -more / 2) }
+    }.dropShadow(shape, Shadow(radius = 10.dp, color = shade.copy(alpha = 0.26f), offset = DpOffset(0.dp, 3.dp))).background(Color(0xFFFFFBF4), shape))
+}
+
+/** A soft light round [shape], in [color]: one blur, strongest at the edge and gone after 32 dp, with no line anywhere. */
+fun Modifier.glow(shape: Shape, color: Color, strength: Float = 1f): Modifier =
+    dropShadow(shape, Shadow(radius = 32.dp, color = color.copy(alpha = 0.42f * strength)))
+
+/** A thin line of light just inside [shape]: it holds the edge of a picture whose foot is as dark as the page. */
+fun Modifier.rim(shape: Shape, color: Color, wide: Dp = 1.dp): Modifier = drawWithContent {
+    drawContent()
     val line = shape.createOutline(size, layoutDirection, this)
-    for ((w, a) in listOf(24f to 0.05f, 16f to 0.09f, 10f to 0.16f, 5f to 0.34f)) drawOutline(line, color, alpha = a * strength, style = Stroke(w.dp.toPx(), join = StrokeJoin.Round))
+    // Half of the stroke lies outside the shape, where the clip takes it away.
+    drawOutline(line, color, style = Stroke(wide.toPx() * 2, join = StrokeJoin.Round))
 }
 
 /** How many loops a card moves for before it rests: a page left alone draws nothing. */

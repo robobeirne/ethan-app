@@ -1,5 +1,7 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -100,6 +102,20 @@ object Aurora {
         return bitmapOf(px, W, H)
     }
 
+    /**
+     * The two curtains a film's own light [c] hangs in the room, the near one and the far one. A cold film keeps its
+     * hue. A warm one moves to its clean neighbour, red to rose, orange to amber, olive to a clear green, for red and
+     * brown light over a blue night turn to mud. The far curtain stands beside the near one on the wheel, so the
+     * two run into each other without a grey between them.
+     */
+    fun room(c: Color): Pair<Color, Color> {
+        val (h, s, _) = c.hsv()
+        val clean = when { h < 16f || h >= 335f -> 338f; h < 50f -> 36f; h < 75f -> 46f; h < 150f -> 156f; h <= 310f -> h; else -> 322f }
+        val beside = when (clean) { 338f -> 282f; 36f -> 344f; 46f -> 22f; 156f -> 194f; 322f -> 268f; else -> if (clean < 200f) clean + 46f else clean + 52f }
+        val deep = s.coerceIn(0.38f, 0.66f)
+        return hsvColor(clean, deep, 0.98f) to hsvColor(beside, deep, 0.98f)
+    }
+
     /** The far curtain's colour: the same light, a third of the way round the wheel. */
     fun cousin(c: Color): Color {
         val (h, s, _) = c.hsv()
@@ -109,36 +125,54 @@ object Aurora {
 
 /**
  * The ground every page stands on: near-black, with the aurora along the top, as on the TV.
- * With [follow] it takes the colour of the artwork in view. [drift] lets it sway, for the
- * first-run screens. Another look paints its own scene here, or none.
+ * With [follow] it takes the colour of the artwork in view: the green goes down as the film's own light
+ * comes up. [drift] lets it sway, for the first-run screens; with [breathes] it does so slowly behind a page
+ * that rests. Another look paints its own scene here, or none.
  */
 @Composable
-fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = G) {
+fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = G, breathes: (() -> Boolean)? = null) {
     when (look.scene) {
         Scene.Aurora -> {}
         Scene.Plain -> { if (look.worn == Worn.Stage && look.spec.id != Look.now.spec.id) EveningLight(look, modifier) else Canvas(modifier) { drawRect(look.ground) }; return }
         else -> { SceneGround(look, modifier); return }
     }
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
-    // The near curtain is always the app's own green. The far one takes the artwork's colour when that is a
-    // cold one: red or brown light over green turns to mud.
-    val cold = lit?.takeIf { it.hsv().first in 150f..310f }
-    val back by animateColorAsState(tint ?: cold ?: Lights.far, tween(900), label = "sky-back")
-    val t = if (!drift || LocalStill.current) remember { mutableFloatStateOf(0f) }
-    else rememberInfiniteTransition(label = "sky").animateFloat(-1f, 1f, infiniteRepeatable(tween(38_000, easing = LinearEasing), RepeatMode.Reverse), label = "sway")
+    val room = remember(lit) { lit?.let(Aurora::room) }
+    val front by animateColorAsState(room?.first ?: Lights.green, tween(1_100), label = "sky-front")
+    val back by animateColorAsState(tint ?: room?.second ?: Lights.far, tween(1_100), label = "sky-back")
+    val still = LocalStill.current
+    val t = if (drift && !still) rememberInfiniteTransition(label = "sky").animateFloat(-1f, 1f, infiniteRepeatable(tween(38_000, easing = LinearEasing), RepeatMode.Reverse), label = "sway")
+    else if (breathes != null && !still) rememberBreath(breathes)
+    else remember { mutableFloatStateOf(0f) }
     val dots = remember {
         val r = kotlin.random.Random(7)
         List(54) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, 0.5f + r.nextFloat() * 1.1f, 0.18f + r.nextFloat() * 0.42f) }
     }
     Canvas(modifier.graphicsLayer()) {
-        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to look.ground, 1f to look.ground), size = size)
+        drawRect(Brush.verticalGradient(0f to lerp(Color(0xFF0B1424), front, 0.05f), 0.7f to look.ground, 1f to look.ground), size = size)
         if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
         val p = t.value
         // A phone stands tall: the curtains cover the top of the screen, not all of it.
         val h = min(size.height, size.width * 0.9f)
-        curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p, stretch = 1.12f, height = h)
-        curtain(Aurora.near, Lights.green, 0.42f * strength, shift = 0.035f * p, stretch = 1.10f, height = h)
+        curtain(Aurora.far, back, (0.32f - 0.04f * p) * strength, shift = -0.045f * p, stretch = 1.12f, height = h)
+        curtain(Aurora.near, front, (0.42f + 0.05f * p) * strength, shift = 0.035f * p, stretch = 1.10f, height = h)
     }
+}
+
+/** How far the curtains have swung, -1 to 1 and back in a minute and a half, for as long as [rests] says the page does. It draws only when there is a step to see. */
+@Composable
+private fun rememberBreath(rests: () -> Boolean): androidx.compose.runtime.State<Float> {
+    val at = remember { mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        var turn = 0f; var last = 0L
+        while (true) withInfiniteAnimationFrameNanos { now ->
+            if (last != 0L && rests()) turn += ((now - last) / 1_000_000f).coerceAtMost(100f) / 90_000f
+            last = now
+            val v = sin(2 * PI.toFloat() * turn)
+            if (kotlin.math.abs(v - at.floatValue) > 0.004f) at.floatValue = v
+        }
+    }
+    return at
 }
 
 private fun DrawScope.curtain(mask: ImageBitmap, color: Color, alpha: Float, shift: Float, stretch: Float, height: Float) {
@@ -164,7 +198,7 @@ internal fun Modifier.underRail(rail: Int): Modifier = if (rail == 0) this else 
 
 /** A page on the sky: the ground first, then [content]. */
 @Composable
-fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, content: @Composable BoxScope.() -> Unit) {
+fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, breathes: (() -> Boolean)? = null, content: @Composable BoxScope.() -> Unit) {
     // Under a page of words the road stands back; under pictures it shows in full.
     val hush = if (follow || drift) null else when (G.scene) { Scene.Horizon -> G.ground.copy(alpha = 0.76f); Scene.Blinds -> G.ground.copy(alpha = 0.45f); Scene.Aurora -> G.ground.copy(alpha = 0.35f); else -> null }
     val place = remember { HeadPlace() }
@@ -173,7 +207,7 @@ fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolea
     Box(modifier.fillMaxSize()) {
         // While a picture flies here it crosses the ground below this page, which wears the same sky.
         Box(Modifier.fillMaxSize().underRail(rail).graphicsLayer { alpha = if (land?.aloft?.invoke() == true) 0f else 1f }) {
-            Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint)
+            Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint, breathes = breathes)
             if (hush != null) Box(Modifier.matchParentSize().background(hush))
         }
         SceneSign { place.sign() }

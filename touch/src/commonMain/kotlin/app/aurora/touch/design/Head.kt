@@ -93,23 +93,41 @@ fun SignClear(clear: () -> Float) {
     DisposableEffect(place, clear) { place.sign = clear; onDispose { place.sign = { 0f } } }
 }
 
-private const val LOW = 56
+/** How high the one small bar of every page is, under the clock. */
+const val LOW = 56
+
+/** A phone on its side: a page's name is small there from the start and shares its line with the page's parts. */
+@Composable
+fun lowWindow(): Boolean = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+
+/** A page's name as its small bar shows it: the letters of the big one, smaller. */
+@Composable
+fun barStyle(name: String): androidx.compose.ui.text.TextStyle = Type.called(name).copy(fontSize = Type.bar.fontSize, lineHeight = Type.bar.lineHeight)
+
+/** The arrow of a page that another led to. */
+@Composable
+private fun RowScope.Arrow() {
+    val nav = LocalNav.current
+    Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }
+    Gap(w = 4.dp)
+}
 
 /**
- * The one head of every page: its name set large, which shrinks into a small bar as the page scrolls,
- * and what lies under it melts away before it reaches the words. [back] puts the arrow before it.
- * [end] holds the page's own buttons, and [column] caps the head to the column the page stands in.
+ * The one head of every page: its name set large, which shrinks in its own letters onto a low frosted bar as
+ * the page scrolls. On its way there what lies under it melts; once the bar stands, the page shines through it.
+ * [back] puts the arrow before the name. [tabs] are the parts of the page: under the head, or beside the name
+ * where the window is low. [end] holds the page's own buttons, and [column] caps the head to the column the page stands in.
  */
 @Composable
-fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, column: Dp = Dp.Unspecified, end: (@Composable RowScope.() -> Unit)? = null, foot: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, column: Dp = Dp.Unspecified, end: (@Composable RowScope.() -> Unit)? = null, foot: (@Composable () -> Unit)? = null, tabs: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     val nav = LocalNav.current
     val arrow = back || LocalAsPage.current
     val d = LocalDensity.current
     val roomy = LocalRoomy.current
-    val short = with(d) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+    val short = lowWindow()
     // A long name starts at the size of a page's, so it stays on one line.
     val long = name.length > (if (roomy) 34 else if (arrow) 15 else 17) || d.fontScale > 1.3f
-    val style = if (long) Type.page else Type.display
+    val style = if (short) barStyle(name) else if (long) Type.page else Type.called(name)
     val sign = signRoom()
     val showsSign = sign != null && end == null && !short
     val low = with(d) { LOW.dp.toPx() }
@@ -139,24 +157,33 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
         }
     }
     val roof = topRoom()
+    val frost = rememberFrost()
+    // The bar comes up as the last of the head goes: under half a head there is no pane to look through.
+    val pane = { if (range <= 0f) (moved / edge).coerceAtMost(1f) else ((shrunk() - 0.7f) / 0.3f).coerceIn(0f, 1f) }
+    val paned by remember(range) { derivedStateOf { pane() > 0f } }
+    val above = with(d) { (roof + LOW.dp).toPx() }
     Layout(
         contents = listOf(
             {
                 Row(Modifier.fillMaxSize().padding(start = if (arrow) 4.dp else G.gutter, end = if (end != null) 8.dp else if (showsSign) sign!!.first else G.gutter), verticalAlignment = Alignment.CenterVertically) {
-                    if (arrow) Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }
-                    if (arrow) Gap(w = 4.dp)
-                    val small = Type.lead.fontSize.value / style.fontSize.value
+                    if (arrow) Arrow()
+                    val small = Type.bar.fontSize.value / style.fontSize.value
                     // The letters keep their own height while the head closes over them, or their feet are cut off.
-                    T(name, style, Modifier.weight(1f).wrapContentHeight(unbounded = true).semantics { heading() }.graphicsLayer { val z = 1f - (1f - small) * if (range <= 0f) 1f else shrunk(); scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0f, 0.5f) }, maxLines = if (d.fontScale > 1.3f) 2 else 1)
+                    T(name, style, (if (short && tabs != null) Modifier else Modifier.weight(1f)).wrapContentHeight(unbounded = true).semantics { heading() }.graphicsLayer { val z = 1f - (1f - small) * if (range <= 0f) 1f else shrunk(); scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0f, 0.5f) }, maxLines = if (d.fontScale > 1.3f) 2 else 1)
+                    if (short && tabs != null) Box(Modifier.weight(1f)) { tabs() }
                     if (end != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = end)
                 }
             },
-            { Box(Modifier.fillMaxSize().melts { if (range <= 0f) (moved / edge).coerceAtMost(1f) else shrunk() }) { content() } },
+            { Box(Modifier.fillMaxSize().behindFrost(frost.takeIf { paned }).melts { (if (range <= 0f) 0f else shrunk()) * (1f - pane()) }) { if (tabs != null && !short) Column(Modifier.fillMaxSize()) { tabs(); Box(Modifier.weight(1f).fillMaxWidth()) { content() } } else content() } },
             // Buttons that stay at the foot of the page however far its head has shrunk.
             { foot?.invoke() },
+            // What the page looks like just under the bar is what shines through it.
+            { if (paned) Box(Modifier.fillMaxSize().graphicsLayer { alpha = pane() }) { Frosted(frost, RectangleShape, shift = { Offset(0f, -above) }) } },
         ),
-        modifier = modifier.fillMaxSize().padding(top = roof).nestedScroll(scroll),
-    ) { (head, body, sole), c ->
+        modifier = modifier.fillMaxSize().nestedScroll(scroll),
+    ) { (head, body, sole, glass), room ->
+        val top = roof.roundToPx()
+        val c = room.copy(minHeight = 0, maxHeight = (room.maxHeight - top).coerceAtLeast(0))
         val now = (high - gone).roundToInt()
         val wide = if (column == Dp.Unspecified) c.maxWidth else minOf(c.maxWidth, column.roundToPx())
         // The list keeps one size, so shrinking the head only moves it.
@@ -164,7 +191,11 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
         val under = soles.maxOfOrNull { it.height } ?: 0
         val lists = body.map { it.measure(Constraints.fixed(c.maxWidth, (c.maxHeight - under - (if (range <= 0f) high else low).roundToInt()).coerceAtLeast(0))) }
         val heads = head.map { it.measure(Constraints.fixed(wide, now)) }
-        layout(c.maxWidth, c.maxHeight) { lists.forEach { it.place(0, now) }; soles.forEach { it.place(0, c.maxHeight - under) }; heads.forEach { it.place((c.maxWidth - wide) / 2 * (if (column == Dp.Unspecified) 0 else 1), 0) } }
+        val panes = glass.map { it.measure(Constraints.fixed(c.maxWidth, top + low.roundToInt())) }
+        layout(room.maxWidth, room.maxHeight) {
+            lists.forEach { it.place(0, top + now) }; panes.forEach { it.place(0, 0) }; soles.forEach { it.place(0, top + c.maxHeight - under) }
+            heads.forEach { it.place((c.maxWidth - wide) / 2 * (if (column == Dp.Unspecified) 0 else 1), top) }
+        }
     }
 }
 
@@ -179,24 +210,31 @@ fun Modifier.melts(much: () -> Float): Modifier = graphicsLayer { compositingStr
 fun androidx.compose.foundation.lazy.LazyListState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
 fun androidx.compose.foundation.lazy.grid.LazyGridState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
 
-/** The head of a page that opens on a picture: its name set large and its parts under it, lying on the picture and leaving with it. */
+/** The head of a page that opens on a picture: its name set large and its parts under it, lying on the picture and leaving with it. In a low window both stand on one line. */
 @Composable
 fun OverHead(name: String, tabs: @Composable () -> Unit) {
-    val nav = LocalNav.current
     val arrow = LocalAsPage.current
+    val start = if (arrow) 4.dp else G.gutter
+    if (lowWindow()) {
+        Row(Modifier.padding(top = topRoom()).fillMaxWidth().height(LOW.dp).padding(start = start), verticalAlignment = Alignment.CenterVertically) {
+            if (arrow) Arrow()
+            T(name, barStyle(name), Modifier.semantics { heading() }, maxLines = 1)
+            Box(Modifier.weight(1f)) { tabs() }
+        }
+        return
+    }
     Column(Modifier.padding(top = topRoom() + 8.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (arrow) 4.dp else G.gutter, end = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-            if (arrow) { Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }; Gap(w = 4.dp) }
-            T(name, Type.display, Modifier.semantics { heading() }, maxLines = 1)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = start, end = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+            if (arrow) Arrow()
+            T(name, Type.called(name), Modifier.semantics { heading() }, maxLines = 1)
         }
         tabs()
     }
 }
 
-/** A page that opens on a picture. When the picture has gone, a low frosted bar with the page's [name] takes the place of the big head. */
+/** A page that opens on a picture. When the picture has gone, the low frosted bar every page has takes the place of the big head, with the page's [name] in the same letters. */
 @Composable
 fun PicturePage(name: String, list: LazyListState, content: @Composable (Modifier) -> Unit) {
-    val nav = LocalNav.current
     val arrow = LocalAsPage.current
     val low = with(LocalDensity.current) { 220.dp.toPx() }
     val past by remember(list, low) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > low } }
@@ -206,9 +244,9 @@ fun PicturePage(name: String, list: LazyListState, content: @Composable (Modifie
         content(Modifier.fillMaxSize().behindFrost(frost.takeIf { shown > 0f }))
         if (shown > 0f) Box(Modifier.fillMaxWidth().graphicsLayer { alpha = shown }) {
             Frosted(frost, RectangleShape)
-            Row(Modifier.padding(top = topRoom()).fillMaxWidth().height(48.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {
-                if (arrow) { Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }; Gap(w = 4.dp) }
-                T(name, Type.lead, Modifier.clearAndSetSemantics {}, maxLines = 1)
+            Row(Modifier.padding(top = topRoom()).fillMaxWidth().height(LOW.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {
+                if (arrow) Arrow()
+                T(name, barStyle(name), Modifier.clearAndSetSemantics {}, maxLines = 1)
             }
         }
     }

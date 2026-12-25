@@ -681,7 +681,7 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
     // A long value beside a long line squeezes both: it goes below.
     val under = value.length > 8 && help.length > 72
     val shape = RoundedCornerShape(topStart = if (first) round else 0.dp, topEnd = if (first) round else 0.dp, bottomStart = if (last) round else 0.dp, bottomEnd = if (last) round else 0.dp)
-    val ground by androidx.compose.animation.animateColorAsState(if (lit) G.accent.copy(alpha = 0.28f) else if (on) G.fill(0.18f) else G.fill(0.07f), label = "line")
+    val ground by androidx.compose.animation.animateColorAsState(if (lit) G.accent.copy(alpha = 0.28f) else if (on) G.chosen else G.fill(0.07f), label = "line")
     Column(Modifier.fillMaxWidth().clip(shape).background(ground)) {
         Row(
             Modifier.fillMaxWidth()
@@ -696,7 +696,7 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
         ) {
             Column(Modifier.weight(1f)) {
                 T(title, Type.fact, color = G.ink, weight = FontWeight.SemiBold)
-                if (help.isNotBlank()) T(help, Type.caption.copy(fontSize = 14.sp, lineHeight = 16.sp), Modifier.padding(top = 2.dp), color = G.muted)
+                if (help.isNotBlank()) T(help, Type.caption.copy(fontSize = 14.sp, lineHeight = 16.sp), Modifier.padding(top = G.leading), color = G.muted)
                 if (under) T(value, Type.label, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
             }
             // What is switched off reads fainter, so a page of settings shows at a glance what is on.
