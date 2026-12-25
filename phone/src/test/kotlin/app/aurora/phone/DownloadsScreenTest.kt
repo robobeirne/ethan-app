@@ -162,7 +162,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         episode(1, watched = true), episode(2), episode(3),
     )
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or hasContentDescription(text, substring = true), 10_000)
+    private fun waitFor(text: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or hasContentDescription(text, substring = true), 10_000) }
     private fun press(m: SemanticsMatcher) = rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     private fun press(text: String) = press(hasText(text) or hasContentDescription(text))
     private fun snap(name: String) {
@@ -184,6 +184,15 @@ abstract class DownloadsScreenBase(private val device: String) {
         val png = tmp.newFile("first.png")
         png.outputStream().use { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(png))
+    }
+
+    @Test fun onePressStopsEverythingOnItsWay() {
+        start(shelf)
+        env.asked.value = Tab.Downloads
+        waitFor("Pause all"); press("Pause all")
+        waitFor("Resume all")
+        rule.waitUntil(5_000) { library.book.value.items.none { it.stage in listOf(Stage.Transferring, Stage.Preparing, Stage.Queued) } }
+        assertEquals("what is kept stays as it is", 4, library.book.value.items.count { it.stage == Stage.Done })
     }
 
     @Test fun thePageShowsEveryStateAndPlays() {
@@ -277,9 +286,10 @@ abstract class DownloadsScreenBase(private val device: String) {
         waitFor("More info")
         press("Series"); waitFor("Genres"); press("More info")
         waitFor("Mark all of")
-        waitFor("Download S1:E1")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Download S1:E1", substring = true))
         snap("episodes")
-        press(hasText("Download Season 1") or hasText("Download season 1"))
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Download Season 1"))
+        press(hasContentDescription("Download Season 1"))
         waitFor("episodes")
         snap("season")
         press(hasText("Original file", substring = true))
@@ -298,7 +308,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     @Test fun settingsAndSigningOut() {
         start(shelf)
         waitFor("More info")
-        press("You")
+        rule.place("You", "Sign out")
         waitFor("Sign out")
         snap("you")
         press("Settings"); waitFor("Playback")
@@ -313,7 +323,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     @Test fun signingOutAsksFirst() {
         start(shelf)
         waitFor("More info")
-        press("You"); waitFor("Sign out")
+        rule.place("You", "Sign out"); waitFor("Sign out")
         press("Sign out")
         waitFor("Sign out and delete the downloads?")
         snap("sign-out")

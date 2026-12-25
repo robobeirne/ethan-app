@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -178,7 +179,7 @@ fun YouScreen(width: Int) {
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(list).padding(end = G.gutter, top = 32.dp, bottom = foot(24))) {
                 val room = width - 340
                 T("Yours", Type.lead, Modifier.padding(bottom = 12.dp).semantics { heading() })
-                val across = if (room >= 720 && scale < 1.3f) 3 else 2
+                val across = if (room >= 720 && scale < 1.3f && yours.size != 4) 3 else 2
                 tiles(yours.take(if (yours.size % across == 0 || yours.size <= across) yours.size else yours.size - yours.size % across), across)
                 yours.drop(if (yours.size % across == 0 || yours.size <= across) yours.size else yours.size - yours.size % across).takeIf { it.isNotEmpty() }?.let { tiles(it, it.size) }
                 T("Places", Type.lead, Modifier.padding(top = 12.dp, bottom = 12.dp).semantics { heading() })
@@ -410,7 +411,8 @@ private fun NotificationRow(n: NotificationItem, chosen: Boolean, mute: Pair<Boo
         // Stands under the words it speaks of: the poster's width, the row's edge and the gap between.
         mute?.let { (isMuted, toggle) ->
             Row(
-                Modifier.padding(start = 80.dp, end = 12.dp).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = toggle)
+                // Its own height is a finger's; the words stand close under the ones above.
+                Modifier.layout { m, c -> val p = m.measure(c); val up = 12.dp.roundToPx(); layout(p.width, p.height - up) { p.place(0, -up) } }.padding(start = 80.dp, end = 12.dp).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = toggle)
                     .semantics { contentDescription = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}" }.padding(start = 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) { Icon(if (isMuted) Icons.check else Icons.bell, null, Modifier.size(18.dp), tint = G.inkDim); Gap(w = 8.dp); T(if (isMuted) "Alerts off" else "Stop alerts", Type.label, color = G.inkDim, maxLines = 1) }

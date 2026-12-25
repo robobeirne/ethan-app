@@ -100,7 +100,7 @@ private const val LOW = 56
  * [end] holds the page's own buttons, and [column] caps the head to the column the page stands in.
  */
 @Composable
-fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, column: Dp = Dp.Unspecified, end: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) {
+fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, column: Dp = Dp.Unspecified, end: (@Composable RowScope.() -> Unit)? = null, foot: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     val nav = LocalNav.current
     val arrow = back || LocalAsPage.current
     val d = LocalDensity.current
@@ -146,15 +146,19 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
                 }
             },
             { Box(Modifier.fillMaxSize().melts { shrunk() }) { content() } },
+            // Buttons that stay at the foot of the page however far its head has shrunk.
+            { foot?.invoke() },
         ),
         modifier = modifier.fillMaxSize().padding(top = roof).nestedScroll(scroll),
-    ) { (head, body), c ->
+    ) { (head, body, sole), c ->
         val now = (high - gone).roundToInt()
         val wide = if (column == Dp.Unspecified) c.maxWidth else minOf(c.maxWidth, column.roundToPx())
         // The list keeps one size, so shrinking the head only moves it.
-        val lists = body.map { it.measure(Constraints.fixed(c.maxWidth, (c.maxHeight - (if (range <= 0f) high else low).roundToInt()).coerceAtLeast(0))) }
+        val soles = sole.map { it.measure(Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth, maxHeight = c.maxHeight)) }
+        val under = soles.maxOfOrNull { it.height } ?: 0
+        val lists = body.map { it.measure(Constraints.fixed(c.maxWidth, (c.maxHeight - under - (if (range <= 0f) high else low).roundToInt()).coerceAtLeast(0))) }
         val heads = head.map { it.measure(Constraints.fixed(wide, now)) }
-        layout(c.maxWidth, c.maxHeight) { lists.forEach { it.place(0, now) }; heads.forEach { it.place((c.maxWidth - wide) / 2 * (if (column == Dp.Unspecified) 0 else 1), 0) } }
+        layout(c.maxWidth, c.maxHeight) { lists.forEach { it.place(0, now) }; soles.forEach { it.place(0, c.maxHeight - under) }; heads.forEach { it.place((c.maxWidth - wide) / 2 * (if (column == Dp.Unspecified) 0 else 1), 0) } }
     }
 }
 
@@ -192,7 +196,7 @@ fun PicturePage(name: String, list: LazyListState, content: @Composable (Modifie
         content(Modifier.fillMaxSize().behindFrost(frost.takeIf { shown > 0f }))
         if (shown > 0f) Box(Modifier.fillMaxWidth().graphicsLayer { alpha = shown }) {
             Frosted(frost, RectangleShape)
-            Row(Modifier.windowInsetsPadding(WindowInsets.statusBars).fillMaxWidth().height(48.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = topRoom()).fillMaxWidth().height(48.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {
                 if (arrow) { Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }; Gap(w = 4.dp) }
                 T(name, Type.lead, Modifier.clearAndSetSemantics {}, maxLines = 1)
             }

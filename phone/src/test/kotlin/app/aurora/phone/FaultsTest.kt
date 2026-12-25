@@ -50,7 +50,7 @@ abstract class FaultsBase(private val device: String) {
     @After fun away() { RuntimeEnvironment.getApplication().graph.store.apply { profile = null; accessToken = null; server = null }; app.aurora.touch.clearTheTable() }
 
     private fun words(t: String) = hasText(t, substring = true) or hasContentDescription(t, substring = true)
-    private fun waitFor(t: String) = rule.waitUntilAtLeastOneExists(words(t), 15_000)
+    private fun waitFor(t: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(words(t), 15_000) }
     private fun shows(t: String) = rule.onAllNodes(words(t)).fetchSemanticsNodes().isNotEmpty()
     private fun tap(m: SemanticsMatcher) { rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
     private fun tap(t: String) = tap(hasText(t) or hasContentDescription(t))
@@ -61,13 +61,13 @@ abstract class FaultsBase(private val device: String) {
     }
 
     @Test fun everyPageSaysTheServerIsAway() {
-        waitFor("Can’t reach your server"); assertTrue(shows("Try again")); snap("home")
-        tap("Films"); waitFor("Can’t reach your server"); snap("films")
-        tap("Series"); waitFor("Can’t reach your server"); assertFalse("a silent server is not an empty one", shows("No series yet"))
+        waitFor("Your server isn’t answering"); assertTrue(shows("Try again")); snap("home")
+        tap("Films"); waitFor("Your server isn’t answering"); snap("films")
+        tap("Series"); waitFor("Your server isn’t answering"); assertFalse("a silent server is not an empty one", shows("No series yet"))
         tap("Search")
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("meridian")
-        waitFor("Can’t reach your server"); assertTrue(shows("Try again")); snap("search")
-        tap("You"); waitFor("Switch profile"); snap("you")
+        waitFor("Your server isn’t answering"); assertTrue(shows("Try again")); snap("search")
+        rule.place("You", "Switch profile"); snap("you")
         rule.reach(rule.onNode(hasText("Settings"))); tap("Settings")
         waitFor("Couldn’t reach your server"); snap("settings")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Your devices")); tap(hasText("Your devices"))

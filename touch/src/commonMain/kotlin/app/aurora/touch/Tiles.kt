@@ -163,13 +163,14 @@ fun SagaStrip(title: String, roads: List<SagaRoad>, onAll: () -> Unit, onOpen: (
  * colour, how far along the profile is, and what comes next.
  */
 @Composable
-fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), tall: Boolean = false, onClick: () -> Unit) {
     val env = LocalEnv.current
     val tint = Color(r.saga.accent)
     val owned = r.stops.filter { it.owned }
     val fan = (listOfNotNull(r.next) + owned).distinctBy { it.item!!.id }.take(3)
     val countdown = remember(r.saga.id) { finaleLine(r.saga, app.aurora.silo.today()) }
     val lift = rememberLift()
+    if (tall) { TallSaga(r, tint, countdown, lift, modifier, onClick); return }
     Box(modifier.heightIn(min = 112.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min).lifts(lift).clip(tileShape).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick)) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(G.wash(tint, 0.3f), G.surface))))
         Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -195,6 +196,37 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
         if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(tint, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.check, null, Modifier.size(12.dp), tint = Color.Black)
         }
+    }
+}
+
+/** The same road on a wide page: its posters stand side by side over the words, each one whole until the row is full. */
+@Composable
+private fun TallSaga(r: SagaRoad, tint: Color, countdown: String?, lift: app.aurora.touch.design.Lift, modifier: Modifier, onClick: () -> Unit) {
+    val env = LocalEnv.current
+    val owned = (listOfNotNull(r.next) + r.stops.filter { it.owned }).distinctBy { it.item!!.id }.take(5)
+    Column(modifier.lifts(lift).clip(tileShape).background(Brush.verticalGradient(listOf(G.wash(tint, 0.34f), G.surface))).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick).padding(12.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 8.dp
+            // Three posters fill the width; more of them move closer together.
+            val w = (maxWidth - gap * 2) / 3
+            val step = if (owned.size <= 3) w + gap else (maxWidth - w) / (owned.size - 1)
+            Lifted(lift, Modifier.fillMaxWidth().height(w * 1.5f), RoundedCornerShape(G.rSmall)) {
+                owned.withIndex().reversed().forEach { (i, s) ->
+                    val item = s.item!!
+                    Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.offset(x = step * i).size(w, w * 1.5f).clip(RoundedCornerShape(G.rSmall)))
+                }
+            }
+        }
+        Gap(h = 12.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T(r.saga.name, Type.tile, Modifier.weight(1f), color = G.lit(tint), maxLines = 1)
+            if (r.complete) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.lit(tint))
+        }
+        T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 1)
+        Gap(h = 12.dp)
+        ProgressLine(r.progress, Modifier.fillMaxWidth(), onArt = false)
+        Gap(h = 8.dp)
+        T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.lit(tint) else G.muted, maxLines = 2, minLines = 2)
     }
 }
 

@@ -61,12 +61,15 @@ fun LookChooser(kids: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val across = if (maxWidth >= 560.dp) 3 else 2
         val wide = (maxWidth - G.gutter * 2 - 12.dp * (across - 1)) / across
+        // Where a page is wide and low the cards are too, so all of them stand on the first screen.
+        val lines = (looks.size + across - 1) / across
+        val ratio = if (maxHeight.value.isInfinite()) 1.04f else (wide / ((maxHeight - foot(24).coerceAtLeast(24.dp) - 64.dp) / lines - 12.dp).coerceAtLeast(168.dp)).coerceIn(1.04f, 1.7f)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter)) {
             T(looks.first { it.id == worn }.said() + ".", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), maxLines = 2)
             looks.chunked(across).forEach { line ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     line.forEach { l ->
-                        LookCard(l, l.id == worn, wide.value, Modifier.weight(1f)) {
+                        LookCard(l, l.id == worn, wide.value, ratio, Modifier.weight(1f)) {
                             haptic.choice()
                             if (kids) Prefs.chooseKidsLook(l.id) else Prefs.chooseLook(l.id)
                         }
@@ -81,12 +84,12 @@ fun LookChooser(kids: Boolean) {
 
 /** One look in small: its scene, its name in its own letters, its button and a line of progress. */
 @Composable
-private fun LookCard(l: LookSpec, worn: Boolean, wide: Float, modifier: Modifier, onTap: () -> Unit) {
+private fun LookCard(l: LookSpec, worn: Boolean, wide: Float, ratio: Float, modifier: Modifier, onTap: () -> Unit) {
     val shape = RoundedCornerShape(G.rCard)
     val edge = if (worn) G.main else G.line
-    Box(modifier.aspectRatio(1.04f).tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }.clip(shape).border(if (worn) 2.dp else 1.dp, edge, shape)) {
+    Box(modifier.aspectRatio(ratio).tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }.clip(shape).border(if (worn) 2.dp else 1.dp, edge, shape)) {
         Wear(Look.of(l)) {
-            LookPicture(G, wide, 1.04f, Modifier.fillMaxSize())
+            LookPicture(G, wide, ratio, Modifier.fillMaxSize())
             Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                 T(l.name, Type.tile, maxLines = 2)
                 Gap(h = 12.dp)

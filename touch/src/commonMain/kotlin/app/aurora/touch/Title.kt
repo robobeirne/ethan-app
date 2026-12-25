@@ -116,6 +116,9 @@ import app.aurora.silo.Season
 import app.aurora.silo.Version
 import app.aurora.silo.bestTrailer
 import app.aurora.touch.design.G
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.rememberLift
+import app.aurora.touch.design.Lifted
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.MetaLine
 import app.aurora.touch.design.PillButton
@@ -180,7 +183,7 @@ fun TitleScreen(id: String, width: Int) {
 @Composable
 private fun BackDisc(modifier: Modifier = Modifier) {
     val nav = LocalNav.current
-    Box(modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 8.dp, top = 4.dp).size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+    Box(modifier.padding(start = 8.dp, top = app.aurora.touch.design.topRoom() + 4.dp).size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(40.dp).clip(G.pill).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink) }
     }
 }
@@ -208,13 +211,12 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
     val rail = LocalRail.current
     Box(Modifier.fillMaxWidth()) {
         Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
-            HeroArt(art, item.title, Modifier.fillMaxSize(), if (wide) TABLET_FREE else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
+            HeroArt(art, item.title, Modifier.fillMaxSize(), if (wide) tabletFree(if (windowHigh() < 480) 420 else 480) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
             if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
         }
         // The clock and the arrow read on a bright picture.
         if (!wide) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
-        app.aurora.touch.design.SceneHem()
-        Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (wide) 480.dp else 640.dp)) {
+        Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (!wide) 640.dp else if (windowHigh() < 480) 420.dp else 480.dp)) {
             TitleArt(item, env.catalog::imageUrl, height = if (wide) 96.dp else 84.dp, maxWidth = if (wide) 380.dp else 300.dp)
             Gap(h = 12.dp)
             words()
@@ -412,7 +414,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     }
     Box(Modifier.fillMaxWidth()) {
         if (barred > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = barred }) { Frosted(frost, RectangleShape) }
-        Row(Modifier.windowInsetsPadding(WindowInsets.statusBars).fillMaxWidth().height(BAR.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = app.aurora.touch.design.topRoom()).fillMaxWidth().height(BAR.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp, 48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp).graphicsLayer { alpha = 1f - barred }.clip(G.pill).background(G.veil))
                 Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)
@@ -548,9 +550,9 @@ private fun TextSheet(title: String, parts: List<Pair<String, String>>, onClose:
 private fun FaceLine(faces: List<CastMember>) {
     val at = rememberLazyListState()
     LazyRow(Modifier.edges({ at.canScrollBackward }, { at.canScrollForward }), at, contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        itemsIndexed(faces, key = { i, p -> "${p.name}-$i" }) { _, p -> PersonTap(p, Modifier.heightIn(min = 48.dp)) {
+        itemsIndexed(faces, key = { i, p -> "${p.name}-$i" }) { _, p -> PersonTap(p, Modifier.heightIn(min = 48.dp)) { lift ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(p.name, p.photoUrl?.let { u -> LocalEnv.current.catalog.imageUrl(u) }, 40)
+                Lifted(lift, Modifier.size(40.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { u -> LocalEnv.current.catalog.imageUrl(u) }, 40) }
                 Gap(w = 8.dp)
                 Column(Modifier.widthIn(max = 150.dp)) {
                     T(p.name, Type.label, color = G.ink, maxLines = 1)
@@ -563,11 +565,12 @@ private fun FaceLine(faces: List<CastMember>) {
 
 /** What leads to a person's page. Someone the server has no page for is read out and cannot be pressed. */
 @Composable
-private fun PersonTap(p: CastMember, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+private fun PersonTap(p: CastMember, modifier: Modifier, content: @Composable BoxScope.(app.aurora.touch.design.Lift) -> Unit) {
     val nav = LocalNav.current
+    val lift = rememberLift()
     val said = if (p.character.isNotBlank()) (if (p.character == "Director" || p.character == "Creator" || p.character == "Writer" || p.character == "Screenplay") "${p.character} ${p.name}" else "${p.name} as ${p.character}") else p.name
     val id = p.personId
-    Box(if (id != null) modifier.tap(said, null) { nav.open(Page.Person(id, p.name)) } else modifier.clearAndSetSemantics { contentDescription = said }, contentAlignment = Alignment.Center, content = content)
+    Box(if (id != null) modifier.lifts(lift).tap(said, null) { nav.open(Page.Person(id, p.name)) } else modifier.clearAndSetSemantics { contentDescription = said }, contentAlignment = Alignment.Center) { content(lift) }
 }
 
 /** A round face, or initials when the server has no photo. */
@@ -743,8 +746,8 @@ private fun CastSection(item: Item) {
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
-            PersonTap(p, Modifier.width(96.dp)) { Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80)
+            PersonTap(p, Modifier.width(96.dp)) { lift -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Lifted(lift, Modifier.size(80.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80) }
                 Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2, align = TextAlign.Center)
                 if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2, align = TextAlign.Center)

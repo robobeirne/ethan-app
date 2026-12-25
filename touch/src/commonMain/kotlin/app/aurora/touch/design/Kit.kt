@@ -131,7 +131,8 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
     val len = if (item.isSeries && item.seasonCount != null) (if (item.seasonCount == 1) "1 season" else "${item.seasonCount} seasons") else runtimeShort(item.totalSeconds)
     val score = item.allRatings.firstOrNull { it.source == "imdb" }?.let { it.display.ifBlank { it.score.toString() } }
     androidx.compose.foundation.layout.FlowRow(
-        modifier, maxLines = 1, verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
+        // With large letters the facts take a second line; none is left out.
+        modifier, maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 1, verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
     ) {
         if (year != null) T("$year", Type.fact, maxLines = 1)

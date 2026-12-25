@@ -178,7 +178,7 @@ fun PagedGrid(
         if (side) Column(Modifier.width(pane.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24))) {
             if (first != null) LeadTitle(lead!!, first, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
         }
-        Grid(pager, shown.drop(if (first != null) 1 else 0), if (side) width - pane else width, state, if (side || aside == null) header else ({ if (!paned) aside(); header?.invoke(); Unit }),
+        Grid(pager, shown.drop(if (first != null) 1 else 0), if (side) width - pane else width, state, if (side || aside == null) header else ({ Column(Modifier.fillMaxWidth()) { if (!paned) aside(); header?.invoke() } }),
             caption, empty, actions, dots, first != null) { scope.launch { pager.more() } }
     }
 }

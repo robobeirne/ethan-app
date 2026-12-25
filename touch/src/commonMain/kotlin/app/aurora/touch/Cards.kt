@@ -56,6 +56,7 @@ import app.aurora.silo.Item
 import app.aurora.silo.cardScore
 import app.aurora.touch.design.CalloutStrip
 import app.aurora.touch.design.G
+import app.aurora.touch.design.LocalRail
 import app.aurora.touch.design.LeftMark
 import app.aurora.touch.design.LocalCardScore
 import app.aurora.touch.design.LocalFaces
@@ -104,8 +105,8 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
             Lifted(lift, Modifier.fillMaxWidth().aspectRatio(2f / 3f), cardShape) {
                 Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(lift), grey = false)
                 item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (item.progress != null) 20.dp else 8.dp)) }
-                // For a child nothing is news: the picture alone.
-                val callout = calloutOf(item).takeUnless { KidsMode.on }
+                // For a child nothing is news: the picture alone. Beside the dots there is no room for words.
+                val callout = calloutOf(item).takeUnless { KidsMode.on || LocalDots.current }
                 // One mark a card: what is new says more than what is left.
                 if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart), brief = small)
                 else if (rank != null && rank <= 3 && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
@@ -115,7 +116,8 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
             }
             if (LocalDots.current) MoreDots("Options for ${item.title}", Modifier.align(Alignment.TopEnd), menu)
         }
-        if (named) T(line ?: posterLine(item), Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
+        // Nor are the year and the minutes a child's to read.
+        if (named && (line != null || !KidsMode.on)) T(line ?: posterLine(item), Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
     }
 }
 
@@ -153,7 +155,7 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
             T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottom), color = G.onArt, shadow = true)
         }
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottom)) }
-        val callout = calloutOf(item).takeIf { item.progress == null }
+        val callout = calloutOf(item).takeIf { item.progress == null && !LocalDots.current }
         // A card in Continue Watching wears its menu, for a hold is found by few.
         if (resume || LocalDots.current) MoreDots("Options for $name", Modifier.align(Alignment.TopEnd), menu)
         if (resume) {}
@@ -195,15 +197,24 @@ fun TopTenCard(rank: Int, item: Item, catalog: Catalog, posterWidth: Dp, onHold:
 /** How a row draws its titles. */
 enum class RowKind { Wide, Posters, TopTen, Episodes }
 
+/** On a wide page two or three cards alone leave most of the row black: they then grow, up to four tenths, to take more of it. */
+internal fun roomyCard(card: Dp, count: Int, room: Dp, gap: Dp): Dp =
+    if (room < 560.dp || count == 0) card else ((room - gap * (count - 1)) / count).coerceIn(card, card * 1.4f)
+
 /** A titled row which scrolls sideways. */
 @Composable
 fun ShelfRow(
     title: String, items: List<Item>, catalog: Catalog, wide: Boolean, cardWidth: Dp,
-    onSeeAll: (() -> Unit)? = null, onHold: ((Item) -> Unit)? = null, kind: RowKind = if (wide) RowKind.Wide else RowKind.Posters, onTap: (Item) -> Unit,
+    onSeeAll: (() -> Unit)? = null, onHold: ((Item) -> Unit)? = null, kind: RowKind = if (wide) RowKind.Wide else RowKind.Posters,
+    /** The width of the part of the page this row has, where two rows share a line: two cards then fill it. */
+    half: Dp? = null, onTap: (Item) -> Unit,
 ) {
     val resume = LocalResumeRow.current
     val items = Changed.left(items, resume)
     if (items.isEmpty()) return
+    val room = (windowWide() - LocalRail.current).dp - G.gutter * 2
+    val cardWidth = cardWidth * G.grown
+    val wideCard = if (half != null) (half - G.gutter * 2 - G.cardGap) / 2 else roomyCard(cardWidth * 1.86f, items.size, room, G.cardGap)
     Column(Modifier.padding(top = 24.dp)) {
         RowHead(title, onSeeAll = onSeeAll)
         Spacer(Modifier.height(10.dp))
@@ -211,8 +222,8 @@ fun ShelfRow(
             itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                 val hold = onHold?.let { h -> { h(item) } }
                 when (kind) {
-                    RowKind.Wide -> TitleCard(item, catalog, Modifier.animateItem().width(cardWidth * 1.86f), hold, plays = resume) { onTap(item) }
-                    RowKind.Episodes -> TitleCard(item, catalog, Modifier.width(cardWidth * 1.86f), hold, still = true) { onTap(item) }
+                    RowKind.Wide -> TitleCard(item, catalog, Modifier.animateItem().width(wideCard), hold, plays = resume) { onTap(item) }
+                    RowKind.Episodes -> TitleCard(item, catalog, Modifier.width(wideCard), hold, still = true) { onTap(item) }
                     RowKind.TopTen -> TopTenCard(i + 1, item, catalog, cardWidth, hold) { onTap(item) }
                     RowKind.Posters -> PosterCard(item, catalog, Modifier.width(cardWidth), hold) { onTap(item) }
                 }

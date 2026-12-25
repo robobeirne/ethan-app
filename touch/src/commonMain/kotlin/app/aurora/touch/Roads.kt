@@ -4,7 +4,6 @@ import app.aurora.touch.design.Headed
 import app.aurora.touch.design.Lands
 import app.aurora.touch.design.HeroArt
 import app.aurora.touch.design.Melt
-import app.aurora.touch.design.SceneHem
 import app.aurora.touch.design.PlayPill
 import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.SectionTab
@@ -127,7 +126,7 @@ fun RoadsScreen(which: String, width: Int) {
                         T(listOfNotNull("${roads.size} $what with films on your server".let { if (which == "sagas") "${roads.size} roads on your server" else it },
                             going.takeIf { it > 0 }?.let { "$it in progress" }, done.takeIf { it > 0 }?.let { "$it finished" }).joinToString(" · "), Type.body, color = G.inkDim)
                     }
-                    items(roads, key = { it.saga.id }) { r -> SagaCard(r) { nav.open(Page.Saga(r.saga.id)) } }
+                    items(roads, key = { it.saga.id }) { r -> SagaCard(r, tall = isWide(width)) { nav.open(Page.Saga(r.saga.id)) } }
                 }
             }
         }
@@ -205,7 +204,6 @@ fun SagaScreen(id: String, width: Int) {
                                 if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.5f), grey = G.mono, settled = settled)
                         }
                         Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = 1300f)))
-                        SceneHem()
                         Column(Modifier.padding(horizontal = G.gutter).padding(top = (top * if (wide) 0.34f else 0.62f).dp).widthIn(max = if (wide) 560.dp else 640.dp)) {
                             T(when {
                                 saga.actor -> "Actor · ${stops.size} films"

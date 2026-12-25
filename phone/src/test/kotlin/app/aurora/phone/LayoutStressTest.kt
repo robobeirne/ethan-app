@@ -36,7 +36,7 @@ abstract class StressBase(private val case: String) {
 
     @org.junit.Before fun freshNight() { app.aurora.touch.clearTheTable(); app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000)
+    private fun waitFor(text: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000) }
     private fun press(m: SemanticsMatcher) = rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     private fun press(text: String) = press(hasText(text) or hasContentDescription(text))
     private fun snap(name: String) {
@@ -66,8 +66,7 @@ abstract class StressBase(private val case: String) {
         // The series billboard: on a small phone its pills sit below the fold and are not drawn.
         waitFor("Fernhill")
         snap("series")
-        press("You")
-        waitFor("Leave the demo")
+        rule.place("You", "Leave the demo")
         snap("you")
         press("Settings")
         waitFor("Autoplay")

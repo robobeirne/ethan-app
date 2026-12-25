@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -70,7 +71,6 @@ import app.aurora.touch.design.Lifted
 import app.aurora.touch.design.Look
 import app.aurora.touch.design.OnArt
 import app.aurora.touch.design.ProgressLine
-import app.aurora.touch.design.SignClear
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
@@ -176,8 +176,6 @@ fun KidsHomeScreen(width: Int) {
         if (resume && !env.demo) env.play(item, PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
     }
     SkyBox {
-        // The moon or the parrot stands beside the big picture on a tablet and between the hello and it on a phone: clear only while the page is at its top.
-        if (!wide) SignClear(remember(list) { { if (list.firstVisibleItemIndex > 0) 0f else 1f - (list.firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f) } })
         when (val s = load.state) {
             Load.Waiting -> Column { KidsHeader(wide); Waiting(bones = Bones.Shelves) }
             is Load.Failed -> Column { KidsHeader(wide); Problem(s.message, onRetry = load::retry) }
@@ -190,7 +188,11 @@ fun KidsHomeScreen(width: Int) {
                     item(key = "head") { KidsHeader(wide) }
                     if (hero == null) item(key = "empty") {
                         EmptyNote("Nothing here yet", "These pages show films and series for ${Kids.level(Prefs.kidsLevel).label.lowercase()}. A grown-up can change the age under Grown-ups.", Modifier.height(420.dp), Icons.kids)
-                    } else item(key = "hero") { KidsHero(hero.first, hero.second, wide, room) { open(hero.first, hero.second) } }
+                    } else item(key = "hero") { Box {
+                        KidsHero(hero.first, hero.second, wide, room) { open(hero.first, hero.second) }
+                        // The moon, the fish, the rocket or the parrot sits on the picture's edge, whole and clear of every word.
+                        app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).layout { m, c -> val p = m.measure(c); layout(p.width, 0) { p.place(0, -28.dp.roundToPx()) } })
+                    } }
                     rows.forEachIndexed { i, (row, all) ->
                         val items = all.filter { it.id != hero?.first?.id }
                         if (items.isNotEmpty()) item(key = row.id) {
@@ -232,7 +234,8 @@ private fun KidsHeader(wide: Boolean) {
             Gap(w = 8.dp)
             GrownUpsButton()
         }
-        Gap(h = if (sign != null && !wide) 40.dp else 16.dp)
+        // Room for the head of whoever sits on the picture.
+        Gap(h = if (sign != null) 32.dp else 16.dp)
     }
 }
 
@@ -245,7 +248,8 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val line = if (resume) remainingText(item)?.let { l -> (item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " } ?: "") + l } ?: "Carry on" else if (item.isSeries) "Series" else "Film"
     val art = env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl)
-    val high = if (wide) (windowHigh() * 0.40f).coerceIn(200f, 460f).dp else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
+    // The row under it stands whole above the bar: a name of its own under the picture takes its room from the picture.
+    val high = if (wide) (windowHigh() * (if (room.nameOver) 0.40f else 0.27f)).coerceIn(200f, 460f).dp else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
     Column(Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)) {
         Box(Modifier.fillMaxWidth().height(high).sway(true)) {
             Box(Modifier.matchParentSize().glow(shape, G.halo))
@@ -255,15 +259,22 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
                 if (room.nameOver) OnArt { Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 96.dp, bottom = 24.dp)) {
                     T(name, Type.page, maxLines = 2, shadow = true); T(line, Type.fact, maxLines = 1, shadow = true)
                 } }
-                Box(Modifier.align(Alignment.BottomEnd).padding(24.dp).size(56.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(32.dp), tint = G.onMain) }
+                if (room.nameOver) HeroPlay(Modifier.align(Alignment.BottomEnd).padding(24.dp))
                 item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
             }
         }
-        if (!room.nameOver) { Gap(h = 12.dp); T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
+        // A pillow and a biscuit have no corner to put a button in: it stands beside the name, under the picture.
+        if (!room.nameOver) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
+            Gap(w = 16.dp); HeroPlay(Modifier)
+        }
     }
 }
 
-/** A card cut to the shape of the place it hangs in, its name in round type under it. Under a finger it lights and moves the way its place moves. */
+@Composable
+private fun HeroPlay(modifier: Modifier) = Box(modifier.size(56.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(32.dp), tint = G.onMain) }
+
+/** A card cut to the shape of the place it hangs in, its name in round type on its foot, clear of the scene behind the page. Under a finger it lights and moves the way its place moves. */
 @Composable
 private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap: () -> Unit) {
     val env = LocalEnv.current
@@ -287,11 +298,15 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap:
                     // Clear of the corners, whatever the card's cut.
                     item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
                 }
+                // A poster bears its name already.
+                if (!tall) OnArt {
+                    if (!wide) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.44f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.88f))))
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (wide && item.progress != null) 24.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        T(listOfNotNull(name, under.takeIf { wide }).joinToString("  "), Type.title, maxLines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center, shadow = true)
+                    }
+                }
             }
         }
-        Gap(h = 8.dp)
-        T(name, Type.title, maxLines = 2)
-        if (under != null) T(under, Type.meta, maxLines = 1)
     }
 }
 

@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.look.Face
 import app.aurora.silo.look.LookSpec
@@ -73,7 +75,11 @@ enum class Worn { Page, Stage, Art }
 /** One look, ready to draw with. [worn] says on what. */
 class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val id get() = spec.id
-    val ground = Color(if (worn == Worn.Art) spec.artShade else spec.ground)
+    /** Classic has no scene: true black, larger pictures and closer letters are its own idea. */
+    val bare: Boolean = spec.id == "classic"
+    val ground = if (bare) Color.Black else Color(if (worn == Worn.Art) spec.artShade else spec.ground)
+    /** How much larger this look draws the pictures of its rows. */
+    val grown: Float = if (bare) 1.2f else 1f
     val surface = Color(spec.surface)
     val surfaceHi = Color(spec.surfaceHi)
     /** Sheets, panels and notices. */
@@ -85,8 +91,10 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     /** Ink for text and icons that sit on [accent]. */
     val onAccent = Color(spec.onAccent)
     /** The one filled button of a page, and what is chosen by it. */
-    val main = Color(spec.focus)
-    val onMain = Color(spec.onFocus)
+    /** Neon has one accent, its pink; the blue of its other tube is only ever a line. */
+    val neon: Boolean = spec.id == "neon"
+    val main = Color(if (neon) spec.accent else spec.focus)
+    val onMain = Color(if (neon) spec.onAccent else spec.onFocus)
     /** Words and shade over a picture. A picture is always lit from behind, so a light look keeps these light. */
     val onArt = Color(spec.onArt)
     val onArtDim = onArt.copy(alpha = 0.82f)
@@ -124,7 +132,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     /** Three tints and what they mean: what is yours, what is on tonight, what looks back. The same on every page that sorts by them. */
     val tints: List<Color> = when {
         marks.size > 1 -> marks.take(3)
-        spec.scene == Scene.Aurora || spec.id == "classic" -> listOf(Lights.green, Lights.ice, Lights.far)
+        spec.scene == Scene.Aurora -> listOf(Lights.green, Lights.ice, Lights.far)
         else -> listOf(accent, lerp(accent, ink, 0.45f), lerp(accent, surfaceHi, 0.45f))
     }
 
@@ -147,7 +155,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     /** A button's ends: round, or cut square in a look whose corners are. */
     val pill: androidx.compose.ui.graphics.Shape = if (spec.corner < 4) androidx.compose.foundation.shape.RoundedCornerShape(spec.corner.dp) else androidx.compose.foundation.shape.CircleShape
     /** The light round what is chosen or about to play: the look's own, or the colour of the artwork. */
-    val halo = Color(spec.halo)
+    val halo = if (neon) accent else Color(spec.halo)
     fun haloOf(art: Color): Color = if (spec.haloOwn) halo else tone(art)
 
     // Layout for a hand: a 16 dp gutter and cards a thumb can hit.
@@ -247,7 +255,9 @@ object Scale {
 class TypeSet(f: Faces, p: Palette, roomy: Boolean = false) {
     private val base = TextStyle(fontFamily = f.of(p.spec.reading), color = p.ink, letterSpacing = 0.sp)
     // Each display face has one cut. Asking for it by its own weight keeps a system from thickening it.
-    private val name = TextStyle(fontFamily = f.of(p.spec.names), fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = 0.sp, fontStyle = if (p.spec.slant) FontStyle.Italic else null)
+    private val name = TextStyle(fontFamily = f.of(p.spec.names), fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = if (p.bare) (-0.02).em else 0.sp, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
+        // A name in neon is a tube of light: it glows on the wall behind it.
+        shadow = if (p.neon) androidx.compose.ui.graphics.Shadow(p.accent.copy(alpha = 0.75f), Offset.Zero, 22f) else null)
     // The wide face takes near twice the room of the others: one step down the scale keeps its words whole.
     private val broad = p.spec.names == Face.Wide
     /** A number that fills the page: a year, a countdown. */
@@ -259,7 +269,7 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false) {
     val tile = when { roomy && broad -> name.copy(fontSize = 16.sp, lineHeight = 20.sp); roomy -> name.copy(fontSize = 24.sp, lineHeight = 26.sp); broad -> name.copy(fontSize = 14.sp, lineHeight = 18.sp); else -> name.copy(fontSize = 20.sp, lineHeight = 22.sp) }
     val headline = base.copy(fontSize = if (roomy) 24.sp else 28.sp, lineHeight = if (roomy) 30.sp else 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
     /** The name above a row, and of a sheet. */
-    val lead = base.copy(fontSize = when { broad -> 16.sp; roomy -> 24.sp; else -> 20.sp }, lineHeight = if (roomy && !broad) 30.sp else 25.sp, fontWeight = FontWeight.SemiBold, fontFamily = f.of(p.spec.headings))
+    val lead = base.copy(fontSize = when { broad -> 16.sp; roomy -> 24.sp; else -> 20.sp }, lineHeight = if (roomy && !broad) 30.sp else 25.sp, fontWeight = if (p.bare) FontWeight.Bold else FontWeight.SemiBold, fontFamily = f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
     val title = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
     val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
     val fact = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
@@ -308,9 +318,18 @@ internal fun wholeWords(text: String, end: Int): String? {
     var i = if (text[end].isWhitespace()) end else text.lastIndexOf(' ', end - 1)
     if (i <= 0) return null
     // "The Lion and the…" reads better without the words that lead nowhere, and without a comma or a dot.
-    while (i > 0 && !text[i - 1].isLetterOrDigit() && text[i - 1] !in ")]”’%") i--
+    fun trim() { while (i > 0 && !text[i - 1].isLetterOrDigit() && text[i - 1] !in ")]”’%") i-- }
+    trim()
+    repeat(4) {
+        val from = text.lastIndexOf(' ', (i - 1).coerceAtLeast(0)) + 1
+        if (from <= 0 || text.substring(from, i).lowercase() !in LEADS_ON) return@repeat
+        i = from; trim()
+    }
     return if (i <= 0) null else text.substring(0, i) + "…"
 }
+
+/** Words a cut line must not end on. */
+private val LEADS_ON = setOf("a", "an", "the", "and", "or", "but", "of", "in", "on", "at", "to", "for", "with", "by", "from", "as", "when", "while", "that", "who", "his", "her", "their", "its", "is", "&")
 
 /** Text in the design system's style. What does not fit ends after a whole word; a screen reader still gets all of it. */
 @Composable

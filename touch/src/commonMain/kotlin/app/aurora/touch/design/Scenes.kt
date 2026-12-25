@@ -131,23 +131,49 @@ internal fun BoxScope.SceneSign(clear: () -> Float) {
     ScenePiece(Scenery.Part.Sign, w, h, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = clear().coerceIn(0f, 1f) })
 }
 
-/** A scene's garland or awning along the top edge, for a page whose picture fills its top. */
+/** The same creature or light sitting on the edge of a big picture, and leaving with it. */
+@Composable
+internal fun SceneSitter(modifier: Modifier = Modifier) {
+    val (w, h) = signRoom() ?: return
+    ScenePiece(Scenery.Part.Sign, w, h, modifier, clock = false)
+}
+
+/** A scene's garland or awning, hung in front of the page along its top edge: what scrolls goes away behind it, so no word is ever struck through. */
 @Composable
 internal fun SceneHem(modifier: Modifier = Modifier) {
     val high = hem()
-    if (high > 0.dp) ScenePiece(Scenery.Part.Hem, null, high, modifier.fillMaxWidth())
+    if (high == 0.dp) return
+    val scene = G.scene
+    val page = LocalWindowInfo.current.containerSize
+    val d = LocalDensity.current
+    val cut = with(d) { IntSize(page.width, high.roundToPx()) }
+    val drop = WindowInsets.statusBars.getTop(d)
+    var art by remember(scene, page) { mutableStateOf(SceneArt.ready(scene, page, Scenery.Part.Hem)) }
+    LaunchedEffect(scene, page) { if (page.width > 0 && page.height > 0) art = SceneArt.paint(scene, page, d.density, Scenery.Part.Hem, cut) }
+    Box(modifier.fillMaxWidth().height(with(d) { drop.toDp() } + high).drawBehind {
+        val a = art ?: return@drawBehind
+        // The cloth runs on up behind the clock.
+        if (drop > 0) drawImage(a, IntOffset.Zero, IntSize(a.width, 1), IntOffset((size.width - a.width).toInt(), 0), IntSize(a.width, drop))
+        drawImage(a, topLeft = Offset(size.width - a.width, drop.toFloat()))
+    })
 }
 
 /** The top right [w] by [h] of one part of a scene, below the clock. */
 @Composable
-private fun ScenePiece(part: Scenery.Part, w: Dp?, h: Dp, modifier: Modifier) {
+private fun ScenePiece(part: Scenery.Part, w: Dp, h: Dp, modifier: Modifier, clock: Boolean = true) {
     val scene = G.scene
     val page = LocalWindowInfo.current.containerSize
     val d = LocalDensity.current
-    val cut = with(d) { IntSize(w?.roundToPx() ?: page.width, h.roundToPx()) }
+    val cut = with(d) { IntSize(w.roundToPx(), h.roundToPx()) }
     var art by remember(scene, page, part) { mutableStateOf(SceneArt.ready(scene, page, part)) }
     LaunchedEffect(scene, page, part) { if (page.width > 0 && page.height > 0) art = SceneArt.paint(scene, page, d.density, part, cut) }
-    Box(modifier.windowInsetsPadding(WindowInsets.statusBars).then(if (w != null) Modifier.width(w) else Modifier).height(h).drawBehind { art?.let { drawImage(it, topLeft = Offset(size.width - it.width, 0f)) } })
+    // A glow that is cut off shows a corner: the piece melts away at its left side and its foot.
+    Box(modifier.then(if (clock) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier).width(w).height(h).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawBehind {
+        val a = art ?: return@drawBehind
+        drawImage(a, topLeft = Offset(size.width - a.width, 0f))
+        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(0.84f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    })
 }
 
 /** The last of the day through a window: what a look for bright rooms leaves on a film's own page once its lights are down. */

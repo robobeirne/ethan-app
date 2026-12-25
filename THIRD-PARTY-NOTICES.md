@@ -17,7 +17,8 @@ All fonts are under the SIL Open Font License 1.1. The licence text is in `app/s
 | DM Serif Display | Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC. | Demo title logos, the Picture House look |
 | Fraunces | Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces) | Demo title logos |
 | Oswald | Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont) | Demo title logos |
-| Space Grotesk | Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) | Demo title logos |
+| Space Grotesk | Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) | Demo title logos, the Neon look |
+| Newsreader | Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader) | The Picture House look |
 | Syne | Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface) | Demo title logos, the Noir look |
 
 ## Libraries in the app

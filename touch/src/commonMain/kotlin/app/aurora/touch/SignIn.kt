@@ -1,5 +1,8 @@
 package app.aurora.touch
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,27 +98,16 @@ fun SignInScreen() {
             app.aurora.touch.design.T("for your Silo server", app.aurora.touch.design.Type.meta)
             Spacer(Modifier.height(32.dp))
             if (!fixed) {
-                OutlinedTextField(
-                    server, { server = it }, label = { Text("Server address") }, singleLine = true,
-                    placeholder = { Text("silo.example.com") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                SignField(server, { server = it }, "Server address", Modifier, KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), hint = "silo.example.com")
                 Spacer(Modifier.height(12.dp))
             }
-            OutlinedTextField(
-                user, { user = it }, label = { Text("Username") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
-            )
+            // A password manager fills both fields by these names.
+            SignField(user, { user = it }, "Username", Modifier.semantics { contentType = ContentType.Username }, KeyboardOptions(imeAction = ImeAction.Next))
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                password, { password = it }, label = { Text("Password") }, singleLine = true,
-                visualTransformation = if (plain) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) Icons.eyeOff else Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { go() }),
-                // A password manager fills both fields by these names.
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+            SignField(
+                password, { password = it }, "Password", Modifier.semantics { contentType = ContentType.Password },
+                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), KeyboardActions(onGo = { go() }), hidden = !plain,
+                end = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) Icons.eyeOff else Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
             )
             error?.let { Text(app.aurora.touch.design.curled(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
             Spacer(Modifier.height(24.dp))
@@ -125,6 +116,28 @@ fun SignInScreen() {
             WideButton("Try the demo library") { if (!busy) { env.demo = true; nav.reset(Gate.Profiles) } }
         }
     } }
+}
+
+/** A field of the sign-in page: a solid plate, so the sky never shines through what is typed, with the look's colour round it while it is in use. */
+@Composable
+private fun SignField(
+    text: String, onText: (String) -> Unit, name: String, modifier: Modifier, keys: KeyboardOptions, act: KeyboardActions = KeyboardActions.Default,
+    hint: String? = null, hidden: Boolean = false, end: (@Composable () -> Unit)? = null,
+) {
+    var on by remember { mutableStateOf(false) }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)
+    androidx.compose.material3.TextField(
+        text, onText, label = { Text(name) }, singleLine = true, placeholder = hint?.let { { Text(it) } }, trailingIcon = end,
+        visualTransformation = if (hidden) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        keyboardOptions = keys, keyboardActions = act, shape = shape,
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedContainerColor = G.surfaceHi, unfocusedContainerColor = G.surface, cursorColor = G.accent, focusedTextColor = G.ink, unfocusedTextColor = G.ink,
+            focusedLabelColor = G.inkDim, unfocusedLabelColor = G.inkDim, focusedPlaceholderColor = G.muted, unfocusedPlaceholderColor = G.muted,
+            focusedTrailingIconColor = G.inkDim, unfocusedTrailingIconColor = G.inkDim,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier.fillMaxWidth().onFocusChanged { on = it.isFocused }.border(if (on) 2.dp else 1.dp, if (on) G.lit(G.accent) else G.fill(0.14f), shape),
+    )
 }
 
 /** One profile with no PIN opens straight away, as a one-person household expects. */

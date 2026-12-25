@@ -157,8 +157,9 @@ val LocalRail = staticCompositionLocalOf { 0 }
 /** As wide as the window: what a page lies on reaches under the rail beside it. */
 internal fun Modifier.underRail(rail: Int): Modifier = if (rail == 0) this else layout { m, c ->
     val more = rail.dp.roundToPx()
-    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth + more, c.maxHeight))
-    layout(c.maxWidth, c.maxHeight) { p.place(-more, 0) }
+    // In a list there is no end to the height: the picture says its own.
+    val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more))
+    layout(c.maxWidth, p.height) { p.place(-more, 0) }
 }
 
 /** A page on the sky: the ground first, then [content]. */
@@ -177,5 +178,6 @@ fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolea
         }
         SceneSign { place.sign() }
         CompositionLocalProvider(LocalHeadPlace provides place) { content() }
+        SceneHem(Modifier.underRail(rail))
     }
 }

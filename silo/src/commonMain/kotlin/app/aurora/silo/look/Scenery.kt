@@ -44,16 +44,16 @@ object Scenery {
     fun hem(scene: Scene): Float = when (scene) { Scene.Velvet -> 36f / 540f; Scene.Sweets -> 32f / 540f; else -> 0f }
     /** The place beside a page's name that the scene's [Part.Sign] fills, as shares of the short side: how wide and how high. */
     fun sign(scene: Scene): Pair<Float, Float>? = when (scene) {
-        Scene.Horizon -> 156f / 540f to 78f / 540f; Scene.Night -> 172f / 540f to 108f / 540f; Scene.Sea -> 222f / 540f to 104f / 540f
+        Scene.Horizon -> 156f / 540f to 78f / 540f; Scene.Night -> 224f / 540f to 128f / 540f; Scene.Sea -> 222f / 540f to 104f / 540f
         Scene.Space -> 160f / 540f to 108f / 540f; Scene.Jungle -> 206f / 540f to 122f / 540f
         else -> null
     }
 
     fun of(scene: Scene, w: Float, h: Float, part: Part = Part.All): List<Mark> = when (scene) {
         Scene.Plain, Scene.Aurora -> emptyList()
-        Scene.Paper -> paper(w, h)
+        Scene.Paper -> if (part.ground) paper(w, h) else emptyList()
         Scene.Velvet -> velvet(w, h, part)
-        Scene.Blinds -> blinds(w, h)
+        Scene.Blinds -> if (part.ground) blinds(w, h) else emptyList()
         Scene.Horizon -> horizon(w, h, part)
         Scene.Night -> night(w, h, part)
         Scene.Sea -> sea(w, h, part)
@@ -185,7 +185,8 @@ object Scenery {
             for (t in listOf(0.10f, 0.28f, 0.58f)) lines.append("M${n(w * 0.12f)},${n(floor + (h - floor) * t)} L${n(w)},${n(floor + (h - floor) * t)} ")
             add(Mark.Shape(lines.toString(), 0x473FE0FF, 1f))
             add(Mark.Run(w * 0.10f, 0f, w, 0f, listOf(0f to 0x00FF8AC4, 0.45f to 0x73FF8AC4, 0.8f to 0xE6FF8AC4, 1f to 0xB3FF8AC4), "M${n(w * 0.10f)},${n(floor - 0.8f)} L${n(w)},${n(floor - 0.8f)} L${n(w)},${n(floor + 0.8f)} L${n(w * 0.10f)},${n(floor + 0.8f)} Z"))
-            add(Mark.Run(0f, 0f, w, 0f, listOf(0f to 0xFF150A2E, 0.10f to 0xFF150A2E, 0.42f to 0x80120828, 0.7f to 0x00120828), "M0,${n(floor + 1)} L${n(w)},${n(floor + 1)} L${n(w)},${n(h)} L0,${n(h)} Z"))
+            // Under a list of an app that scrolls, the road keeps to the far side, clear of the names of rows.
+            add(Mark.Run(0f, 0f, w, 0f, if (part == Part.All) listOf(0f to 0xFF150A2E, 0.10f to 0xFF150A2E, 0.42f to 0x80120828, 0.7f to 0x00120828) else listOf(0f to 0xFF150A2E, 0.44f to 0xFF150A2E, 0.66f to 0x80120828, 0.86f to 0x00120828), "M0,${n(floor + 1)} L${n(w)},${n(floor + 1)} L${n(w)},${n(h)} L0,${n(h)} Z"))
         }
     }
 

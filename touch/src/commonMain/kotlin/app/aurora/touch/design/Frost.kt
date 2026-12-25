@@ -51,14 +51,17 @@ fun Modifier.behindFrost(f: Frost?): Modifier = if (f == null) this else this
 
 /** A bar's own ground: the page behind it, blurred, under a thin veil of the look's colour. Frosted glass where the device can, a panel elsewhere. */
 @Composable
-fun BoxScope.Frosted(f: Frost?, shape: Shape) {
-    val veil = G.veil
+fun BoxScope.Frosted(f: Frost?, shape: Shape, rail: Boolean = false) {
+    // The rail is a pane of glass and no slab: more of the page shines through, and it has one soft edge.
+    val veil = if (rail) G.veil.copy(alpha = G.veil.alpha * 0.72f) else G.veil
     if (f == null) { Box(Modifier.matchParentSize().clip(shape).background(G.panel).border(1.dp, G.line.copy(alpha = 0.08f), shape)); return }
     var here by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.matchParentSize().clip(shape).background(G.ground)) {
         Box(Modifier.matchParentSize().onGloballyPositioned { here = it.positionInRoot() }
             .graphicsLayer { renderEffect = BlurEffect(22.dp.toPx(), 22.dp.toPx(), TileMode.Clamp); clip = true }
             .drawBehind { translate(f.at.x - here.x, f.at.y - here.y) { drawLayer(f.page) } })
-        Box(Modifier.matchParentSize().background(veil).border(1.dp, G.line.copy(alpha = 0.10f), shape))
+        val line = G.line.copy(alpha = 0.07f)
+        if (rail) Box(Modifier.matchParentSize().background(veil).drawBehind { drawRect(line, Offset(size.width - 1.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) })
+        else Box(Modifier.matchParentSize().background(veil).border(1.dp, G.line.copy(alpha = 0.10f), shape))
     }
 }

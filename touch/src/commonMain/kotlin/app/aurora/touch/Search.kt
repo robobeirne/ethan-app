@@ -57,6 +57,9 @@ import app.aurora.silo.Item
 import app.aurora.silo.RequestMedia
 import app.aurora.touch.design.Chip
 import app.aurora.touch.design.G
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.rememberLift
+import app.aurora.touch.design.Lifted
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.Icons
@@ -362,7 +365,7 @@ fun LostLine(words: String, modifier: Modifier = Modifier, onRetry: () -> Unit) 
 @Composable
 private fun RecentChip(words: String, onRemove: () -> Unit, onTap: () -> Unit) {
     Box(contentAlignment = Alignment.Center) {
-        Box(Modifier.matchParentSize().padding(vertical = 6.dp).clip(G.pill).background(G.fill(0.10f)))
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxWidth().height(36.dp).clip(G.pill).background(G.fill(0.10f))) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.heightIn(min = 48.dp).tap(words, null, "Search", onTap).padding(start = 16.dp), contentAlignment = Alignment.Center) { T(words, Type.meta, color = G.ink, weight = FontWeight.Medium, maxLines = 1) }
             Box(Modifier.size(44.dp, 48.dp).tap("Remove $words", null, "Remove", onRemove), contentAlignment = Alignment.Center) { Icon(Icons.close, null, Modifier.size(16.dp), tint = G.inkDim) }
@@ -374,8 +377,9 @@ private fun RecentChip(words: String, onRemove: () -> Unit, onTap: () -> Unit) {
 @Composable
 fun PersonChip(p: CastMember, onTap: () -> Unit) {
     val env = LocalEnv.current
-    Column(Modifier.width(84.dp).tap(listOfNotNull(p.name, p.character.takeIf { it.isNotBlank() }).joinToString(", "), null, onTap), horizontalAlignment = Alignment.CenterHorizontally) {
-        Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 72)
+    val lift = rememberLift()
+    Column(Modifier.width(84.dp).lifts(lift).tap(listOfNotNull(p.name, p.character.takeIf { it.isNotBlank() }).joinToString(", "), null, onTap), horizontalAlignment = Alignment.CenterHorizontally) {
+        Lifted(lift, Modifier.size(72.dp), androidx.compose.foundation.shape.CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 72) }
         Gap(h = 8.dp)
         T(p.name, Type.caption, color = G.ink, maxLines = 2, align = TextAlign.Center)
         if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2, align = TextAlign.Center)

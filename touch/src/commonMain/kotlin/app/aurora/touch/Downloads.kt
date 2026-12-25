@@ -61,6 +61,7 @@ import app.aurora.silo.offline.OfflineLibrary
 import app.aurora.silo.offline.OfflineRules
 import app.aurora.silo.offline.Stage
 import app.aurora.touch.design.G
+import app.aurora.touch.design.LocalRoomy
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.Headed
 import app.aurora.touch.design.Icons
@@ -439,7 +440,26 @@ fun DownloadsScreen(width: Int, series: String? = null) {
     val edit: (@Composable RowScope.() -> Unit)? = if (here.isEmpty()) null else ({
         Box(Modifier.heightIn(min = 48.dp).tap(if (editing) "Cancel" else "Edit", null, "Open") { editing = !editing; chosen.clear() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T(if (editing) "Cancel" else "Edit", Type.label, color = G.lit(G.accent)) }
     })
-    SkyBox { Headed(name, back = series != null, end = edit) {
+    val every = here.map { it.key }
+    val going = here.filter { it.key in chosen }
+    fun delete() {
+        if (o == null) return
+        val keys = going.map { it.key }
+        val size = OfflineRules.size(o.library.used(going))
+        fun gone() { editing = false; chosen.clear(); away(o, keys, if (keys.size == 1) "Deleted from this ${o.device}" else "${keys.size} downloads deleted") }
+        // One is quickly undone. Many are a decision.
+        if (keys.size == 1) gone() else Ask.put(Ask.Question("Delete ${keys.size} downloads?", "This frees $size on this ${o.device}. The titles stay on your server.",
+            listOf(Ask.Choice("Delete ${keys.size} downloads", danger = true) { gone() })))
+    }
+    // The buttons stand a clear step over the phone's bar.
+    val sole: (@Composable () -> Unit)? = if (!editing || o == null || here.isEmpty()) null else ({
+        Row(Modifier.fillMaxWidth().background(G.surface).padding(start = G.gutter, end = G.gutter, top = 12.dp, bottom = 12.dp + LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(if (chosen.containsAll(every)) "Select none" else "Select all", onClick = { toggle(every) })
+            Spacer(Modifier.weight(1f))
+            if (going.isNotEmpty()) PillButton("Delete ${going.size} · ${OfflineRules.size(o.library.used(going))}", primary = true, onClick = ::delete)
+        }
+    })
+    SkyBox { Headed(name, back = series != null, end = edit, foot = sole) {
         if (o == null || here.isEmpty()) {
             EmptyNote("No downloads yet", when {
                 o == null -> "The demo library has nothing to download."
@@ -458,16 +478,6 @@ fun DownloadsScreen(width: Int, series: String? = null) {
         val stopped = here.filter { it.stage == Stage.Paused }
         val sum = "${OfflineRules.size(o.library.used(here))} on this ${o.device} · ${OfflineRules.size(o.library.free())} free"
         val paned = width >= 840
-        val every = here.map { it.key }
-        val going = here.filter { it.key in chosen }
-        fun delete() {
-            val keys = going.map { it.key }
-            val size = OfflineRules.size(o.library.used(going))
-            fun gone() { editing = false; chosen.clear(); away(o, keys, if (keys.size == 1) "Deleted from this ${o.device}" else "${keys.size} downloads deleted") }
-            // One is quickly undone. Many are a decision.
-            if (keys.size == 1) gone() else Ask.put(Ask.Question("Delete ${keys.size} downloads?", "This frees $size on this ${o.device}. The titles stay on your server.",
-                listOf(Ask.Choice("Delete ${keys.size} downloads", danger = true) { gone() })))
-        }
         // The words and buttons over the list on a phone, beside it on a tablet.
         val top: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -505,11 +515,6 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                     }
                     if (!paned && !editing) item(key = "storage", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp)) { StorageBar(o) } }
                 }
-            }
-            if (editing) Row(Modifier.fillMaxWidth().background(G.surface).padding(horizontal = G.gutter, vertical = 8.dp).padding(bottom = LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillButton(if (chosen.containsAll(every)) "Select none" else "Select all", onClick = { toggle(every) })
-                Spacer(Modifier.weight(1f))
-                if (going.isNotEmpty()) PillButton("Delete ${going.size} · ${OfflineRules.size(o.library.used(going))}", primary = true, onClick = ::delete)
             }
         }
         val open = pile?.let { id -> shelves.firstOrNull { it.id == id } }
@@ -554,7 +559,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
         if (chosen != null) { Icon(if (chosen) Icons.checkCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen) G.accent else G.muted); Gap(w = 12.dp) }
         // An episode shows its still, a film and a series their poster.
         val art = remember(d.key, d.assets) { if (inSeries) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
-        Box((if (inSeries) Modifier.width(128.dp).height(72.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {
+        Box((if (inSeries) Modifier.width(128.dp).height(72.dp) else if (LocalRoomy.current) Modifier.width(96.dp).height(144.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {
             Art(art?.let { "file://$it" }, title, Modifier.fillMaxSize())
             if (chosen == null && !series && d.stage == Stage.Done) Box(Modifier.align(Alignment.Center).size(28.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, null, Modifier.size(16.dp), tint = Color.White)

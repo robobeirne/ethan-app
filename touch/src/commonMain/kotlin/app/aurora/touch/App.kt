@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -194,6 +195,22 @@ private fun PageBody(page: Page, width: Int) {
     }
 }
 
+/** Once in the life of the app, after the first title was opened and left: a hold does the same work without leaving. */
+@Composable
+private fun HoldHint(env: TouchEnv, nav: Nav, kids: Boolean) {
+    if (kids) return
+    LaunchedEffect(nav) {
+        if (env.keep[HOLD_HINT] != null) return@LaunchedEffect
+        var seen = false
+        androidx.compose.runtime.snapshotFlow { nav.pages.lastOrNull() }.collect { p ->
+            if (p is Page.Title) seen = true
+            else if (seen && env.keep[HOLD_HINT] == null && Notice.line == null) { env.keep[HOLD_HINT] = "1"; Notice.show("Hold any title to save it, mark it watched or hide it.") }
+        }
+    }
+}
+
+internal const val HOLD_HINT = "hint.hold"
+
 @Composable
 private fun LibraryShell(nav: Nav) {
     val tabs = rememberSaveableStateHolder()
@@ -206,6 +223,7 @@ private fun LibraryShell(nav: Nav) {
         launch { runCatching { o.capability() } }
         env.asked.collect { t -> if (t != null) { env.asked.value = null; if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
     }
+    HoldHint(env, nav, kids)
     // A child's bar has fewer places. One that is not among them goes Home.
     LaunchedEffect(kids) { if (kids && nav.tab !in KidsMode.tabs) nav.to(Tab.Home) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -321,19 +339,19 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
     val places = Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }
     val lit = nav.lit(places)
     BoxWithConstraints(Modifier.fillMaxHeight().width(wide.dp)) {
-        Frosted(frost, androidx.compose.ui.graphics.RectangleShape)
+        Frosted(frost, androidx.compose.ui.graphics.RectangleShape, rail = true)
         // A low window, a phone on its side, has room for less: small rows, no line of air at the top.
         val low = maxHeight < 520.dp
         val row = if (low) 56 else 64
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = if (low) 4.dp else 16.dp + hem(), bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val you = lit == Tab.More
-            Column(Modifier.fillMaxWidth().clickable(role = Role.Tab) { haptic.notch(); nav.choose(Tab.More) }.semantics(mergeDescendants = true) { selected = you; contentDescription = "You" + (if (name.isBlank()) "" else ", $name") + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().clickable(role = Role.Tab) { haptic.notch(); nav.choose(Tab.More) }.semantics(mergeDescendants = true) { selected = you; contentDescription = "You" + (if (name.isBlank()) "" else ", $name") + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" }.heightIn(min = 48.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Box {
                     app.aurora.touch.design.Face(name, if (low) 32.dp else 40.dp, if (you) Modifier.border(2.dp, G.accentLine, CircleShape).padding(4.dp) else Modifier)
                     // Unread notifications show as a dot by the profile.
                     if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(11.dp).clip(CircleShape).background(G.alert))
                 }
-                if (!low) { Spacer(Modifier.height(4.dp)); T("You", Type.caption, Modifier.clearAndSetSemantics {}, color = if (you) G.ink else G.muted, weight = if (you) FontWeight.SemiBold else null) }
+                if (!low) { Spacer(Modifier.height(4.dp)); T("You", Type.caption, Modifier.clearAndSetSemantics {}, color = if (you) G.ink else G.inkDim, weight = if (you) FontWeight.SemiBold else null) }
             }
             Spacer(Modifier.height(if (low) 4.dp else 16.dp))
             val list = rememberScrollState()
@@ -350,8 +368,8 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
             }) { places.forEach { t ->
                 val on = lit == t
                 Column(Modifier.fillMaxWidth().height(row.dp).clickable(role = Role.Tab) { haptic.notch(); nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(t.icon(on), null, Modifier.size(if (low) 22.dp else 26.dp), tint = if (on) G.ink else G.muted)
-                    T(t.label, Type.caption, Modifier.padding(horizontal = 4.dp), color = if (on) G.ink else G.muted, weight = if (on) FontWeight.SemiBold else null, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                    Icon(t.icon(on), null, Modifier.size(if (low) 22.dp else 26.dp), tint = if (on) G.ink else G.inkDim)
+                    T(t.label, Type.caption, Modifier.padding(horizontal = 4.dp), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             } }
         }

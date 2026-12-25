@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -110,12 +111,13 @@ fun Scenelet(icon: ImageVector, head: String, line: String, modifier: Modifier =
         }
     }, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 460.dp).padding(horizontal = 32.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(220.dp, 132.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-                    drawContent()
-                    drawRect(Brush.radialGradient(0.55f to Color.Black, 1f to Color.Transparent, center = center, radius = size.width * 0.5f), blendMode = BlendMode.DstIn)
-                }) { LookPicture(G, 220f, 220f / 132f, Modifier.fillMaxSize()) }
-                Box(Modifier.size(64.dp).clip(CircleShape).background(G.surfaceHi), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(28.dp), tint = G.ink) }
+            // An arched window on the look's own scene, with the sign on its sill.
+            val low = high < with(androidx.compose.ui.platform.LocalDensity.current) { 480.dp.toPx() }
+            val (w, h) = if (low) 104 to 104 else 152 to 176
+            val arch = RoundedCornerShape(topStart = (w / 2).dp, topEnd = (w / 2).dp, bottomStart = G.rCard, bottomEnd = G.rCard)
+            Box(Modifier.size(w.dp, (h + 24).dp), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.align(Alignment.TopCenter).size(w.dp, h.dp).clip(arch).border(1.dp, G.fill(0.22f), arch)) { LookPicture(G, w.toFloat(), w.toFloat() / h, Modifier.fillMaxSize()) }
+                Box(Modifier.size(56.dp).clip(CircleShape).background(G.surfaceHi).border(3.dp, G.ground, CircleShape), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(24.dp), tint = G.ink) }
             }
             Gap(h = 16.dp)
             if (head.isNotEmpty()) { T(head, Type.headline, align = TextAlign.Center); Gap(h = 8.dp) }

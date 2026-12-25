@@ -45,7 +45,7 @@ abstract class LooksBase(private val device: String) {
     @After fun away() { wear("aurora"); app.aurora.touch.clearTheTable() }
 
     private fun words(t: String) = hasText(t, substring = true) or hasContentDescription(t, substring = true)
-    private fun waitFor(t: String) = rule.waitUntilAtLeastOneExists(words(t), 10_000)
+    private fun waitFor(t: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(words(t), 10_000) }
     private fun shows(m: SemanticsMatcher) = rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
     private fun tap(m: SemanticsMatcher) { rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
     private fun tap(t: String) = tap(hasText(t) or hasContentDescription(t))
@@ -78,7 +78,7 @@ abstract class LooksBase(private val device: String) {
     @Test fun searchYouAndSettings() {
         into("Alex", "Continue watching")
         tap("Search"); waitFor("Browse by genre"); everyLook("search")
-        tap("You"); waitFor("Switch profile"); everyLook("you")
+        rule.place("You", "Switch profile"); everyLook("you")
         find("Settings"); tap(hasText("Settings")); waitFor("Search settings"); everyLook("settings")
         rule.onAllNodes(tall).onFirst().performScrollToNode(hasText("Look") and hasClickAction()); tap(hasText("Look"))
         waitFor("Picture House"); everyLook("chooser")

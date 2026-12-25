@@ -32,7 +32,7 @@ abstract class WalkBase {
     // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
     @org.junit.Before fun freshNight() { app.aurora.touch.clearTheTable(); app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000)
+    private fun waitFor(text: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000) }
 
     protected fun intoDemo() {
         waitFor("Try the demo library")
@@ -83,7 +83,7 @@ abstract class WalkBase {
     @Test fun kidsOpensFromYou() {
         intoDemo()
         // The phone reaches Kids from You; the tablet's rail holds it as well.
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         waitFor("Switch profile")
         rule.onAllNodesWithText("Kids").onFirst().performClick()
         waitFor("All kids films")
@@ -93,7 +93,7 @@ abstract class WalkBase {
 
     @Test fun youLeadsToComingUpNotificationsAndHistory() {
         intoDemo()
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         waitFor("Coming up")
         rule.onAllNodesWithText("Coming up").onFirst().performClick()
         waitFor("Shows you watch")
@@ -119,7 +119,7 @@ abstract class WalkBase {
         // Home's billboard has a Play of its own: wait for a button only the title page has.
         waitFor("Rate")
         // Rate opens the thumbs; a pick closes it.
-        rule.onNode(hasContentDescription("Rate")).performClick()
+        rule.onAllNodes(hasContentDescription("Rate", substring = true)).onFirst().performClick()
         waitFor("I like this")
         rule.onNodeWithText("I like this").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("I like this").fetchSemanticsNodes().isEmpty() }
@@ -134,7 +134,7 @@ abstract class WalkBase {
 
     @Test fun loungeSettlesMovieNightAndDealsATicket() {
         intoDemo()
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         rule.onNodeWithText("The Lounge").performScrollTo().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true), 10_000)
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performScrollTo().performClick()
@@ -193,7 +193,7 @@ abstract class WalkBase {
 
     @Test fun settingsChangeTheLookOnThisDevice() {
         intoDemo()
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         rule.onNodeWithText("Settings").performScrollTo().performClick()
         waitFor("Search settings")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cards"))
@@ -211,7 +211,7 @@ abstract class WalkBase {
 
     @Test fun youSwitchesProfileAndLeavesTheDemo() {
         intoDemo()
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         waitFor("Leave the demo")
         rule.onNodeWithText("Switch profile").performClick()
         waitFor("Alex")
