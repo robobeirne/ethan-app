@@ -2,6 +2,7 @@ package app.aurora.phone
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -55,7 +56,7 @@ class AccessibilityOnDeviceTest {
         rule.enableAccessibilityChecks(validator)
     }
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 20_000)
+    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 20_000)
     private fun press(m: SemanticsMatcher) = rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     private fun press(text: String) = press(hasText(text) or hasContentDescription(text))
 
@@ -75,7 +76,7 @@ class AccessibilityOnDeviceTest {
         press("Alex")
         waitFor("More info")
         check("home")
-        rule.onAllNodesWithText("More info").onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.onAllNodesWithContentDescription("More info").onFirst().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Trailer")
         check("title")
         press(hasContentDescription("Back"))

@@ -97,6 +97,8 @@ class PhoneGraph(context: Context) : TouchEnv {
     /** The titles kept on this phone. */
     val downloads = PhoneDownloads(this, app)
     override val offline get() = downloads.library
+    override val smallWindow: Boolean by lazy { app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    override val louderVoices: Boolean get() = true
     override val asked = MutableStateFlow<app.aurora.touch.Tab?>(null)
 
     override fun play(item: Item, request: PlayRequest) {

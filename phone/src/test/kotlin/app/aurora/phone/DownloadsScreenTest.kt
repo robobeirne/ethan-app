@@ -176,7 +176,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-downloads-$name.png")
     }
 
-    @Before fun fresh() { played = null; asked = null; readOnePicture() }
+    @Before fun fresh() { app.aurora.touch.clearTheTable(); played = null; asked = null; readOnePicture() }
 
     /**
      * Robolectric 4.18 crashes when two pictures are the first it reads from files, at the same moment:
@@ -195,7 +195,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         env.asked.value = Tab.Downloads
         waitFor("Long Shadows")
         snap("page")
-        for (line in listOf("Your server is making this file: 42%", "Waiting for Wi-Fi", "This device cannot play AV1 video")) waitFor(line)
+        for (line in listOf("Your server is making this file: 42%", "Waiting for Wi-Fi", "cannot play this film's picture format")) waitFor(line)
         press(hasContentDescription("Play Long Shadows", substring = true))
         assertEquals("m-e", played!!.contentId)
         assertNull("it goes on where it was", played!!.startAt)
@@ -215,13 +215,23 @@ abstract class DownloadsScreenBase(private val device: String) {
         waitFor("Third Rail")
         snap("series")
         press("Edit")
+        waitFor("First Light")
+        rule.waitForIdle()
         press(hasContentDescription("First Light", substring = true))
         press(hasContentDescription("Second Wind", substring = true))
         waitFor("Delete 2")
         snap("edit")
         press(hasText("Delete 2", substring = true))
-        rule.waitUntil(5_000) { library.mine().count { it.isEpisode } == 1 }
-        rule.waitUntil(5_000) { !File(tmp.root, "ep1").exists() && !File(tmp.root, "ep2").exists() }
+        // Two at once are a question first, with the room they free.
+        waitFor("Delete 2 downloads?")
+        assertEquals("nothing goes before the answer", 3, library.mine().count { it.isEpisode })
+        press(hasText("Delete 2 downloads") and hasClickAction())
+        // Five seconds to think again, then the files go.
+        waitFor("Undo")
+        assertTrue("the files wait for the five seconds", File(tmp.root, "ep1").exists())
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.waitUntil(5_000) { rule.waitForIdle(); library.mine().count { it.isEpisode } == 1 }
+        rule.waitUntil(5_000) { rule.waitForIdle(); !File(tmp.root, "ep1").exists() && !File(tmp.root, "ep2").exists() }
         assertTrue("the third one stays", File(tmp.root, "ep3").exists())
     }
 
@@ -243,7 +253,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         press("Films")
         waitFor("All films")
         press("More info")
-        waitFor("Trailer")
+        waitFor("Rate")
         press(hasContentDescription("Download"))
         waitFor("Original file")
         snap("quality")
@@ -259,7 +269,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         refuse = "You have reached your limit of 10 downloads."
         start(emptyList())
         waitFor("More info")
-        press("Films"); waitFor("All films"); press("More info"); waitFor("Trailer")
+        press("Films"); waitFor("All films"); press("More info"); waitFor("Rate")
         press(hasContentDescription("Download"))
         press(hasText("Original file", substring = true))
         waitFor("You have reached your limit of 10 downloads.")
@@ -285,7 +295,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         capability = DownloadCapability("available")
         start(emptyList())
         waitFor("More info")
-        press("Films"); waitFor("All films"); press("More info"); waitFor("Trailer")
+        press("Films"); waitFor("All films"); press("More info"); waitFor("Rate")
         assertTrue(rule.onAllNodes(hasContentDescription("Download")).fetchSemanticsNodes().isEmpty())
     }
 
@@ -296,11 +306,11 @@ abstract class DownloadsScreenBase(private val device: String) {
         waitFor("Sign out")
         snap("you")
         press("Settings"); waitFor("Playback")
-        // A tablet shows the list and a page side by side: the list is the one headed "Settings".
-        val list = hasScrollToNodeAction() and hasAnyDescendant(hasText("Settings"))
+        // A tablet shows the list and a page side by side: the list is the one with the search field.
+        val list = hasScrollToNodeAction() and hasAnyDescendant(hasText("Search settings"))
         rule.onAllNodes(list).onLast().performScrollToNode(hasText("Downloads"))
         press(hasText("Downloads") and hasAnyAncestor(hasScrollToNodeAction()))
-        waitFor("Download on Wi-Fi only")
+        waitFor("Download on mobile data")
         snap("settings")
     }
 

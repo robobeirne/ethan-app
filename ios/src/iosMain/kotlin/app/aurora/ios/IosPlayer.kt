@@ -14,6 +14,12 @@ import app.aurora.silo.episodeAfter
 import app.aurora.silo.offline.LocalPlayback
 import app.aurora.silo.offline.Net
 import app.aurora.touch.OfflineTracks
+import app.aurora.touch.SUB_SIZES
+import app.aurora.touch.subSizeWord
+import app.aurora.silo.lounge.SleepTimer
+import app.aurora.silo.lounge.SubtitleDelay
+import platform.UIKit.UIAlertControllerStyleActionSheet
+import platform.UIKit.popoverPresentationController
 import app.aurora.touch.Roaming
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -102,6 +108,7 @@ class IosPlayer(private val env: IosEnv) {
         private const val TICK_MS = 1_000L
         /** Waiting for data this long, with play asked for, brings the stall prompt. */
         private const val STALL_TICKS = 12L
+        private const val END = -1L
         const val STALLED = "The stream stopped loading. Try again opens it afresh where you are."
     }
 
@@ -115,6 +122,12 @@ class IosPlayer(private val env: IosEnv) {
     /** What the viewer picked in this player, for the episodes that follow. Null until then. */
     private var picked: Picked? = null
     private class Picked(val language: String?)
+    /** What plays, for the options: its chapters, its series, its people. */
+    private var started: StartedPlayback? = null
+    private var optionsButton: UIButton? = null
+    /** The sleep timer: the tick it ends on, or [END] for the end of this title. Null while it is off. */
+    private var sleepTick: Long? = null
+    private var fade: UIView? = null
     /** True until the film's own subtitles have made way for the files beside it. */
     private var clearInside = false
     private var watch: Job? = null
@@ -303,6 +316,7 @@ class IosPlayer(private val env: IosEnv) {
         val at = PlayMarks.startSeconds(req, st)
         if (at > 0) p.seekToTime(CMTimeMakeWithSeconds(at, 600))
         marks = PlayMarks(st)
+        started = st
         loaded = req
         if (play) p.play() else p.pause()
         firstFrameSent = false
@@ -330,6 +344,7 @@ class IosPlayer(private val env: IosEnv) {
             }
             ticks++
             watchStall()
+            watchSleep()
             watchMarks()
             sinceReport += TICK_MS
             if (sinceReport >= REPORT_EVERY_MS) {
@@ -445,7 +460,8 @@ class IosPlayer(private val env: IosEnv) {
     }
 
     private fun showNext() {
-        if (next == null || nextShown || nextDismissed) return
+        // The viewer asked to stop at the end of this one.
+        if (sleepTick == END || next == null || nextShown || nextDismissed) return
         nextShown = true
         countLeft = PlayMarks.countdown()
         refresh()
@@ -455,6 +471,7 @@ class IosPlayer(private val env: IosEnv) {
     private fun ended() {
         over = true
         if (session == null && local == null) return
+        if (sleepTick == END) { sleepTick = null; asleep(); return }
         env.scope.launch {
             val n = next ?: if (nextAsked) null else findNext().also { next = it; nextAsked = true }
             when {
@@ -525,8 +542,122 @@ class IosPlayer(private val env: IosEnv) {
         nextBox.widthAnchor.constraintLessThanOrEqualToConstant(420.0).active = true
         nextCard = nextBox; nextHead = head; nextName = name; nextClose = hide
 
-        subtitles = SubtitleLayer(vc, env.scope, ::position, pill("Subtitles", false) { subtitles?.ask() }) { picked = Picked(it?.about?.language) }
+        // The dark that comes down before the sleep timer stops the film: under Apple's controls, and no touch lands on it.
+        val dark = UIView().apply { backgroundColor = UIColor.blackColor; alpha = 0.0; userInteractionEnabled = false; translatesAutoresizingMaskIntoConstraints = false }
+        vc.contentOverlayView?.let { o ->
+            o.addSubview(dark)
+            listOf(dark.leadingAnchor.constraintEqualToAnchor(o.leadingAnchor), dark.trailingAnchor.constraintEqualToAnchor(o.trailingAnchor),
+                dark.topAnchor.constraintEqualToAnchor(o.topAnchor), dark.bottomAnchor.constraintEqualToAnchor(o.bottomAnchor)).forEach { it.active = true }
+        }
+        fade = dark
+        val more = pill("Options", false) { options() }
+        optionsButton = more
+        subtitles = SubtitleLayer(vc, env.scope, ::position, pill("Subtitles", false) { subtitles?.ask() }, more) { picked = Picked(it?.about?.language) }
     }
+
+    // ------------------------------------------------------------------ options
+
+    /** A list to choose from, in Apple's own sheet, with Cancel always last. On an iPad it hangs from the button. */
+    private fun sheet(title: String?, message: String?, lines: List<Pair<String, () -> Unit>>) {
+        val vc = screen ?: return
+        val a = UIAlertController.alertControllerWithTitle(title, message, UIAlertControllerStyleActionSheet)
+        lines.forEach { (name, run) -> a.addAction(UIAlertAction.actionWithTitle(name, UIAlertActionStyleDefault) { _ -> run() }) }
+        a.addAction(UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel, null))
+        optionsButton?.let { b -> a.popoverPresentationController?.let { it.sourceView = b; it.sourceRect = b.bounds } }
+        vc.presentViewController(a, animated = true, completion = null)
+    }
+
+    /** What Apple's player has no button for. */
+    private fun options() {
+        val st = started ?: return
+        sheet(null, null, buildList {
+            if (st.watch.seriesId != null) add("Episodes" to ::episodes)
+            if (st.playing.chapters.size > 1) add("Chapters" to ::chapters)
+            if (st.watch.cast.isNotEmpty()) add("Who is in it" to ::people)
+            add((sleepLeft()?.let { "Sleep timer: $it" } ?: "Sleep timer") to ::sleepSheet)
+            if (subtitles?.on != null) { add("Subtitle timing" to ::timing); add("Subtitle size" to ::sizes) }
+        })
+    }
+
+    private fun episodes(season: Int?) {
+        val w = started?.watch ?: return
+        val series = w.seriesId ?: return
+        env.scope.launch {
+            val list = try { env.catalog.episodes(series, season ?: 1) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+                sheet("Episodes", failureText(e), listOf("Try again" to { episodes(season) })); return@launch
+            }
+            sheet("Season ${season ?: 1}", null, list.map { e ->
+                (listOfNotNull(e.episodeLabel, e.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") + if (e.id == w.id) " ✓" else "") to {
+                    if (e.id != w.id) start(PlayRequest(e.id, startAt = if (e.played) 0.0 else null, incognito = lastRequest?.incognito == true))
+                }
+            } + ("Other seasons" to ::seasons))
+        }
+    }
+
+    private fun episodes() = episodes(started?.watch?.seasonNumber)
+
+    private fun seasons() {
+        val series = started?.watch?.seriesId ?: return
+        env.scope.launch {
+            val list = try { env.catalog.seasons(series) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+                sheet("Seasons", failureText(e), listOf("Try again" to ::seasons)); return@launch
+            }
+            sheet("Seasons", null, list.map { s -> s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" } to { episodes(s.number) } })
+        }
+    }
+
+    private fun chapters() {
+        val all = started?.playing?.chapters?.sortedBy { it.start } ?: return
+        val now = all.indexOfLast { it.start <= position() + 0.5 }
+        sheet("Chapters", null, all.mapIndexed { i, c -> (clock(c.start) + "   " + c.title.ifBlank { "Chapter ${i + 1}" } + if (i == now) " ✓" else "") to { seekTo(c.start) } })
+    }
+
+    private fun clock(seconds: Double): String {
+        val s = seconds.toLong()
+        fun two(v: Long) = v.toString().padStart(2, '0')
+        return if (s >= 3600) "${s / 3600}:${two(s / 60 % 60)}:${two(s % 60)}" else "${s / 60}:${two(s % 60)}"
+    }
+
+    private fun people() {
+        val cast = started?.watch?.cast?.take(12) ?: return
+        sheet("Who is in it", cast.joinToString("\n") { if (it.character.isBlank()) it.name else "${it.name} as ${it.character}" }, emptyList())
+    }
+
+    private fun sleepLeft(): String? = sleepTick?.let { if (it == END) "at the end" else SleepTimer.label((it - ticks) * TICK_MS) }
+
+    private fun sleepSheet() = sheet("Sleep timer", "The picture dims, then playback stops. Your place is saved.", buildList {
+        if (sleepTick != null) add("Off" to { sleepTick = null; fade?.alpha = 0.0 })
+        add((if (started?.watch?.isEpisode == true) "At the end of this episode" else "At the end of this film") to { sleepTick = END; nextShown = false; countLeft = null; refresh() })
+        SleepTimer.minutes.forEach { m -> add("$m minutes" to { sleepTick = ticks + m * 60; fade?.alpha = 0.0 }) }
+    })
+
+    private fun watchSleep() {
+        val at = sleepTick ?: return
+        if (at == END) return
+        val left = (at - ticks) * TICK_MS
+        if (left > 0) { fade?.alpha = SleepTimer.dim(left) * 0.85; return }
+        sleepTick = null
+        asleep()
+    }
+
+    /** Stops the film, keeps the place and says so. The screen goes dark by itself once nothing plays. */
+    private fun asleep() {
+        player?.pause()
+        note()
+        val vc = screen ?: return
+        val a = UIAlertController.alertControllerWithTitle("Sleep timer: playback stopped", "Your place is saved.", UIAlertControllerStyleAlert)
+        a.addAction(UIAlertAction.actionWithTitle("Keep watching", UIAlertActionStyleDefault) { _ -> fade?.alpha = 0.0; if (over) next?.let { start(nextRequest(it)) } ?: ended() else player?.play() })
+        a.addAction(UIAlertAction.actionWithTitle("Close", UIAlertActionStyleCancel) { _ -> close() })
+        vc.presentViewController(a, animated = true, completion = null)
+    }
+
+    private fun timing() {
+        val s = subtitles ?: return
+        sheet("Subtitle timing", SubtitleDelay.text(s.delayMs), SubtitleDelay.steps.map { by -> SubtitleDelay.stepLabel(by) to { s.delayMs = SubtitleDelay.step(s.delayMs, by); timing() } } +
+            if (s.delayMs != 0) listOf("Back to original timing" to { s.delayMs = 0 }) else emptyList())
+    }
+
+    private fun sizes() = sheet("Subtitle size", null, SUB_SIZES.map { v -> (subSizeWord(v) + if (v == Prefs.subSize) " ✓" else "") to { Prefs.chooseSubSize(v); subtitles?.dress(); Unit } })
 
     private fun card(axis: Long, views: List<UIView>): UIStackView = UIStackView(arrangedSubviews = views).apply {
         this.axis = axis
@@ -606,6 +737,7 @@ class IosPlayer(private val env: IosEnv) {
         screen = null
         player = null
         spinner = null
+        started = null; optionsButton = null; sleepTick = null; fade = null
         watch = null
         alert = null; alertMessage = null; loaded = null
         marks = null
