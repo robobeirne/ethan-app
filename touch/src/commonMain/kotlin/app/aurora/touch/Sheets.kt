@@ -195,6 +195,9 @@ private fun BesideTouch(at: Offset, onClose: () -> Unit, content: @Composable Co
     }
 }
 
+/** So many letters stand on one line of the narrowest menu. */
+private const val SIDE_BY_SIDE = 26
+
 /** One line of a menu: an icon and words, and at its end what it stands at. */
 @Composable
 internal fun ActRow(a: Act, tight: Boolean = false, onTap: () -> Unit) = Row(
@@ -204,8 +207,13 @@ internal fun ActRow(a: Act, tight: Boolean = false, onTap: () -> Unit) = Row(
 ) {
     Icon(a.icon, null, Modifier.size(24.dp), tint = if (a.danger) G.alert else G.ink)
     Gap(w = if (tight) 12.dp else 16.dp)
-    T(a.label, Type.title, Modifier.weight(1f).padding(vertical = 4.dp), color = if (a.danger) G.alert else G.ink, weight = FontWeight.Medium, maxLines = 2)
-    a.sub?.let { T(it, Type.meta, Modifier.padding(start = 12.dp), color = G.muted, maxLines = 1) }
+    // What it stands at has its place at the end while both are short. A longer note goes under the words: they are read whole first.
+    val under = a.sub != null && a.label.length + a.sub.length > SIDE_BY_SIDE
+    Column(Modifier.weight(1f).padding(vertical = if (under) 8.dp else 4.dp)) {
+        T(a.label, Type.title, color = if (a.danger) G.alert else G.ink, weight = FontWeight.Medium, maxLines = 2)
+        if (under) T(a.sub.orEmpty(), Type.meta, color = G.muted, maxLines = 2)
+    }
+    if (!under) a.sub?.let { T(it, Type.meta, Modifier.padding(start = 12.dp), color = G.muted, maxLines = 1) }
 }
 
 /** Where the point of a menu is, and on which side of the card the menu stands. */

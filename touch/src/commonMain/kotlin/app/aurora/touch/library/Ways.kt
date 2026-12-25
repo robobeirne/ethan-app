@@ -254,7 +254,7 @@ fun tabCaption(item: Item, id: String): String? = when (id) {
     app.aurora.silo.discover.LibraryTabs.CONTINUE -> if (item.isSeries) app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)?.let { if (it == 1) "1 episode to go" else "$it episodes to go" }
         else if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title.takeIf { it.isNotBlank() }).joinToString("  ")
         else if (item.resumeSeconds > 0 && item.totalSeconds > 0) "${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched" else null
-    app.aurora.silo.discover.LibraryTabs.BEST -> listOfNotNull(item.ratingRtCritic?.takeIf { !item.isSeries }?.let { "$it%" }, item.ratingImdb?.let { "$it IMDb" }).joinToString("  ·  ")
+    app.aurora.silo.discover.LibraryTabs.BEST -> listOfNotNull(item.ratingRtCritic?.takeIf { !item.isSeries }?.let { "$it%" }, item.ratingImdb?.let { "$it IMDb" }).joinToString("  ")
         .ifEmpty { item.ratingTmdb?.let { "${kotlin.math.round(it * 10) / 10.0} TMDB" } }
     app.aurora.silo.discover.LibraryTabs.UNWATCHED -> item.addedAt?.let { "Added " + shortDate(it) }
     else -> null

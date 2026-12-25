@@ -532,13 +532,13 @@ internal object GrownUps {
     private var offered by mutableStateOf<(() -> Unit)?>(null)
 
     /**
-     * Runs [then], which begins Kids mode. Where there is no PIN one is asked for first: in Kids mode itself
+     * Runs [then], which begins Kids mode. Where there is no PIN one is asked for first, and Cancel leaves all as it was: in Kids mode itself
      * nobody sets one, or a child could lock the grown-ups out. With a screen lock on the device once is
      * enough, unless a grown-up is here to [hand] it over; with neither it is asked for each time, for then
      * nothing opens the grown-ups' door.
      */
     fun before(env: TouchEnv, hand: Boolean = false, then: () -> Unit) {
-        if (Prefs.grownPin.isEmpty() && (hand || !env.demo && (env.keep[PIN_ASKED] == null || env.deviceLock() == null))) { env.keep[PIN_ASKED] = "1"; offered = then } else then()
+        if (Prefs.grownPin.isEmpty() && (hand || !env.demo && (env.keep[PIN_ASKED] == null || env.deviceLock() == null))) { offered = then } else then()
     }
     private fun toProfiles(env: TouchEnv, nav: Nav) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
     fun drop() { shut(); offered = null }
@@ -551,7 +551,8 @@ internal object GrownUps {
         val env = LocalEnv.current
         val then = offered ?: return
         val lock = env.deviceLock() != null
-        PinSetUp("Set a PIN before you hand it over", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out." + if (lock) "" else " Without them, and with no screen lock on this device, only your Silo password does.", { offered = null; then() }, later = if (lock) "Use the screen lock for now" else "Go on without a PIN") {
+        PinSetUp("Set a PIN before you hand it over", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out." + if (lock) "" else " Without them, and with no screen lock on this device, only your Silo password does.", { offered = null }, later = if (lock) "Use the screen lock for now" else "Go on without a PIN", without = { env.keep[PIN_ASKED] = "1"; then() }) {
+            env.keep[PIN_ASKED] = "1"; then()
             Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now")
         }
     }
@@ -599,7 +600,8 @@ internal object GrownUps {
         val env = LocalEnv.current
         val nav = LocalNav.current
         val leave = rememberSignOut()
-        OnLeave { shut() }
+        // A question a grown-up left open, "Sign out?" say, goes with them.
+        OnLeave { if (Locked.on(env, nav.gate)) Ask.drop(); shut() }
         // With the device's own lock behind each line, the list itself opens at once.
         val lock = Prefs.grownPin.isEmpty() && env.deviceLock() != null
         LaunchedEffect(asking, lock) { if (asking && lock) { asking = false; passed = true } }

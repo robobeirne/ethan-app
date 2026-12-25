@@ -88,12 +88,12 @@ internal fun exactFirst(found: List<Item>, q: String): List<Item> = if (q.length
 /** Pause after the last key before asking the server, so each letter does not send a search. */
 const val SEARCH_PAUSE_MS = 350L
 
-/** The last few searches of each profile, newest first, kept on the device as the TV keeps them. Nobody sees another's, and signing out takes them all. */
+/** The last few searches of each profile, newest first, kept on the device as the TV keeps them. Nobody sees another's, Kids mode has its own on the same profile, and signing out takes them all. */
 object RecentSearches {
     /** Where they stood when the whole household shared them. */
     private const val OLD = "search.recent"
     private const val WHO = "search.recent.who"
-    private fun who(env: TouchEnv) = if (env.demo) "demo" else env.store.profile?.id.orEmpty()
+    private fun who(env: TouchEnv) = (if (env.demo) "demo" else env.store.profile?.id.orEmpty()) + if (KidsMode.on) ".kids" else ""
     private fun key(id: String) = "$OLD.$id"
     fun all(env: TouchEnv): List<String> = env.keep[key(who(env))].orEmpty().lines().filter { it.isNotBlank() }
     fun set(env: TouchEnv, words: List<String>) {
@@ -198,7 +198,10 @@ fun SearchScreen(width: Int) {
     LaunchedEffect(nav.searchText) { nav.searchText?.let { text = it; nav.searchText = null } }
     LaunchedEffect(env.demo) {
         suggestions = runCatching { env.catalog.home().let { s -> (s.firstOrNull { it.featured } ?: s.firstOrNull { !it.isResumeRow && it.items.isNotEmpty() })?.items.orEmpty().take(12) } }.getOrDefault(emptyList())
-        genres = runCatching { env.catalog.facets(null).genres }.getOrDefault(emptyList())
+        genres = runCatching { env.catalog.facets(null).genres }.getOrDefault(emptyList()).let { g ->
+            // A child is offered what Kids mode has titles of, and no more.
+            if (KidsMode.on) app.aurora.silo.discover.KidsShelf.genres(g).filter { it in g } else g
+        }
         // The tiles stand at once in their colours; each takes the picture of its best title when that is known.
         tiles = searchGenreDoors(genres).take(TILES)
         if (genres.isNotEmpty()) runCatching { app.aurora.touch.library.Books.get("search-tiles", "${env.demo}:${env.store.profile?.id}:${KidsMode.on}") { openDoors(env.catalog, searchGenreDoors(genres).take(TILES + 4), foreignApart = false) } }

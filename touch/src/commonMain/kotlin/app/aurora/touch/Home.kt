@@ -223,6 +223,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
     val take: (Seen) -> Unit = { s -> s.mood?.let(Aura::take) }
     val light = G.light
     val roof = G.ground
+    val plate = light && under
     if (wide) {
         val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
         // A phone on its side is wide and low: the picture stops short of the foot, so the next row shows.
@@ -232,19 +233,23 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
         val tall = if (!low) 0 else if (head > 0.dp) maxOf(seen - 88, head.value.toInt() + 230, 300) else (seen - lowRow().value.toInt()).coerceIn(LOW_HERO, 300)
         val rail = LocalRail.current
         if (G.bare) return CompositionLocalProvider(LocalLetters provides lift) { CinemaHero(item, art, name, lift, head, tall.takeIf { low }, take) { m, brief -> WideWords(item, word, inList, play, info, m, brief = brief) } }
-        Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else 380.dp, if (low) tall.dp else (seen * 0.62f).dp.coerceIn(380.dp, 640.dp).coerceAtLeast(head + 344.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale))) {
+        Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else maxOf(380.dp, if (head > 0.dp) head + 304.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale else 0.dp), if (low) tall.dp else (seen * 0.62f).dp.coerceIn(380.dp, 640.dp).coerceAtLeast(head + 344.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale))) {
             // The art fades out to its left and below, so the sky behind runs on under it with no edge.
             // In a low window it fills the first screen, as the film's own page does there, and the first row lies on its fall-off.
-            val deep = low && head == 0.dp
-            app.aurora.touch.design.AuroraFall(Modifier.underRail(rail).fillMaxSize().wrapContentHeight(Alignment.Bottom, unbounded = true).requiredHeight(if (low) 160.dp else 300.dp).offset(y = if (low) 120.dp else 240.dp))
-            Lifted(lift, Modifier.underRail(rail).then(if (deep) Modifier.reaching(seen.dp) else Modifier).fillMaxSize(), RectangleShape) {
+            val deep = low && head == 0.dp && !plate
+            if (!plate) app.aurora.touch.design.AuroraFall(Modifier.underRail(rail).fillMaxSize().wrapContentHeight(Alignment.Bottom, unbounded = true).requiredHeight(if (low) 160.dp else 300.dp).offset(y = if (low) 120.dp else 240.dp))
+            // Under a page's own name on paper the film is a plate with four clean edges, beside the words.
+            if (plate) Lifted(lift, Modifier.align(Alignment.TopEnd).padding(end = G.gutter, bottom = 12.dp).width((windowWide() - rail - G.gutter.value * 3 - heroWords()).coerceAtLeast(240f).dp).fillMaxHeight(), androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)) {
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), Rect(0.3f, 0.3f, 0.7f, 0.7f), Melt(), grey = G.mono, onSeen = take)
+            }
+            else Lifted(lift, Modifier.underRail(rail).then(if (deep) Modifier.reaching(seen.dp) else Modifier).fillMaxSize(), RectangleShape) {
                 // Neon's picture runs nearly down to its line: the sun has just gone under it.
-                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(heroWords()).let { if (deep) Rect(it.left, 0.18f, it.right, 0.4f) else it }, Melt(left = 0.42f, foot = if (G.neon) NEON_FOOT else 0.5f), grey = G.mono, words = wordsTo(heroWords()), onSeen = take)
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(heroWords()).let { if (deep) Rect(it.left, 0.18f, it.right, 0.4f) else it }, Melt(left = 0.42f, foot = if (G.neon) NEON_FOOT else if (light) 0.72f else 0.5f), grey = G.mono, words = wordsTo(heroWords()), onSeen = take)
             }
             // What the row's name and cards stand on.
             if (deep) Box(Modifier.underRail(rail).fillMaxWidth().reaching(seen.dp).background(Brush.verticalGradient(0.36f to roof.copy(alpha = 0f), 0.56f to roof.copy(alpha = 0.72f), 1f to roof)))
             NeonHorizon(Modifier.underRail(rail).align(Alignment.BottomCenter))
-            if (light) { if (!under) PaperHaze(roof) } else if (head > 0.dp) HeadShade(roof)
+            if (light) { if (!under) PaperHaze(roof, 0.4f) } else if (head > 0.dp) HeadShade(roof)
             CompositionLocalProvider(LocalLetters provides lift) { WideWords(item, word, inList, play, info, Modifier.lifts(lift).align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), brief = low) }
         }
         return
@@ -286,19 +291,19 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
     // The button and the line keep their size at any text size; the picture takes what is left of two thirds.
     Column(Modifier.fillMaxWidth()) {
         // In a short window the picture gives way, until one whole card with its line stands above the bar.
-        val least = minOf((high * 0.6f).dp, firstRow()).coerceAtLeast(if (head > 0.dp) head + 200.dp else 192.dp)
+        val least = minOf((high * 0.6f).dp, firstRow()).coerceAtLeast(if (head > 0.dp) head + 200.dp else 192.dp) + if (plate) 32.dp else 0.dp
         // On a small phone the film comes first: its name is a step smaller and stands lower, and the picture has what that leaves.
         val small = windowHigh() < 720
         val lead = if (small) 56.dp else 84.dp
         val line = if (small) 116.dp else NEON_LINE
         // Ink is read on paper, so there the picture is gone where the name begins.
-        val rest = if (G.neon) line else if (light) (if (small) 72.dp else 104.dp) else if (small) 40.dp else 64.dp
+        val rest = if (plate) lead + 68.dp else if (G.neon) line else if (light) (if (small) 72.dp else 104.dp) else if (small) 40.dp else 64.dp
         Box(Modifier.lifts(lift).fillMaxWidth().heightIn(min = least).tap("More info", hold, onTap = info), contentAlignment = Alignment.BottomCenter) {
             // The picture ends where the name stands: the subject is whole above it, and the name lies on its melted foot.
-            app.aurora.touch.design.AuroraFall(Modifier.align(Alignment.TopCenter).offset(y = least - rest - 24.dp).fillMaxWidth().requiredHeight(least * 0.6f))
-            // On paper the picture goes from side to side and melts into the page, with no frame and no margin. Under a page's own name its top is one clean line: a dark film that melted there too stood in smoke.
-            Lifted(lift, Modifier.matchParentSize().padding(bottom = rest), RectangleShape) {
-                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), freeUnder(head, least - rest), Melt(foot = if (G.neon) NEON_FOOT else if (light) 0.74f else 0.62f, roof = if (head > 0.dp) 0.45f else 0f), grey = G.mono, onSeen = take)
+            if (!plate) app.aurora.touch.design.AuroraFall(Modifier.align(Alignment.TopCenter).offset(y = least - rest - 24.dp).fillMaxWidth().requiredHeight(least * 0.6f))
+            // On paper the picture goes from side to side and melts into the page, with no frame and no margin. Under a page's own name it is a plate with four clean edges: a dark film with one hard edge and three soft ones looked torn.
+            Lifted(lift, Modifier.matchParentSize().padding(start = if (plate) G.gutter else 0.dp, end = if (plate) G.gutter else 0.dp, bottom = rest), if (plate) androidx.compose.foundation.shape.RoundedCornerShape(G.rCard) else RectangleShape) {
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), freeUnder(head, least - rest), if (plate) Melt() else Melt(foot = if (G.neon) NEON_FOOT else if (light) 0.74f else 0.62f, roof = if (head > 0.dp) 0.45f else 0f), grey = G.mono, onSeen = take)
             }
             if (!light) NeonHorizon(Modifier.align(Alignment.BottomCenter).padding(bottom = line))
             // A shade under the status bar, so the clock and the buttons read on any picture. Under a page's name and its tabs it reaches as far as they do and 24 dp on.
@@ -370,9 +375,9 @@ private fun BoxScope.HeadShade(ground: Color) {
     })
 }
 
-/** The clock and what stands at the top of Home are dark on paper, whatever the film: there the page itself lies thinly over the picture, like light in a window. */
+/** The clock and what stands at the top of Home are dark on paper, whatever the film: there the page itself lies thinly over the picture, like light in a window. A tablet needs less of it: [much]. */
 @Composable
-private fun BoxScope.PaperHaze(paper: Color) = Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(app.aurora.touch.design.topRoom() + 88.dp).background(Brush.verticalGradient(0f to paper.copy(alpha = 0.66f), 0.45f to paper.copy(alpha = 0.34f), 1f to paper.copy(alpha = 0f))))
+private fun BoxScope.PaperHaze(paper: Color, much: Float = 1f) = Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(app.aurora.touch.design.topRoom() + 88.dp).background(Brush.verticalGradient(0f to paper.copy(alpha = 0.66f * much), 0.45f to paper.copy(alpha = 0.34f * much), 1f to paper.copy(alpha = 0f))))
 
 /**
  * Neon's own horizon: one thin line of light, pink to cyan, where a big picture has melted away, brightest under its middle and

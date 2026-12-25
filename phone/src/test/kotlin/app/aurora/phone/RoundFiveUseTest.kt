@@ -179,6 +179,9 @@ abstract class RoundFiveUseBase(private val device: String) {
         start(null); waitFor("Kids"); tap("Kids")
         waitFor("Set a PIN before you hand it over"); snap("hand-over")
         assertTrue("the way out is the lesser choice", shows("Go on without a PIN"))
+        // Cancel is no answer: the page stands as it was, and the next tap asks again.
+        tap("Cancel"); rule.waitForIdle(); assertFalse("Cancel hands nothing over", shows("Hi, Kids!")); assertEquals(null, keep5["kids.pin.asked"])
+        waitFor("Kids"); tap("Kids"); waitFor("Set a PIN before you hand it over")
         tap("Go on without a PIN"); waitFor("Hi, Kids!")
         assertFalse("no sum stands before a child's own profile", shows("What is "))
         tap("Grown-ups"); waitFor("What is ")

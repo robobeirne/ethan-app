@@ -644,7 +644,7 @@ internal fun ReadyRow(modifier: Modifier = Modifier, card: Dp = 232.dp, edge: Dp
                 val several = if (r.items.size > 1) onSeries else null
                 Column(Modifier.width(card).tap(r.title + ", " + r.line, null, if (several != null) "Open" else "Play") { if (several != null) several(d, r.title) else env.start(itemOf(d), PlayRequest(d.itemId)) }) {
                     Box(Modifier.fillMaxWidth().height(card * 0.5625f).clip(shape).background(G.surface)) {
-                        Art(art?.let { "file://$it" }, r.title, Modifier.fillMaxSize())
+                        Art(art?.let { "file://$it" }, r.title, Modifier.fillMaxSize(), named = false)
                         Box(Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(if (several != null) Icons.layers else Icons.play, null, Modifier.size(28.dp), tint = G.onMain) }
                         if (several == null) d.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
                     }
@@ -834,7 +834,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
         // An episode shows its still, a film and a series their poster.
         val art = remember(d.key, d.assets, tall != null && broad) { if (inSeries || tall != null && broad) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
         Box((if (tall != null) Modifier.height(tall).aspectRatio(if (broad || inSeries) 16f / 9f else 2f / 3f) else if (inSeries) Modifier.width(128.dp).height(72.dp) else if (LocalRoomy.current) Modifier.width(96.dp).height(144.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {
-            Art(art?.let { "file://$it" }, title, Modifier.fillMaxSize())
+            Art(art?.let { "file://$it" }, title, Modifier.fillMaxSize(), named = !(chosen == null && !series && d.stage == Stage.Done))
             if (chosen == null && !series && d.stage == Stage.Done) Box(Modifier.align(Alignment.Center).size(28.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, null, Modifier.size(16.dp), tint = Color.White)
             }

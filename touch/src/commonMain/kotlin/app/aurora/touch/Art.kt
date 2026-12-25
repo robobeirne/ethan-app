@@ -59,7 +59,7 @@ private const val FADE = 200
 /**
  * A picture from the server, or the demo library's own drawing. While a picture loads, when it
  * fails and when there is none, the title stands on two colours of its own; [placeholder] puts a
- * plain colour there instead. The picture then comes up through it, at once when it was at hand
+ * plain colour there instead. Where a mark lies on the picture and the name stands beside it, [named] is false: colours alone. The picture then comes up through it, at once when it was at hand
  * already. [onSeen] hears its colour and its subject just before it shows. In a black and white look
  * it is grey; a card that colours its own picture under a finger says [grey] itself.
  */
@@ -73,6 +73,7 @@ fun Art(
     placeholder: Color? = null,
     logo: Boolean = false,
     grey: Boolean = app.aurora.touch.design.G.mono,
+    named: Boolean = true,
     onSeen: ((Seen) -> Unit)? = null,
 ) {
     val flight = app.aurora.touch.design.LocalFlight.current
@@ -88,7 +89,7 @@ fun Art(
         return
     }
     val real = url?.takeIf { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("file://") }
-    val stand: @Composable () -> Unit = { if (placeholder != null) { if (placeholder != Color.Transparent) Box(Modifier.fillMaxSize().background(placeholder)) } else Stand(title, Modifier.fillMaxSize()) }
+    val stand: @Composable () -> Unit = { if (placeholder != null) { if (placeholder != Color.Transparent) Box(Modifier.fillMaxSize().background(placeholder)) } else Stand(title.takeIf { named }, Modifier.fillMaxSize()) }
     if (real == null) { Box(modifier) { stand() }; return }
     val still = LocalStill.current
     var done by remember(real) { mutableStateOf<AsyncImagePainter.State.Success?>(null) }
@@ -129,9 +130,9 @@ internal fun standColours(title: String): Pair<Color, Color> {
 }
 
 @Composable
-private fun Stand(title: String, modifier: Modifier) {
-    val (a, b) = standColours(title)
+private fun Stand(title: String?, modifier: Modifier) {
+    val (a, b) = standColours(title.orEmpty())
     Box(modifier.background(Brush.linearGradient(listOf(a, b))), contentAlignment = Alignment.Center) {
-        T(title, Type.label, Modifier.padding(8.dp), color = Color.White.copy(alpha = 0.85f), maxLines = 3, align = TextAlign.Center)
+        if (title != null) T(title, Type.label, Modifier.padding(8.dp), color = Color.White.copy(alpha = 0.85f), maxLines = 3, align = TextAlign.Center)
     }
 }

@@ -131,10 +131,10 @@ private val DAY = Regex("(\\d{1,2}) (\\p{L}{3,})$")
 /** The line under a card that has a menu to show: a fact, and the dots beside it, on the page and never on the picture. */
 @Composable
 private fun UnderLine(line: String, name: String, plays: Boolean, lines: Int = 1, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-    // A line that breaks does so between two facts and never inside one: "1 season" and "6 Dec" stay together.
+    // A line that breaks does so between two facts and never inside one: "1 season" and "6 Dec" stay together. Air parts the facts there: a dot would hang at the end of a line.
     // Large letters keep to what matters first, what is left of the film: the card's picture and its menu say which episode it is.
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
-    val line = if (large && line.endsWith(" left")) line.substringAfterLast(", ") else line.split(" · ").let { l -> if (lines == 1) line else if (l.size > 1) l.joinToString(" · ") { it.replace(' ', '\u00A0') } else DAY.replace(line, "$1\u00A0$2") }
+    val line = if (large && line.endsWith(" left")) line.substringAfterLast(", ") else line.split(" · ").let { l -> if (lines == 1) line else if (l.size > 1) l.joinToString("  ") { it.replace(' ', '\u00A0') } else DAY.replace(line, "$1\u00A0$2") }
     // A card that plays at once says so here: the picture above stays free.
     if (plays) { Icon(Icons.play, null, Modifier.size(16.dp), tint = G.ink); Spacer(Modifier.width(4.dp)) }
     T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = if (large) 2 else lines)

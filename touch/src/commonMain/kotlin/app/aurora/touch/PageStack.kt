@@ -140,8 +140,9 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                 s.leaving = true
                 s.fades = nav.jumped
                 scope.launch {
+                    // One turned round on its way in keeps the speed it has.
                     if (pull > 0f) s.out.snapTo(pull)
-                    s.out.animateTo(1f, if (s.fades) tween(Motion.QUICK) else Motion.page(still), if (s.fades) 0f else speed)
+                    s.out.animateTo(1f, if (s.fades) tween(Motion.QUICK) else Motion.page(still), if (s.fades) 0f else if (pull > 0f || speed != 0f) speed else s.out.velocity)
                     drop(s)
                 }
             }

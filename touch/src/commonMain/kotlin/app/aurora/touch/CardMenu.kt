@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -291,7 +292,8 @@ private fun MenuSheet(o: CardMenu.Open) {
     val acts = actsOf(o)
     ActSheet(acts, CardMenu::close) {
         // The title's own picture on top, so there is no doubt which card this is.
-        Box(Modifier.fillMaxWidth().aspectRatio(2.1f)) {
+        // On a phone on its side it is a strip: whole, it would fill the sheet and leave what there is to do below the edge.
+        Box(Modifier.fillMaxWidth().then(if (windowHigh() < 480) Modifier.height(144.dp) else Modifier.aspectRatio(2.1f))) {
             val img = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl ?: item.stillUrl else item.backdropUrl ?: item.posterUrl
             Art(env.catalog.imageUrl(img), "", Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.35f to Color(0x26000000), 1f to G.surface)))

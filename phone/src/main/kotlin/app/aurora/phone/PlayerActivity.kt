@@ -949,7 +949,7 @@ class PlayerActivity : ComponentActivity() {
         lay = { on -> lay(on) },
         next = { touched++; playNext() },
         poke = { touched++ },
-        subtitles = { touched++; listSubtitles(); if (!LastSubtitles.turn(subtitles)) show("No subtitles in this file") },
+        subtitles = { touched++; listSubtitles(); if (!LastSubtitles.turn(subtitles, Roaming.subtitleLanguage)) show("No subtitles in this file") },
         lock = { locked = true; chrome = false; panel = null },
         smallWindow = { goSmall() },
         level = { left, by -> setLevel(left, by) },
@@ -1221,7 +1221,7 @@ class PlayerActivity : ComponentActivity() {
             var n = 1
             while (!seen.add(if (n == 1) name else "$name ($n)")) n++
             if (n > 1) name = "$name ($n)"
-            TrackChoice(name, now?.trackId == t.trackId) { touched++; show("Subtitles: $name"); wished(TextWish(language = t.language, label = t.label)); showSide(t) }
+            TrackChoice(name, now?.trackId == t.trackId, language = t.language, part = t.forced) { touched++; show("Subtitles: $name"); wished(TextWish(language = t.language, label = t.label)); showSide(t) }
         }
         val inside = if (now == null) streamTracks else streamTracks.map { it.copy(chosen = false) }
         subtitles = listOf(TrackChoice("Off", now == null && inside.none { it.chosen }) { subtitlesOff() }) + inside + files
@@ -1328,7 +1328,8 @@ class PlayerActivity : ComponentActivity() {
                     val described = type == C.TRACK_TYPE_AUDIO && Described.says(g.getTrackFormat(i))
                     val name = names.next()
                     val said = name
-                    out += TrackChoice(name, g.isTrackSelected(i), described) { show((if (type == C.TRACK_TYPE_AUDIO) "Sound: " else "Subtitles: ") + said); pickTrack(g, i) }
+                    val f = g.getTrackFormat(i)
+                    out += TrackChoice(name, g.isTrackSelected(i), described, f.language, f.selectionFlags and C.SELECTION_FLAG_FORCED != 0) { show((if (type == C.TRACK_TYPE_AUDIO) "Sound: " else "Subtitles: ") + said); pickTrack(g, i) }
                 }
             }
             return out
@@ -1577,7 +1578,8 @@ class PlayerActivity : ComponentActivity() {
         wondering?.let { req -> StillThere(next?.let { heading(it, it.title) }, { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); wondering = null; hand(); goOn(req) }) { leave() } }
         finale?.takeIf { problem == null }?.let { end -> EndPage(end, { graph.catalog.imageUrl(it) }, EndPicks(
             play = { i -> goOn(PlayRequest(i.playTarget, incognito = request.incognito)) },
-            open = { i -> app.aurora.touch.TitleAsked.open(i); leave() },
+            // Simple mode has no title pages: there the name plays, as the picture does.
+            open = { i -> if (Prefs.simple) goOn(PlayRequest(i.playTarget, incognito = request.incognito)) else { app.aurora.touch.TitleAsked.open(i); leave() } },
             listed = desk.listed,
             list = { i, on -> app.aurora.touch.Doing.list(graph, i.id, on) },
         ), ::rate) { leave() }; app.aurora.touch.Notice.Host(this, 0) }

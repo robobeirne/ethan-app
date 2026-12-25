@@ -229,6 +229,8 @@ private fun PanelFrame(
             if (sheet) (screen - wide) / 2
             else (place.x?.toDp()?.minus(wide / 2) ?: screen).coerceIn(left + rim, maxOf(left + rim, screen - right - rim - wide))
         }
+        // On a tablet held upright the sheet is narrower than the page. The page's own buttons beside it would look like part of it: they fade while it stands.
+        if (sheet && wide < maxWidth) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(tall).graphicsLayer { alpha = (1f - slide.out.value).coerceIn(0f, 1f) }.background(app.aurora.touch.sheetPaper(mood).copy(alpha = 0.94f)))
         val shape = if (sheet) RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel) else RoundedCornerShape(G.rPanel)
         val gap = with(LocalDensity.current) { (rim + clearOf + if (place.high) top else foot).roundToPx() }
         Column(
@@ -331,7 +333,7 @@ private fun canSwitch(l: List<TrackChoice>) = l.any { it.label != OFF }
 @Composable
 private fun SubtitleSwitch(subtitles: List<TrackChoice>) {
     if (!canSwitch(subtitles)) return
-    SwitchRow("Subtitles", "Holding the subtitles button does the same.", subtitles.any { it.chosen && it.label != OFF }) { LastSubtitles.turn(subtitles) }
+    SwitchRow("Subtitles", "Holding the subtitles button does the same.", subtitles.any { it.chosen && it.label != OFF }) { LastSubtitles.turn(subtitles, app.aurora.touch.Roaming.subtitleLanguage) }
 }
 
 @Composable

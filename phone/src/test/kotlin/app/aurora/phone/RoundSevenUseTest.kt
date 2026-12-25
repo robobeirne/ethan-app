@@ -151,7 +151,9 @@ abstract class RoundSevenUseBase(private val device: String) {
         start(); toPlace("Kids")
         waitFor("Hand over to a child"); snap("hand-over")
         tap("Hand over to a child"); waitFor("Set a PIN before you hand it over")
-        assertFalse("the PIN comes before the child's pages, never in them", KidsMode.on); tap("Go on without a PIN")
+        assertFalse("the PIN comes before the child's pages, never in them", KidsMode.on)
+        tap("Cancel"); rule.waitForIdle(); assertFalse("Cancel hands nothing over", KidsMode.on)
+        tap("Hand over to a child"); waitFor("Set a PIN before you hand it over"); tap("Go on without a PIN")
         waitFor("Hi, Alex!"); assertTrue(KidsMode.on); snap("handed-over")
     }
 
@@ -238,6 +240,17 @@ class RoundSevenUsePlayerTest {
         assertTrue(LastSubtitles.turn(subs())); assertEquals("French", on)
         LastSubtitles.forget(); on = "Off"; LastSubtitles.turn(subs()); assertEquals("the first there are", "English · SDH", on)
         assertFalse(LastSubtitles.turn(listOf(TrackChoice("Off", true) {})))
+    }
+
+    /** With nothing to go by it is the viewer's own language, and whole subtitles before forced ones. */
+    @Test fun theFirstTimeItSpeaksTheViewersLanguage() {
+        var got = ""
+        fun t(w: String, l: String?, part: Boolean = false) = TrackChoice(w, false, language = l, part = part) { got = w }
+        val all = listOf(TrackChoice("Off", true) {}, t("Danish", "dan"), t("English · Forced", "eng", true), t("English", "eng"), t("French", "fre"))
+        LastSubtitles.forget(); assertTrue(LastSubtitles.turn(all, "en")); assertEquals("English", got)
+        assertTrue(LastSubtitles.turn(all, "fr")); assertEquals("French", got)
+        LastSubtitles.turn(all, null); assertEquals("Danish", got); LastSubtitles.turn(all, "is"); assertEquals("Danish", got)
+        LastSubtitles.turn(listOf(all[0], all[2]), "en"); assertEquals("forced ones where there is nothing else", "English · Forced", got)
     }
 
     @Test fun theSwitchHeadsThePanelAndTheButtonIsHeld() {
