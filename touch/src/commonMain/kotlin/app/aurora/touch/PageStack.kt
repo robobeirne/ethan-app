@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import app.aurora.touch.design.G
+import app.aurora.touch.design.Look
+import app.aurora.touch.design.Wear
 import app.aurora.touch.design.LocalStill
 import app.aurora.touch.design.Motion
 import kotlinx.coroutines.launch
@@ -86,6 +88,7 @@ fun PageStack(nav: Nav, base: @Composable () -> Unit, page: @Composable (Page) -
     val sheets = remember { mutableStateListOf<Sheet>().apply { nav.pages.forEachIndexed { i, p -> add(Sheet(i, p, 0f, null)) } } }
     val saved = rememberSaveableStateHolder()
     val scope = rememberCoroutineScope()
+    val corner = G.rCard.value
     val asked = nav.pages.toList()
     var root by remember { mutableStateOf(Rect.Zero) }
     LaunchedEffect(asked) {
@@ -103,7 +106,7 @@ fun PageStack(nav: Nav, base: @Composable () -> Unit, page: @Composable (Page) -
                 s.fades = nav.jumped
                 scope.launch {
                     if (pull > 0f) s.out.snapTo(pull)
-                    s.out.animateTo(1f, tween(if (still || s.fades) Motion.QUICK else 280, easing = if (pull > 0f) androidx.compose.animation.core.LinearOutSlowInEasing else Motion.arrive))
+                    s.out.animateTo(1f, if (s.fades) tween(Motion.QUICK) else Motion.page(still))
                     drop(s)
                 }
             }
@@ -114,7 +117,7 @@ fun PageStack(nav: Nav, base: @Composable () -> Unit, page: @Composable (Page) -
             val top = i == fresh.lastIndex
             val s = Sheet(same + i, p, if (top) 1f else 0f, from.takeIf { top && p is Page.Title && it != null && it.width > 0f })
             sheets += s
-            if (top) scope.launch { s.out.animateTo(0f, tween(if (still) Motion.QUICK else Motion.PAGE, easing = Motion.arrive)) }
+            if (top) scope.launch { s.out.animateTo(0f, Motion.page(still)) }
         }
     }
     val top = sheets.lastOrNull { !it.leaving }
@@ -138,7 +141,8 @@ fun PageStack(nav: Nav, base: @Composable () -> Unit, page: @Composable (Page) -
         // Four deep is enough to go back through at once; older ones come back from what they saved.
         sheets.toList().forEachIndexed { i, s ->
             if (i >= sheets.size - 4) key(s.depth, s.page, s) {
-                Layer(i + 1, s.leaving) {
+                // A film and a game have the room dark, whatever the look: each page wears its own colours while it moves.
+                Wear(if (s.page.dark) Look.stage else Look.now) { Layer(i + 1, s.leaving) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             val o = outOf(s)
@@ -155,14 +159,14 @@ fun PageStack(nav: Nav, base: @Composable () -> Unit, page: @Composable (Page) -
                                     translationX = lerp(f.left - root.left, 0f, k)
                                     translationY = lerp(f.top - root.top, 0f, k)
                                     alpha = (k * 3.2f).coerceAtMost(1f)
-                                    shape = Window(lerp(f.height / w, size.height, k), lerp(14f * density / w, 0f, k))
+                                    shape = Window(lerp(f.height / w, size.height, k), lerp(corner * density / w, 0f, k))
                                     clip = true
                                 }
                                 else -> { translationX = o * size.width; shadowElevation = 24f * density * (1f - o) }
                             }
                         }.background(G.ground).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
                     ) { saved.SaveableStateProvider("${s.depth}:${s.page}") { page(s.page) } }
-                }
+                } }
             }
         }
     }

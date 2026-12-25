@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,11 +25,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
@@ -65,10 +61,10 @@ import kotlinx.coroutines.launch
 /** A poster for a title that is not on the server yet, with its request state along the foot, as on the TV. */
 @Composable
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, modifier: Modifier = Modifier, onTap: () -> Unit) {
-    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
+    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)).tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
         Art(posterUrl, title, Modifier.fillMaxSize())
         // The band goes near solid behind the words, so a title printed on the art never shows through them.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0xE0000000), 1f to Color(0xF2000000))).padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 8.dp)) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0xE0000000), 1f to Color(0xF2000000))).padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)) {
             Column {
                 T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, weight = FontWeight.Bold, maxLines = 1)
                 if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
@@ -134,12 +130,12 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                 Art(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.surface)))
             }
-            Column(Modifier.padding(horizontal = 20.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp)) {
                 T(m.title, Type.headline, maxLines = 2)
                 Gap(h = 4.dp)
                 val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB " + oneDecimal(it) })
                 T(meta.joinToString("  ·  "), Type.meta)
-                Gap(h = 10.dp)
+                Gap(h = 8.dp)
                 m.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 8) }
                 Gap(h = 16.dp)
                 val r = request
@@ -164,26 +160,26 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                 }
                 when {
                     m.onServer && m.libraryContentId != null -> {
-                        PillButton("Open", Icons.Filled.PlayArrow, onClick = { onClose(); nav.open(Page.Title(m.libraryContentId!!, m.title)) }, primary = true)
+                        PillButton("Open", Icons.play, onClick = { onClose(); nav.open(Page.Title(m.libraryContentId!!, m.title)) }, primary = true)
                         if (missing.isNotEmpty() && (r == null || r.outcome != "active")) {
-                            Gap(h = 14.dp)
+                            Gap(h = 16.dp)
                             SeasonPicks(missing, picked) { picked = it }
-                            Gap(h = 10.dp)
-                            PillButton(askLabel, Icons.Filled.Add, onClick = { ask() })
+                            Gap(h = 8.dp)
+                            PillButton(askLabel, Icons.plus, onClick = { ask() })
                         }
                     }
                     r != null && r.outcome == "active" -> {
                         T(r.statusText, Type.title)
                         r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(240.dp)) }
                         detail?.seasons?.filter { it.requested }?.takeIf { it.isNotEmpty() && it.size < (detail?.seasons?.size ?: 0) }?.let { s ->
-                            Gap(h = 6.dp)
+                            Gap(h = 8.dp)
                             T(s.joinToString(", ", prefix = "Asked for ") { it.label }, Type.meta)
                         }
-                        Gap(h = 14.dp)
+                        Gap(h = 16.dp)
                         val f = following
                         if (f != null) {
                             // Someone else asked for it: this profile can still be told when it lands.
-                            PillButton(if (f) "You'll be told when it's here" else "Tell me when it's here", if (f) Icons.Filled.Check else Icons.Filled.Add, onClick = {
+                            PillButton(if (f) "You'll be told when it's here" else "Tell me when it's here", if (f) Icons.check else Icons.plus, onClick = {
                                 following = !f
                                 scope.launch {
                                     runCatching { env.catalog.followRequest(m.mediaType, m.tmdbId, !f) }
@@ -191,18 +187,18 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                                         .onFailure { following = f; error = failureText(it) }
                                 }
                             }, active = f)
-                        } else PillButton("Cancel request", Icons.Filled.Close, onClick = {
+                        } else PillButton("Cancel request", Icons.close, onClick = {
                             scope.launch { runCatching { env.catalog.cancelRequest(r.id) }; request = null; onChanged() }
                         })
                     }
                     else -> {
-                        if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 10.dp) }
-                        PillButton(askLabel, Icons.Filled.Add, onClick = { ask() }, primary = true)
+                        if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 8.dp) }
+                        PillButton(askLabel, Icons.plus, onClick = { ask() }, primary = true)
                     }
                 }
                 saved?.let { on ->
-                    Gap(h = 10.dp)
-                    PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.Filled.Check else Icons.Filled.Add, onClick = {
+                    Gap(h = 8.dp)
+                    PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.check else Icons.plus, onClick = {
                         saved = !on
                         scope.launch {
                             runCatching { env.catalog.setWatchlistTitle(m.mediaType, m.tmdbId, !on) }
@@ -211,10 +207,10 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                         }
                     }, active = on)
                 }
-                error?.let { Gap(h = 10.dp); T(it, Type.meta, color = G.poor) }
-                Gap(h = 14.dp)
+                error?.let { Gap(h = 8.dp); T(it, Type.meta, color = G.poor) }
+                Gap(h = 16.dp)
                 T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 3)
-                Gap(h = 20.dp)
+                Gap(h = 24.dp)
             }
         }
     }
@@ -225,7 +221,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
 @Composable
 private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
     T("Which seasons", Type.label)
-    Gap(h = 6.dp)
+    Gap(h = 8.dp)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         seasons.forEach { s ->
             val on = s.number in picked
@@ -237,7 +233,7 @@ private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange
 /** A sideways row of request cards under a heading. */
 @Composable
 fun RequestRow(title: String, line: String?, titles: List<RequestMedia>, cardWidth: Dp, onOpen: (RequestMedia) -> Unit) {
-    Column(Modifier.padding(top = 18.dp)) {
+    Column(Modifier.padding(top = 16.dp)) {
         T(title, Type.title, Modifier.padding(horizontal = G.gutter))
         if (line != null) T(line, Type.meta, Modifier.padding(horizontal = G.gutter))
         Gap(h = 8.dp)
@@ -254,7 +250,7 @@ fun SavedTitlesGrid(titles: List<WatchlistTitle>, width: Int, onOpen: (Watchlist
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(titles, key = { it.mediaType + it.tmdbId }) { t ->
             RequestCard(t.title, t.posterUrl, listOfNotNull(t.year?.toString(), if (t.mediaType == "series") "Series" else "Film").joinToString(" · "), null) { onOpen(t) }
@@ -269,7 +265,7 @@ fun RequestsGrid(requests: List<MediaRequest>, width: Int, onOpen: (MediaRequest
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(requests, key = { it.id }) { r -> RequestCard(r.title.orEmpty(), r.posterUrl, r.cardText, r.download?.percent?.let { it / 100f }) { onOpen(r) } }
     }

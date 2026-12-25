@@ -1,6 +1,7 @@
 package app.aurora.touch
 
 import app.aurora.touch.design.WordButton
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,17 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileDownloadDone
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -163,12 +153,12 @@ private fun StageMark(d: LocalDownload, live: Live?, size: Dp) {
     val part = if (d.bytes > 0) ((live?.done ?: d.done).toFloat() / d.bytes).coerceIn(0f, 1f) else 0f
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         when (d.stage) {
-            Stage.Done -> Icon(Icons.Filled.FileDownloadDone, null, Modifier.size(size), tint = G.accent)
-            Stage.Failed -> Icon(Icons.Filled.ErrorOutline, null, Modifier.size(size), tint = G.alert)
+            Stage.Done -> Icon(Icons.downloaded, null, Modifier.size(size), tint = G.accent)
+            Stage.Failed -> Icon(Icons.alert, null, Modifier.size(size), tint = G.alert)
             // Still, not turning: a server can take an hour to make a file.
             Stage.Preparing, Stage.Queued, Stage.Transferring, Stage.Paused -> {
                 CircularProgressIndicator({ if (d.stage == Stage.Preparing) d.made?.toFloat() ?: 0f else part }, Modifier.size(size), color = G.accent, strokeWidth = 2.5.dp, trackColor = Color(0x4DFFFFFF))
-                Icon(if (d.stage == Stage.Paused) Icons.Filled.Pause else Icons.Filled.FileDownload, null, Modifier.size(size * 0.55f), tint = G.ink)
+                Icon(if (d.stage == Stage.Paused) Icons.pause else Icons.download, null, Modifier.size(size * 0.55f), tint = G.ink)
             }
         }
     }
@@ -236,7 +226,7 @@ fun FilmDownload(item: Item, picked: String?) {
         return
     }
     if (cap == null || !cap.usable || item.versions.isEmpty()) return
-    WordButton("Download", Icons.Outlined.FileDownload) { asking = true }
+    WordButton("Download", Icons.download) { asking = true }
     // The size comes first: a film is anything from 2 to 60 GB.
     ChoiceSheet(if (asking) "Download ${item.title}" else null, choices(cap, version, item.totalSeconds), OfflineRules.preset(cap, o.book.settings.quality), { preset ->
         val no = o.library.misfit(version, preset, cap)
@@ -303,7 +293,7 @@ fun EpisodeDownload(series: Item, e: Item) {
             else scope.launch { runCatching { o.library.add(e, null, preset, series) }.onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) } }
         }
     }, Modifier.semantics { contentDescription = if (d == null) "Download ${e.episodeLabel ?: e.title}" else "${e.episodeLabel ?: e.title}: ${spoken(d, live)}" }) {
-        if (d == null) Icon(Icons.Filled.FileDownload, null, Modifier.size(22.dp), tint = G.inkDim) else StageMark(d, live, 22.dp)
+        if (d == null) Icon(Icons.download, null, Modifier.size(22.dp), tint = G.inkDim) else StageMark(d, live, 22.dp)
     }
     DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(e, PlayRequest(e.id)) }) { open = false }
 }
@@ -372,10 +362,10 @@ fun DownloadsScreen(width: Int, series: String? = null) {
         }
         Gap(h = 12.dp)
         if (o != null && here.isNotEmpty() && rememberNet(o.library) == Net.None) {
-            Box(Modifier.padding(horizontal = G.gutter).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(G.surfaceHi).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Box(Modifier.padding(horizontal = G.gutter).fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.surfaceHi).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 T("You are offline. These play without a connection.", Type.label, color = G.ink)
             }
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
         }
         if (o == null || here.isEmpty()) {
             EmptyNote("No downloads yet", when {
@@ -405,7 +395,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                 }
             }
         }
-        if (editing) Row(Modifier.fillMaxWidth().background(G.surface).padding(horizontal = G.gutter, vertical = 10.dp).padding(bottom = LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (editing) Row(Modifier.fillMaxWidth().background(G.surface).padding(horizontal = G.gutter, vertical = 8.dp).padding(bottom = LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val every = here.map { it.key }
             PillButton(if (chosen.containsAll(every)) "Select none" else "Select all", onClick = { toggle(every) })
             Spacer(Modifier.weight(1f))
@@ -436,23 +426,23 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
         Modifier.fillMaxWidth().tap(label, null, onTap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier).padding(horizontal = G.gutter, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (chosen != null) { Icon(if (chosen) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, Modifier.size(24.dp), tint = if (chosen) G.accent else G.muted); Gap(w = 12.dp) }
+        if (chosen != null) { Icon(if (chosen) Icons.checkCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen) G.accent else G.muted); Gap(w = 12.dp) }
         // An episode shows its still, a film and a series their poster.
         val art = remember(d.key, d.assets) { if (inSeries) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
-        Box((if (inSeries) Modifier.width(112.dp).height(63.dp) else Modifier.width(60.dp).height(90.dp)).clip(RoundedCornerShape(6.dp))) {
+        Box((if (inSeries) Modifier.width(112.dp).height(63.dp) else Modifier.width(60.dp).height(90.dp)).clip(RoundedCornerShape(G.rSmall))) {
             Art(art?.let { "file://$it" }, title, Modifier.fillMaxSize())
             if (chosen == null && !series && d.stage == Stage.Done) Box(Modifier.align(Alignment.Center).size(28.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp), tint = Color.White)
+                Icon(Icons.play, null, Modifier.size(16.dp), tint = Color.White)
             }
             if (!series && d.stage == Stage.Done) d.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(4.dp)) }
         }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
             T(title, Type.label, color = G.ink, maxLines = 2)
             T(line, Type.caption, color = if (!series && d.stage == Stage.Failed) G.alert else G.inkDim, maxLines = 3)
-            if (!series && d.watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Check, null, Modifier.size(12.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.caption, color = G.inkDim) }
-            if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 6.dp).fillMaxWidth())
+            if (!series && d.watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(12.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.caption, color = G.inkDim) }
+            if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 8.dp).fillMaxWidth())
         }
-        if (chosen == null && !series) IconButton(onClick = onMore, Modifier.semantics { contentDescription = "Options for $title" }) { Icon(Icons.Filled.MoreVert, null, tint = G.inkDim) }
+        if (chosen == null && !series) IconButton(onClick = onMore, Modifier.semantics { contentDescription = "Options for $title" }) { Icon(Icons.moreUp, null, tint = G.inkDim) }
     }
 }
 
@@ -461,11 +451,11 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
 fun StorageBar(o: Offline) {
     val used = o.library.used(o.book.items)
     val free = remember(o.book.items.size) { o.library.free() }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x0DF5F5F2)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.fill(0.05f)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         T("Storage", Type.label, color = G.ink)
         Gap(h = 8.dp)
         ProgressLine(if (used + free > 0) (used.toFloat() / (used + free)) else 0f, Modifier.fillMaxWidth(), height = 6.dp)
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         T("Downloads take ${OfflineRules.size(used)}. ${OfflineRules.size(free)} is free on this ${o.device}. 1 GB always stays free.", Type.caption, color = G.muted)
     }
 }

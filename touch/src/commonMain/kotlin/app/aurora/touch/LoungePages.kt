@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -14,10 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
@@ -97,9 +94,9 @@ private fun LoungePage(title: String, line: String?, tint: Color?, content: @Com
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             BackBar("")
             Column(Modifier.padding(horizontal = G.gutter)) {
-                MarqueeText(title, 36.sp)
+                MarqueeText(title, 40.sp)
                 line?.let { T(it, Type.body) }
-                Gap(h = 14.dp)
+                Gap(h = 16.dp)
                 content()
                 Gap(h = foot(28))
             }
@@ -109,7 +106,7 @@ private fun LoungePage(title: String, line: String?, tint: Color?, content: @Com
 
 @Composable
 private fun Centred(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
 
 private fun minutes(item: Item): String? = runtimeText((item.totalSeconds / 60).toInt())
 
@@ -154,30 +151,30 @@ private fun MovieNightPage(width: Int) {
             s is Load.Failed -> Problem(s.message, onRetry = { tick++ })
             empty || b == null -> EmptyNote("Not enough unwatched films", "Movie Night needs four films this profile has not seen. Add more to Silo and try again.")
             champion != null -> {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
                     Art(env.catalog.imageUrl(champion.backdropUrl), champion.title, Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xCC000000))))
-                    MarqueeText("Tonight's winner", 26.sp, Modifier.align(Alignment.BottomStart).padding(12.dp), color = G.accent, shadow = true)
+                    MarqueeText("Tonight's winner", 28.sp, Modifier.align(Alignment.BottomStart).padding(12.dp), color = G.accent, shadow = true)
                 }
                 Gap(h = 12.dp)
                 T(champion.title, Type.headline, maxLines = 2)
                 MetaLine(champion)
                 Gap(h = 12.dp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(if (champion.progress != null) "Resume" else "Play", Icons.Filled.PlayArrow, primary = true, onClick = { env.start(champion, PlayRequest(champion.playTarget)) })
-                    PillButton("More info", Icons.Filled.Info, onClick = { nav.open(Page.Title(champion.detailTarget, champion.title)) })
-                    PillButton("Replay the final", Icons.Filled.Replay, onClick = { Lounge.night = b.undo(); Lounge.nightCounted = true })
-                    PillButton("New draw", Icons.Filled.Shuffle, onClick = { redraw() })
+                    PillButton(if (champion.progress != null) "Resume" else "Play", Icons.play, primary = true, onClick = { env.start(champion, PlayRequest(champion.playTarget)) })
+                    PillButton("More info", Icons.info, onClick = { nav.open(Page.Title(champion.detailTarget, champion.title)) })
+                    PillButton("Replay the final", Icons.restart, onClick = { Lounge.night = b.undo(); Lounge.nightCounted = true })
+                    PillButton("New draw", Icons.shuffle, onClick = { redraw() })
                 }
-                Gap(h = 10.dp)
+                Gap(h = 8.dp)
                 val beaten = b.seeds.filter { it.id in b.out }.map { it.title }
                 if (beaten.isNotEmpty()) T("It saw off " + beaten.dropLast(1).joinToString(", ") + (if (beaten.size > 1) " and " else "") + beaten.last() + ".", Type.caption, color = G.inkDim)
             }
             else -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    T(b.round.uppercase(), Type.label, Modifier.weight(1f), color = Color(0xFFF2B36B))
+                    T(b.round, Type.label, Modifier.weight(1f), color = Color(0xFFF2B36B))
                     // One pip for each match: played, this one, still to come.
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         repeat(b.matches) { m ->
                             Box(Modifier.size(if (m == b.match) 10.dp else 7.dp).background(when { m < b.match -> Trophy; m == b.match -> Color.White; else -> Color(0x40FFFFFF) }, CircleShape))
                         }
@@ -187,14 +184,14 @@ private fun MovieNightPage(width: Int) {
                 val pair = b.pair ?: return@LoungePage
                 if (isWide(width)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Contender(pair.first, Modifier.weight(1f)) { Lounge.night = b.pick(true) }
-                    MarqueeText("VS", 36.sp, Modifier.width(64.dp), color = Trophy, align = TextAlign.Center)
+                    MarqueeText("VS", 40.sp, Modifier.width(64.dp), color = Trophy, align = TextAlign.Center)
                     Contender(pair.second, Modifier.weight(1f)) { Lounge.night = b.pick(false) }
                 } else Column {
                     Contender(pair.first, Modifier.fillMaxWidth()) { Lounge.night = b.pick(true) }
-                    MarqueeText("VS", 30.sp, Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Trophy, align = TextAlign.Center)
+                    MarqueeText("VS", 28.sp, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Trophy, align = TextAlign.Center)
                     Contender(pair.second, Modifier.fillMaxWidth()) { Lounge.night = b.pick(false) }
                 }
-                Gap(h = 14.dp)
+                Gap(h = 16.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (b.match > 0) Chip("Undo last pick") { Lounge.night = b.undo() }
                     Chip("New draw") { redraw() }
@@ -207,15 +204,15 @@ private fun MovieNightPage(width: Int) {
 @Composable
 private fun Contender(item: Item, modifier: Modifier, onPick: () -> Unit) {
     val env = LocalEnv.current
-    Row(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x1FFFFFFF)).tap("${item.title}. Pick as the winner", null, onPick).padding(10.dp)) {
-        Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
+    Row(modifier.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.12f)).tap("${item.title}. Pick as the winner", null, onPick).padding(8.dp)) {
+        Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
         Gap(w = 12.dp)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             T(item.title, Type.title, maxLines = 2)
             T(listOfNotNull(item.year?.toString(), minutes(item)).joinToString(" · "), Type.caption, color = G.inkDim, maxLines = 1)
             if (item.genres.isNotEmpty()) T(item.genres.take(2).joinToString(" · "), Type.caption, maxLines = 1)
             RatingsStrip(item, max = 2)
-            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 4, size = 13.sp)
+            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 4, size = 14.sp)
         }
     }
 }
@@ -250,16 +247,16 @@ private fun QuizPage(width: Int) {
                     q == null -> {
                         LaunchedEffect(seed) { if (score > Lounge.count(env, "quizBest")) Lounge.setCount(env, "quizBest", score) }
                         Centred {
-                            MarqueeText("Final score", 26.sp, color = QuizTint)
-                            MarqueeText(score.toString(), 72.sp)
+                            MarqueeText("Final score", 28.sp, color = QuizTint)
+                            MarqueeText(score.toString(), 84.sp)
                             T("$right of ${qs.size} right", Type.title)
                             Gap(h = 4.dp)
                             T(Quiz.verdict(right, qs.size), Type.body, align = TextAlign.Center)
                             Gap(h = 4.dp)
                             T(when { score > bestBefore && bestBefore > 0 -> "A new best. The old one was $bestBefore."; score > bestBefore -> "Your first score on the board."; else -> "Your best: $bestBefore" }, Type.caption)
-                            Gap(h = 18.dp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PillButton("New round", Icons.Filled.Replay, primary = true, onClick = { seed += 1 })
+                            Gap(h = 16.dp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PillButton("New round", Icons.restart, primary = true, onClick = { seed += 1 })
                                 PillButton("Back to the Lounge", onClick = { nav.back() })
                             }
                         }
@@ -284,18 +281,18 @@ private fun QuizPage(width: Int) {
                             picked = i
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                            T("QUESTION ${index + 1} OF ${qs.size}", Type.label, Modifier.weight(1f), color = QuizTint)
-                            MarqueeText("$score", 30.sp)
-                            Gap(w = 6.dp)
+                            T("Question ${index + 1} of ${qs.size}", Type.label, Modifier.weight(1f), color = QuizTint)
+                            MarqueeText("$score", 28.sp)
+                            Gap(w = 8.dp)
                             T("points", Type.caption, Modifier.padding(bottom = 4.dp))
                         }
-                        Gap(h = 6.dp)
+                        Gap(h = 8.dp)
                         TintBar(left / Quiz.SECONDS.toFloat(), if (left <= 5) G.poor else QuizTint, Modifier.fillMaxWidth())
-                        Gap(h = 14.dp)
+                        Gap(h = 16.dp)
                         val wide = isWide(width)
                         if (wide) Row(Modifier.fillMaxWidth()) {
                             Exhibit(q, Modifier.weight(1f).aspectRatio(16f / 9f))
-                            Gap(w = 18.dp)
+                            Gap(w = 16.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 T(q.prompt, Type.headline, maxLines = 3)
                                 q.choices.forEachIndexed { i, c -> Answer("ABCD"[i], c, picked, i, q.answer) { answer(i) } }
@@ -324,11 +321,11 @@ private fun QuizPage(width: Int) {
 @Composable
 private fun Exhibit(q: Question, modifier: Modifier) {
     val env = LocalEnv.current
-    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(Color(0xFF1D3344), Color(0xFF16181D)))), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(G.rCard)).background(Brush.linearGradient(listOf(Color(0xFF1D3344), Color(0xFF16181D)))), contentAlignment = Alignment.Center) {
         when {
             q.image != null -> Art(env.catalog.imageUrl(q.image), "", Modifier.fillMaxSize())
-            q.detail != null -> T(q.detail!!, Type.title, Modifier.padding(18.dp), color = G.ink, maxLines = 8, align = TextAlign.Center, size = if (q.kind == QuizKind.Tagline) 20.sp else 15.sp)
-            else -> Icon(if (q.kind == QuizKind.Longest) Icons.Filled.Schedule else Icons.Filled.CalendarMonth, null, Modifier.size(72.dp), tint = Color.White.copy(alpha = 0.25f))
+            q.detail != null -> T(q.detail!!, Type.title, Modifier.padding(16.dp), color = G.ink, maxLines = 8, align = TextAlign.Center, size = if (q.kind == QuizKind.Tagline) 20.sp else 16.sp)
+            else -> Icon(if (q.kind == QuizKind.Longest) Icons.clock else Icons.calendar, null, Modifier.size(72.dp), tint = Color.White.copy(alpha = 0.25f))
         }
     }
 }
@@ -337,16 +334,16 @@ private fun Exhibit(q: Question, modifier: Modifier) {
 private fun Answer(letter: Char, text: String, picked: Int?, index: Int, right: Int, onClick: () -> Unit) {
     val shown = picked != null
     val state = when { shown && index == right -> "Right answer"; shown && index == picked -> "Wrong"; else -> null }
-    val bg = when { shown && index == right -> G.good; shown && index == picked -> G.poor; else -> Color(0x1FF5F5F2) }
+    val bg = when { shown && index == right -> G.good; shown && index == picked -> G.poor; else -> G.fill(0.12f) }
     val ink = if (shown && index == right) Color.Black else G.ink
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).background(bg)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(G.rCard)).background(bg)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = listOfNotNull("$letter. $text", state).joinToString(". ") }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MarqueeText(letter.toString(), 22.sp, Modifier.width(26.dp), color = ink)
-        T(text, Type.title, color = ink, maxLines = 2, size = 15.sp)
+        MarqueeText(letter.toString(), 20.sp, Modifier.width(26.dp), color = ink)
+        T(text, Type.title, color = ink, maxLines = 2, size = 16.sp)
     }
 }
 
@@ -374,15 +371,15 @@ private fun BlindTicketPage(width: Int) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Stub(ticket, revealed, Modifier.weight(1f, fill = false).widthIn(max = 600.dp))
                         if (revealed && isWide(width)) {
-                            Gap(w = 18.dp)
-                            Art(env.catalog.imageUrl(ticket.item.posterUrl), ticket.item.title, Modifier.width(130.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
+                            Gap(w = 16.dp)
+                            Art(env.catalog.imageUrl(ticket.item.posterUrl), ticket.item.title, Modifier.width(130.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
                         }
                     }
-                    Gap(h = 18.dp)
+                    Gap(h = 16.dp)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton("Start the film", Icons.Filled.PlayArrow, primary = true, onClick = { env.start(ticket.item, PlayRequest(ticket.item.playTarget)) })
-                        PillButton("Another ticket", Icons.Filled.Shuffle, onClick = { n += 1 })
-                        PillButton(if (revealed) "More info" else "Reveal", if (revealed) Icons.Filled.Info else Icons.Filled.VisibilityOff,
+                        PillButton("Start the film", Icons.play, primary = true, onClick = { env.start(ticket.item, PlayRequest(ticket.item.playTarget)) })
+                        PillButton("Another ticket", Icons.shuffle, onClick = { n += 1 })
+                        PillButton(if (revealed) "More info" else "Reveal", if (revealed) Icons.info else Icons.eyeOff,
                             onClick = { if (revealed) nav.open(Page.Title(ticket.item.detailTarget, ticket.item.title)) else revealed = true })
                     }
                 }
@@ -395,21 +392,21 @@ private fun BlindTicketPage(width: Int) {
 @Composable
 private fun Stub(ticket: BlindTicket, revealed: Boolean, modifier: Modifier) {
     val number = ((ticket.item.id.hashCode() % 10000 + 10000) % 10000).toString().padStart(4, '0')
-    Row(modifier.height(IntrinsicSize.Min).heightIn(min = 200.dp).clip(RoundedCornerShape(14.dp)).background(Paper)) {
-        Column(Modifier.width(104.dp).fillMaxHeight().background(StubRed).padding(vertical = 14.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.ConfirmationNumber, null, Modifier.size(30.dp), tint = Color.White)
-            Gap(h = 6.dp)
-            MarqueeText("Admit", 24.sp, color = Color.White)
-            MarqueeText("One", 24.sp, color = Color.White)
-            Gap(h = 6.dp)
+    Row(modifier.height(IntrinsicSize.Min).heightIn(min = 200.dp).clip(RoundedCornerShape(G.rCard)).background(Paper)) {
+        Column(Modifier.width(104.dp).fillMaxHeight().background(StubRed).padding(vertical = 16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.ticket, null, Modifier.size(30.dp), tint = Color.White)
+            Gap(h = 8.dp)
+            MarqueeText("Admit", 28.sp, color = Color.White)
+            MarqueeText("One", 28.sp, color = Color.White)
+            Gap(h = 8.dp)
             T("No. $number", Type.caption, color = Color(0xFFF6D9D6))
         }
         Canvas(Modifier.width(2.dp).fillMaxHeight()) {
             drawLine(Color(0x662A2018), Offset(size.width / 2, 8f), Offset(size.width / 2, size.height - 8f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 9f)))
         }
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            T(if (revealed) "TONIGHT'S FILM IS" else "TONIGHT'S FILM", Type.label, color = StubRed)
-            MarqueeText(if (revealed) ticket.item.title else "? ? ?", 30.sp, color = PaperInk, maxLines = 2)
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            T(if (revealed) "Tonight's film is" else "Tonight's film", Type.label, color = StubRed)
+            MarqueeText(if (revealed) ticket.item.title else "? ? ?", 28.sp, color = PaperInk, maxLines = 2)
             ticket.clues.forEach { T(it, Type.meta, color = PaperInk, maxLines = 2) }
         }
     }
@@ -445,21 +442,21 @@ private fun TimeMachinePage() {
     LoungePage("Time Machine", "Pick a year and see your library as it stood then.", Amber) {
         if (year == 0) { Centred { Waiting(Modifier.height(120.dp)) }; return@LoungePage }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)).padding(vertical = 6.dp)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.fill(0.08f)).padding(vertical = 8.dp)
                 .semantics { contentDescription = "Year $year"; liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { year = TimeMachine.move(year, -1, last) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "A year earlier") }
+            IconButton(onClick = { year = TimeMachine.move(year, -1, last) }) { Icon(Icons.back, contentDescription = "A year earlier") }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 listOf(-1, 0, 1).forEach { d ->
                     val y = year + d
-                    MarqueeText(if (y in TimeMachine.FIRST..last) y.toString() else "", if (d == 0) 56.sp else 26.sp,
+                    MarqueeText(if (y in TimeMachine.FIRST..last) y.toString() else "", if (d == 0) 84.sp else 28.sp,
                         Modifier.width(if (d == 0) 130.dp else 70.dp), color = if (d == 0) Amber else G.muted, align = TextAlign.Center)
                 }
             }
-            IconButton(onClick = { year = TimeMachine.move(year, 1, last) }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "A year later") }
+            IconButton(onClick = { year = TimeMachine.move(year, 1, last) }) { Icon(Icons.arrowRight, contentDescription = "A year later") }
         }
-        Gap(h = 10.dp)
+        Gap(h = 8.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Ten years back") { year = TimeMachine.move(year, -10, last) }
             Chip("Ten years on") { year = TimeMachine.move(year, 10, last) }
@@ -470,7 +467,7 @@ private fun TimeMachinePage() {
         }
         Gap(h = 12.dp)
         T(if (shelves == null || settled != year) "Travelling to $year" else TimeMachine.headline(shelves.premieres), Type.title, maxLines = 2)
-        Gap(h = 10.dp)
+        Gap(h = 8.dp)
         if (shelves != null && settled == year) {
             TimeShelf("New in cinemas, $settled", shelves.premieres)
             TimeShelf("On the video shop shelf, ${settled - 5} to ${settled - 1}", shelves.shelf)
@@ -484,7 +481,7 @@ private fun TimeShelf(title: String, items: List<Item>) {
     if (items.isEmpty()) return
     val env = LocalEnv.current
     val nav = LocalNav.current
-    T(title, Type.title, Modifier.padding(top = 8.dp, bottom = 6.dp))
+    T(title, Type.title, Modifier.padding(top = 8.dp, bottom = 8.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
         items(items, key = { it.id }) { item -> PosterCard(item, env.catalog, Modifier.width(112.dp)) { nav.open(Page.Title(item.detailTarget, item.title)) } }
     }
@@ -511,7 +508,7 @@ private fun ChannelsPage(width: Int) {
                 val at = sel.coerceIn(0, channels.lastIndex)
                 fun join(i: Int) { Lounge.tuneIn(channels[i])?.let { (item, req) -> env.start(item, req) } }
                 val list: @Composable (Modifier) -> Unit = { m ->
-                    Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         channels.forEachIndexed { i, ch -> ChannelRow(ch.number, ch.name, tuned[i], i == at) { sel = i } }
                     }
                 }
@@ -535,16 +532,16 @@ private fun ChannelRow(number: Int, name: String, t: Tuned?, on: Boolean, onClic
     val line = t?.let { "On now: ${it.now.item.title}, ${leftText(it.leftSeconds)}. Next: ${it.next.item.title}" }.orEmpty()
     val ink = if (on) Color.Black else G.ink
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(8.dp)).background(if (on) G.ink else Color(0x1FF5F5F2))
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(G.rCard)).background(if (on) G.ink else G.fill(0.12f))
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "Channel $number, $name. $line"; selected = on }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MarqueeText(number.toString(), 22.sp, Modifier.width(28.dp), color = if (on) Color.Black else G.accent)
-        MarqueeText(name, 22.sp, Modifier.width(104.dp), color = ink)
+        MarqueeText(number.toString(), 20.sp, Modifier.width(28.dp), color = if (on) Color.Black else G.accent)
+        MarqueeText(name, 20.sp, Modifier.width(104.dp), color = ink)
         Column(Modifier.weight(1f)) {
             T(t?.now?.item?.title.orEmpty(), Type.label, color = ink, maxLines = 1)
-            if (t != null) TintBar(t.fraction, if (on) Color.Black else G.accent, Modifier.fillMaxWidth().padding(top = 5.dp))
+            if (t != null) TintBar(t.fraction, if (on) Color.Black else G.accent, Modifier.fillMaxWidth().padding(top = 4.dp))
         }
         Gap(w = 8.dp)
         T(t?.let { leftText(it.leftSeconds) }.orEmpty(), Type.caption, color = if (on) Color(0xFF3A3A3A) else G.muted, maxLines = 1)
@@ -557,11 +554,11 @@ private fun OnAir(t: Tuned, now: Long, modifier: Modifier, onJoin: () -> Unit) {
     val env = LocalEnv.current
     val film = t.now.item
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
             Art(env.catalog.imageUrl(film.backdropUrl), film.title, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000))))
             Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                T("ON NOW · CHANNEL ${t.channel.number} · ${t.channel.name.uppercase()}", Type.label, color = G.accent, maxLines = 1, shadow = true)
+                T("On now, channel ${t.channel.number}: ${t.channel.name}", Type.label, color = G.accent, maxLines = 1, shadow = true)
                 T(film.title, Type.headline, maxLines = 2, shadow = true)
             }
         }
@@ -574,10 +571,10 @@ private fun OnAir(t: Tuned, now: Long, modifier: Modifier, onJoin: () -> Unit) {
             Spacer(Modifier.weight(1f))
             T("Ends ${wallClock(t.now.end)}", Type.caption, color = G.inkDim)
         }
-        Gap(h = 10.dp)
-        PillButton("Join now", Icons.Filled.PlayArrow, primary = true, onClick = onJoin)
+        Gap(h = 8.dp)
+        PillButton("Join now", Icons.play, primary = true, onClick = onJoin)
         Gap(h = 12.dp)
-        T("COMING UP", Type.label, color = G.inkDim)
+        T("Coming up", Type.label, color = G.inkDim)
         Gap(h = 4.dp)
         Channels.guide(t.channel, now, 4).drop(1).forEach { p ->
             Row(Modifier.padding(vertical = 2.dp)) {
@@ -645,13 +642,13 @@ private fun AdventDoorTile(door: AdventDoor, locked: Boolean, open: Boolean, tod
     val spoken = when { locked -> "Door ${door.day}, locked"; !open -> "Door ${door.day}, ready to open"; item == null -> "Door ${door.day}, a night off"; else -> "Door ${door.day}, ${item.title}" }
     Box(
         modifier.aspectRatio(2f / 3f).graphicsLayer { rotationY = if (turn <= 90f) turn else turn - 180f; cameraDistance = 14f * density }
-            .clip(RoundedCornerShape(6.dp)).tap(spoken, null, onClick),
+            .clip(RoundedCornerShape(G.rSmall)).tap(spoken, null, onClick),
     ) {
         if (turn > 90f) {
             if (poster != null) Art(env.catalog.imageUrl(poster), item?.title.orEmpty(), Modifier.fillMaxSize())
             else Box(Modifier.fillMaxSize().background(Color(0xFF16283D)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.AcUnit, null, Modifier.size(22.dp), tint = Color(0xFF9FC4E8))
+                    Icon(Icons.snowflake, null, Modifier.size(22.dp), tint = Color(0xFF9FC4E8))
                     Gap(h = 4.dp)
                     T(item?.title ?: "A night off", Type.caption, Modifier.padding(horizontal = 4.dp), color = G.inkDim, maxLines = 3, align = TextAlign.Center)
                 }
@@ -661,14 +658,14 @@ private fun AdventDoorTile(door: AdventDoor, locked: Boolean, open: Boolean, tod
             }
         } else if (locked) {
             Box(Modifier.fillMaxSize().background(Color(0xFF13202F)))
-            MarqueeText("${door.day}", 34.sp, Modifier.align(Alignment.Center), color = Color(0xFF55677B))
-            Icon(Icons.Filled.Lock, null, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(12.dp), tint = Color(0xFF55677B))
+            MarqueeText("${door.day}", 40.sp, Modifier.align(Alignment.Center), color = Color(0xFF55677B))
+            Icon(Icons.lock, null, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(12.dp), tint = Color(0xFF55677B))
         } else {
             val red = door.day % 2 == 1
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if (red) listOf(Color(0xFFA32222), Color(0xFF6B1217)) else listOf(Color(0xFF1F6B45), Color(0xFF12442C)))))
-            Box(Modifier.fillMaxSize().padding(4.dp).border(1.dp, Gold.copy(alpha = 0.65f), RoundedCornerShape(4.dp)))
-            MarqueeText("${door.day}", 34.sp, Modifier.align(Alignment.Center), color = Color(0xFFFFF3D6))
-            if (today) T("TODAY", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), color = Gold, maxLines = 1)
+            Box(Modifier.fillMaxSize().padding(4.dp).border(1.dp, Gold.copy(alpha = 0.65f), RoundedCornerShape(G.rSmall)))
+            MarqueeText("${door.day}", 40.sp, Modifier.align(Alignment.Center), color = Color(0xFFFFF3D6))
+            if (today) T("TODAY", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = Gold, maxLines = 1)
         }
     }
 }
@@ -715,21 +712,21 @@ private fun YearPage(width: Int) {
                         BackBar("")
                         // One segment for each card, as on a story.
                         Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(2.dp))) }
+                            cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(G.rSmall))) }
                         }
                         Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 20.dp)
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 24.dp)
                                 .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
                             verticalArrangement = Arrangement.Center,
                         ) { card.content(this) }
                         if (years.size > 1 || year != day0.year) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             (years + day0.year).distinct().sortedDescending().forEach { y -> Chip("$y", selected = y == year) { year = y; at = 0 } }
                         }
-                        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(G.gutter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (i > 0) PillButton("Back", Icons.AutoMirrored.Filled.ArrowBack, onClick = { at = i - 1 })
+                        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (i > 0) PillButton("Back", Icons.back, onClick = { at = i - 1 })
                             Spacer(Modifier.weight(1f))
-                            if (i < cards.lastIndex) PillButton("Next", Icons.AutoMirrored.Filled.ArrowForward, primary = true, onClick = { at = i + 1 })
-                            else PillButton("Your badges", Icons.Filled.WorkspacePremium, primary = true, onClick = { nav.open(Page.Lounge("badges")) })
+                            if (i < cards.lastIndex) PillButton("Next", Icons.arrowRight, primary = true, onClick = { at = i + 1 })
+                            else PillButton("Your badges", Icons.crown, primary = true, onClick = { nav.open(Page.Lounge("badges")) })
                         }
                     }
                 }
@@ -739,13 +736,13 @@ private fun YearPage(width: Int) {
 }
 
 @Composable
-private fun Kicker(text: String, tint: Color) = T(text.uppercase(), Type.label, color = tint.copy(alpha = 0.55f).compositeOver(Color.White))
+private fun Kicker(text: String, tint: Color) = T(text, Type.label, color = G.lit(tint))
 
 @Composable
 private fun BigStat(number: String, label: String, tint: Color, size: Int) {
     Column {
         MarqueeText(number, size.sp, color = tint.copy(alpha = 0.5f).compositeOver(Color.White), shadow = true)
-        T(label.uppercase(), Type.caption, color = G.ink)
+        T(label, Type.caption, color = G.ink)
     }
 }
 
@@ -758,7 +755,7 @@ private fun Bars(rows: List<Pair<String, Int>>, tint: Color) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T(label, Type.label, Modifier.width(120.dp), maxLines = 1, color = if (n == 0) G.ink else G.inkDim)
                 Box(Modifier.weight(1f)) {
-                    Box(Modifier.fillMaxWidth((count.toFloat() / most).coerceAtLeast(0.03f)).height(16.dp).background(if (n == 0) tint else Color(0x59FFFFFF), RoundedCornerShape(3.dp)))
+                    Box(Modifier.fillMaxWidth((count.toFloat() / most).coerceAtLeast(0.03f)).height(16.dp).background(if (n == 0) tint else Color(0x59FFFFFF), RoundedCornerShape(G.rSmall)))
                 }
                 Gap(w = 8.dp)
                 T("$count", Type.label)
@@ -775,7 +772,7 @@ private fun MonthChart(months: List<Int>, tint: Color) {
         months.forEachIndexed { m, n ->
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (n > 0) T("$n", Type.caption, color = G.ink)
-                Box(Modifier.fillMaxWidth().height(90.dp * (n.toFloat() / most).coerceAtLeast(0.02f)).background(if (n == most && n > 0) tint else Color(0x59FFFFFF), RoundedCornerShape(3.dp)))
+                Box(Modifier.fillMaxWidth().height(90.dp * (n.toFloat() / most).coerceAtLeast(0.02f)).background(if (n == most && n > 0) tint else Color(0x59FFFFFF), RoundedCornerShape(G.rSmall)))
                 Gap(h = 4.dp)
                 T(MONTHS[m].take(1), Type.caption)
             }
@@ -787,8 +784,8 @@ private fun MonthChart(months: List<Int>, tint: Color) {
 private fun Remembered(label: String, item: Item, note: String, tint: Color, modifier: Modifier) {
     val env = LocalEnv.current
     Column(modifier) {
-        Art(env.catalog.imageUrl(item.tall()), item.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
-        Gap(h = 6.dp)
+        Art(env.catalog.imageUrl(item.tall()), item.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
+        Gap(h = 8.dp)
         Kicker(label, tint)
         T(item.title, Type.label, maxLines = 2)
         T(note, Type.caption, color = G.inkDim, maxLines = 1)
@@ -818,13 +815,13 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
     }
     card(r.first?.wide(), "${plural(r.films, "film")}, ${r.series} series, ${plural(r.filmHours, "hour")} of film.") { tint ->
         Kicker("The numbers", tint)
-        Gap(h = 6.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Gap(h = 8.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             BigStat("${r.titles}", if (r.titles == 1) "title" else "titles", tint, mid)
             BigStat("${r.films}", if (r.films == 1) "film" else "films", tint, mid)
             BigStat("${r.series}", "series", tint, mid)
         }
-        Gap(h = 14.dp)
+        Gap(h = 16.dp)
         if (r.filmHours > 0) T(plural(r.filmHours, "hour") + " of film" + (if (r.filmHours >= 48) ": ${oneDecimal(r.filmHours / 24.0)} days end to end." else "."), Type.title)
     }
     if (r.genres.isNotEmpty()) card(r.best?.wide(), "Your genre of the year: ${r.genres.first().first}.") { tint ->
@@ -838,7 +835,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
         card(r.longest?.wide(), "Your busiest month: ${MONTHS[m - 1]}, ${plural(r.months[m - 1], "title")}.") { tint ->
             Kicker("Your busiest month", tint)
             MarqueeText(MONTHS[m - 1], mid.sp, shadow = true)
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             MonthChart(r.months, tint)
             Gap(h = 12.dp)
             if (day != null) T("${day}s were your day: ${plural(r.weekdays[r.busiestWeekday!! - 1], "title")}.", Type.title)
@@ -860,14 +857,14 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
     if (three.size >= 2) card(null, "To remember: " + three.joinToString(", ") { "${it.first}, ${it.second.title}" } + ".") { tint ->
         Kicker(if (three.size == 3) "Three to remember" else "Two to remember", tint)
         Gap(h = 12.dp)
-        Row(Modifier.widthIn(max = 560.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.widthIn(max = 560.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             three.forEach { (label, item, note) -> Remembered(label, item, note, tint, Modifier.weight(1f)) }
             repeat(3 - three.size) { Spacer(Modifier.weight(1f)) }
         }
     }
     card(r.latest?.wide(), "${plural(r.activeDays, "day")} with something on" + (if (r.streak > 1) ", ${r.streak} days in a row at best." else ".")) { tint ->
         Kicker("Your habits", tint)
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         val stats = buildList {
             add("${r.activeDays}" to if (r.activeDays == 1) "day with something on" else "days with something on")
             if (r.streak > 1) add("${r.streak}" to "days in a row")
@@ -875,13 +872,13 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
             if (r.countries > 1) add("${r.countries}" to "countries")
         }
         stats.chunked(2).forEach { row ->
-            Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) { row.forEach { (n, label) -> BigStat(n, label, tint, mid) } }
+            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { row.forEach { (n, label) -> BigStat(n, label, tint, mid) } }
         }
         r.bigDay?.let { (d, n) -> T("Your biggest day: ${d.day} ${MONTHS[d.month.ordinal]}, ${plural(n, "title")}.", Type.title) }
     }
     card(null, if (running) "${r.year} so far." else "That was ${r.year}.") { tint ->
         // A wall of what was watched, newest first.
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             r.wall.take(if (wide) 7 else 4).forEach { WallPoster(it, Modifier.weight(1f)) }
         }
         Gap(h = 16.dp)
@@ -894,7 +891,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
 @Composable
 private fun WallPoster(item: Item, modifier: Modifier) {
     val env = LocalEnv.current
-    Art(env.catalog.imageUrl(item.tall()), item.title, modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)))
+    Art(env.catalog.imageUrl(item.tall()), item.title, modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
 }
 
 // ---- Badges ----
@@ -903,11 +900,11 @@ private val BADGE_TINTS = listOf(0xFFF2C94C, 0xFF56CCF2, 0xFFEB5757, 0xFF6FCF97,
 
 /** The drawing for a badge's icon name. */
 private fun badgeIcon(name: String): ImageVector = when (name) {
-    "play" -> Icons.Filled.PlayArrow; "film" -> Icons.Filled.Movie; "star" -> Icons.Filled.Star; "tv" -> Icons.Filled.Tv
-    "grid" -> Icons.Filled.GridView; "clock" -> Icons.Filled.Schedule; "reel" -> Icons.Filled.Theaters; "globe" -> Icons.Filled.Public
-    "subtitles" -> Icons.Filled.Subtitles; "bolt" -> Icons.Filled.Bolt; "calendar" -> Icons.Filled.CalendarMonth; "moon" -> Icons.Filled.Bedtime
-    "thumb" -> Icons.Filled.ThumbUp; "flag" -> Icons.Filled.Flag; "trophy" -> Icons.Filled.EmojiEvents; "crown" -> Icons.Filled.WorkspacePremium
-    "gift" -> Icons.Filled.CardGiftcard; else -> Icons.Filled.Star
+    "play" -> Icons.play; "film" -> Icons.film; "star" -> Icons.star; "tv" -> Icons.tv
+    "grid" -> Icons.grid; "clock" -> Icons.clock; "reel" -> Icons.reel; "globe" -> Icons.globe
+    "subtitles" -> Icons.subtitles; "bolt" -> Icons.bolt; "calendar" -> Icons.calendar; "moon" -> Icons.moon
+    "thumb" -> Icons.thumbUp; "flag" -> Icons.flag; "trophy" -> Icons.trophy; "crown" -> Icons.crown
+    "gift" -> Icons.gift; else -> Icons.star
 }
 
 @Composable
@@ -938,11 +935,13 @@ private fun BadgesPage(width: Int) {
 private fun BadgeCell(b: Badge, tint: Color, modifier: Modifier) {
     val state = if (b.earned) "earned" else b.count ?: "not yet earned"
     Column(
-        modifier.clip(RoundedCornerShape(10.dp)).background(if (b.earned) tint.copy(alpha = 0.16f).compositeOver(G.surface) else Color(0xFF17171A))
+        modifier.clip(RoundedCornerShape(G.rCard)).background(if (b.earned) tint.copy(alpha = 0.16f).compositeOver(G.surface) else Color(0xFF17171A))
             .tap("${b.name}, $state. ${b.how}", null) { Notice.show(if (b.earned) "${b.name}: earned." else "${b.name}: ${b.how.replaceFirstChar { it.lowercase() }}.") }
-            .padding(vertical = 12.dp, horizontal = 6.dp),
+            .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val rest = G.fill(0.15f)
+        val off = G.surfaceHi
         Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = 4.dp.toPx()
@@ -952,15 +951,15 @@ private fun BadgeCell(b: Badge, tint: Color, modifier: Modifier) {
                     drawCircle(tint, size.minDimension / 2 - w)
                     drawCircle(tint.copy(alpha = 0.45f), size.minDimension / 2 - w / 2, style = Stroke(w))
                 } else {
-                    drawCircle(Color(0xFF232327), size.minDimension / 2 - w)
-                    drawArc(Color(0x26FFFFFF), 0f, 360f, false, inset, arc, style = Stroke(w))
+                    drawCircle(off, size.minDimension / 2 - w)
+                    drawArc(rest, 0f, 360f, false, inset, arc, style = Stroke(w))
                     // How far along, clockwise from the top.
                     if (b.progress > 0f) drawArc(tint, -90f, 360f * b.progress, false, inset, arc, style = Stroke(w, cap = StrokeCap.Round))
                 }
             }
             Icon(badgeIcon(b.icon), null, Modifier.size(22.dp), tint = if (b.earned) Color(0xFF1A1A1C) else G.muted)
         }
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         T(b.name, Type.label, maxLines = 1, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
         T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, maxLines = 1, color = if (b.earned) tint else G.muted)
     }
@@ -1008,31 +1007,31 @@ private fun TonightPage(width: Int) {
             Chip("For you", mode == "discover") { mode = "discover" }
             Chip("Pick up again", mode == "continue") { mode = "continue" }
         }
-        Gap(h = 14.dp)
+        Gap(h = 16.dp)
         when (val s = state) {
             Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
             is Load.Failed -> Problem(s.message, onRetry = { scope.launch { state = Load.Waiting; fill() } })
             is Load.Done -> if (pick == null) EmptyNote("That's every pick for now", if (mode == "continue") "Nothing is in progress. Try For you." else "You've passed on everything Silo had in mind. Come back later or start again.")
             else {
-                Box(Modifier.fillMaxWidth().widthIn(max = 760.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+                Box(Modifier.fillMaxWidth().widthIn(max = 760.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
                     Art(env.catalog.imageUrl(if (pick.isEpisode) pick.seriesBackdropUrl ?: pick.backdropUrl else pick.backdropUrl), pick.title, Modifier.fillMaxSize())
                 }
                 Gap(h = 12.dp)
-                T(pickReason(pick, cold).uppercase(), Type.label, color = G.accent)
+                T(pickReason(pick, cold), Type.label, color = G.accent)
                 T(pick.title, Type.headline, maxLines = 2)
                 MetaLine(pick)
-                RatingsStrip(pick, Modifier.padding(top = 6.dp), max = 3)
-                (pick.overview ?: pick.tagline)?.takeIf { it.isNotBlank() }?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 4) }
+                RatingsStrip(pick, Modifier.padding(top = 8.dp), max = 3)
+                (pick.overview ?: pick.tagline)?.takeIf { it.isNotBlank() }?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 4) }
                 Gap(h = 12.dp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(if (pick.progress != null) "Resume" else "Play", Icons.Filled.PlayArrow, primary = true, onClick = { env.start(pick, PlayRequest(pick.playTarget)) })
-                    PillButton("Next pick", Icons.Filled.SkipNext, onClick = {
+                    PillButton(if (pick.progress != null) "Resume" else "Play", Icons.play, primary = true, onClick = { env.start(pick, PlayRequest(pick.playTarget)) })
+                    PillButton("Next pick", Icons.next, onClick = {
                         passed += pick.id
                         at++
                         // Keep three picks ahead so Next never waits.
                         if (more && deck.size - at < 3) scope.launch { fill() }
                     })
-                    PillButton("More info", Icons.Filled.Info, onClick = { nav.open(Page.Title(pick.detailTarget, pick.title)) })
+                    PillButton("More info", Icons.info, onClick = { nav.open(Page.Title(pick.detailTarget, pick.title)) })
                 }
                 Gap(h = 8.dp)
                 T("${at + 1} of ${deck.size}${if (more) "+" else ""}", Type.caption, color = G.inkDim)

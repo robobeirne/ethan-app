@@ -299,7 +299,7 @@ class PlayerActivity : ComponentActivity() {
         if (Prefs.louderVoices) voicesOffered = voices.set(player.audioSessionId, true)
 
         setContent {
-            TouchTheme {
+            TouchTheme(stage = true) {
                 BackHandler {
                     when {
                         locked -> show("Locked. Tap Unlock first")
@@ -984,7 +984,7 @@ class PlayerActivity : ComponentActivity() {
             if (!locked) undo?.let { m ->
                 Row(
                     Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 24.dp, bottom = CLEAR_OF_BAR)
-                        .clip(RoundedCornerShape(12.dp)).background(G.surface.copy(alpha = 0.92f)).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        .clip(RoundedCornerShape(G.rCard)).background(G.surface.copy(alpha = 0.92f)).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -995,7 +995,7 @@ class PlayerActivity : ComponentActivity() {
             nextUp?.takeIf { !nextDismissed && !locked }?.let { n ->
                 Column(
                     Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = CLEAR_OF_BAR).widthIn(max = 420.dp)
-                        .clip(RoundedCornerShape(16.dp)).background(G.surface.copy(alpha = 0.95f)).padding(20.dp),
+                        .clip(RoundedCornerShape(G.rPanel)).background(G.surface.copy(alpha = 0.95f)).padding(24.dp),
                 ) {
                     T(countLeft?.let { "Next episode in $it" } ?: "Up next", Type.meta, color = G.inkDim)
                     T(heading(n, n.title), Type.lead, color = G.ink, maxLines = 2)
@@ -1014,7 +1014,7 @@ class PlayerActivity : ComponentActivity() {
             problem?.let { p ->
                 Column(
                     Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 480.dp)
-                        .clip(RoundedCornerShape(16.dp)).background(G.surface.copy(alpha = 0.97f)).padding(24.dp),
+                        .clip(RoundedCornerShape(G.rPanel)).background(G.surface.copy(alpha = 0.97f)).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     T(p, Type.body, color = G.ink, align = TextAlign.Center)

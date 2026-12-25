@@ -105,17 +105,17 @@ object Notice {
         val place = if (high) Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 12.dp)
         else Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (foot + 12).dp)
         val side = if (high) -1 else 1
-        AnimatedVisibility(now != null, place.padding(horizontal = 20.dp), enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 * side }, exit = fadeOut(tween(140))) {
+        AnimatedVisibility(now != null, place.padding(horizontal = 24.dp), enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 * side }, exit = fadeOut(tween(140))) {
             val l = last ?: return@AnimatedVisibility
-            val shape = RoundedCornerShape(16.dp)
+            val shape = RoundedCornerShape(G.rPanel)
             Row(
-                Modifier.widthIn(max = 520.dp).shadow(18.dp, shape).clip(shape).background(G.surfaceHi).border(1.dp, G.line, shape)
-                    .padding(start = 18.dp, end = if (l.undo != null) 6.dp else 18.dp).heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                Modifier.widthIn(max = 520.dp).shadow(18.dp, shape).clip(shape).background(G.surfaceHi)
+                    .padding(start = 16.dp, end = if (l.undo != null) 8.dp else 16.dp).heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                T(l.text, Type.label, Modifier.weight(1f, fill = false).padding(vertical = 10.dp), color = G.ink, weight = FontWeight.Medium, maxLines = 3)
-                if (l.undo != null) Box(Modifier.padding(start = 8.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { takeBack() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    T("Undo", Type.label, color = G.accent, weight = FontWeight.Bold)
+                T(l.text, Type.label, Modifier.weight(1f, fill = false).padding(vertical = 8.dp), color = G.ink, weight = FontWeight.Medium, maxLines = 3)
+                if (l.undo != null) Box(Modifier.padding(start = 8.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { takeBack() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    T("Undo", Type.label, color = if (G.light) G.accent else G.lit(G.accent), weight = FontWeight.Bold)
                 }
             }
         }

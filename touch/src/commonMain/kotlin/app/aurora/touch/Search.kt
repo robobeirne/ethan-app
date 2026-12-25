@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -33,9 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextField
@@ -93,18 +92,18 @@ object RecentSearches {
  */
 @Composable
 fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, onDone: () -> Unit = {}, onText: (String) -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = CircleShape
     TextField(
-        text, onText, singleLine = true, placeholder = { T(hint, Type.body, color = G.muted, maxLines = 1) }, textStyle = Type.body.copy(color = G.ink, fontSize = 17.sp),
-        leadingIcon = { Icon(Icons.Filled.Search, null, tint = G.inkDim) },
-        trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { onText("") }) { Icon(Icons.Filled.Clear, contentDescription = "Clear", tint = G.inkDim) } },
+        text, onText, singleLine = true, placeholder = { T(hint, Type.body, color = G.muted, maxLines = 1) }, textStyle = Type.body.copy(color = G.ink, fontSize = 16.sp),
+        leadingIcon = { Icon(Icons.search, null, tint = G.inkDim) },
+        trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { onText("") }) { Icon(Icons.close, contentDescription = "Clear", tint = G.inkDim) } },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onDone() }),
         shape = shape,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = G.surfaceHi, unfocusedContainerColor = G.surface, cursorColor = G.accent, focusedTextColor = G.ink, unfocusedTextColor = G.ink,
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
         ),
-        modifier = modifier.fillMaxWidth().border(1.dp, G.glassLine, shape),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
@@ -200,9 +199,9 @@ fun SearchScreen(width: Int) {
     LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { if (it) moved.value = true } }
 
     SkyBox { Column(Modifier.fillMaxSize()) {
-        T("Search", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 12.dp, end = G.gutter).semantics { heading() })
+        T("Search", Type.display, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 12.dp, end = G.gutter).semantics { heading() })
         // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
-        SearchField(text, "Titles, people, genres", Modifier.padding(horizontal = G.gutter, vertical = 10.dp), onDone = { keep(); keyboard?.hide(); focus.clearFocus() }) { text = it }
+        SearchField(text, "Titles, people, genres", Modifier.padding(horizontal = G.gutter, vertical = 8.dp), onDone = { keep(); keyboard?.hide(); focus.clearFocus() }) { text = it }
         val r = results
         val typed = q.length >= 2
         when {
@@ -213,7 +212,7 @@ fun SearchScreen(width: Int) {
                 if (typed && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
                     Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
                         T("“${text.trim()}” isn't on your server", Type.title)
-                        Gap(h = 6.dp)
+                        Gap(h = 8.dp)
                         T(if (requestsOn) "Titles your server can fetch are below. Tap one to request it." else "Try another spelling, an actor, or a genre.", Type.body)
                         if (!requestsOn) requestsWhy?.let { Gap(h = 8.dp); T(it, Type.meta) }
                     }
@@ -235,11 +234,11 @@ fun SearchScreen(width: Int) {
                     }
                 }
                 if (!typed && tiles.isNotEmpty()) {
-                    item(key = "genre-head") { T("Browse by genre", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 6.dp).semantics { heading() }) }
+                    item(key = "genre-head") { T("Browse by genre", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 8.dp).semantics { heading() }) }
                     val across = if (isWide(width)) 4 else 2
                     tiles.chunked(across).forEachIndexed { i, line ->
                         item(key = "genre-$i") {
-                            Row(Modifier.padding(horizontal = G.gutter, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 line.forEach { d -> DoorTile(d, "genre", Modifier.weight(1f).height(if (isWide(width)) 104.dp else 84.dp)) { d.filter?.let { nav.open(Page.Browse(it)) } } }
                                 repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
                             }
@@ -247,13 +246,13 @@ fun SearchScreen(width: Int) {
                     }
                 }
                 if (typed && boxSets.isNotEmpty()) item(key = "boxsets") {
-                    Column(Modifier.padding(top = 18.dp)) {
+                    Column(Modifier.padding(top = 16.dp)) {
                         T("Box sets", Type.title, Modifier.padding(horizontal = G.gutter))
                         Gap(h = 8.dp)
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                             boxSets.forEach { b ->
                                 Column(Modifier.width(cardWidth * 1.6f).tap("${b.title}, box set", null) { keep(); nav.open(Page.BoxSet(b.id, b.libraryId, b.title)) }) {
-                                    Art(b.backdropUrl ?: b.posterUrl, b.title, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)))
+                                    Art(b.backdropUrl ?: b.posterUrl, b.title, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rSmall)))
                                     Gap(h = 4.dp)
                                     T(b.title, Type.label, maxLines = 1)
                                     if (b.movieCount > 0) T("${b.movieCount} films", Type.caption, maxLines = 1)
@@ -263,10 +262,10 @@ fun SearchScreen(width: Int) {
                     }
                 }
                 if (titles.isNotEmpty()) {
-                    item(key = "titles-head") { T(if (!typed) "Top picks for you" else "Titles", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 18.dp, bottom = 4.dp)) }
+                    item(key = "titles-head") { T(if (!typed) "Top picks for you" else "Titles", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 4.dp)) }
                     titles.chunked(cols).forEachIndexed { i, row ->
                         item(key = "titles-$i") {
-                            Row(Modifier.padding(horizontal = G.gutter, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { item -> PosterCard(item, env.catalog, Modifier.weight(1f)) { keep(); nav.open(Page.Title(item.detailTarget, item.title)) } }
                                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
@@ -274,10 +273,10 @@ fun SearchScreen(width: Int) {
                     }
                 }
                 if (people.isNotEmpty()) item(key = "people") {
-                    Column(Modifier.padding(top = 18.dp)) {
+                    Column(Modifier.padding(top = 16.dp)) {
                         T("People", Type.title, Modifier.padding(horizontal = G.gutter))
                         Gap(h = 8.dp)
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             people.forEach { p -> PersonChip(p) { keep(); p.personId?.let { nav.open(Page.Person(it, p.name)) } } }
                         }
                     }
@@ -286,7 +285,7 @@ fun SearchScreen(width: Int) {
                     RequestRow("Not on your server", null, requestable, cardWidth) { open = it }
                 }
                 if (typed && genreHits.isNotEmpty()) item(key = "genres") {
-                    Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 18.dp)) {
+                    Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp)) {
                         T("Genres", Type.title)
                         Gap(h = 8.dp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,7 +295,7 @@ fun SearchScreen(width: Int) {
                 }
                 if (!typed && discover.isNotEmpty()) {
                     item(key = "discover-head") {
-                        Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 22.dp)) {
+                        Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 24.dp)) {
                             T("Not on your server yet", Type.title)
                             T("Tap one to ask your server for it.", Type.meta)
                         }
@@ -315,7 +314,7 @@ fun PersonChip(p: CastMember, onTap: () -> Unit) {
     val env = LocalEnv.current
     Column(Modifier.width(84.dp).tap(listOfNotNull(p.name, p.character.takeIf { it.isNotBlank() }).joinToString(", "), null, onTap), horizontalAlignment = Alignment.CenterHorizontally) {
         Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 72)
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         T(p.name, Type.caption, color = G.ink, maxLines = 1, align = TextAlign.Center)
         if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1, align = TextAlign.Center)
     }

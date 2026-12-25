@@ -24,6 +24,8 @@ object Prefs {
     private var keep: Keep = Keep.Memory
 
     /** "aurora" or "classic". */
+    /** The place a child's pages stand in. */
+    var kidsLook by mutableStateOf("night"); private set
     var look by mutableStateOf("aurora"); private set
     /** off, imdb, rt or best. */
     var cardScore by mutableStateOf("off"); private set
@@ -57,7 +59,8 @@ object Prefs {
     fun load(env: TouchEnv) {
         keep = env.keep
         profile = env.store.profile?.id ?: "none"
-        look = read("look") ?: "aurora"
+        look = app.aurora.silo.look.Looks.adult(read("look")).id
+        kidsLook = app.aurora.silo.look.Looks.child(read("kidsLook")).id
         cardScore = read("cardScore") ?: "off"
         hidePlots = read("hidePlots") == "true"
         nextCountdown = read("nextCountdown")?.toIntOrNull() ?: 10
@@ -73,13 +76,14 @@ object Prefs {
         subHeight = read("subHeight") ?: "low"
         louderVoices = read("louderVoices") == "true"
         smallWindow = read("smallWindow") != "false"
-        Look.classic = look == "classic"
+        Look.id = look
     }
 
     private fun read(name: String): String? = keep["prefs.$profile.$name"]
     private fun write(name: String, v: String) { keep["prefs.$profile.$name"] = v }
 
-    fun chooseLook(v: String) { look = v; write("look", v); Look.classic = v == "classic" }
+    fun chooseLook(v: String) { look = v; write("look", v); Look.id = v }
+    fun chooseKidsLook(v: String) { kidsLook = v; write("kidsLook", v); if (KidsMode.on) Look.child(v) }
     fun chooseCardScore(v: String) { cardScore = v; write("cardScore", v) }
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }

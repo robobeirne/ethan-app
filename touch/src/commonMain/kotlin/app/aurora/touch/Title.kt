@@ -1,21 +1,10 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.DoneAll
-import androidx.compose.material.icons.outlined.HighQuality
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import app.aurora.touch.design.FactsLine
@@ -54,16 +43,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -114,6 +93,7 @@ import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.ProgressLine
 import app.aurora.touch.design.RatingsStrip
 import app.aurora.touch.design.T
+import app.aurora.touch.design.awning
 import app.aurora.touch.design.TitleArt
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.calloutOf
@@ -126,10 +106,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun BackBar(name: String) {
     val nav = LocalNav.current
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, contentDescription = "Back", Modifier.size(20.dp).offset(x = 3.dp), tint = G.ink) }
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 4.dp).padding(top = awning()), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { nav.back() }) { Icon(Icons.back, contentDescription = "Back", Modifier.size(22.dp), tint = G.ink) }
         Gap(w = 4.dp)
-        T(name, Type.page, maxLines = 1, size = 28.sp)
+        T(name, Type.page, maxLines = 1)
     }
 }
 
@@ -137,7 +117,7 @@ fun BackBar(name: String) {
 @Composable
 fun PlaceHead(name: String, modifier: Modifier = Modifier) {
     if (LocalAsPage.current) BackBar(name)
-    else T(name, Type.page, modifier.windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = G.gutter, vertical = 12.dp), maxLines = 1)
+    else T(name, Type.display, modifier.windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = G.gutter, vertical = 12.dp), maxLines = 1)
 }
 
 /** Thumbs as Silo's 1 to 10 scale, as on the TV: not for me, I like this, love this. */
@@ -152,7 +132,7 @@ fun thumbOf(rating: Int?): Thumb? = when {
 
 /** The sections under a title's buttons, as the TV's tabs. */
 private enum class Section(val label: String) {
-    Episodes("Episodes"), More("More like this"), Collection("Box Set"), Cast("Cast & Crew"), AlsoIn("Collections"), Extras("Trailers & More"), About("Details"),
+    Episodes("Episodes"), More("More like this"), Collection("Box set"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), About("Details"),
 }
 
 private class TitleData(val item: Item, val next: Item?, val box: BoxSet?, val more: List<Item>)
@@ -265,19 +245,19 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             Gap(h = 16.dp)
             val left = remainingText(target)
             PlayPill(playLabel + (left?.let { ", $it" } ?: ""), Modifier.fillMaxWidth()) { play(target, PlayRequest(target.id, fileId = picked)) }
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                WordButton("My List", if (listed) Icons.Filled.Check else Icons.Filled.Add, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
+                WordButton("My List", if (listed) Icons.check else Icons.plus, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
                 }
                 if (!kids) {
                     val t = thumbOf(rating)
-                    WordButton(when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }, when (t) { Thumb.Down -> Icons.Filled.ThumbDown; Thumb.Love -> Icons.Filled.Favorite; Thumb.Up -> Icons.Filled.ThumbUp; null -> Icons.Outlined.ThumbUp }, label = "Rate", active = t != null) { rateOpen = true }
+                    WordButton(when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, label = "Rate", active = t != null) { rateOpen = true }
                 }
-                if (keeps) FilmDownload(item, picked) else if (!kids) WordButton("Trailer", Icons.Outlined.Movie, onClick = ::trailer)
-                WordButton("More", Icons.Filled.MoreHoriz) { moreOpen = true }
+                if (keeps) FilmDownload(item, picked) else if (!kids) WordButton("Trailer", Icons.film, onClick = ::trailer)
+                WordButton("More", Icons.more) { moreOpen = true }
             }
-            Gap(h = 14.dp)
+            Gap(h = 16.dp)
             if (item.isSeries && next != null) {
                 T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label)
                 Gap(h = 4.dp)
@@ -287,8 +267,8 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 T("Plot hidden until you watch it. Tap to read it.", Type.body, Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Read the plot") { synopsis = true }, color = G.inkDim)
             else Synopsis(item.overview ?: item.tagline.orEmpty(), 3) { synopsis = true }
             if (!kids) {
-                RatingsStrip(item, Modifier.padding(top = 16.dp), full = wide, max = 5)
-                moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 10.dp), color = G.muted) }
+                RatingsStrip(item, Modifier.padding(top = 16.dp), full = wide, max = 5, wrap = true)
+                moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
                 val stars = if (item.isSeries) emptyList() else item.cast.take(3)
                 val maker = item.crew.firstOrNull { it.job.equals("Director", true) || it.job.equals("Creator", true) }.takeIf { !item.isSeries }
                 if (stars.isNotEmpty() || maker != null) {
@@ -296,13 +276,13 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     FaceLine(stars, maker?.let { CastMember(it.name, if (it.job.equals("Creator", true)) "Created by" else "Director", it.photoUrl, it.personId) })
                 }
             }
-            Gap(h = 22.dp)
+            Gap(h = 24.dp)
         }
     }
     val backButton: @Composable () -> Unit = {
-        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 14.dp, top = 6.dp).size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x80141820)).border(1.dp, G.glassLine, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, null, Modifier.size(20.dp).offset(x = 3.dp), tint = Color.White)
+        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, top = 8.dp).size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(G.veil), contentAlignment = Alignment.Center) {
+                Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)
             }
         }
     }
@@ -317,7 +297,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 // On a landscape tablet the words sit over the picture, as on the TV, so Play shows without a scroll.
                 Box(Modifier.fillMaxWidth()) {
                     Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).height(480.dp)
-                        .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.45f), 0.9f to Color.Black))
+                        .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.55f), 0.66f to Color.Black))
                         .fade(Brush.verticalGradient(0.45f to Color.Black, 1f to Color.Transparent))) {
                         Art(art, item.title, Modifier.fillMaxSize(), onMood = app.aurora.touch.design.Aura::take, placeholder = Color.Transparent)
                     }
@@ -350,7 +330,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 Section.Episodes -> item(key = "episodes") { EpisodesSection(item, next, wide, onPlay = { e, req -> play(e, req) }) }
                 Section.More -> data.more.chunked(posterColumns(width)).forEachIndexed { i, line ->
                     item(key = "more-$i") {
-                        Row(Modifier.padding(horizontal = G.gutter, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                        Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                             line.forEach { m -> PosterCard(m, env.catalog, Modifier.weight(1f)) { onOpen(m) } }
                             repeat(posterColumns(width) - line.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -366,10 +346,10 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             // A film's page is one page: everything is a scroll away and nothing hides behind a tab.
             if (s == Section.More) item(key = "more") {
                 ShelfRow(s.label, data.more, env.catalog, wide = true, cardWidth = cardWidthDp(width).dp) { onOpen(it) }
-                Gap(h = 28.dp)
+                Gap(h = 24.dp)
             } else item(key = s.name) {
                 RowHead(s.label)
-                Gap(h = 10.dp)
+                Gap(h = 8.dp)
                 when (s) {
                     Section.Collection -> BoxSetSection(data.box!!, item, onOpen)
                     Section.Cast -> CastSection(item)
@@ -377,7 +357,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Section.Extras -> ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) }
                     else -> AboutSection(item, wide)
                 }
-                Gap(h = 28.dp)
+                Gap(h = 24.dp)
             }
         }
         item(key = "end") { Spacer(Modifier.height(foot(32))) }
@@ -394,19 +374,19 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     }) { rateOpen = false }
 
     if (moreOpen) ActSheet(buildList {
-        if (resumable) add(Act("Play from the start", Icons.Filled.Replay) { play(target, PlayRequest(target.id, startAt = 0.0, fileId = picked)) })
+        if (resumable) add(Act("Play from the start", Icons.restart) { play(target, PlayRequest(target.id, startAt = 0.0, fileId = picked)) })
         if (!kids) {
-            if (keeps) add(Act("Trailer", Icons.Outlined.Movie) { trailer() })
-            add(Act(if (watched) "Mark as unwatched" else "Mark as watched", if (watched) Icons.Outlined.RadioButtonUnchecked else Icons.Outlined.CheckCircle) {
+            if (keeps) add(Act("Trailer", Icons.film) { trailer() })
+            add(Act(if (watched) "Mark as unwatched" else "Mark as watched", if (watched) Icons.circle else Icons.checkCircle) {
                 if (item.isSeries) Ask.put(seriesWatched(item, !watched) { markWatched() }) else markWatched()
             })
-            add(Act("Add to a collection", Icons.Outlined.CreateNewFolder) { collect() })
-            if (versions.size > 1) add(Act("Version", Icons.Outlined.HighQuality, versionLabel(versions.firstOrNull { it.fileId == picked } ?: versions.first(), short = true)) { versionsOpen = true })
-            add(Act("Play without saving to history", Icons.Outlined.VisibilityOff) { play(target, PlayRequest(target.id, fileId = picked, incognito = true)) })
-            if ((canAskMissing.state as? Load.Done)?.value == true && tmdb != null) add(Act("Get missing seasons", Icons.Outlined.CloudDownload) {
+            add(Act("Add to a collection", Icons.folderPlus) { collect() })
+            if (versions.size > 1) add(Act("Version", Icons.layers, versionLabel(versions.firstOrNull { it.fileId == picked } ?: versions.first(), short = true)) { versionsOpen = true })
+            add(Act("Play without saving to history", Icons.eyeOff) { play(target, PlayRequest(target.id, fileId = picked, incognito = true)) })
+            if ((canAskMissing.state as? Load.Done)?.value == true && tmdb != null) add(Act("Get missing seasons", Icons.download) {
                 askFor = app.aurora.silo.RequestMedia(tmdb, "series", item.title, item.year, item.overview, item.posterUrl, item.backdropUrl, availability = "partially_available")
             })
-            add(Act(if (notInterested) "Show in recommendations again" else "Not interested", Icons.Outlined.Block) {
+            add(Act(if (notInterested) "Show in recommendations again" else "Not interested", Icons.block) {
                 fun put(on: Boolean, tell: Boolean) {
                     notInterested = on
                     if (on) Changed.hidden[item.id] = true else Changed.hidden -= item.id
@@ -416,19 +396,19 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 put(!notInterested, true)
             })
         }
-        if (isEmpty()) add(Act("Play", Icons.Filled.PlayArrow) { play(target, PlayRequest(target.id, fileId = picked)) })
-    }, { moreOpen = false }) { T(item.title, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 4.dp), maxLines = 2) }
+        if (isEmpty()) add(Act("Play", Icons.play) { play(target, PlayRequest(target.id, fileId = picked)) })
+    }, { moreOpen = false }) { T(item.title, Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
     own?.let { o ->
         ActSheet(o.map { c ->
             val on = c.contains != true
-            Act(c.name, if (on) Icons.Outlined.CreateNewFolder else Icons.Filled.Check, if (on) null else "In this one") {
+            Act(c.name, if (on) Icons.folderPlus else Icons.check, if (on) null else "In this one") {
                 Notice.scope.launch {
                     runCatching { env.catalog.setInCollection(c, item.id, on) }
                         .onSuccess { Notice.show(if (on) "Added to ${c.name}" else "Removed from ${c.name}"); collectTick++ }
                         .onFailure { Notice.show("Couldn't change ${c.name}. Try again.") }
                 }
             }
-        }, { own = null }) { T("Add to a collection", Type.lead, Modifier.padding(start = 24.dp, top = 28.dp, bottom = 4.dp)) }
+        }, { own = null }) { T("Add to a collection", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
     }
     RequestSheet(askFor, onClose = { askFor = null })
     ChoiceSheet(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it) }, picked ?: versions.firstOrNull()?.fileId, { picked = it }) { versionsOpen = false }
@@ -463,10 +443,11 @@ internal fun leadOf(text: String): Pair<String, String> {
 private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
     val (lead, rest) = remember(text) { leadOf(text) }
     val long = text.length > lines * 48
-    val set = remember(text) {
+    val ink = G.ink
+    val set = remember(text, ink) {
         buildAnnotatedString {
-            if (rest.isEmpty()) { if (text.length <= 170) pushStyle(SpanStyle(color = G.ink)); append(text) }
-            else { pushStyle(SpanStyle(color = G.ink, fontWeight = FontWeight.Medium)); append(lead); pop(); append(" "); append(rest) }
+            if (rest.isEmpty()) { if (text.length <= 170) pushStyle(SpanStyle(color = ink)); append(text) }
+            else { pushStyle(SpanStyle(color = ink, fontWeight = FontWeight.Medium)); append(lead); pop(); append(" "); append(rest) }
         }
     }
     Column(if (long) Modifier.clickable(role = Role.Button, onClickLabel = "Read all of it", onClick = onOpen) else Modifier) {
@@ -480,7 +461,7 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
 @Composable
 private fun TextSheet(title: String, parts: List<Pair<String, String>>, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             T(title, Type.title, maxLines = 2)
             parts.forEach { (head, body) ->
                 if (head.isNotBlank()) T(head, Type.label)
@@ -508,7 +489,7 @@ private fun Face(name: String, role: String?, photo: String?) {
         Avatar(name, photo?.let { env.catalog.imageUrl(it) }, 32)
         Gap(w = 8.dp)
         Column {
-            if (role != null) T(role.uppercase(), Type.caption, color = G.muted, maxLines = 1)
+            if (role != null) T(role, Type.caption, color = G.muted, maxLines = 1)
             T(name, Type.caption, color = G.ink, maxLines = 1)
         }
     }
@@ -517,7 +498,7 @@ private fun Face(name: String, role: String?, photo: String?) {
 /** A round face, or initials when the server has no photo. */
 @Composable
 fun Avatar(name: String, url: String?, size: Int) {
-    Box(Modifier.size(size.dp).clip(CircleShape).background(Color(0x38FFFFFF)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(G.fill(0.22f)), contentAlignment = Alignment.Center) {
         if (url != null) Art(url, name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
         else T(name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), Type.caption, color = G.ink, weight = FontWeight.Bold)
     }
@@ -566,18 +547,18 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
     held?.let { ep ->
         val seen = Changed.played(ep)
         ActSheet(buildList {
-            add(Act(if (ep.progress != null) "Resume" else "Play", Icons.Filled.PlayArrow, remainingText(ep)) { onPlay(ep, PlayRequest(ep.id)) })
-            if (ep.resumeSeconds > 0) add(Act("Play from the start", Icons.Filled.Replay) { onPlay(ep, PlayRequest(ep.id, startAt = 0.0)) })
-            add(Act(if (seen) "Mark as unwatched" else "Mark as watched", if (seen) Icons.Outlined.RadioButtonUnchecked else Icons.Outlined.CheckCircle) { Doing.watched(env, ep, !seen) })
+            add(Act(if (ep.progress != null) "Resume" else "Play", Icons.play, remainingText(ep)) { onPlay(ep, PlayRequest(ep.id)) })
+            if (ep.resumeSeconds > 0) add(Act("Play from the start", Icons.restart) { onPlay(ep, PlayRequest(ep.id, startAt = 0.0)) })
+            add(Act(if (seen) "Mark as unwatched" else "Mark as watched", if (seen) Icons.circle else Icons.checkCircle) { Doing.watched(env, ep, !seen) })
             // Someone who starts late has seen what comes before.
             val before = (episodes.state as? Load.Done)?.value.orEmpty().filter { (it.episodeNumber ?: 0) < (ep.episodeNumber ?: 0) && !Changed.played(it) }
-            if (!seen && before.isNotEmpty()) add(Act("Mark all before this as watched", Icons.Outlined.DoneAll) {
+            if (!seen && before.isNotEmpty()) add(Act("Mark all before this as watched", Icons.checkTwo) {
                 before.forEach { Changed.played[it.id] = true }
                 Notice.undoable("${before.size} episode${if (before.size == 1) "" else "s"} marked as watched", undo = { before.forEach { Changed.played -= it.id } }) {
                     before.forEach { b -> runCatching { env.catalog.setWatched(b.id, true) }.onFailure { Changed.played -= b.id; Notice.show(NO_REACH) } }
                 }
             })
-        }, { held = null }) { T(episodeLine(ep), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 4.dp), maxLines = 2) }
+        }, { held = null }) { T(episodeLine(ep), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
     }
 }
 
@@ -605,15 +586,15 @@ private fun askSeason(env: TouchEnv, series: Item, s: Season, done: () -> Unit) 
 private fun EpisodeRow(series: Item, e: Item, wide: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
     val env = LocalEnv.current
     val seen = Changed.played(e)
-    Row(Modifier.fillMaxWidth().tap("Play " + episodeLine(e), onHold, onPlay).padding(start = G.gutter, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+    Row(Modifier.fillMaxWidth().tap("Play " + episodeLine(e), onHold, onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
             Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), e.title, if (blurStill) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = Color.White)
+                Icon(Icons.play, null, Modifier.size(18.dp), tint = Color.White)
             }
-            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
-            if (seen) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, null, Modifier.size(11.dp), tint = G.onAccent)
+            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+            if (seen) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.check, null, Modifier.size(11.dp), tint = G.onAccent)
             }
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -623,7 +604,7 @@ private fun EpisodeRow(series: Item, e: Item, wide: Boolean, blurStill: Boolean 
         }
         // Its menu stands beside it: a hold alone is found by few.
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton(onClick = onHold, Modifier.semantics { contentDescription = "Options for ${episodeLine(e)}" }) { Icon(Icons.Filled.MoreVert, null, Modifier.size(22.dp), tint = G.inkDim) }
+            IconButton(onClick = onHold, Modifier.semantics { contentDescription = "Options for ${episodeLine(e)}" }) { Icon(Icons.moreUp, null, Modifier.size(22.dp), tint = G.inkDim) }
             EpisodeDownload(series, e)
         }
     }
@@ -642,12 +623,12 @@ private fun BoxSetSection(box: BoxSet, current: Item, onOpen: (Item) -> Unit) {
     val films = box.items.sortedBy { it.releaseDate ?: it.year?.toString() }
     Column {
         T(listOfNotNull(box.title, box.firstYear?.let { f -> if (box.lastYear != null && box.lastYear != f) "$f to ${box.lastYear}" else "$f" }).joinToString("  ·  "), Type.meta, Modifier.padding(horizontal = G.gutter))
-        Gap(h = 10.dp)
+        Gap(h = 8.dp)
         LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             itemsIndexed(films, key = { _, it -> it.id }) { i, f ->
                 Column(Modifier.width(200.dp)) {
                     TitleCard(f, env.catalog, Modifier.fillMaxWidth()) { if (f.id != current.id) onOpen(f) }
-                    Gap(h = 6.dp)
+                    Gap(h = 8.dp)
                     T("${i + 1}. ${f.title}", Type.label, maxLines = 1, color = if (f.id == current.id) G.ink else G.inkDim)
                     T(listOfNotNull(f.year?.toString(), if (f.played) "Watched" else null).joinToString(" · "), Type.caption)
                 }
@@ -662,13 +643,13 @@ private fun CastSection(item: Item) {
     val nav = LocalNav.current
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
-    LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
             Column(Modifier.width(96.dp).tap(if (p.character.isNotBlank()) "${p.name} as ${p.character}" else p.name, null) {
                 p.personId?.let { nav.open(Page.Person(it, p.name)) }
             }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80)
-                Gap(h = 6.dp)
+                Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2, align = TextAlign.Center)
                 if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1, align = TextAlign.Center)
             }
@@ -688,28 +669,28 @@ private fun AlsoInSection(item: Item, tick: Int, onAdd: () -> Unit, onOpen: (Ite
         is Load.Done -> Column {
             val v = s.value
             T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(horizontal = G.gutter))
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 items(v.items, key = { it.id }) { c ->
                     Column(Modifier.width(200.dp).tap(c.title, null) { nav.open(Page.Collection(c.id, c.title, server = c.source != "user")) }) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.cardRadius))) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
                             Art(env.catalog.imageUrl(c.backdropUrl ?: c.posterUrl), c.title, Modifier.fillMaxSize())
                         }
-                        Gap(h = 6.dp)
+                        Gap(h = 8.dp)
                         T(c.title, Type.label, maxLines = 1)
                         if (c.itemCount > 0) T("${c.itemCount} titles", Type.caption)
                     }
                 }
                 item(key = "add") {
-                    Column(Modifier.width(200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.cardRadius)).background(Color(0x14F5F5F2)).tap("Add to a collection", null, onAdd), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(Icons.Filled.Add, null, Modifier.size(26.dp), tint = G.ink)
+                    Column(Modifier.width(200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard)).background(G.fill(0.08f)).tap("Add to a collection", null, onAdd), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Icon(Icons.plus, null, Modifier.size(26.dp), tint = G.ink)
                         Gap(h = 4.dp)
                         T("Add to a collection", Type.label, maxLines = 2)
                     }
                 }
             }
             if (v.previewItems.isNotEmpty() && v.items.size == 1) {
-                Gap(h = 6.dp)
+                Gap(h = 8.dp)
                 ShelfRow("More from ${v.items[0].title}", v.previewItems, env.catalog, wide = true, cardWidth = 120.dp) { onOpen(it) }
             }
         }
@@ -722,10 +703,10 @@ private fun ExtrasSection(item: Item, onPlay: (Extra) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
         items(item.extras, key = { it.contentId }) { x ->
             Column(Modifier.width(200.dp).tap("Play ${x.title ?: x.kind}", null) { onPlay(x) }) {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.cardRadius))) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
                     Art(env.catalog.imageUrl(x.stillUrl ?: item.backdropUrl), x.title ?: item.title, Modifier.fillMaxSize())
                 }
-                Gap(h = 6.dp)
+                Gap(h = 8.dp)
                 T(x.title ?: x.kind.replaceFirstChar { it.uppercase() }, Type.meta, maxLines = 2)
             }
         }
@@ -759,7 +740,7 @@ private fun AboutSection(item: Item, wide: Boolean) {
     }
     if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter)) {
         Column(Modifier.weight(1f).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { story.forEach { (l, t) -> Fact(l, t) } }
-        Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { facts.forEach { (l, t) -> Fact(l, t) } }
+        Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { facts.forEach { (l, t) -> Fact(l, t) } }
     } else Column(Modifier.padding(horizontal = G.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         (story + facts).forEach { (l, t) -> Fact(l, t) }
     }
@@ -770,7 +751,7 @@ private fun Fact(label: String, value: String) {
     if (value.isBlank()) return
     Column {
         T(label, Type.caption)
-        Gap(h = 3.dp)
+        Gap(h = 4.dp)
         T(value, Type.meta, color = G.ink, maxLines = 8)
     }
 }

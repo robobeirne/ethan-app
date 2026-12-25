@@ -1,6 +1,7 @@
 package app.aurora.touch
 
 import app.aurora.silo.discover.Continue
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,8 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -108,8 +107,8 @@ fun LibraryScreen(kind: String, width: Int) {
         }
     }
     val header: @Composable () -> Unit = {
-        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, bottom = 6.dp)) {
-            T(word, Type.page, Modifier.padding(horizontal = G.gutter))
+        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, bottom = 8.dp)) {
+            T(word, Type.display, Modifier.padding(horizontal = G.gutter))
             Spacer(Modifier.height(8.dp))
             TabStrip(tabs, tab, choose)
         }
@@ -146,10 +145,10 @@ fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, onPick: (LibraryTabs.
             LaunchedEffect(on) { if (on) runCatching { seen.bringIntoView() } }
             Box(
                 Modifier.bringIntoViewRequester(seen).heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onPick(t) }.semantics { selected = on; contentDescription = t.label }
-                    .padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(if (on) G.ink else Color(0x80141820)).border(1.dp, if (on) Color.Transparent else G.glassLine, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(vertical = 4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (on) G.ink else G.fill(0.10f))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
-            ) { T(t.label, Type.meta, color = if (on) Color.Black else G.ink, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
+            ) { T(t.label, Type.meta, color = if (on) G.ground else G.ink, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
         }
     }
 }
@@ -195,13 +194,13 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
                 LazyColumn(Modifier.fillMaxSize(), state = list) {
                     item(key = "billboard") {
                         Box {
-                            if (featured != null) Billboard(featured, width) else Spacer(Modifier.height(120.dp))
+                            if (featured != null) Billboard(featured, width, head = 136.dp) else Spacer(Modifier.height(120.dp))
                             header()
                         }
                     }
                     item(key = "all") {
                         Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-                            PillButton("All ${word.lowercase()}", Icons.Filled.GridView, onClick = onAll)
+                            PillButton("All ${word.lowercase()}", Icons.grid, onClick = onAll)
                         }
                     }
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
@@ -405,12 +404,12 @@ private fun CollectionsGrid(width: Int) {
         else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (isWide(width)) 4 else 2), Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(s.value.size) { i ->
                 val c = s.value[i]
                 Column(Modifier.tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
-                    Art(c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }, c.name, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)))
+                    Art(c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }, c.name, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)))
                     Gap(h = 4.dp)
                     T(c.name, Type.label, maxLines = 1)
                     T(listOfNotNull("${c.itemCount} titles", "MDBList".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · "), Type.caption, maxLines = 1)

@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -9,8 +10,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -72,7 +71,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Silo's groups of settings, in the web app's order, as the TV lists them. */
-enum class SettingsSection(val title: String) { Playback("Playback"), People("Children and easy use"), Appearance("Appearance"), Home("Home & Discovery"), Account("Account"), App("This app") }
+enum class SettingsSection(val title: String) { Playback("Playback"), People("Children and easy use"), Appearance("Appearance"), Home("Home and discovery"), Account("Account"), App("This app") }
 
 /** A page of settings. [web] is its path under /settings on Silo's web app. */
 class SettingsPage(val id: String, val section: SettingsSection, val title: String, val blurb: String, val web: String = id)
@@ -86,14 +85,15 @@ private const val LOUDER = "Louder voices"
 object SettingsPages {
     val all = listOf(
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping and the next episode."),
-        SettingsPage("language", SettingsSection.Playback, "Language & Subtitles", "Languages, size, colour and place of subtitles.", "subtitle-appearance"),
+        SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Languages, size, colour and place of subtitles.", "subtitle-appearance"),
         SettingsPage("downloads", SettingsSection.Playback, "Downloads", "Quality, Wi-Fi and storage."),
-        SettingsPage("devices", SettingsSection.Playback, "Your Devices", "Where this profile plays."),
-        SettingsPage("kids", SettingsSection.People, "Kids Mode", "Pages for a child, and an age limit."),
-        SettingsPage("simple", SettingsSection.People, "Simple Mode", "Large type and three choices."),
-        SettingsPage("interface", SettingsSection.Appearance, "Navigation & Cards", "The look and the scores on cards."),
-        SettingsPage("title-pages", SettingsSection.Appearance, "Title Pages", "Title art, spoilers and plots."),
-        SettingsPage("home-screen", SettingsSection.Home, "Home Screen", "Next Up and watched titles."),
+        SettingsPage("devices", SettingsSection.Playback, "Your devices", "Where this profile plays."),
+        SettingsPage("look", SettingsSection.Appearance, "Look", "Six looks, from northern light to a neon road."),
+        SettingsPage("kids", SettingsSection.People, "Kids mode", "Pages for a child, and an age limit."),
+        SettingsPage("simple", SettingsSection.People, "Simple mode", "Large type and three choices."),
+        SettingsPage("interface", SettingsSection.Appearance, "Cards", "The scores on cards."),
+        SettingsPage("title-pages", SettingsSection.Appearance, "Title pages", "Title art, spoilers and plots."),
+        SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Next Up and watched titles."),
         SettingsPage("libraries", SettingsSection.Home, "Libraries", "Hide libraries you never use."),
         SettingsPage("personalize", SettingsSection.Home, "Personalize", "Requests from My List."),
         SettingsPage("notifications", SettingsSection.Account, "Notifications", "Alerts for this profile."),
@@ -119,13 +119,13 @@ object SettingsPages {
         SettingFind("Subtitle height", "language", "captions position higher lower"),
         SettingFind("Download quality", "downloads", "smaller copy size"), SettingFind("Download on mobile data", "downloads", "wifi cellular 4g 5g roaming"),
         SettingFind("Delete after watching", "downloads", "storage space remove"),
-        SettingFind("Your Devices", "devices", "phone tv tablet forget"),
-        SettingFind("Kids mode", "kids", "child children parental control"), SettingFind("Age limit", "kids", "child children rating certificate pg parental control"),
+        SettingFind("Your devices", "devices", "phone tv tablet forget"),
+        SettingFind("Kids mode", "kids", "child children parental control"), SettingFind("Where the pages stand", "kids", "theme look place night sea space jungle sweets"), SettingFind("Age limit", "kids", "child children rating certificate pg parental control"),
         SettingFind("Simple mode", "simple", "easy large grandparents pin"),
-        SettingFind("Score on cards", "interface", "imdb rotten tomatoes rating"), SettingFind("Theme", "interface", "look aurora classic dark colour"),
+        SettingFind("Score on cards", "interface", "imdb rotten tomatoes rating"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
-        SettingFind("Continue Watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
+        SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
         SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind("Libraries", "libraries", "hide show folders"),
         SettingFind("Request titles saved to My List", "personalize", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
         SettingFind("Sign out", "account", "log out leave server password"), SettingFind("Switch profile", "account", "who is watching change"),
@@ -222,17 +222,17 @@ fun SettingsScreen(width: Int) {
         BackBar("Settings")
         Row(Modifier.fillMaxSize()) {
             LazyColumn(if (wide) Modifier.width(340.dp).fillMaxHeight() else Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = if (wide) 12.dp else G.gutter, bottom = foot(32))) {
-                item(key = "find") { SearchField(q, "Search settings", Modifier.padding(top = 4.dp, bottom = 14.dp)) { q = it } }
+                item(key = "find") { SearchField(q, "Search settings", Modifier.padding(top = 4.dp, bottom = 16.dp)) { q = it } }
                 if (q.isNotBlank()) {
                     if (finds.isEmpty()) item(key = "none") { T("No setting by that name. Try one word, like subtitles or autoplay.", Type.body, Modifier.padding(vertical = 12.dp)) }
                     itemsIndexed(finds, key = { _, f -> f.page + ":" + f.title }) { i, f ->
                         Line(f.title, SettingsPages.byId[f.page]?.title.orEmpty(), "", first = i == 0, last = i == finds.lastIndex, opens = true) { go(f.page, f.title) }
                     }
                 } else {
-                    item(key = "quick") { QuickSettings() }
+                    item(key = "quick") { QuickSettings { go("look") } }
                     SettingsSection.entries.forEach { sec ->
                         val pages = SettingsPages.all.filter { it.section == sec && (it.id != "downloads" || env.offline != null) }
-                        item(key = "sec:" + sec.name) { T(sec.title, Type.title, Modifier.padding(top = 22.dp, bottom = 8.dp).semantics { heading() }) }
+                        item(key = "sec:" + sec.name) { T(sec.title, Type.title, Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() }) }
                         itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
                             Line(p.title, p.blurb, "", first = i == 0, last = i == pages.lastIndex, opens = true, on = wide && p.id == chosen) { go(p.id) }
                         }
@@ -252,7 +252,7 @@ fun SettingsScreen(width: Int) {
  * data and the look. A switch turns in one tap.
  */
 @Composable
-private fun QuickSettings() {
+private fun QuickSettings(onLook: () -> Unit) {
     val env = LocalEnv.current
     val scope = rememberCoroutineScope()
     var remote by remember { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
@@ -274,7 +274,7 @@ private fun QuickSettings() {
             add(SRow.Pick("Subtitles", "", listOf("auto" to "Automatic", "always" to "Always on", "off" to "Off"), (v as? JsonPrimitive)?.content ?: "auto") { save(SettingKeys.SUB_MODE, JsonPrimitive(it)) })
         }
         if (o?.capability?.usable == true) add(SRow.Pick("Download on mobile data", "Off waits for Wi-Fi.", listOf("on" to "On", "off" to "Off"), if (o.book.settings.wifiOnly) "off" else "on") { v -> scope.launch { o.library.choose { it.copy(wifiOnly = v != "on") } } })
-        add(SRow.Pick("Theme", "", listOf("aurora" to "Aurora", "classic" to "Classic"), Prefs.look) { Prefs.chooseLook(it) })
+        add(SRow.Go("Look", "", app.aurora.silo.look.Looks.adult(Prefs.look).name) { onLook() })
     }
     Column { rows.forEachIndexed { i, r -> SettingLine(r, i == 0, i == rows.lastIndex) { open = it } } }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
@@ -296,6 +296,13 @@ fun SettingsPageScreen(id: String, at: String? = null) {
 @Composable
 private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
     val page = SettingsPages.byId[id] ?: return
+    if (id == "look") {
+        Column(Modifier.fillMaxSize()) {
+            if (inPane) T(page.title, Type.page, Modifier.padding(horizontal = G.gutter))
+            LookChooser(kids = false)
+        }
+        return
+    }
     val env = LocalEnv.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -422,6 +429,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 fun level(who: String, now: String, set: (String) -> Unit) = SRow.Pick("Age limit" + (if (who.isEmpty()) "" else " for $who"), Kids.level(now).note,
                     app.aurora.silo.discover.KidsLevel.entries.map { it.key to "${it.label}. ${it.note.substringBefore(". ").trimEnd('.')}" }, now, set)
                 add(level("", Prefs.kidsLevel) { v -> Prefs.chooseKidsLevel(v); KidsMode.fresh() })
+                add(SRow.Go("Where the pages stand", "A night sky, the sea, outer space, a jungle or a sweet shop. A child can change it from Home.", app.aurora.silo.look.Looks.child(Prefs.kidsLook).name) { nav.open(Page.Places) })
                 val others = if (KidsMode.on) emptyList() else data.children.filter { it.id != env.store.profile?.id }
                 if (others.isNotEmpty()) add(SRow.Head("Children on this device"))
                 others.forEach { p -> add(level(p.name, Prefs.levelOf(p.id)) { v -> Prefs.chooseLevelFor(p.id, v); reload++ }) }
@@ -454,8 +462,6 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
             "interface" -> {
                 add(SRow.Pick("Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), Prefs.cardScore) { Prefs.chooseCardScore(it) })
-                add(SRow.Pick("Theme", "Aurora draws northern light across every page and marks progress in green. Classic is the plain dark ground and red accent of the TV app's earlier versions.",
-                    listOf("aurora" to "Aurora", "classic" to "Classic"), Prefs.look) { Prefs.chooseLook(it) })
                 add(web("Menu and card buttons", "The web app's menu order and card buttons. This app keeps its own tabs."))
             }
             "title-pages" -> {
@@ -465,10 +471,10 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 add(SRow.Pick("Hide film plots until watched", "Keeps the plot of a film you have not seen off its page. Tap the hidden plot to read it.", onOff, b(Prefs.hidePlots)) { Prefs.chooseHidePlots(it == "on") })
             }
             "home-screen" -> {
-                remotePick(SettingKeys.NEXT_UP_MODE, "Continue Watching and Next Up", "One row for titles you're part way through and the next episodes, or a row each.",
+                remotePick(SettingKeys.NEXT_UP_MODE, "Continue watching and Next Up", "One row for titles you're part way through and the next episodes, or a row each.",
                     listOf("combined" to "One row", "separate" to "Two rows").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.NEW_FIRST, "New episodes first in Next Up", "Episodes that just came out go ahead of ones you left waiting.", listOf(no to "Off", yes to "On"))?.let(::add)
-                remotePick(SettingKeys.HIDE_WATCHED, "Hide watched titles in rows", "Finished films and series drop out of Home and genre rows. Continue Watching stays.", listOf(no to "Off", yes to "On"))?.let(::add)
+                remotePick(SettingKeys.HIDE_WATCHED, "Hide watched titles in rows", "Finished films and series drop out of Home and genre rows. Continue watching stays.", listOf(no to "Off", yes to "On"))?.let(::add)
                 add(web("Home rows", "Hide, add and order Home's rows."))
             }
             "libraries" -> {
@@ -544,9 +550,9 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
             }
         }
         if (loading && rows.isEmpty()) item(key = "wait") { Box(Modifier.fillMaxWidth().heightIn(min = 120.dp)) { Waiting() } }
-        if (id == "downloads" && offline?.shown == true) item(key = "storage") { Box(Modifier.padding(bottom = 10.dp)) { StorageBar(offline) } }
+        if (id == "downloads" && offline?.shown == true) item(key = "storage") { Box(Modifier.padding(bottom = 8.dp)) { StorageBar(offline) } }
         items(rows.size) { i ->
-            if (rows[i].title == "Subtitle size") SubtitleSample(Modifier.padding(bottom = 10.dp))
+            if (rows[i].title == "Subtitle size") SubtitleSample(Modifier.padding(bottom = 8.dp))
             SettingLine(rows[i], first = i == 0 || rows[i - 1] is SRow.Head, last = i == rows.lastIndex || rows[i + 1] is SRow.Head, lit = lit == rows[i].title) { r -> open = r }
         }
     }
@@ -573,13 +579,13 @@ fun subColour(key: String): Color = when (key) { "yellow" -> Color(0xFFFFE45C); 
 /** Two lines of subtitle over a night picture, drawn as the player will draw them. */
 @Composable
 internal fun SubtitleSample(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(0xFF31506E), Color(0xFF8C6A4E), Color(0xFF1B1D22)))), contentAlignment = Alignment.BottomCenter) {
+    Box(modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(G.rCard)).background(Brush.verticalGradient(listOf(Color(0xFF31506E), Color(0xFF8C6A4E), Color(0xFF1B1D22)))), contentAlignment = Alignment.BottomCenter) {
         val up = when (Prefs.subHeight) { "high" -> 44.dp; "middle" -> 26.dp; else -> 10.dp }
         val box = Prefs.subGround == "box"
         T("This is how subtitles look.", Type.title.copy(
             fontSize = (16 * Prefs.subSize / 100f).sp, lineHeight = (21 * Prefs.subSize / 100f).sp, fontWeight = FontWeight.Medium,
             shadow = if (box) null else androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 2f), if (Prefs.subGround == "outline") 3f else 10f),
-        ), Modifier.padding(start = 16.dp, end = 16.dp, bottom = up).then(if (box) Modifier.background(Color(0xB3000000), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier), color = subColour(Prefs.subColor), align = TextAlign.Center, maxLines = 2)
+        ), Modifier.padding(start = 16.dp, end = 16.dp, bottom = up).then(if (box) Modifier.background(Color(0xB3000000), RoundedCornerShape(G.rSmall)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier), color = subColour(Prefs.subColor), align = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -601,7 +607,7 @@ private fun SimpleSetUp(onClose: () -> Unit) {
 @Composable
 private fun SettingLine(row: SRow, first: Boolean, last: Boolean, lit: Boolean = false, onPick: (SRow.Pick) -> Unit) {
     when (row) {
-        is SRow.Head -> T(row.title, Type.title, Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() })
+        is SRow.Head -> T(row.title, Type.title, Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() })
         is SRow.Pick -> {
             val key = row.onKey
             if (key == null) Line(row.title, row.help, row.options.firstOrNull { it.first == row.current }?.second?.substringBefore(". ") ?: "", first, last, lit = lit) { onPick(row) }
@@ -615,9 +621,11 @@ private fun SettingLine(row: SRow, first: Boolean, last: Boolean, lit: Boolean =
 @Composable
 private fun Line(title: String, help: String, value: String, first: Boolean, last: Boolean, opens: Boolean = false, on: Boolean = false, lit: Boolean = false, switch: Boolean? = null, onClick: (() -> Unit)?) {
     val haptic = LocalHapticFeedback.current
-    val round = 16.dp
+    val round = G.rCard
+    // A long value beside a long line squeezes both: it goes below.
+    val under = value.length > 8 && help.length > 72
     val shape = RoundedCornerShape(topStart = if (first) round else 0.dp, topEnd = if (first) round else 0.dp, bottomStart = if (last) round else 0.dp, bottomEnd = if (last) round else 0.dp)
-    val ground by androidx.compose.animation.animateColorAsState(if (lit) G.accent.copy(alpha = 0.28f) else if (on) Color(0x2EF5F5F2) else Color(0x12F5F5F2), label = "line")
+    val ground by androidx.compose.animation.animateColorAsState(if (lit) G.accent.copy(alpha = 0.28f) else if (on) G.fill(0.18f) else G.fill(0.07f), label = "line")
     Column(Modifier.fillMaxWidth().clip(shape).background(ground)) {
         Row(
             Modifier.fillMaxWidth()
@@ -627,17 +635,18 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
                     else -> Modifier.clickable(role = Role.Button) { if (!opens) haptic.notch(); onClick() }
                 })
                 .semantics { if (on) selected = true }
-                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 11.dp),
+                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 T(title, Type.fact, color = G.ink, weight = FontWeight.SemiBold)
-                if (help.isNotBlank()) T(help, Type.caption.copy(fontSize = 13.sp, lineHeight = 17.sp), Modifier.padding(top = 2.dp), color = G.muted)
+                if (help.isNotBlank()) T(help, Type.caption.copy(fontSize = 14.sp, lineHeight = 16.sp), Modifier.padding(top = 2.dp), color = G.muted)
+                if (under) T(value, Type.label, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
             }
             // What is switched off reads fainter, so a page of settings shows at a glance what is on.
-            if (value.isNotEmpty()) { Gap(w = 12.dp); T(value, Type.label, Modifier.widthIn(max = 160.dp), color = if (value == "Off") G.muted else G.accent, maxLines = 2, align = TextAlign.End) }
+            if (value.isNotEmpty() && !under) { Gap(w = 12.dp); T(value, Type.label, Modifier.widthIn(max = 160.dp), color = if (value == "Off") G.muted else G.inkDim, maxLines = 2, align = TextAlign.End) }
             if (switch != null) { Gap(w = 12.dp); SwitchMark(switch) }
-            if (opens) { Gap(w = 8.dp); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(22.dp), tint = G.muted) }
+            if (opens) { Gap(w = 8.dp); Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted) }
         }
         if (!last) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(G.line))
     }
@@ -647,8 +656,8 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
 @Composable
 fun SwitchMark(on: Boolean) {
     val x by androidx.compose.animation.core.animateDpAsState(if (on) 22.dp else 2.dp, androidx.compose.animation.core.spring(0.7f, 600f), label = "switch")
-    val ground by androidx.compose.animation.animateColorAsState(if (on) G.accent else Color(0x33F5F5F2), label = "switch-ground")
-    Box(Modifier.size(50.dp, 30.dp).clip(RoundedCornerShape(15.dp)).background(ground)) {
-        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(Color.White))
+    val ground by androidx.compose.animation.animateColorAsState(if (on) G.accent else G.fill(0.20f), label = "switch-ground")
+    Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(ground)) {
+        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(if (on && G.mono) Color.Black else Color.White))
     }
 }

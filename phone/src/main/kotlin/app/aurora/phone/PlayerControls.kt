@@ -1,5 +1,6 @@
 package app.aurora.phone
 
+import app.aurora.touch.design.Icons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,11 +15,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -55,17 +51,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.FullscreenExit
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -275,37 +260,37 @@ private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromeP
             // The cross sits 11 dp inside its touch target.
             Modifier.fillMaxWidth().padding(start = EDGE - 11.dp, end = EDGE - 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RoundButton(Icons.Rounded.Close, "Close the player", 48.dp, onClick = actions.close)
+            RoundButton(Icons.close, "Close the player", 48.dp, onClick = actions.close)
             Column(Modifier.weight(1f)) {
                 T(state.title, Type.title, color = G.ink, maxLines = 1)
                 state.detail?.let { T(it, Type.caption, color = G.inkDim, maxLines = 1) }
             }
             // The timer says how long it has left beside its moon.
             Row(
-                Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { onPanel(ChromePanel.Sleep) }
-                    .semantics { contentDescription = "Sleep timer" + (state.sleep?.let { ", $it" } ?: "") }.padding(horizontal = 11.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.height(48.dp).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button) { onPanel(ChromePanel.Sleep) }
+                    .semantics { contentDescription = "Sleep timer" + (state.sleep?.let { ", $it" } ?: "") }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.Bedtime, null, Modifier.size(24.dp), tint = if (state.sleep != null) G.accent else G.ink)
+                Icon(Icons.moon, null, Modifier.size(24.dp), tint = if (state.sleep != null) G.accent else G.ink)
                 state.sleep?.let { T(it, Type.label, color = G.accent, maxLines = 1) }
             }
-            if (state.smallWindow) RoundButton(Icons.Rounded.PictureInPictureAlt, "Small window", 48.dp, onClick = actions.smallWindow)
-            RoundButton(Icons.Rounded.LockOpen, "Lock the screen", 48.dp, onClick = actions.lock)
+            if (state.smallWindow) RoundButton(Icons.pip, "Small window", 48.dp, onClick = actions.smallWindow)
+            RoundButton(Icons.unlock, "Lock the screen", 48.dp, onClick = actions.lock)
         }
         // Paused, the page answers the question people pause for.
         AnimatedVisibility(!state.playing && !state.loading && state.faces.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
             Row(
-                Modifier.padding(start = EDGE - 6.dp, top = 6.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { onPanel(ChromePanel.Cast) }
-                    .clearAndSetSemantics { contentDescription = "Who is in it"; role = Role.Button; onClick { onPanel(ChromePanel.Cast); true } }.padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.padding(start = EDGE - 6.dp, top = 8.dp).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button) { onPanel(ChromePanel.Cast) }
+                    .clearAndSetSemantics { contentDescription = "Who is in it"; role = Role.Button; onClick { onPanel(ChromePanel.Cast); true } }.padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 state.faces.take(4).forEachIndexed { i, f ->
                     Box(Modifier.offset(x = (-10 * i).dp).size(40.dp).clip(CircleShape).background(Color(0xFF101012)).padding(2.dp)) { Avatar(f.name, state.picture(f.photoUrl), 36) }
                 }
                 val shift = -10 * (minOf(state.faces.size, 4) - 1)
-                Column(Modifier.offset(x = shift.dp).padding(start = 10.dp)) {
+                Column(Modifier.offset(x = shift.dp).padding(start = 8.dp)) {
                     T("Who is in it", Type.label, color = G.ink, maxLines = 1)
                     T(state.faces.take(3).joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1)
                 }
@@ -333,7 +318,7 @@ private fun Middle(state: ChromeState, actions: ChromeActions, modifier: Modifie
                 contentAlignment = Alignment.Center,
             ) {
                 if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = G.accent, strokeWidth = 3.dp)
-                else Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(play * 0.85f), tint = G.ink)
+                else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * 0.85f), tint = G.ink)
             }
             JumpButton(state.forwardSeconds, forward = true, big = big, onClick = actions.forward)
         }
@@ -344,6 +329,7 @@ private fun Middle(state: ChromeState, actions: ChromeActions, modifier: Modifie
 @Composable
 private fun JumpButton(seconds: Int, forward: Boolean, big: Boolean, onClick: () -> Unit) {
     val name = if (forward) "Forward $seconds seconds" else "Back $seconds seconds"
+    val ink = G.ink
     Box(
         Modifier.size(if (big) 76.dp else 64.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
             .semantics { contentDescription = name },
@@ -355,7 +341,7 @@ private fun JumpButton(seconds: Int, forward: Boolean, big: Boolean, onClick: ()
             val r = size.minDimension / 2 - head
             scale(if (forward) 1f else -1f, 1f) {
                 drawArc(
-                    G.ink, startAngle = -38f, sweepAngle = 308f, useCenter = false,
+                    ink, startAngle = -38f, sweepAngle = 308f, useCenter = false,
                     topLeft = Offset(center.x - r, center.y - r), size = Size(r * 2, r * 2), style = Stroke(w, cap = StrokeCap.Round),
                 )
                 val top = center.y - r
@@ -364,10 +350,10 @@ private fun JumpButton(seconds: Int, forward: Boolean, big: Boolean, onClick: ()
                     lineTo(center.x + head * 0.65f, top)
                     lineTo(center.x - head * 0.35f, top + head)
                 }
-                drawPath(arrow, G.ink, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(arrow, ink, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
-        T(seconds.toString(), Type.label, color = G.ink, size = if (big) 15.sp else 13.sp, weight = FontWeight.SemiBold)
+        T(seconds.toString(), Type.label, color = G.ink, size = if (big) 16.sp else 14.sp, weight = FontWeight.SemiBold)
     }
 }
 
@@ -375,9 +361,9 @@ private fun JumpButton(seconds: Int, forward: Boolean, big: Boolean, onClick: ()
 private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, modifier: Modifier, onScrub: (Boolean) -> Unit) {
     // Digits of one width: the bar keeps still while the clock runs.
     val clock = Type.label.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium)
-    Column(modifier.fillMaxWidth().safeDrawingPadding().padding(bottom = 6.dp)) {
+    Column(modifier.fillMaxWidth().safeDrawingPadding().padding(bottom = 8.dp)) {
         Row(
-            Modifier.padding(horizontal = EDGE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.padding(horizontal = EDGE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             T(clockText(state.positionMs), clock, color = G.ink, maxLines = 1)
             TimeBar(state, actions, Modifier.weight(1f), onScrub)
@@ -385,15 +371,15 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = EDGE - BUTTON_PAD), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BarButton("Sound and subtitles", Icons.Rounded.Subtitles) { onPanel(ChromePanel.Tracks) }
-                if (state.episode) BarButton("Episodes", Icons.Rounded.VideoLibrary) { onPanel(ChromePanel.Episodes) }
-                else if (state.others) BarButton("More to watch", Icons.Rounded.VideoLibrary) { onPanel(ChromePanel.Others) }
-                BarButton(if (state.speed == 1f) "Speed" else speedText(state.speed), Icons.Rounded.Speed, label = "Speed: ${speedText(state.speed)}") { onPanel(ChromePanel.Speed) }
-                if (state.chapters.size > 1) BarButton("Chapters", Icons.AutoMirrored.Rounded.FormatListBulleted) { onPanel(ChromePanel.Chapters) }
-                if (state.episode) BarButton("Next episode", Icons.Rounded.SkipNext, onClick = actions.next)
+                BarButton("Sound and subtitles", Icons.subtitles) { onPanel(ChromePanel.Tracks) }
+                if (state.episode) BarButton("Episodes", Icons.episodes) { onPanel(ChromePanel.Episodes) }
+                else if (state.others) BarButton("More to watch", Icons.episodes) { onPanel(ChromePanel.Others) }
+                BarButton(if (state.speed == 1f) "Speed" else speedText(state.speed), Icons.speed, label = "Speed: ${speedText(state.speed)}") { onPanel(ChromePanel.Speed) }
+                if (state.chapters.size > 1) BarButton("Chapters", Icons.episodes) { onPanel(ChromePanel.Chapters) }
+                if (state.episode) BarButton("Next episode", Icons.next, onClick = actions.next)
             }
             // The picture's size keeps the corner where phone players put it, and says what a tap does.
-            BarButton(if (state.fill) "Fit screen" else "Fill screen", if (state.fill) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen) { actions.setFill(!state.fill) }
+            BarButton(if (state.fill) "Fit screen" else "Fill screen", if (state.fill) Icons.shrink else Icons.grow) { actions.setFill(!state.fill) }
         }
     }
 }
@@ -404,7 +390,7 @@ private val BUTTON_PAD = 12.dp
 @Composable
 private fun BarButton(text: String, icon: ImageVector, label: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick)
+        Modifier.height(48.dp).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label ?: text }
             .padding(horizontal = BUTTON_PAD),
         verticalAlignment = Alignment.CenterVertically,
@@ -479,10 +465,10 @@ private fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modifi
             val chapter = state.chapters.takeIf { it.size > 1 }?.lastOrNull { ms >= (it.start * 1000).toLong() }?.title?.takeIf { it.isNotBlank() }
             // Drawn above the bar and out of its 48 dp, wherever the thumb is.
             Layout({
-                Column(Modifier.width(if (tile != null) TRICK_W else 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (tile != null) TrickThumb(state.trick, tile, Modifier.clip(RoundedCornerShape(8.dp)).border(2.dp, G.ink, RoundedCornerShape(8.dp)), state.picture)
+                Column(Modifier.width(if (tile != null) TRICK_W else 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (tile != null) TrickThumb(state.trick, tile, Modifier.clip(RoundedCornerShape(G.rCard)).border(2.dp, G.ink, RoundedCornerShape(G.rCard)), state.picture)
                     chapter?.let { T(it, Type.caption, color = G.ink, maxLines = 1, shadow = true) }
-                    T(clockText(ms), Type.label, color = Color.Black, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(G.ink).padding(horizontal = 10.dp, vertical = 3.dp))
+                    T(clockText(ms), Type.label, color = Color.Black, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(G.rSmall)).background(G.ink).padding(horizontal = 8.dp, vertical = 4.dp))
                 }
             }, Modifier.fillMaxWidth()) { m, c ->
                 val p = m.first().measure(Constraints())
@@ -513,16 +499,16 @@ fun PlayerPanel(
             val wide = panel == ChromePanel.Tracks && maxWidth >= 560.dp
             Column(
                 Modifier.fillMaxHeight().widthIn(max = when { wide -> 620.dp; panel == ChromePanel.Speed -> 260.dp; panel == ChromePanel.Episodes || panel == ChromePanel.Others -> 440.dp; else -> 360.dp })
-                    .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)).background(if (clear) Color(0xD9141417) else Color(0xF2141417))
+                    .clip(RoundedCornerShape(topStart = G.rPanel, bottomStart = G.rPanel)).background(if (clear) G.panel.copy(alpha = 0.85f) else G.panel)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                     .safeDrawingPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The subtitle pages were opened from the list, so they lead back to it.
                     val back = panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find
-                    if (back) RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to sound and subtitles", 48.dp) { onPanel(ChromePanel.Tracks) }
-                    T(panel.title, Type.lead, color = G.ink, modifier = Modifier.weight(1f).padding(start = if (back) 2.dp else 10.dp), maxLines = 1)
-                    RoundButton(Icons.Rounded.Close, "Close", 48.dp) { onPanel(null) }
+                    if (back) RoundButton(Icons.back, "Back to sound and subtitles", 48.dp) { onPanel(ChromePanel.Tracks) }
+                    T(panel.title, Type.lead, color = G.ink, modifier = Modifier.weight(1f).padding(start = if (back) 2.dp else 8.dp), maxLines = 1)
+                    RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
                 }
                 Spacer(Modifier.height(4.dp))
                 when (panel) {
@@ -569,12 +555,14 @@ private fun SubtitleSide(subtitles: List<TrackChoice>, desk: PlayerDesk, onPanel
     if (desk.canFind) LeadRow("Find subtitles", "Search for a language this file lacks.") { onPanel(ChromePanel.Find) }
     LeadRow("How subtitles look", "Size, colour and height.") { onPanel(ChromePanel.Look) }
     if (subtitles.any { it.chosen && it.label != "Off" }) LeadRow("Timing", SubtitleDelay.text(desk.delayMs)) { onPanel(ChromePanel.Timing) }
+    // Room under the last line, so it scrolls clear of the edge.
+    Spacer(Modifier.height(12.dp))
 }
 
 @Composable
 private fun TrackList(heading: String, choices: List<TrackChoice>) {
-    T(heading, Type.meta, color = G.muted, modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 6.dp).semantics { heading() })
-    if (choices.isEmpty()) T("None in this file", Type.body, color = G.inkDim, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
+    T(heading, Type.meta, color = G.muted, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp).semantics { heading() })
+    if (choices.isEmpty()) T("None in this file", Type.body, color = G.inkDim, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
     choices.forEach { c -> ChoiceRow(c.label, c.chosen, heading, c.described, c.pick) }
 }
 
@@ -582,19 +570,19 @@ private fun TrackList(heading: String, choices: List<TrackChoice>) {
 @Composable
 internal fun ChoiceRow(text: String, chosen: Boolean, group: String, described: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp))
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(G.rCard))
             .clickable(role = Role.RadioButton, onClick = onClick)
             .clearAndSetSemantics { contentDescription = "$group: $text" + if (described) ", audio description" else ""; selected = chosen; role = Role.RadioButton; onClick { onClick(); true } }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(22.dp), tint = G.accent)
+            if (chosen) Icon(Icons.check, null, Modifier.size(22.dp), tint = G.accent)
         }
         T(text, Type.title.copy(fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal), modifier = Modifier.weight(1f, fill = false), color = if (chosen) G.ink else G.inkDim, maxLines = 1)
         // The mark the cinemas use for a track that says what happens on screen.
-        if (described) T("AD", Type.caption, color = Color.Black, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (chosen) G.accent else G.inkDim).padding(horizontal = 6.dp, vertical = 1.dp))
+        if (described) T("AD", Type.caption, color = Color.Black, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(G.rSmall)).background(if (chosen) G.accent else G.inkDim).padding(horizontal = 8.dp, vertical = 1.dp))
     }
 }
 
@@ -604,7 +592,7 @@ fun Flash(text: String?, modifier: Modifier) {
     AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut()) {
         T(
             text.orEmpty(), Type.label, color = G.ink, maxLines = 1,
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xB3101012)).padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.clip(RoundedCornerShape(G.rPanel)).background(Color(0xB3101012)).padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

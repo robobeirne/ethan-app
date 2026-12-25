@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -63,7 +62,7 @@ fun MakersScreen(studios: Boolean, width: Int) {
                     shelves.forEach { (shelf, list) ->
                         item(key = "head-${shelf.name}") { ShelfHeading(shelf.title, list.size) }
                         itemsIndexed(list.chunked(columns), key = { i, _ -> "${shelf.name}-$i" }) { _, row ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { t -> NetworkCard(t, Modifier.weight(1f).height(84.dp)) { nav.open(Page.Brand(t.filter())) } }
                                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
@@ -105,7 +104,7 @@ fun BrandScreen(filter: BrowseFilter, width: Int) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     item(key = "all") {
                         Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-                            PillButton("All ${filter.title.orEmpty()} $word".replace("  ", " "), Icons.Filled.GridView, onClick = { nav.open(Page.Browse(filter)) })
+                            PillButton("All ${filter.title.orEmpty()} $word".replace("  ", " "), Icons.grid, onClick = { nav.open(Page.Browse(filter)) })
                         }
                     }
                     items(s.value, key = { it.id }) { sec -> SectionRow(sec, shelf = false, card = card) }

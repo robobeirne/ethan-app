@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,10 +27,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -50,6 +47,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -136,7 +134,7 @@ fun SagaScreen(id: String) {
     val saga = remember(id, env.demo) { env.catalog.roadOf(id) }
     if (saga == null) { SkyBox { Column { BackBar(""); EmptyNote("Nothing here", "This is not a saga, a director, an actor or a prize this app knows.") } }; return }
     val tint = Color(saga.accent)
-    val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
+    val lit = G.lit(tint)
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(id, env.demo, env.store.profile?.id, plays) { if (saga.person) Directors.road(env.catalog, saga) else Sagas.road(env.catalog, saga) }
     var byStory by rememberSaveable(id) { mutableStateOf(false) }
@@ -174,11 +172,11 @@ fun SagaScreen(id: String) {
                             saga.best -> "THE CRITICS' CHOICE · ${saga.titles.size} ${if (saga.titles.all { it.series }) "SERIES" else "FILMS"}"
                             else -> "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else ""
                         }, Type.caption, color = lit, shadow = true)
-                        T(saga.name, Type.marquee, size = 40.sp, shadow = true)
+                        T(saga.name, Type.display, shadow = true)
                         T(roadLine(road), Type.meta, shadow = true)
                         Gap(h = 8.dp)
                         ProgressLine(road.progress, Modifier.width(220.dp), height = 4.dp)
-                        Gap(h = 14.dp)
+                        Gap(h = 16.dp)
                         val target = next ?: road.stops.first { it.owned }
                         val item = target.item!!
                         PillButton(when {
@@ -186,11 +184,11 @@ fun SagaScreen(id: String) {
                             item.progress != null -> "Resume ${item.title}"
                             road.started -> "Next: ${item.title}"
                             else -> "Start: ${item.title}"
-                        }, Icons.Filled.PlayArrow, primary = true, onClick = {
+                        }, Icons.play, primary = true, onClick = {
                             if (env.demo) nav.open(Page.Title(item.detailTarget, item.title)) else env.play(item, PlayRequest(item.playTarget))
                         })
                         if (saga.hasStoryOrder) {
-                            Gap(h = 10.dp)
+                            Gap(h = 8.dp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Chip("Release order", selected = !byStory) { byStory = false }
                                 Chip("Story order", selected = byStory) { byStory = true }
@@ -199,7 +197,7 @@ fun SagaScreen(id: String) {
                         saga.finale?.let { f ->
                             val days = Sagas.daysUntil(f.date, app.aurora.silo.today())
                             if (days != null && days in -42..365) {
-                                Gap(h = 10.dp)
+                                Gap(h = 8.dp)
                                 T(if (days > 1) "$days days to ${f.title}" else if (days == 1L) "${f.title} opens tomorrow" else if (days == 0L) "${f.title} opens today" else "${f.title} is in cinemas now",
                                     Type.label, color = lit)
                             }
@@ -227,6 +225,8 @@ fun SagaScreen(id: String) {
 @Composable
 private fun RoadPiece(index: Int, tint: Color, lit: Boolean, node: String, ends: Boolean = false) {
     val ground = G.ground
+    val bed = G.surfaceHi
+    val pen = G.ink
     val muted = G.muted
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
@@ -240,20 +240,20 @@ private fun RoadPiece(index: Int, tint: Color, lit: Boolean, node: String, ends:
             if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
             x += w / 24
         }
-        drawPath(path, if (lit) tint.copy(alpha = 0.55f).compositeOver(Color(0xFF26262A)) else Color(0xFF2C2C31), style = Stroke(11.dp.toPx(), cap = if (ends) StrokeCap.Round else StrokeCap.Butt))
-        drawPath(path, Color.White.copy(alpha = if (lit) 0.55f else 0.28f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 7.dp.toPx()))))
+        drawPath(path, if (lit) lerp(bed, tint, 0.55f) else bed, style = Stroke(11.dp.toPx(), cap = if (ends) StrokeCap.Round else StrokeCap.Butt))
+        drawPath(path, pen.copy(alpha = if (lit) 0.55f else 0.28f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 7.dp.toPx()))))
         val c = Offset(w / 2, mid + a)
         val r = 7.5.dp.toPx()
         when (node) {
             "watched" -> {
-                drawCircle(tint, r, c); drawCircle(Color.White, r, c, style = Stroke(1.5.dp.toPx()))
+                drawCircle(tint, r, c); drawCircle(pen, r, c, style = Stroke(1.5.dp.toPx()))
                 val k = r * 0.5f
                 drawPath(Path().apply { moveTo(c.x - k, c.y); lineTo(c.x - k * 0.2f, c.y + k * 0.7f); lineTo(c.x + k, c.y - k * 0.6f) }, Color.White, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
             }
-            "next" -> { drawCircle(Color.White, r + 1.dp.toPx(), c); drawCircle(tint, r + 3.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx())) }
-            "owned" -> { drawCircle(ground, r, c); drawCircle(Color.White.copy(alpha = 0.8f), r, c, style = Stroke(2.dp.toPx())) }
+            "next" -> { drawCircle(pen, r + 1.dp.toPx(), c); drawCircle(tint, r + 3.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx())) }
+            "owned" -> { drawCircle(ground, r, c); drawCircle(pen.copy(alpha = 0.8f), r, c, style = Stroke(2.dp.toPx())) }
             "missing" -> { drawCircle(ground, r, c); drawCircle(muted, r, c, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))) }
-            else -> { drawCircle(tint, r + 2.dp.toPx(), c); drawCircle(Color.White, r + 2.dp.toPx(), c, style = Stroke(2.dp.toPx())) }
+            else -> { drawCircle(tint, r + 2.dp.toPx(), c); drawCircle(pen, r + 2.dp.toPx(), c, style = Stroke(2.dp.toPx())) }
         }
     }
 }
@@ -265,28 +265,28 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
     val item = stop.item
     Box(Modifier.width(CELL_W).height(ROAD_H)) {
         RoadPiece(index, tint, stop.watched, when { stop.watched -> "watched"; isNext -> "next"; stop.owned -> "owned"; else -> "missing" })
-        if (chapter != null) T(chapter.uppercase(), Type.caption, Modifier.padding(start = 11.dp).width(CELL_W * 3), color = tint.copy(alpha = 0.6f).compositeOver(Color.White), size = 13.sp, maxLines = 1)
+        if (chapter != null) T(chapter, Type.caption, Modifier.padding(start = 12.dp).width(CELL_W * 3), color = G.lit(tint), size = 14.sp, maxLines = 1)
         val top = nodeY(index) - 12.dp - POSTER_H
         val card = Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).width(POSTER_W)
         if (item != null) {
             Box(card) { PosterCard(item, env.catalog, Modifier.width(POSTER_W), named = false) { nav.open(Page.Title(item.detailTarget, item.title)) } }
         } else {
-            val radius = G.cardRadius
-            Box(card.height(POSTER_H).clip(RoundedCornerShape(radius)).background(Color(0xFF151518)).drawBehind {
+            val radius = G.rCard
+            Box(card.height(POSTER_H).clip(RoundedCornerShape(radius)).background(G.surface).drawBehind {
                 drawRoundRect(Color.White.copy(alpha = 0.25f), cornerRadius = CornerRadius(radius.toPx()),
                     style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
             }.tap("${stop.title.title}, ${stop.title.year}. Not on your server. Search for it", null) { nav.searchFor(stop.title.title) }) {
                 Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Gap(h = 10.dp)
-                    Icon(Icons.Filled.Lock, null, Modifier.size(18.dp), tint = G.muted)
+                    Gap(h = 8.dp)
+                    Icon(Icons.lock, null, Modifier.size(18.dp), tint = G.muted)
                     Gap(h = 8.dp)
                     T(stop.title.title, Type.caption, color = G.inkDim, align = TextAlign.Center, maxLines = 4)
                 }
-                T("Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp), color = G.muted, maxLines = 1)
+                T("Not on server", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = G.muted, maxLines = 1)
             }
         }
-        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).padding(horizontal = 6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 13.sp)
+        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).padding(horizontal = 8.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            T(stop.title.title, Type.label, color = if (stop.owned) G.ink else G.muted, align = TextAlign.Center, maxLines = 2, size = 14.sp)
             T("${stop.title.year}" + if (stop.title.series) " · Series" else "", Type.caption, color = G.muted, maxLines = 1)
         }
     }
@@ -296,23 +296,23 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
 @Composable
 private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
     val days = Sagas.daysUntil(date, app.aurora.silo.today())
-    val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
+    val lit = G.lit(tint)
     Box(Modifier.width(CELL_W + 20.dp).height(ROAD_H)) {
         Box(Modifier.width(CELL_W).height(ROAD_H)) { RoadPiece(index, tint, false, "finale", ends = true) }
         val top = nodeY(index) - 12.dp - POSTER_H
-        Box(Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).size(POSTER_W, POSTER_H).clip(RoundedCornerShape(G.cardRadius))
-            .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.5f).compositeOver(Color(0xFF151518)), Color(0xFF151518))))) {
+        Box(Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).size(POSTER_W, POSTER_H).clip(RoundedCornerShape(G.rCard))
+            .background(Brush.verticalGradient(listOf(G.wash(tint, 0.5f), G.surface)))) {
             Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Flag, null, Modifier.size(18.dp), tint = lit)
+                Icon(Icons.flag, null, Modifier.size(18.dp), tint = lit)
                 Gap(h = 4.dp)
                 T(if ((days ?: 1) > 0) "TO COME" else "OUT NOW", Type.caption, color = lit, maxLines = 1)
                 Gap(h = 4.dp)
                 T(title, Type.label, align = TextAlign.Center, maxLines = 3, size = 14.sp)
             }
-            if (days != null && days > 0) T(if (days == 1L) "1 day" else "$days days", Type.marquee, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), color = lit, size = 20.sp)
+            if (days != null && days > 0) T(if (days == 1L) "1 day" else "$days days", Type.tile, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = lit, size = 20.sp)
         }
-        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).width(CELL_W).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            T("In cinemas", Type.label, align = TextAlign.Center, maxLines = 1, size = 13.sp)
+        Column(Modifier.offset(y = LABEL_H + POSTER_H + 12.dp + SWING * 2 + 14.dp).width(CELL_W).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            T("In cinemas", Type.label, align = TextAlign.Center, maxLines = 1, size = 14.sp)
             T(app.aurora.touch.library.shortDate(date), Type.caption, color = G.muted, maxLines = 1)
         }
     }

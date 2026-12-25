@@ -89,10 +89,10 @@ fun SignInScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             app.aurora.touch.design.BrandMark(60.dp)
-            Spacer(Modifier.height(14.dp))
-            app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.marquee, size = 46.sp)
+            Spacer(Modifier.height(16.dp))
+            app.aurora.touch.design.T(env.brandName, app.aurora.touch.design.Type.display)
             app.aurora.touch.design.T("for your Silo server", app.aurora.touch.design.Type.meta)
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(32.dp))
             if (!fixed) {
                 OutlinedTextField(
                     server, { server = it }, label = { Text("Server address") }, singleLine = true,
@@ -100,13 +100,13 @@ fun SignInScreen() {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
             }
             OutlinedTextField(
                 user, { user = it }, label = { Text("Username") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 password, { password = it }, label = { Text("Password") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
@@ -115,12 +115,10 @@ fun SignInScreen() {
                 modifier = Modifier.fillMaxWidth(),
             )
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = ::go, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(if (busy) "Signing in…" else "Sign in") }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = { env.demo = true; nav.reset(Gate.Profiles) }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text("Try the demo library") }
+            Spacer(Modifier.height(24.dp))
+            WideButton(if (busy) "Signing in" else "Sign in", primary = true) { go() }
+            Spacer(Modifier.height(12.dp))
+            WideButton("Try the demo library") { if (!busy) { env.demo = true; nav.reset(Gate.Profiles) } }
         }
     } }
 }
@@ -150,13 +148,13 @@ fun ProfilesScreen() {
 
     app.aurora.touch.design.SkyBox(drift = true) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
-        app.aurora.touch.design.T("Who's watching?", app.aurora.touch.design.Type.page, size = 36.sp)
-        Spacer(Modifier.height(28.dp))
+        app.aurora.touch.design.T("Who's watching?", app.aurora.touch.design.Type.display)
+        Spacer(Modifier.height(32.dp))
         when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> LazyVerticalGrid(
-                GridCells.Adaptive(110.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+                GridCells.Adaptive(110.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.widthIn(max = 640.dp).weight(1f),
             ) {
                 items(s.value, key = { it.id }) { p ->
@@ -166,10 +164,10 @@ fun ProfilesScreen() {
                     ) {
                         val colour = avatarColours[(p.name.hashCode() and 0x7fffffff) % avatarColours.size]
                         Box(Modifier.size(88.dp).clip(CircleShape).background(colour), contentAlignment = Alignment.Center) {
-                            Text(p.name.take(1).uppercase(), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            app.aurora.touch.design.T(p.name.take(1).uppercase(), app.aurora.touch.design.Type.display, color = Color.White)
                         }
-                        Text(p.name, modifier = Modifier.padding(top = 8.dp), maxLines = 1)
-                        if (p.hasPin) Text("PIN", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        app.aurora.touch.design.T(p.name, app.aurora.touch.design.Type.title, Modifier.padding(top = 8.dp), maxLines = 1)
+                        if (p.hasPin) app.aurora.touch.design.T("PIN", app.aurora.touch.design.Type.caption)
                     }
                 }
             }

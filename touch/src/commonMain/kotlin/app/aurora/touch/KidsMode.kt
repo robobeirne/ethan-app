@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,13 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -70,6 +64,7 @@ import app.aurora.touch.design.Look
 import app.aurora.touch.design.ProgressLine
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
+import app.aurora.touch.design.awning
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.tap
 import kotlinx.coroutines.async
@@ -99,7 +94,7 @@ object KidsMode {
         (env.demoCatalog as? DemoCatalog)?.family = now
         if (now != on) { Memo.clear(); app.aurora.touch.library.Books.forget() }
         on = now
-        Look.kids = now
+        Look.child(if (now) Prefs.kidsLook else null)
     }
 
     /** A new age limit: nothing read under the old one may show again. */
@@ -138,8 +133,6 @@ suspend fun kidsRows(catalog: Catalog): List<KidsRow> = coroutineScope {
     out
 }
 
-private val DOTS = listOf(Color(0xFFFF6B6B), Color(0xFFFFD23F), Color(0xFF4ECDC4), Color(0xFF7BD389), Color(0xFFFF9F1C), Color(0xFFB388FF), Color(0xFF64B5F6))
-
 /** The kids' Home: a hello, what they were watching, then rows of big round posters. */
 @Composable
 fun KidsHomeScreen(width: Int) {
@@ -147,26 +140,28 @@ fun KidsHomeScreen(width: Int) {
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(env.store.profile?.id, env.demo, Prefs.kidsLevel, plays, memo = "kids-home:${env.demo}:${env.store.profile?.id}:${Prefs.kidsLevel}") { kidsRows(env.catalog) }
-    SkyBox {
+    // On a phone the fish, the rocket and the parrot get a strip of their own under the greeting.
+    val band = if (width < 600 && G.scene != app.aurora.silo.look.Scene.Sweets) 56.dp else 0.dp
+    SkyBox(low = band) {
         when (val s = load.state) {
             Load.Waiting -> Column { KidsHeader(); Waiting() }
             is Load.Failed -> Column { KidsHeader(); Problem(s.message, onRetry = load::retry) }
             is Load.Done -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = foot(24))) {
-                item(key = "head") { KidsHeader() }
+                item(key = "head") { KidsHeader(); Gap(h = band) }
                 if (s.value.isEmpty()) item(key = "empty") {
                     EmptyNote("Nothing here yet", "These pages show films and series for ${Kids.level(Prefs.kidsLevel).label.lowercase()}. A grown-up can change the age under Grown-ups.", Modifier.height(360.dp))
                 }
                 s.value.forEachIndexed { i, row ->
                     item(key = row.id) {
                         val list = Changed.left(row.items, row.wide)
-                        if (list.isNotEmpty()) Column(Modifier.padding(top = 18.dp)) {
+                        if (list.isNotEmpty()) Column(Modifier.padding(top = 16.dp)) {
                             Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(12.dp).clip(CircleShape).background(DOTS[i % DOTS.size]))
-                                Gap(w = 10.dp)
-                                T(row.title, Type.kids, size = 22.sp, maxLines = 1)
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(G.marks[i % G.marks.size]))
+                                Gap(w = 8.dp)
+                                T(row.title, Type.lead, maxLines = 1)
                             }
-                            Gap(h = 10.dp)
-                            LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Gap(h = 8.dp)
+                            LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(list, key = { it.id }) { item ->
                                     KidsCard(item, row.wide, if (width >= 600) 1.25f else 1f) {
                                         // What was being watched carries on at once; anything else opens its page.
@@ -186,13 +181,17 @@ fun KidsHomeScreen(width: Int) {
 @Composable
 private fun KidsHeader() {
     val env = LocalEnv.current
+    val nav = LocalNav.current
     val name = env.store.profile?.name
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(52.dp).clip(CircleShape).background(G.sun), contentAlignment = Alignment.Center) { T(name?.take(1)?.uppercase() ?: "?", Type.kids, color = Color(0xFF2A1B7A), size = 26.sp) }
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { T(name?.take(1)?.uppercase() ?: "?", Type.lead, color = G.onMain, size = 28.sp) }
         Gap(w = 12.dp)
         Column(Modifier.weight(1f)) {
-            T(name?.let { "Hi, $it!" } ?: "Hi!", Type.kids, size = 26.sp, maxLines = 1)
-            T("What shall we watch?", Type.kids, color = Color(0xFFE3E0FF), size = 15.sp, maxLines = 1)
+            T(name?.let { "Hi, $it!" } ?: "Hi!", Type.page, maxLines = 1)
+        }
+        // The door to the five places: a child may change the room alone.
+        Box(Modifier.size(48.dp).tap("Change the place", null) { nav.open(Page.Places) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(G.fill(0.18f)), contentAlignment = Alignment.Center) { Icon(Icons.brush, null, Modifier.size(22.dp), tint = G.ink) }
         }
         GrownUpsButton()
     }
@@ -207,17 +206,17 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, onTap: () -> Unit)
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val under = if (item.isEpisode) item.episodeLabel else null
     Column(Modifier.width(w).origin().tap(listOfNotNull(name, under, "series".takeIf { item.isSeries }).joinToString(", "), { CardMenu.open(item, resume = wide) }, onTap)) {
-        Box(Modifier.size(w, h).clip(RoundedCornerShape(18.dp))) {
+        Box(Modifier.size(w, h).clip(RoundedCornerShape(G.rPanel))) {
             Art(env.catalog.imageUrl(if (wide) (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl else item.posterUrl ?: item.seriesPosterUrl), name, Modifier.fillMaxSize())
             if (wide) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0x99000000))))
-                Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(G.sun), contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(28.dp), tint = Color(0xFF2A1B7A)) }
-                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 12.dp).fillMaxWidth(), height = 5.dp) }
+                Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(28.dp), tint = G.onMain) }
+                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), height = 5.dp) }
             }
         }
         Gap(h = 8.dp)
-        T(name, Type.kids, size = 15.sp, maxLines = if (under == null) 2 else 1)
-        if (under != null) T(under, Type.kids, color = Color(0xFFC9C4FF), size = 14.sp, maxLines = 1)
+        T(name, Type.title, maxLines = if (under == null) 2 else 1)
+        if (under != null) T(under, Type.meta, maxLines = 1)
     }
 }
 
@@ -237,19 +236,19 @@ fun KidsTypeScreen(films: Boolean, width: Int) {
         }
     }
     SkyBox { Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(if (films) "Films" else "Series", Type.kids, Modifier.weight(1f), size = 30.sp, maxLines = 1)
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()), verticalAlignment = Alignment.CenterVertically) {
+            T(if (films) "Films" else "Series", Type.display, Modifier.weight(1f), maxLines = 1)
             GrownUpsButton()
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KINDS.forEachIndexed { i, (word, genre) ->
                 val on = kind == genre
-                val dot = DOTS[i % DOTS.size]
+                val dot = G.marks[i % G.marks.size]
                 Box(
                     Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { kind = genre }.semantics { contentDescription = word; this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }
-                        .clip(RoundedCornerShape(24.dp)).background(if (on) dot else dot.copy(alpha = 0.24f)).padding(horizontal = 18.dp, vertical = 12.dp),
+                        .clip(RoundedCornerShape(G.rPanel)).background(if (on) dot else G.fill(0.12f)).padding(horizontal = 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
-                ) { T(word, Type.kids, color = if (on) Color(0xFF1B1450) else Color.White, size = 17.sp, maxLines = 1) }
+                ) { T(word, Type.title, color = if (on) G.on(dot) else G.ink, maxLines = 1) }
             }
         }
         PagedGrid(pager, width, rememberLazyGridState(), empty = "Nothing here yet" to "Try another kind.")
@@ -261,12 +260,12 @@ fun KidsTypeScreen(films: Boolean, width: Int) {
 private fun GrownUpsButton() {
     Row(
         Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { GrownUps.asking = true }.semantics { contentDescription = "Grown-ups" }
-            .padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x2EFFFFFF)).padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(vertical = 4.dp).clip(RoundedCornerShape(G.rPanel)).background(G.fill(0.18f)).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Lock, null, Modifier.size(16.dp), tint = Color.White)
-        Gap(w = 6.dp)
-        T("Grown-ups", Type.kids, size = 14.sp, maxLines = 1)
+        Icon(Icons.lock, null, Modifier.size(16.dp), tint = G.ink)
+        Gap(w = 8.dp)
+        T("Grown-ups", Type.label, maxLines = 1)
     }
     GrownUps.Host()
 }
@@ -302,10 +301,10 @@ internal object GrownUps {
             }
         }
         if (passed) ActSheet(listOf(
-            Act("Switch profile", Icons.Filled.Person) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) },
-            Act("Settings", Icons.Filled.Settings) { nav.open(Page.Settings()) },
-            Act(if (env.demo) "Leave the demo" else "Sign out", Icons.AutoMirrored.Filled.Logout) { leave() },
-        ), { passed = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 28.dp, bottom = 4.dp)) }
+            Act("Switch profile", Icons.person) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) },
+            Act("Settings", Icons.gear) { nav.open(Page.Settings()) },
+            Act(if (env.demo) "Leave the demo" else "Sign out", Icons.leave) { leave() },
+        ), { passed = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
     }
 }
 
@@ -323,29 +322,29 @@ fun PadSheet(title: String, line: String, digits: Int, hide: Boolean = false, on
         typed += d
         if (typed.length == digits) { wrong = onFull(typed); typed = "" }
     }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T(title, Type.lead)
-            Gap(h = 6.dp)
+            Gap(h = 8.dp)
             T(wrong ?: line, Type.title, color = if (wrong != null) G.alert else G.inkDim, align = androidx.compose.ui.text.style.TextAlign.Center)
             Gap(h = 16.dp)
-            Row(Modifier.semantics { contentDescription = "${typed.length} of $digits digits entered" }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.semantics { contentDescription = "${typed.length} of $digits digits entered" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(digits) { i ->
-                    Box(Modifier.size(48.dp, 52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x1FF5F5F2)).border(1.dp, if (i == typed.length) G.accent else Color.Transparent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp, 52.dp).clip(RoundedCornerShape(G.rCard)).background(G.fill(0.12f)).border(1.dp, if (i == typed.length) G.accent else Color.Transparent, RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
                         T(typed.getOrNull(i)?.let { if (hide) "•" else it.toString() } ?: "", Type.lead)
                     }
                 }
             }
-            Gap(h = 18.dp)
-            Column(Modifier.widthIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Gap(h = 16.dp)
+            Column(Modifier.widthIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<").chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { k ->
                             if (k.isEmpty()) Box(Modifier.weight(1f)) else Box(
                                 Modifier.weight(1f).height(56.dp).clickable(role = Role.Button) { if (k == "<") { typed = typed.dropLast(1); wrong = null } else press(k) }
-                                    .semantics { contentDescription = if (k == "<") "Delete" else k }.clip(RoundedCornerShape(28.dp)).background(if (k == "<") Color.Transparent else Color(0x1FF5F5F2)),
+                                    .semantics { contentDescription = if (k == "<") "Delete" else k }.clip(CircleShape).background(if (k == "<") Color.Transparent else G.fill(0.12f)),
                                 contentAlignment = Alignment.Center,
-                            ) { if (k == "<") Icon(Icons.AutoMirrored.Outlined.Backspace, null, Modifier.size(24.dp), tint = G.ink) else T(k, Type.lead, size = 24.sp) }
+                            ) { if (k == "<") Icon(Icons.backspace, null, Modifier.size(24.dp), tint = G.ink) else T(k, Type.lead, size = 28.sp) }
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package app.aurora.phone
 
+import app.aurora.touch.design.Icons
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,13 +32,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.BrightnessMedium
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -141,7 +135,7 @@ private fun <T> Reading(k: Any?, read: suspend () -> T, show: @Composable (T) ->
         got = try { Got.Done(read()) } catch (c: CancellationException) { throw c } catch (e: Throwable) { Got.Failed(failureText(e)) }
     }
     when (val g = got) {
-        Got.Wait -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(32.dp), color = G.accent, strokeWidth = 3.dp) }
+        Got.Wait -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(32.dp), color = G.accent, strokeWidth = 3.dp) }
         is Got.Failed -> Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             T(g.why, Type.body, color = G.inkDim)
             PillButton("Try again", onClick = { round++ })
@@ -157,10 +151,10 @@ internal fun EpisodesPanel(desk: PlayerDesk, onDone: () -> Unit) {
     Column {
         Reading("seasons", desk.seasons) { seasons ->
             var at by remember { mutableStateOf(now?.seasonNumber ?: seasons.firstOrNull()?.number ?: 1) }
-            if (seasons.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (seasons.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 seasons.forEach { s -> Pick(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == at) { at = s.number } }
                 Pick("More to watch", at == OTHERS) { at = OTHERS }
-            } else Row(Modifier.padding(start = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else Row(Modifier.padding(start = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pick(seasons.firstOrNull()?.title?.ifBlank { null } ?: "This series", at != OTHERS) { at = seasons.firstOrNull()?.number ?: 1 }
                 Pick("More to watch", at == OTHERS) { at = OTHERS }
             }
@@ -168,7 +162,7 @@ internal fun EpisodesPanel(desk: PlayerDesk, onDone: () -> Unit) {
                 if (at == OTHERS) OthersPanel(desk, onDone)
                 else Reading(at, { desk.episodes(at) }) { list ->
                     val here = list.indexOfFirst { it.id == now?.id }
-                    if (list.isEmpty()) T("No episodes on your server in this season.", Type.body, Modifier.padding(10.dp))
+                    if (list.isEmpty()) T("No episodes on your server in this season.", Type.body, Modifier.padding(8.dp))
                     LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = here.coerceAtLeast(0)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(list, key = { _, e -> e.id }) { i, e -> StillRow(e, desk, here = i == here, name = e.title, under = listOfNotNull(e.episodeLabel, (e.totalSeconds / 60).toInt().takeIf { it > 0 }?.let { "$it min" }).joinToString("  ·  ")) { if (i != here) desk.play(e); onDone() } }
                     }
@@ -183,7 +177,7 @@ private const val OTHERS = Int.MIN_VALUE
 /** What else is on the go, so a change of mind needs no way back through the app. */
 @Composable
 internal fun OthersPanel(desk: PlayerDesk, onDone: () -> Unit) = Reading("others", desk.others) { list ->
-    if (list.isEmpty()) T("Nothing else begun. Films and series you start show here.", Type.body, Modifier.padding(10.dp))
+    if (list.isEmpty()) T("Nothing else begun. Films and series you start show here.", Type.body, Modifier.padding(8.dp))
     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(list, key = { _, e -> e.id }) { _, e ->
             StillRow(e, desk, false, name = if (e.isEpisode) e.seriesTitle ?: e.title else e.title, under = e.episodeLabel?.takeIf { e.isEpisode } ?: listOfNotNull(e.year?.toString(), if (e.isSeries) "Series" else "Film").joinToString("  ·  ")) { desk.play(e); onDone() }
@@ -195,21 +189,21 @@ internal fun OthersPanel(desk: PlayerDesk, onDone: () -> Unit) = Reading("others
 @Composable
 private fun StillRow(e: Item, desk: PlayerDesk, here: Boolean, name: String, under: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (here) Color(0x24FFFFFF) else Color.Transparent).clickable(role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(if (here) Color(0x24FFFFFF) else Color.Transparent).clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = listOfNotNull("$under, $name", "playing now".takeIf { here }, "watched".takeIf { e.played }).joinToString(", "); role = Role.Button; selected = here; onClick { onClick(); true } }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
             Art(desk.image(e.stillUrl ?: e.backdropUrl ?: e.seriesBackdropUrl ?: e.posterUrl), name, Modifier.fillMaxSize())
-            if (here) Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xB3101012)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PlayArrow, null, Modifier.size(22.dp), tint = G.ink) }
-            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)) }
+            if (here) Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xB3101012)), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(22.dp), tint = G.ink) }
+            e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             T(under, Type.caption, color = if (here) G.accent else G.muted, maxLines = 1)
             T(name, Type.label, color = G.ink, maxLines = 2)
         }
-        if (e.played) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = G.inkDim)
+        if (e.played) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.inkDim)
     }
 }
 
@@ -217,8 +211,8 @@ private fun StillRow(e: Item, desk: PlayerDesk, here: Boolean, name: String, und
 private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Box(
-        Modifier.heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onClick() }.semantics { selected = on; contentDescription = text }.padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(19.dp)).background(if (on) G.ink else Color(0x1FFFFFFF)).padding(horizontal = 16.dp, vertical = 9.dp),
+        Modifier.heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onClick() }.semantics { selected = on; contentDescription = text }.padding(vertical = 4.dp)
+            .clip(CircleShape).background(if (on) G.ink else Color(0x1FFFFFFF)).padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) { T(text, Type.label, color = if (on) Color.Black else G.ink, maxLines = 1) }
 }
@@ -227,7 +221,7 @@ private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 internal fun SleepPanel(desk: PlayerDesk, onDone: () -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        T("The picture dims, then playback stops. Your place is saved.", Type.caption, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = G.muted)
+        T("The picture dims, then playback stops. Your place is saved.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted)
         fun set(v: Int?) { desk.setSleep(v); onDone() }
         ChoiceRow("Off", desk.sleep == null, "Sleep timer") { set(null) }
         ChoiceRow(if (desk.item?.isEpisode == true) "At the end of this episode" else "At the end of this film", desk.sleep == -1, "Sleep timer") { set(-1) }
@@ -238,7 +232,7 @@ internal fun SleepPanel(desk: PlayerDesk, onDone: () -> Unit) {
 /** Size, colour, ground and height, each a row of choices. The film shows every change at once. */
 @Composable
 internal fun LookPanel() {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
         Head("Size")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val at = SUB_SIZES.indexOf(Prefs.subSize).coerceAtLeast(0)
@@ -247,12 +241,12 @@ internal fun LookPanel() {
             StepButton("A", 25, "Larger", at < SUB_SIZES.lastIndex) { Prefs.chooseSubSize(SUB_SIZES[at + 1]) }
         }
         Head("Colour")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SUB_COLOURS.forEach { (k, word) ->
                 val on = Prefs.subColor == k
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.RadioButton) { Prefs.chooseSubColor(k) }.semantics { contentDescription = "Colour: $word"; selected = on }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(if (on) 44.dp else 36.dp).clip(CircleShape).background(if (on) G.accent else Color(0x33FFFFFF)))
-                    Box(Modifier.size(if (on) 36.dp else 34.dp).clip(CircleShape).background(subColour(k)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = Color.Black) }
+                    Box(Modifier.size(if (on) 36.dp else 34.dp).clip(CircleShape).background(subColour(k)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = Color.Black) }
                 }
             }
         }
@@ -265,16 +259,16 @@ internal fun LookPanel() {
 }
 
 @Composable
-private fun Head(text: String) = T(text, Type.meta, Modifier.padding(top = 14.dp, bottom = 6.dp).semantics { heading() }, color = G.muted)
+private fun Head(text: String) = T(text, Type.meta, Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() }, color = G.muted)
 
 @Composable
 private fun Choices(options: List<Pair<String, String>>, now: String, group: String, onPick: (String) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x1AFFFFFF)).padding(3.dp)) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(Color(0x1AFFFFFF)).padding(4.dp)) {
         options.forEach { (k, word) ->
             val on = k == now
             Box(
-                Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp)).background(if (on) G.ink else Color.Transparent).clickable(role = Role.RadioButton) { haptic.notch(); onPick(k) }
+                Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(G.rCard)).background(if (on) G.ink else Color.Transparent).clickable(role = Role.RadioButton) { haptic.notch(); onPick(k) }
                     .semantics { contentDescription = "$group: $word"; selected = on },
                 contentAlignment = Alignment.Center,
             ) { T(word, Type.label, color = if (on) Color.Black else G.ink, maxLines = 1) }
@@ -286,7 +280,7 @@ private fun Choices(options: List<Pair<String, String>>, now: String, group: Str
 private fun StepButton(text: String, size: Int, name: String, on: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Box(
-        Modifier.size(72.dp, 52.dp).clip(RoundedCornerShape(26.dp)).background(Color(0x1FFFFFFF)).clickable(enabled = on, role = Role.Button) { haptic.notch(); onClick() }.semantics { contentDescription = name },
+        Modifier.size(72.dp, 52.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable(enabled = on, role = Role.Button) { haptic.notch(); onClick() }.semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) { T(text, Type.title.copy(fontSize = androidx.compose.ui.unit.TextUnit(size.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)), color = if (on) G.ink else G.muted) }
 }
@@ -295,14 +289,14 @@ private fun StepButton(text: String, size: Int, name: String, on: Boolean, onCli
 @Composable
 internal fun TimingPanel(desk: PlayerDesk) {
     val haptic = LocalHapticFeedback.current
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         T(SubtitleDelay.text(desk.delayMs), Type.headline, color = G.ink)
         T("Words before the speech? Move them later. Words after the speech? Move them earlier.", Type.caption, color = G.inkDim)
         SubtitleDelay.steps.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { by ->
                     Box(
-                        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp)).background(Color(0x1FFFFFFF)).clickable(role = Role.Button) { haptic.notch(); desk.setDelay(SubtitleDelay.step(desk.delayMs, by)) },
+                        Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable(role = Role.Button) { haptic.notch(); desk.setDelay(SubtitleDelay.step(desk.delayMs, by)) },
                         contentAlignment = Alignment.Center,
                     ) { T(SubtitleDelay.stepLabel(by), Type.label, color = G.ink, maxLines = 1) }
                 }
@@ -323,15 +317,15 @@ internal fun FindPanel(desk: PlayerDesk, onDone: () -> Unit) {
     val first = remember { SubtitleLanguages.first(java.util.Locale.getDefault().language.ifBlank { null }, desk.item?.originalLanguage) }
     val l = language
     if (l == null) Column(Modifier.verticalScroll(rememberScrollState())) {
-        T("Which language?", Type.meta, Modifier.padding(start = 10.dp, top = 6.dp, bottom = 6.dp), color = G.muted)
+        T("Which language?", Type.meta, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), color = G.muted)
         first.forEach { c -> LeadRow(languageName(c).ifBlank { c }, null) { language = c } }
         if (!all) LeadRow("More languages", null) { all = true }
         else SubtitleLanguages.rest(first) { languageName(it) }.forEach { c -> LeadRow(languageName(c).ifBlank { c }, null) { language = c } }
     } else Column {
         LeadRow("${languageName(l)}. Change language", null) { language = null; fault = null }
-        fault?.let { T(it, Type.caption, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = G.alert) }
+        fault?.let { T(it, Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = G.alert) }
         Reading(l, { desk.find(l) }) { found ->
-            if (found.results.isEmpty()) T(found.warnings.firstOrNull() ?: "Nothing found in this language. Try another one.", Type.body, Modifier.padding(10.dp))
+            if (found.results.isEmpty()) T(found.warnings.firstOrNull() ?: "Nothing found in this language. Try another one.", Type.body, Modifier.padding(8.dp))
             LazyColumn {
                 itemsIndexed(found.results, key = { i, r -> r.provider + r.id + i }) { _, r ->
                     LeadRow(r.releaseName.ifBlank { languageName(l) }, if (getting == r.id) "On its way…" else listOfNotNull(r.provider.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, "for the hard of hearing".takeIf { r.hearingImpaired }, r.downloads.takeIf { it > 0 }?.let { "fetched $it times" }).joinToString("  ·  "), arrow = false) {
@@ -356,28 +350,28 @@ internal fun CastPanel(faces: List<CastMember>, desk: PlayerDesk) {
     if (w == null) LazyColumn {
         itemsIndexed(faces) { _, f ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = f.personId != null, role = Role.Button) { who = f }.semantics(mergeDescendants = true) {}.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(enabled = f.personId != null, role = Role.Button) { who = f }.semantics(mergeDescendants = true) {}.padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Avatar(f.name, desk.image(f.photoUrl), 52)
                 Column(Modifier.weight(1f)) {
                     T(f.name, Type.title, color = G.ink, maxLines = 1)
                     if (f.character.isNotBlank()) T(f.character, Type.meta, color = G.inkDim, maxLines = 1)
                 }
-                if (f.personId != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(22.dp), tint = G.muted)
+                if (f.personId != null) Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
             }
         }
     } else Column {
         LeadRow("Everyone in it", null) { who = null }
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Avatar(w.name, desk.image(w.photoUrl), 64)
             Column { T(w.name, Type.lead, color = G.ink, maxLines = 1); if (w.character.isNotBlank()) T("Here as ${w.character}", Type.meta, color = G.inkDim, maxLines = 2) }
         }
         Reading(w.personId, { desk.titlesOf(w.personId.orEmpty()).filter { it.id != desk.item?.id && it.id != desk.item?.seriesId } }) { list ->
-            T(if (list.isEmpty()) "Nothing else of theirs is on your server." else "Also on your server", Type.meta, Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp), color = G.muted)
+            T(if (list.isEmpty()) "Nothing else of theirs is on your server." else "Also on your server", Type.meta, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), color = G.muted)
             LazyColumn { itemsIndexed(list, key = { _, t -> t.id }) { _, t ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Art(desk.image(t.posterUrl), t.title, Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(6.dp)))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Art(desk.image(t.posterUrl), t.title, Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(G.rSmall)))
                     Column { T(t.title, Type.label, color = G.ink, maxLines = 2); T(listOfNotNull(t.year?.toString(), if (t.isSeries) "Series" else "Film").joinToString("  ·  "), Type.caption, maxLines = 1) }
                 }
             } }
@@ -389,14 +383,14 @@ internal fun CastPanel(faces: List<CastMember>, desk: PlayerDesk) {
 @Composable
 internal fun LeadRow(text: String, under: String?, arrow: Boolean = true, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
             T(text, Type.label, color = G.ink, maxLines = 2)
             if (!under.isNullOrBlank()) T(under, Type.caption, color = G.muted, maxLines = 2)
         }
-        if (arrow) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(22.dp), tint = G.muted)
+        if (arrow) Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
     }
 }
 
@@ -404,7 +398,7 @@ internal fun LeadRow(text: String, under: String?, arrow: Boolean = true, onClic
 internal fun SwitchRow(text: String, under: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val haptic = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).toggleable(on, role = Role.Switch) { haptic.flick(it); onChange(it) }.heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).toggleable(on, role = Role.Switch) { haptic.flick(it); onChange(it) }.heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) { T(text, Type.label, color = G.ink, maxLines = 1); T(under, Type.caption, color = G.muted, maxLines = 2) }
@@ -434,13 +428,13 @@ internal fun TrickThumb(t: Trickplay, at: Triple<TrickplaySheet, Int, Int>, modi
 @Composable
 fun LevelBar(light: Boolean, level: Float, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xB3101012)).padding(horizontal = 12.dp, vertical = 14.dp).semantics { contentDescription = (if (light) "Brightness " else "Volume ") + "${(level * 100).toInt()} percent" },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.clip(RoundedCornerShape(G.rPanel)).background(Color(0xB3101012)).padding(horizontal = 12.dp, vertical = 16.dp).semantics { contentDescription = (if (light) "Brightness " else "Volume ") + "${(level * 100).toInt()} percent" },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(8.dp, 120.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x40FFFFFF)), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.size(8.dp, 120.dp).clip(RoundedCornerShape(G.rSmall)).background(Color(0x40FFFFFF)), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f)).background(G.ink))
         }
-        Icon(if (light) Icons.Rounded.BrightnessMedium else Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(22.dp), tint = G.ink)
+        Icon(if (light) Icons.sun else Icons.sound, null, Modifier.size(22.dp), tint = G.ink)
     }
 }
 
@@ -457,11 +451,11 @@ fun LockLayer(onUnlock: () -> Unit) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { taps++ } }.semantics { contentDescription = "Locked"; onClick("Show the unlock button") { taps++; true } }) {
         val up by animateDpAsState(if (shown) 0.dp else 120.dp, label = "unlock")
         if (shown || up < 110.dp) Row(
-            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 36.dp).offset(y = up).clip(RoundedCornerShape(28.dp)).background(G.ink)
-                .clickable(role = Role.Button) { haptic.choice(); onUnlock() }.semantics { contentDescription = "Unlock the screen" }.padding(horizontal = 24.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 32.dp).offset(y = up).clip(CircleShape).background(G.ink)
+                .clickable(role = Role.Button) { haptic.choice(); onUnlock() }.semantics { contentDescription = "Unlock the screen" }.padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Rounded.LockOpen, null, Modifier.size(22.dp), tint = Color.Black)
+            Icon(Icons.unlock, null, Modifier.size(22.dp), tint = Color.Black)
             T("Unlock", Type.title, color = Color.Black)
         }
     }

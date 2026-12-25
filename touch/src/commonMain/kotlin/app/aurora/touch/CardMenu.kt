@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,19 +21,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -124,32 +113,32 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
     return buildList {
         val left = remainingText(item)
         if (!item.isSeries || item.playContentId != null) {
-            add(Act(if (item.progress != null) "Resume" else "Play", Icons.Filled.PlayArrow, left) { play(PlayRequest(item.playTarget)) })
-            if (item.resumeSeconds > 0) add(Act("Start again", Icons.Filled.Replay) { play(PlayRequest(item.playTarget, startAt = 0.0)) })
+            add(Act(if (item.progress != null) "Resume" else "Play", Icons.play, left) { play(PlayRequest(item.playTarget)) })
+            if (item.resumeSeconds > 0) add(Act("Start again", Icons.restart) { play(PlayRequest(item.playTarget, startAt = 0.0)) })
         }
-        add(Act(if (listed) "Remove from My List" else "Add to My List", if (listed) Icons.Filled.Check else Icons.Filled.Add) { Doing.list(env, target, !listed) })
-        if (o.resume) add(Act("Remove from Continue Watching", Icons.Outlined.RemoveCircleOutline) {
+        add(Act(if (listed) "Remove from My List" else "Add to My List", if (listed) Icons.check else Icons.plus) { Doing.list(env, target, !listed) })
+        if (o.resume) add(Act("Remove from Continue watching", Icons.minusCircle) {
             Changed.gone[item.id] = true
-            Notice.undoable("Removed from Continue Watching", undo = { Changed.gone -= item.id }) {
+            Notice.undoable("Removed from Continue watching", undo = { Changed.gone -= item.id }) {
                 // The row holds what was begun and what comes next; Silo keeps the two apart.
                 runCatching { env.catalog.dismiss(if (item.resumeSeconds <= 0 && item.isEpisode) "next_up" else "continue_watching", item) }
                     .onFailure { Changed.gone -= item.id; Notice.show(NO_REACH) }
             }
         })
-        if (!KidsMode.on) add(Act(if (watched) "Mark as unwatched" else "Mark as watched", if (watched) Icons.Outlined.RadioButtonUnchecked else Icons.Outlined.CheckCircle) {
+        if (!KidsMode.on) add(Act(if (watched) "Mark as unwatched" else "Mark as watched", if (watched) Icons.circle else Icons.checkCircle) {
             if (item.isSeries) Ask.put(seriesWatched(item, !watched) { Doing.watched(env, item, !watched) }) else Doing.watched(env, item, !watched)
         })
         if (offline?.usable == true && !item.isSeries && offline.find(item.id) == null)
-            add(Act("Download", Icons.Outlined.FileDownload) { DownloadAsk.item = item })
-        o.extra.forEach { (label, run) -> add(Act(label, Icons.Outlined.MoreHoriz, run = run)) }
-        if (o.extra.isEmpty() && !KidsMode.on) add(Act("Not interested", Icons.Outlined.Block) {
+            add(Act("Download", Icons.download) { DownloadAsk.item = item })
+        o.extra.forEach { (label, run) -> add(Act(label, Icons.more, run = run)) }
+        if (o.extra.isEmpty() && !KidsMode.on) add(Act("Not interested", Icons.block) {
             Changed.hidden[target] = true
             Notice.undoable("Hidden from your recommendations", undo = { Changed.hidden -= target }) {
                 runCatching { env.catalog.setNotInterested(target, true); app.aurora.touch.library.Books.forget() }
                     .onFailure { Changed.hidden -= target; Notice.show(NO_REACH) }
             }
         })
-        add(Act("Details", Icons.Outlined.Info) { nav.open(Page.Title(target, item.title)) })
+        add(Act("Details", Icons.info) { nav.open(Page.Title(target, item.title)) })
     }
 }
 
@@ -199,10 +188,10 @@ private fun MenuSheet(o: CardMenu.Open) {
             val img = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl ?: item.stillUrl else item.backdropUrl ?: item.posterUrl
             Art(env.catalog.imageUrl(img), "", Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.35f to Color(0x26000000), 1f to G.surface)))
-            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 6.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 8.dp)) {
                 TitleArt(item, env.catalog::imageUrl, height = 56.dp, maxWidth = 220.dp)
                 val line = if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title).joinToString("  ") else factsLine(item)
-                if (line.isNotBlank()) T(line, Type.meta, Modifier.padding(top = 6.dp), maxLines = 1)
+                if (line.isNotBlank()) T(line, Type.meta, Modifier.padding(top = 8.dp), maxLines = 1)
             }
         }
     }
@@ -215,16 +204,16 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Box {
+            Box(Modifier.fillMaxWidth()) {
                 head()
-                Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x99FFFFFF)))
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(G.rSmall)).background(G.ink.copy(alpha = 0.5f)))
             }
             Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
                 acts.forEach { a ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button) {
                             haptic.choice()
                             // The sheet leaves first, so what follows is seen.
                             scope.launch { state.hide() }.invokeOnCompletion { onClose(); a.run() }
@@ -232,7 +221,7 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(a.icon, null, Modifier.size(24.dp), tint = if (a.danger) G.alert else G.ink)
-                        Gap(w = 18.dp)
+                        Gap(w = 16.dp)
                         T(a.label, Type.title, Modifier.weight(1f), color = if (a.danger) G.alert else G.ink, weight = FontWeight.Medium, maxLines = 2)
                         a.sub?.let { T(it, Type.meta, Modifier.padding(start = 12.dp), color = G.muted, maxLines = 1) }
                     }
@@ -261,8 +250,8 @@ object Ask {
         val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         fun leave(then: () -> Unit) { scope.launch { state.hide() }.invokeOnCompletion { if (now === q) now = null; then() } }
-        ModalBottomSheet(onDismissRequest = { now = null }, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ModalBottomSheet(onDismissRequest = { now = null }, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(q.title, Type.lead)
                 q.text?.let { T(it, Type.body) }
                 Gap(h = 8.dp)
@@ -276,13 +265,13 @@ object Ask {
 /** A button as wide as its place: white for the main one, red letters for one that deletes. */
 @Composable
 fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false, danger: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val fg = when { primary -> Color.Black; danger -> G.alert; else -> G.ink }
+    val fg = when { primary -> G.onMain; danger -> G.alert; else -> G.ink }
     Row(
         modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = text }
-            .clip(RoundedCornerShape(27.dp)).background(if (primary) G.ink else Color(0x1FF5F5F2)).heightIn(min = 54.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+            .clip(CircleShape).background(if (primary) G.main else G.fill(0.12f)).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = fg); Gap(w = 10.dp) }
+        if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = fg); Gap(w = 8.dp) }
         T(text, Type.title, color = fg, weight = FontWeight.SemiBold, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
@@ -292,8 +281,8 @@ fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false
 fun MoreDots(label: String, modifier: Modifier = Modifier, onTap: () -> Unit) {
     // The mark is small, the target is not.
     Box(modifier.size(48.dp).clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.MoreVert, null, Modifier.size(18.dp), tint = Color.White)
+        Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
+            Icon(Icons.moreUp, null, Modifier.size(18.dp), tint = Color.White)
         }
     }
 }

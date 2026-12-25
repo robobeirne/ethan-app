@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,9 +32,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -110,7 +109,7 @@ fun RowScreen(sectionId: String, name: String, width: Int) {
         }
     }
     SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar(name)
+        BackBar(app.aurora.silo.look.RowNames.plain(name))
         PagedGrid(pager, width, rememberLazyGridState())
     } }
 }
@@ -148,7 +147,7 @@ fun PagedGrid(
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), state = state, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
-        horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
         // The grid's own actions (Remove from history) join the card's menu.
@@ -161,7 +160,7 @@ fun PagedGrid(
         pager.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 T(e, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
-                Gap(h = 10.dp)
+                Gap(h = 8.dp)
                 app.aurora.touch.design.PillButton("Try again", onClick = { scope.launch { pager.more() } })
             }
         } }
@@ -184,15 +183,15 @@ fun EmptyNote(head: String, line: String, modifier: Modifier = Modifier) {
 /** A chip as the TV draws them: white when chosen, a faint fill otherwise, with a chevron when it opens a list. */
 @Composable
 fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = CircleShape
     Row(
-        Modifier.heightIn(min = 36.dp).clip(shape).background(if (selected) G.ink else Color(0x1FFFFFFF)).border(1.dp, if (selected) Color.Transparent else Color(0x1FFFFFFF), shape)
+        Modifier.heightIn(min = 36.dp).clip(shape).background(if (selected) G.ink else G.fill(0.10f))
             .clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected; contentDescription = label }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        T(label, Type.meta, color = if (selected) Color.Black else G.ink, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-        if (opens) { Gap(w = 4.dp); Icon(Icons.Filled.ExpandMore, null, Modifier.size(16.dp), tint = if (selected) Color.Black else G.ink) }
+        T(label, Type.meta, color = if (selected) G.ground else G.ink, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        if (opens) { Gap(w = 4.dp); Icon(Icons.chevronDown, null, Modifier.size(16.dp), tint = if (selected) G.ground else G.ink) }
     }
 }
 
@@ -203,16 +202,16 @@ fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?,
     if (title == null) return
     ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-            T(title, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            T(title, Type.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 items(options, key = { it.second }) { (k, label) ->
                     val on = k == current
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.padding(horizontal = 20.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         T(label, Type.body, Modifier.weight(1f), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null)
-                        if (on) Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = G.accent)
+                        if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.accent)
                     }
                 }
             }
@@ -242,8 +241,8 @@ fun BrowseScreen(initial: BrowseFilter, width: Int) {
     val genres = (facets.state as? Load.Done)?.value?.genres.orEmpty()
     val scoreName = SCORE_RANGES.firstOrNull { it.first == f.minImdb && it.second == f.maxImdb }?.third ?: "Any score"
     SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar(f.title ?: "Browse")
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BackBar(app.aurora.silo.look.RowNames.plain(f.title ?: "Browse"))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Sort: $sortName", opens = true) { open = "sort" }
             Chip(if (f.watched == "all") "Watched" else watchedNames.first { it.first == f.watched }.second, selected = f.watched != "all", opens = true) { open = "watched" }
             Chip(if (f.minImdb == null && f.maxImdb == null) "IMDb score" else "IMDb $scoreName", selected = f.minImdb != null || f.maxImdb != null, opens = true) { open = "score" }

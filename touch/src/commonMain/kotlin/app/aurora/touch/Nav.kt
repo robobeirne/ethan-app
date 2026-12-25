@@ -49,6 +49,8 @@ sealed interface Page {
     @Serializable data object ComingUp : Page
     /** Silo's inbox for this profile. */
     @Serializable data object Notifications : Page
+    /** The places a child chooses from. */
+    @Serializable data object Places : Page
     /** What this profile watched, and the titles it hid. */
     @Serializable data object History : Page
     /** One person and everything of theirs on the server. */
@@ -144,6 +146,9 @@ val LocalNav = staticCompositionLocalOf<Nav> { error("No Nav") }
 /** The system's way back: Android's key and swipe, iOS's swipe from the edge. [drag] follows a held swipe. */
 @Composable
 expect fun SystemBack(enabled: Boolean, drag: BackDrag, onBack: () -> Unit)
+
+/** A film's own page and the Lounge's games take the whole screen, with the lights down. */
+val Page.dark: Boolean get() = this is Page.Title || this is Page.Lounge
 
 /** True inside a [Page.Place]: the place then wears a Back arrow beside its name. */
 val LocalAsPage = staticCompositionLocalOf { false }

@@ -1,9 +1,10 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.aurora.touch.design.OnStage
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import app.aurora.touch.design.FactsLine
@@ -34,13 +35,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -113,15 +107,15 @@ fun HomeScreen(width: Int) {
                 val card = cardWidthDp(width).dp
                 CompositionLocalProvider(LocalTopTen provides topTen) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        if (featured != null) item(key = "billboard") { Box { Billboard(featured, width); if (!isWide(width)) TopDoors(Modifier) } }
+                        if (featured != null) item(key = "billboard") { Box { Billboard(featured, width); if (!isWide(width) && !G.spec.framed) TopDoors(Modifier) } }
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
                         // What was begun stands right under the picture; the way to everything comes after it.
                         val (begun, rest) = sections.partition { it.isResumeRow || it.isNextUpRow }
                         items(begun, key = { it.id }) { sec -> SectionRow(sec, false, card) }
                         item(key = "pills") {
-                            Row(Modifier.padding(top = 22.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillButton("All films", Icons.Filled.GridView, onClick = { nav.openLibrary(Tab.Films, app.aurora.silo.discover.LibraryTabs.ALL) })
-                                PillButton("All series", Icons.Filled.GridView, onClick = { nav.openLibrary(Tab.Series, app.aurora.silo.discover.LibraryTabs.ALL) })
+                            Row(Modifier.padding(top = 24.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PillButton("All films", Icons.grid, onClick = { nav.openLibrary(Tab.Films, app.aurora.silo.discover.LibraryTabs.ALL) })
+                                PillButton("All series", Icons.grid, onClick = { nav.openLibrary(Tab.Series, app.aurora.silo.discover.LibraryTabs.ALL) })
                             }
                         }
                         items(rest, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
@@ -158,10 +152,11 @@ internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp) {
 /**
  * The billboard. On a phone: the art over the top half, the name, one line and one button, so the
  * first row shows without a scroll. The whole picture opens the title's page; a hold opens its
- * menu. On a tablet the words sit over the art's faded left side, as on the TV.
+ * menu. On a tablet the words sit over the art's faded left side, as on the TV. [head] is the room
+ * a page's own name and tabs take over it: a framed picture hangs under them.
  */
 @Composable
-fun Billboard(item: Item, width: Int) {
+fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val wide = isWide(width)
@@ -172,46 +167,86 @@ fun Billboard(item: Item, width: Int) {
     val word = if (item.progress != null) "Resume" else "Play"
     if (wide) {
         val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
+        val shape = RoundedCornerShape(G.rPanel)
+        val edge = G.frame
+        if (G.spec.framed) { OnStage { Column {
+            Box(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = G.gutter, top = 16.dp + head).fillMaxWidth().heightIn(min = 340.dp).aspectRatio(2.3f)
+                .clip(shape).background(G.surface).then(if (edge != null) Modifier.border(2.dp, edge, shape) else Modifier)) {
+                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, onMood = Aura::take)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.94f), 0.3f to G.artShade.copy(alpha = 0.72f), 0.72f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.6f))))
+                WideWords(item, word, inList, play, info, Modifier.align(Alignment.BottomStart).padding(24.dp))
+            }
+            if (head > 0.dp) Gap(h = 12.dp)
+        } }; return }
         Box(Modifier.fillMaxWidth().heightIn(min = 380.dp).aspectRatio(2.1f)) {
             // The art fades out to its left and below, so the sky behind runs on under it with no edge.
             Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxSize()
                 .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.6f), 0.7f to Color.Black))
                 .fade(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent))) {
-                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
+                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
+                if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = G.gutter + 8.dp, bottom = 12.dp).widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TitleArt(item, env.catalog::imageUrl, height = 88.dp, maxWidth = 340.dp)
-                BillboardLine(item, center = false)
-                (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 2) }
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillButton(word, Icons.Filled.PlayArrow, onClick = play, primary = true)
-                    PillButton("More info", Icons.Outlined.Info, onClick = info)
-                    PillButton("My List", if (inList) Icons.Filled.Check else Icons.Filled.Add, active = inList, label = if (inList) "Remove from My List" else "Add to My List",
-                        onClick = { Doing.list(env, item.detailTarget, !inList) })
-                }
-            }
+            WideWords(item, word, inList, play, info, Modifier.align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp))
         }
         return
     }
     val high = screenHigh()
+    val framed = G.spec.framed
+    val frame = RoundedCornerShape(G.rPanel)
+    val line = G.frame
     // The button and the line keep their size at any text size; the picture takes what is left of two thirds.
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = (high * 0.565f).dp).origin().tap("More info", { CardMenu.open(item, resume = item.progress != null) }, info), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.matchParentSize().fade(Brush.verticalGradient(0.52f to Color.Black, 0.82f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent))) {
-                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
+        if (framed) {
+            // A look with walls of its own hangs the picture in a frame and shows its room around it.
+            if (head == 0.dp) TopDoors(Modifier, name = env.brandName) else Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(head))
+            OnStage {
+                Box(Modifier.padding(horizontal = G.gutter).fillMaxWidth().heightIn(min = (high * if (head == 0.dp) 0.44f else 0.36f).dp).origin().tap("More info", { CardMenu.open(item, resume = item.progress != null) }, info)
+                    .clip(frame).background(G.surface).then(if (line != null) Modifier.border(2.dp, line, frame) else Modifier), contentAlignment = Alignment.BottomCenter) {
+                    Art(env.catalog.imageUrl(art), name, Modifier.matchParentSize(), alignment = Alignment.TopCenter, onMood = Aura::take)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.92f))))
+                    Column(Modifier.padding(top = 140.dp, start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        TitleArt(item, env.catalog::imageUrl, height = 84.dp, maxWidth = 280.dp, center = true)
+                        Gap(h = 12.dp)
+                        BillboardLine(item, center = true)
+                    }
+                }
             }
-            // A shade under the status bar, so the clock and the buttons read on a bright picture.
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x73000000), 0.22f to Color.Transparent)))
+        } else Box(Modifier.fillMaxWidth().heightIn(min = (high * 0.565f).dp).origin().tap("More info", { CardMenu.open(item, resume = item.progress != null) }, info), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.matchParentSize().fade(Brush.verticalGradient(0.52f to Color.Black, 0.82f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent))) {
+                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
+                if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
+            }
+            // A shade under the status bar, so the clock and the buttons read on a bright picture; the northern light runs through it.
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0xA6060A12), 0.3f to Color.Transparent)))
+            Box(Modifier.matchParentSize()) { app.aurora.touch.design.LightOver() }
             Column(Modifier.padding(top = 140.dp, start = G.gutter, end = G.gutter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 TitleArt(item, env.catalog::imageUrl, height = 92.dp, maxWidth = 300.dp, center = true)
-                Gap(h = 14.dp)
+                Gap(h = 12.dp)
                 BillboardLine(item, center = true)
             }
         }
-        Gap(h = 18.dp)
+        Gap(h = 16.dp)
         PlayPill(word, Modifier.padding(horizontal = G.gutter).fillMaxWidth(), onClick = play)
-        Gap(h = 14.dp)
+        Gap(h = 12.dp)
+    }
+}
+
+/** The billboard's words on a tablet: the name, one line, the story and three buttons. */
+@Composable
+private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Unit, info: () -> Unit, modifier: Modifier) {
+    val env = LocalEnv.current
+    Column(modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TitleArt(item, env.catalog::imageUrl, height = 88.dp, maxWidth = 340.dp)
+        BillboardLine(item, center = false)
+        (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 2) }
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(word, Icons.play, onClick = play, primary = true)
+            PillButton("More info", Icons.info, onClick = info)
+            PillButton("My List", if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List",
+                onClick = { Doing.list(env, item.detailTarget, !inList) })
+        }
     }
 }
 
@@ -237,21 +272,22 @@ private fun BillboardLine(item: Item, center: Boolean) {
     val why = if (rank != null) "Number $rank today" else calloutOf(item)?.short
     if (item.isEpisode) T(listOfNotNull(why, item.episodeLabel, item.title).joinToString("  "), Type.fact, maxLines = 1)
     else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (why != null) T(why, Type.fact, color = G.accent, weight = FontWeight.SemiBold, maxLines = 1)
+        if (why != null) T(why, Type.fact, color = G.ink, weight = FontWeight.SemiBold, maxLines = 1)
         FactsLine(item, center = center && why == null)
     }
 }
 
-/** Over the picture of Home: one tap to what is on this device, and one to You. */
+/** At the top of Home: one tap to what is on this device, and one to You. With [name], the app's name stands at the left. */
 @Composable
-private fun TopDoors(modifier: Modifier) {
+private fun TopDoors(modifier: Modifier, name: String? = null) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val going = rememberOffline()?.mine?.count { it.active } ?: 0
-    Row(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+    Row(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (name != null) T(name, Type.page, Modifier.weight(1f), maxLines = 1) else Spacer(Modifier.weight(1f))
         if (rememberOffline()?.shown == true) Box(Modifier.size(48.dp).tap(if (going > 0) "Downloads, $going on the way" else "Downloads", null) { nav.open(Page.Place(Tab.Downloads)) }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x66101114)).border(1.dp, G.glassLine, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.FileDownload, null, Modifier.size(22.dp), tint = Color.White) }
-            if (going > 0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(10.dp).clip(CircleShape).background(G.accent))
+            Box(Modifier.size(40.dp).clip(CircleShape).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.download, null, Modifier.size(20.dp), tint = G.ink) }
+            if (going > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(G.accent))
         }
         Box(Modifier.size(48.dp).tap("Profile, ${env.store.profile?.name.orEmpty()}", null) { nav.to(Tab.More) }, contentAlignment = Alignment.Center) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center) { T(env.store.profile?.name?.take(1)?.uppercase() ?: "?", Type.title, color = G.onAccent, weight = FontWeight.Bold) }

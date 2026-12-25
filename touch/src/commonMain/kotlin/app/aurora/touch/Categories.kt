@@ -221,7 +221,7 @@ private fun WideTile(name: String, line: String, art: String?, modifier: Modifie
     Box(modifier.size(224.dp, 126.dp).clip(tileShape).background(G.surface).tap("$name, $line", null, onClick)) {
         if (art != null) Art(env.catalog.imageUrl(art) ?: art, name, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to (tint?.copy(alpha = 0.18f) ?: Color(0x22000000)), 1f to Color(0xE6000000))))
-        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
             T(name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
             T(line, Type.caption, color = Color(0xCCFFFFFF), maxLines = 1)
         }
@@ -267,11 +267,11 @@ fun ListScreen(kind: String, id: String, width: Int) {
                         else -> list.items
                     })
                 }
-                BackBar(list.title)
+                BackBar(app.aurora.silo.look.RowNames.plain(list.title))
                 Column(Modifier.padding(horizontal = G.gutter)) {
                     listOfNotNull(if (asked != null) "Whole server" else titlesLabel(list.items.size), list.blurb).joinToString("  ·  ").let { T(it, Type.meta, color = G.inkDim, maxLines = 2) }
                 }
-                Row(Modifier.padding(horizontal = G.gutter, vertical = 6.dp)) {
+                Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
                     Chip("Sort: " + (sorts.firstOrNull { it.first == sort }?.second ?: ""), opens = true) { choosing = true }
                 }
                 PagedGrid(pager, width, rememberLazyGridState(), caption = { listCaption(it, sort, d) })

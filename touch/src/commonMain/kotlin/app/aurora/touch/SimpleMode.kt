@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -89,19 +87,19 @@ fun SimpleShell() {
                 is Load.Done -> {
                     val items = remember(s.value, at) { easyItems(s.value, at) }
                     key(at) {
-                        LazyColumn(Modifier.fillMaxSize().widthIn(max = 640.dp), rememberLazyListState(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                        LazyColumn(Modifier.fillMaxSize().widthIn(max = 640.dp), rememberLazyListState(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             item(key = "hello") {
                                 Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 16.dp)) {
-                                    T(env.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.display, size = 34.sp)
+                                    T(env.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.display, size = 40.sp)
                                     T("Tap a picture to watch it.", Type.body, size = 20.sp)
                                 }
                             }
-                            if (items.isEmpty()) item(key = "none") { T(if (at == Easy.CarryOn) "Nothing begun yet. Tap Films or Series below." else "Nothing here yet.", Type.lead, size = 24.sp) }
+                            if (items.isEmpty()) item(key = "none") { T(if (at == Easy.CarryOn) "Nothing begun yet. Tap Films or Series below." else "Nothing here yet.", Type.lead, size = 28.sp) }
                             items(items, key = { it.id }) { EasyCard(it) }
                             item(key = "leave") {
-                                Row(Modifier.heightIn(min = 56.dp).clickable(role = Role.Button) { asking = true }.semantics { contentDescription = "Grown-ups" }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Lock, null, Modifier.size(22.dp), tint = G.muted)
-                                    Gap(w = 10.dp)
+                                Row(Modifier.heightIn(min = 56.dp).clickable(role = Role.Button) { asking = true }.semantics { contentDescription = "Grown-ups" }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.lock, null, Modifier.size(22.dp), tint = G.muted)
+                                    Gap(w = 8.dp)
                                     T("Grown-ups", Type.title, color = G.muted, size = 20.sp)
                                 }
                             }
@@ -110,14 +108,14 @@ fun SimpleShell() {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(G.surface).windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().background(G.surface).windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Easy.entries.forEach { e ->
                 val on = e == at
                 Box(
                     Modifier.weight(1f).heightIn(min = 68.dp).clickable(role = Role.Tab) { at = e }.semantics { selected = on; contentDescription = e.word }
-                        .clip(RoundedCornerShape(18.dp)).background(if (on) G.ink else Color(0x1FF5F5F2)).padding(horizontal = 6.dp, vertical = 20.dp),
+                        .clip(RoundedCornerShape(G.rPanel)).background(if (on) G.ink else G.fill(0.12f)).padding(horizontal = 8.dp, vertical = 24.dp),
                     contentAlignment = Alignment.Center,
-                ) { T(e.word, Type.lead, color = if (on) Color.Black else G.ink, size = 21.sp, weight = FontWeight.Bold, maxLines = 1) }
+                ) { T(e.word, Type.lead, color = if (on) G.ground else G.ink, size = 20.sp, weight = FontWeight.Bold, maxLines = 1) }
             }
         }
     } }
@@ -141,13 +139,13 @@ private fun EasyCard(item: Item) {
     val env = LocalEnv.current
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     Column(Modifier.fillMaxWidth().tap("Play $name" + (item.episodeLabel?.let { ", $it" } ?: ""), null) { env.start(item, PlayRequest(item.playTarget)) }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rPanel))) {
             Art(env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl), name, Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color(0xE6FFFFFF)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(44.dp), tint = Color.Black) }
+            Box(Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(44.dp), tint = G.onMain) }
             item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth(), height = 7.dp) }
         }
         Gap(h = 12.dp)
-        T(name, Type.headline, size = 26.sp, maxLines = 2)
-        item.episodeLabel?.takeIf { item.isEpisode }?.let { T(it, Type.body, size = 19.sp, maxLines = 1) }
+        T(name, Type.headline, size = 28.sp, maxLines = 2)
+        item.episodeLabel?.takeIf { item.isEpisode }?.let { T(it, Type.body, size = 20.sp, maxLines = 1) }
     }
 }
