@@ -252,6 +252,8 @@ fun WatchedMark(modifier: Modifier) = Box(modifier.cornerShade().padding(8.dp)) 
 /** The colour of the line that shows how far a film is: the film's own light, as in the player. White until it is known. */
 @Composable
 fun filmLine(url: String?): Color {
+    // A look with one line of its own keeps it on every card.
+    if (Look.now.spec.line != null) return G.progress
     if (!app.aurora.tv.ui.theme.Aura.on || Look.now.spec.mono) return Color.White
     val graph = app.aurora.tv.LocalGraph.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
