@@ -415,22 +415,25 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         .playsWith { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }) {
         Backdrop(item.backdropUrl, foot = 0.55f)
         // As the page moves up its words cross the bright part of the picture: the picture steps back to let them read.
+        // How far the page has folded, in pixels. A short page cannot scroll the whole way: its own last step counts as all of it, so nothing hangs half faded.
+        val whole = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
+        val folded = { page.value * (if (page.maxValue > whole * 0.5f && page.maxValue < whole) whole / page.maxValue else 1f) }
         // Its shapes go and its light stays: the film's own colour falls in from the top right, so a page of episodes is never a black one.
         val glow = androidx.compose.ui.graphics.lerp(G.ground, app.aurora.tv.ui.theme.Aura.accent, 0.34f)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (page.value / 200.dp.toPx()).coerceIn(0f, 1f) }.background(G.ground.copy(alpha = 0.96f)).drawBehind {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.background(G.ground.copy(alpha = 0.96f)).drawBehind {
             val at = androidx.compose.ui.geometry.Offset(size.width * 0.86f, -size.height * 0.1f)
             drawRect(Brush.radialGradient(0f to glow, 0.45f to glow.copy(alpha = 0.45f), 1f to androidx.compose.ui.graphics.Color.Transparent, center = at, radius = size.width * 0.78f))
         })
-        app.aurora.tv.ui.theme.Room.Kept { page.value / 400f }
+        app.aurora.tv.ui.theme.Room.Kept { folded() / 400f }
         // Down among the rows the page folds: its words go, and the title stands small at the top.
-        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((page.value - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp) }
+        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp) }
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
           val screenH = maxHeight
           // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
           // episodes sit under the buttons, as on Netflix, Max and Disney+.
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
             // The words stand low on the page, so the picture has the top of it.
-            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - ((page.value - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
+            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - ((folded() - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
             Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - (if (item.isSeries) 96.dp else 84.dp) else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(480.dp), verticalArrangement = Arrangement.Bottom) {
                 TitleArt(item, maxWidth = if (item.isSeries) 380.dp else 480.dp, height = if (item.isSeries) 88.dp else 104.dp, modifier = Modifier.onGloballyPositioned { app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot() })
                 Gap(h = 12.dp)
