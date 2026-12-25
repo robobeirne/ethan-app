@@ -915,7 +915,7 @@ internal fun SettingsPageContent(
                             val other = ch.options.takeIf { it.size == 2 }?.firstOrNull { it.first != ch.current }
                             val says = ch.options.firstOrNull { it.first == ch.current }?.second ?: ch.current
                             Box((if (i == 0) Modifier.focusRequester(first) else Modifier).weight(1f).onFocusChanged { if (it.hasFocus) spot.value = keyed[i] }) {
-                                ChoiceTile(ch.title, says, ch.help, focusRequester = places.getOrPut(keyed[i]) { FocusRequester() }, onClick = { if (other != null) ch.set(other.first) else open = ch }) {
+                                ChoiceTile(ch.title, says, ch.help, focusRequester = remember(places, keyed[i]) { places.getOrPut(keyed[i]) { FocusRequester() } }, onClick = { if (other != null) ch.set(other.first) else open = ch }) {
                                     SettingPicture(Pictured(ch.key, ch.current, says))
                                 }
                             }
