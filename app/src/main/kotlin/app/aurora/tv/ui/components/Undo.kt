@@ -107,7 +107,7 @@ object Undo {
         val ctx = androidx.compose.ui.platform.LocalContext.current
         var gone by remember(now) { mutableStateOf(false) }
         LaunchedEffect(now) {
-            val spoken = ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+            val spoken = readsAloud(ctx)
             if (now != null && !spoken) { delay(STAND_MS); gone = true }
         }
         AnimatedVisibility(now != null && !gone && FocusTrail.panels == 0, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { -it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {

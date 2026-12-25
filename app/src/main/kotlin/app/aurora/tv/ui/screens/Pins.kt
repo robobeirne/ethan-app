@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -186,59 +187,105 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, guard: Settings? = null, r
 }
 
 /**
- * The way back in without the PIN: the password of the account this TV is signed in with. A right one
- * calls [onOpen]. The demo has no account, so it opens at once.
+ * The way back in without the PIN: whoever holds the account this TV is signed in with approves a code on their
+ * phone, or gives its password, on the phone's keys or on these. A right answer calls [onOpen]. The demo has no
+ * account, so it opens at once.
  */
 @Composable
 internal fun ServerCheck(onCancel: () -> Unit, onOpen: () -> Unit) {
+    val graph = LocalGraph.current
+    var password by remember { mutableStateOf(graph.demo) }
+
+    /**
+     * Runs a sign-in. It hands out a new session and forgets who was watching: both are put back at once. Another
+     * account opens nothing, and this TV stays signed in as it was. Answers what to say, or null once it has opened.
+     */
+    suspend fun prove(signIn: suspend () -> app.aurora.silo.TokenPair?): String? {
+        val st = graph.store
+        val who = st.profile; val token = st.profileToken; val account = st.account; val access = st.accessToken; val refresh = st.refreshToken; val server = st.server
+        fun back() { st.accessToken = access; st.refreshToken = refresh; st.account = account; st.server = server }
+        return try {
+            val pair = signIn()
+            if (pair == null) WAITING_YET
+            else {
+                // A server that does not say whose sign-in it was is asked for its profiles: whoever watches here is one of them.
+                val same = pair.user?.let { account == null || it.id == account.id } ?: runCatching { graph.silo.profiles().any { it.id == who?.id } }.getOrDefault(false)
+                if (same) { st.account = pair.user ?: account; null } else { back(); "That is another account. Use the one this TV is signed in with." }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (st.accessToken != access) back(); throw e } finally { if (st.profile != who) st.profile = who; if (st.profileToken != token) st.profileToken = token }
+    }
+
+    BackHandler { onCancel() }
+    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.97f)), contentAlignment = Alignment.Center) {
+        Column(Modifier.modal().width(640.dp).semantics { paneTitle = "Clear the PIN" }) {
+            T("Sign in to clear the PIN", Type.headline)
+            Gap(h = 4.dp)
+            if (password) PasswordCheck(::prove, onOpen, onCancel, onCode = if (graph.demo) null else ({ password = false }))
+            else {
+                T("On your phone, open the link or scan the code, then approve. Use the account this Fire TV is signed in with.", Type.body)
+                Gap(h = 24.dp)
+                CodeCheck(::prove, onOpen) { fr ->
+                    PillButton("Use a password instead", onClick = { password = true }, focusRequester = fr)
+                    PillButton("Go back", onClick = onCancel)
+                }
+            }
+        }
+    }
+}
+
+/** What [ServerCheck] hears while no sign-in has come yet. */
+private const val WAITING_YET = "waiting"
+
+@Composable
+private fun CodeCheck(prove: suspend (suspend () -> app.aurora.silo.TokenPair?) -> String?, onOpen: () -> Unit, others: @Composable (FocusRequester) -> Unit) {
+    val graph = LocalGraph.current
+    val way = rememberCodeWay(graph.store.server.orEmpty(), poll = { ask -> var got: app.aurora.silo.DeviceLoginPoll? = null; val said = prove { ask().also { got = it }.tokens }; got!! to said?.takeIf { it != WAITING_YET } }) { onOpen() }
+    CodeSteps(way, others)
+}
+
+@Composable
+private fun PasswordCheck(prove: suspend (suspend () -> app.aurora.silo.TokenPair?) -> String?, onOpen: () -> Unit, onCancel: () -> Unit, onCode: (() -> Unit)?) {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf(graph.store.account?.username.orEmpty()) }
     var pass by remember { mutableStateOf("") }
     var at by remember { mutableStateOf(if (user.isEmpty()) 0 else 1) }
     var shown by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val key = remember { FocusRequester() }
-    BackHandler { onCancel() }
+    val way = remember { FocusRequester() }
     fun check() {
         if (busy) return
         if (graph.demo) { onOpen(); return }
         if (user.isBlank() || pass.isEmpty()) { error = "Type the username and the password first."; return }
         busy = true; error = null
         scope.launch {
-            // A sign-in hands out a new session and forgets who was watching: both are put back at once.
-            // Another account's password opens nothing: this TV stays signed in as it was.
-            val st = graph.store
-            val who = st.profile; val token = st.profileToken; val account = st.account; val access = st.accessToken; val refresh = st.refreshToken
-            fun back() { st.accessToken = access; st.refreshToken = refresh; st.account = account }
-            try {
-                graph.silo.login(st.server.orEmpty(), user.trim(), pass)
-                if (account == null || st.account?.id == account.id) onOpen()
-                else { back(); error = "That is another account. Use the one this TV is signed in with." }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            try { error = prove { graph.silo.login(graph.store.server.orEmpty(), user.trim(), pass) }; if (error == null) onOpen() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 error = if (e is SiloException && (e.status == 401 || e.status == 400)) "That username and password don’t match." else friendly(e)
-            } finally { st.profile = who; st.profileToken = token; busy = false }
+            } finally { busy = false }
         }
     }
-    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.97f)), contentAlignment = Alignment.Center) {
-        Column(Modifier.modal().width(640.dp)) {
-            T("Sign in to clear the PIN", Type.headline)
-            Gap(h = 4.dp)
-            T(if (graph.demo) "The demo has no account. Choose Clear the PIN." else "Use the username and password you use for Silo.", Type.body)
-            Gap(h = 16.dp)
-            SignInFields(user, pass, at, shown, onField = { at = it })
-            Gap(h = 12.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Keyboard(onKey = { if (at == 0) user += it else pass += it }, onBackspace = { if (at == 0) user = user.dropLast(1) else pass = pass.dropLast(1) }, extended = true, firstKey = key)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(if (busy) "Checking…" else if (at == 0) "Next" else "Clear the PIN", onClick = { if (at == 0 && !graph.demo) at = 1 else check() })
-                    PillButton(if (shown) "Hide password" else "Show password", if (shown) Icons.eyeOff else Icons.eye, onClick = { shown = !shown })
-                    PillButton("Go back", onClick = onCancel)
-                }
-            }
-            Box(Modifier.height(32.dp), contentAlignment = Alignment.BottomStart) { error?.let { T(it, Type.meta, color = G.alert) } }
+    BackHandler(enabled = phone) { phone = false }
+    T(if (graph.demo) "The demo has no account. Choose Clear the PIN." else "Use the username and password you use for Silo.", Type.body)
+    Gap(h = 16.dp)
+    SignInFields(user, pass, at, shown, onField = { at = it })
+    Gap(h = 12.dp)
+    if (phone) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        PhoneSignIn { u, p -> user = u; pass = p; at = 1; phone = false; check() }
+        PillButton("Use the TV’s keyboard", onClick = { phone = false }, focusRequester = way)
+    } else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Keyboard(onKey = { if (at == 0) user += it else pass += it }, onBackspace = { if (at == 0) user = user.dropLast(1) else pass = pass.dropLast(1) }, extended = true, firstKey = key)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton(if (busy) "Checking…" else if (at == 0) "Next" else "Clear the PIN", onClick = { if (at == 0 && !graph.demo) at = 1 else check() })
+            PillButton(if (shown) "Hide password" else "Show password", if (shown) Icons.eyeOff else Icons.eye, onClick = { shown = !shown })
+            if (!graph.demo) PillButton("Type on your phone", Icons.phone, onClick = { phone = true })
+            if (onCode != null) PillButton("Use a code", onClick = onCode)
+            PillButton("Go back", onClick = onCancel)
         }
     }
-    LaunchedEffect(Unit) { key.focusSoon() }
+    Box(Modifier.height(32.dp), contentAlignment = Alignment.BottomStart) { error?.let { T(it, Type.meta, color = G.alert) } }
+    LaunchedEffect(phone) { if (phone) way.focusSoon() else key.focusSoon() }
 }

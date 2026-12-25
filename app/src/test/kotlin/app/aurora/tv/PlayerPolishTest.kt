@@ -189,7 +189,7 @@ class PlayerPolishTest {
         snap("182-intro-skipped-undo")
         click("Watch the intro", after = 1200)
         assertFalse(has("Intro skipped"))
-        assertTrue("back in the intro, with the button to leave it", has("Skip Intro"))
+        assertTrue("back in the intro, with the button to leave it", has("Skip intro"))
     }
 
     @Test fun theButtonsUseSilosOwnIntervals() {

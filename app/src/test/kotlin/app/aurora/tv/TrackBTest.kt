@@ -297,8 +297,10 @@ class TrackBTest {
         show(Route.Player(app.aurora.silo.PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info), 1500)
         listOf("Speed", "Voices", "Picture", "Sleep timer", "Stream").forEach { assertTrue("$it is a part", exact(it) == 1) }
-        assertTrue("focus starts on the speed in use: ${focusedLabel()}", focusedLabel() == "Normal")
+        assertTrue("focus starts on the parts: ${focusedLabel()}", focusedLabel().startsWith("Speed"))
         assertFalse("another part's choices wait until it is opened", has("End of film"))
+        keys(listOf(Key.DirectionDown), 600)
+        assertEquals("Down is the speed in use", "Normal", focusedLabel())
         keys(listOf(Key.DirectionLeft), 600)
         assertEquals("Left moves along the speeds", "0.75×", focusedLabel())
         keys(listOf(Key.DirectionUp), 600)

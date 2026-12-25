@@ -81,7 +81,12 @@ class Settings(private val prefs: SharedPreferences) {
      */
     var ownSound by Pref(true)
     /** No focus zoom, drifting artwork or autoplaying previews. */
+    /** The part of the player's Playback sheet used last, by its name: the sheet opens there. */
+    var playbackPart by Pref("Speed")
     var reduceMotion by Pref(false)
+    /** How large the app's letters are, as TextSize keys them, and whether quiet words, lines and rings stand out more. */
+    var textSize by Pref("normal")
+    var strongContrast by Pref(false)
     /** The focus halo and the rail's marker take the colour of the artwork in focus. */
     var artColour by Pref(true)
     /** "aurora": northern light on every ground and a green accent. "classic": the plain ground and red accent of every release before 0.35. */

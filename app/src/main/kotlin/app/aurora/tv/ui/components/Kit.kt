@@ -367,15 +367,41 @@ private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusReque
     }
 }
 
-/** A short confirmation at the bottom of the screen, such as "Added to My List". */
+/** True while a screen reader such as VoiceView runs: what goes by itself then waits longer, or stays. */
+fun readsAloud(context: android.content.Context): Boolean =
+    context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+
+/** A short confirmation at the bottom of the screen, such as "Added to My List". It stands for as long as its words take to read. */
 object Toast {
     var message by androidx.compose.runtime.mutableStateOf<String?>(null)
         private set
     private var serial by androidx.compose.runtime.mutableIntStateOf(0)
-    private var standMs = 2500L
+    /** True while the message waits for a key. */
+    private var waits = false
+    private var since = 0L
+    /** For how long its caller asked it to stand, where that is a matter of more than its words. */
+    private var asked: Long? = null
 
-    /** Puts [text] up for [ms]. */
-    fun show(text: String, ms: Long = 2500L) { message = text; standMs = ms; serial++ }
+    /** Two seconds to look down and a third of a second a word, nine at most. A screen reader takes about twice as long, after what it was saying. */
+    fun time(text: String, spoken: Boolean): Long {
+        val words = text.split(' ', '\n').count { it.isNotBlank() }
+        return if (spoken) (4000L + 600L * words).coerceAtMost(20_000L) else (2000L + 350L * words).coerceAtMost(9_000L)
+    }
+
+    /** Puts [text] up for as long as it takes to read, or for exactly [ms]. */
+    fun show(text: String, ms: Long? = null) = put(text, false, ms)
+
+    /** Something stopped the film: [text] stands until a key is pressed, because nobody may be looking when it comes. */
+    fun stay(text: String) = put(text, true, null)
+
+    private fun put(text: String, stays: Boolean, ms: Long?) {
+        message = text; asked = ms; waits = stays; since = android.os.SystemClock.uptimeMillis(); serial++
+    }
+
+    /** A key was pressed. A message that waited for one goes, once it has stood as long as any other would. */
+    fun key() {
+        if (message != null && waits) { waits = false; serial++ }
+    }
 
     /** Takes [text] down early, if it is still the one up. */
     fun hide(text: String) { if (message == text) message = null }
@@ -383,16 +409,23 @@ object Toast {
     @Composable
     fun Host() {
         val text = message
-        androidx.compose.runtime.LaunchedEffect(serial) { if (message != null) { kotlinx.coroutines.delay(standMs); message = null } }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(serial) {
+            val said = message ?: return@LaunchedEffect
+            if (waits) return@LaunchedEffect
+            val stood = android.os.SystemClock.uptimeMillis() - since
+            kotlinx.coroutines.delay(((asked ?: time(said, readsAloud(context))) - stood).coerceAtLeast(0L))
+            message = null
+        }
         androidx.compose.animation.AnimatedVisibility(
             text != null,
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
         ) {
             Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
                 Box(
-                    Modifier.background(G.panel, RoundedCornerShape(G.rCard)).padding(horizontal = 24.dp, vertical = 8.dp)
+                    Modifier.widthIn(max = 720.dp).background(G.panel, RoundedCornerShape(G.rCard)).padding(horizontal = 24.dp, vertical = 8.dp)
                         .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
-                ) { T(text ?: "", Type.label) }
+                ) { T(text ?: "", Type.label, align = androidx.compose.ui.text.style.TextAlign.Center) }
             }
         }
     }

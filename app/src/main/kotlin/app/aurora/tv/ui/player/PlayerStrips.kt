@@ -35,6 +35,17 @@ import androidx.compose.ui.unit.dp
 import app.aurora.silo.Chapter
 import app.aurora.silo.Item
 import app.aurora.tv.LocalGraph
+import app.aurora.tv.ui.screens.spokenEpisode
+import app.aurora.tv.ui.screens.marked
+import app.aurora.tv.ui.components.mark
+import app.aurora.tv.ui.components.MenuAction
+import app.aurora.tv.ui.components.Icons
+import app.aurora.tv.ui.components.Icon
+import app.aurora.tv.ui.components.CornerMark
+import app.aurora.tv.ui.components.ActionPanel
+import app.aurora.silo.WatchState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.rememberCoroutineScope
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.CardRow
 import app.aurora.tv.ui.components.Focusable
@@ -47,6 +58,7 @@ import app.aurora.tv.ui.components.ProgressLine
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.components.rememberLoader
+import app.aurora.tv.ui.components.runtimeText
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
@@ -76,7 +88,7 @@ private fun OnTheMargin(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
+internal fun EpisodesStrip(w: Item, onPick: (id: String, startAt: Double?) -> Unit) {
     val graph = LocalGraph.current
     val seriesId = w.seriesId ?: return
     // Every season, not only this one: the chips switch without leaving the player.
@@ -86,6 +98,10 @@ internal fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
     val fr = remember { FocusRequester() }
     var placed by remember { mutableStateOf(false) }
     val chip = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    // What was ticked or unticked here, over what the server said when the row was read.
+    var marks by remember(seriesId) { mutableStateOf(mapOf<String, Boolean>()) }
+    var menu by remember { mutableStateOf<Item?>(null) }
     val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(430.dp).background(easedShade(G.artShade, 0.96f)))
@@ -110,24 +126,28 @@ internal fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
                         LaunchedEffect(Unit) { fr.focusSoon() }
                     }
                     is Load.Ready -> {
-                        val episodes = l.value
+                        val episodes = l.value.map { it.marked(marks[it.id]) }
                         val current = episodes.indexOfFirst { it.id == w.id }.let { if (it < 0) 0 else it }
                         // The card in focus speaks for the row: its story is told once, whole, under all of them.
-                        var told by remember(episodes) { mutableIntStateOf(current) }
+                        var told by remember(l.value) { mutableIntStateOf(current) }
                         fun hides(ep: Item) = spoilerSafe && spoils(if (ep.seasonNumber == null) ep.copy(seasonNumber = season) else ep, w)
                         Column {
                             OnTheMargin {
                                 CardRow(Modifier.focusRestorer(fr), state = rememberLazyListState(current), contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
                                     itemsIndexed(episodes, key = { _, it -> it.id }) { i, ep ->
                                         Column(Modifier.width(EPISODE_W)) {
-                                            Focusable({ onPick(ep.id) }, Modifier.width(EPISODE_W).height(EPISODE_W * 9 / 16), RoundedCornerShape(G.cardRadius), scale = 1f, focusRequester = if (i == current) fr else null, onFocus = { if (it) told = i },
-                                                label = "Episode ${ep.episodeNumber ?: ""}, ${ep.title}" + if (ep.id == w.id) ", now playing" else "") {
+                                            Focusable({ onPick(ep.id, null) }, Modifier.width(EPISODE_W).height(EPISODE_W * 9 / 16), RoundedCornerShape(G.cardRadius), scale = 1f, focusRequester = if (i == current) fr else null, onFocus = { if (it) told = i }, onLongClick = { menu = ep },
+                                                label = spokenEpisode(ep) + if (ep.id == w.id) ", now playing" else "") {
                                                 Art(ep.stillUrl ?: ep.backdropUrl, Modifier.fillMaxSize(), obscure = hides(ep))
                                                 if (ep.id == w.id) NowMark("Now playing", Modifier.align(Alignment.TopStart))
                                                 ep.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+                                                if (ep.played) CornerMark(Modifier.align(Alignment.TopEnd)) { Icon(Icons.check, 11.dp, Color.White) }
                                             }
                                             Gap(h = 8.dp)
-                                            T("${ep.episodeNumber ?: ""}. ${ep.title}", Type.label, color = if (i == told) G.onArt else G.onArtDim, maxLines = 1)
+                                            Row {
+                                                T("${ep.episodeNumber ?: ""}. ${ep.title}".removePrefix(". "), Type.label, Modifier.weight(1f).alignByBaseline(), color = if (i == told) G.onArt else G.onArtDim, maxLines = 1)
+                                                runtimeText(ep.totalSeconds).takeIf { it.isNotBlank() }?.let { Gap(w = 8.dp); T(it, Type.caption, Modifier.alignByBaseline(), color = G.onArtDim, maxLines = 1) }
+                                            }
                                         }
                                     }
                                 }
@@ -142,6 +162,20 @@ internal fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
             }
         }
     }
+    // The same list as on the title page, less what leads away from the film.
+    val m = menu
+    ActionPanel(m, m?.let { ep ->
+        val on = !ep.played
+        listOfNotNull(
+            MenuAction(if (ep.id == w.id) "Back to the film" else if (ep.progress != null) "Resume ${ep.episodeLabel ?: "this episode"}" else "Play ${ep.episodeLabel ?: "this episode"}", Icons.play) { onPick(ep.id, null) },
+            if (ep.id != w.id && ep.progress != null) MenuAction("Start from the beginning", Icons.toStart) { onPick(ep.id, 0.0) } else null,
+            MenuAction(if (on) "Mark as watched" else "Mark as unwatched", Icons.check, apart = true) {
+                mark(scope, graph.catalog, on, if (on) "Marked as watched" else "Marked as unwatched", { WatchState.of(graph.catalog, ep) }, { graph.catalog.setWatched(ep.id, on) }) { undone ->
+                    marks = if (undone) marks - ep.id else marks + (ep.id to on)
+                }
+            },
+        )
+    }.orEmpty()) { menu = null }
 }
 
 /**

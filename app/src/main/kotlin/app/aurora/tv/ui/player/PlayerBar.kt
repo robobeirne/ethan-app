@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -152,7 +153,7 @@ internal fun AnimatedVisibilityScope.Controls(
     channel: Channel? = null, onSurf: (Boolean) -> Unit = {},
     playFocus: FocusRequester, scrubFocus: FocusRequester, back: Double, forward: Double,
     onPlayPause: () -> Unit, onScrub: (Double?) -> Unit, onCommitScrub: () -> Unit,
-    onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onUp: (() -> Unit)? = null, onStrip: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
+    onPanel: (Panel) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onSleep: () -> Unit = {}, onUp: (() -> Unit)? = null, onStrip: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
     /** Up from the buttons, where a button stands on the film above them. */
     onSkip: (() -> Unit)? = null,
     /** True while the line on what Down brings is still worth its room. */
@@ -193,21 +194,30 @@ internal fun AnimatedVisibilityScope.Controls(
                             val go = when (ev.key.nativeKeyCode) { AKey.KEYCODE_DPAD_DOWN -> onMore; AKey.KEYCODE_DPAD_UP -> onSkip; else -> null }
                             if (go == null) false
                             else { if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) go(); true }
-                        }.focusGroup(),
+                        }.fillMaxWidth().focusGroup(),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         val runs = e.playing || (e.wantsPlay && e.buffering)
-                        Focusable(onPlayPause, Modifier.size(48.dp), CircleShape, scale = 1.08f, ring = false, focusRequester = playFocus, label = if (runs) "Pause" else "Play") { f ->
+                        val sleepFocus = remember { FocusRequester() }
+                        Focusable(onPlayPause, Modifier.focusProperties { left = sleepFocus }.size(48.dp), CircleShape, scale = 1.08f, ring = false, focusRequester = playFocus, label = if (runs) "Pause" else "Play") { f ->
                             Box(Modifier.fillMaxSize().background(if (f) G.focus else G.artFill(0.2f)), contentAlignment = Alignment.Center) { Icon(if (runs) Icons.pause else Icons.play, 24.dp, if (f) G.onFocus else G.onArt) }
                         }
                         Gap(w = 12.dp)
-                        if (hasTracks) BarButton("Sound and subtitles", Icons.subtitles) { onPanel(Panel.Audio) }
-                        if (next != null) BarButton("Next episode".takeIf { next.isEpisode } ?: "Next", Icons.next, onClick = onNext)
-                        if (channel != null) BarButton("Next channel", Icons.next) { onSurf(true) }
-                        if (w.isEpisode) BarButton("Episodes", Icons.episodes) { onPanel(Panel.Episodes) }
-                        if (channel != null) BarButton("Guide", Icons.tv, onClick = onBack)
-                        if (chapters.size > 1 || onStrip != null) BarButton(if (chapters.size > 1) "Chapters" else "Jump to", Icons.grid) { onPanel(Panel.Chapters) }
-                        BarButton("Playback", Icons.speed, value = if (e.speed != 1f) "${fmtSpeed(e.speed)}×" else null) { onPanel(Panel.Speed) }
+                        val words = buildList {
+                            if (hasTracks) add(BarWord("Sound and subtitles", Icons.subtitles) { onPanel(Panel.Audio) })
+                            if (next != null) add(BarWord("Next episode".takeIf { next.isEpisode } ?: "Next", Icons.next, onClick = onNext))
+                            if (channel != null) add(BarWord("Next channel", Icons.next) { onSurf(true) })
+                            if (w.isEpisode) add(BarWord("Episodes", Icons.episodes) { onPanel(Panel.Episodes) })
+                            if (channel != null) add(BarWord("Guide", Icons.tv, onClick = onBack))
+                            if (chapters.size > 1 || onStrip != null) add(BarWord(if (chapters.size > 1) "Chapters" else "Jump to", Icons.grid) { onPanel(Panel.Chapters) })
+                            add(BarWord("Playback", Icons.speed, value = if (e.speed != 1f) "${fmtSpeed(e.speed)}×" else null) { onPanel(Panel.Speed) })
+                        }
+                        // The sleep timer stands alone at the far end, one press Left of Play.
+                        val timer = BarWord(SLEEP_BUTTON, Icons.moon, said = sleep, onClick = onSleep)
+                        val bare = bareWords(words + timer, room = BAR_W - 64.dp)
+                        words.forEach { BarButton(it, bare = it.label in bare) }
+                        Spacer(Modifier.weight(1f))
+                        BarButton(timer, bare = timer.label in bare, focus = sleepFocus, right = playFocus)
                     }
                     // What Down brings: said under the buttons for a moment, the first few times, and never again once Down was pressed.
                     if (hint) {
@@ -240,15 +250,46 @@ private fun FilmName(w: Item, channel: Channel?, modifier: Modifier) {
     }
 }
 
-/** A player button: its icon and its word, bare at rest and white in focus. */
+/** One button of the bar: its word, its picture and what it stands at. [said] is for a screen reader alone. */
+internal class BarWord(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val value: String? = null, val said: String? = null, val onClick: () -> Unit)
+
+/** The name of the button which opens the sleep timer. */
+internal const val SLEEP_BUTTON = "Sleep timer"
+/** From margin to margin. */
+private val BAR_W = 960.dp - G.safeX * 2
+/** What gives up its word first when a row is too full, such as an episode's in the largest letters. The rest keep theirs as long as they can. */
+private val GIVES_UP = listOf(SLEEP_BUTTON, "Chapters", "Jump to", "Episodes", "Guide", "Playback", "Next channel", "Next episode", "Next")
+
+/** The buttons that show their picture alone at rest, so the row fits [room]. In focus each says its word, and the room for the longest is kept. */
 @Composable
-private fun BarButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, onClick: () -> Unit) {
-    Focusable(onClick, Modifier, RoundedCornerShape(50), scale = 1.04f, ring = false, label = listOfNotNull(label, value).joinToString(", ")) { f ->
+internal fun bareWords(words: List<BarWord>, room: androidx.compose.ui.unit.Dp): Set<String> {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = Type.label
+    return remember(words.map { it.label to it.value }, density, style, room) {
+        fun wide(t: String) = with(density) { measurer.measure(t, style, maxLines = 1, softWrap = false).size.width.toDp() } + 8.dp
+        val named = words.associate { it.label to wide(it.label) }
+        // A gap of 4 after each, 12 at each side and 20 for the picture.
+        val fixed = words.sumOf { (48.dp + (it.value?.let(::wide) ?: 0.dp)).value.toDouble() }
+        val bare = LinkedHashSet<String>()
+        for (one in listOf<String?>(null) + GIVES_UP) {
+            if (one != null) { if (one !in named) continue; bare += one }
+            val full = fixed + words.sumOf { if (it.label in bare) 0.0 else named.getValue(it.label).value.toDouble() } + (bare.maxOfOrNull { named.getValue(it).value.toDouble() } ?: 0.0)
+            if (full <= room.value) break
+        }
+        bare
+    }
+}
+
+/** A player button: its icon and its word, bare at rest and white in focus. A [bare] one keeps its word until it is stood on. */
+@Composable
+private fun BarButton(b: BarWord, bare: Boolean = false, focus: FocusRequester? = null, right: FocusRequester? = null) {
+    Focusable(b.onClick, if (right != null) Modifier.focusProperties { this.right = right } else Modifier, RoundedCornerShape(50), scale = 1.04f, ring = false, focusRequester = focus, label = listOfNotNull(b.label, b.value, b.said).joinToString(", ")) { f ->
         val fg = if (f) G.onFocus else G.onArt
         Row(Modifier.background(if (f) G.focus else Color.Transparent).height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, 20.dp, fg); Gap(w = 8.dp)
-            T(label, Type.label, color = fg, maxLines = 1)
-            if (value != null) { Gap(w = 8.dp); T(value, Type.label, color = if (f) G.onFocusDim else G.onArtDim, maxLines = 1) }
+            Icon(b.icon, 20.dp, fg)
+            if (!bare || f) { Gap(w = 8.dp); T(b.label, Type.label, color = fg, maxLines = 1) }
+            if (b.value != null) { Gap(w = 8.dp); T(b.value, Type.label, color = if (f) G.onFocusDim else G.onArtDim, maxLines = 1) }
         }
     }
 }

@@ -48,6 +48,11 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -245,6 +250,9 @@ internal val SHEET_H = 306.dp
 private val AUDIO_DESCRIPTION = Regex("""\b(audio[ -]?descri|described video|descriptive|AD)\b""", RegexOption.IGNORE_CASE)
 
 /** The parts of the Playback sheet, in the order they are listed. */
+/** The time most people set, in minutes. */
+private const val SLEEP_USUAL = 30
+
 enum class PlaybackPart(val label: String) {
     Speed("Speed"), Sound("Voices"), Quality("Quality"), Picture("Picture"), Version("Version"), Next("Autoplay"), Sleep("Sleep timer"), Stream("Stream"), Report("Report")
 }
@@ -287,8 +295,12 @@ internal fun PlaybackPanel(
     /** What the stream carries, in the names on the box. */
     formats: List<String> = emptyList(),
     part: PlaybackPart = PlaybackPart.Speed, onPart: (PlaybackPart) -> Unit = {},
+    /** Focus starts on [part]'s choices, for whoever asked for them by name. Else it starts on the parts, on [part]. */
+    atChoice: Boolean = false,
+    /** Something was chosen in this part, as opposed to looked at on the way past. */
+    onUsed: (PlaybackPart) -> Unit = {},
 ) {
-    // The choice in use, in whichever part is open: focus starts there, and Down from the parts lands there.
+    // The choice in use, in whichever part is open: Down from the parts lands there.
     val choice = remember { FocusRequester() }
     val tabs = remember { PlaybackPart.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
@@ -320,6 +332,9 @@ internal fun PlaybackPanel(
         // Up goes back to the open part's name. No other way leads out.
         Column(Modifier.fillMaxWidth().height(if (open == PlaybackPart.Stream) 190.dp else 104.dp).focusProperties {
             onExit = { if (requestedFocusDirection == FocusDirection.Up) tabs.getValue(open).requestFocus() else cancelFocusChange() }
+        }.onPreviewKeyEvent { ev ->
+            if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) && open != PlaybackPart.Stream && open != PlaybackPart.Report) onUsed(open)
+            false
         }.focusGroup()) {
             @Composable fun note(text: String, color: Color = G.inkDim) = T(text, Type.meta, color = color, modifier = Modifier.padding(top = 8.dp), maxLines = 2)
             when (open) {
@@ -379,8 +394,10 @@ internal fun PlaybackPanel(
                 }
                 PlaybackPart.Sleep -> {
                     FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-                        PillButton("Off", active = sleep == null, onClick = { onSleep(null) }, focusRequester = if (sleep == null || (sleep != -1 && sleep !in SleepTimer.minutes)) choice else null)
-                        SleepTimer.minutes.forEach { m -> PillButton("$m min", active = sleep == m, onClick = { onSleep(m) }, focusRequester = if (sleep == m) choice else null) }
+                        // Off already, nobody comes here to press Off: focus lands on the time most people choose.
+                        val at = sleep?.takeIf { it == -1 || it in SleepTimer.minutes } ?: if (sleep == null) SLEEP_USUAL else 0
+                        PillButton("Off", active = sleep == null, onClick = { onSleep(null) }, focusRequester = if (at == 0) choice else null)
+                        SleepTimer.minutes.forEach { m -> PillButton("$m min", active = sleep == m, onClick = { onSleep(m) }, focusRequester = if (at == m) choice else null) }
                         PillButton(if (episode) "End of episode" else "End of film", active = sleep == -1, onClick = { onSleep(-1) }, focusRequester = if (sleep == -1) choice else null)
                     }
                     note(when {
@@ -428,7 +445,7 @@ internal fun PlaybackPanel(
             }
         }
     }
-    LaunchedEffect(Unit) { choice.focusSoon() }
+    LaunchedEffect(Unit) { if (atChoice) choice.focusSoon() else tabs.getValue(open).focusSoon() }
 }
 
 /** A part of the Playback sheet: its name over what it stands at. */

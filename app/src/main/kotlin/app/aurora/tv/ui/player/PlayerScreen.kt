@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -216,7 +217,10 @@ fun PlayerScreen(initial: PlayRequest) {
     var looking by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(Panel.None) }
     // The part of the Playback panel last looked at: the panel comes back on it.
-    var playbackPart by remember { mutableStateOf(PlaybackPart.Speed) }
+    // The Playback sheet opens on the part used last, tonight or last week. The Sleep timer button opens it on the times themselves.
+    var playbackPart by remember { mutableStateOf(PlaybackPart.entries.firstOrNull { it.name == settings.playbackPart } ?: PlaybackPart.Speed) }
+    var sleepOnly by remember { mutableStateOf(false) }
+    LaunchedEffect(panel) { if (panel != Panel.Speed) sleepOnly = false }
     var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var scrubSec by remember { mutableStateOf<Double?>(null) }
     var postPlayDismissed by remember { mutableStateOf(false) }
@@ -333,7 +337,7 @@ fun PlayerScreen(initial: PlayRequest) {
             }
             // An admin, or Silo's paused timeout, ended it on purpose. Restarting would undo that.
             if (out == ReportOutcome.Ended && session === s) {
-                Toast.show("Silo ended this stream. It stayed paused too long, or the server owner stopped it.")
+                Toast.stay("Silo ended this stream. It stayed paused too long, or the server owner stopped it.")
                 nav.back()
             }
         }
@@ -907,7 +911,13 @@ fun PlayerScreen(initial: PlayRequest) {
     }
     LaunchedEffect(engine?.playing) { engine?.let { report(!it.playing && !it.waiting) } }
     // A pause nobody pressed says why, and the controls show, so Play is one press away.
-    LaunchedEffect(engine?.halted) { engine?.halted?.let { Toast.show(it); controls = true; lastInput = System.currentTimeMillis() } }
+    // It stands until a key is pressed, or until the film goes on by itself.
+    LaunchedEffect(engine?.halted) {
+        val why = engine?.halted ?: return@LaunchedEffect
+        Toast.stay(why); controls = true; lastInput = System.currentTimeMillis()
+        snapshotFlow { engine?.halted }.first { it == null }
+        Toast.hide(why)
+    }
     // Tell Silo when the first picture shows, so the server owner sees how long starts take.
     LaunchedEffect(engine) {
         val e = engine ?: return@LaunchedEffect
@@ -996,6 +1006,17 @@ fun PlayerScreen(initial: PlayRequest) {
     val chapters = (version ?: w?.versions?.firstOrNull())?.chapters.orEmpty().filter { it.end > it.start }
     // What Up opens: the chapters, or even steps through a film whose file has none.
     val stops = remember(chapters, dur) { Stops.of(chapters, dur) }
+    // One key told as the film starts, once its opening line has gone and while nobody is busy.
+    var tip by remember { mutableStateOf<KeyTip?>(null) }
+    val jumps by rememberUpdatedState(stops.any)
+    LaunchedEffect(Unit) {
+        if (graph.kids || settings.simpleMode || channelId != null) return@LaunchedEffect
+        snapshotFlow { phase == Phase.Playing && engine?.playing == true && (engine?.positionMs ?: 0) > 0 && !quiet && !controls && panel == Panel.None && skip == null }.first { it }
+        delay(1_500)
+        tip = KeyTip.next(context, jumps)
+        tip?.let { delay(Toast.time(it.text, app.aurora.tv.ui.components.readsAloud(context))) }
+        tip = null
+    }
     val tiles = remember(trick) { trick?.let { t -> TilePictures(context.applicationContext, t) { graph.catalog.imageUrl(it) } } }
     // With "keep credits" the next-episode card waits for the last seconds, so post-credit scenes play out.
     val keepCredits = settings.keepCredits
@@ -1058,7 +1079,7 @@ fun PlayerScreen(initial: PlayRequest) {
             delay(if (left < (SleepTimer.FADE_SECONDS + 2) * 1000L) 200 else 1000)
         }
         engine?.pause()
-        Toast.show("Sleep timer: playback stopped. Your place is saved.")
+        Toast.stay("Sleep timer: playback stopped. Your place is saved.")
         sleepLeft = null; sleepChoice = null; sleepAt = null
         nav.back()
     }
@@ -1152,7 +1173,7 @@ fun PlayerScreen(initial: PlayRequest) {
         touch()
     }
     /** The chapters over the film, which plays on. Opened from the bare picture, they give it back when they close. */
-    fun openStrip() { stripOverPicture = !controls; quiet = false; panel = Panel.Chapters; touch() }
+    fun openStrip() { KeyTip.known(context, KeyTip.Up); stripOverPicture = !controls; quiet = false; panel = Panel.Chapters; touch() }
     fun closeStrip() {
         panel = Panel.None
         if (!stripOverPicture) { showControls(); return }
@@ -1331,7 +1352,7 @@ fun PlayerScreen(initial: PlayRequest) {
                                         when {
                                             en == null || !en.playing -> Unit
                                             en.speedLocked -> if (!lockTold) { lockTold = true; Toast.show(SPEED_LOCKED_SHORT) }
-                                            else -> { heldFrom = en.speed; en.changeSpeed(SpeedBook.HOLD) }
+                                            else -> { heldFrom = en.speed; en.changeSpeed(SpeedBook.HOLD); KeyTip.known(context, KeyTip.Hold) }
                                         }
                                     }
                                     true
@@ -1457,6 +1478,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     onStrip = if (stops.any) ::openStrip else null,
                     onMore = if (moreCast.isNotEmpty() || moreItems.isNotEmpty()) ({ MoreHint.known(context); panel = Panel.More; touch() }) else null,
                     onNext = { playNext(false) },
+                    onSleep = { sleepOnly = true; panel = Panel.Speed; touch() },
                     onBack = { nav.back() },
                 )
             }
@@ -1465,6 +1487,7 @@ fun PlayerScreen(initial: PlayRequest) {
             Column(Modifier.align(Alignment.TopCenter).padding(top = if (controls || quiet) 104.dp else G.safeTop), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (heldFrom != null) FilmNote("${SpeedBook.label(SpeedBook.HOLD)} while you hold OK", icon = Icons.speed)
                 modeNote?.let { FilmNote("Display $it") }
+                tip?.takeIf { !controls && !quiet && panel == Panel.None && heldFrom == null && !postPlay && breakLeft == null }?.let { FilmNote(it.text) }
                 if (incognito && controls && panel == Panel.None) FilmNote("Incognito: not saved to your history", icon = Icons.eyeOff)
                 if (stingerShown && stingerNote != null && panel == Panel.None && breakLeft == null) FilmNote(stingerNote, icon = Icons.reel)
             }
@@ -1558,7 +1581,8 @@ fun PlayerScreen(initial: PlayRequest) {
                 )
                 Panel.Speed -> PlaybackPanel(
                     e, started, modeNote = currentMode(activity), dvNote = dvNote,
-                    part = playbackPart, onPart = { playbackPart = it },
+                    part = if (sleepOnly) PlaybackPart.Sleep else playbackPart, onPart = { playbackPart = it; if (it != PlaybackPart.Sleep) sleepOnly = false },
+                    atChoice = sleepOnly, onUsed = { settings.playbackPart = it.name },
                     onSpeed = { sp ->
                         if (e.speedLocked && sp != 1f) Toast.show(SPEED_LOCKED_SHORT) else {
                             e.changeSpeed(sp)
@@ -1585,7 +1609,7 @@ fun PlayerScreen(initial: PlayRequest) {
                         Toast.show("Playing ${app.aurora.tv.ui.screens.versionLabel(v)}")
                         req = req.copy(fileId = v.fileId, startAt = srcPos(), audioTrackIndex = null, subtitleTrackIndex = null)
                     },
-                    sleep = sleepChoice, sleepLeft = sleepLeft, episode = w.isEpisode, onSleep = { setSleep(it) },
+                    sleep = sleepChoice, sleepLeft = sleepLeft, episode = w.isEpisode, onSleep = { setSleep(it); if (sleepOnly) closePanel() },
                     onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
                     quality = session?.quality ?: "auto", lowered = session?.lowered == true,
                     onQuality = if (graph.demo) null else ({ label ->
@@ -1607,7 +1631,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 Panel.Report -> ReportProblemPanel(w, fileId = (version ?: w.versions.firstOrNull())?.fileId, positionMs = (srcPos() * 1000).toLong(),
                     sessionId = started?.sessionId?.takeIf { !graph.demo }) { panel = Panel.None; showControls() }
                 // The episode playing now closes the strip and leaves the film running.
-                Panel.Episodes -> EpisodesStrip(w) { id -> panel = Panel.None; if (id == w.id) showControls() else { touch(); req = PlayRequest(id, incognito = incognito) } }
+                Panel.Episodes -> EpisodesStrip(w) { id, from -> panel = Panel.None; if (id == w.id) showControls() else { touch(); req = PlayRequest(id, startAt = from, incognito = incognito) } }
                 Panel.Chapters -> ChaptersStrip(stops, pos, w, tiles) { c -> seekSource(if (c.start > 0) c.start + 0.5 else 0.0); closeStrip() }
                 Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w, busy = fetching, onFetch = { res, failed ->
                     val file = (version ?: w.versions.firstOrNull())?.fileId.orEmpty()
@@ -1681,10 +1705,10 @@ fun PlayerScreen(initial: PlayRequest) {
 }
 
 internal fun skipLabel(kind: String) = when (kind) {
-    "intro" -> "Skip Intro"
-    "recap" -> "Skip Recap"
-    "credits" -> "Skip Credits"
-    "preview" -> "Skip Preview"
+    "intro" -> "Skip intro"
+    "recap" -> "Skip recap"
+    "credits" -> "Skip credits"
+    "preview" -> "Skip preview"
     else -> "Skip"
 }
 

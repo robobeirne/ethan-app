@@ -220,7 +220,7 @@ private fun Field(text: String, placeholder: Boolean = false, width: androidx.co
 // ---------------------------------------------------------------- Sign in
 
 @Composable
-fun SignInScreen(server: String, name: String?) {
+fun SignInScreen(server: String, name: String?, expired: Boolean = false) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -231,93 +231,30 @@ fun SignInScreen(server: String, name: String?) {
     suspend fun finish() {
         // One profile with no PIN goes straight to Home, as a single-person household expects.
         // A profile approved on the phone is used as is.
-        if (graph.store.profile != null && graph.store.profileToken != null) { nav.reset(Route.Main()); return }
-        val only = runCatching { graph.silo.profiles() }.getOrDefault(emptyList()).singleOrNull()
-        if (only != null && !only.hasPin) {
-            graph.store.profile = only
-            graph.profileChanged()
-            nav.reset(Route.Main())
-        } else nav.reset(Route.Profiles)
+        if (graph.store.profile != null && graph.store.profileToken != null) { nav.begin(graph.store.profile?.id); return }
+        val all = runCatching { graph.silo.profiles() }.getOrDefault(emptyList())
+        // After a sign-in that ran out, whoever was watching carries on without being asked who they are.
+        val only = all.firstOrNull { it.id == nav.leftBy } ?: all.singleOrNull()
+        if (only != null && !only.hasPin) become(graph, nav, only) else nav.reset(Route.Profiles)
     }
 
     BackHandler(enabled = usePassword) { usePassword = false }
 
     if (!usePassword) {
-        var code by remember { mutableStateOf<app.aurora.silo.DeviceLoginStart?>(null) }
-        var status by remember { mutableStateOf(WAITING) }
-        // Said over the new code when the last one was turned down.
-        var declined by remember { mutableStateOf(false) }
-        var failure by remember { mutableStateOf<Throwable?>(null) }
-        var round by remember { mutableStateOf(0) }
-        LaunchedEffect(round) {
-            failure = null; code = null
-            status = if (declined) "The last code was declined on your phone. This is a new one." else WAITING
-            try {
-                val start = graph.silo.startDeviceLogin(server)
-                code = start
-                val deadline = System.currentTimeMillis() + start.expiresIn * 1000L
-                var wait = start.interval.coerceAtLeast(2)
-                while (System.currentTimeMillis() < deadline) {
-                    delay(wait * 1000L)
-                    // One lost answer says nothing about the code, which is still good: ask again a little later.
-                    val p = try { graph.silo.pollDeviceLogin(server, start.deviceCode) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                        if (e is SiloException && e.status in 400..499 && e.status != 429 && e.status != 408) break
-                        status = "Your server isn’t answering. Still trying…"; wait = (wait + 2).coerceAtMost(15); continue
-                    }
-                    if (status.startsWith("Your server")) status = WAITING
-                    if (p.tokens != null) {
-                        if (p.profileId.isNotEmpty() && p.profileToken.isNotEmpty()) {
-                            graph.store.profileToken = p.profileToken
-                            graph.store.profile = runCatching { graph.silo.profiles().firstOrNull { it.id == p.profileId } }.getOrNull()
-                            graph.profileChanged()
-                        }
-                        finish(); return@LaunchedEffect
-                    }
-                    when (p.status) {
-                        "denied", "rejected" -> { declined = true; round++; return@LaunchedEffect }
-                        "expired" -> break
-                    }
-                    if (p.opened) status = "Code opened. Approve on your phone to finish."
-                    wait = p.pollAfter.coerceIn(2, 15)
-                }
-                round++ // code expired: show a fresh one without making the person ask
-            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; failure = e }
-        }
-        val help = "On your phone or computer, open the link or scan the code, then approve this Fire TV."
-        OnboardingFrame("Sign in to ${name ?: "Silo"}", help) {
-            val f = failure
-            val c = code
-            val fr = remember { FocusRequester() }
-            val again = remember { FocusRequester() }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when {
-                        f != null -> {
-                            T("Can’t get a code", Type.title)
-                            T(friendly(f), Type.meta, maxLines = 4)
-                            Gap(h = 8.dp)
-                            PillButton("Try again", Icons.restart, onClick = { round++ }, focusRequester = again)
-                        }
-                        // The place of the code is kept, so the buttons under it never move.
-                        c == null -> Box(Modifier.height(168.dp), contentAlignment = Alignment.CenterStart) { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(24.dp); Gap(w = 12.dp); T("Asking for a code…", Type.meta) } }
-                        else -> {
-                            T("1. Go to", Type.meta)
-                            T(c.verificationUri.removePrefix("http://").removePrefix("https://"), Type.title, maxLines = 2)
-                            Gap(h = 8.dp)
-                            T("2. Enter this code", Type.meta)
-                            T(c.userCode.chunked(4).joinToString(" "), Type.display, size = 40.sp, weight = FontWeight.ExtraBold)
-                            Gap(h = 4.dp)
-                            T(status, Type.meta, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = G.inkDim, maxLines = 2)
-                        }
-                    }
-                    Gap(h = 8.dp)
-                    // The other ways in stand on every state of the page.
-                    PillButton("Use a password instead", onClick = { usePassword = true }, focusRequester = fr)
-                    PillButton("Use another server", onClick = otherServer)
-                }
-                if (c != null && f == null) QrCode(c.verificationUriComplete, Modifier.size(180.dp))
+        val way = rememberCodeWay(server) { p ->
+            if (p.profileId.isNotEmpty() && p.profileToken.isNotEmpty()) {
+                graph.store.profileToken = p.profileToken
+                graph.store.profile = runCatching { graph.silo.profiles().firstOrNull { it.id == p.profileId } }.getOrNull()
+                graph.profileChanged()
             }
-            LaunchedEffect(f != null) { if (f != null) again.focusSoon() else fr.focusSoon() }
+            finish()
+        }
+        val how = "On your phone or computer, open the link or scan the code, then approve this Fire TV."
+        OnboardingFrame(if (expired) "Your sign-in has expired" else "Sign in to ${name ?: "Silo"}", if (expired) "Sign in again to carry on. $how" else how) {
+            CodeSteps(way) { fr ->
+                PillButton("Use a password instead", onClick = { usePassword = true }, focusRequester = fr)
+                PillButton("Use another server", onClick = otherServer)
+            }
         }
     } else {
         var user by rememberSaveable { mutableStateOf("") }
@@ -340,7 +277,7 @@ fun SignInScreen(server: String, name: String?) {
             }
         }
         BackHandler(enabled = phone) { phone = false }
-        OnboardingFrame("Sign in with a password", "Use the username and password you use for Silo.") {
+        OnboardingFrame(if (expired) "Your sign-in has expired" else "Sign in with a password", (if (expired) "Sign in again to carry on. " else "") + "Use the username and password you use for Silo.") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SignInFields(user, pass, field, shown, onField = { field = it; error = null })
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -367,6 +304,97 @@ fun SignInScreen(server: String, name: String?) {
             LaunchedEffect(phone) { if (phone) way.focusSoon() else key.focusSoon() }
         }
     }
+}
+
+/** Signing in with a code approved on a phone: the code on show, what is said of it, and why there is none. */
+internal class CodeWay {
+    var code by mutableStateOf<app.aurora.silo.DeviceLoginStart?>(null)
+    var status by mutableStateOf(WAITING)
+    var failure by mutableStateOf<Throwable?>(null)
+    var round by mutableStateOf(0)
+    /** Said over the next code, when the last one led nowhere. */
+    var before: String? = null
+    fun again() { round++ }
+}
+
+/** Asks [server] for a code and waits for it to be approved. [onIn] takes the sign-in. */
+@Composable
+internal fun rememberCodeWay(
+    server: String,
+    /** Runs one look at the server. It answers with what came back and, where a sign-in came that is no use here, with why. */
+    poll: suspend (ask: suspend () -> app.aurora.silo.DeviceLoginPoll) -> Pair<app.aurora.silo.DeviceLoginPoll, String?> = { ask -> ask() to null },
+    onIn: suspend (app.aurora.silo.DeviceLoginPoll) -> Unit,
+): CodeWay {
+    val graph = LocalGraph.current
+    val way = remember(server) { CodeWay() }
+    val take by androidx.compose.runtime.rememberUpdatedState(onIn)
+    val look by androidx.compose.runtime.rememberUpdatedState(poll)
+    LaunchedEffect(way, way.round) {
+        way.failure = null; way.code = null
+        way.status = way.before ?: WAITING
+        way.before = null
+        try {
+            val start = graph.silo.startDeviceLogin(server)
+            way.code = start
+            val deadline = System.currentTimeMillis() + start.expiresIn * 1000L
+            var wait = start.interval.coerceAtLeast(2)
+            while (System.currentTimeMillis() < deadline) {
+                delay(wait * 1000L)
+                // One lost answer says nothing about the code, which is still good: ask again a little later.
+                val (p, no) = try { look { graph.silo.pollDeviceLogin(server, start.deviceCode) } } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    if (e is SiloException && e.status in 400..499 && e.status != 429 && e.status != 408) break
+                    way.status = "Your server isn’t answering. Still trying…"; wait = (wait + 2).coerceAtMost(15); continue
+                }
+                if (way.status.startsWith("Your server")) way.status = WAITING
+                if (no != null) { way.before = no; way.round++; return@LaunchedEffect }
+                if (p.tokens != null) { take(p); return@LaunchedEffect }
+                when (p.status) {
+                    "denied", "rejected" -> { way.before = "The last code was declined on your phone. This is a new one."; way.round++; return@LaunchedEffect }
+                    "expired" -> break
+                }
+                if (p.opened) way.status = "Code opened. Approve on your phone to finish."
+                wait = p.pollAfter.coerceIn(2, 15)
+            }
+            way.round++ // code expired: show a fresh one without making the person ask
+        } catch (e: Exception) { if (e is CancellationException) throw e; way.failure = e }
+    }
+    return way
+}
+
+/** The two steps of a code sign-in with its picture beside them, and under them the [others]: the other ways in, on every state of the page. */
+@Composable
+internal fun CodeSteps(way: CodeWay, others: @Composable (first: FocusRequester) -> Unit) {
+    val f = way.failure
+    val c = way.code
+    val fr = remember { FocusRequester() }
+    val again = remember { FocusRequester() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+        Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                f != null -> {
+                    T("Can’t get a code", Type.title)
+                    T(friendly(f), Type.meta, maxLines = 4)
+                    Gap(h = 8.dp)
+                    PillButton("Try again", Icons.restart, onClick = way::again, focusRequester = again)
+                }
+                // The place of the code is kept, so the buttons under it never move.
+                c == null -> Box(Modifier.height(168.dp), contentAlignment = Alignment.CenterStart) { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(24.dp); Gap(w = 12.dp); T("Asking for a code…", Type.meta) } }
+                else -> {
+                    T("1. Go to", Type.meta)
+                    T(c.verificationUri.removePrefix("http://").removePrefix("https://"), Type.title, maxLines = 2)
+                    Gap(h = 8.dp)
+                    T("2. Enter this code", Type.meta)
+                    T(c.userCode.chunked(4).joinToString(" "), Type.display, size = 40.sp, weight = FontWeight.ExtraBold)
+                    Gap(h = 4.dp)
+                    T(way.status, Type.meta, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = G.inkDim, maxLines = 2)
+                }
+            }
+            Gap(h = 8.dp)
+            others(fr)
+        }
+        if (c != null && f == null) QrCode(c.verificationUriComplete, Modifier.size(180.dp))
+    }
+    LaunchedEffect(f != null) { if (f != null) again.focusSoon() else fr.focusSoon() }
 }
 
 // ---------------------------------------------------------------- Profiles
@@ -447,7 +475,7 @@ internal fun become(graph: app.aurora.tv.Graph, nav: app.aurora.tv.ui.nav.Naviga
     graph.store.profileToken = token
     graph.store.profile = p
     graph.profileChanged()
-    nav.reset(Route.Main())
+    nav.begin(p.id)
 }
 
 /** Asks for [p]'s PIN and hands the server's token to [onOpen] once it is right. */
@@ -581,7 +609,7 @@ internal fun SignInFields(user: String, pass: String, at: Int, shown: Boolean, o
 
 /** Signing in from a phone: a code opens a page on the phone, and what is typed there arrives here. */
 @Composable
-private fun PhoneSignIn(onLogin: (String, String) -> Unit) {
+internal fun PhoneSignIn(onLogin: (String, String) -> Unit) {
     val keys = remember { app.aurora.tv.PhoneKeys(signIn = true) }
     val url = remember { keys.start() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { keys.stop() } }

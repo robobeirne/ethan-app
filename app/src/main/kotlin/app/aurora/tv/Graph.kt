@@ -18,6 +18,7 @@ import app.aurora.tv.ui.theme.Aura
 import app.aurora.tv.ui.theme.Aurora
 import app.aurora.tv.ui.theme.Look
 import app.aurora.tv.ui.theme.Motion
+import app.aurora.tv.ui.theme.TextSize
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -152,8 +153,8 @@ class Graph(context: Context) {
 
     /** True while this profile browses in Kids mode: on by choice, or by default for a kids profile. */
     val kids: Boolean get() = when (settings.kidsMode) { "on" -> true; "off" -> false; else -> store.profile?.isChild == true }
-    /** Puts on the look the profile chose, or the child's own in Kids mode. */
-    fun dress() { Look.id = settings.look; Look.child(settings.kidsLook.takeIf { kids }) }
+    /** Puts on the look the profile chose, with its size of letters and its contrast, or the child's own in Kids mode. */
+    fun dress() { Look.strong = settings.strongContrast; TextSize.now = TextSize.of(settings.textSize); Look.id = settings.look; Look.child(settings.kidsLook.takeIf { kids }) }
     init { dress() }
 
     /** A grown-up answered the sum: the full settings are open until Home shows again. */

@@ -159,6 +159,30 @@ internal object MoreHint {
     fun known(c: android.content.Context) { prefs(c).edit().putInt("more-hint", TIMES).apply() }
 }
 
+/**
+ * The keys nobody finds alone: one line over the picture as a film starts, for the first five films, and then never
+ * again. Settings, Remote keys has them all.
+ */
+internal enum class KeyTip(val text: String) {
+    Hold("Hold OK to watch at twice the speed"),
+    Up("Press Up for the chapters while the film plays on"),
+    Sleep("The sleep timer: press Down, then Left"),
+    Titles("Outside a film, hold OK on any title for more choices"),
+    Page("Every key of the remote: Settings, Accessibility, Remote keys");
+
+    companion object {
+        private fun prefs(c: android.content.Context) = c.applicationContext.getSharedPreferences(app.aurora.tv.Brand.KEY + "-player", android.content.Context.MODE_PRIVATE)
+        private fun told(c: android.content.Context): Set<String> = prefs(c).getStringSet("key-tips", null).orEmpty()
+        /** The next one to tell, and it counts as told. [chapters]: this film has something to show for Up. */
+        fun next(c: android.content.Context, chapters: Boolean): KeyTip? {
+            val tip = entries.firstOrNull { it.name !in told(c) && (it != Up || chapters) } ?: return null
+            known(c, tip); return tip
+        }
+        /** Told, or found without being told. */
+        fun known(c: android.content.Context, tip: KeyTip) { val t = told(c); if (tip.name !in t) prefs(c).edit().putStringSet("key-tips", t + tip.name).apply() }
+    }
+}
+
 /** What a screen reader says of one choice in a list: "English, chosen, 2 of 5". */
 internal fun spokenChoice(name: String, chosen: Boolean, at: Int, of: Int): String = listOfNotNull(name, "chosen".takeIf { chosen }, "${at + 1} of $of".takeIf { of > 1 }).joinToString(", ")
 

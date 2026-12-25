@@ -83,11 +83,11 @@ class PlayerTenTest : ScreensBase() {
         // Through the whole wait and the whole fade: while the curtain's name is up, no button stands on it.
         n = 0
         while (!said("Time bar") && n++ < 60) {
-            assertFalse("no button on the curtain, step $n", has("Skip Intro") || said("Skip Intro"))
+            assertFalse("no button on the curtain, step $n", has("Skip intro") || said("Skip intro"))
             settle(50)
         }
         settle(1500)
-        assertTrue("then the film, with the button", has("Skip Intro") || said("Skip Intro"))
+        assertTrue("then the film, with the button", has("Skip intro") || said("Skip intro"))
         assertTrue("and the line", said("Time bar"))
     }
 
@@ -102,17 +102,17 @@ class PlayerTenTest : ScreensBase() {
 
     @Test fun skipTakesTheFocusAtTheStart() {
         play("s0e1x2", 40.0)
-        assertEquals("Skip Intro", focusedLabel())
+        assertEquals("Skip intro", focusedLabel())
         keys(listOf(D), 600)
         assertEquals("Down brings the controls all the same", "Pause", focusedLabel())
         keys(listOf(U), 300)
-        assertEquals("one press up is Skip, whatever lies between", "Skip Intro", focusedLabel())
+        assertEquals("one press up is Skip, whatever lies between", "Skip intro", focusedLabel())
         keys(listOf(D), 300)
         assertTrue("Down from it to the time bar: ${focusedLabel()}", focusedLabel().startsWith("Time bar"))
         keys(listOf(U), 300)
-        assertEquals("and Up to Skip again", "Skip Intro", focusedLabel())
+        assertEquals("and Up to Skip again", "Skip intro", focusedLabel())
         keys(listOf(OK), 1200)
-        assertFalse("pressed, it goes", has("Skip Intro"))
+        assertFalse("pressed, it goes", has("Skip intro"))
     }
 
     @Test fun downBringsTheControlsFromACleanPicture() {
@@ -201,26 +201,26 @@ class PlayerTenTest : ScreensBase() {
     @Test fun everyPickLeavesTheSheetOpen() {
         play("m0", 3000.0)
         keys(listOf(Key.Info), 800)
-        fun open(what: String) = assertTrue("$what leaves the sheet open", has("Sleep timer") && has("Voices"))
+        fun open(what: String) = assertTrue("$what leaves the sheet open", has("Voices"))
         pick("1.25×"); open("a speed")
         click("Picture"); click("Fill"); open("the picture")
         click("Sleep timer"); pick("30 min"); open("the sleep timer")
         remoteBack(800)
-        assertFalse("Back closes it", has("Sleep timer"))
+        assertFalse("Back closes it", has("Voices"))
         assertTrue("and the bar is there", said("Time bar"))
     }
 
     /** The remote's own keys work with a sheet open: they put it away, or change it for theirs. */
     @Test fun theKeysWorkWithASheetOpen() {
         play("m0", 3000.0)
-        keys(listOf(Key.Info), 800); assertTrue(has("Sleep timer"))
+        keys(listOf(Key.Info), 800); assertTrue(has("Voices"))
         keys(listOf(Key.Captions), 800)
-        assertTrue("the subtitles key changes the sheet", has("How they look")); assertFalse(has("Sleep timer"))
+        assertTrue("the subtitles key changes the sheet", has("How they look")); assertFalse(has("Voices"))
         keys(listOf(Key.Captions), 800)
         assertFalse("and again puts it away", has("How they look"))
-        keys(listOf(Key.Info), 800); assertTrue(has("Sleep timer"))
+        keys(listOf(Key.Info), 800); assertTrue(has("Voices"))
         keys(listOf(Key.MediaFastForward), 200)
-        assertFalse("a jump puts it away", has("Sleep timer"))
+        assertFalse("a jump puts it away", has("Voices"))
         assertTrue("and is seen on the time bar: ${focusedLabel()}", focusedLabel().startsWith("Time bar"))
         keys(listOf(Key.MediaNext), 200)
         assertEquals("Nothing follows this film.", Toast.message)
@@ -256,7 +256,7 @@ class PlayerTenTest : ScreensBase() {
         pick("Off")
         assertEquals("The next episode waits for you", Toast.message)
         assertEquals("the switch Settings shows went with it", JsonPrimitive(false), held())
-        if (!has("Sleep timer")) keys(listOf(Key.Info), 800)
+        if (!has("Voices")) keys(listOf(Key.Info), 800)
         click("Autoplay"); pick("After 20 seconds")
         assertEquals("The next episode starts by itself after 20 seconds", Toast.message)
         assertEquals(JsonPrimitive(true), held())

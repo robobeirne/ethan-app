@@ -172,7 +172,7 @@ fun SimpleHome() {
         fun leave() {
             asking = false; forgot = false
             graph.settings.simpleMode = false
-            Toast.show("Simple mode is off. Settings, Profiles and kids turns it on again.", 5000L)
+            Toast.show("Simple mode is off. Settings, Profiles and kids turns it on again.")
             nav.reset(Route.Main())
         }
         if (forgot) ServerCheck(onCancel = { forgot = false }) { graph.settings.pinTries = ""; leave() }
