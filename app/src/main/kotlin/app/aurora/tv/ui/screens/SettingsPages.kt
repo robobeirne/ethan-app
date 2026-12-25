@@ -1042,10 +1042,11 @@ internal fun SettingsPageContent(
 
 /** A page's name and its one line, on the same two lines of type wherever they stand: the group's name at the left and its page at the right read as one row. */
 @Composable
-internal fun SettingsHeading(title: String, line: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, beside: @Composable () -> Unit = {}) {
-    Column(modifier.height(88.dp)) {
+internal fun SettingsHeading(title: String, line: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, beside: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+    // With no line under it, the name gives that room to the list: ten groups then stand clear of the screen's foot.
+    Column(modifier.height(if (line.isBlank()) 60.dp else 88.dp)) {
         Row(verticalAlignment = Alignment.Bottom) { app.aurora.tv.ui.components.FitLine(title, style, listOf(style.fontSize, 28.sp, 20.sp).filter { it <= style.fontSize }, Modifier.paddingFromBaseline(top = 40.dp).semantics { heading() }); beside() }
-        T(line, Type.meta, Modifier.paddingFromBaseline(top = 24.dp), maxLines = 1)
+        if (line.isNotBlank()) T(line, Type.meta, Modifier.paddingFromBaseline(top = 24.dp), maxLines = 1)
     }
 }
 

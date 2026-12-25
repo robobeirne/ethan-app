@@ -99,7 +99,9 @@ fun SettingsTab() {
                 if (e.key == Key.DirectionRight) { if (e.type == KeyEventType.KeyDown) enter(); true } else false
             },
         ) {
-            SettingsHeading("Settings", graph.store.profile?.name?.let { "For $it" } ?: "For this profile", Type.page, Modifier.padding(start = 12.dp))
+            SettingsHeading("Settings", "", Type.page, Modifier.padding(start = 12.dp)) {
+                graph.store.profile?.name?.let { Gap(w = 12.dp); T("For $it", Type.meta, Modifier.weight(1f).padding(bottom = 4.dp), maxLines = 1) }
+            }
             Gap(h = 8.dp)
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
                 NavRow("Find a setting", Icons.search, false, null, find, onFocus = { spot.value = null }) { nav.go(Route.SettingsPage(FIND_SETTING)) }

@@ -607,10 +607,13 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
     // 0 on the card, 1 across the whole screen.
     val way = remember { androidx.compose.animation.core.Animatable(met ?: if (out) 0f else 1f) }
     val seen = remember { androidx.compose.animation.core.Animatable(if (met != null || !out || !fly.still) 1f else 0f) }
+    // The lettering takes over from the page's own at full strength: it never dims as the words round it give way.
+    val leaving = remember { androidx.compose.runtime.mutableStateOf(!out) }
     val logo = fly.logo?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
     // Where the page's own lettering stands. Kept, for the way back: the page is gone by then.
     val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
-    Lift.landing?.let { spot[0] = it }
+    // On the way back the page below says where its own title stands: that is another title's place.
+    if (out || spot[0] == null) Lift.landing?.let { spot[0] = it }
     androidx.compose.runtime.DisposableEffect(Unit) { Lift.aloft = logo != null && fly.logoFrom != null; onDispose { Lift.aloft = false } }
     LaunchedEffect(Unit) {
         // The app's own spring for pages: it starts at once and takes on the speed a journey turned back already had.
@@ -621,7 +624,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
             way.animateTo(1f, beat, speed) { Lift.midway = value; Lift.pace = velocity }
             // The lettering stays on the picture until the page has its own. Never a page without a title.
             if (logo != null) kotlinx.coroutines.withTimeoutOrNull(HOLD_MS) { androidx.compose.runtime.snapshotFlow { Lift.landing }.first { it != null } }
-            Lift.midway = null; Lift.aloft = false
+            Lift.midway = null; Lift.aloft = false; leaving.value = true
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         } else {
             way.animateTo(0f, beat, speed) { Lift.midway = value; Lift.pace = velocity }
@@ -671,7 +674,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
                 val end = spot[0] ?: Lift.landing ?: androidx.compose.ui.geometry.Rect(G.titleX.toPx(), c.maxHeight * 0.42f, G.titleX.toPx() + 480 * density, c.maxHeight * 0.42f + 104 * density)
                 val r = androidx.compose.ui.geometry.lerp(start, end, way.value)
                 val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
-                layout(c.maxWidth, c.maxHeight) { b.placeWithLayer(r.left.toInt(), r.top.toInt()) { alpha = seen.value * if (painted) (way.value * 2f - 0.6f).coerceIn(0f, 1f) else 1f } }
+                layout(c.maxWidth, c.maxHeight) { b.placeWithLayer(r.left.toInt(), r.top.toInt()) { alpha = (if (leaving.value) seen.value else 1f) * if (painted) (way.value * 2f - 0.6f).coerceIn(0f, 1f) else 1f } }
             }, scale = androidx.compose.ui.layout.ContentScale.Fit, alignment = androidx.compose.ui.Alignment.BottomStart, placeholder = androidx.compose.ui.graphics.Color.Transparent, ink = true)
         }
     }

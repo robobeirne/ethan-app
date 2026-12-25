@@ -199,7 +199,7 @@ class HabitsScreenTest {
         graph.settings.simpleMode = true
         show(Route.Main(), 6000)
         assertTrue(has("Hello, Alex"))
-        assertTrue(has("Carry on watching"))
+        assertTrue(has("Carry on"))
         assertFalse("no side bar", labelled("Settings") || has("Settings"))
         assertTrue("focus starts on a card that plays: ${focusedLabel()}", focusedLabel().startsWith("Play "))
         snap("144-simple-mode")

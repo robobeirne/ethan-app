@@ -88,7 +88,7 @@ private const val BILL_RISE = 113f
 fun topWords(): Dp = G.safeTop + 8.dp
 
 /** Where a picture on paper starts: a little left of the page's words, and clear of the side rail with its badge. */
-val FRAME_X = 68.dp
+val FRAME_X = 62.dp
 
 @Composable
 private fun BackdropArt(url: String?, modifier: Modifier, foot: Float) {

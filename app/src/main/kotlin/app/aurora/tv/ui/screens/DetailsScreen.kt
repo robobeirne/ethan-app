@@ -231,6 +231,8 @@ internal const val OPEN_ON_PLAY_MS = 1_500L
 private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
+    // The page's own place in the stack: only the page in view says where its title stands.
+    val pageKey = remember { nav.here }
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
     var rating by remember(item.id) { mutableStateOf(item.userRating) }
@@ -446,7 +448,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             // The words stand low on the page, so the picture has the top of it.
             CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides paper) { Box(Modifier.fillMaxWidth().onPlaced { app.aurora.tv.ui.components.TitleFoot.of(it) }.graphicsLayer { alpha = 1f - ((folded() - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
             Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - (if (item.isSeries) 96.dp else 84.dp) else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(480.dp), verticalArrangement = Arrangement.Bottom) {
-                TitleArt(item, maxWidth = if (item.isSeries) 380.dp else 480.dp, height = if (item.isSeries) 88.dp else 104.dp, modifier = Modifier.onGloballyPositioned { app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot() })
+                TitleArt(item, maxWidth = if (item.isSeries) 380.dp else 480.dp, height = if (item.isSeries) 88.dp else 104.dp, modifier = Modifier.onGloballyPositioned { if (nav.here == pageKey) app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot() })
                 Gap(h = 12.dp)
                 val full = graph.settings.fullFacts
                 if (!full) FactLine(item, Modifier.arrives(0), watched = watched)

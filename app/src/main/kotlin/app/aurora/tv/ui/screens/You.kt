@@ -200,11 +200,12 @@ private fun NowWatching(item: app.aurora.silo.Item, fr: FocusRequester?, onFocus
     Focusable(onClick, Modifier.size(320.dp, 180.dp), shape = RoundedCornerShape(G.rCard), scale = 1.03f, focusRequester = fr, onFocus = { if (it) onFocus() }, onLongClick = onMenu, onPlay = onClick,
         label = listOf("Carry on watching $name", line).filter { it.isNotBlank() }.joinToString(", "), aura = art) {
         Art(art, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.9f))))
+        // Words on the dark foot alone, whatever the picture holds: the shade is full where the lettering starts.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.28f to Color.Transparent, 0.62f to G.artShade.copy(alpha = 0.66f), 1f to G.artShade.copy(alpha = 0.94f))))
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-            T("Carry on watching", Type.meta, color = G.onArtDim, maxLines = 1)
-            T(name, Type.title, color = G.onArt, maxLines = 1)
-            if (line.isNotBlank()) T(line, Type.meta, color = G.onArtDim, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
+            app.aurora.tv.ui.components.TitleArt(item, maxWidth = 200.dp, height = 40.dp)
+            Gap(h = 8.dp)
+            T(listOf("Carry on", line).filter { it.isNotBlank() }.joinToString(" · "), Type.meta, color = G.onArt, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
             item.progress?.let { Gap(h = 8.dp); ProgressLine(it, Modifier.fillMaxWidth().height(4.dp), color = app.aurora.tv.ui.components.filmLine(item)) }
         }
     }
