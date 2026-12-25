@@ -141,10 +141,10 @@ class PlayerWordsTest {
 
     @Test fun aSubtitleRowSaysWhatItDoesAndNoFormat() {
         assertEquals("Only the lines in another language", subtitlePlainly(tracks[0]))
-        assertEquals("Sounds are described too", subtitlePlainly(tracks[1]))
+        assertEquals("its name says so", "", subtitlePlainly(tracks[1]))
         assertEquals("", subtitlePlainly(tracks[2]))
         assertEquals("Pictures: their look can’t be changed", subtitlePlainly(tracks[4]))
-        assertEquals("the line below says the rest", listOf("English", "English", "English", "French", "German"), plainNames(tracks))
+        assertEquals("the line below says the rest", listOf("English", "English, sounds described", "English", "French", "German"), plainNames(tracks))
         assertEquals("two alike in every word are told apart", listOf("English 1", "English 2"), plainNames(listOf(tracks[2], tracks[2].copy(trackId = "c2"))))
     }
 

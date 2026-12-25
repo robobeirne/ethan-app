@@ -456,7 +456,7 @@ internal fun SagaMark(item: Item, modifier: Modifier = Modifier) {
     Focusable({ nav.go(Route.Saga(r.saga.id)) }, modifier.graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }, G.pill, scale = 1f, ring = false, label = "${r.saga.name}. $place. Open the road") { f ->
         val ink = if (f) G.onFocus else if (framed) G.ink else G.onArt
         Row(Modifier.background(if (f) G.focus else Color.Transparent).height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.widthIn(max = 168.dp)) {
+            Column(Modifier.widthIn(max = 208.dp)) {
                 T(r.saga.name, Type.label, color = ink, maxLines = 1)
                 T(place, Type.caption, color = if (f) G.onFocusDim else if (framed) G.inkDim else G.onArtDim, maxLines = 1)
             }

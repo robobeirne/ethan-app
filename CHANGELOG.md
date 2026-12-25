@@ -7,7 +7,7 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 A redesign of the television, phone and tablet apps, judged screen by screen against Netflix, Apple TV and Prime Video and then against a perfect ten. The rounds and their scores are in [docs/design-scores.md](docs/design-scores.md).
 
 Looks
-- Six looks for grown-ups: Aurora, Daylight, Picture House, Noir, Neon and Classic. Settings, Look and feel, Choose a look shows each as a door with a film in it.
+- Six looks for grown-ups: Aurora, Daylight, Picture House, Noir, Neon and Classic. Settings, Look shows each as a door with a film in it.
 - Five places for children: Bedtime, Deep Sea, Outer Space, Jungle and Sweet Shop. A child picks one, and every kids page lives in it.
 - One family of letters, one set of icons, six sizes, three corners and one ruler for space on every device. Tests hold every page to them.
 
@@ -44,7 +44,13 @@ Phone and tablet
 - After a jump, a countdown or the next episode, a pill leads back to where you were.
 - On Android, "Are you still watching?" after three episodes nobody touched. Settings changes the count or turns it off. The iPhone app does not ask yet.
 - In Kids mode and Simple mode no error page, ended sign-in, link or notice leads to another server, to Sign out or to Settings. All of them wait behind the grown-ups' door. Downloading a whole season asks there too.
+- "Set a PIN before you hand it over": Cancel now changes nothing. Kids mode starts with a PIN, or once you pick "Go on without a PIN".
+- The grown-ups' door takes a password only from your fingers. A password kept on the device no longer fills itself in there.
 - In Kids mode the big Play starts the film or the next episode.
+- Kids mode keeps its own recent searches, and its search offers only genres with something to show.
+- The subtitle switch starts with your own language and with full subtitles.
+- On a phone on its side a card's menu opens with its actions in view.
+- A tablet held upright shows the film's name clear of the tabs, and each episode on a line of its own.
 - My List has a fixed place at the head of Home. Three dots beside a card's words open its menu. On a tablet, Settings stands at the foot of the side rail.
 - Films and series in other languages stand in International. Settings, Home screen puts them among all titles if you prefer. The app no longer calls a title foreign when nothing is known about its language or country, on the television too.
 - Sound and subtitle languages: more than 70, the ones in use first, with a search field.

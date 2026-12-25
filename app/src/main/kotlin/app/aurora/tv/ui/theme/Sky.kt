@@ -147,8 +147,9 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
         List(54) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, 0.5f + r.nextFloat() * 1.1f, 0.18f + r.nextFloat() * 0.42f) }
     }
     // Each main page has its own stretch of the sky, and a page opened from it looks the other way.
-    val nav = app.aurora.tv.ui.nav.LocalNav.current
-    val lean by androidx.compose.animation.core.animateFloatAsState(if (look !== Look.now || drift) 0f else LEAN[nav.tab.ordinal % LEAN.size] * (if (nav.stack.size % 2 == 0) -1f else 1f), tween(Motion.ms(1400)), label = "sky-lean")
+    // Where the sky is the picture it leans nowhere, and there it also stands outside the app: the page a phone gets has no navigator.
+    val nav = if (drift) null else app.aurora.tv.ui.nav.LocalNav.current
+    val lean by androidx.compose.animation.core.animateFloatAsState(if (look !== Look.now || nav == null) 0f else LEAN[nav.tab.ordinal % LEAN.size] * (if (nav.stack.size % 2 == 0) -1f else 1f), tween(Motion.ms(1400)), label = "sky-lean")
     // At rest the light still wanders, less than a point at a time and four times a second: too slow to see it move, and cheap.
     var beat by remember { mutableFloatStateOf(0f) }
     if (!drift && !Motion.reduced) androidx.compose.runtime.LaunchedEffect(Unit) { while (beat < WANDER_S * 4) { kotlinx.coroutines.delay(250); beat += 0.25f } }

@@ -306,7 +306,7 @@ private val SCENES: Map<String, Scene> = buildMap {
     } }
     put(SettingKeys.TITLE_ART) { p -> Film(dim = 0.3f); T("Ninefold", if (on(p)) Type.display else Type.title, Modifier.align(Alignment.BottomStart).padding(12.dp), color = G.onArt, size = if (on(p)) 28.sp else 20.sp, maxLines = 1) }
     // What everybody has to read and follow: these two are the thing itself, in the letters and colours chosen.
-    put("text") { _ -> Film(dim = 0.30f); Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { T("Ninefold", Type.title, color = G.onArt, maxLines = 1, shadow = true); T("2018  2h 5m", Type.meta, color = G.onArtDim, maxLines = 1); T("Nine strangers wake", Type.caption, color = G.onArt, maxLines = 1) } }
+    put("text") { _ -> Film(dim = 0.30f); Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { T("Ninefold", Type.title, color = G.onArt, maxLines = 1, shadow = true); T("2018  2h 5m", Type.meta, color = G.onArtDim, maxLines = 1); T("Nine strangers", Type.caption, color = G.onArt, maxLines = 1) } }
     // Loud words beside quiet ones, and a ring: what stronger contrast lifts, on a film.
     put("contrast") { p -> Film(dim = if (on(p)) 0.62f else 0.20f); Row(Modifier.align(Alignment.BottomStart).padding(12.dp).fillMaxWidth().background(if (on(p)) G.artShade else G.artShade.copy(alpha = 0.40f), tiny).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { T("Ninefold", Type.label, color = G.onArt, maxLines = 1); T("2h 5m  2018", Type.caption, color = if (on(p)) G.onArt else G.onArt.copy(alpha = 0.62f), maxLines = 1) }
