@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.silo.look.whose
 import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -416,7 +417,7 @@ fun KidsSetupScreen() {
             ChoiceHelp(lines = 2)
             Gap(h = 24.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton("Go to $name’s Home", Icons.home, onClick = { graph.grownUp = false; nav.reset(Route.Main()) })
+                PillButton("Go to ${whose(name)} Home", Icons.home, onClick = { graph.grownUp = false; nav.reset(Route.Main()) })
                 if (graph.kids) PillButton("Open the full settings", Icons.gear, onClick = { graph.grownUp = true; nav.home(app.aurora.tv.ui.nav.Tab.Settings) })
             }
         } }

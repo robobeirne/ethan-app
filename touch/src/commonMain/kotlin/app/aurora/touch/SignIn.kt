@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.silo.look.whose
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.ui.focus.onFocusChanged
@@ -254,7 +255,7 @@ fun ProfilesScreen() {
                 if (r.valid) { env.keep[pinLength(p.id)] = typed.length.toString(); pinFor = null; choose(p, r.profileToken); null }
                 else { env.keep[pinLength(p.id)] = ""; "Wrong PIN. Try again." }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
-                if ((e as? app.aurora.silo.SiloException)?.status == 429) "Too many tries. ${p.name}’s profile is locked for five minutes." else failureText(e)
+                if ((e as? app.aurora.silo.SiloException)?.status == 429) "Too many tries. ${whose(p.name)} profile is locked for five minutes." else failureText(e)
             }
         }
     }

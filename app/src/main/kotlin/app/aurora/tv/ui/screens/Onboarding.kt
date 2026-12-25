@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.silo.look.whose
 import app.aurora.tv.ui.components.CardRow
 import app.aurora.tv.Brand
 import androidx.compose.foundation.layout.PaddingValues
@@ -576,7 +577,7 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
         }
     }
     CodePad(
-        if (shut) "Too many tries. Wait ${PinTries.words(pause)}." else message ?: "Enter ${p.name}’s PIN",
+        if (shut) "Too many tries. Wait ${PinTries.words(pause)}." else message ?: "Enter ${whose(p.name)} PIN",
         wrong = shut || message != null, typed = if (pin.length > 12) pin.take(12) else pin, slots = maxOf(knownLength ?: 4, minOf(pin.length, 12)),
         onDigit = { d -> if (!busy && pin.length < MAX_PIN) { message = null; pin += d; if (knownLength != null && pin.length == knownLength) submit() } },
         onDelete = { pin = pin.dropLast(1); message = null }, onCancel = onCancel,

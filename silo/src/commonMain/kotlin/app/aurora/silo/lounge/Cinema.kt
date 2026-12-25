@@ -142,7 +142,7 @@ object House {
     fun name(choice: String, profile: String?): String? {
         val who = profile?.trim()?.takeIf { it.isNotEmpty() }
         return when (choice) {
-            "name" -> if (who != null) possessive(who) + " Cinema" else "Home Cinema"
+            "name" -> if (who != null) app.aurora.silo.look.whose(who) + " Cinema" else "Home Cinema"
             "picture" -> if (who != null) "The $who Picture House" else "The Picture House"
             "roxy" -> "The Roxy"
             "palace" -> "The Palace"
@@ -152,7 +152,6 @@ object House {
         }
     }
 
-    private fun possessive(name: String) = if (name.endsWith("s", ignoreCase = true)) "$name'" else "$name's"
 
     /** "PG-13 · 2h 14m · 2019": what the certificate card says under the film's name. */
     fun certificate(item: Item): String = listOfNotNull(

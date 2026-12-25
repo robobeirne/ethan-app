@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.silo.look.whose
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -241,7 +242,7 @@ private fun TastePage(taste: TasteProfile?, picks: List<Item>, fromServer: Boole
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(G.accent.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1500f, 300f), radius = 1100f)))
         Row(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop, bottom = G.safeBottom), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).widthIn(max = 470.dp)) {
-                T(if (name.isBlank()) "Your taste" else "$name’s taste", Type.caption, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+                T(if (name.isBlank()) "Your taste" else "${whose(name)} taste", Type.caption, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Gap(h = 8.dp)
                 T(line ?: if (fresh) "Thanks. Your picks are saved." else "Nothing learned yet.", Type.headline, maxLines = 4)
                 Gap(h = 12.dp)

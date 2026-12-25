@@ -927,7 +927,7 @@ private fun Remembered(label: String, item: Item, note: String, tint: Color, mod
 
 /** The cards for one year, as on the TV. A card with nothing to say is left out. */
 private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boolean, tints: List<Color>): List<YearCard> {
-    val whose = if (name.isBlank()) "Your" else "$name's"
+    val whose = if (name.isBlank()) "Your" else app.aurora.silo.look.whose(name)
     if (r.empty) return listOf(YearCard(tints[0], null, "Nothing watched in ${r.year} yet.") {
         Figure("${r.year}")
         T(if (running) "Nothing watched yet this year. Play something and this page starts to fill." else "Nothing in your watch history for ${r.year}.", Type.title, color = Color.White)

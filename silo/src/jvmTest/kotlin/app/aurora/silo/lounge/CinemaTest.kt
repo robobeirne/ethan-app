@@ -181,8 +181,8 @@ class CinemaTest {
     }
 
     @Test fun theHouseTakesTheProfilesName() {
-        assertEquals("Alex's Cinema", House.name("name", "Alex"))
-        assertEquals("Jess' Cinema", House.name("name", "Jess"))
+        assertEquals("Alex’s Cinema", House.name("name", "Alex"))
+        assertEquals("Jess’ Cinema", House.name("name", "Jess"))
         assertEquals("The Alex Picture House", House.name("picture", "Alex"))
         assertEquals("Home Cinema", House.name("name", " "))
         assertEquals("The Roxy", House.name("roxy", null))

@@ -208,7 +208,7 @@ private val YEAR_TINTS = listOf(0xFFE8473B, 0xFF2D9CDB, 0xFFF2C94C, 0xFF27AE60, 
 
 /** The cards for one year. A card with nothing to say is left out. */
 private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearCard> {
-    val whose = if (name.isBlank()) "Your" else "$name’s"
+    val whose = if (name.isBlank()) "Your" else app.aurora.silo.look.whose(name)
     if (r.empty) return listOf(YearCard(YEAR_TINTS[0], null, "Nothing watched in ${r.year} yet.") {
         Kicker("$whose year", YEAR_TINTS[0])
         MarqueeText("${r.year}", 150.sp)
