@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Constraints
@@ -178,7 +179,15 @@ fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Me
         if (melt.left > 0f) { val x = pic.left.coerceAtLeast(0f); drawRect(Brush.horizontalGradient(0f to dim(0f), 0.5f to dim(0.55f), 1f to Color.Black, startX = x, endX = clear(x, size.width)), blendMode = BlendMode.DstIn) }
         if (melt.foot < 1f) { val y = minOf(pic.bottom, size.height); val from = size.height * melt.foot - (size.height - y); drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to dim(0.34f), 1f to dim(0f), startY = from, endY = y), blendMode = BlendMode.DstIn) }
     }
-    Box(modifier.then(if (melt.left > 0f || melt.foot < 1f) soft else Modifier).grey(grey)) {
+    // Where a picture melts at its left it melts into one dark tone with a breath of the film's own light, never into the
+    // aurora: two skies in one picture read as a stain.
+    val plain = melt.left > 0f && G.scene == app.aurora.silo.look.Scene.Aurora
+    val tone = if (plain) androidx.compose.ui.graphics.lerp(G.ground, Aura.color, if (Aura.on && Aura.lit) 0.07f else 0f) else Color.Transparent
+    val cover = if (!plain) Modifier else Modifier.drawBehind {
+        val k = settled().coerceIn(0f, 1f)
+        drawRect(Brush.verticalGradient(0f to tone.copy(alpha = 0.94f * k), 0.6f to tone.copy(alpha = 0.94f * k), 1f to tone.copy(alpha = 0f)))
+    }
+    Box(modifier.then(cover).then(if (melt.left > 0f || melt.foot < 1f) soft else Modifier).grey(grey)) {
         Art(url, name, Modifier.layout { m, c ->
             // Asked how large it would be, a picture that fills its place has no size of its own.
             if (!c.hasBoundedWidth || !c.hasBoundedHeight) { val p = m.measure(Constraints.fixed(c.minWidth, c.minHeight)); return@layout layout(p.width, p.height) { p.place(0, 0) } }

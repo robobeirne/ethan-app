@@ -112,7 +112,7 @@ fun CategoriesScreen(start: String, width: Int) {
         ChipRow {
             SectionTab("Films", films) { kind = MOVIES }
             SectionTab("Series", !films) { kind = SERIES }
-            Chip("Filter everything") { nav.open(Page.Browse(BrowseFilter(type = type, title = "All ${word.lowercase()}"))) }
+            app.aurora.touch.design.TabLink("Filter everything") { nav.open(Page.Browse(BrowseFilter(type = type, title = "All ${word.lowercase()}"))) }
         }
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().melts { list.left() }, list) {

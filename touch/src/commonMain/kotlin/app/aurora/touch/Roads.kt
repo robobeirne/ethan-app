@@ -212,7 +212,8 @@ fun SagaScreen(id: String, width: Int) {
                             HeroArt(env.catalog.imageUrl(lead?.backdropUrl ?: lead?.seriesBackdropUrl), lead?.title.orEmpty(), Modifier.fillMaxSize(), if (wide) Rect(0.52f, 0.14f, 0.92f, 0.7f) else Rect(0.24f, 0.2f, 0.78f, 0.56f),
                                 if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.5f), grey = G.mono, settled = settled)
                         }
-                        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = 1300f)))
+                        // The road's own light runs out before the words do: it has no edge against the ground.
+                        Box(Modifier.matchParentSize().fade(Brush.verticalGradient(0.3f to Color.Black, 1f to Color.Transparent)).background(Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = 1300f)))
                         Column(Modifier.padding(horizontal = G.gutter).padding(top = (top * if (wide) 0.34f else 0.62f).dp).widthIn(max = if (wide) 560.dp else 640.dp)) {
                             T(when {
                                 saga.actor -> "Actor · ${stops.size} films"

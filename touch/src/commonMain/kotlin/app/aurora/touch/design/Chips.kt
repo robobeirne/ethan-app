@@ -3,7 +3,6 @@ package app.aurora.touch.design
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -50,26 +49,33 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 /*
- * The small choices of a page. Only the one thing a page is for is filled; what is chosen here wears
- * a ring (a filter) or a line under it (a part of the page).
+ * The small choices of a page. What is chosen here is filled with the page's ink (a
+ * filter, here and in the player alike) or has a line under it (a part of the page).
  */
 
-/** A filter: ringed when chosen, a faint fill otherwise, with a chevron when it opens a list. The mark is small, the target is not. */
+/** A filter: filled when chosen, a faint fill otherwise, with a chevron when it opens a list. The mark is small, the target is not. */
 @Composable
 fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, leaves: Boolean = false, onClick: () -> Unit) {
     val shape = G.pill
     Box(Modifier.seenWhen(selected).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected; contentDescription = label }, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.heightIn(min = 36.dp).clip(shape).background(G.fill(if (selected) 0.20f else 0.10f)).then(if (selected) Modifier.border(1.5.dp, G.ink, shape) else Modifier)
+            Modifier.heightIn(min = 36.dp).clip(shape).background(if (selected) G.ink else G.fill(0.10f))
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            T(label, Type.meta, color = G.ink, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-            if (opens) { Gap(w = 4.dp); Icon(Icons.chevronDown, null, Modifier.size(16.dp), tint = G.ink) }
+            T(label, Type.meta, color = if (selected) G.ground else G.ink, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            if (opens) { Gap(w = 4.dp); Icon(Icons.chevronDown, null, Modifier.size(16.dp), tint = if (selected) G.ground else G.ink) }
             // An arrow to the right: this one opens another page.
-            else if (leaves) { Gap(w = 4.dp); Icon(Icons.chevronRight, null, Modifier.size(16.dp), tint = G.ink) }
+            else if (leaves) { Gap(w = 4.dp); Icon(Icons.chevronRight, null, Modifier.size(16.dp), tint = if (selected) G.ground else G.ink) }
         }
     }
+}
+
+/** A way to another page at the end of a row of parts: words like theirs and an arrow, so the row speaks one language. */
+@Composable
+fun TabLink(label: String, onClick: () -> Unit) = Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    T(label, Type.title, color = G.inkDim, maxLines = 1)
+    Gap(w = 4.dp); Icon(Icons.chevronRight, null, Modifier.size(16.dp), tint = G.muted)
 }
 
 /** A part of the page: words with a line in the accent under the open one. Letters and line start on the page's edge; only the room for a finger reaches past them. */

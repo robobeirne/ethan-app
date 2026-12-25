@@ -191,7 +191,7 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
         val under = soles.maxOfOrNull { it.height } ?: 0
         val lists = body.map { it.measure(Constraints.fixed(c.maxWidth, (c.maxHeight - under - (if (range <= 0f) high else low).roundToInt()).coerceAtLeast(0))) }
         val heads = head.map { it.measure(Constraints.fixed(wide, now)) }
-        val panes = glass.map { it.measure(Constraints.fixed(c.maxWidth, top + low.roundToInt())) }
+        val panes = glass.map { it.measure(Constraints.fixed(c.maxWidth, top + low.roundToInt() + MELTS.roundToPx())) }
         layout(room.maxWidth, room.maxHeight) {
             lists.forEach { it.place(0, top + now) }; panes.forEach { it.place(0, 0) }; soles.forEach { it.place(0, top + c.maxHeight - under) }
             heads.forEach { it.place((c.maxWidth - wide) / 2 * (if (column == Dp.Unspecified) 0 else 1), top) }
@@ -247,7 +247,7 @@ fun PicturePage(name: String, list: LazyListState, content: @Composable (Modifie
         content(Modifier.fillMaxSize().behindFrost(frost.takeIf { shown > 0f }))
         if (shown > 0f) Box(Modifier.fillMaxWidth().graphicsLayer { alpha = shown }) {
             Frosted(frost, RectangleShape)
-            Row(Modifier.padding(top = topRoom()).fillMaxWidth().height(LOW.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = topRoom(), bottom = MELTS).fillMaxWidth().height(LOW.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {
                 if (arrow) Arrow()
                 T(name, barStyle(name), Modifier.clearAndSetSemantics {}, maxLines = 1)
             }

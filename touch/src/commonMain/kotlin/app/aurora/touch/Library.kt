@@ -122,8 +122,8 @@ fun LibraryScreen(kind: String, width: Int) {
     val parts: @Composable () -> Unit = { ChipRow(gap = 4) { 
         val (doors, own) = tabs.partition { it.opens == LibraryTabs.Opens.Page }
         own.forEach { t -> SectionTab(t.label, t.id == tab) { choose(t) } }
-        // These open a page of their own, so they are no tabs: a button with an arrow.
-        doors.forEach { t -> Gap(w = 8.dp); Chip(t.label, leaves = true) { choose(t) } }
+        // These open a page of their own, so they are no tabs: words with an arrow.
+        doors.forEach { t -> app.aurora.touch.design.TabLink(t.label) { choose(t) } }
     } }
     SystemBack(tab != LibraryTabs.HOME && nav.pages.isEmpty(), remember { BackDrag() }) { tab = LibraryTabs.HOME }
     SkyBox(follow = tab == LibraryTabs.HOME) {

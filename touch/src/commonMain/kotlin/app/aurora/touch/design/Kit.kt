@@ -152,7 +152,7 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, onArt: Boolean = true) {
     Box(modifier.height(height).clip(G.pill).background(if (onArt) Color(0x66FFFFFF) else G.fill(0.2f))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(G.pill).background(if (G.bare) G.accent else if (onArt) Color.White else G.ink))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(G.pill).background(if (G.bare) G.red else if (onArt) Color.White else G.ink))
     }
 }
 

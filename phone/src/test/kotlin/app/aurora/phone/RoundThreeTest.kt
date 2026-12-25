@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import app.aurora.silo.Catalog
 import app.aurora.silo.Item
@@ -146,7 +148,14 @@ abstract class RoundThreeBase(private val device: String) {
     @Test fun allFilmsHasFiltersAndLetters() {
         into(); tap("Films"); waitFor("Genres"); tap("All films"); waitFor("Sort: Added to server")
         assertFalse("no letters while the order is another", shows(strip)); assertFalse(shows(hasText("Clear filters")))
-        waitFor(hasText("Genre") and hasClickAction()); tap("Genre"); waitFor("Every genre"); snap("filter-sheet"); tap(hasText("Drama")); gone(hasText("Every genre"))
+        // A finger, not a word to the button: on a tablet the list opens where the finger came down, on a phone at the foot of the page.
+        waitFor(hasText("Genre") and hasClickAction())
+        val chip = rule.onAllNodes(hasText("Genre") and hasClickAction()).onFirst().apply { performTouchInput { click() } }.fetchSemanticsNode().let { it.positionOnScreen to it.size }
+        waitFor("Every genre"); snap("filter-sheet")
+        val first = rule.onAllNodes(hasText("Every genre")).onFirst().fetchSemanticsNode().positionOnScreen
+        val near = kotlin.math.abs(first.y - (chip.first.y + chip.second.height)) < 160 * rule.activity.resources.displayMetrics.density
+        assertEquals("$device: chip at ${chip.first}, list at $first", device == "tablet", near)
+        tap(hasText("Drama")); gone(hasText("Every genre"))
         waitFor("Clear filters"); snap("filtered")
         tap("Clear filters"); gone(hasText("Clear filters")); assertTrue(shows(hasText("Genre")))
         tap("Sort: Added to server"); waitFor("Sort by"); tap(words("A to Z")); waitFor(strip); snap("letters")

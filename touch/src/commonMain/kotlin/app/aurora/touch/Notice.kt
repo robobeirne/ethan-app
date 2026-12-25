@@ -113,8 +113,9 @@ object Notice {
             if (line === now) settle()
         } }
         OnLeave { settle() }
+        val still = app.aurora.touch.design.LocalStill.current
         val place = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (foot + 12).dp)
-        AnimatedVisibility(now != null, place.padding(horizontal = 24.dp), enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 }, exit = fadeOut(tween(140))) {
+        AnimatedVisibility(now != null, place.padding(horizontal = 24.dp), enter = fadeIn(tween(160)) + (if (still) androidx.compose.animation.EnterTransition.None else slideInVertically(app.aurora.touch.design.Motion.soft(false)) { it }), exit = fadeOut(tween(160)) + (if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(app.aurora.touch.design.Motion.soft(false)) { it })) {
             val l = last ?: return@AnimatedVisibility
             val shape = RoundedCornerShape(G.rPanel)
             Row(

@@ -281,7 +281,7 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    LowSheet(onClose, state) {
+    LowSheet(onClose, state, beside = true) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             head()
             Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -316,7 +316,7 @@ object Ask {
         val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         fun leave(then: () -> Unit) { scope.launch { state.hide() }.invokeOnCompletion { if (now === q) now = null; then() } }
-        LowSheet({ now = null }, state) {
+        LowSheet({ now = null }, state, beside = true) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(q.title, Type.lead)
                 q.text?.let { T(it, Type.body) }

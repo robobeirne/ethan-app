@@ -228,7 +228,8 @@ fun PagedGrid(
     val shown = (if (actions != null) pager.items else Changed.left(pager.items, resume)).let { l -> if (keep == null) l else l.filter(keep) }.let { l -> if (arrange == null) l else if (pager.done || pager.error != null) arrange(l) else emptyList() }
     val first = shown.firstOrNull().takeIf { paned && lead != null }
     val side = first != null || (paned && aside != null)
-    val pane = if (first != null && shown.size == 1) 560 else (width * 0.3f).toInt().coerceIn(280, 400)
+    // The fewer there are, the larger the first of them stands: a list of one or two fills the page as one of thirty does.
+    val pane = if (first == null || !pager.done || shown.size > 5) (width * 0.3f).toInt().coerceIn(280, 400) else (width * when (shown.size) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.40f }).toInt().coerceIn(280, 840)
     Row(Modifier.fillMaxSize()) {
         if (side) Column(Modifier.width(pane.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24))) {
             if (first != null) LeadTitle(lead!!, first, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
@@ -341,7 +342,7 @@ fun EmptyNote(head: String, line: String, modifier: Modifier = Modifier, icon: a
 @Composable
 fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, off: Set<K> = emptySet(), icon: ((K) -> androidx.compose.ui.graphics.vector.ImageVector?)? = null, onClose: () -> Unit) {
     if (title == null) return
-    LowSheet(onClose, androidx.compose.material3.rememberModalBottomSheetState()) {
+    LowSheet(onClose, androidx.compose.material3.rememberModalBottomSheetState(), beside = true) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
             T(title.substringBefore('\n'), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if ('\n' in title) 0.dp else 8.dp).semantics { heading() }, maxLines = 3)
             if ('\n' in title) T(title.substringAfter('\n'), Type.meta, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))

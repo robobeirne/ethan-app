@@ -76,10 +76,24 @@ object SceneArt {
         val art = ImageBitmap(cut.width.coerceAtLeast(1), cut.height.coerceAtLeast(1))
         val full = Size(size.width.toFloat(), size.height.toFloat())
         CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(art), full) {
-            translate((cut.width - size.width).toFloat(), 0f) { marks(Scenery.of(scene, full.width / density, full.height / density, part)) }
+            translate((cut.width - size.width).toFloat(), 0f) {
+                val w = full.width / density; val h = full.height / density
+                val all = Scenery.of(scene, w, h, part)
+                // A hand's screen shows more ground between the cards than the television does, and space is full of light.
+                if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); marks(all.drop(4)) } else marks(all)
+            }
         }
         return art
     }
+}
+
+/** The clouds of light Outer Space hangs behind a child's cards: violet from the left, rose at the right, teal below, with a great pale planet low in them and a dust of stars. */
+private fun nebula(w: Float, h: Float): List<Mark> = buildList {
+    val m = maxOf(w, h)
+    add(Mark.Glow(w * 0.10f, h * 0.10f, m * 0.52f, 0x8C5B2FD6)); add(Mark.Glow(w * 0.92f, h * 0.30f, m * 0.46f, 0x73B5308F))
+    add(Mark.Glow(w * 0.42f, h * 0.40f, m * 0.34f, 0x4D2F6BFF)); add(Mark.Glow(w * 0.06f, h * 0.74f, m * 0.42f, 0x6B148F9A)); add(Mark.Glow(w * 0.86f, h * 0.80f, m * 0.34f, 0x594A2BC4))
+    val r = kotlin.random.Random(41)
+    repeat(110) { i -> add(Mark.Dot(w * r.nextFloat(), h * r.nextFloat(), 0.6f + (i % 5) * 0.28f, if (i % 7 == 0) 0xE6CFF7FF else if (i % 5 == 0) 0xD9FFE9C9 else 0x99FFFFFF)) }
 }
 
 /** Draws [marks], whose numbers are in dp. */
