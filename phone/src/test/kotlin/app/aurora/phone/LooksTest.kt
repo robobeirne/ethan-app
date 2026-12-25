@@ -68,10 +68,10 @@ abstract class LooksBase(private val device: String) {
         everyLook("home")
         rule.onAllNodes(tall).onFirst().performScrollToNode(hasText("All films"))
         everyLook("rows")
-        tap("Films"); waitFor("All films"); everyLook("films"); tap("Home")
+        tap("Films"); waitFor("Genres"); everyLook("films"); tap("Home")
         rule.onAllNodes(hasContentDescription("Meridian", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
-        if (!shows(words("Trailer")) && shows(words("Details"))) tap(hasText("Details"))
+        if (!shows(words("Rate")) && shows(words("Details"))) tap(hasText("Details"))
         everyLook("title")
     }
 

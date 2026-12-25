@@ -151,7 +151,7 @@ final class ScenarioTests: FakeSiloCase {
     /// A wrong password says so, and keeps the sign-in screen.
     func testWrongPasswordSaysSo() {
         start("badlogin"); signIn(home: false)
-        wait("That username and password don't match.", timeout: 20)
+        wait("That username and password don’t match.", timeout: 20)
         snap("refused")
     }
 

@@ -66,7 +66,7 @@ final class AccessibilityTests: FakeSiloCase {
         wait("Continue watching", timeout: 30)
         audit("home")
         tap("More info")
-        wait("Trailer", timeout: 20)
+        wait("Rate", timeout: 20)
         audit("title")
         tap("Back")
         tap("Films")

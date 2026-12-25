@@ -195,7 +195,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         env.asked.value = Tab.Downloads
         waitFor("Long Shadows")
         snap("page")
-        for (line in listOf("Your server is making this file: 42%", "Waiting for Wi-Fi", "cannot play this film's picture format")) waitFor(line)
+        for (line in listOf("Your server is making this file: 42%", "Waiting for Wi-Fi", "cannot play this film’s picture format")) waitFor(line)
         press(hasContentDescription("Play Long Shadows", substring = true))
         assertEquals("m-e", played!!.contentId)
         assertNull("it goes on where it was", played!!.startAt)
@@ -251,7 +251,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         start(emptyList())
         waitFor("More info")
         press("Films")
-        waitFor("All films")
+        waitFor("Genres")
         press("More info")
         waitFor("Rate")
         press(hasContentDescription("Download"))
@@ -269,7 +269,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         refuse = "You have reached your limit of 10 downloads."
         start(emptyList())
         waitFor("More info")
-        press("Films"); waitFor("All films"); press("More info"); waitFor("Rate")
+        press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
         press(hasContentDescription("Download"))
         press(hasText("Original file", substring = true))
         waitFor("You have reached your limit of 10 downloads.")
@@ -279,7 +279,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     @Test fun aSeasonHasOneButtonAndEachEpisodeItsOwn() {
         start(emptyList())
         waitFor("More info")
-        press("Series"); waitFor("All series"); press("More info")
+        press("Series"); waitFor("Genres"); press("More info")
         waitFor("Mark all of")
         waitFor("Download S1:E1")
         snap("episodes")
@@ -295,7 +295,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         capability = DownloadCapability("available")
         start(emptyList())
         waitFor("More info")
-        press("Films"); waitFor("All films"); press("More info"); waitFor("Rate")
+        press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
         assertTrue(rule.onAllNodes(hasContentDescription("Download")).fetchSemanticsNodes().isEmpty())
     }
 

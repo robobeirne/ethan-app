@@ -78,7 +78,7 @@ abstract class WaysBase(private val device: String) {
         for (w in listOf("Resume", "Start again", "Mark as watched", "Not interested", "Details")) assertTrue(w, shows(hasContentDescription(w, substring = true)))
         assertTrue("My List", shows(words("My List")))
         tap(hasText("Details"))
-        waitFor("Trailer")
+        waitFor("Rate")
     }
 
     @Test fun theDotsTakeATitleOutOfContinueWatchingAndUndoBringsItBack() {
@@ -128,6 +128,16 @@ abstract class WaysBase(private val device: String) {
         tap("Clear recent searches"); waitGone("Clear recent searches")
     }
 
+    /** A page with nothing on it says why, and what to do. */
+    @Test fun emptyPagesSayWhatToDo() {
+        into(); tap("Search"); waitFor("Browse by genre")
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("qqzx"); waitFor("on your server"); snap("empty-search")
+        toYou(); tap(hasContentDescription("My List", substring = true)); waitFor("Hidden")
+        tap("Hidden"); rule.mainClock.advanceTimeBy(800); snap("empty-hidden")
+        tap("Collections"); rule.mainClock.advanceTimeBy(800); snap("collections")
+        tap("Watched"); rule.mainClock.advanceTimeBy(800); snap("watched")
+    }
+
     @Test fun everySettingIsFoundByItsNameAndStandsOnItsPage() {
         into(); toYou(); find("Settings"); tap(hasText("Settings")); waitFor("Search settings")
         val field = { rule.onAllNodes(hasSetTextAction()).onFirst() }
@@ -174,6 +184,24 @@ abstract class WaysBase(private val device: String) {
         assertFalse("a grown-up's profile leaves Kids mode", KidsMode.on)
     }
 
+    /** A PIN in place of the sum, and a rest for the pad after three wrong ones. */
+    @Test fun aPinKeepsTheDoorAndThreeWrongOnesRestThePad() {
+        val time = kotlin.time.TestTimeSource()
+        rule.runOnUiThread { app.aurora.touch.Prefs.chooseGrownPin(app.aurora.touch.SimpleLock.hash("2468")) }
+        try {
+            into("Kids", "Hi, Kids!")
+            app.aurora.touch.PadGuard.clock = time
+            tap("Grown-ups"); waitFor("Enter the PIN"); waitFor("Forgot the PIN?")
+            digits("1111"); waitFor("Wrong PIN"); digits("1111"); digits("1111")
+            waitFor("Three wrong tries"); snap("kids-pin-rest")
+            digits("2468")
+            assertFalse("the right PIN waits its turn too", shows(hasText("Switch profile")))
+            time += with(kotlin.time.Duration) { 31.seconds }
+            rule.mainClock.advanceTimeBy(1_200); waitGone("Three wrong tries")
+            digits("2468"); waitFor("Switch profile")
+        } finally { rule.runOnUiThread { app.aurora.touch.Prefs.chooseGrownPin("") } }
+    }
+
     @Test fun aGrownUpSetsTheLimitOfAChild() {
         into(); settings("Kids mode")
         waitFor("Age limit")
@@ -197,14 +225,14 @@ abstract class WaysBase(private val device: String) {
     }
 
     @Test fun aSeasonsQuestionHasACancelAndAnEpisodeAMenu() {
-        into(); tap("Series"); waitFor("All series")
+        into(); tap("Series"); waitFor("Genres")
         tap("All series"); rule.waitUntilAtLeastOneExists(hasContentDescription("Lowtide", substring = true) and hasClickAction(), 10_000)
         tap(hasContentDescription("Lowtide", substring = true))
         waitFor("Episodes")
         rule.mainClock.advanceTimeBy(800)
         snap("series")
         val more = SemanticsMatcher("the dots of an episode") { it.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.any { d -> d.startsWith("Options for") } == true }
-        rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(more)
+        rule.onAllNodes(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onLast().performScrollToNode(more)
         rule.waitForIdle()
         snap("episodes")
         rule.onAllNodes(more).onLast().performSemanticsAction(SemanticsActions.OnClick)

@@ -122,7 +122,7 @@ class ScenarioTests {
     /** A wrong password says so, in the TV app's words, and keeps the sign-in screen. */
     @Test fun wrongPasswordSaysSo(): Unit = with(Driver("bad-password", "badlogin")) {
         launch(); signIn(home = false)
-        find("That username and password don't match.", 20_000)
+        find("That username and password don’t match.", 20_000)
         snap("refused")
         // The button reads "Signing in…" until the answer is in, and the screen's text reaches the test a moment late.
         findExact("Sign in")
@@ -131,7 +131,7 @@ class ScenarioTests {
     /** No server at the address: the app says it can't reach it. */
     @Test fun unreachableServerSaysSo(): Unit = with(Driver("unreachable")) {
         launch(); signIn(address = "10.0.2.2:9", home = false)
-        find("Can't reach your server", 30_000)
+        find("Can’t reach your server", 30_000)
         snap("unreachable")
     }
 
