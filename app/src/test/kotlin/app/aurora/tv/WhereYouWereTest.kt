@@ -63,16 +63,20 @@ class WhereYouWereTest : ScreensBase() {
         keys(listOf(Key.MediaPlay)); assertEquals(listOf("Player"), panes())
     }
 
-    /** A letter is a jump for this visit: the order chosen for the grid is still the order next time. */
-    @Test fun aLetterNeverChangesTheSavedOrder() {
-        val was = graph.settings.filmsSort
+    /** The letters stand beside a list by name and nowhere else, and a jump leaves the order as it was. */
+    @Test fun theLettersStandByNameAloneAndAJumpKeepsTheOrder() {
+        val before = graph.settings.filmsSort
+        graph.settings.filmsSort = "added_at"
         show(Route.Main(Tab.Films)); rule.onNodeWithText("All").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()
-        rule.onNodeWithText("Go to a letter").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(1000)
-        assertTrue(focusedLabel(), focusedLabel().startsWith("Jump to"))
-        keys(listOf(D, D, OK))
-        assertEquals(was, graph.settings.filmsSort)
-        assertTrue("in A to Z now", has("A to Z"))
-        back(); assertFalse("and back in the order it had", has("A to Z"))
+        fun letters() = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Jump to", substring = true)).fetchSemanticsNodes().size
+        assertEquals("by date there is no letter to jump to", 0, letters())
+        rule.onNodeWithText("Sort: Added to server").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(1000)
+        rule.onNodeWithText("Title").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(1500)
+        assertTrue("by name they stand", letters() > 3)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Jump to", substring = true))[3].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(1500)
+        assertTrue(has(", from ")); assertEquals("title", graph.settings.filmsSort)
+        back(); assertFalse("Back is the start of the list", has(", from ")); assertTrue("in the same order", has("A to Z"))
+        graph.settings.filmsSort = before
     }
 
     @Test fun myListShowsWhatIsStillToWatchInAnyOrder() {

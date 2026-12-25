@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -120,21 +121,28 @@ internal fun LeadPill(text: String, icon: ImageVector?, modifier: Modifier, focu
 @Composable
 internal fun PostPlay(
     next: Item, seconds: Int, focus: FocusRequester, playing: Boolean = true, over: Boolean = false, autoplay: Boolean? = null, onAutoplay: (Boolean) -> Unit = {},
-    onPlay: () -> Unit, onAuto: () -> Unit, onCredits: () -> Unit, onAnother: (() -> Unit)? = null,
+    onPlay: () -> Unit, onAuto: () -> Unit, onCredits: () -> Unit, onAnother: (() -> Unit)? = null, onHeld: (Boolean) -> Unit = {},
 ) {
     val counts = seconds > 0
     var left by remember(next.id, seconds) { mutableIntStateOf(seconds) }
+    // On another button somebody is choosing: the countdown waits there, and says so. On the lead one it runs on.
+    var cardHas by remember(next.id) { mutableStateOf(false) }
+    var leadHas by remember(next.id) { mutableStateOf(false) }
+    val held = cardHas && !leadHas
+    val running = playing && !held
+    // The end of the file starts nothing either while somebody chooses, so the player is told.
+    androidx.compose.runtime.DisposableEffect(held) { onHeld(held); onDispose { onHeld(false) } }
     // Paused during the credits: the countdown waits too.
-    LaunchedEffect(next.id, seconds, playing) {
-        if (!counts || !playing) return@LaunchedEffect
+    LaunchedEffect(next.id, seconds, running) {
+        if (!counts || !running) return@LaunchedEffect
         while (left > 0) { delay(1000); left-- }
         onAuto()
     }
     // The line runs on between two seconds. It is paused with the film, and with motion turned down it steps.
     var within by remember(next.id, seconds) { mutableFloatStateOf(0f) }
-    LaunchedEffect(left, playing) {
+    LaunchedEffect(left, running) {
         within = 0f
-        if (!counts || !playing || Motion.reduced) return@LaunchedEffect
+        if (!counts || !running || Motion.reduced) return@LaunchedEffect
         var from = -1L
         while (within < 1f) withInfiniteAnimationFrameMillis { t -> if (from < 0) from = t; within = ((t - from) / 1000f).coerceAtMost(1f) }
     }
@@ -143,13 +151,14 @@ internal fun PostPlay(
         // The corner darkens a little under the card, so the two rows of words below it read over any credits.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(easedShade(G.artShade, if (over) 0.9f else 0.78f)))
         CompositionLocalProvider(LocalOnArt provides true) {
-            Column(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = G.safeBottom).width(NEXT_W)) {
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = G.safeBottom).width(NEXT_W).onFocusChanged { cardHas = it.hasFocus }) {
                 NextCard(next.stillUrl ?: next.backdropUrl ?: next.seriesBackdropUrl, listOfNotNull(next.seriesTitle?.takeIf { next.isEpisode }, next.episodeLabel ?: next.year?.toString()).joinToString(" · ").ifBlank { null }, next.title)
                 Gap(h = 12.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val waits = counts && held
                     // The seconds are said on the button, and a ring round its mark runs with them.
-                    LeadPill(if (counts) (if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal) "Next $what in" else "Next in") else "Play next $what", Icons.play, Modifier.weight(1f), focus, label = if (counts) "Next $what in $left" else null,
-                        part = if (counts) ({ if (seconds > 0) ((seconds - left + within) / seconds).coerceIn(0f, 1f) else 0f }) else null, count = if (counts) left else null, onClick = onPlay)
+                    LeadPill(if (waits) "Waits for you" else if (counts) (if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal) "Next $what in" else "Next in") else "Play next $what", Icons.play, Modifier.weight(1f).onFocusChanged { leadHas = it.hasFocus }, focus, label = if (waits) "Next $what, waits for you" else if (counts) "Next $what in $left" else null,
+                        part = if (counts) ({ if (seconds > 0) ((seconds - left + within) / seconds).coerceIn(0f, 1f) else 0f }) else null, count = if (counts && !waits) left else null, onClick = onPlay)
                     LeadPillQuiet(if (over) "Done" else "Watch credits", onCredits)
                 }
                 if (autoplay != null || onAnother != null) {

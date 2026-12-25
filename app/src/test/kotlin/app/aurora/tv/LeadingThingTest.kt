@@ -34,15 +34,13 @@ class LeadingThingTest : ScreensBase() {
 
     @Test fun oneResumeRowStaysAsItIs() = assertEquals("films", joinLonely(listOf(row("films", "a"), other))[0].id)
 
-    @Test fun theWayDownLeadsOverTheSeasons() {
+    @Test fun theEpisodeDueIsTwoPressesUnderPlayAndItsSeasonsOneOverIt() {
         show(Route.Details("s0")); settle(1500)
         assertTrue("at rest it says which season, and of how many", rule.onAllNodesWithText(" of ", substring = true).fetchSemanticsNodes().isNotEmpty())
         keys(listOf(Key.DirectionDown), 900)
-        val before = focusedLabel()
-        val steps = if (before.startsWith("Season")) before else { keys(listOf(Key.DirectionDown), 900); focusedLabel() }
-        assertTrue("Down lands on the season that shows: $before, $steps", steps.startsWith("Season"))
+        val first = focusedLabel()
         keys(listOf(Key.DirectionDown), 900)
-        assertFalse("and one more on an episode: ${focusedLabel()}", focusedLabel().startsWith("Season"))
+        assertTrue("two presses land on an episode: $first, ${focusedLabel()}", focusedLabel().startsWith("Episode "))
         keys(listOf(Key.DirectionUp), 900)
         assertTrue("Up from the episodes is the season again: ${focusedLabel()}", focusedLabel().startsWith("Season"))
     }

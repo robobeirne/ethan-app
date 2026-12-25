@@ -200,7 +200,6 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val letters = if (f.sort == "title") rememberLoader(f.encode() to graph.demo) { graph.catalog.letters(f.toQuery(graph.settings.foreignApart)) }.load.let { (it as? Load.Ready)?.value } else null
     val results = rememberLoader(Triple(f.encode(), graph.demo, jump?.position)) { graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(seek = jump?.position)) }
     val firstChip = remember { FocusRequester() }
-    val lettersIn = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
     val nav = app.aurora.tv.ui.nav.LocalNav.current
@@ -230,7 +229,6 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             // The order first, in the words the library's own grid uses: what it is by, then which way it runs. One press turns it round.
             Chip("Sort: " + sortName(f.sort, sorts), icon = Icons.chevronDown, focusRequester = firstChip) { open = "sort" }
             if (f.sort != "random") directionLabels(f.sort).let { (usual, other) -> Chip(if (f.flip) other else usual, icon = Icons.sort) { update(f.copy(flip = !f.flip)) } }
-            if (!letters.isNullOrEmpty() && results.load is Load.Ready) Chip("Go to a letter", icon = Icons.sort) { scope.launch { lettersIn.focusSoon() } }
             ChipRule()
             Chip(when (f.type) { "movie" -> "Films"; "series" -> "Series"; else -> "Films & Series" }, f.type != null, Icons.chevronDown) { open = "type" }
             Chip(f.genre ?: "All genres", f.genre != null, Icons.chevronDown) { open = "genre" }
@@ -267,7 +265,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                     } else Row(Modifier.fillMaxSize()) {
                         val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(cursor = c)) }
                         PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = shownScore?.let { field -> { item: Item -> scoreCaption(item, field) } }, onNearEnd = paged::more)
-                        if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter, lettersIn) { picked -> jump = picked.takeIf { it.position > 0 } }
+                        if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked -> jump = picked.takeIf { it.position > 0 } }
                         if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }
                     }
                 }

@@ -167,14 +167,13 @@ internal fun likelySubtitle(list: List<SubtitleTrack>, last: String?, mine: Stri
 /** The second line of a subtitle row, in plain words, and only where there is something to know. */
 internal fun subtitlePlainly(t: SubtitleTrack): String = listOfNotNull(
     "Only the lines in another language".takeIf { t.forced },
-    "Sounds are described too".takeIf { t.hearingImpaired },
     "Pictures: their look can’t be changed".takeIf { app.aurora.silo.lounge.TrackNames.subtitleFormat(t.codec)?.contains("picture") == true },
 ).joinToString(". ")
 
 /** The language and what else tells the track apart. What its second line says in words is left out of its name. */
 internal fun plainNames(list: List<SubtitleTrack>): List<String> {
     val codes = Regex("""(?i)[\[(]?\b(sdh|cc|hi|forced|hearing impaired)\b[\])]?""")
-    val names = list.map { t -> subtitleName(t.copy(forced = false, hearingImpaired = false, label = t.label?.let { l -> if (t.forced || t.hearingImpaired) codes.replace(l, "").trim(' ', '-', '·') else l })) }
+    val names = list.map { t -> val said = ", sounds described".takeIf { t.hearingImpaired }.orEmpty(); subtitleName(t.copy(forced = false, hearingImpaired = false, label = t.label?.let { l -> if (t.forced || t.hearingImpaired) codes.replace(l, "").trim(' ', '-', '·') else l })) + said }
     val rows = names.zip(list.map(::subtitlePlainly))
     // Two rows alike in every word get a number.
     return rows.mapIndexed { i, r -> if (rows.count { it == r } < 2) r.first else "${r.first} ${rows.take(i + 1).count { it == r }}" }

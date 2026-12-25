@@ -158,7 +158,7 @@ class PlayerTenTest : ScreensBase() {
         keys(listOf(Key.Captions), 800)
         assertTrue("focus is on it: ${focusedLabel()}", focusedLabel().startsWith("French"))
         keys(listOf(OK), 800)
-        assertTrue("one press, and the sheet is still open", has("How they look"))
+        assertTrue("one press, and the sheet is still open", has("How subtitles look"))
         assertTrue(focusedLabel().startsWith("French"))
         click("English")
         assertEquals("the pick is kept for next time", true, SubtitleMemory.last(rule.activity, "p1")?.startsWith("en"))
@@ -183,9 +183,9 @@ class PlayerTenTest : ScreensBase() {
         assertEquals("saved once the presses stop", "xlarge", runBlocking { graph.demoCatalog.subtitleStyle() }.fontSize)
         remoteBack(600)
         assertEquals("Back is the row again", "Size, Extra large", focusedLabel())
-        assertTrue("and the sheet still stands", has("How they look"))
+        assertTrue("and the sheet still stands", has("How subtitles look"))
         remoteBack(600)
-        assertFalse("Back again closes it", has("How they look"))
+        assertFalse("Back again closes it", has("How subtitles look"))
     }
 
     @Test fun aListSaysWhichOneIsChosen() {
@@ -215,9 +215,9 @@ class PlayerTenTest : ScreensBase() {
         play("m0", 3000.0)
         keys(listOf(Key.Info), 800); assertTrue(has("Voices"))
         keys(listOf(Key.Captions), 800)
-        assertTrue("the subtitles key changes the sheet", has("How they look")); assertFalse(has("Voices"))
+        assertTrue("the subtitles key changes the sheet", has("How subtitles look")); assertFalse(has("Voices"))
         keys(listOf(Key.Captions), 800)
-        assertFalse("and again puts it away", has("How they look"))
+        assertFalse("and again puts it away", has("How subtitles look"))
         keys(listOf(Key.Info), 800); assertTrue(has("Voices"))
         keys(listOf(Key.MediaFastForward), 200)
         assertFalse("a jump puts it away", has("Voices"))

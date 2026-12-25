@@ -5,7 +5,6 @@ import app.aurora.tv.ui.components.Faces
 import app.aurora.tv.ui.screens.PinTries
 import app.aurora.tv.ui.screens.episodeName
 import app.aurora.tv.ui.screens.heroWhen
-import app.aurora.tv.ui.screens.nextFace
 import app.aurora.tv.ui.screens.shareArt
 import app.aurora.tv.ui.screens.wholeRows
 import org.junit.Assert.assertEquals
@@ -44,13 +43,6 @@ class PinsAndFacesTest {
         four.forEach { (id, c) -> assertEquals("$id keeps its colour", c, more[id]) }
         assertEquals("the seventh shares, no colour is left out", Faces.colours.size, more.values.toSet().size)
         assertEquals(mapOf("p=1" to 2, "q" to 0), Faces.read("p=1=2;q=0;broken"))
-    }
-
-    @Test fun theProfilesPageStartsOnTheNextFace() {
-        assertEquals("b", nextFace(listOf("a", "b", "c"), "a"))
-        assertEquals("round to the first", "a", nextFace(listOf("a", "b", "c"), "c"))
-        assertNull("alone, there is nobody to switch to", nextFace(listOf("a"), "a"))
-        assertEquals("a", nextFace(listOf("a", "b"), null))
     }
 
     @Test fun everyTileGetsAPictureAndNoneHangsTwiceWhileThereAreEnough() {

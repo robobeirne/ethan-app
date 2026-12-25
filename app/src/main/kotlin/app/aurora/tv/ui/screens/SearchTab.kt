@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,6 +103,15 @@ fun SearchTab() {
     var error by remember { mutableStateOf<Exception?>(null) }
     var attempt by remember { mutableStateOf(0) }
     val firstKey = remember { FocusRequester() }
+    // The words searched for lately, and the one in focus. Menu takes that one away, with an Undo like any other card's.
+    var searched by remember { mutableStateOf(graph.settings.recentSearches) }
+    var onRecent by remember { mutableStateOf<String?>(null) }
+    fun forget(word: String) {
+        val was = graph.settings.recentSearches
+        firstKey.focusSoonIn(scope)
+        graph.settings.forgetSearch(word); searched = graph.settings.recentSearches; onRecent = null
+        app.aurora.tv.ui.components.Undo.after("“$word” is off the list") { graph.settings.recentSearches = was; searched = was }
+    }
     var requestsOn by remember { mutableStateOf(false) }
     // Why a missing title has no request button here, in a line. Null while requests work or the answer is not in.
     var requestsWhy by remember { mutableStateOf<String?>(null) }
@@ -210,6 +221,9 @@ fun SearchTab() {
         }
         Box(Modifier.weight(1f).fillMaxSize().onFocusChanged { inResults = it.hasFocus }) {
             val shown = results
+            // A search which only names a person has that person first, and what they are in under them. The people come after the titles, so the page goes back to its top for them.
+            val named = people.isNotEmpty() && shown.orEmpty().none { q in it.title.lowercase() || q in it.seriesTitle.orEmpty().lowercase() }
+            LaunchedEffect(named) { if (named && !inResults) listState.scrollToItem(0) }
             when {
                 error != null -> app.aurora.tv.ui.components.ErrorPanel(error!!, { error = null; busy = true; attempt++; scope.launch { firstKey.focusSoon() } }, Modifier.align(Alignment.Center), grab = false)
                 shown == null && query.isNotBlank() -> Box(Modifier.padding(start = 32.dp, top = 8.dp)) { Spinner(28.dp) }
@@ -242,16 +256,22 @@ fun SearchTab() {
                     }
                     if (nothing && genres.isNotEmpty()) {
                         item(key = head("Browse by genre")) { Heading("Browse by genre", listState) }
-                        item { GenreChips(genres.take(8), ::spot) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) } }
+                        item { GenreChips(genres.take(8), ::spot, CLEAR_FOOT) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) } }
                     }
-                    val recent = graph.settings.recentSearches.lines().filter { it.isNotBlank() }
+                    val recent = searched.lines().filter { it.isNotBlank() }
                     if (query.isBlank() && recent.isNotEmpty()) item {
                         Column {
                             T("Recent searches", Type.heading)
                             Gap(h = 8.dp)
                             Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                recent.take(4).forEach { r -> Chip(r, icon = Icons.search) { query = r } }
+                                recent.take(4).forEach { r ->
+                                    Box(Modifier.onFocusChanged { onRecent = if (it.hasFocus) r else if (onRecent == r) null else onRecent }.onPreviewKeyEvent { e ->
+                                        if (e.key != Key.Menu) false else { if (e.type == KeyEventType.KeyDown) forget(r); true }
+                                    }) { Chip(r, icon = Icons.search, onLong = { forget(r) }) { query = r } }
+                                }
                             }
+                            // The room is kept, so nothing moves when the line comes.
+                            Box(Modifier.padding(top = 8.dp).heightIn(min = 20.dp)) { if (onRecent != null) T("Menu takes it off the list", Type.caption, color = G.muted, maxLines = 1) }
                         }
                     }
                     if (query.isNotBlank() && boxSets.isNotEmpty()) {
@@ -266,6 +286,17 @@ fun SearchTab() {
                             }
                         }
                     }
+                    fun peopleRow() {
+                        if (people.isNotEmpty()) {
+                            item(key = head("People")) { Heading("People", listState) }
+                            item {
+                                CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    items(people) { p -> PersonChip(p, spot("person|${p.name}")) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
+                                }
+                            }
+                        }
+                    }
+                    if (named) peopleRow()
                     if (titles.isNotEmpty()) {
                         item(key = head(if (query.isBlank()) "Top picks for you" else "Titles")) { Heading(if (query.isBlank()) "Top picks for you" else "Titles", listState) }
                         titles.chunked(3).forEachIndexed { line, row ->
@@ -278,21 +309,14 @@ fun SearchTab() {
                                             Box((if (line == 0 && item === row.first()) Modifier.focusRequester(firstResult) else Modifier).then(spot("title|${item.id}"))) {
                                                 TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = item }, onFocus = { here = it })
                                             }
-                                            Box(Modifier.padding(top = 8.dp).heightIn(min = 20.dp)) { if (here) T(whichOne(item), Type.caption, color = G.inkDim, maxLines = 1) }
+                                            Box(Modifier.padding(top = 8.dp).heightIn(min = 20.dp)) { if (here) T(whyFound(item, query) ?: whichOne(item), Type.caption, color = G.inkDim, maxLines = 1) }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    if (people.isNotEmpty()) {
-                        item(key = head("People")) { Heading("People", listState) }
-                        item {
-                            CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(people) { p -> PersonChip(p, spot("person|${p.name}")) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
-                            }
-                        }
-                    }
+                    if (!named) peopleRow()
                     if (requestable.isNotEmpty()) {
                         item(key = head("Not on your server")) { Heading("Not on your server", listState) }
                         item {
@@ -306,7 +330,7 @@ fun SearchTab() {
                     if (genreHits.isNotEmpty()) {
                         item(key = head(if (query.isBlank()) "Browse by genre" else "Genres")) { Heading(if (query.isBlank()) "Browse by genre" else "Genres", listState) }
                         item {
-                            GenreChips(genreHits.take(18), ::spot) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) }
+                            GenreChips(genreHits.take(18), ::spot, CLEAR_FOOT) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) }
                         }
                     }
                     if (query.isBlank() && discover.isNotEmpty()) {
@@ -384,9 +408,35 @@ private fun Modifier.softly(moved: () -> Boolean): Modifier = padding(bottom = G
     if (moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
 }
 
+/** How far over the soft foot of the list a small thing in focus comes to stand. */
+private val CLEAR_FOOT = 56.dp
+
+/** In focus the list scrolls until this stands whole, with [room] free under it and a heading's height over it. */
 @Composable
-private fun GenreChips(names: List<String>, spot: (String) -> Modifier, onPick: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    names.forEach { g -> Box(spot("genre|$g")) { Chip(g) { onPick(g) } } }
+private fun Modifier.standsClear(room: androidx.compose.ui.unit.Dp): Modifier {
+    val ask = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    return bringIntoViewRequester(ask).onSizeChanged { size = it }.onFocusChanged {
+        if (it.hasFocus) scope.launch { delay(40); val r = with(density) { room.toPx() }; ask.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -r, size.width.toFloat(), size.height + r)) }
+    }
+}
+
+/** Why a title came up when its name does not hold what was typed: "With Mei Tan", "Directed by Ola Berg". Null when the name says it. */
+internal fun whyFound(item: Item, query: String): String? {
+    val q = query.trim().lowercase()
+    if (q.length < 2 || q in item.title.lowercase() || q in item.seriesTitle.orEmpty().lowercase()) return null
+    fun named(n: String) = n.lowercase().let { it.startsWith(q) || it.split(' ').any { w -> w.startsWith(q) } || (' ' in q && q in it) }
+    item.crew.firstOrNull { it.job.equals("Director", true) && named(it.name) }?.let { return "Directed by ${it.name}" }
+    item.cast.firstOrNull { named(it.name) }?.let { return "With ${it.name}" }
+    item.crew.firstOrNull { named(it.name) }?.let { return listOf(it.job, it.name).filter { s -> s.isNotBlank() }.joinToString(": ") }
+    return item.genres.firstOrNull { named(it) }?.let { "Genre: $it" }
+}
+
+@Composable
+private fun GenreChips(names: List<String>, spot: (String) -> Modifier, clear: androidx.compose.ui.unit.Dp, onPick: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    names.forEach { g -> Box(spot("genre|$g").standsClear(clear)) { Chip(g) { onPick(g) } } }
 }
 
 /**

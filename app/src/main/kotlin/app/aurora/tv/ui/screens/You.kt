@@ -77,8 +77,12 @@ fun youDoors(unread: Int, notifications: Boolean, coming: String?, adventLine: S
     add(YouDoor("lounge", "The Lounge", adventLine ?: "Channels, film nights and a quiz.", Route.Lounge))
 }
 
-/** The face after [own] in the household's order, round to the first again. Null for a household of one. */
-internal fun nextFace(ids: List<String>, own: String?): String? = if (ids.size < 2) null else ids[(ids.indexOf(own) + 1) % ids.size]
+/** What a switch with no Undo says: who is watching, and how the one before comes back. */
+internal fun wayBack(now: Profile, was: Profile?, door: Boolean): String = "${now.name} is watching now." + when {
+    door -> " “For grown-ups” in the menu leads back."
+    was?.hasPin == true -> " ${was.name} comes back with the PIN."
+    else -> ""
+}
 
 /**
  * The profile's own page, opened from the top of the side rail: its face and what it is in the middle
@@ -116,16 +120,16 @@ fun YouTab() {
     val start = remember { YouMemo.last }
     // Until the household has answered, this profile's own face stands alone.
     val faces = household?.takeIf { it.isNotEmpty() } ?: listOfNotNull(p)
-    // Whoever opens this page by the face in the side bar is that face already: focus waits on the next one along,
-    // so one press changes who is watching. A household of one starts on the first door.
-    val next = nextFace(faces.map { it.id }, p?.id)
+    // Focus waits on the first door: the notifications the side bar's badge speaks of, or what is on the way. The other
+    // faces stand one press Up, so nobody changes who is watching by pressing OK twice.
+    val first = start == null
     val art = shareArt(listOf(days.orEmpty().firstOrNull { it.items.isNotEmpty() }?.items?.first()?.target?.let { id -> seen.firstOrNull { it.seriesId == id || it.id == id } }?.let { it.seriesBackdropUrl ?: it.backdropUrl }) + List(doors.size - 1) { null }, seen.mapNotNull { it.seriesBackdropUrl ?: it.backdropUrl })
     LazyColumn(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) touched = true; false }, contentPadding = PaddingValues(top = G.safeTop + 8.dp, bottom = 48.dp)) {
         // One lead: the face of whoever is watching, large, and what they are in the middle of. The others stand small between them.
         item(key = "faces") {
             Row(Modifier.fillMaxWidth().height(LEAD_H).padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
                 if (p != null) {
-                    Focusable({ nav.go(Route.Profiles) }, Modifier.size(FACE), shape = CircleShape, scale = 1.05f, focusRequester = if (start == null && next == null && doors.isEmpty()) back else null,
+                    Focusable({ nav.go(Route.Profiles) }, Modifier.size(FACE), shape = CircleShape, scale = 1.05f, focusRequester = if (first && doors.isEmpty()) back else null,
                         onFocus = { if (it) YouMemo.last = null }, label = "${p.name}, watching now") { Avatar(p, FACE) }
                     Gap(w = 24.dp)
                 }
@@ -139,14 +143,15 @@ fun YouTab() {
                         CardRow(Modifier.offset(x = (-4).dp), contentPadding = PaddingValues(top = 4.dp, bottom = 2.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(others.size, key = { others[it].id }) { i ->
                                 val who = others[i]
-                                ProfileTile(who, if (start == null && who.id == next) back else null, size = 52.dp, onFocus = { YouMemo.last = null }) {
+                                ProfileTile(who, null, size = 52.dp, onFocus = { YouMemo.last = null }) {
                                     if (who.hasPin) pinFor = who else {
                                         // One press is enough to change who is watching, so one press takes it back.
-                                        // Not into a profile with a PIN: that door asks for its number.
+                                        // Into a profile with a PIN, or out of a child's, there is a door instead: the line says which.
                                         val was = p; val token = graph.store.profileToken
                                         become(graph, nav, who)
                                         // A child's page has one way out, and a grown-up opens it.
                                         if (was != null && !was.hasPin && !graph.kids && !graph.settings.simpleMode) app.aurora.tv.ui.components.Undo.after("${who.name} is watching now") { become(graph, nav, was, token) }
+                                        else app.aurora.tv.ui.components.Toast.show(wayBack(who, was, graph.kids || graph.settings.simpleMode))
                                     }
                                 }
                             }
@@ -160,7 +165,7 @@ fun YouTab() {
         item(key = "doors") {
             Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 doors.forEachIndexed { i, d ->
-                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f).height(124.dp), if (d.key == start || start == null && next == null && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
+                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f).height(124.dp), if (d.key == start || first && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
                 }
             }
         }

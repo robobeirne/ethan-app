@@ -147,7 +147,6 @@ fun KidsHome() {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize()) {
-        ChildsDoor()
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(40.dp) }
             is Load.Failed -> Centered {
@@ -292,23 +291,29 @@ private fun androidx.compose.foundation.layout.BoxScope.Bubbles(of: String) {
 }
 private val BUBBLES = listOf(Triple(0.30f, 5f, 0f), Triple(0.62f, 3.4f, 0.14f), Triple(0.48f, 6.4f, 0.28f))
 
-/** A sum only a grown-up answers at a glance. The same two numbers for a whole visit, so a wrong guess teaches nothing new. */
+/**
+ * A sum past the times tables a child learns by heart, such as 4 × 17. The same two numbers for a whole visit, so a
+ * wrong guess teaches nothing new. It asks only where nobody has chosen a PIN.
+ */
 class GrownUpSum(val a: Int, val b: Int) {
     val answer: Int get() = a * b
     val text: String get() = "$a × $b"
     companion object {
-        /** Two numbers from 6 to 9, never a square: the answer always has two digits. */
-        fun of(seed: Long): GrownUpSum {
-            val pairs = listOf(6 to 7, 6 to 8, 6 to 9, 7 to 8, 7 to 9, 8 to 9)
-            val (a, b) = pairs[((seed % pairs.size) + pairs.size).toInt() % pairs.size]
-            return if (seed % 2 == 0L) GrownUpSum(a, b) else GrownUpSum(b, a)
+        /** 3 to 8 times 12 to 29, never a round ten nor an eleven: the answer always has two digits, from 36 to 98. */
+        internal val all: List<GrownUpSum> = (3..8).flatMap { a -> (12..29).filter { b -> b % 10 != 0 && b != 21 && b != 22 && a * b in 36..98 }.map { b -> GrownUpSum(a, b) } }
+        /** The stride through the list: every sum has its turn, and no two in a row have the same answer. */
+        private val step: Int = (17 until 17 + all.size).first { s ->
+            val turns = all.indices.map { all[it * s % all.size] }
+            turns.toSet().size == all.size && turns.indices.all { turns[it].answer != turns[(it + 1) % turns.size].answer }
         }
+        /** Neighbouring [seed]s give sums far apart in the list, so the next one is no hint. */
+        fun of(seed: Long): GrownUpSum = all[(Math.floorMod(seed, all.size.toLong()) * step % all.size).toInt()]
     }
 }
 
 /**
- * The door out of Kids mode. With a PIN set, the PIN. Without one, a times-table sum: it keeps a
- * young child on their side of the app and is no lock against an older one. Either way a run of
+ * The door out of Kids mode. With a PIN set, the PIN. Without one, a sum past the times tables: it keeps
+ * a young child on their side of the app and is no lock against an older one. Either way a run of
  * wrong answers closes the pad for a while, so neither gives way to guessing. A right one opens [onPass].
  */
 @Composable
@@ -333,11 +338,11 @@ fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
         onDigit = { d ->
             wrong = false; typed += d
             if (typed.length == 2) {
-                if (typed.toIntOrNull() == sum.answer) { s.pinTries = ""; onPass() } else { wrong = true; typed = ""; s.pinTries = PinTries.wrong(s.pinTries, pinClock()) }
+                if (typed.toIntOrNull() == sum.answer) { s.pinTries = ""; onPass() } else { wrong = true; typed = ""; s.pinTries = PinTries.wrong(s.pinTries, pinClock(), PinTries.SUM_FREE) }
             }
         },
         onDelete = { typed = typed.dropLast(1); wrong = false }, onCancel = onCancel,
-        foot = if (shut) "The pad opens again by itself." else "Two digits. Back cancels.", closed = shut,
+        foot = if (shut) "The pad opens again by itself." else "Two digits. Three wrong answers close the pad for a minute.", closed = shut,
     )
 }
 
@@ -370,6 +375,8 @@ fun KidsSetupScreen() {
     val child = graph.store.profile?.isChild == true
     val place = app.aurora.silo.look.Looks.child(s.kidsLook)
     val pane = remember { mutableStateOf<RowHelp?>(null) }
+    // Whoever stands here came through the sum: the one moment a PIN is offered. It asks once, whatever the answer.
+    LaunchedEffect(Unit) { if (graph.kids && s.kidsPin.isEmpty() && !s.doorAsked) { s.doorAsked = true; panel = "ask" } }
     // Three films of the child's own shelf for the picture of the page.
     val faces = rememberLoader("kids-faces" to s.kidsLevel) { kidsFaces(graph) }.load.value.orEmpty()
     app.aurora.tv.ui.theme.SkyBox {
@@ -401,8 +408,8 @@ fun KidsSetupScreen() {
                 }) { if (graph.kids) PlacePicture(look, name, faces) else AppPicture(films) }
                 ChoiceTile("Ages", level.label, level.note + " Lists, search and ideas keep to it.", Modifier.weight(1f), onClick = { panel = "level" }) { AgesPicture(level) }
                 ChoiceTile("Place", place.name, "What the child’s pages look like. The child may change it too, from the top of their Home.", Modifier.weight(1f), onClick = { nav.go(Route.Looks(kids = true)) }) { LookDoor(look, Modifier.fillMaxSize()) }
-                ChoiceTile("Grown-ups’ door", if (s.kidsPin.isEmpty()) "A sum" else "PIN",
-                    if (s.kidsPin.isEmpty()) "A sum such as 7 × 8 stands before the settings and the other profiles. It stops a young child. A PIN stops an older one too." else "Your PIN stands before the settings and the other profiles.",
+                ChoiceTile("Grown-ups’ door", if (s.kidsPin.isEmpty()) "A sum, no PIN yet" else "PIN",
+                    if (s.kidsPin.isEmpty()) "A sum such as 4 × 17 stands before the settings and the other profiles. A PIN is safer: it stops an older child too." else "Your PIN stands before the settings and the other profiles, for every child on this TV.",
                     Modifier.weight(1f), onClick = { panel = "door" }) { DoorPicture(pin = s.kidsPin.isNotEmpty()) }
             }
             Gap(h = 16.dp)
@@ -415,10 +422,10 @@ fun KidsSetupScreen() {
         } }
         OptionPanel(
             when (panel) { "ask" -> "What stops a child leaving?"; "level" -> "Ages"; "door" -> "Grown-ups’ door"; else -> null },
-            when (panel) { "level" -> KidsLevel.entries.map { it.key to it.label }; "ask" -> DOORS; "door" -> listOf("sum" to "A sum") + (if (s.kidsPin.isEmpty()) listOf("pin" to "A PIN") else listOf("pin" to "The PIN you chose", "new" to "Choose a new PIN")); else -> emptyList() },
+            when (panel) { "level" -> KidsLevel.entries.map { it.key to it.label }; "ask" -> DOORS; "door" -> if (s.kidsPin.isEmpty()) listOf("pin" to "Choose a PIN", "sum" to "A sum") else listOf("pin" to "The PIN you chose", "new" to "Choose a new PIN", "sum" to "A sum"); else -> emptyList() },
             when (panel) { "level" -> level.key; "door" -> if (s.kidsPin.isEmpty()) "sum" else "pin"; else -> null },
             ticks = panel != "ask",
-            notes = when (panel) { "ask" -> DOOR_NOTES; "level" -> KidsLevel.entries.associate { it.key to it.note.substringBefore(". ") }; else -> emptyMap() },
+            notes = when (panel) { "ask", "door" -> DOOR_NOTES; "level" -> KidsLevel.entries.associate { it.key to it.note.substringBefore(". ") }; else -> emptyMap() },
             onPick = { v ->
                 when (panel) {
                     "level" -> { s.kidsLevel = v; panel = null; graph.kidsChanged() }
@@ -432,28 +439,24 @@ fun KidsSetupScreen() {
     LaunchedEffect(Unit) { first.focusSoon() }
 }
 
-/**
- * A child's own profile is in Kids mode by itself, so nobody was asked what keeps the child there. The first time it
- * opens on this television the grown-up holding the remote says it once. Back leaves the sum, and asks again another day.
- */
+private val DOORS = listOf("pin" to "A PIN", "sum" to "A sum")
+private val DOOR_NOTES = mapOf("pin" to "Four digits. Recommended", "sum" to "4 × 17. Stops the very young")
+
+/** The grown-ups' PIN, from a grown-up's own settings: chosen, changed or taken away. One for every child on this television. */
 @Composable
-internal fun ChildsDoor() {
-    val graph = LocalGraph.current
-    val s = graph.settings
-    var ask by remember(graph.store.profile?.id) { mutableStateOf(graph.store.profile?.isChild == true && s.kidsMode == "auto" && !s.doorAsked && s.kidsPin.isEmpty()) }
-    var step by remember { mutableStateOf<String?>(null) }
+internal fun GrownUpsPin(open: Boolean, onDone: () -> Unit) {
+    if (!open) return
+    val s = LocalGraph.current.settings
+    val had = remember { s.kidsPin.isNotEmpty() }
+    var step by remember { mutableStateOf(if (had) null else "new") }
     var chosen by remember { mutableStateOf("") }
-    val name = graph.store.profile?.name ?: "a child"
-    OptionPanel(if (ask) "For a grown-up: what keeps $name in Kids mode?" else null, DOORS, null, ticks = false, notes = DOOR_NOTES, onPick = { v ->
-        ask = false
-        if (v == "pin") step = "new" else { s.doorAsked = true; Toast.show("A sum asks before anyone leaves Kids mode") }
-    }) { ask = false }
-    if (step != null) androidx.compose.ui.window.Dialog(onDismissRequest = { step = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        ChoosePin(step, chosen, onStep = { st, pin -> step = st; chosen = pin }) { pin -> s.kidsPin = SimpleLock.hash(pin); s.pinTries = ""; s.doorAsked = true; Toast.show("The PIN is set. Forgot it one day? Your Silo password clears it.") }
+    OptionPanel(if (had && step == null) "Grown-ups’ PIN" else null, listOf("new" to "Choose a new PIN", "sum" to "No PIN, a sum instead"), null, ticks = false, notes = mapOf("sum" to "Stops the very young"), onPick = { v ->
+        if (v == "new") step = "new" else { s.kidsPin = ""; Toast.show("The PIN is gone. A sum asks from now on."); onDone() }
+    }) { if (step == null) onDone() }
+    if (step != null) androidx.compose.ui.window.Dialog(onDismissRequest = onDone, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        ChoosePin(step, chosen, onStep = { st, pin -> step = st; chosen = pin; if (st == null) onDone() }) { pin -> s.kidsPin = SimpleLock.hash(pin); s.pinTries = ""; Toast.show("The PIN is set, for every child on this TV. Forgot it one day? Your Silo password clears it.") }
     }
 }
-private val DOORS = listOf("pin" to "A PIN", "sum" to "A sum")
-private val DOOR_NOTES = mapOf("pin" to "Four digits. Best for most", "sum" to "7 × 8. Stops the very young")
 
 /** Three films of the child's own rows, as its Home asks for them: faces for a picture of that page. */
 internal suspend fun kidsFaces(graph: Graph): List<Item> {
@@ -500,7 +503,7 @@ private fun BoxScope.AgesPicture(level: KidsLevel) = Row(Modifier.align(Alignmen
 /** What stands before the settings: a sum to work out, or four dots under a lock. */
 @Composable
 private fun BoxScope.DoorPicture(pin: Boolean) =
-    if (!pin) T("7 × 8 = ?", Type.headline, Modifier.align(Alignment.Center), maxLines = 1)
+    if (!pin) T("4 × 17 = ?", Type.headline, Modifier.align(Alignment.Center), maxLines = 1)
     else Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         app.aurora.tv.ui.components.Icon(Icons.lock, 28.dp, G.ink)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(4) { Box(Modifier.size(12.dp).background(G.ink, CircleShape)) } }

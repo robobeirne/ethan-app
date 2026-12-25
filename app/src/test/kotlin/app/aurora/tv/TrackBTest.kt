@@ -325,8 +325,12 @@ class TrackBTest {
         openRail()
         assertTrue("the side menu holds focus: ${focusedLabel()}", focusedLabel().startsWith("Home"))
         listOf("Search", "Home", "Films", "Series", "Kids", "My List", "Settings").forEach { assertTrue("$it is on the rail", exact(it) >= 1) }
-        listOf("Categories", "Coming Up", "Lounge", "Notifications").forEach { assertEquals("$it left the rail", 0, exact(it)) }
-        assertTrue("the profile's row says what waits behind it: ${focusedLabel()}", has("unread") || has("You and the Lounge"))
+        listOf("Coming Up", "Lounge", "Notifications").forEach { assertEquals("$it left the rail", 0, exact(it)) }
+        // Categories is a word at the top of Home, right of the open menu, and no row of the menu itself.
+        val words = rule.onAllNodesWithText("Categories").fetchSemanticsNodes().map { it.boundsInRoot.left }
+        val menu = rule.onAllNodesWithText("International").fetchSemanticsNodes().maxOf { it.boundsInRoot.right }
+        assertTrue("Categories left the rail: $words, the menu ends at $menu", words.isNotEmpty() && words.all { it > menu })
+        assertTrue("the profile's row says what waits behind it: ${focusedLabel()}", has("unread") || has("Coming Up"))
         snap("221-rail-six")
     }
 
@@ -337,7 +341,7 @@ class TrackBTest {
         keys(listOf(Key.DirectionUp, Key.DirectionUp, Key.DirectionCenter))
         assertTrue("You is on screen: ${panes()}", "You" in panes())
         listOf("Notifications", "Coming Up", "The Lounge").forEach { assertEquals("$it is a door", 1, exact(it)) }
-        assertTrue("focus waits on the next face, one press from a switch: ${focusedLabel()}", focusedLabel().startsWith("Sam"))
+        assertTrue("focus waits on the first door, not on another person: ${focusedLabel()}", focusedLabel().startsWith("Notifications"))
         snap("222-you")
     }
 

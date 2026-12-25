@@ -56,6 +56,8 @@ import kotlinx.coroutines.launch
  */
 object PinTries {
     const val FREE = 5
+    /** A sum is easier to guess than four digits: the third wrong answer closes its pad. */
+    const val SUM_FREE = 3
     const val FIRST_MS = 60_000L
     const val NEXT_MS = 300_000L
 
@@ -65,9 +67,9 @@ object PinTries {
     fun left(saved: String, now: Long): Long = (read(saved).second - now).coerceIn(0L, NEXT_MS)
 
     /** The count after one more wrong answer at [now]. */
-    fun wrong(saved: String, now: Long): String {
+    fun wrong(saved: String, now: Long, free: Int = FREE): String {
         val n = read(saved).first + 1
-        return "$n:" + when { n < FREE -> 0L; n == FREE -> now + FIRST_MS; else -> now + NEXT_MS }
+        return "$n:" + when { n < free -> 0L; n == free -> now + FIRST_MS; else -> now + NEXT_MS }
     }
 
     /** "1 minute", "48 seconds". */

@@ -96,6 +96,7 @@ import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icons
+import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.ui.components.ReportProblemPanel
 import app.aurora.silo.QualityChange
@@ -131,6 +132,8 @@ private const val STRIP_HIDE_MS = 15_000L
 /** Why the speed won't move, in the panel and as a short note. */
 internal const val SPEED_LOCKED = "Speed stays at 1× for this sound. Your Fire TV is passing surround sound to your receiver untouched, and sound in that form can’t be sped up. Choose a stereo audio track to change speed."
 internal const val SOUND_LOCKED = "Your receiver decodes this sound, so the app leaves it as it is. Pick a stereo track to change it."
+/** What the page says when the server closed the stream on purpose. */
+internal const val STREAM_ENDED = "Your server ended this stream. It was paused too long, or its owner stopped it."
 internal const val SPEED_LOCKED_SHORT = "Speed stays at 1×: surround sound is going to your receiver untouched. Choose a stereo audio track to change speed."
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
 
@@ -229,9 +232,10 @@ fun PlayerScreen(initial: PlayRequest) {
     var postPlayDismissed by remember { mutableStateOf(false) }
     /** The film is over and what follows waits for a press: the last frame stands with the card on it. */
     var lastFrame by remember { mutableStateOf(false) }
+    var cardHeld by remember { mutableStateOf(false) }
     /** The viewer chose the credits, so nothing starts by itself after them. */
     var noCount by remember { mutableStateOf(false) }
-    /** The value list open in the "How they look" column of the sound and subtitle sheet. Back closes it first. */
+    /** The value list open in the "How subtitles look" column of the sound and subtitle sheet. Back closes it first. */
     var lookList by remember { mutableStateOf<String?>(null) }
     /** The look of the subtitles is being chosen while none are on: a sample line stands on the film. */
     var lookSample by remember { mutableStateOf(false) }
@@ -318,6 +322,7 @@ fun PlayerScreen(initial: PlayRequest) {
     /** The control a jump through the server was pressed on. Focus returns to it when the film is back. */
     var refocus by remember { mutableStateOf<FocusRequester?>(null) }
     val skipFocus = remember { FocusRequester() }
+    val offerFocus = remember { FocusRequester() }
     /** The chapter strip was opened from the bare picture, and closes to that. */
     var stripOverPicture by remember { mutableStateOf(false) }
     val skipUndoFocus = remember { FocusRequester() }
@@ -347,8 +352,9 @@ fun PlayerScreen(initial: PlayRequest) {
             }
             // An admin, or Silo's paused timeout, ended it on purpose. Restarting would undo that.
             if (out == ReportOutcome.Ended && session === s) {
-                Toast.stay("Silo ended this stream. It stayed paused too long, or the server owner stopped it.")
-                nav.back()
+                // The page every other failure has. Try again opens the film here, where it stood.
+                engine?.pause()
+                phase = Phase.Failed(STREAM_ENDED, away = true)
             }
         }
     }
@@ -1155,7 +1161,7 @@ fun PlayerScreen(initial: PlayRequest) {
         if (!ended) lastFrame = false else when {
             channelId != null -> tuneTo(channel)
             sleepChoice == -1 -> nav.back()
-            next != null && !postPlayDismissed && autoNext && !noCount -> playNext(true)
+            next != null && !postPlayDismissed && autoNext && !noCount && !cardHeld -> playNext(true)
             next != null -> { controls = false; scrubSec = null; lastFrame = true }
             filmEndPage -> { finishSession(); phase = Phase.FilmEnd }
             // Something may follow, and nobody could say what: said here, with another try.
@@ -1224,12 +1230,8 @@ fun PlayerScreen(initial: PlayRequest) {
         else if (controls) scope.launch { delay(16); scrubFocus.focusSoon() }
     }
     fun undoSkip() { val m = skipUndo ?: return; skipUndo = null; seekSource(m.start); touch() }
-    /** The button of a buffering note: the Menu key does it, and no other key on the remote changes meaning. */
-    fun takeOffer(): Boolean = when {
-        undoLeft != null -> { restoreQuality(); true }
-        askLeft != null -> { askLeft = null; lowerQuality(undo = false); true }
-        else -> false
-    }
+    /** The button of a buffering note, pressed with OK like every button on the film. Menu stays sound and subtitles. */
+    fun takeOffer() { if (undoLeft != null) restoreQuality() else if (askLeft != null) { askLeft = null; lowerQuality(undo = false) } }
     /** The look changes on the film at once and is saved when the presses stop. Not saved, it goes back and says so. */
     fun changeStyle(to: app.aurora.silo.SubtitleStyle) = styles.change(to)
     fun startBreak() { breakAsk = false; engine?.pause(); controls = false; panel = Panel.None; breakLeft = 10 * 60_000L }
@@ -1315,6 +1317,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     Toast.show("Still watching. The sleep timer has 15 more minutes.")
                     return@onPreviewKeyEvent true
                 }
+                val onPausedPage = pausedInfo
                 touch()
                 // During an intermission the remote works the curtain's two buttons; Play ends the break.
                 if (breakLeft != null) return@onPreviewKeyEvent when (code) {
@@ -1340,9 +1343,9 @@ fun PlayerScreen(initial: PlayRequest) {
                     AKey.KEYCODE_DPAD_DOWN -> { scrubFocus.requestFocus(); return@onPreviewKeyEvent true }
                 }
                 when (code) {
-                    // Sound and subtitles, from the film or from its bar, and away again. A buffering note takes this key first.
+                    // Sound and subtitles, from the film or from its bar, and away again. Never anything else in a film.
                     AKey.KEYCODE_MENU -> if ((clear && !postPlay) || (yields && panel == Panel.Audio)) {
-                        if (ev.nativeKeyEvent.repeatCount == 0 && !(clear && takeOffer())) { if (hasTracks) sheet(Panel.Audio) else if (!controls) showControls() else Toast.show("This title has one sound track and no subtitles.") }
+                        if (ev.nativeKeyEvent.repeatCount == 0) { if (hasTracks) sheet(Panel.Audio) else if (!controls) showControls() else Toast.show("This title has one sound track and no subtitles.") }
                         true
                     } else false
                     // Remotes with their own keys for these: subtitles, stream details, the next and last thing.
@@ -1401,13 +1404,14 @@ fun PlayerScreen(initial: PlayRequest) {
                             }
                             // Up: the chapters, while the film plays on. A skip button on screen does not stand in the way.
                             AKey.KEYCODE_DPAD_UP -> when {
-                                breakAsk || jumpHeld -> false
+                                breakAsk || jumpHeld || undoLeft != null || askLeft != null -> false
                                 jumpedFrom != null && !jumpedInStrip -> { jumpFocus.requestFocus(); true }
                                 stops.any -> { openStrip(); true }
                                 else -> { showControls(); true }
                             }
                             // Down brings the controls, whatever else stands on the picture.
-                            AKey.KEYCODE_DPAD_DOWN -> { showControls(); true }
+                            // From the paused page it goes to the faces themselves, as the line there says.
+                            AKey.KEYCODE_DPAD_DOWN -> { if (onPausedPage && moreCast.isNotEmpty()) { controls = true; MoreHint.known(context); panel = Panel.More; touch() } else showControls(); true }
                             else -> false
                         }
                     } else false
@@ -1571,22 +1575,29 @@ fun PlayerScreen(initial: PlayRequest) {
                     Box(low) { FilmButton("Intermission: take 10 minutes", Icons.clock, breakFocus) { startBreak() } }
                     LaunchedEffect(controls) { if (!controls) breakFocus.focusSoon() }
                 }
-                // Buffering: a quiet line. It takes no focus, so OK and the arrows do what they always do.
-                undoLeft != null -> FilmNote("Quality lowered to stop the buffering", low, key = "Restore it")
-                askLeft != null -> FilmNote("This keeps buffering", low, key = "Lower the quality")
+                // Buffering: what happened, and the one thing to do about it, on a button like the others.
+                undoLeft != null || askLeft != null -> {
+                    val lowered = undoLeft != null
+                    Row(low, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilmNote(if (lowered) "Quality lowered to stop the buffering" else "This keeps buffering")
+                        FilmButton(if (lowered) "Restore it" else "Lower the quality", if (lowered) Icons.restart else null, offerFocus, ::takeOffer)
+                    }
+                    LaunchedEffect(lowered, controls) { if (!controls) offerFocus.focusSoon() }
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!controls && panel == Panel.None && phase == Phase.Playing) scope.launch { rootFocus.focusSoon() } } }
+                }
             }
 
             val ch = channel
             if (ch != null && channelNote && !controls && panel == Panel.None) ChannelBanner(ch, w, graph.lounge.tune(ch)?.next?.takeIf { it.item.id != w.id })
 
-            if (pausedInfo && !postPlay && !controls && panel == Panel.None && !e.playing && !e.wantsPlay && breakLeft == null) PausedInfo(w, w.cast.ifEmpty { seriesCast })
+            if (pausedInfo && !postPlay && !controls && panel == Panel.None && !e.playing && !e.wantsPlay && breakLeft == null) PausedInfo(w, cast = moreCast.isNotEmpty())
 
             if (postPlay && panel == Panel.None && breakLeft == null) PostPlay(next!!, seconds = if (noCount) 0 else AutoNext.seconds(settings, graph.features), focus = nextFocus, playing = e.playing || lastFrame, over = lastFrame,
                 // The switch stands on the card it is about. A channel has its schedule, and a film nothing to switch.
                 autoplay = if (w.isEpisode && channelId == null) AutoNext.seconds(settings, graph.features) > 0 else null,
                 onAutoplay = { on -> noCount = false; touch(); scope.launch { if (!AutoNext.choose(graph, if (on) settings.nextCountdown.takeIf { it > 0 } ?: 10 else 0)) Toast.show("Couldn’t save that to Silo. Autoplay is as it was.") } },
                 onPlay = { playNext(false) },
-                onAuto = { playNext(true) },
+                onAuto = { playNext(true) }, onHeld = { cardHeld = it },
                 onCredits = { if (lastFrame) nav.back() else { postPlayDismissed = true; noCount = true; touch(); runCatching { rootFocus.requestFocus() } } },
                 // A shuffle swaps the title it announced for another pick.
                 onAnother = req.shuffleId?.let { sid -> {
@@ -1719,7 +1730,14 @@ fun PlayerScreen(initial: PlayRequest) {
                     panel = Panel.None; showControls()
                 })
                 Panel.SubTiming -> SubtitleTimingPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), subtitle?.syncKey ?: subtitle?.trackId.orEmpty(), subtitle,
-                    base = timingBase, onBase = { timingBase = it }, onShift = { by -> e.shiftSubtitles(by) }) { live ->
+                    base = timingBase, onBase = { timingBase = it }, onShift = { by -> e.shiftSubtitles(by) }, onLeft = { file, key, to, was, scale, etag, live ->
+                        // Left with Back: what the eye settled on is kept, and said, with the way back to where it was.
+                        graph.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                            val ok = runCatching { graph.catalog.setSubtitleTiming(file, key, to, scale, etag ?: runCatching { graph.catalog.subtitleSync(file, key).etag }.getOrNull()) }.isSuccess
+                            Toast.show(if (ok) "Subtitles: ${timingText(to).lowercase()}, and kept so. Subtitle timing puts them back." else "Couldn’t keep the subtitle timing. It is as it was.")
+                            if (engine === e) { if (!ok) e.shiftSubtitles(was - (timingBase ?: 0)) else if (!live && !graph.demo) { refocus = playFocus; req = req.copy(startAt = srcPos()) } }
+                        }
+                    }) { live ->
                     panel = Panel.None
                     // Already right on the film: only the server's copy changed. Otherwise the subtitle is served again, from where the film is.
                     if (live || graph.demo) showControls() else { refocus = playFocus; req = req.copy(startAt = srcPos()) }
@@ -1760,7 +1778,12 @@ fun PlayerScreen(initial: PlayRequest) {
             }
         }
     }
-    LaunchedEffect(postPlay, lastFrame) { if (postPlay && panel == Panel.None) { controls = false; nextFocus.focusSoon() } }
+    // Whoever stands on another button of the card while it counts is choosing: the end of the file does not take the focus from them.
+    var cardUp by remember { mutableStateOf(false) }
+    LaunchedEffect(postPlay, lastFrame) {
+        if (postPlay && panel == Panel.None && !(cardUp && !noCount && AutoNext.seconds(settings, graph.features) > 0)) { controls = false; nextFocus.focusSoon() }
+        cardUp = postPlay
+    }
 }
 
 internal fun skipLabel(kind: String) = when (kind) {
@@ -2075,9 +2098,9 @@ internal fun reasonText(code: String): String = when {
     else -> code.replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 
-/** Shown after a while paused: what's on and who's in it. */
+/** Shown after a while paused: what is on, and the two keys that lead on. Faces stand one press Down, where each opens its person. */
 @Composable
-private fun PausedInfo(w: Item, cast: List<app.aurora.silo.CastMember>) {
+private fun PausedInfo(w: Item, cast: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.92f), 0.35f to G.artShade.copy(alpha = 0.74f), 0.6f to G.artShade.copy(alpha = 0.38f), 0.82f to G.artShade.copy(alpha = 0.08f), 1f to G.artShade.copy(alpha = 0f))))
         Column(Modifier.align(Alignment.CenterStart).padding(start = G.contentX).width(560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2087,25 +2110,12 @@ private fun PausedInfo(w: Item, cast: List<app.aurora.silo.CastMember>) {
             // A film's plot stays back while it is being watched, when the profile keeps plots hidden.
             val hide = LocalGraph.current.settings.hideFilmPlots && !w.isEpisode && !w.played
             (if (hide) w.tagline else w.overview)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 4, color = G.onArt) }
-            if (cast.isNotEmpty()) {
-                Gap(h = 8.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { cast.take(4).forEach { PausedFace(it) } }
+            Gap(h = 8.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.play, 14.dp, G.onArt); Gap(w = 8.dp); T("OK plays on", Type.label, color = G.onArt, maxLines = 1)
+                if (cast) { Gap(w = 24.dp); Icon(Icons.chevronDown, 14.dp, G.onArt); Gap(w = 8.dp); T("Down shows who is in it", Type.label, color = G.onArt, maxLines = 1) }
             }
         }
-    }
-}
-
-/** One of the cast: the face stands on the page's own margin, and a long name takes a second line. */
-@Composable
-private fun PausedFace(p: app.aurora.silo.CastMember) {
-    Column(Modifier.width(120.dp)) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(G.artFill(0.2f)), contentAlignment = Alignment.Center) {
-            if (p.photoUrl != null) Art(p.photoUrl, Modifier.fillMaxSize(), placeholder = Color.Transparent)
-            else T(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), Type.label, color = G.onArt)
-        }
-        Gap(h = 8.dp)
-        T(p.name, Type.label, color = G.onArt, maxLines = 2)
-        if (p.character.isNotBlank()) T(p.character, Type.caption, color = G.onArtDim, maxLines = 1)
     }
 }
 
@@ -2145,13 +2155,15 @@ internal fun syncOutcome(job: app.aurora.silo.SubtitleSyncJob?): String? = when 
 /**
  * Subtitle timing: Silo listens to the audio and lines the subtitle up, or the viewer moves it in
  * tenths of a second. The lines on the film move with every press, so the eye judges and not the number.
- * Left without saving, they go back. Silo stores the fix for everyone who plays this file.
+ * Back keeps what the eye settled on, and says so. Silo stores the fix for everyone who plays this file.
  */
 @Composable
 private fun SubtitleTimingPanel(
     fileId: String, key: String, track: SubtitleTrack?, base: Int? = null, onBase: (Int) -> Unit = {},
     /** Moves the lines on the film by this much more than the file it plays. False when they can only change once served again. */
-    onShift: (Int) -> Boolean = { false }, onChanged: (live: Boolean) -> Unit,
+    onShift: (Int) -> Boolean = { false },
+    /** Left with a timing chosen and not saved: the file, its key, the new offset, the old one, the scale, the tag and whether the film shows it. */
+    onLeft: (String, String, Int, Int, Double, String?, Boolean) -> Unit = { _, _, _, _, _, _, _ -> }, onChanged: (live: Boolean) -> Unit,
 ) {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
@@ -2167,7 +2179,7 @@ private fun SubtitleTimingPanel(
     var kept by remember { mutableStateOf<Int?>(null) }
     val from = base ?: 0
     LaunchedEffect(draft) { draft?.let { live = onShift(it - from) } }
-    DisposableEffect(Unit) { onDispose { if (draft != null) onShift((kept ?: state?.timing?.offsetMs ?: from) - from) } }
+    DisposableEffect(Unit) { onDispose { val was = kept ?: state?.timing?.offsetMs ?: from; draft?.takeIf { it != was }?.let { onLeft(fileId, key, it, was, state?.timing?.scale ?: 1.0, state?.etag, live) } } }
     fun save(to: Int) {
         if (busy) return
         busy = true
@@ -2197,15 +2209,15 @@ private fun SubtitleTimingPanel(
                 Gap(h = 8.dp)
                 T(SubtitleDelay.text(d), Type.headline, maxLines = 1)
                 Gap(h = 4.dp)
-                T(note ?: if (d != saved) (if (live) "On the film now, not saved yet.\n" else "Not saved yet.\n") + "Before: ${SubtitleDelay.text(saved).lowercase()}." else "Words before the speech? Move them later. Words after it? Move them earlier.", Type.meta, color = G.inkDim, maxLines = 3)
+                T(note ?: if (d != saved) (if (live) "On the film now. Back keeps it.\n" else "Back keeps it.\n") + "Before: ${SubtitleDelay.text(saved).lowercase()}." else "Words before the speech? Move them later. Words after it? Move them earlier.", Type.meta, color = G.inkDim, maxLines = 3)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SubtitleDelay.steps.forEach { by -> PillButton(SubtitleDelay.stepLabel(by), onClick = { draft = SubtitleDelay.step(d, by) }) }
+                    SubtitleDelay.steps.forEachIndexed { i, by -> PillButton(SubtitleDelay.stepLabel(by), focusRequester = if (i == SubtitleDelay.steps.size / 2) fr else null, onClick = { draft = SubtitleDelay.step(d, by) }) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SubtitleDelay.apply(saved, d)?.let { label -> PillButton(if (busy) "Saving…" else label, onClick = { save(d) }) }
-                PillButton(if (busy && draft == null) "Listening to the audio…" else "Match to the audio", focusRequester = fr, onClick = {
+                PillButton(if (busy && draft == null) "Listening to the audio…" else "Match to the audio", onClick = {
                     if (busy) return@PillButton
                     busy = true; note = null
                     scope.launch {

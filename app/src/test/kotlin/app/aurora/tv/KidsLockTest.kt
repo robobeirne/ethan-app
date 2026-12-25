@@ -34,31 +34,48 @@ class KidsLockTest : UseBase() {
         assertEquals("and Menu does not take it back", "p4", graph.store.profile?.id)
     }
 
-    @Test fun theFirstVisitAsksAGrownUpOnce() {
+    @Test fun aChildsFirstVisitIsNeverAskedForAPin() {
         graph.store.profile = child; graph.kidsChanged()
         show(Route.Main()); settle(1500)
-        snap("kids-lock-ask")
-        assertTrue("${all()}", has("what keeps Kids in Kids mode") && has("A PIN") && has("A sum"))
+        assertFalse("${all()}", has("A PIN") || has("What stops"))
+        assertFalse(graph.settings.doorAsked)
+    }
+
+    @Test fun behindTheSumThePinIsOfferedOnceAndRecommended() {
+        graph.store.profile = child; graph.kidsChanged(); graph.grownUp = true
+        show(Route.KidsSetup); settle(1500); snap("kids-lock-ask")
+        assertTrue("${all()}", has("What stops a child leaving") && has("A PIN") && has("A sum") && has("Recommended"))
         click("A sum", 1200)
         assertTrue(graph.settings.doorAsked)
-        assertFalse("answered, it goes: ${all()}", has("what keeps Kids"))
+        assertFalse("answered, it goes: ${all()}", has("What stops a child leaving"))
+    }
+
+    @Test fun backIsAnAnswerTooAndTheQuestionStaysAway() {
+        graph.store.profile = child; graph.kidsChanged()
+        graph.settings.doorAsked = false
+        show(Route.KidsSetup); settle(1500)
+        assertTrue("asked once, so it is answered whatever comes: ${all()}", has("What stops a child leaving") && graph.settings.doorAsked)
+        back(900)
+        assertFalse(has("What stops a child leaving"))
     }
 
     @Test fun aPinChosenThereStandsBeforeTheWayOut() {
         graph.store.profile = child; graph.kidsChanged()
-        show(Route.Main()); settle(1500); click("A PIN", 1200)
+        show(Route.KidsSetup); settle(1500); click("A PIN", 1200)
         snap("kids-lock-pin")
         assertTrue("${all()}", has("Choose a 4-digit PIN"))
         // The pad stands in a window of its own. Robolectric gives such a window no focus, so its digits are pressed by name.
         repeat(2) { for (d in "1234") click("$d", 200); settle(800) }
         assertTrue("kept as a hash", graph.settings.kidsPin.isNotEmpty() && "1234" !in graph.settings.kidsPin)
         assertTrue(graph.settings.doorAsked)
+        graph.store.profile = alex
+        assertTrue("one PIN for every child on this television", graph.settings.kidsPin.isNotEmpty())
     }
 
     @Test fun aGrownUpsOwnKidsModeIsNotAskedThere() {
         graph.settings.kidsMode = "on"; graph.kidsChanged()
         show(Route.Main()); settle(1500)
-        assertFalse("${all()}", has("what keeps Alex"))
+        assertFalse("${all()}", has("What stops"))
     }
 
     @Test fun aChildsListIsTheSavedTitlesAlone() {

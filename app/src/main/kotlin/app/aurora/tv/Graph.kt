@@ -170,8 +170,17 @@ class Graph(context: Context) {
     fun dress() { Look.strong = settings.strongContrast; TextSize.now = TextSize.of(settings.textSize); Look.id = settings.look; Look.child(settings.kidsLook.takeIf { kids }) }
     init { dress() }
 
-    /** A grown-up answered the sum: the full settings are open until Home shows again. */
+    /** A grown-up opened the door: the full settings are open until Home shows again, the app leaves the screen or nobody has pressed a key for [GROWN_UP_MS]. */
     var grownUp by mutableStateOf(false)
+    companion object {
+        /** How long a grown-up's visit lasts with no key pressed. */
+        const val GROWN_UP_MS = 600_000L
+    }
+    /** Goes up when a grown-up's visit has ended by itself: the pages behind the door close, and the child's Home stands there again. */
+    var doorShut by mutableStateOf(0)
+        private set
+    /** Ends a grown-up's visit in Kids mode. */
+    fun shutDoor() { if (kids) { grownUp = false; doorShut++ } }
     private val kidsLevel get() = Kids.level(settings.kidsLevel)
     private val kidsDemo by lazy { KidsCatalog(demoCatalog) { kidsLevel } }
     private val kidsSilo by lazy { KidsCatalog(silo) { kidsLevel } }
@@ -291,7 +300,7 @@ class Graph(context: Context) {
     /** The app came on screen or left it. The socket runs only while it is on screen. */
     fun onScreen(on: Boolean) {
         foreground = on
-        if (on) { if (left) { left = false; atDoor = asks(cold = false) }; live.start() } else { live.stop(); left = true; store.seenAt = System.currentTimeMillis() }
+        if (on) { if (left) { left = false; atDoor = asks(cold = false) }; live.start() } else { shutDoor(); live.stop(); left = true; store.seenAt = System.currentTimeMillis() }
     }
     private var left = false
 
