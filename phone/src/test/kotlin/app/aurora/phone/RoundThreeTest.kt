@@ -148,9 +148,9 @@ abstract class RoundThreeBase(private val device: String) {
     @Test fun allFilmsHasFiltersAndLetters() {
         into(); tap("Films"); waitFor("Genres"); tap("All films"); waitFor("Sort: Added to server")
         assertFalse("no letters while the order is another", shows(strip)); assertFalse(shows(hasText("Clear filters")))
-        // A finger, not a word to the button: on a tablet the list opens where the finger came down, on a phone at the foot of the page.
+        // A finger, not a word to the button: on a tablet the list opens where the finger came down. On a phone the chip lies further along its strip, and the list opens at the foot of the page.
         waitFor(hasText("Genre") and hasClickAction())
-        val chip = rule.onAllNodes(hasText("Genre") and hasClickAction()).onFirst().apply { performTouchInput { click() } }.fetchSemanticsNode().let { it.positionOnScreen to it.size }
+        val chip = rule.onAllNodes(hasText("Genre") and hasClickAction()).onFirst().apply { if (device == "tablet") performTouchInput { click() } else performSemanticsAction(SemanticsActions.OnClick) }.fetchSemanticsNode().let { it.positionOnScreen to it.size }
         waitFor("Every genre"); snap("filter-sheet")
         val first = rule.onAllNodes(hasText("Every genre")).onFirst().fetchSemanticsNode().positionOnScreen
         val near = kotlin.math.abs(first.y - (chip.first.y + chip.second.height)) < 160 * rule.activity.resources.displayMetrics.density
