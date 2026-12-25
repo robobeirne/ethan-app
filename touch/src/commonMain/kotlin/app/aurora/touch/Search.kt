@@ -274,11 +274,12 @@ fun SearchScreen(width: Int) {
 
     // A second tap on the tab goes to the top and puts the keyboard up.
     ToTop { list.animateScrollToItem(0); runCatching { field.requestFocus() }; keyboard?.show() }
-    // The first tap on the place does the same, for everyone: they come to type, or to take a search up again.
+    // The first tap on the place does the same for who has searched before: they come to type, or to take a search up again.
+    // For anyone else the page comes first, with what there is to browse; the field or a second tap brings the keyboard.
     LaunchedEffect(Unit) {
         val chosen = nav.chosen == Tab.Search
         nav.chosen = null
-        if (chosen && text.isEmpty()) { runCatching { field.requestFocus() }; keyboard?.show() }
+        if (chosen && text.isEmpty() && recent.isNotEmpty()) { runCatching { field.requestFocus() }; keyboard?.show() }
     }
 
     SkyBox { Headed("Search", back = false) { Column(Modifier.fillMaxSize()) {

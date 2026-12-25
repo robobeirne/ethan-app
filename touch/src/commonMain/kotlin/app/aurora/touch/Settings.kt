@@ -139,7 +139,7 @@ object SettingsPages {
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
         SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
-        SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind("Libraries", "libraries", "hide show folders"),
+        SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind(OTHER_TONGUES, "home-screen", "foreign international french language english only all films series"), SettingFind("Libraries", "libraries", "hide show folders"),
         SettingFind("Request titles saved to My List", "home-screen", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
         SettingFind("Sign out", "account", "log out leave"), SettingFind("Server", "account", "address host silo url"), SettingFind(PASSWORD, "account", "change login link"), SettingFind("Switch profile", "account", "who is watching change"),
         SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
@@ -170,12 +170,27 @@ sealed interface SRow {
     class Head(override val title: String) : SRow
 }
 
-/** Languages offered for audio, subtitles and descriptions, as Silo's language tags. */
+/** Every language offered for audio, subtitles and descriptions, as Silo's language tags. */
 private val LANGUAGES = listOf(
     "en" to "English", "fr" to "French", "de" to "German", "es" to "Spanish", "it" to "Italian", "pt" to "Portuguese", "nl" to "Dutch",
     "sv" to "Swedish", "da" to "Danish", "no" to "Norwegian", "fi" to "Finnish", "pl" to "Polish", "ga" to "Irish", "ja" to "Japanese",
     "ko" to "Korean", "zh" to "Chinese", "hi" to "Hindi", "ar" to "Arabic", "tr" to "Turkish", "ru" to "Russian",
+    "af" to "Afrikaans", "sq" to "Albanian", "am" to "Amharic", "hy" to "Armenian", "az" to "Azerbaijani", "eu" to "Basque", "be" to "Belarusian", "bn" to "Bengali",
+    "bs" to "Bosnian", "bg" to "Bulgarian", "my" to "Burmese", "ca" to "Catalan", "hr" to "Croatian", "cs" to "Czech", "et" to "Estonian", "tl" to "Filipino",
+    "gl" to "Galician", "ka" to "Georgian", "el" to "Greek", "gu" to "Gujarati", "he" to "Hebrew", "hu" to "Hungarian", "is" to "Icelandic", "id" to "Indonesian",
+    "kn" to "Kannada", "kk" to "Kazakh", "km" to "Khmer", "ku" to "Kurdish", "lo" to "Lao", "la" to "Latin", "lv" to "Latvian", "lt" to "Lithuanian",
+    "lb" to "Luxembourgish", "mk" to "Macedonian", "ms" to "Malay", "ml" to "Malayalam", "mt" to "Maltese", "mi" to "Maori", "mr" to "Marathi", "mn" to "Mongolian",
+    "ne" to "Nepali", "ps" to "Pashto", "fa" to "Persian", "pa" to "Punjabi", "ro" to "Romanian", "sr" to "Serbian", "si" to "Sinhala", "sk" to "Slovak",
+    "sl" to "Slovenian", "so" to "Somali", "sw" to "Swahili", "ta" to "Tamil", "te" to "Telugu", "th" to "Thai", "bo" to "Tibetan", "uk" to "Ukrainian",
+    "ur" to "Urdu", "uz" to "Uzbek", "vi" to "Vietnamese", "cy" to "Welsh", "wo" to "Wolof", "xh" to "Xhosa", "yi" to "Yiddish", "yo" to "Yoruba", "zu" to "Zulu",
 )
+
+/** Those [preferred] first, as they are used already, then every other one by its name. A tag from elsewhere that is in use is kept under its own name. */
+internal fun languagesFor(preferred: List<String>): List<Pair<String, String>> {
+    val names = LANGUAGES.toMap()
+    val first = preferred.filter { it.isNotBlank() }.distinct().map { it to (names[it] ?: app.aurora.silo.languageName(it).ifBlank { it }) }
+    return first + LANGUAGES.filter { l -> first.none { it.first == l.first || it.second == l.second } }.sortedBy { it.second }
+}
 
 /** What a stream of [kbps] takes in an hour: "9 GB". */
 internal fun hourText(kbps: Int): String = (kbps * 45L / 10_000).let { tenths -> if (tenths >= 100 || tenths % 10 == 0L) "${tenths / 10} GB" else "${tenths / 10}.${tenths % 10} GB" }
@@ -321,7 +336,7 @@ private fun QuickSettings(onLook: () -> Unit) {
         add(SRow.Go("Look", "", app.aurora.silo.look.Looks.adult(Prefs.look).name, opens = true) { onLook() })
     }
     Column { rows.forEachIndexed { i, r -> SettingLine(r, i == 0, i == rows.lastIndex) { open = it } } }
-    open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
+    open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }, find = "Find a language".takeIf { r.options.size > LONG }) { open = null } }
 }
 
 /** So many pages of a search show their settings live. */
@@ -433,7 +448,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
     fun b(v: Boolean) = if (v) "on" else "off"
     val yes = JsonPrimitive(true)
     val no = JsonPrimitive(false)
-    fun langs(none: String) = listOf<Pair<JsonElement, String>>(JsonNull to none) + LANGUAGES.map { JsonPrimitive(it.first) to it.second }
+    fun langs(none: String) = listOf<Pair<JsonElement, String>>(JsonNull to none) + languagesFor(listOf(SettingKeys.AUDIO_LANG, SettingKeys.SUB_LANG, SettingKeys.METADATA_LANG).mapNotNull { (remote[it] as? JsonPrimitive)?.takeIf { v -> v.isString }?.content } + "en").map { JsonPrimitive(it.first) to it.second }
     val seconds = listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" }
 
     val offline = rememberOffline()
@@ -507,7 +522,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             "kids" -> {
                 val name = env.store.profile?.name ?: "this profile"
                 val auto = if (env.store.profile?.isChild == true) "On for a child's profile, and $name is one." else "On for a child's profile. $name is not one."
-                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A PIN guards Settings, Switch profile and Sign out, or ${if (env.deviceLock() != null) "this device's screen lock" else "a screen lock, once this device has one"}.", KIDS_MODES, Prefs.kidsMode) { v ->
+                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A PIN guards Settings, Switch profile and Sign out, or ${if (env.deviceLock() != null) "this device's screen lock" else "your Silo password"}.", KIDS_MODES, Prefs.kidsMode) { v ->
                     val was = KidsMode.on
                     fun put() {
                         Prefs.chooseKidsMode(v)
@@ -525,10 +540,10 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 // This profile's own limit counts only while its pages are a child's. Until then it is no setting of theirs.
                 if (KidsMode.on) add(level("", Prefs.kidsLevel) { v -> Prefs.chooseKidsLevel(v); KidsMode.fresh() })
                 if (KidsMode.on) add(SRow.Go(GROWN_PIN, "It is set outside Kids mode, so that no child can set it: open your own profile, or turn Kids mode off.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set"))
-                else add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN ${if (env.deviceLock() != null) "this device's screen lock does" else "they stay shut until this device has a screen lock"}. After three wrong tries the pad rests, longer each time.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
+                else add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN ${if (env.deviceLock() != null) "this device's screen lock does" else "your Silo password does"}. After three wrong tries the pad rests, longer each time.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
                     if (Prefs.grownPin.isEmpty()) doorPin = true
                     else actions = Triple(GROWN_PIN, listOf("pin" to "Choose another PIN", "sum" to "Remove it")) { v ->
-                        if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show(if (env.deviceLock() != null) "The screen lock opens the door now" else "The PIN is gone. Set a screen lock on this device, or the grown-ups’ door stays shut.") }
+                        if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show(if (env.deviceLock() != null) "The screen lock opens the door now" else "The PIN is gone. Your Silo password opens the door now") }
                     }
                 })
                 add(SRow.Go(PLACE, "A night sky, the sea, outer space, a jungle or a sweet shop. A child can change it from Home.", app.aurora.silo.look.Looks.child(Prefs.kidsLook).name) { nav.open(Page.Places) })
@@ -590,6 +605,8 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Pick("Hide film plots until watched", "Keeps the plot of a film you have not seen off its page. Tap the hidden plot to read it.", onOff, b(Prefs.hidePlots)) { Prefs.chooseHidePlots(it == "on") })
             }
             "home-screen" -> {
+                add(SRow.Pick(OTHER_TONGUES, "Films and series that are not in English. In International they have a page of their own, and Home, All films and All series stay in English.",
+                    listOf("apart" to "In International", "mixed" to "Among all titles"), if (Prefs.foreignApart) "apart" else "mixed") { Prefs.chooseForeignApart(it == "apart") })
                 remotePick(SettingKeys.NEXT_UP_MODE, "Continue watching and Next Up", "One row for titles you're part way through and the next episodes, or a row each.",
                     listOf("combined" to "One row", "separate" to "Two rows").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.NEW_FIRST, "New episodes first in Next Up", "Episodes that just came out go ahead of ones you left waiting.", listOf(no to "Off", yes to "On"))?.let(::add)
@@ -598,14 +615,26 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 if (data.rows.isNotEmpty()) {
                     val off = data.rows.count { it.hidden }
                     add(SRow.Go(HOME_ROWS, "Which rows Home shows, and in what order. It holds on every device this profile uses.", if (off == 0) "All shown" else "$off hidden") { rowsOpen = true })
-                    add(SRow.Go("Add a row", "Genres, decades and more, from what your server can make a row of.") { scope.launch {
-                        val all = runCatching { c.rowRecipes() }.getOrElse { Notice.show(NO_REACH); return@launch }
-                        if (all.isEmpty()) Notice.show("Your server has no more rows to offer")
-                        else actions = Triple("Add a row to Home", all.mapIndexed { i, r -> "$i" to r.name }) { i -> val r = all[i.toInt()]; scope.launch {
-                            runCatching { c.addHomeRow(r, data.rows.size); c.homeRowSettings() }
-                                .onSuccess { data = data.with(it); Fresh.ask(); Notice.show("${r.name} is now the last row of Home") }.onFailure { Notice.show(NO_REACH) }
-                        } }
-                    } })
+                    add(SRow.Go("Add a row", "Genres, decades and more, from what your server can make a row of.") {
+                        // The sheet opens at the tap and says that it asks. Closed meanwhile, it stays closed.
+                        val wait: Triple<String, List<Pair<String, String>>, (String) -> Unit> = Triple("Add a row to Home\nAsking your server…", emptyList()) {}
+                        actions = wait
+                        scope.launch {
+                            val all = runCatching { c.rowRecipes() }.getOrElse { if (actions === wait) actions = null; Notice.show(NO_REACH); return@launch }
+                            if (actions !== wait) return@launch
+                            if (all.isEmpty()) { actions = null; Notice.show("Your server has no more rows to offer") }
+                            else actions = Triple("Add a row to Home", all.mapIndexed { i, r -> "$i" to r.name }) { i -> val r = all[i.toInt()]; Notice.show("Adding ${r.name}…"); scope.launch {
+                                runCatching {
+                                    val id = c.addHomeRow(r, data.rows.size)
+                                    // The server puts it last, where nobody looks for what was just added: it goes first, below what was begun.
+                                    val rows = c.homeRowSettings()
+                                    val order = newRowFirst(rows, id)
+                                    // It is there already: an order that is not taken leaves it last, and no more.
+                                    if (order.map { it.id } == rows.map { it.id }) rows else try { c.saveHomeRows(order); c.homeRowSettings() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { rows }
+                                }.onSuccess { data = data.with(it); Fresh.ask(); Notice.show("${r.name} is now " + if (it.firstOrNull()?.name(r) == true) "the first row of Home" else if (it.lastOrNull()?.name(r) == true) "the last row of Home" else "the first row below Continue watching") }.onFailure { Notice.show(NO_REACH) }
+                            } }
+                        }
+                    })
                 } else if (!loading && !lost) add(web(HOME_ROWS, "Hide, add and order Home's rows."))
                 data.taste?.let { add(SRow.Go("Your taste", it)) }
                 add(web("Taste and matches", "How your matches are worked out, and what they rest on.", "personalize"))
@@ -692,11 +721,16 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             runCatching { c.saveHomeRows(next) }.onSuccess { Fresh.ask() }.onFailure { put(was); Notice.show("Couldn't save that to Silo. Your rows are as they were.") }
         }
     }
-    open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
+    open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }, find = "Find a language".takeIf { r.options.size > LONG }) { open = null } }
     actions?.let { (title, opts, run) -> ChoiceSheet(title, opts, null, { run(it) }) { actions = null } }
 }
 
+/** A list longer than this has a field to find a word in. Only the languages are. */
+private const val LONG = 30
 internal const val HOME_ROWS = "Home rows"
+internal const val OTHER_TONGUES = "Titles in other languages"
+
+private fun app.aurora.silo.SectionSetting.name(r: app.aurora.silo.RowRecipe): Boolean = isCustom && title == r.name
 
 /** The row at [i] one place up or down. At either end nothing changes. */
 internal fun <E> List<E>.shifted(i: Int, by: Int): List<E> = if (i !in indices || i + by !in indices) this else toMutableList().apply { add(i + by, removeAt(i)) }
@@ -714,7 +748,7 @@ private fun HomeRowsSheet(rows: List<app.aurora.silo.SectionSetting>, onClose: (
                 T(HOME_ROWS, Type.sheet, Modifier.weight(1f).semantics { heading() })
                 PillButton("Done", onClick = { leave(end) }, primary = true)
             }
-            T("Tap a row to hide it or show it. The arrows move it.", Type.meta, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            T("Tap a row to hide it or show it. The arrows move it, the first one to the top.", Type.meta, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 itemsIndexed(now, key = { _, r -> r.id }) { i, r ->
                     Row(Modifier.animateItem().fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -724,8 +758,8 @@ private fun HomeRowsSheet(rows: List<app.aurora.silo.SectionSetting>, onClose: (
                             Gap(w = 16.dp)
                             T(r.label, Type.title, Modifier.weight(1f), color = if (r.hidden) G.muted else G.ink, maxLines = 2)
                         }
-                        listOf(Triple(-1, Icons.chevronUp, "up"), Triple(1, Icons.chevronDown, "down")).forEach { (by, icon, way) ->
-                            val can = i + by in now.indices
+                        listOf(Triple(-i, Icons.toTop, "to the top"), Triple(-1, Icons.chevronUp, "up"), Triple(1, Icons.chevronDown, "down")).forEach { (by, icon, way) ->
+                            val can = by != 0 && i + by in now.indices
                             Box(Modifier.size(48.dp).clickable(can, role = Role.Button) { now = now.shifted(i, by) }.semantics { contentDescription = "Move ${r.label} $way" }, contentAlignment = Alignment.Center) {
                                 Icon(icon, null, Modifier.size(24.dp), tint = if (can) G.ink else G.muted.copy(alpha = 0.3f))
                             }

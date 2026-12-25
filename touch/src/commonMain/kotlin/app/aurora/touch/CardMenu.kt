@@ -186,7 +186,7 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
             if (item.isSeries) Ask.put(seriesWatched(item, !watched) { Doing.watched(env, item, !watched) }) else Doing.watched(env, item, !watched)
         })
         if (offline?.usable == true && (if (item.isSeries) offline.capability?.season == true else offline.find(item.id) == null))
-            add(Act("Download", Icons.download) { DownloadAsk.item = item })
+            add(Act("Download", Icons.download) { DownloadAsk.open(item) })
         o.extra.forEach { (label, run) -> add(Act(label, Icons.more, run = run)) }
         if (o.extra.isEmpty() && !KidsMode.on) add(Act("Not interested", Icons.block) {
             Changed.hidden[target] = true
@@ -254,6 +254,18 @@ object Doing {
     fun watched(env: TouchEnv, items: List<Item>, on: Boolean) = mark(
         Changed.mark(items, on), "${items.size} episode${if (items.size == 1) "" else "s"} marked as ${if (on) "watched" else "unwatched"}", on,
     ) { each(env, items, on) }
+
+    /** The [episodes] of a season before the one in hand, with every season [earlier] than it. */
+    fun before(env: TouchEnv, series: Item, earlier: List<Season>, episodes: List<Item>) {
+        if (earlier.isEmpty()) return watched(env, episodes, true)
+        val undo = earlier.map { Changed.markAll(series.id, it.number, true) } + Changed.mark(episodes, true)
+        mark({ undo.asReversed().forEach { it() } }, "All before this marked as watched", true) {
+            earlier.sumOf { s -> val id = s.contentId
+                if (id == null) each(env, env.catalog.episodes(series.id, s.number).filter { !it.played || it.resumeSeconds > 0 }, true)
+                else try { env.catalog.setWatched(id, true); 0 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { maxOf(1, s.episodeCount) }
+            } + each(env, episodes, true)
+        }
+    }
 
     private suspend fun each(env: TouchEnv, items: List<Item>, on: Boolean): Int = items.count { i ->
         try { env.catalog.setWatched(i.id, on); false } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { true }
@@ -376,6 +388,6 @@ fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false
 /** Another person, another place: no question, menu, line or mark of the last one stays. What was still waiting for Undo is carried out first. */
 fun clearTheTable() {
     Notice.settle()
-    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop()
+    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop(); Proof.drop()
     Changed.clear(); Listed.now.clear(); SearchMemo.clear(); app.aurora.touch.Lounge.night = null
 }
