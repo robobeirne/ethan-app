@@ -214,7 +214,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
                     }
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
                     items(rows, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
-                    libraryStrips(kind, word, s.value.doors?.decades.orEmpty(), ways, open)
+                    libraryStrips(kind, word, s.value.doors?.decades.orEmpty(), ways, rows.flatMap { it.items }.filter { i -> featured?.id != i.id }, open)
                     item(key = "end") { Spacer(Modifier.height(foot(32))) }
                 } }
             }
@@ -226,7 +226,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
  * The strips under the rows, in the TV's order: networks on Series, decades, then studios,
  * directors and sagas on Films, then More ways in.
  */
-private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: String, word: String, decades: List<Door>, ways: LibraryWays, open: (Door) -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: String, word: String, decades: List<Door>, ways: LibraryWays, shown: List<Item>, open: (Door) -> Unit) {
     val films = kind == MOVIES
     if (!films && ways.makers.isNotEmpty()) item(key = "networks") {
         val nav = LocalNav.current
@@ -245,8 +245,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: S
         val nav = LocalNav.current
         SagaStrip("Sagas", ways.sagas, onAll = { nav.go(Way.Sagas) }) { nav.open(Page.Saga(it.saga.id)) }
     }
-    val more = moreDoors(kind)
+    val more = pictured(moreDoors(kind), shown, decades.mapNotNull { it.art }.toSet())
     if (more.isNotEmpty()) item(key = "more") { DoorStrip("More ways in", more, word, open) }
+}
+
+/** [doors] with a picture each: of a title on this page, a different one for each and none in [used], as the strips above have. The best scored one hangs on Best Picture. */
+internal fun pictured(doors: List<Door>, shown: List<Item>, used: Set<String> = emptySet()): List<Door> {
+    val art = shown.sortedByDescending { it.ratingImdb ?: it.ratingTmdb ?: 0.0 }.mapNotNull { it.backdropUrl ?: it.seriesBackdropUrl }.filter { it.isNotBlank() }.distinct()
+    val left = (art.filter { it !in used } + art.filter { it in used }).toMutableList()
+    return doors.sortedBy { it.key != "more:bestpicture" }.associate { it.key to left.removeFirstOrNull() }.let { pick -> doors.map { it.wearing(pick[it.key]) } }
 }
 
 /** All: every title of the kind, in the order chosen, with the same filters as every other grid. From A to Z the letters stand at its right. */
@@ -297,7 +304,7 @@ private fun TabGrid(kind: String, id: String, width: Int) {
         if (cursor == null && p.items.isEmpty() && id == LibraryTabs.BEST) { swapped = true; p = env.catalog.query(other) }
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }?.let { if (swapped) OTHER + it else it }
     }
-    PagedGrid(pager, width, rememberLazyGridState(), caption = { tabCaption(it, id) }, empty = LibraryTabs.empty(kind, id), resume = id == LibraryTabs.CONTINUE)
+    PagedGrid(pager, width, rememberLazyGridState(), caption = { tabCaption(it, id) }, empty = LibraryTabs.empty(kind, id), resume = id == LibraryTabs.CONTINUE, lead = if (id == LibraryTabs.BEST) "Best of all" else null)
 }
 
 /** For you: the titles your taste ranks highest, foreign-language titles apart. */

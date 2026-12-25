@@ -23,7 +23,8 @@ class DesignRulesTest {
         // A phone has six, a tablet its own six: read from further away, on more paper.
         for (scale in listOf(Scale.SIZES, Scale.ROOMY)) {
             assertEquals(6, scale.size)
-            assertEquals("the smallest a hand-held screen reads well", 14, scale.min())
+            // 14 in the hand; a tablet is read from further off and has nothing under 16.
+            assertEquals("the smallest a hand-held screen reads well", if (scale === Scale.ROOMY) 16 else 14, scale.min())
             scale.sorted().zipWithNext().forEach { (a, b) -> assertTrue("$a and $b nearly match", b >= a * 1.14f) }
         }
     }

@@ -171,7 +171,7 @@ private class Room(val ratio: Float, val wide: Dp, val nameOver: Boolean)
 private fun roomOf(scene: app.aurora.silo.look.Scene): Room = when (scene) {
     app.aurora.silo.look.Scene.Sea -> Room(1f, 156.dp, nameOver = true)
     app.aurora.silo.look.Scene.Space -> Room(1f, 156.dp, nameOver = true)
-    app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 148.dp, nameOver = true)
+    app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 176.dp, nameOver = true)
     app.aurora.silo.look.Scene.Sweets -> Room(4f / 5f, 144.dp, nameOver = false)
     else -> Room(2f / 3f, 136.dp, nameOver = false)
 }
@@ -303,8 +303,7 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
             Gap(h = 24.dp); HeroPlay(Modifier, large = true)
         }
     } else Column(whole) {
-        // Icing reaches past the picture it lies round: on a phone the picture gives it that room inside the margin.
-        picture(Modifier.padding(horizontal = if (app.aurora.touch.design.iced) 12.dp else 0.dp).fillMaxWidth())
+        picture(Modifier.fillMaxWidth())
         if (!over) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
             Gap(w = 16.dp); HeroPlay(Modifier)

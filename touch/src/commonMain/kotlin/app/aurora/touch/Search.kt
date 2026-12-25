@@ -259,7 +259,8 @@ fun SearchScreen(width: Int) {
     // Beside large words a poster in a narrow column cuts its facts short: results are then rows, one to a line.
     val rows = !short(q) && androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
     val cols = if (rows) (if (isWide(width)) 2 else 1) else posterColumns(width)
-    val cardWidth = if (isWide(width)) 140.dp else 112.dp
+    // One width for every poster on the page: what is not on the server stands in the columns of what is.
+    val cardWidth = if (rows) (if (isWide(width)) 140.dp else 112.dp) else ((width - 32f - 8f * (cols - 1)) / cols).dp
 
     // The tiles arrive after the first rows. A list keeps its place when something comes in above, which
     // would leave them out of sight: until a finger has moved the list, it stays at its top.

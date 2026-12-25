@@ -86,8 +86,8 @@ fun PictureDoor(name: String, line: String, icon: ImageVector, tint: Color, behi
                 if (behind.sign != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).background(G.surface, G.pill).padding(horizontal = 12.dp, vertical = 4.dp)) { T(behind.sign, Type.tile, color = G.ink, maxLines = 1) }
             }
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
-                T(name, Type.tile, maxLines = 1)
-                T(line, Type.caption, color = G.inkDim, maxLines = 2, minLines = 2)
+                T(name, Type.tile, maxLines = 2)
+                T(line, Type.caption, color = G.inkDim, maxLines = 2)
             }
         }
         return
@@ -138,8 +138,9 @@ private class Slant(private val end: Boolean, private val by: androidx.compose.u
 private fun BoxScope.DoorWords(name: String, line: String, icon: ImageVector, mark: Color) {
     Icon(icon, null, Modifier.align(Alignment.TopStart).padding(12.dp).size(24.dp), tint = mark)
     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp)) {
-        T(name, Type.tile, maxLines = 1)
-        T(line, Type.caption, color = G.inkDim, maxLines = 2, minLines = 2)
+        // A place's name is never cut: a wide face takes a second line for it, and the note under it then keeps to one.
+        T(name, Type.tile, maxLines = 2)
+        T(line, Type.caption, color = G.inkDim, maxLines = 2)
     }
 }
 

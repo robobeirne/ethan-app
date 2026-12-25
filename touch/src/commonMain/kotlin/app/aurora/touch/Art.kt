@@ -29,6 +29,7 @@ import app.aurora.touch.design.LocalStill
 import app.aurora.touch.design.Subject
 import app.aurora.touch.design.T
 import app.aurora.touch.design.grey
+import app.aurora.touch.design.pictured
 import app.aurora.touch.design.Type
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -74,7 +75,10 @@ fun Art(
     grey: Boolean = app.aurora.touch.design.G.mono,
     onSeen: ((Seen) -> Unit)? = null,
 ) {
-    @Suppress("NAME_SHADOWING") val modifier = modifier.then(if (grey) Modifier.grey() else Modifier)
+    val flight = app.aurora.touch.design.LocalFlight.current
+    // On its way between a card and a page the page's own picture is the one that flies: the card's stays away, so nothing is seen twice.
+    if (flight?.url != null && flight.url == url && app.aurora.touch.design.LocalFlightFace.current) { Box(modifier); return }
+    @Suppress("NAME_SHADOWING") val modifier = modifier.then(if (logo) Modifier else Modifier.pictured(url)).then(if (grey) Modifier.grey() else Modifier)
     if (url != null && url.startsWith("demo:")) {
         if (logo || url.startsWith("demo:logo/")) DemoLogo(url.substringAfter('/').substringAfter('/'), modifier, side = when (alignment) { Alignment.BottomCenter, Alignment.Center -> TextAlign.Center; Alignment.BottomEnd -> TextAlign.End; else -> TextAlign.Start })
         else {

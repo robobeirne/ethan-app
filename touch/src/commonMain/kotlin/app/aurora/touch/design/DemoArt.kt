@@ -64,13 +64,14 @@ fun DemoArt(spec: String, modifier: Modifier = Modifier, scale: ContentScale = C
     val title = parts.getOrElse(2) { "" }
     if (kind == "logo") { DemoLogo(title, modifier, TextAlign.Start); return }
     val key = "$kind/$seed"
-    val bmp by produceState(DemoScenes.cached(key), key) {
+    // Each picture has its own state: without that a place that goes from one film to the next kept the first one's picture.
+    val bmp by androidx.compose.runtime.key(key) { produceState(DemoScenes.cached(key), key) {
         // A picture that cannot be drawn (no memory for it) leaves the grade's flat colour in its place.
         if (value == null) {
             DemoScenes.drawing++
             try { value = withContext(Dispatchers.Default) { runCatching { DemoScenes.draw(kind, seed) }.getOrNull() }?.also { DemoScenes.keep(key, it) } } finally { DemoScenes.drawing-- }
         }
-    }
+    } }
     Box(modifier) {
         val b = bmp
         if (b == null) Box(Modifier.fillMaxSize().background(Color(DemoScenes.ground(kind, seed))))

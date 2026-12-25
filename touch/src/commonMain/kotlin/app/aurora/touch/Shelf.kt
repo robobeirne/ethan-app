@@ -234,22 +234,40 @@ fun PagedGrid(
     val side = first != null || (paned && aside != null)
     // The fewer there are, the larger the first of them stands, as far as its Play button stays in the window: a list of one or two fills the page as one of thirty does.
     val few = pager.done && shown.size <= 5
-    val shape = if (few && shown.size <= 2) 16f / 9f else 4f / 3f
+    // A list that is all here and longer than that: as many columns, as wide a first one, as let the posters fill the window.
+    val set = if (first == null || few || !pager.done || cell != null) null else besideLead(shown.size - 1, width, windowHigh() - 172 - (if (header != null) 64 else 0), ((windowHigh() - 450) * 16f / 9f).toInt() + 16)
+    val shape = if (few && shown.size <= 2) 16f / 9f else if (set != null) ((set.second - 16f) / (windowHigh() - 450f).coerceAtLeast(1f)).coerceIn(4f / 3f, 16f / 9f) else 4f / 3f
     val room = ((windowHigh() - 450) * shape).toInt() + 16
-    val pane = if (first == null || !few) (width * 0.3f).toInt().coerceIn(280, 400) else (width * when (shown.size) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.40f }).toInt().coerceAtMost(room).coerceIn(280, 840)
+    val pane = if (set != null) set.second else if (first == null || !few) (width * 0.3f).toInt().coerceIn(280, 400) else (width * when (shown.size) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.40f }).toInt().coerceAtMost(room).coerceIn(280, 840)
     Row(Modifier.fillMaxSize()) {
         if (side) Column(Modifier.width(pane.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24))) {
             if (first != null) LeadTitle(lead!!, first, shape, caption?.invoke(first), actions?.invoke(first).orEmpty()) else aside?.invoke()
         }
         Grid(pager, shown.drop(if (first != null) 1 else 0), if (side) width - pane else width, state, if (side || aside == null) header else ({ Column(Modifier.fillMaxWidth()) { if (!paned) aside(); header?.invoke() } }),
-            caption, empty, actions, dots, first != null, cell, resume, lane) { scope.launch { pager.more() } }
+            caption, empty, actions, dots, first != null, cell, resume, lane, set?.first) { scope.launch { pager.more() } }
     }
 }
+
+/**
+ * How a tablet's page of [n] posters beside a large first title is set out in a window with [high] dp for them: the columns, and
+ * how wide the first one's own is, [most] at most. The posters are as large as lets all of them stand in the window, and what they
+ * leave of [width] the first one has. Null where they are too many for one window: the list then scrolls in the usual columns.
+ */
+internal fun besideLead(n: Int, width: Int, high: Int, most: Int): Pair<Int, Int>? = besideLead(n, width, high, most, false) ?: besideLead(n, width, high, most, true)
+
+/** [narrow]: where no set of posters as high as the window lets them leaves the first one its room, they give way to it. */
+private fun besideLead(n: Int, width: Int, high: Int, most: Int, narrow: Boolean): Pair<Int, Int>? = (2..8).mapNotNull { c ->
+    val rows = (n + c - 1) / c
+    val room = if (narrow) (width - 48f - 16f * (c - 1) - 300f) / c else 300f
+    val w = minOf(((high + 32f) / rows - 64f) / 1.5f, room, 300f)
+    val pane = (width - 48f - c * w - 16f * (c - 1)).toInt()
+    if (w < 120f || pane < 300) null else Triple(c, minOf(pane, most), (c * rows - n) * 1f / n + maxOf(0, pane - most) / width.toFloat() * 3f)
+}.minByOrNull { it.third }?.let { it.first to it.second }
 
 @Composable
 private fun Grid(
     pager: Pager, shown: List<Item>, width: Int, state: LazyGridState, header: (@Composable () -> Unit)?, caption: ((Item) -> String?)?, empty: Pair<String, String>,
-    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, cell: Cell?, resume: Boolean, lane: androidx.compose.ui.unit.Dp, retry: () -> Unit,
+    actions: ((Item) -> List<Pair<String, () -> Unit>>)?, dots: Boolean, led: Boolean, cell: Cell?, resume: Boolean, lane: androidx.compose.ui.unit.Dp, across: Int? = null, retry: () -> Unit,
 ) {
     val env = LocalEnv.current
     val nav = LocalNav.current
@@ -269,10 +287,11 @@ private fun Grid(
     val columns = posterColumns(width).let { base ->
         when {
             cell != null -> cell.across
+            across != null -> across
             // In a low window, a phone on its side, a whole poster and its name fit between the head and the foot.
             seen < 480 -> maxOf(base, kotlin.math.ceil((width - 48f) / ((seen - 172f) / 1.5f + 8f)).toInt())
             // A short list on a tablet takes larger posters until they fill the window.
-            pager.done && isWide(width) && header == null -> fillingColumns(shown.size, width, seen - 172, base).let { c -> if (c == base) evenColumns(base, shown.size) else c }
+            pager.done && (isWide(width) || led && width >= 400) && (header == null || led) -> fillingColumns(shown.size, width, seen - 172, base).let { c -> if (c == base) evenColumns(base, shown.size) else c }
             pager.done -> evenColumns(base, shown.size)
             else -> base
         }

@@ -78,12 +78,12 @@ object SceneArt {
         CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(art), full) {
             translate((cut.width - size.width).toFloat(), 0f) {
                 val w = full.width / density; val h = full.height / density
-                val all = Scenery.of(scene, w, h, part)
+                val all = Scenery.of(scene, w, h, part).let { if (w < 600f && part != Scenery.Part.All && part.ground) clear(scene, it, w, h) else it }
                 // A hand's screen shows more ground between the cards than the television does, and space is full of light.
                 // On a phone the new world's edge rises a little higher, clear of the bar.
                 if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); if (w >= 600f) marks(all.drop(4)) else translate(0f, -34f * density) { marks(all.drop(4)) } }
                 // On a phone a child's page of leaf cards ends early: the floor of the forest fills what is left.
-                else if (scene == Scene.Jungle && part.ground && w < 600f) { marks(all); marks(app.aurora.silo.look.Undergrowth.of(w, h)) }
+                else if (scene == Scene.Jungle && part.ground && w < 600f) { marks(all); marks(app.aurora.silo.look.Undergrowth.of(w, h).dropLast(STOOLS)) }
                 else if (scene == Scene.Blinds && part.ground) { marks(all.take(1)); marks(slats(w, h)) }
                 else marks(all)
             }
@@ -92,13 +92,41 @@ object SceneArt {
     }
 }
 
-/** The clouds of light Outer Space hangs behind a child's cards: violet from the left, rose at the right, teal below, with a great pale planet low in them and a dust of stars. */
+/** The marks of the three toadstools, the last ones on the forest's floor. */
+private const val STOOLS = 21
+
+/**
+ * A place's ground on a phone, where cards run from side to side and the bar lies on the foot: only what reads as water, wood
+ * or a wall. A coral, a cupcake or a toadstool would show in halves between two cards, so none is there; whole ones stand in the
+ * room kept for them, beside a page's name and on the big picture.
+ */
+private fun clear(scene: Scene, all: List<Mark>, w: Float, h: Float): List<Mark> = when (scene) {
+    // The water, its beams and the two hills far off.
+    Scene.Sea -> all.take(9)
+    // The wall and the counter, then the awning: two marks for each of its stripes.
+    Scene.Sweets -> maxOf(10, (w / (40f * minOf(w, h) / 540f)).toInt()).let { k -> all.take(3) + all.takeLast(2 * k) }
+    else -> all
+}
+
+/**
+ * What Outer Space hangs behind a child's cards: black, with two clouds of teal gas, a dust of stars and the paths of four moons.
+ * The paths are the place's own line, long thin arcs that no other look has. They run behind the cards and never behind words.
+ */
 private fun nebula(w: Float, h: Float): List<Mark> = buildList {
     val m = maxOf(w, h)
+    add(Mark.Run(0f, 0f, 0f, h, listOf(0f to 0xFF051418, 0.5f to 0xFF03080A, 1f to 0xFF020507)))
     // Behind a list on a phone only the gutters and the gaps show the sky: there the clouds are lit brighter.
-    if (w < 600f) { add(Mark.Glow(w * 0.02f, h * 0.36f, m * 0.30f, 0x8C7A3BFF)); add(Mark.Glow(w * 1.0f, h * 0.56f, m * 0.30f, 0x80E0408F)); add(Mark.Glow(w * 0.50f, h * 0.68f, m * 0.26f, 0x702F6BFF)); add(Mark.Glow(w * 0.10f, h * 0.92f, m * 0.30f, 0x8018B5B0)) }
-    add(Mark.Glow(w * 0.10f, h * 0.10f, m * 0.52f, 0x8C5B2FD6)); add(Mark.Glow(w * 0.92f, h * 0.30f, m * 0.46f, 0x73B5308F))
-    add(Mark.Glow(w * 0.42f, h * 0.40f, m * 0.34f, 0x4D2F6BFF)); add(Mark.Glow(w * 0.06f, h * 0.74f, m * 0.42f, 0x6B148F9A)); add(Mark.Glow(w * 0.86f, h * 0.80f, m * 0.34f, 0x594A2BC4))
+    if (w < 600f) { add(Mark.Glow(w * 0.0f, h * 0.38f, m * 0.28f, 0x80109A94)); add(Mark.Glow(w * 1.0f, h * 0.62f, m * 0.30f, 0x6B0E7F92)) }
+    add(Mark.Glow(w * 0.90f, h * 0.10f, m * 0.46f, 0x6614A39C)); add(Mark.Glow(w * 0.08f, h * 0.72f, m * 0.42f, 0x4D0E7C8C)); add(Mark.Glow(w * 0.96f, h * 0.74f, m * 0.30f, 0x40159A86))
+    // Four paths round one far sun beyond the top right corner, each with its moon.
+    val cx = w * 1.02f; val cy = h * 0.04f; val unit = minOf(w, h)
+    for ((i, k) in listOf(0.34f, 0.62f, 0.98f, 1.42f).withIndex()) {
+        val r = unit * k
+        add(Mark.Shape("M${cx - r},$cy a$r,$r 0 1,0 ${2 * r},0 a$r,$r 0 1,0 ${-2 * r},0 Z", if (i % 2 == 0) 0x4D7BF0E6 else 0x337BF0E6, if (i == 0) 1.6f else 1.1f))
+        val t = listOf(2.62f, 2.05f, 2.50f, 1.86f)[i]; val x = cx + r * kotlin.math.cos(t); val y = cy + r * kotlin.math.sin(t); val s = listOf(4f, 6.5f, 5f, 8f)[i]
+        add(Mark.Glow(x, y, s * 3f, 0x4D7BF0E6))
+        add(Mark.Run(x - s, y - s, x + s, y + s, listOf(0f to 0xFFD9FFFA, 1f to 0xFF1F7F86), "M${x - s},$y a$s,$s 0 1,0 ${2 * s},0 a$s,$s 0 1,0 ${-2 * s},0 Z"))
+    }
     val r = kotlin.random.Random(41)
     // No star stands behind words: not where the rows' names are at the left, nor beside the big picture of a wide page.
     fun read(x: Float, y: Float) = y > 0.16f && (x < 0.62f || w >= 600f && y in 0.30f..0.74f)
