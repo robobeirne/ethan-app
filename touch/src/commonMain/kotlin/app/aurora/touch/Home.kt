@@ -236,7 +236,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
                 // The art fades out to its left and below, so the sky behind runs on under it with no edge.
                 Lifted(lift, Modifier.underRail(rail).fillMaxSize(), RectangleShape) {
                     // Neon's picture runs nearly down to its line: the sun has just gone under it.
-                    HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(HERO_WORDS), Melt(left = 0.42f, foot = if (G.neon) NEON_FOOT else 0.5f), grey = G.mono, words = wordsTo(HERO_WORDS), onSeen = take)
+                    HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(heroWords()), Melt(left = 0.42f, foot = if (G.neon) NEON_FOOT else 0.5f), grey = G.mono, words = wordsTo(heroWords()), onSeen = take)
                 }
                 NeonHorizon(Modifier.underRail(rail).align(Alignment.BottomCenter))
                 if (head > 0.dp) HeadShade(roof)
@@ -381,7 +381,9 @@ private fun CinemaHero(item: Item, art: String?, name: String, lift: app.aurora.
             RedRule()
         }
     }
-    if (low == null && room < 860) {
+    val left = G.gutter + heroWords().dp + 24.dp
+    val wide = room.dp - left
+    if (low == null && (room < 860 || wide < 420.dp)) {
         Column(Modifier.fillMaxWidth()) {
             Spacer(Modifier.height(head))
             frame(Modifier.fillMaxWidth().height((room / app.aurora.touch.design.CINEMA).dp))
@@ -389,8 +391,6 @@ private fun CinemaHero(item: Item, art: String?, name: String, lift: app.aurora.
         }
         return
     }
-    val left = G.gutter + HERO_WORDS.dp + 24.dp
-    val wide = room.dp - left
     val high = low?.dp ?: maxOf(wide / app.aurora.touch.design.CINEMA, head + 270.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale, 340.dp)
     Box(Modifier.fillMaxWidth().height(high)) {
         frame(Modifier.align(Alignment.BottomEnd).width(wide).height(minOf(high, wide / 1.5f)))
@@ -400,6 +400,10 @@ private fun CinemaHero(item: Item, art: String?, name: String, lift: app.aurora.
 
 /** How wide the words on a wide page's big picture run: the story at most [STORY], the three buttons a little more. */
 internal const val HERO_WORDS = 440
+
+/** The same at the size the words are set in: larger words take more of the page, and the picture keeps clear of them too. */
+@Composable
+private fun heroWords(): Int = (HERO_WORDS * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt()
 internal val STORY = 400.dp
 
 /** The part of a full-width picture no word covers, in shares of it: on a phone its upper half, on a tablet its right side. */
