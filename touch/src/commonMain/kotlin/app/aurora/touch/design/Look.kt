@@ -194,7 +194,7 @@ fun OnStage(content: @Composable () -> Unit) { val p = G; Wear(remember(p.spec.i
 
 /** The faces, loaded once at the root. */
 class Faces(val letters: FontFamily, val narrow: FontFamily, val round: FontFamily, val serif: FontFamily, val wide: FontFamily, val demo: List<FontFamily> = emptyList()) {
-    fun of(f: Face): FontFamily = when (f) { Face.Letters -> letters; Face.Narrow -> narrow; Face.Serif -> serif; Face.Wide -> wide; Face.Round -> round }
+    fun of(f: Face): FontFamily = when (f) { Face.Letters -> letters; Face.Narrow -> narrow; Face.Serif -> serif; Face.Wide -> wide; Face.Round -> round; Face.Book -> serif; Face.Grid -> letters }
 }
 
 val LocalFaces = staticCompositionLocalOf<Faces?> { null }
