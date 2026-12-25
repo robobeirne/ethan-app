@@ -298,7 +298,7 @@ fun SagaScreen(id: String) {
                                 TintBar(road.progress, tint, Modifier.width(260.dp))
                             }
                         }
-                        Gap(h = 20.dp)
+                        Gap(h = 24.dp)
                         Row(Modifier.focusProperties { down = nextFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val target = next ?: road.stops.first { it.owned }
                             val item = target.item!!

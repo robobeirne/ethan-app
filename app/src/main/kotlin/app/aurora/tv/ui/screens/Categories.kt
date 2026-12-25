@@ -321,7 +321,7 @@ val TILE_H = 135.dp
 
 /** The name on a wide tile, in the display face. One face for every tile of the app. */
 @Composable
-fun TileName(name: String) = MarqueeText(name, 20.sp, color = Color.White, maxLines = 2, shadow = true)
+fun TileName(name: String, large: Boolean = false, with: List<String> = emptyList()) = app.aurora.tv.ui.components.FitWords(name, if (large) listOf(28.sp, 20.sp, 16.sp) else listOf(20.sp, 16.sp), with = with)
 
 /** The title whose picture stands for the grid behind [filter]: a different one for each tile of a page where the server has enough. */
 @Composable

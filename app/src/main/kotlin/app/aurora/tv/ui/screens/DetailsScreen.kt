@@ -634,7 +634,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
             var rest by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(rest) { rest?.let { kotlinx.coroutines.delay(SEASON_REST_MS); season = it } }
             val at = seasonList.indexOfFirst { it.number == season }
-            CardRow(Modifier.padding(bottom = 20.dp).focusRestorer(on), state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardRow(Modifier.padding(bottom = 16.dp).focusRestorer(on), state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasonList.size) { i ->
                     val s = seasonList[i]
                     Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == season, focusRequester = if (s.number == season) on else null,
@@ -677,8 +677,8 @@ private fun spokenEpisode(e: Item): String = listOfNotNull("Episode ${e.episodeN
 @Composable
 private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onMenu: () -> Unit, onClick: () -> Unit) {
     var on by remember { mutableStateOf(false) }
-    Column(Modifier.width(248.dp)) {
-        Focusable(onClick, Modifier.size(248.dp, 140.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick, onFocus = { on = it },
+    Column(Modifier.width(288.dp)) {
+        Focusable(onClick, Modifier.size(288.dp, 162.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick, onFocus = { on = it },
             label = spokenEpisode(e)) { f ->
             Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
             if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {

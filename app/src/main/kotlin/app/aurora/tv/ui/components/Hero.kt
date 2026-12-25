@@ -83,7 +83,7 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, f
             val line = look.spec.frameLine.map { Color(it) }
             Box(Modifier.padding(start = FRAME_X, top = look.spec.frameTop.dp, end = look.spec.frameEnd.dp).fillMaxWidth().layout { m, c ->
                 // Every frame ends on the same line, however far its look keeps it from the top.
-                val h = (frame() + 32.dp - look.spec.frameTop.dp).roundToPx()
+                val h = (frame() + 22.dp - look.spec.frameTop.dp).roundToPx()
                 val p = m.measure(c.copy(minHeight = h, maxHeight = h)); layout(p.width, h) { p.place(0, 0) }
             }.clip(shape).then(if (line.size > 1) Modifier.border(2.dp, Brush.linearGradient(line), shape) else Modifier)) { BackdropArt(url, Modifier, 1f) }
         }

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
+import app.aurora.tv.ui.theme.Type
 
 /**
  * A page of rows that moves a whole row at a time: the card in focus rests [head] below the top, so its
@@ -53,4 +54,27 @@ fun FitLine(text: String, style: TextStyle, sizes: List<TextUnit>, modifier: Mod
     }
     if (size == null && plain != null) T(text, plain, color = color, maxLines = 1)
     else T(text, style.copy(lineHeight = if (size == sizes.first()) style.lineHeight else 1.1.em), color = color, size = size ?: sizes.last(), maxLines = 1)
+}
+
+/**
+ * A tile's name on one or two lines, in the largest of [sizes] which breaks no word: the looks with wide
+ * letters would cut "Adventure" in half. Where even the smallest is too wide, the reading face takes over.
+ * Tiles that stand together name each other in [with], and share one size.
+ */
+@Composable
+fun FitWords(text: String, sizes: List<TextUnit>, modifier: Modifier = Modifier, with: List<String> = emptyList()) = BoxWithConstraints(modifier) {
+    val measurer = rememberTextMeasurer()
+    val room = constraints.maxWidth
+    val style = Type.marquee.copy(lineHeight = 1.02.em)
+    val size = remember(text, with, style, room) {
+        sizes.firstOrNull { s ->
+            val at = style.copy(fontSize = s)
+            room == Constraints.Infinity || (with + text).distinct().all { t ->
+                t.split(' ', '-').all { measurer.measure(it, at, maxLines = 1, softWrap = false).size.width <= room } &&
+                    !measurer.measure(t, at, maxLines = 2, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+            }
+        }
+    }
+    if (size == null) T(text, Type.title, color = Color.White, maxLines = 2, shadow = true)
+    else T(text, style, color = Color.White, size = size, maxLines = 2, shadow = true)
 }

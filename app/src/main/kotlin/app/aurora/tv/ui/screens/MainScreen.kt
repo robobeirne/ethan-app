@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.BrowseQuery
 import app.aurora.silo.HomeSection
@@ -170,7 +171,7 @@ private class ToTop(private val head: Float) : androidx.compose.foundation.reloc
 }
 
 /** With Play in focus the words and buttons stand this much lower, so the picture has the page and one row looks in. */
-private val BILL_DROP = 42.dp
+private val BILL_DROP = 45.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
 private val ROW_HEAD = 38.dp
 
@@ -314,8 +315,8 @@ fun MainScreen(start: Tab) {
 private fun AloneWords(item: Item) {
     val left = app.aurora.tv.ui.components.remainingText(item)
     Column(Modifier.width(440.dp).height(G.cardH).padding(start = 8.dp), verticalArrangement = Arrangement.Center) {
-        T(listOfNotNull(left, item.year?.toString()?.takeIf { !item.isEpisode }, item.contentRating).joinToString("   "), Type.label, maxLines = 1, shadow = true)
-        item.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 4.dp); T(it, Type.meta, color = G.onArtDim, maxLines = 2, shadow = true) }
+        T(listOfNotNull(left, item.year?.toString()?.takeIf { !item.isEpisode }, item.contentRating).joinToString("   "), Type.label, color = inkHere(), maxLines = 1)
+        item.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 4.dp); T(it, Type.meta, color = inkDimHere(), maxLines = 2) }
     }
 }
 
@@ -485,8 +486,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
-                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp).size(16.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                        T(if (unread > 9) "9+" else "$unread", Type.caption, color = Color.Black, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
+                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp).size(16.dp).background(G.ink, CircleShape), contentAlignment = Alignment.Center) {
+                        T(if (unread > 9) "9+" else "$unread", Type.caption, color = G.ground, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Gap(w = 12.dp)
@@ -1626,9 +1627,15 @@ private fun MyListTab() {
                             "unwatched" -> l.value.filter { !it.played }
                             else -> l.value
                         }
+                        val offers by androidx.compose.runtime.produceState(remember(l.value) { worthSaving(graph.memoryHome().orEmpty(), l.value) }, l.value) {
+                            // Opened before Home was: the rows kept on disk answer, or the server does.
+                            if (value.isEmpty() && l.value.size <= SHORT_LIST) runCatching {
+                                worthSaving(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home(), l.value)
+                            }.onSuccess { value = it }
+                        }
                         if (items.isEmpty()) Centered { EmptyNote("Everything here is watched", "Choose Order added to see your whole list.") }
                         else PosterGrid(null, items, loader::retry, topPad = 0.dp, caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
-                            after = if (items.size <= SHORT_LIST) remember(l.value) { "You might add" to worthSaving(graph.memoryHome().orEmpty(), l.value) } else null)
+                            after = if (items.size <= SHORT_LIST) offers.takeIf { it.isNotEmpty() }?.let { "You might add" to it } else null)
                     }
                 }
             }
@@ -1770,7 +1777,7 @@ fun PosterGrid(
                     }
                 }
                 after?.takeIf { it.second.isNotEmpty() }?.let { (name, list) ->
-                    item(key = "after", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { T(name, Type.heading, Modifier.padding(top = 16.dp)) }
+                    item(key = "after", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { T(name, Type.heading, Modifier.layout { m, c -> val t = m.measure(c); val up = 8.dp.roundToPx(); layout(t.width, t.height - up) { t.place(0, 0) } }) }
                     itemsIndexed(list, key = { _, it -> "after-${it.id}" }) { _, item ->
                         PosterCard(item, onClick = { openItem(nav, item, false) }, modifier = Modifier.fillMaxWidth(), onMenu = { menu = item })
                     }

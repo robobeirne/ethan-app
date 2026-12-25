@@ -192,7 +192,9 @@ object Type {
 
     /** The styles of one look, built once. */
     class Styles(p: Palette) {
-        private val base = TextStyle(fontFamily = p.reading, color = p.ink, letterSpacing = 0.sp)
+        // A serif's own box is lower than the app's letters: its lines keep the full line height, or they crowd each other.
+        private val base = TextStyle(fontFamily = p.reading, color = p.ink, letterSpacing = 0.sp,
+            lineHeightStyle = if (p.spec.reading == app.aurora.silo.look.Face.Book) androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None) else null)
         private val name = TextStyle(fontFamily = p.names, fontWeight = FontWeight.Bold, color = p.ink, letterSpacing = 0.sp,
             fontStyle = if (p.spec.slant) androidx.compose.ui.text.font.FontStyle.Italic else null)
         val display = name.copy(fontSize = 40.sp, lineHeight = 42.sp)

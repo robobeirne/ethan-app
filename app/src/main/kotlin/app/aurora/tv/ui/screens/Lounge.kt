@@ -96,7 +96,9 @@ fun Snow(modifier: Modifier = Modifier.fillMaxSize(), flakes: Int = 46, clear: a
             val x = (s[0] + 0.012f * sin(p * 2 * PI.toFloat() * s[2] + s[4] * 6.28f)) * size.width
             // How far outside the quiet part the flake is, up to a twelfth of the page.
             val out = if (clear == null) 1f else (maxOf(clear.left - x / size.width, x / size.width - clear.right, clear.top - y / size.height, y / size.height - clear.bottom) * 12f).coerceIn(0f, 1f)
-            if (out > 0f) drawCircle(Color.White.copy(alpha = (0.22f + 0.4f * s[4]) * out), radius = s[3].dp.toPx(), center = Offset(x, y))
+            // A flake is a soft light with no edge. A hard dot reads as dust on the glass.
+            val c = Offset(x, y); val r = s[3].dp.toPx() * 2.6f; val a = (0.3f + 0.45f * s[4]) * out
+            if (out > 0f) drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(0f to Color.White.copy(alpha = a), 0.35f to Color.White.copy(alpha = a * 0.7f), 1f to Color.Transparent, center = c, radius = r), r, c)
         }
     }
 }

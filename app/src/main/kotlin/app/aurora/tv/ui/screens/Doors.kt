@@ -127,6 +127,7 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, restore: String?, 
     val back = remember { FocusRequester() }
     val at = remember(doors) { doors.indexOfFirst { it.key == restore }.coerceAtLeast(0) }
     val state = rememberLazyListState(at)
+    val names = remember(doors) { doors.map { it.name } }
     Column(Modifier.padding(bottom = 16.dp)) {
         RowHeading(title, count = doors.size)
         CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -140,7 +141,7 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, restore: String?, 
                         // The door's colour over its picture, deepest where the name sits.
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.72f)))))
                     }
-                    MarqueeText(d.name, 28.sp, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp), color = Color.White, maxLines = 2, shadow = true)
+                    Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) { TileName(d.name, large = true, with = names) }
                 }
             }
         }
