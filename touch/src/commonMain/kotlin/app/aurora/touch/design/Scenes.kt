@@ -58,11 +58,11 @@ object SceneArt {
 
 /**
  * A look's ground that is a picture. It fills the window, under the clock and under the bar. At the top of a child's Home it is what the
- * page shows ([LocalStage]). Anywhere else it is as clear as [clear] says: whole on the pages before the app opens, less behind words,
- * and least under rows of cards, where it steps back into the page's own colour, so words and posters come first.
+ * page shows ([LocalStage]). Anywhere else [veil] of the page's own colour lies over it: none on the pages before the app opens, more
+ * behind words, and nearly all of it behind a film, so words and posters come first.
  */
 @Composable
-internal fun PictureGround(look: Palette, modifier: Modifier, clear: Float) {
+internal fun PictureGround(look: Palette, modifier: Modifier, veil: Float) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var art by remember(look.scene) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(look.scene, size) { if (size.width > 0 && size.height > 0) art = SceneArt.page(look.scene, size) }
@@ -70,11 +70,11 @@ internal fun PictureGround(look: Palette, modifier: Modifier, clear: Float) {
     Box(modifier.onSizeChanged { size = it; SceneArt.ready(look.scene, it)?.let { a -> art = a } }.graphicsLayer().drawBehind {
         drawRect(look.ground)
         val a = art ?: return@drawBehind
-        val open = stage?.clear?.invoke()?.coerceIn(0f, 1f) ?: clear
+        val over = stage?.clear?.invoke()?.coerceIn(0f, 1f)?.let { (if (look.spec.light) 0.84f else 0.66f) * (1f - it) } ?: veil
         drawImage(a, dstSize = IntSize(this.size.width.toInt() + 1, this.size.height.toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
-        if (look.spec.light) { if (look.scene != Scene.Paper) drawRect(look.ground, alpha = 0.84f * (1f - open)); return@drawBehind }
+        if (look.spec.light) { if (look.scene != Scene.Paper) drawRect(look.ground, alpha = over); return@drawBehind }
         drawRect(Brush.verticalGradient(0f to look.ground.copy(alpha = 0.42f), 0.12f to Color.Transparent, 0.40f to Color.Transparent, 0.80f to look.ground.copy(alpha = 0.66f), 1f to look.ground.copy(alpha = 0.90f)))
-        drawRect(look.ground, alpha = 0.66f * (1f - open))
+        drawRect(look.ground, alpha = over)
     })
 }
 

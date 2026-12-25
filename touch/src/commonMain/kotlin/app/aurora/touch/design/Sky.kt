@@ -126,7 +126,8 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
     if (look.scene == Scene.Plain) { if (look.worn == Worn.Stage && look.spec.id != Look.now.spec.id) EveningLight(look, modifier) else Canvas(modifier) { drawRect(look.ground) }; return }
     // Aurora's rows keep the moving light alone, in the colour of the film in view. Its pages without a film stand before the picture, with the same light over it.
     val photo = look.scene != Scene.Aurora || !follow
-    if (photo) PictureGround(look, modifier, if (drift) 1f else if (follow) 0f else when (look.scene) { Scene.Blinds -> 0.15f; Scene.Aurora, Scene.Sweets -> 0.25f; else -> 0.4f })
+    // Behind a film the picture is a trace and no more: a curtain or a car that shines through a film's lake is neither of the two.
+    if (photo) PictureGround(look, modifier, if (drift) 0f else if (follow) 0.92f else when (look.scene) { Scene.Sweets -> 0.63f; Scene.Blinds -> 0.56f; Scene.Aurora -> 0.50f; else -> 0.40f })
     if (look.scene != Scene.Aurora) return
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val room = remember(lit) { lit?.let(Aurora::own) }
