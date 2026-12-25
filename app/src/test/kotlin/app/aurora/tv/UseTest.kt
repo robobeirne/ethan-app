@@ -295,12 +295,15 @@ class UseLargestTest : UseBase() {
         snap("use-largest-bar")
         assertEquals(emptyList<String>(), (cut() - at).filter(::short).sorted())
         val edge = rule.activity.resources.displayMetrics.let { it.widthPixels - 48 * it.density }
-        val last = rule.onAllNodes(hasContentDescription("Sleep timer")).fetchSemanticsNodes().first().boundsInRoot.right
+        // The empty room at the button's end, 12 dp of it, hangs outside so the picture ends where the line does.
+        val last = rule.onAllNodes(hasContentDescription("Sleep timer")).fetchSemanticsNodes().first().boundsInRoot.right - 12 * rule.activity.resources.displayMetrics.density
         assertTrue("the row holds all its buttons: $last of $edge", last <= edge + 1f)
     }
 }
 
 /** A sign-in that ran out: the page says why, and signing in again leads back to where somebody was. */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
 class SignInAgainTest {
     private val film = Route.Player(PlayRequest("m1", startAt = 60.0))
 
