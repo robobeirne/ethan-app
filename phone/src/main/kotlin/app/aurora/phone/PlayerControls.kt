@@ -331,13 +331,13 @@ private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromeP
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             RoundButton(Icons.close, "Close the player", reach.button, onClick = actions.close)
-            // Resting, the film carries its own lettering; playing, one quiet line is enough.
-            Column(Modifier.weight(1f).heightIn(min = reach.button).animateContentSize(Motion.soft(LocalStill.current)), verticalArrangement = Arrangement.Center) {
-                if (rests && state.logo != null) Art(
-                    state.logo, state.title, Modifier.widthIn(max = if (reach.big) 340.dp else 220.dp).fillMaxWidth().height(if (reach.big) 64.dp else 52.dp).semantics { contentDescription = state.title },
+            // The film carries its own lettering, at one size and in one place whether it plays or rests.
+            Column(Modifier.weight(1f).heightIn(min = reach.button), verticalArrangement = Arrangement.Center) {
+                if (state.logo != null) Art(
+                    state.logo, state.title, Modifier.widthIn(max = if (reach.big) 340.dp else 220.dp).fillMaxWidth().height(if (reach.big) 56.dp else 40.dp).semantics { contentDescription = state.title },
                     scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true,
                 ) else T(state.title, if (reach.big) Type.lead else Type.title, color = G.ink, maxLines = 1)
-                state.detail?.let { T(it, if (reach.big) Type.meta else Type.caption, Modifier.padding(top = if (rests && state.logo != null) 4.dp else 0.dp), color = G.inkDim, maxLines = 1) }
+                state.detail?.let { T(it, if (reach.big) Type.meta else Type.caption, Modifier.padding(top = if (state.logo != null) 4.dp else 0.dp), color = G.inkDim, maxLines = 1) }
             }
             if (room) Extras(state, actions, onPanel, reach)
         }

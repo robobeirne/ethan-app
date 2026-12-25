@@ -58,12 +58,15 @@ class FilmStage(val page: Bitmap?, val wide: Int, val high: Int, val from: Rect?
         /** The frame of the film on screen now. */
         fun frame(s: SurfaceView, done: (Bitmap?) -> Unit) = copy(s.width, s.height, done) { b, l, h -> PixelCopy.request(s, b, l, h) }
 
-        private fun copy(wide: Int, high: Int, done: (Bitmap?) -> Unit, ask: (Bitmap, PixelCopy.OnPixelCopyFinishedListener, Handler) -> Unit) {
+        /** The film's light alone: its frame in a few hundred dots, each already the middle of its neighbours. */
+        fun light(s: SurfaceView, done: (Bitmap?) -> Unit) = copy(s.width, s.height, { b -> done(b?.let { Bitmap.createScaledBitmap(it, maxOf(2, it.width / 6), maxOf(2, it.height / 6), true) }) }, 96) { b, l, h -> PixelCopy.request(s, b, l, h) }
+
+        private fun copy(wide: Int, high: Int, done: (Bitmap?) -> Unit, longest: Int = LONGEST, ask: (Bitmap, PixelCopy.OnPixelCopyFinishedListener, Handler) -> Unit) {
             val hand = Handler(Looper.getMainLooper())
             var told = false
             fun tell(b: Bitmap?) { if (!told) { told = true; done(b) } }
             if (wide <= 0 || high <= 0) return tell(null)
-            val k = minOf(1f, LONGEST / maxOf(wide, high).toFloat())
+            val k = minOf(1f, longest / maxOf(wide, high).toFloat())
             try {
                 val b = Bitmap.createBitmap((wide * k).roundToInt(), (high * k).roundToInt(), Bitmap.Config.ARGB_8888)
                 ask(b, { r -> tell(b.takeIf { r == PixelCopy.SUCCESS }) }, hand)

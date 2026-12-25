@@ -184,8 +184,6 @@ fun PlayerPanel(
     PanelFrame(panel, state, actions, onPanel, sound, subtitles, desk, place, remember { PanelSlide(scope, still, place.high, 0f) { onPanel(null) } })
 }
 
-/** The glass every panel is made of. The film moves under it, so its light stays; the words stay readable on snow. */
-internal val GLASS = 0.92f
 
 private fun widthOf(panel: ChromePanel, room: Dp, high: Boolean, desk: PlayerDesk): Dp = when (panel) {
     ChromePanel.Tracks -> if (room >= 700.dp) 620.dp else 380.dp
@@ -234,7 +232,7 @@ private fun PanelFrame(
                 .width(wide)
                 .onSizeChanged { slide.travel = it.height + if (sheet) 0 else gap }
                 .graphicsLayer { val o = slide.out.value; if (still) alpha = (1f - o).coerceIn(0f, 1f) else translationY = o * slide.travel * if (slide.high) -1f else 1f }
-                .clip(shape).background(if (sheet) G.panel.copy(alpha = 1f) else G.panel.copy(alpha = GLASS)).border(1.dp, Color(0x24FFFFFF), shape)
+                .then(if (sheet) Modifier.clip(shape).background(G.panel.copy(alpha = 1f)) else Modifier.filmGlass(shape)).border(1.dp, Color(0x24FFFFFF), shape)
                 // Eats a tap beside a row. Not a button: a screen reader would read the whole panel as one.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .draggable(rememberDraggableState { slide.pull(it) }, Orientation.Vertical, onDragStopped = { slide.let(it) })

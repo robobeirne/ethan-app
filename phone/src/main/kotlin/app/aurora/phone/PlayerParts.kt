@@ -1,5 +1,10 @@
 package app.aurora.phone
 
+import app.aurora.touch.design.LocalStill
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.layout.BoxScope
 import app.aurora.touch.design.Icons
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -474,9 +479,25 @@ internal fun TrickThumb(t: Trickplay, at: Triple<TrickplaySheet, Int, Int>, modi
 
 /** How light or loud, as a tall bar at the side the finger is not on. */
 @Composable
+internal fun BoxScope.LevelSide(level: Pair<Boolean, Float>?, modifier: Modifier) {
+    val still = LocalStill.current
+    // The side it stands at and how full it is stay as they were while it leaves.
+    var last by remember { mutableStateOf(level) }
+    if (level != null && last != level) last = level
+    listOf(true, false).forEach { left ->
+        val away = if (left) 1 else -1
+        androidx.compose.animation.AnimatedVisibility(
+            level?.first == left, modifier.align(if (left) Alignment.CenterEnd else Alignment.CenterStart),
+            enter = fadeIn(tween(120)) + if (still) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInHorizontally(tween(220)) { it / 5 * away },
+            exit = fadeOut(tween(600)) + if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutHorizontally(tween(600)) { it / 5 * away },
+        ) { last?.let { (side, v) -> if (side == left) LevelBar(left, v, Modifier) } }
+    }
+}
+
+@Composable
 fun LevelBar(light: Boolean, level: Float, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(G.rPanel)).background(Color(0xB3101012)).padding(horizontal = 12.dp, vertical = 16.dp).semantics { contentDescription = (if (light) "Brightness " else "Volume ") + "${(level * 100).toInt()} percent" },
+        modifier.filmGlass(RoundedCornerShape(G.rPanel)).padding(horizontal = 12.dp, vertical = 16.dp).semantics { contentDescription = (if (light) "Brightness " else "Volume ") + "${(level * 100).toInt()} percent" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.size(8.dp, 120.dp).clip(RoundedCornerShape(G.rSmall)).background(Color(0x40FFFFFF)), contentAlignment = Alignment.BottomCenter) {

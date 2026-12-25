@@ -54,6 +54,7 @@ abstract class ScreensBase(private val device: String) {
         rule.waitForIdle()
         // The demo's pictures are drawn on another thread: let them arrive and fade in.
         repeat(if (name.endsWith("home")) 12 else 4) { Thread.sleep(150); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
+        rule.hung()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$device-$name.png")
     }
 

@@ -42,6 +42,7 @@ abstract class StressBase(private val case: String) {
     private fun snap(name: String) {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
+        rule.hung()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/stress-$case-%02d-$name.png".format(++n))
     }
 

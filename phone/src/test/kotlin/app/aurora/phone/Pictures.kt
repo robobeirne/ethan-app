@@ -17,6 +17,14 @@ internal fun ComposeTestRule.orPicture(test: Any, wait: () -> Unit) = try { wait
     throw e
 }
 
+/** Lets the demo's pictures, which another thread draws, arrive and fade in, however busy the machine is. */
+internal fun ComposeTestRule.hung() {
+    waitForIdle()
+    var n = 0
+    while (app.aurora.touch.design.DemoScenes.drawing > 0 && n++ < 60) { Thread.sleep(50); mainClock.advanceTimeByFrame(); waitForIdle() }
+    repeat(2) { mainClock.advanceTimeBy(400); waitForIdle() }
+}
+
 /**
  * Goes to a place on the bar or the rail as a person does: a place comes back as it was left, and one more
  * tap closes what stood open on it. [first] are words of its first page.

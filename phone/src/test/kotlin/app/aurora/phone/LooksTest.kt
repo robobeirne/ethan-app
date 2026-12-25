@@ -59,6 +59,7 @@ abstract class LooksBase(private val device: String) {
     private fun snap(name: String) {
         rule.waitForIdle()
         repeat(3) { Thread.sleep(120); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
+        rule.hung()
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/looks/$device-$name.png")
     }
     private fun everyLook(page: String) = Looks.adults.forEach { wear(it.id); snap("$page-${it.id}") }
