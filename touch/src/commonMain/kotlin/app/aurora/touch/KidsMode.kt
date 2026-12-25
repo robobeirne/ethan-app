@@ -103,9 +103,11 @@ import kotlinx.serialization.json.JsonPrimitive
  * itself is shared with the TV ([Kids] and [KidsCatalog]).
  */
 object KidsMode {
+    /** What the player says of a title the age check stops. */
+    const val NOT_HERE = "This title is not in Kids mode."
     /** On for the profile in use. */
     var on by mutableStateOf(false)
-        private set
+        internal set
     /** The places of a child's bar. */
     val tabs = listOf(Tab.Home, Tab.Films, Tab.Series, Tab.Search, Tab.MyList)
 
@@ -121,6 +123,21 @@ object KidsMode {
         on = now
         Look.child(if (now) Prefs.kidsLook else null)
     }
+
+    /** The player can be the first screen of a new process, with no page before it that read whose app this is. */
+    fun ready(env: TouchEnv) { if (!Prefs.isFor(env)) { Prefs.load(env); Roaming.recall(env); apply(env, env.store.profile != null) } }
+
+    /** The same age check for a title kept on this device, with no server asked. */
+    fun allows(d: app.aurora.silo.offline.LocalDownload): Boolean = !on || app.aurora.silo.offline.OfflineRules.suits(d, Kids.level(Prefs.kidsLevel))
+
+    /** The same for a title no list of this app has shown, such as the next episode. An answer that does not come is a no. */
+    suspend fun allows(env: TouchEnv, item: Item): Boolean = !on || (env.catalog as? KidsCatalog)?.allows(item) == true
+
+    /** [p] opens in Kids mode on this device. */
+    fun opensFor(env: TouchEnv, p: app.aurora.silo.Profile): Boolean = when (env.keep["prefs.${p.id}.kidsMode"]) { "on" -> true; "off" -> false; else -> p.isChild }
+
+    /** The pages a child may stand on. Settings is one: only the grown-ups' door leads there, and it closes when the app is left. */
+    fun opens(page: Page): Boolean = !on || when (page) { Page.Notifications, Page.History, is Page.Lounge -> false; is Page.Place -> page.tab in tabs || page.tab == Tab.Downloads; else -> true }
 
     /** A new age limit: nothing read under the old one may show again. */
     fun fresh() { Memo.clear(); SearchMemo.clear(); app.aurora.touch.library.Books.forget() }
@@ -184,8 +201,10 @@ fun KidsHomeScreen(width: Int) {
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(env.store.profile?.id, env.demo, Prefs.kidsLevel, plays, memo = "kids-home:${env.demo}:${env.store.profile?.id}:${Prefs.kidsLevel}") { kidsRows(env.catalog).sure(env.catalog) { it.isEmpty() } }
     val wide = width >= 600
+    val kept = rememberOffline()?.ready.orEmpty()
     val list = rememberLazyListState()
     ToTop { list.animateScrollToItem(0) }
+    fun episodes(d: app.aurora.silo.offline.LocalDownload, name: String) = nav.open(Page.Downloaded(d.contentId, name))
     fun open(item: Item, resume: Boolean) {
         // What was being watched carries on at once; anything else opens its page.
         if (resume && !env.demo) env.play(item, PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
@@ -193,7 +212,13 @@ fun KidsHomeScreen(width: Int) {
     SkyBox {
         when (val s = load.state) {
             Load.Waiting -> Column { KidsHeader(wide); Waiting(bones = Bones.Shelves) }
-            is Load.Failed -> Column { KidsHeader(wide); Problem(s.message, onRetry = load::retry) }
+            // What is on the device plays without the server: it comes first, and what went wrong after it.
+            is Load.Failed -> if (kept.isEmpty()) Column { KidsHeader(wide); Problem(s.message, onRetry = load::retry) }
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = foot(24))) {
+                item(key = "head") { KidsHeader(wide) }
+                item(key = "ready") { ReadyRow(onSeries = ::episodes) { KidsRowHead(READY, G.marks.last()) } }
+                item(key = "problem") { Problem(s.message, Modifier.padding(top = 24.dp).height(420.dp), onRetry = load::retry) }
+            }
             is Load.Done -> {
                 val rows = s.value.map { it to Changed.left(it.items, it.wide) }.filter { it.second.isNotEmpty() }
                 // The big picture: what was being watched, else the first that is new to the child.
@@ -204,15 +229,12 @@ fun KidsHomeScreen(width: Int) {
                     if (hero == null) item(key = "empty") {
                         EmptyNote("Nothing here yet", "These pages show films and series for ${Kids.level(Prefs.kidsLevel).label.lowercase()}. A grown-up can change the age under Grown-ups.", Modifier.height(420.dp), Icons.kids)
                     } else item(key = "hero") { KidsHero(hero.first, hero.second, wide, room) { open(hero.first, hero.second) } }
+                    if (kept.isNotEmpty()) item(key = "ready") { ReadyRow(Modifier.padding(top = 24.dp), onSeries = ::episodes) { KidsRowHead(READY, G.marks.last()) } }
                     rows.forEachIndexed { i, (row, all) ->
                         val items = all.filter { it.id != hero?.first?.id }
                         if (items.isNotEmpty()) item(key = row.id) {
                             Column(Modifier.padding(top = 24.dp)) {
-                                Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(12.dp).clip(CircleShape).background(G.marks[i % G.marks.size]))
-                                    Gap(w = 8.dp)
-                                    T(row.title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
-                                }
+                                KidsRowHead(row.title, G.marks[i % G.marks.size])
                                 Gap(h = 12.dp)
                                 LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(if (app.aurora.touch.design.iced) 28.dp else 16.dp)) {
                                     items(items, key = { it.id }) { item -> KidsCard(item, row.wide, if (wide) WIDE_CARD else 1f, room) { open(item, row.wide) } }
@@ -224,6 +246,14 @@ fun KidsHomeScreen(width: Int) {
             }
         }
     }
+}
+
+/** The name of a child's row, behind a dot in one of the place's colours. */
+@Composable
+private fun KidsRowHead(title: String, dot: Color) = Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(12.dp).clip(CircleShape).background(dot))
+    Gap(w = 8.dp)
+    T(title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
 }
 
 /** Who this is for, and the door for grown-ups. */
@@ -451,28 +481,31 @@ class GrownUpSum(val a: Int, val b: Int) {
 internal object GrownUps {
     var asking by mutableStateOf(false)
     private var passed by mutableStateOf(false)
-    private var newPin by mutableStateOf(false)
     private const val PIN_ASKED = "kids.pin.asked"
-    /** What follows the PIN that Kids mode asks for when it is new, while that pad stands. */
+    /** What follows the PIN that is asked for before Kids mode begins, while that pad stands. */
     private var offered by mutableStateOf<(() -> Unit)?>(null)
 
-    /** Kids mode is new here: a child who knows the times tables passes the sum, so a PIN is asked for, once. [then] follows either way. */
-    fun offerPin(env: TouchEnv, then: () -> Unit = {}) { env.keep[PIN_ASKED] = "1"; offered = then }
-    private var handOver by mutableStateOf(false)
-    private var switching by mutableStateOf(false)
+    /**
+     * Runs [then], which begins Kids mode. Where there is no PIN one is asked for first: in Kids mode itself
+     * nobody sets one, or a child could lock the grown-ups out. With a screen lock on the device once is
+     * enough, unless a grown-up is here to [hand] it over; with neither it is asked for each time, for then
+     * nothing opens the grown-ups' door.
+     */
+    fun before(env: TouchEnv, hand: Boolean = false, then: () -> Unit) {
+        if (Prefs.grownPin.isEmpty() && (hand || !env.demo && (env.keep[PIN_ASKED] == null || env.deviceLock() == null))) { env.keep[PIN_ASKED] = "1"; offered = then } else then()
+    }
     private fun toProfiles(env: TouchEnv, nav: Nav) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
-    fun drop() { asking = false; switching = false; passed = false; newPin = false; offered = null; handOver = false }
+    fun drop() { shut(); offered = null }
+    /** The app left the screen: the door closes behind whoever had it open. */
+    fun shut() { asking = false; passed = false }
 
     /** That pad, drawn by the app's root: the page that turned Kids mode on is gone by then. */
     @Composable
     fun Offer() {
-        // A child's own profile opens here for the first time: the grown-up still holds the device, and is asked before the child does. The demo is nobody's child.
         val env = LocalEnv.current
-        val own = KidsMode.on && Prefs.kidsMode == "auto" && env.store.profile?.isChild == true
-        LaunchedEffect(own) { if (own && !env.demo && Prefs.grownPin.isEmpty() && env.keep[PIN_ASKED] == null) { handOver = true; offerPin(env) } }
         val then = offered ?: return
         val lock = env.deviceLock() != null
-        PinSetUp(if (handOver) "Set a PIN before you hand it over" else "A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { offered = null; handOver = false; then() }, later = if (lock) "Use the screen lock for now" else "Use a sum for now") {
+        PinSetUp("Set a PIN before you hand it over", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out." + if (lock) "" else " Without them, and with no screen lock on this device, those stay shut.", { offered = null; then() }, later = if (lock) "Use the screen lock for now" else "Go on without a PIN") {
             Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now")
         }
     }
@@ -481,15 +514,17 @@ internal object GrownUps {
 
     /** Kids mode on, Home in view, and a PIN asked for where there is none: the phone goes to the child now. */
     fun handOver(env: TouchEnv, nav: Nav) {
-        Prefs.chooseKidsMode("on"); KidsMode.apply(env, true); nav.to(Tab.Home)
-        if (Prefs.grownPin.isEmpty()) { handOver = true; offerPin(env) }
-        Notice.show("Kids mode is on. Grown-ups, on Home, leads back.")
+        before(env, hand = true) {
+            // Nothing a grown-up left open on any tab stays open for the child.
+            Prefs.chooseKidsMode("on"); KidsMode.apply(env, true); nav.anew()
+            Notice.show("Kids mode is on. Grown-ups, on Home, leads back.")
+        }
     }
 
     /**
-     * What a child must not do alone, a PIN not being set: this device's own screen lock opens it. A child who
-     * knows the times table passes a sum, so the sum opens only Switch profile, or all of it where the device
-     * has no lock or the app cannot ask for it, as on an iPhone.
+     * What a child must not do alone, a PIN not being set: this device's own screen lock opens it, Switch
+     * profile too. A child who knows the times table passes a sum, so where there is neither PIN nor lock
+     * the sum opens nothing that could harm: see [Harmless].
      */
     fun guarded(env: TouchEnv, act: () -> Unit) { val lock = env.deviceLock(); if (Prefs.grownPin.isEmpty() && lock != null) lock(act) else act() }
 
@@ -511,45 +546,92 @@ internal object GrownUps {
         val env = LocalEnv.current
         val nav = LocalNav.current
         val leave = rememberSignOut()
-        // Kids mode comes by itself to a child's profile, so nobody was asked for a PIN there. The first grown-up through the door is, once.
-        // With the device's own lock behind each of them, the list itself opens at once, and the sum stands before Switch profile alone.
+        OnLeave { shut() }
+        // With the device's own lock behind each line, the list itself opens at once.
         val lock = Prefs.grownPin.isEmpty() && env.deviceLock() != null
         LaunchedEffect(asking, lock) { if (asking && lock) { asking = false; passed = true } }
-        if (switching) Door({ switching = false }) { switching = false; toProfiles(env, nav) }
-        if (asking && !lock) Door({ asking = false }) { asking = false; if (Prefs.grownPin.isEmpty() && env.keep[PIN_ASKED] == null) { offerPin(env) { passed = true } } else passed = true }
-        if (passed) ActSheet(listOfNotNull(
+        if (asking && !lock) Door({ asking = false }) { asking = false; passed = true }
+        // The demo is nobody's child: there the sum opens all of it.
+        if (passed && Prefs.grownPin.isEmpty() && !lock && !env.demo) Harmless(env, nav) { passed = false }
+        else if (passed) ActSheet(listOfNotNull(
             // A grown-up who turned it on by hand turns it off here; a child's own profile has it by right.
             Act("Turn off Kids mode", Icons.kids) { guarded(env) {
                 val name = env.store.profile?.name ?: "this profile"
                 val was = Prefs.kidsMode; val whose = env.store.profile?.id
                 Prefs.chooseKidsMode("off"); KidsMode.apply(env, true); nav.to(Tab.Home)
-                Notice.undoable("Kids mode is off for $name", undo = { if (env.store.profile?.id == whose) { Prefs.chooseKidsMode(was); KidsMode.apply(env, true); nav.to(Tab.Home) } }, commit = null)
+                Notice.undoable("Kids mode is off for $name", undo = { if (env.store.profile?.id == whose) { Prefs.chooseKidsMode(was); KidsMode.apply(env, true); nav.anew() } }, commit = null)
             } }.takeIf { Prefs.kidsMode == "on" || env.store.profile?.isChild == true },
-            Act("Switch profile", Icons.person) { if (lock) switching = true else toProfiles(env, nav) },
+            Act("Switch profile", Icons.person) { guarded(env) { toProfiles(env, nav) } },
             Act("Settings", Icons.gear) { guarded(env) { nav.open(Page.Settings()) } },
-            Act("Set a PIN for this door", Icons.lock) { guarded(env) { newPin = true } }.takeIf { Prefs.grownPin.isEmpty() },
             Act(if (env.demo) "Leave the demo" else "Sign out", Icons.leave) { guarded(env) { leave() } },
         ), { passed = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
-        if (newPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess.", { newPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens this door now") }
+    }
+
+    /**
+     * Neither a PIN nor a screen lock: what the sum may open. Another child's profile, where its pages are a
+     * child's too and its age limit no higher than this one's, and the words for a grown-up on how to open the rest.
+     */
+    @Composable
+    private fun Harmless(env: TouchEnv, nav: Nav, onClose: () -> Unit) {
+        val mine = env.store.profile?.id
+        val load = rememberLoad("harmless", mine) { env.catalog.profiles().filter { p -> p.id != mine && p.isChild && !p.hasPin && KidsMode.opensFor(env, p) && Kids.level(Prefs.levelOf(p.id)) <= Kids.level(Prefs.kidsLevel) } }
+        ActSheet((load.state as? Load.Done)?.value.orEmpty().map { p -> Act("Switch to ${p.name}", Icons.person) { env.store.profileToken = null; env.store.profile = p; nav.reset(Gate.Library) } }, onClose) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp)) {
+                T("Grown-ups", Type.lead)
+                Gap(h = 8.dp)
+                T("The way out of Kids mode needs a screen lock. Set one in this device's own settings, then come back here: it opens Settings, the other profiles and Sign out.", Type.body, maxLines = 8)
+            }
+        }
     }
 }
 
-/** Wrong tries at each pad. After three the pad rests for half a minute, so nobody guesses their way in. */
+/**
+ * Wrong tries at each pad. After three the pad rests, and each rest is longer than the one before, so
+ * nobody guesses their way in. The count and the end of the rest are kept on the device: closing the app
+ * gives no fresh tries. While the app runs a rest goes by a clock that nobody can set.
+ */
 object PadGuard {
     const val TRIES = 3
     const val REST = 30
-    private val wrong = HashMap<String, Int>()
+    /** The rests in a row, in seconds. The last one repeats. */
+    val RESTS = listOf(REST, 60, 5 * 60, 15 * 60, 60 * 60)
+    /** What is written down of a pad: wrong tries since the last rest, how many rests, and when the last one ends and began. */
+    private class Tally(val wrong: Int = 0, val rests: Int = 0, val until: Long = 0, val from: Long = 0) { val text get() = "$wrong,$rests,$until,$from" }
     private val until = HashMap<String, kotlin.time.TimeMark>()
-    /** Tests set their own clock. */
+    /** Where the counts are kept. [Prefs.load] sets it. */
+    internal var keep: Keep = Keep.Memory
+        set(v) { if (v !== field) { until.clear(); clock = kotlin.time.TimeSource.Monotonic }; field = v }
+    /** Tests set their own clocks. */
     var clock: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic
+    var wall: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
 
-    fun left(id: String): Int = until[id]?.let { -it.elapsedNow().inWholeSeconds.toInt() }?.coerceAtLeast(0) ?: 0
-    fun missed(id: String) {
-        val n = (wrong[id] ?: 0) + 1
-        if (n >= TRIES) { wrong.remove(id); until[id] = clock.markNow() + with(kotlin.time.Duration) { REST.seconds } } else wrong[id] = n
+    private fun key(id: String) = "pad.$id"
+    private fun read(id: String): Tally = keep[key(id)]?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 4 }?.let { Tally(it[0].toInt(), it[1].toInt(), it[2], it[3]) } ?: Tally()
+
+    fun left(id: String): Int {
+        until[id]?.let { return ((-it.elapsedNow().inWholeMilliseconds + 999) / 1000).toInt().coerceAtLeast(0) }
+        val t = read(id)
+        val now = wall()
+        // A clock set back to before the rest began does not end it, nor make it longer than it was.
+        return ((t.until - now.coerceAtLeast(t.from) + 999) / 1000).toInt().coerceAtLeast(0)
     }
-    fun opened(id: String) { wrong.remove(id); until.remove(id) }
-    fun clear() { wrong.clear(); until.clear(); clock = kotlin.time.TimeSource.Monotonic }
+    /** How long the rest that runs now is in all. */
+    fun whole(id: String): Int = RESTS[(read(id).rests - 1).coerceIn(RESTS.indices)]
+    fun missed(id: String) {
+        val t = read(id)
+        if (t.wrong + 1 < TRIES) { keep[key(id)] = Tally(t.wrong + 1, t.rests, t.until, t.from).text; return }
+        val rest = RESTS[t.rests.coerceIn(RESTS.indices)]
+        until[id] = clock.markNow() + with(kotlin.time.Duration) { rest.seconds }
+        keep[key(id)] = Tally(0, t.rests + 1, wall() + rest * 1000L, wall()).text
+    }
+    fun opened(id: String) { keep[key(id)] = null; until.remove(id) }
+    /** The app starts again, as far as this pad knows: only what is written down is left. */
+    fun restart() { until.clear() }
+
+    /** "30 seconds", "5 minutes": how long to wait, rounded up. */
+    fun words(seconds: Int): String = if (seconds <= 90) "$seconds second${if (seconds == 1) "" else "s"}" else "${(seconds + 59) / 60} minutes"
+    /** The same in the ring: "30", or "4:59". */
+    fun short(seconds: Int): String = if (seconds < 100) "$seconds" else "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
 /**
@@ -588,19 +670,19 @@ fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, g
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T(title, Type.lead, Modifier.semantics { heading() }, align = androidx.compose.ui.text.style.TextAlign.Center)
             Gap(h = 8.dp)
-            T(if (asleep) "Three wrong tries. Wait $rest second${if (rest == 1) "" else "s"}." else if (busy) "One moment…" else wrong ?: line, Type.title,
+            T(if (asleep) "Three wrong tries. Wait ${PadGuard.words(rest)}." else if (busy) "One moment…" else wrong ?: line, Type.title,
                 Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = if (wrong != null || asleep) G.alert else G.inkDim, align = androidx.compose.ui.text.style.TextAlign.Center)
             Gap(h = 16.dp)
             val slots = digits ?: maxOf(4, minOf(typed.length + 1, 12))
             // While the pad rests, a ring runs down round the seconds left, in the digits' own place.
             if (asleep) Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                val k by androidx.compose.animation.core.animateFloatAsState(rest / PadGuard.REST.toFloat(), androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.LinearEasing), label = "rest")
+                val k by androidx.compose.animation.core.animateFloatAsState(rest / PadGuard.whole(guard.orEmpty()).toFloat(), androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.LinearEasing), label = "rest")
                 val track = G.fill(0.16f); val run = G.alert
                 Box(Modifier.matchParentSize().padding(2.dp).drawBehind {
                     val s = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     drawArc(track, 0f, 360f, false, style = s); drawArc(run, -90f, -360f * k, false, style = s)
                 }.clearAndSetSemantics {})
-                T("$rest", Type.title, Modifier.clearAndSetSemantics {})
+                T(PadGuard.short(rest), if (rest < 100) Type.title else Type.caption, Modifier.clearAndSetSemantics {}, maxLines = 1)
             } else Row(Modifier.semantics { contentDescription = if (digits == null) "${typed.length} digits entered" else "${typed.length} of $digits digits entered" }, horizontalArrangement = Arrangement.spacedBy(if (slots > 6) 4.dp else 8.dp)) {
                 repeat(slots) { i ->
                     Box(Modifier.size(if (slots > 6) 22.dp else 48.dp, 52.dp).clip(RoundedCornerShape(G.rSmall)).background(G.fill(0.12f)).border(1.dp, if (i == typed.length && !asleep) G.accent else Color.Transparent, RoundedCornerShape(G.rSmall)), contentAlignment = Alignment.Center) {

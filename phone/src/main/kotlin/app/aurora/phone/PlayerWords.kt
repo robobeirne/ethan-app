@@ -14,6 +14,11 @@ object PlayerWords {
         else -> "Playback stopped. Your place is kept."
     }
 
+    /** The line to the server went, and nothing else is wrong: the film can go on by itself once it is back. */
+    fun lineGone(code: Int): Boolean = code in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+
+    fun goesOn(episode: Boolean = false): String = "The connection is gone. The ${if (episode) "episode" else "film"} goes on by itself when it is back."
+
     /** The kind of fault Silo looks for another route after. Null when the line dropped: that needs no other route. */
     fun kind(code: Int): String? = when (code) {
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "stream_http_error"

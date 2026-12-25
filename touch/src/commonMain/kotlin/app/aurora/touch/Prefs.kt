@@ -60,6 +60,9 @@ object Prefs {
     /** Leaving the app while a film plays keeps it going in a small window. */
     var smallWindow by mutableStateOf(true); private set
 
+    /** What is read here is this profile's, on this device. */
+    internal fun isFor(env: TouchEnv): Boolean = keep === env.keep && profile == (env.store.profile?.id ?: "none")
+
     fun load(env: TouchEnv) {
         keep = env.keep
         profile = env.store.profile?.id ?: "none"
@@ -72,6 +75,7 @@ object Prefs {
         pictureFit = read("pictureFit")?.takeIf { it == "fill" } ?: "fit"
         kidsMode = read("kidsMode") ?: "auto"
         kidsLevel = read("kidsLevel") ?: "kids"
+        PadGuard.keep = keep
         simplePin = read("simplePin").orEmpty()
         grownPin = keep["prefs.grownPin"].orEmpty()
         simple = read("simple") == "true" && simplePin.isNotEmpty()

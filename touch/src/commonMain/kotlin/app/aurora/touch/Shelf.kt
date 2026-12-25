@@ -499,9 +499,12 @@ internal fun tonguesOffered(codes: List<String>, apart: Boolean): List<Pair<Stri
 @Composable
 private fun PhoneFilters(sort: FilterPart<*>, parts: List<FilterPart<*>>, held: List<FilterPart<*>>, count: String?, open: String?, onOpen: (String?) -> Unit, onClear: () -> Unit, rest: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(start = G.gutter, end = G.gutter, bottom = 8.dp)) {
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The filters used most stand beside the door to all, as many as the line has room for: none is cut, and none makes a line of its own.
+        val usual = USUAL.mapNotNull { id -> parts.firstOrNull { it.id == id && !it.held } }
+        FillLine(2, 8.dp) {
             FilterChip(sort, open == sort.id) { onOpen(if (it) sort.id else null) }
             Chip(if (held.isEmpty()) "Filters" else "Filters, ${held.size} on", selected = held.isNotEmpty(), opens = true) { onOpen("all") }
+            usual.forEach { p -> androidx.compose.runtime.key(p.id) { FilterChip(p, open == p.id) { onOpen(if (it) p.id else null) } } }
         }
         if (held.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             held.forEach { p -> androidx.compose.runtime.key(p.id) { FilterChip(p, open == p.id) { onOpen(if (it) p.id else null) } } }
@@ -523,6 +526,23 @@ private fun PhoneFilters(sort: FilterPart<*>, parts: List<FilterPart<*>>, held: 
             WideButton(if (count != null) "Show $count" else "Show titles", primary = true, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) { onOpen(null) }
         }
     }
+}
+
+/** The filters a phone shows beside "Filters", the most used first. */
+private val USUAL = listOf("genre", "watched")
+
+/** Its first [must] children one after the other, on a second line where they need one; of the rest those that still fit on the last line. */
+@Composable
+private fun FillLine(must: Int, gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content) { all, c ->
+    val step = gap.roundToPx()
+    val each = all.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
+    val at = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+    var x = 0; var y = 0; var high = 0
+    for ((i, p) in each.withIndex()) {
+        if (x > 0 && x + p.width > c.maxWidth) { if (i >= must) break; x = 0; y += high; high = 0 }
+        at += Triple(p, x, y); x += p.width + step; high = maxOf(high, p.height)
+    }
+    layout(c.maxWidth, y + high) { at.forEach { (p, left, top) -> p.place(left, top) } }
 }
 
 /** One filter with all it offers, to pick from in place. */

@@ -24,6 +24,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -81,11 +86,18 @@ fun SimpleShell() {
     val leave = rememberSignOut()
     val forgot = rememberForgotPin()
     val load = rememberLoad(env.store.profile?.id, env.demo, plays, memo = "simple:${env.demo}:${env.store.profile?.id}") { tidyHome(env.catalog.home()) }
+    val ready = rememberOffline()?.ready.orEmpty()
     SkyBox { Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             when (val s = load.state) {
                 Load.Waiting -> Waiting()
-                is Load.Failed -> Problem(s.message, onRetry = load::retry)
+                // What is on the device plays without the server: it comes first, and what went wrong after it.
+                is Load.Failed -> if (ready.isEmpty()) Problem(s.message, onRetry = load::retry)
+                else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars).padding(top = 16.dp, bottom = 32.dp)) {
+                    EasyReady(24.dp)
+                    Problem(s.message, Modifier.padding(top = 24.dp).height(420.dp), onRetry = load::retry)
+                    Leave(Modifier.padding(horizontal = 24.dp)) { asking = true }
+                }
                 is Load.Done -> {
                     val items = remember(s.value, at) { easyItems(s.value, at) }
                     // Two to a line from a small tablet on: more than one choice, and every name above the bar.
@@ -99,15 +111,10 @@ fun SimpleShell() {
                                     T("Tap a picture to watch it.", Type.lead, color = G.inkDim)
                                 }
                             }
+                            if (at == Easy.CarryOn && ready.isNotEmpty()) item(key = "ready", span = whole) { EasyReady(0.dp) }
                             if (items.isEmpty()) item(key = "none", span = whole) { T(if (at == Easy.CarryOn) "Nothing begun yet. Tap Films or Series below." else "Nothing here yet.", Type.headline) }
                             items(items, key = { it.id }) { EasyCard(it) }
-                            item(key = "leave", span = whole) {
-                                Row(Modifier.heightIn(min = 56.dp).clickable(role = Role.Button) { asking = true }.semantics { contentDescription = "Grown-ups" }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.lock, null, Modifier.size(22.dp), tint = G.muted)
-                                    Gap(w = 8.dp)
-                                    T("Grown-ups", Type.lead, color = G.muted)
-                                }
-                            }
+                            item(key = "leave", span = whole) { Leave { asking = true } }
                         }
                     }
                 }
@@ -128,6 +135,18 @@ fun SimpleShell() {
         if (!SimpleLock.opens(Prefs.simplePin, pin)) "Wrong PIN. Try again."
         else { asking = false; Prefs.chooseSimple(false); Notice.show("Simple mode is off. Settings turns it on again."); null }
     }
+}
+
+/** The downloads at Simple mode's own size. A tap plays, a series its next episode. */
+@Composable
+private fun EasyReady(edge: Dp) = ReadyRow(card = 280.dp, edge = edge) { T(READY, Type.headline, Modifier.padding(horizontal = edge).semantics { heading() }) }
+
+/** The way back to the full app. */
+@Composable
+private fun Leave(modifier: Modifier = Modifier, onTap: () -> Unit) = Row(modifier.heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = "Grown-ups" }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.lock, null, Modifier.size(22.dp), tint = G.muted)
+    Gap(w = 8.dp)
+    T("Grown-ups", Type.lead, color = G.muted)
 }
 
 /** What one of the three choices shows: each title once, few enough to take in. */

@@ -99,6 +99,7 @@ class PhoneDownloads(private val graph: PhoneGraph, private val app: Context) : 
     }
 
     override fun freeBytes(): Long = (dir.takeIf { it.exists() } ?: app.filesDir).usableSpace
+    override fun wholeBytes(): Long = (dir.takeIf { it.exists() } ?: app.filesDir).totalSpace
 
     override fun device(): DeviceProfile = PhoneCapabilities.measure(app, BuildConfig.VERSION_NAME)
 

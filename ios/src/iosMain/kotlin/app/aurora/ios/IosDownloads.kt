@@ -120,6 +120,8 @@ class IosDownloads(private val env: IosEnv, fresh: Boolean) : OfflineHost {
             ?: (NSFileManager.defaultManager.attributesOfFileSystemForPath(dir, null)?.get(NSFileSystemFreeSize) as? NSNumber)?.longLongValue ?: 0
     }
 
+    override fun wholeBytes(): Long = (NSFileManager.defaultManager.attributesOfFileSystemForPath(dir, null)?.get(platform.Foundation.NSFileSystemSize) as? NSNumber)?.longLongValue ?: 0
+
     override fun device(): DeviceProfile = IosCapabilities.measure(env.version)
 
     /** Asks the player's own reader: a file it does not play is not a download. */

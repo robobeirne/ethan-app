@@ -106,10 +106,11 @@ internal fun posterLine(item: Item): String {
 
 /** The line under a card that has a menu to show: a fact, and the dots beside it, on the page and never on the picture. */
 @Composable
-private fun UnderLine(line: String, name: String, plays: Boolean, menu: () -> Unit) = Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun UnderLine(line: String, name: String, plays: Boolean, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
     // A card that plays at once says so here: the picture above stays free.
     if (plays) { Icon(Icons.play, null, Modifier.size(16.dp), tint = G.ink); Spacer(Modifier.width(4.dp)) }
-    T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = 1)
+    // Large letters take a second line: what is left of the film is what the card is there for.
+    T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN) 2 else 1)
     // The mark ends where the picture ends; what a finger may touch reaches further.
     Box(Modifier.size(24.dp, 36.dp), contentAlignment = Alignment.Center) { MoreDots("Options for $name", Modifier.requiredSize(48.dp).offset(x = 4.dp), bare = true, onTap = menu) }
 }
@@ -310,7 +311,7 @@ fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit
     val away = message == NO_SERVER
     val o = rememberOffline()
     // What is on this device needs no server: the way to it stands on every page that needs one.
-    val more = more ?: if (away && o?.mine?.isNotEmpty() == true && nav.gate == Gate.Library && !KidsMode.on && !Prefs.simple) "Watch your downloads" to { nav.open(Page.Place(Tab.Downloads)) } else null
+    val more = more ?: if (away && o?.mine?.isNotEmpty() == true && nav.gate == Gate.Library && !Prefs.simple && !(KidsMode.on && nav.tab == Tab.Home && nav.pages.isEmpty())) "Watch your downloads" to { nav.open(Page.Place(Tab.Downloads)) } else null
     var moving by remember { mutableStateOf(false) }
     var net by remember { mutableStateOf(o?.library?.reach()) }
     val again by rememberUpdatedState(onRetry)

@@ -79,8 +79,10 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
             }
         }
         Gap(h = 8.dp)
-        T(title, Type.caption, color = G.ink, maxLines = 2)
-        T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.muted, maxLines = 3)
+        // Large letters take the lines they need: "On its way to your server, 42%" is what the card is there to say.
+        val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= PLAIN
+        T(title, Type.caption, color = G.ink, maxLines = if (large) 3 else 2)
+        T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.muted, maxLines = if (large) 5 else 3)
     }
 }
 

@@ -119,7 +119,11 @@ internal fun LowSheet(onClose: () -> Unit, state: SheetState = rememberModalBott
 private fun lowShape() = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)
 
 /** Where a finger last came down in the app's window. */
-internal object Touched { var at: Offset? = null }
+internal object Touched {
+    var at: Offset? = null
+    /** The top and the foot of the card whose menu was opened last, until a page is touched again. */
+    var card: Pair<Float, Float>? = null
+}
 
 /** On a wide window a list to pick from opens at what was tapped, as the menu of a held card does, and not at the foot of the page. */
 @Composable

@@ -153,7 +153,7 @@ fun HomeScreen(width: Int) {
                             // The next picture comes in from the right a little way as the last one goes, on the spring pages move by.
                             AnimatedContent(featured, transitionSpec = { if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(60)) else (fadeIn(tween(260)) + slideInHorizontally(app.aurora.touch.design.Motion.page(still)) { it / 14 }) togetherWith (fadeOut(tween(200)) + slideOutHorizontally(app.aurora.touch.design.Motion.page(still)) { -it / 14 }) }, contentKey = { it.id }, label = "billboard") { Billboard(it, width) }
                             // Beside a rail there is no need: it holds the profile and the downloads.
-                            if (!isWide(width) && LocalRail.current == 0) TopDoors(Modifier)
+                            if (!isWide(width) && LocalRail.current == 0) TopDoors(Modifier, s.value)
                         } }
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
                         // What was begun stands right under the picture; the way to everything comes after it.
@@ -278,7 +278,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
                 }
             }
             Gap(h = 16.dp)
-            PlayPill(word, Modifier.padding(horizontal = G.gutter).fillMaxWidth(), onClick = play)
+            PhoneActs(item, name, word, play, info)
             Gap(h = 12.dp)
         }
         return
@@ -311,8 +311,20 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
             }
         }
         Gap(h = 16.dp)
-        PlayPill(word, Modifier.padding(horizontal = G.gutter).fillMaxWidth(), onClick = play)
+        PhoneActs(item, name, word, play, info)
         Gap(h = 12.dp)
+    }
+}
+
+/** Under a phone's big picture: Play, and beside it two round buttons to the title's page and for My List, as the tablet has them in words. */
+@Composable
+private fun PhoneActs(item: Item, name: String, word: String, play: () -> Unit, info: () -> Unit) {
+    val env = LocalEnv.current
+    val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
+    Row(Modifier.padding(horizontal = G.gutter).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PlayPill(word, Modifier.weight(1f), onClick = play)
+        PillButton(null, Icons.info, info, Modifier.size(52.dp), label = "About $name")
+        PillButton(null, if (inList) Icons.check else Icons.plus, { Doing.list(env, item.detailTarget, !inList) }, Modifier.size(52.dp), active = inList, label = if (inList) "Remove from My List" else "Add to My List")
     }
 }
 
@@ -533,14 +545,23 @@ private fun BillboardLine(item: Item, center: Boolean) {
     else FactsLine(item, center = center, lead = why)
 }
 
-/** At the top of a phone's Home: one tap to what is on this device, and one to You. On a tablet the rail holds both. */
+/** Whether anything is saved in My List: its row on [home] says so, else its first title is asked for. */
+internal suspend fun holdsList(c: app.aurora.silo.Catalog, home: List<HomeSection>): Boolean =
+    home.firstOrNull { it.sectionType.contains("watchlist") }?.items?.isNotEmpty() ?: c.browse(app.aurora.silo.BrowseQuery(source = "watchlist", sort = null, limit = 1)).items.isNotEmpty()
+
+/** At the top of a phone's Home: one tap to My List, to what is on this device, and to You. On a tablet the rail holds both. */
 @Composable
-private fun TopDoors(modifier: Modifier) {
+private fun TopDoors(modifier: Modifier, home: List<HomeSection>) {
     val env = LocalEnv.current
     val nav = LocalNav.current
+    val listed by produceState(Listed.now.values.any { it }, env.store.profile?.id, home, Listed.now.values.any { it }) { value = Listed.now.values.any { it } || runCatching { holdsList(env.catalog, home) }.getOrDefault(false) }
     val going = rememberOffline()?.mine?.count { it.active } ?: 0
     Row(modifier.fillMaxWidth().padding(start = G.gutter, end = 12.dp, top = app.aurora.touch.design.topRoom() + 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
+        // Only where it holds something: an empty list needs no door here.
+        if (listed) Box(Modifier.size(48.dp).tap("My List", null) { nav.open(Page.Place(Tab.MyList)) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(G.pill).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.bookmark, null, Modifier.size(20.dp), tint = G.ink) }
+        }
         if (rememberOffline()?.shown == true) Box(Modifier.size(48.dp).tap(if (going > 0) "Downloads, $going on the way" else "Downloads", null) { nav.open(Page.Place(Tab.Downloads)) }, contentAlignment = Alignment.Center) {
             Box(Modifier.size(40.dp).clip(G.pill).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.download, null, Modifier.size(20.dp), tint = G.ink) }
             if (going > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(G.accent))
