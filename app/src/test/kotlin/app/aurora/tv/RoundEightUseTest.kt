@@ -157,7 +157,8 @@ class RoundEightPagesTest : UseBase() {
         show(Route.Details("m0")); settle(2000)
         keys(listOf(Key.Menu), 900); snap("r8-title-menu")
         assertTrue("${focusedLabel()}", focusedLabel().startsWith("Mark as"))
-        keys(listOf(D), 400); assertTrue("then the trailer: ${focusedLabel()}", focusedLabel().contains("railer"))
+        // A search for a trailer may find none, so it stands under what always works.
+        val at = all(); assertTrue("$at", at.indexOf("Play without saving to history") in 0 until at.indexOf("Look for a trailer"))
         back(900); assertTrue("Back closes it: ${focusedLabel()}", focusedLabel().startsWith("Resume") || focusedLabel().startsWith("Play"))
         val was = runBlocking { graph.catalog.item("m0") }.played
         keys(listOf(Key.Menu, OK), 1500)
