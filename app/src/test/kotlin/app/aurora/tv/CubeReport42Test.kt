@@ -132,7 +132,7 @@ class CubeReport42Test {
                 onRetry = { asked = "retry" }, onLower = { asked = "lower" }, onBack = { asked = "back" }, onRestart = { asked = "restart" })
         }
         settle()
-        assertTrue(has("The Lighthouse Keeper has stopped"))
+        assertTrue(has("The Lighthouse Keeper")); assertTrue(has("This film has stopped"))
         assertTrue(has("the player in this app has stopped answering"))
         assertFalse("the server is not blamed", has("server has sent nothing"))
         rule.onNodeWithText("Restart the app").assertIsFocused()

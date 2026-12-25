@@ -12,7 +12,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performSemanticsAction
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
@@ -42,6 +48,7 @@ private val D = Key.DirectionDown
 private val OK = Key.Enter
 
 /** The player with the remote in hand: how a film opens, what each key does, and what is said when the server is slow or silent. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class PlayerTenTest : ScreensBase() {
     private fun play(id: String, at: Double? = null, ms: Long = 3000) { rule.setContent { AuroraRoot(graph, Route.Player(PlayRequest(id, startAt = at))) }; settle(ms) }
     private fun has(text: String) = rule.onAllNodes(hasText(text, substring = true, ignoreCase = true)).fetchSemanticsNodes().isNotEmpty()
@@ -99,9 +106,11 @@ class PlayerTenTest : ScreensBase() {
         keys(listOf(D), 600)
         assertEquals("Down brings the controls all the same", "Pause", focusedLabel())
         keys(listOf(U), 300)
-        assertTrue("Up to the time bar: ${focusedLabel()}", focusedLabel().startsWith("Time bar"))
+        assertEquals("one press up is Skip, whatever lies between", "Skip Intro", focusedLabel())
+        keys(listOf(D), 300)
+        assertTrue("Down from it to the time bar: ${focusedLabel()}", focusedLabel().startsWith("Time bar"))
         keys(listOf(U), 300)
-        assertEquals("and Up again to Skip", "Skip Intro", focusedLabel())
+        assertEquals("and Up to Skip again", "Skip Intro", focusedLabel())
         keys(listOf(OK), 1200)
         assertFalse("pressed, it goes", has("Skip Intro"))
     }
@@ -155,15 +164,66 @@ class PlayerTenTest : ScreensBase() {
         assertEquals("the pick is kept for next time", true, SubtitleMemory.last(rule.activity, "p1")?.startsWith("en"))
     }
 
-    @Test fun leftMakesSubtitlesSmallerAndRightBigger() {
+    /** One rule for the whole sheet: the arrows only move, OK picks, and Back goes one step out. No key undoes another. */
+    @Test fun aSizeIsPickedFromAShortListAndTheArrowsOnlyMove() {
         play("m0", 3000.0)
         keys(listOf(Key.Captions), 800)
         keys(listOf(R, R), 200)
-        assertTrue("the size row: ${focusedLabel()}", focusedLabel().startsWith("Size, Large"))
-        keys(listOf(R), 200); assertTrue(focusedLabel(), focusedLabel().startsWith("Size, Extra large"))
-        keys(listOf(L, L), 200); assertTrue(focusedLabel(), focusedLabel().startsWith("Size, Medium"))
+        assertEquals("the size row", "Size, Large", focusedLabel())
+        keys(listOf(R), 200); assertEquals("Right changes nothing", "Size, Large", focusedLabel())
+        keys(listOf(L), 200); assertFalse("Left leaves the column: ${focusedLabel()}", focusedLabel().startsWith("Size"))
+        keys(listOf(R), 300)
+        if (focusedLabel() != "Size, Large") keys(listOf(U, U), 200)
+        assertEquals("Size, Large", focusedLabel())
+        keys(listOf(OK), 500)
+        assertTrue("the list opens on the one in use: ${focusedLabel()}", focusedLabel().startsWith("Large, chosen, "))
+        keys(listOf(D, OK), 500)
+        assertTrue("the pick is said and the list stays: ${focusedLabel()}", focusedLabel().startsWith("Extra large, chosen, "))
         mainClock(600); mainClock(600)
-        assertEquals("saved once the presses stop", "medium", runBlocking { graph.demoCatalog.subtitleStyle() }.fontSize)
+        assertEquals("saved once the presses stop", "xlarge", runBlocking { graph.demoCatalog.subtitleStyle() }.fontSize)
+        remoteBack(600)
+        assertEquals("Back is the row again", "Size, Extra large", focusedLabel())
+        assertTrue("and the sheet still stands", has("How they look"))
+        remoteBack(600)
+        assertFalse("Back again closes it", has("How they look"))
+    }
+
+    @Test fun aListSaysWhichOneIsChosen() {
+        play("m0", 3000.0)
+        keys(listOf(Key.Captions), 800)
+        keys(listOf(OK), 500)
+        assertTrue(focusedLabel(), Regex("English.*, chosen, 2 of 4").matches(focusedLabel()))
+        keys(listOf(U), 300)
+        assertEquals("Off, 1 of 4", focusedLabel())
+    }
+
+    /** Speed, picture, sleep and the rest all leave the sheet where it is. Back closes it. */
+    @Test fun everyPickLeavesTheSheetOpen() {
+        play("m0", 3000.0)
+        keys(listOf(Key.Info), 800)
+        fun open(what: String) = assertTrue("$what leaves the sheet open", has("Sleep timer") && has("Voices"))
+        pick("1.25×"); open("a speed")
+        click("Picture"); click("Fill"); open("the picture")
+        click("Sleep timer"); pick("30 min"); open("the sleep timer")
+        remoteBack(800)
+        assertFalse("Back closes it", has("Sleep timer"))
+        assertTrue("and the bar is there", said("Time bar"))
+    }
+
+    /** The remote's own keys work with a sheet open: they put it away, or change it for theirs. */
+    @Test fun theKeysWorkWithASheetOpen() {
+        play("m0", 3000.0)
+        keys(listOf(Key.Info), 800); assertTrue(has("Sleep timer"))
+        keys(listOf(Key.Captions), 800)
+        assertTrue("the subtitles key changes the sheet", has("How they look")); assertFalse(has("Sleep timer"))
+        keys(listOf(Key.Captions), 800)
+        assertFalse("and again puts it away", has("How they look"))
+        keys(listOf(Key.Info), 800); assertTrue(has("Sleep timer"))
+        keys(listOf(Key.MediaFastForward), 200)
+        assertFalse("a jump puts it away", has("Sleep timer"))
+        assertTrue("and is seen on the time bar: ${focusedLabel()}", focusedLabel().startsWith("Time bar"))
+        keys(listOf(Key.MediaNext), 200)
+        assertEquals("Nothing follows this film.", Toast.message)
     }
 
     // ---- episodes
@@ -203,6 +263,51 @@ class PlayerTenTest : ScreensBase() {
         assertEquals(20, graph.settings.nextCountdown)
     }
 
+    private fun length(id: String) = runBlocking { graph.demoCatalog.watch(id) }.totalSeconds
+
+    /** The switch is on the card itself. Off means off: the last frame stands with the card on it until somebody presses. */
+    @Test fun autoplayOffWaitsOnTheLastFrame() {
+        play("s0e1x4", length("s0e1x4") - 8, 2500)
+        assertTrue("the card counts: ${focusedLabel()}", focusedLabel().startsWith("Next episode in"))
+        keys(listOf(D), 300)
+        assertEquals("Autoplay, on", focusedLabel())
+        keys(listOf(OK), 500)
+        assertEquals("Autoplay, off", focusedLabel())
+        settle(9000)
+        assertTrue("still the player: ${panes()}", "Player" in panes())
+        assertEquals("Play next episode", focusedLabel())
+        settle(12000)
+        assertEquals("and it goes on waiting", "Play next episode", focusedLabel())
+        keys(listOf(OK), 3000)
+        assertFalse("OK plays it", has("Play next episode"))
+        keys(listOf(D), 600)
+        assertTrue("the next one is on", has("Ballast")); assertTrue(runs())
+    }
+
+    @Test fun afterTheCreditsTheNextOneWaitsForAPress() {
+        play("s0e1x4", length("s0e1x4") - 8, 2500)
+        click("Watch credits", 9000)
+        assertEquals("nothing starts by itself after that", "Play next episode", focusedLabel())
+        assertFalse("nothing in the player holds Back any more: one press leaves", rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    }
+
+    // ---- the opening
+
+    /** From the title page the player opens on that page's picture and name: there is no black frame, and no frame without the name. */
+    @Test fun thePictureAndTheNameStandFromTheFirstFrame() {
+        show(Route.Details("m0")); settle(1500)
+        fun mid(): Float { val p = rule.onRoot().captureToImage().toPixelMap(); var s = 0f; var n = 0; for (x in p.width / 2 until p.width step 40) for (y in 40 until p.height / 2 step 40) { s += p[x, y].luminance(); n++ }; return s / n }
+        val page = mid()
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performKeyInput { pressKey(OK) }
+        repeat(24) { i ->
+            Thread.sleep(60); rule.mainClock.advanceTimeBy(100)
+            val now = mid()
+            assertTrue("frame $i is lit: $now against the page's $page", now > page * 0.2f)
+            assertTrue("frame $i has the name", said("Ninefold") || has("Ninefold"))
+        }
+    }
+
     // ---- slow, silent and broken servers
 
     private fun page(content: @Composable () -> Unit) {
@@ -232,8 +337,7 @@ class PlayerTenTest : ScreensBase() {
         assertEquals("the demo film has two", 2, files.size)
         page { FailedCurtain(w, StreamFault.FILE, files, playing = files[0].fileId, onVersion = { picked = it }, onLower = { lower++ }, onRetry = {}, onBack = {}) }
         assertTrue(has("This Fire TV can’t play this file."))
-        assertEquals("Try again", focusedLabel())
-        keys(listOf(R), 200); assertEquals("Try another version", focusedLabel())
+        assertEquals("the same file would fail the same way: another comes first", "Try another version", focusedLabel())
         keys(listOf(OK), 200); assertEquals("the only other one is taken at once", files[1].fileId, picked?.fileId)
         keys(listOf(R, OK), 200); assertEquals(1, lower)
     }
@@ -242,6 +346,14 @@ class PlayerTenTest : ScreensBase() {
         val w = item("m0")
         page { FailedCurtain(w, StreamFault.DROPPED, w.versions, playing = null, onRetry = {}, onBack = {}) }
         assertFalse(has("Try another version") || has("Lower quality"))
+    }
+
+    @Test fun anExpiredSignInOffersToSignIn() {
+        var signIn = 0
+        page { FailedCurtain(item("m0"), "Your sign-in has expired. Sign in again to continue.", onSignIn = { signIn++ }, onRetry = {}, onBack = {}) }
+        assertEquals("Sign in", focusedLabel())
+        assertFalse("asking again mends nothing", has("Try again"))
+        keys(listOf(OK), 200); assertEquals(1, signIn)
     }
 
     @Test fun aNextEpisodeNobodyCouldNameIsLookedForAgain() {

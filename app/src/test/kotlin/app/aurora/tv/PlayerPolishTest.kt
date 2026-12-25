@@ -96,6 +96,8 @@ class PlayerPolishTest {
         click("Fill")
         assertEquals("fill", graph.settings.pictureFit)
         assertTrue("and says so: ${app.aurora.tv.ui.components.Toast.message}", app.aurora.tv.ui.components.Toast.message == "Picture: Fill")
+        assertTrue("the sheet stays, and explains Fill", has("trims the edges"))
+        keys(listOf(Key.Info)); assertFalse("Info puts it away", has("trims the edges"))
         keys(listOf(Key.Info))
         assertTrue("the panel comes back on Fill", has("trims the edges"))
     }

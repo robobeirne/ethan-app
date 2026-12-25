@@ -178,7 +178,7 @@ class CubeReport39Test {
                 canLower = true, onRetry = { asked = "retry" }, onLower = { asked = "lower" }, onBack = { asked = "back" })
         }
         settle()
-        assertTrue(has("The Lighthouse Keeper has stopped"))
+        assertTrue(has("The Lighthouse Keeper")); assertTrue(has("This film has stopped"))
         assertTrue("the slow side is named", has("the slow side is your server or the line to it"))
         assertTrue(has("Lower quality")); assertTrue(has("Back"))
         rule.onNodeWithText("Try again").assertIsFocused()

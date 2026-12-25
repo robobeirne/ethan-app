@@ -770,13 +770,19 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override fun shiftSubtitles(ms: Int) = true
     override var speed by mutableFloatStateOf(1f); private set
     private var job: Job? = null
+    /** The still is there to be drawn, or there is none. */
+    @Volatile private var drawn = art == null
+    private var waits = 0
 
     init { run() }
 
     private fun run() {
         job?.cancel()
         job = scope.launch {
-            buffering = true; delay(400); buffering = false; begun = true
+            buffering = true; delay(400)
+            // As with a film, nothing has begun until there is a picture to show.
+            while (!begun && !drawn && waits++ < 60) delay(50)
+            buffering = false; begun = true
             while (isActive) {
                 delay(250)
                 if (playing) positionMs = (positionMs + (250 * speed).toLong()).coerceAtMost(duration)
@@ -817,6 +823,12 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
         // The demo has no bars to lose: Fill moves in and Stretch widens, so the setting shows.
         val fx = when (demoFit) { PictureFit.Fit -> 1f; PictureFit.Fill -> 1.2f; PictureFit.Stretch -> 1.18f }
         val fy = if (demoFit == PictureFit.Fill) 1.2f else 1f
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val still = app.aurora.tv.LocalGraph.current.catalog.imageUrl(art)
+        androidx.compose.runtime.LaunchedEffect(still) {
+            if (still != null) coil3.SingletonImageLoader.get(ctx).execute(coil3.request.ImageRequest.Builder(ctx).data(still).memoryCacheKey(still).build())
+            drawn = true
+        }
         Box(modifier.fillMaxSize()) {
             Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = s * fx; scaleY = s * fy }, placeholder = androidx.compose.ui.graphics.Color.Black)
             if (demoSub != null) Box(Modifier.fillMaxSize()) { app.aurora.tv.ui.screens.SubtitlePreview(demoStyle, "We were never meant to find this place.", Modifier.fillMaxSize(), covered = demoCovered) }

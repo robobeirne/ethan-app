@@ -19,6 +19,8 @@ internal object StreamFault {
     const val SOUND = "This Fire TV can’t play the sound of this file."
     const val DAMAGED = "This file is damaged, or it is in a form this Fire TV can’t read."
     const val STOPPED = "The film stopped and the Fire TV gave no reason."
+    /** Faults of the file itself: asking for the same file again brings the same fault. */
+    val OF_THE_FILE = setOf(FILE, SOUND, DAMAGED)
 
     /** For a server which answered [status] when asked for the stream. */
     fun refused(status: Int?): String = when (status) {
@@ -145,6 +147,20 @@ internal object SubtitleMemory {
 internal fun knownTitle(graph: Graph, id: String): Item? =
     app.aurora.tv.ui.screens.DetailsMemo["$id|${graph.demo}|${graph.store.profile?.id}"]?.first
         ?: graph.memoryHome().orEmpty().asSequence().flatMap { it.items }.firstOrNull { it.id == id }
+
+/** The line under the buttons which says what Down brings. It teaches one key, so it shows the first few times and then goes. */
+internal object MoreHint {
+    const val TIMES = 4
+    const val STAY_MS = 4_000L
+    private fun prefs(c: android.content.Context) = c.applicationContext.getSharedPreferences(app.aurora.tv.Brand.KEY + "-player", android.content.Context.MODE_PRIVATE)
+    fun due(c: android.content.Context): Boolean = prefs(c).getInt("more-hint", 0) < TIMES
+    fun shown(c: android.content.Context) { prefs(c).run { edit().putInt("more-hint", getInt("more-hint", 0) + 1).apply() } }
+    /** Down was pressed: it is known. */
+    fun known(c: android.content.Context) { prefs(c).edit().putInt("more-hint", TIMES).apply() }
+}
+
+/** What a screen reader says of one choice in a list: "English, chosen, 2 of 5". */
+internal fun spokenChoice(name: String, chosen: Boolean, at: Int, of: Int): String = listOfNotNull(name, "chosen".takeIf { chosen }, "${at + 1} of $of".takeIf { of > 1 }).joinToString(", ")
 
 /** The series' own people, for an episode the server lists without any. Empty when the episode has its own. */
 internal suspend fun borrowedCast(catalog: Catalog, w: Item): List<app.aurora.silo.CastMember> {

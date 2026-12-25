@@ -1,35 +1,24 @@
 package app.aurora.tv.ui.player
 
-import app.aurora.tv.ui.components.CardRow
 import kotlinx.datetime.toKotlinLocalTime
 
-import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.PaddingValues
 import app.aurora.tv.ui.components.focusSoon
 import android.view.KeyEvent as AKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,8 +27,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -57,16 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -74,12 +55,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import app.aurora.silo.lounge.TrackFocus
 import app.aurora.silo.Catalog
 import app.aurora.tv.ui.components.Toast
 import androidx.compose.runtime.snapshotFlow
@@ -90,19 +69,16 @@ import app.aurora.silo.lounge.Channel
 import app.aurora.silo.lounge.Channels
 import app.aurora.silo.lounge.House
 import app.aurora.silo.lounge.Intermission
-import app.aurora.silo.lounge.SecondFeature
 import app.aurora.silo.lounge.ShowTimes
 import app.aurora.silo.lounge.SleepTimer
 import app.aurora.silo.lounge.SpeedBook
 import app.aurora.silo.lounge.AutoSkip
 import app.aurora.silo.lounge.LiveStats
 import app.aurora.silo.lounge.NextUp
-import app.aurora.silo.lounge.OnDeck
 import app.aurora.silo.lounge.PictureFit
 import app.aurora.silo.lounge.PreviousKey
 import app.aurora.silo.lounge.SubtitleDelay
 import app.aurora.silo.lounge.SubtitleLanguages
-import app.aurora.silo.lounge.TrackNames
 import app.aurora.silo.lounge.StillWatching
 import app.aurora.silo.lounge.SubtitleRules
 import app.aurora.silo.lounge.Stinger
@@ -116,9 +92,7 @@ import app.aurora.silo.TimeRange
 import app.aurora.silo.Trickplay
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Art
-import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
-import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.ui.components.ReportProblemPanel
@@ -133,8 +107,6 @@ import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.toBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -165,8 +137,8 @@ internal enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, Su
 private sealed interface Phase {
     data object Loading : Phase
     data object Playing : Phase
-    /** [away]: the server did not answer at all, so another file of the title would not come either. */
-    data class Failed(val message: String, val away: Boolean = false) : Phase
+    /** [away]: the server did not answer at all, so another file of the title would not come either. [signIn]: only a new sign-in mends it. */
+    data class Failed(val message: String, val away: Boolean = false, val signIn: Boolean = false) : Phase
     /** The episode is over and nobody could say what follows it. */
     data object NextMissing : Phase
     /** The film stands still and the player has no try left. The stream stays open behind the choice: if it moves, the choice goes. */
@@ -225,7 +197,15 @@ fun PlayerScreen(initial: PlayRequest) {
     // The engine whose curtain has gone, fade and all: a Skip button waits for it, so it never stands on the curtain.
     var liftedOn by remember { mutableStateOf<Engine?>(null) }
     /** What is known of the title before its stream is: the picture for the curtain. */
-    var early by remember { mutableStateOf<Item?>(null) }
+    var early by remember { mutableStateOf(knownNow(graph, nav, initial.contentId)) }
+    /** The page Play was pressed on, read before that page goes: the opening starts from its picture and its lettering. */
+    val from = remember { OpenedFrom.now(nav, early) }
+    /** The name's way: it stands where the page had it, goes to the middle, and once the film is there to the bar. */
+    var onPage by remember { mutableStateOf(from.name != null) }
+    LaunchedEffect(Unit) { delay(app.aurora.tv.ui.theme.Motion.ms(NAME_HOLD_MS).toLong()); onPage = false }
+    val stage = remember { NameStage() }
+    /** The line on what Down brings, for the first few films only. */
+    val hint = remember { MoreHint.due(context) }
     /** When the server was asked for the stream now opening, and how long ago that is. */
     var waited by remember { mutableLongStateOf(0L) }
     /** Ends the wait for an opening the viewer has given up on. */
@@ -240,6 +220,14 @@ fun PlayerScreen(initial: PlayRequest) {
     var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var scrubSec by remember { mutableStateOf<Double?>(null) }
     var postPlayDismissed by remember { mutableStateOf(false) }
+    /** The film is over and what follows waits for a press: the last frame stands with the card on it. */
+    var lastFrame by remember { mutableStateOf(false) }
+    /** The viewer chose the credits, so nothing starts by itself after them. */
+    var noCount by remember { mutableStateOf(false) }
+    /** The value list open in the "How they look" column of the sound and subtitle sheet. Back closes it first. */
+    var lookList by remember { mutableStateOf<String?>(null) }
+    /** The look of the subtitles is being chosen while none are on: a sample line stands on the film. */
+    var lookSample by remember { mutableStateOf(false) }
     /** The range Silo's setting skipped a moment ago, while its Undo pill shows. */
     var skipUndo by remember { mutableStateOf<MarkerSegment?>(null) }
     var fit by remember { mutableStateOf(PictureFit.of(settings.pictureFit)) }
@@ -630,13 +618,13 @@ fun PlayerScreen(initial: PlayRequest) {
     LaunchedEffect(req, reopen) {
         finishSession()
         phase = Phase.Loading
-        postPlayDismissed = false
+        postPlayDismissed = false; lastFrame = false; noCount = false
         skipUndo = null
         nextLost = false; nextTries = 0
         skipped.clear()
         // The curtain needs a picture now. The next episode is already known by name; anything else is read below, before the stream is asked for.
         val here = req.contentId
-        early = next?.takeIf { it.id == here } ?: early?.takeIf { it.id == here } ?: knownTitle(graph, here)
+        early = next?.takeIf { it.id == here } ?: early?.takeIf { it.id == here } ?: knownNow(graph, nav, here)
         try {
             if (graph.demo) {
                 val w = graph.catalog.watch(req.contentId)
@@ -774,8 +762,8 @@ fun PlayerScreen(initial: PlayRequest) {
             phase = Phase.Playing
             if (seekingTo == req.startAt) seekingTo = null
             // A film opens on its picture. The bar comes up by itself only where somebody was using it, or where the film waits for Play.
-            controls = refocus != null || engine?.wantsPlay == false
-            quiet = !controls && req.channelId == null
+            controls = panel == Panel.None && (refocus != null || engine?.wantsPlay == false)
+            quiet = !controls && panel == Panel.None && req.channelId == null
             touch()
             channelNote = req.channelId != null
             val w = watch!!
@@ -792,6 +780,7 @@ fun PlayerScreen(initial: PlayRequest) {
             // The account's limit of videos at once: say what is playing, so the household knows which one to stop.
             Trace.say("error: the start failed before a stream opened: ${e.javaClass.simpleName}" + ((e as? app.aurora.silo.SiloException)?.let { " http ${it.status}" } ?: ""))
             phase = Phase.Failed(if (e is PlaybackUnavailable && e.reason == StartRefusal.LIMIT) StartRefusal.atLimit(e.message, graph.catalog.activeStreams()) else friendly(e),
+                signIn = (e as? app.aurora.silo.SiloException)?.isAuth == true,
                 away = (e as? app.aurora.silo.SiloException)?.isOffline == true || (e is java.io.IOException && e !is app.aurora.silo.SiloException))
         }
     }
@@ -955,7 +944,8 @@ fun PlayerScreen(initial: PlayRequest) {
         if (phase == Phase.FilmEnd || phase == Phase.SeriesEnd || phase == Phase.NextMissing) return@LifecycleEventEffect
         // Parked: the stream is closed already and the place is kept on this page.
         if (phase is Phase.Parked) return@LifecycleEventEffect
-        val at = if (engine != null && (phase == Phase.Playing || phase is Phase.Stalled)) srcPos() else req.startAt
+        // Over already, with the next one waiting for a press: the way back leads to the last seconds, not past them.
+        val at = if (engine != null && (phase == Phase.Playing || phase is Phase.Stalled)) srcPos().let { p -> val d = srcDuration(); if (d > 60) minOf(p, d - 10) else p } else req.startAt
         stoppedPlaying = (phase == Phase.Loading && !resumePaused) || engine?.let { it.playing || it.waiting } == true
         stoppedWhen = android.os.SystemClock.elapsedRealtime()
         Trace.say("app stopped: phase=$phase playing=$stoppedPlaying")
@@ -1014,7 +1004,17 @@ fun PlayerScreen(initial: PlayRequest) {
     val inCredits by remember(dur, credits, keepCredits, promptSeconds) {
         derivedStateOf { NextUp.open(pos(), dur, credits?.start, promptSeconds, keepCredits) }
     }
-    val postPlay = next != null && inCredits && !postPlayDismissed && phase == Phase.Playing
+    val postPlay = next != null && phase == Phase.Playing && (lastFrame || (inCredits && !postPlayDismissed))
+    // Wound back out of the credits, the card is due again when they come.
+    LaunchedEffect(inCredits) { if (!inCredits) { postPlayDismissed = false; noCount = false } }
+    // The next one's picture and lettering are fetched while this one plays, so its curtain is never bare.
+    LaunchedEffect(next?.id, inCredits) {
+        val n = next ?: return@LaunchedEffect
+        // On disk while the film runs, and in memory only as its end comes: a whole picture is eight megabytes.
+        val url = graph.catalog.imageUrl(pictureOf(n)) ?: return@LaunchedEffect
+        val ask = ImageRequest.Builder(context).data(url).memoryCacheKey(url)
+        SingletonImageLoader.get(context).enqueue((if (inCredits) ask else ask.memoryCachePolicy(coil3.request.CachePolicy.DISABLED)).build())
+    }
 
     // ---------------------------------------------------------------- cinema touches
     val isFilm = w != null && !w.isEpisode
@@ -1118,12 +1118,13 @@ fun PlayerScreen(initial: PlayRequest) {
     // Ended: play on or go back to where the person came from.
     val ended by remember(e) { derivedStateOf { e?.ended == true } }
     LaunchedEffect(ended) {
-        // Countdown Off, or a profile that never autoplays: the next episode waits for OK.
+        // Countdown Off, or the credits chosen over it: the last frame stands and the next one waits for OK.
         val autoNext = AutoNext.seconds(settings, graph.features) > 0
-        if (ended) when {
+        if (!ended) lastFrame = false else when {
             channelId != null -> tuneTo(channel)
             sleepChoice == -1 -> nav.back()
-            next != null && !postPlayDismissed && autoNext -> playNext(true)
+            next != null && !postPlayDismissed && autoNext && !noCount -> playNext(true)
+            next != null -> { controls = false; scrubSec = null; lastFrame = true }
             filmEndPage -> { finishSession(); phase = Phase.FilmEnd }
             // Something may follow, and nobody could say what: said here, with another try.
             nextLost -> { finishSession(); phase = Phase.NextMissing }
@@ -1143,6 +1144,8 @@ fun PlayerScreen(initial: PlayRequest) {
         controls = true; quiet = false; touch()
         scope.launch { delay(16); (if (focusScrub) scrubFocus else playFocus).focusSoon() }
     }
+    /** Puts a sheet away, and focus where it belongs: on the card for what follows, else on the bar. */
+    fun closePanel() { panel = Panel.None; lookList = null; if (postPlay) { touch(); scope.launch { delay(16); nextFocus.focusSoon() } } else showControls() }
     fun togglePause() {
         val en = engine ?: return
         if (en.playing || en.waiting) en.pause() else en.play()
@@ -1201,20 +1204,23 @@ fun PlayerScreen(initial: PlayRequest) {
     val hasTracks = (started?.playing?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo
 
     // Back closes what's open first. On the loading curtain or an error, it leaves at once.
-    BackHandler(enabled = phase == Phase.Playing && (breakLeft != null || panel != Panel.None || controls || scrubSec != null || postPlay || (filmEndPage && atCredits))) {
+    BackHandler(enabled = phase == Phase.Playing && (breakLeft != null || panel != Panel.None || controls || scrubSec != null || (postPlay && !lastFrame) || (filmEndPage && atCredits))) {
         when {
             breakLeft != null -> endBreak()
             panel == Panel.Chapters -> closeStrip()
-            panel != Panel.None -> { panel = Panel.None; showControls() }
+            panel == Panel.Audio && lookList != null -> lookList = null
+            panel != Panel.None -> closePanel()
             scrubSec != null -> { scrubSec = null }
             controls -> { controls = false; runCatching { rootFocus.requestFocus() } }
             // Back in a film's credits: the film end page first, and Back again leaves.
             filmEndPage && atCredits && !postPlay -> { finishSession(); phase = Phase.FilmEnd }
-            else -> { postPlayDismissed = true; runCatching { rootFocus.requestFocus() } }
+            else -> { postPlayDismissed = true; noCount = true; runCatching { rootFocus.requestFocus() } }
         }
     }
+    // What could follow is looked for while the credits run, so the end page has it as it opens.
+    LaunchedEffect(w?.id, filmEndPage && atCredits) { if (filmEndPage && atCredits) runCatching { graph.lounge.films() } }
     // Controls that hide themselves hand focus back to the screen, so the next press scrubs or pauses.
-    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null) { if (!controls && skip == null && skipUndo == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
+    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null) { if (panel == Panel.None && !postPlay && !controls && skip == null && skipUndo == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -1240,7 +1246,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 // One Back closes a panel, wherever focus sits inside it. The subtitle search steps back through its own pages.
                 if (code == AKey.KEYCODE_BACK && phase == Phase.Playing && panel != Panel.None && panel != Panel.FindSubs && breakLeft == null) {
-                    if (ev.type == KeyEventType.KeyUp) { if (panel == Panel.Chapters) closeStrip() else { panel = Panel.None; showControls() } }
+                    if (ev.type == KeyEventType.KeyUp) { if (panel == Panel.Chapters) closeStrip() else if (panel == Panel.Audio && lookList != null) lookList = null else closePanel() }
                     return@onPreviewKeyEvent true
                 }
                 // OK let go on a clean screen: a short press pauses, and a hold hands the film back at the speed it had.
@@ -1272,19 +1278,24 @@ fun PlayerScreen(initial: PlayRequest) {
                     return@onPreviewKeyEvent true
                 }
                 val clear = phase == Phase.Playing && panel == Panel.None
+                // A sheet gives way to a key which means something else. Work in hand (a search, a timing, a report) keeps the screen.
+                val yields = phase == Phase.Playing && panel != Panel.FindSubs && panel != Panel.SubTiming && panel != Panel.Report
+                fun sheet(p: Panel) { if (panel == p) closePanel() else { lookList = null; quiet = false; panel = p } }
                 when (code) {
                     // Remotes with their own keys for these: subtitles, stream details, the next and last thing.
-                    AKey.KEYCODE_CAPTIONS -> { if (clear && hasTracks) panel = Panel.Audio; true }
-                    AKey.KEYCODE_INFO -> { if (clear) panel = Panel.Speed; true }
+                    AKey.KEYCODE_CAPTIONS -> { if (yields && ev.nativeKeyEvent.repeatCount == 0) { if (hasTracks) sheet(Panel.Audio) else Toast.show("This title has one sound track and no subtitles.") }; true }
+                    AKey.KEYCODE_INFO -> { if (yields && ev.nativeKeyEvent.repeatCount == 0) sheet(Panel.Speed); true }
                     AKey.KEYCODE_CHANNEL_UP, AKey.KEYCODE_PAGE_UP -> if (clear && channelId != null) { surf(true); true } else false
                     AKey.KEYCODE_CHANNEL_DOWN, AKey.KEYCODE_PAGE_DOWN -> if (clear && channelId != null) { surf(false); true } else false
-                    AKey.KEYCODE_MEDIA_NEXT -> { if (clear) { if (channelId != null) surf(true) else if (next != null) playNext(false) }; true }
+                    AKey.KEYCODE_MEDIA_NEXT -> { if (yields) { if (channelId != null) { panel = Panel.None; surf(true) } else if (next != null) { panel = Panel.None; playNext(false) } else Toast.show("Nothing follows this ${if (watch?.isEpisode == true) "episode" else "film"}.") }; true }
                     AKey.KEYCODE_MEDIA_PREVIOUS -> { if (clear) { if (channelId != null) surf(false) else previousPressed() }; true }
                     AKey.KEYCODE_MEDIA_STOP -> { nav.back(); true }
                     // Play plays, Pause pauses, and the key which is both does the other.
                     AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PLAY, AKey.KEYCODE_MEDIA_PAUSE -> {
                         val parked = phase as? Phase.Parked
                         if (parked != null && code != AKey.KEYCODE_MEDIA_PAUSE) carryOn(parked.at)
+                        // Over, with the next one on its card: Play plays that.
+                        else if (lastFrame && clear) { if (code != AKey.KEYCODE_MEDIA_PAUSE) playNext(false) }
                         else if (phase == Phase.Playing) {
                             val runs = engine?.let { it.playing || it.waiting } == true
                             if (code == AKey.KEYCODE_MEDIA_PLAY_PAUSE || runs == (code == AKey.KEYCODE_MEDIA_PAUSE)) togglePause()
@@ -1292,8 +1303,10 @@ fun PlayerScreen(initial: PlayRequest) {
                         }
                         true
                     }
-                    // No seeking while the stream loads or a panel is open: a hidden seek would land later.
-                    AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND -> if (phase != Phase.Playing || engine == null || panel != Panel.None || srcDuration() <= 0) true else {
+                    // No seeking while the stream loads: a hidden seek would land later. A sheet or the next one's card gives way to it.
+                    AKey.KEYCODE_MEDIA_FAST_FORWARD, AKey.KEYCODE_MEDIA_REWIND -> if (!yields || engine == null || srcDuration() <= 0) true else {
+                        panel = Panel.None; lookList = null
+                        if (postPlay) { postPlayDismissed = true; noCount = true; lastFrame = false }
                         // Silo's rewind and fast-forward intervals, 10 and 30 seconds unless the profile changed them.
                         val step = if (code == AKey.KEYCODE_MEDIA_FAST_FORWARD) graph.features.skipForwardSeconds.toDouble() else -graph.features.skipBackSeconds.toDouble()
                         scrubSec = ((scrubSec ?: srcPos()) + step).coerceIn(0.0, srcDuration()); showControls(focusScrub = true); true
@@ -1343,8 +1356,9 @@ fun PlayerScreen(initial: PlayRequest) {
 
         // One curtain from the press to the first picture: it is never taken down for a black screen in between, and it fades to the film.
         val curtain = phase == Phase.Loading || (phase == Phase.Playing && shownOn !== e)
-        AnimatedVisibility(curtain, enter = fadeIn(tween(app.aurora.tv.ui.theme.Motion.ms(G.fast))), exit = fadeOut(tween(app.aurora.tv.ui.theme.Motion.ms(CURTAIN_MS)))) {
-            LoadingCurtain(watch?.takeIf { it.id == req.contentId } ?: early ?: w, house = House.name(settings.cinemaName, profile?.name), channel = channel,
+        val titled = watch?.takeIf { it.id == req.contentId } ?: early ?: w
+        AnimatedVisibility(curtain, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut(tween(app.aurora.tv.ui.theme.Motion.ms(CURTAIN_MS)))) {
+            LoadingCurtain(titled, stage = stage, leaving = !curtain, picture = if (req.contentId == initial.contentId) from.picture ?: pictureOf(titled) else pictureOf(titled), house = House.name(settings.cinemaName, profile?.name), channel = channel,
                 joining = req.startAt?.takeIf { channelId != null && it >= 60 }, jumpTo = seekingTo,
                 waitedMs = waited, opened = phase == Phase.Playing,
                 onRetry = { Trace.say("the viewer asks again after $waited ms of waiting for a stream"); letGo.complete(Unit); letGo = kotlinx.coroutines.CompletableDeferred(); reopen++ }, onBack = { nav.back() },
@@ -1374,6 +1388,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     val observed = engine?.throughputKbps
                     changeQuality({ s, p -> s.lower(p, observed) }) { r -> if (r !is QualityChange.Lowered) { noLower = true; Toast.show("Your server has no lower quality for this one.") } }
                 }) else null,
+                onSignIn = if (ph.signIn) ({ graph.signedOut = true }) else null,
                 onRetry = { val at = if (engine != null) srcPos() else req.startAt; if (at != null) openAgain(at) else reopen++ }, onBack = { nav.back() })
             is Phase.Stalled -> StalledCurtain(w, ph.message, begun = e?.begun == true,
                 canLower = !noLower && session?.canLower == true,
@@ -1417,7 +1432,7 @@ fun PlayerScreen(initial: PlayRequest) {
             val soft = app.aurora.tv.ui.theme.Motion.soft<Float>()
             AnimatedVisibility((controls || (quiet && named)) && panel == Panel.None && !postPlay, enter = fadeIn(soft), exit = fadeOut(soft)) {
                 Controls(
-                    w = w, e = e, pos = pos, dur = dur, scrubSec = scrubSec, trick = trick, next = next, open = opened,
+                    w = w, e = e, pos = pos, dur = dur, scrubSec = scrubSec, trick = trick, next = next, open = opened, hint = hint,
                     hasTracks = hasTracks,
                     chapters = chapters,
                     marks = segments.ifEmpty { listOfNotNull(credits?.let { MarkerSegment("credits", it.start, it.end) }) },
@@ -1437,8 +1452,10 @@ fun PlayerScreen(initial: PlayRequest) {
                         stops.any -> ::openStrip
                         else -> null
                     },
+                    // From the buttons Up goes straight to a button which stands over them, one press away.
+                    onSkip = when { skip != null -> ({ skipFocus.requestFocus(); Unit }); skipUndo != null -> ({ skipUndoFocus.requestFocus(); Unit }); breakAsk -> ({ breakFocus.requestFocus(); Unit }); else -> null },
                     onStrip = if (stops.any) ::openStrip else null,
-                    onMore = if (moreCast.isNotEmpty() || moreItems.isNotEmpty()) ({ panel = Panel.More; touch() }) else null,
+                    onMore = if (moreCast.isNotEmpty() || moreItems.isNotEmpty()) ({ MoreHint.known(context); panel = Panel.More; touch() }) else null,
                     onNext = { playNext(false) },
                     onBack = { nav.back() },
                 )
@@ -1453,7 +1470,7 @@ fun PlayerScreen(initial: PlayRequest) {
             }
 
             // What stands low on the right rises with the bar, on the bar's own spring.
-            val foot by androidx.compose.animation.core.animateDpAsState(when { controls -> BAR_H; quiet && named -> 96.dp; else -> G.safeBottom + 24.dp }, app.aurora.tv.ui.theme.Motion.soft(), label = "foot")
+            val foot by androidx.compose.animation.core.animateDpAsState(when { controls -> if (hint) BAR_H else BAR_H - HINT_H; quiet && named -> 96.dp; else -> G.safeBottom + 24.dp }, app.aurora.tv.ui.theme.Motion.soft(), label = "foot")
             val low = Modifier.align(Alignment.BottomEnd).padding(end = G.safeX).offset { IntOffset(0, -foot.roundToPx()) }
             val sk = skip
             val su = skipUndo
@@ -1481,12 +1498,15 @@ fun PlayerScreen(initial: PlayRequest) {
             val ch = channel
             if (ch != null && channelNote && !controls && panel == Panel.None) ChannelBanner(ch, w, graph.lounge.tune(ch)?.next?.takeIf { it.item.id != w.id })
 
-            if (pausedInfo && !controls && panel == Panel.None && !e.playing && !e.wantsPlay && breakLeft == null) PausedInfo(w, w.cast.ifEmpty { seriesCast })
+            if (pausedInfo && !postPlay && !controls && panel == Panel.None && !e.playing && !e.wantsPlay && breakLeft == null) PausedInfo(w, w.cast.ifEmpty { seriesCast })
 
-            if (postPlay) PostPlay(next!!, seconds = AutoNext.seconds(settings, graph.features), focus = nextFocus, playing = e.playing,
+            if (postPlay && panel == Panel.None && breakLeft == null) PostPlay(next!!, seconds = if (noCount) 0 else AutoNext.seconds(settings, graph.features), focus = nextFocus, playing = e.playing || lastFrame, over = lastFrame,
+                // The switch stands on the card it is about. A channel has its schedule, and a film nothing to switch.
+                autoplay = if (w.isEpisode && channelId == null) AutoNext.seconds(settings, graph.features) > 0 else null,
+                onAutoplay = { on -> noCount = false; touch(); scope.launch { if (!AutoNext.choose(graph, if (on) settings.nextCountdown.takeIf { it > 0 } ?: 10 else 0)) Toast.show("Couldn’t save that to Silo. Autoplay is as it was.") } },
                 onPlay = { playNext(false) },
                 onAuto = { playNext(true) },
-                onCredits = { postPlayDismissed = true; touch(); runCatching { rootFocus.requestFocus() } },
+                onCredits = { if (lastFrame) nav.back() else { postPlayDismissed = true; noCount = true; touch(); runCatching { rootFocus.requestFocus() } } },
                 // A shuffle swaps the title it announced for another pick.
                 onAnother = req.shuffleId?.let { sid -> {
                     val n = next
@@ -1498,6 +1518,9 @@ fun PlayerScreen(initial: PlayRequest) {
 
             if (liveStats && panel == Panel.None && breakLeft == null) LiveStatsCorner(e, started, Modifier.align(Alignment.TopStart).padding(start = G.safeX, top = if (controls || quiet) 144.dp else G.safeTop))
 
+            // The film itself is the sample: with no subtitles on, one line stands on it while their look is chosen.
+            if (panel == Panel.Audio && lookSample && subtitle == null) app.aurora.tv.ui.screens.SubtitlePreview(subStyle ?: app.aurora.silo.SubtitleStyle(), "This is how they will look.", Modifier.fillMaxSize(), covered = SHEET_SHARE)
+
             when (panel) {
                 Panel.More -> MoreSheet(moreCast, moreItems,
                     // The place is kept with the page, so Back from a person or another title returns to this minute.
@@ -1505,21 +1528,21 @@ fun PlayerScreen(initial: PlayRequest) {
                     onItem = { panel = Panel.None; req = PlayRequest(it.playTarget) })
                 Panel.Audio -> AudioSubtitlePanel(
                     started, subtitle, style = subStyle ?: app.aurora.silo.SubtitleStyle(),
-                    onStyle = ::changeStyle,
+                    onStyle = ::changeStyle, list = lookList, onList = { lookList = it }, onLook = { lookSample = it },
                     lastLanguage = remember(panel) { SubtitleMemory.last(context, graph.store.profile?.id) }, myLanguage = profile?.subtitleLanguage,
                     demoSubs = graph.demo, online = subsOnline && (version ?: w.versions.firstOrNull()) != null,
                     audioPick = audioPick,
                     demoAudio = if (graph.demo) w.versions.firstOrNull()?.audioTracks.orEmpty() else emptyList(),
                     onFind = { panel = Panel.FindSubs },
                     onTiming = if (syncOn && (subtitle?.syncKey != null || (graph.demo && subtitle != null)) && (version ?: w.versions.firstOrNull()) != null) ({ panel = Panel.SubTiming }) else null,
-                    // The sheet stays: the film changes behind it, and a second look costs no second trip. It goes only when the server must make the stream anew.
+                    // The sheet stays: the film changes behind it, and a second look costs no second trip. Where the server must make the stream anew, the curtain hangs for it and the sheet is there again after.
                     onAudio = { idx ->
                         carryAudio = version?.audioTracks?.getOrNull(idx)
                         // Keep the pick for the rest of the series, here and on other screens.
                         w.seriesId?.takeIf { !graph.demo }?.let { sid -> val t = carryAudio; graph.scope.launch { runCatching { graph.catalog.saveAudioPref(sid, idx, t) } } }
                         // A direct stream carries every audio track: switch here. A transcode needs a new session.
                         if (e.showAudio(idx, version?.audioTracks?.size ?: 0)) audioPick = idx
-                        else { panel = Panel.None; refocus = playFocus; req = req.copy(startAt = srcPos(), audioTrackIndex = idx) }
+                        else req = req.copy(startAt = srcPos(), audioTrackIndex = idx)
                     },
                     onSubtitle = { t ->
                         t?.language?.let { SubtitleMemory.keep(context, graph.store.profile?.id, it) }
@@ -1529,7 +1552,6 @@ fun PlayerScreen(initial: PlayRequest) {
                         if (!e.showSubtitle(t)) {
                             // The server makes the film anew with these subtitles in the picture: say so before the wait, on a film where that is slow.
                             app.aurora.silo.lounge.BurnIn.note(t?.delivery, started?.plan?.source?.width, started?.plan?.source?.height)?.let { Toast.show(it) }
-                            panel = Panel.None; refocus = playFocus
                             req = req.copy(startAt = srcPos(), subtitleTrackIndex = t?.combinedIndex ?: -1)
                         }
                     },
@@ -1538,7 +1560,6 @@ fun PlayerScreen(initial: PlayRequest) {
                     e, started, modeNote = currentMode(activity), dvNote = dvNote,
                     part = playbackPart, onPart = { playbackPart = it },
                     onSpeed = { sp ->
-                        panel = Panel.None; showControls()
                         if (e.speedLocked && sp != 1f) Toast.show(SPEED_LOCKED_SHORT) else {
                             e.changeSpeed(sp)
                             // Kept for the series: the next episode, tonight or next week, starts at this speed.
@@ -1553,22 +1574,21 @@ fun PlayerScreen(initial: PlayRequest) {
                     countdown = if (w.isEpisode && channelId == null) AutoNext.seconds(settings, graph.features) else null,
                     onCountdown = { s -> scope.launch { Toast.show(if (AutoNext.choose(graph, s)) AutoNext.words(s) else "Couldn’t save that to Silo. Autoplay is as it was.") } },
                     formats = streamBadges(started, graph.demo),
-                    fit = fit, onFit = { f -> fit = f; settings.pictureFit = f.key; panel = Panel.None; showControls(); Toast.show("Picture: ${f.label}") },
+                    fit = fit, onFit = { f -> fit = f; settings.pictureFit = f.key; Toast.show("Picture: ${f.label}") },
                     live = liveStats, onLive = { liveStats = !liveStats; settings.liveStats = liveStats },
                     // A channel plays what its schedule says, and Kids mode keeps the panel short.
                     versions = if (channelId != null || graph.kids) emptyList() else w.versions,
                     // What Silo says it plays wins: it may have chosen another file than the one asked for.
                     fileId = version?.fileId,
                     onVersion = { v ->
-                        panel = Panel.None; touch()
+                        touch()
                         Toast.show("Playing ${app.aurora.tv.ui.screens.versionLabel(v)}")
                         req = req.copy(fileId = v.fileId, startAt = srcPos(), audioTrackIndex = null, subtitleTrackIndex = null)
                     },
-                    sleep = sleepChoice, sleepLeft = sleepLeft, episode = w.isEpisode, onSleep = { setSleep(it); panel = Panel.None; showControls() },
+                    sleep = sleepChoice, sleepLeft = sleepLeft, episode = w.isEpisode, onSleep = { setSleep(it) },
                     onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
                     quality = session?.quality ?: "auto", lowered = session?.lowered == true,
                     onQuality = if (graph.demo) null else ({ label ->
-                        panel = Panel.None; showControls()
                         val s = session
                         when {
                             s == null -> Unit
@@ -1627,6 +1647,12 @@ fun PlayerScreen(initial: PlayRequest) {
             breakLeft?.let { left -> IntermissionCurtain(w, left, onResume = { endBreak() }, onMore = { breakLeft = left + 5 * 60_000L }) }
         }
 
+        // One name over the curtain and the film: from the page to the middle, and from there to the bar's corner, always lit.
+        val barUp = phase == Phase.Playing && (controls || quiet) && panel == Panel.None && !postPlay && breakLeft == null
+        if (titled != null) StageName(titled, stage,
+            at = when { !curtain || seekingTo != null -> NameAt.Bar; onPage && req.contentId == initial.contentId -> NameAt.Page; else -> NameAt.Centre },
+            seen = curtain || barUp, from = from.name?.takeIf { req.contentId == initial.contentId }, barDrop = if (channel != null) CHANNEL_LINE else 0.dp)
+
         // The sleep timer's last 45 seconds: the picture goes dark by degrees.
         sleepLeft?.let { left ->
             val dim = SleepTimer.dim(left)
@@ -1642,6 +1668,8 @@ fun PlayerScreen(initial: PlayRequest) {
         if (phase == Phase.Playing) {
             val to = refocus; refocus = null
             when {
+                // A sheet which came back with the new stream holds its own focus.
+                panel != Panel.None || postPlay -> Unit
                 to != null && to.focusSoon() -> Unit
                 controls -> playFocus.focusSoon()
                 skip != null -> skipFocus.focusSoon()
@@ -1649,7 +1677,7 @@ fun PlayerScreen(initial: PlayRequest) {
             }
         }
     }
-    LaunchedEffect(postPlay) { if (postPlay) { controls = false; nextFocus.focusSoon() } }
+    LaunchedEffect(postPlay, lastFrame) { if (postPlay && panel == Panel.None) { controls = false; nextFocus.focusSoon() } }
 }
 
 internal fun skipLabel(kind: String) = when (kind) {
@@ -1710,7 +1738,7 @@ private fun ChannelBanner(channel: Channel, w: Item, next: app.aurora.silo.loung
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
         Row(Modifier.padding(start = G.safeX, top = G.safeTop + 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(channel.number.toString(), Type.marquee, color = G.accent, size = 40.sp)
+            T(channel.number.toString(), Type.marquee, color = filmLight(), size = 40.sp)
             Gap(w = 16.dp)
             Column {
                 T(channel.name, Type.marquee, size = 28.sp)
@@ -1740,113 +1768,6 @@ private fun IntermissionCurtain(w: Item, leftMs: Long, onResume: () -> Unit, onM
         }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
-}
-
-/**
- * A film's last page: a thumb for it, and a second feature picked to follow it, with the
- * time that one would end if started now.
- */
-@Composable
-private fun FilmEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
-    val graph = LocalGraph.current
-    val scope = rememberCoroutineScope()
-    var rating by remember(w.id) { mutableStateOf(app.aurora.tv.ui.screens.thumbOf(w.userRating)) }
-    var second by remember(w.id) { mutableStateOf<Pair<Item, String>?>(null) }
-    val fr = remember { FocusRequester() }
-    LaunchedEffect(w.id) {
-        second = runCatching { SecondFeature.pick(w, graph.lounge.films()) }.getOrNull()
-    }
-    Box(Modifier.fillMaxSize().background(G.artShade)) {
-        Art(w.backdropUrl, Modifier.fillMaxSize(), placeholder = G.artShade)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF2000000), Color(0xCC000000), Color(0x99000000)))))
-        Row(Modifier.fillMaxSize().padding(start = G.safeX + 24.dp, end = G.safeX, top = G.safeTop, bottom = G.safeBottom), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("THE END", Type.marquee, color = G.fair, size = 28.sp)
-                T(w.title, Type.headline, maxLines = 2)
-                Gap(h = 8.dp)
-                T(if (rating == null) "How was it?" else "Rated. Your picks lean this way from now on.", Type.title)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    app.aurora.tv.ui.screens.Thumb.entries.forEachIndexed { i, t ->
-                        val icon = when (t) { app.aurora.tv.ui.screens.Thumb.Down -> Icons.thumbDown; app.aurora.tv.ui.screens.Thumb.Up -> Icons.thumbUp; else -> Icons.thumbsTwo }
-                        PillButton(t.label, icon, active = t == rating, focusRequester = if (i == 1) fr else null, onClick = {
-                            val before = rating
-                            // The same thumb again takes the rating back.
-                            val now = t.takeIf { it != before }
-                            rating = now
-                            scope.launch { runCatching { graph.catalog.setRating(w.id, now?.score); graph.forgetDiscovery() }.onFailure { rating = before; Toast.show("Couldn’t save the rating. Try again.") } }
-                        })
-                    }
-                }
-                Gap(h = 8.dp)
-                PillButton("Done", onClick = onDone)
-            }
-            second?.let { (film, why) ->
-                Gap(w = 32.dp)
-                Column(Modifier.width(300.dp).background(G.artShade.copy(alpha = 0.88f), RoundedCornerShape(G.rCard)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("Second feature", Type.label, color = G.fair)
-                    Row {
-                        Art(film.posterUrl, Modifier.width(92.dp).height(138.dp))
-                        Gap(w = 12.dp)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            T(film.title, Type.title, maxLines = 3)
-                            T(listOfNotNull(film.year?.toString(), app.aurora.tv.ui.components.runtimeText(film.totalSeconds).ifEmpty { null }).joinToString(" · "), Type.caption, color = G.inkDim)
-                            T(why, Type.caption, color = G.ink, maxLines = 2)
-                        }
-                    }
-                    if (film.totalSeconds > 0) T("Start now: " + ShowTimes.endsAt(java.time.LocalTime.now().toKotlinLocalTime(), film.totalSeconds).replaceFirstChar { it.lowercase() }, Type.meta)
-                    PillButton("Play ${film.title}", Icons.play, onClick = { onPlay(film) })
-                }
-            }
-        }
-    }
-    LaunchedEffect(w.id) { fr.focusSoon() }
-}
-
-/** The last episode on the server has played: say so plainly, and put what else is on the go one press away. */
-@Composable
-private fun SeriesEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
-    val graph = LocalGraph.current
-    var deck by remember(w.id) { mutableStateOf<List<Item>?>(null) }
-    val first = remember { FocusRequester() }
-    val done = remember { FocusRequester() }
-    LaunchedEffect(w.id) { deck = runCatching { OnDeck.pick(graph.catalog.home(), w.seriesId) }.getOrDefault(emptyList()) }
-    Box(Modifier.fillMaxSize().background(G.artShade)) {
-        Art(w.seriesBackdropUrl ?: w.backdropUrl ?: w.stillUrl, Modifier.fillMaxSize(), placeholder = G.artShade)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF2000000), Color(0xD9000000), Color(0xA6000000)))))
-        Column(Modifier.fillMaxSize().padding(start = G.safeX + 24.dp, end = G.safeX, top = G.safeTop, bottom = G.safeBottom), verticalArrangement = Arrangement.Center) {
-            T("All caught up", Type.marquee, color = G.fair, size = 28.sp)
-            Gap(h = 8.dp)
-            T(w.seriesTitle ?: w.title, Type.headline, maxLines = 2)
-            Gap(h = 8.dp)
-            T(listOfNotNull(w.episodeLabel, "was the last episode on this server.").joinToString(" ").replaceFirstChar { it.uppercase() }, Type.title, color = G.inkDim)
-            val d = deck
-            if (!d.isNullOrEmpty()) {
-                Gap(h = 24.dp)
-                T("On the go", Type.label, color = G.fair)
-                Gap(h = 8.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    d.forEachIndexed { i, it ->
-                        Column(Modifier.width(188.dp)) {
-                            Focusable({ onPlay(it) }, Modifier.fillMaxWidth().height(106.dp), RoundedCornerShape(G.cardRadius), focusRequester = if (i == 0) first else null,
-                                label = "Play ${it.seriesTitle ?: it.title}") { _ ->
-                                Art(it.stillUrl ?: it.backdropUrl ?: it.seriesBackdropUrl, Modifier.fillMaxSize())
-                                val frac = if (it.totalSeconds > 0) (it.resumeSeconds / it.totalSeconds).toFloat().coerceIn(0f, 1f) else 0f
-                                if (frac > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66FFFFFF))) {
-                                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(G.accentLine))
-                                }
-                            }
-                            Gap(h = 8.dp)
-                            T(it.seriesTitle ?: it.title, Type.label, maxLines = 1)
-                            T(listOfNotNull(it.episodeLabel, if (it.resumeSeconds > 0) "Resume" else if (it.isEpisode) "Next episode" else null).joinToString(" · "), Type.caption, color = G.inkDim, maxLines = 1)
-                        }
-                    }
-                }
-            }
-            Gap(h = 24.dp)
-            PillButton("Done", onClick = onDone, focusRequester = done)
-        }
-    }
-    LaunchedEffect(deck) { val d = deck ?: return@LaunchedEffect; (if (d.isEmpty()) done else first).focusSoon() }
 }
 
 /**
@@ -1934,28 +1855,6 @@ private fun streamBadges(started: StartedPlayback?, demo: Boolean): List<String>
     )
 }
 
-/** Shown after a long pause, once the stream is back with the server. One press plays on from the same second. */
-@Composable
-internal fun ParkedCurtain(w: Item?, at: Double, onPlay: () -> Unit, onBack: () -> Unit) {
-    val fr = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CurtainPicture(w) { 1f }
-        Column(Modifier.width(520.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            T(w?.let { titleInFull(it) } ?: "Paused", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
-            T(parkedLine(at), Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton("Play on from ${clock(at)}", Icons.play, onClick = onPlay, focusRequester = fr)
-                PillButton("Back", onClick = onBack)
-            }
-        }
-    }
-    LaunchedEffect(Unit) { fr.focusSoon() }
-}
-
-/** Why the film is not on screen after a long pause, in one plain line. */
-internal fun parkedLine(at: Double): String =
-    "Paused at ${clock(at)} for more than ${app.aurora.silo.lounge.Park.AFTER_MS / 60_000} minutes. Your place is kept, and the stream is free for another screen in the meantime."
-
 /** The sound tracks of the file which plays: Silo sometimes serves another version than the one asked for. */
 internal fun soundTracks(st: StartedPlayback): Int =
     st.playing.audioTracks.size
@@ -1992,91 +1891,6 @@ internal fun titleInFull(w: Item): String {
 
 /** "episode" or "film", for a line about [next]. Some lists name an episode without its type: its series or number tells. */
 internal fun kindWord(next: Item): String = if (next.isEpisode || next.seriesId != null || next.episodeNumber != null) "episode" else "film"
-
-/**
- * The film stands and the player has no try left. It says so, says which side is slow when the figures tell,
- * and puts focus on a fresh start. The picture stays behind it: the stream is still open.
- */
-@Composable
-internal fun StalledCurtain(w: Item?, message: String, canLower: Boolean, begun: Boolean = true, onRetry: () -> Unit, onLower: () -> Unit, onBack: () -> Unit, onRestart: (() -> Unit)? = null) {
-    val fr = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // Over the picture it stopped on, or over the title's own where none came.
-        if (begun) Box(Modifier.fillMaxSize().background(G.artShade.copy(alpha = 0.84f))) else CurtainPicture(w) { 1f }
-        Column(Modifier.width(620.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            T("${w?.let { titleInFull(it) } ?: "This title"} has stopped", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
-            T(message, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // A stuck player is not mended by a new stream: the restart comes first, and takes the focus.
-                if (onRestart != null) PillButton("Restart the app", onClick = onRestart, focusRequester = fr)
-                PillButton("Try again", onClick = onRetry, focusRequester = if (onRestart == null) fr else null)
-                if (canLower) PillButton("Lower quality", onClick = onLower)
-                PillButton("Back", onClick = onBack)
-            }
-        }
-    }
-    LaunchedEffect(Unit) { fr.focusSoon() }
-}
-
-@Composable
-private fun StillWatching(w: Item?, onContinue: () -> Unit, onBack: () -> Unit) {
-    val fr = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-        CurtainPicture(w) { 1f }
-        Column(Modifier.padding(start = G.safeX + 48.dp).width(480.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            T("Are you still watching${w?.seriesTitle?.let { " $it" } ?: ""}?", Type.headline)
-            T("Playback paused so episodes don’t play to an empty room.", Type.body)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton("Continue watching", Icons.play, onClick = onContinue, focusRequester = fr)
-                PillButton("Back to browse", onClick = onBack)
-            }
-        }
-    }
-    LaunchedEffect(Unit) { fr.focusSoon() }
-}
-
-/** Next episode card with a filling countdown. Plays itself when the profile allows. */
-@Composable
-private fun PostPlay(next: Item, seconds: Int, focus: FocusRequester, playing: Boolean = true, onPlay: () -> Unit, onAuto: () -> Unit, onCredits: () -> Unit, onAnother: (() -> Unit)? = null) {
-    val autoPlay = seconds > 0
-    var left by remember(next.id) { mutableIntStateOf(seconds) }
-    // Paused during the credits: the countdown waits too.
-    LaunchedEffect(next.id, autoPlay, playing) {
-        if (!autoPlay || !playing) return@LaunchedEffect
-        while (left > 0) { delay(1000); left-- }
-        onAuto()
-    }
-    Box(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = G.safeBottom + 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom,
-        ) {
-            if (onAnother != null) PillButton("Pick another", Icons.shuffle, onClick = onAnother)
-            PillButton("Watch credits", onClick = onCredits)
-            Column(Modifier.width(280.dp).background(G.artShade.copy(alpha = 0.88f), RoundedCornerShape(G.rPanel)).padding(12.dp)) {
-                Box(Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(G.rCard))) {
-                    Art(next.stillUrl ?: next.backdropUrl ?: next.seriesBackdropUrl, Modifier.fillMaxSize())
-                }
-                Gap(h = 8.dp)
-                T(listOfNotNull(next.episodeLabel, next.title).joinToString(" · "), Type.label, color = G.onArt, maxLines = 1)
-                Gap(h = 8.dp)
-                val frac = if (autoPlay) 1f - left / seconds.toFloat() else 0f
-                Focusable(onPlay, Modifier.fillMaxWidth().height(44.dp), CircleShape, scale = 1f, ring = false, focusRequester = focus) { f ->
-                    // The pill fills as the seconds go: what is left stands a shade lower.
-                    Box(Modifier.fillMaxSize().background(if (!f) G.artFill(0.2f) else if (autoPlay) G.focus.copy(alpha = 0.78f) else G.focus))
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(if (f) G.focus else G.artFill(0.2f)))
-                    val ink = if (f) G.onFocus else G.onArt
-                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.play, 16.dp, ink)
-                        Gap(w = 8.dp)
-                        val what = kindWord(next)
-                        T(if (autoPlay) "Next $what in $left" else "Play next $what", Type.label, color = ink)
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** The next episode's audio track that matches the one picked: same language, then the same name or channel count. */
 internal fun matchAudio(list: List<app.aurora.silo.AudioTrack>, want: app.aurora.silo.AudioTrack): Int? {
@@ -2154,31 +1968,10 @@ internal fun subtitleName(s: app.aurora.silo.SubtitleTrack): String {
     return listOfNotNull(base, "Forced".takeIf { s.forced }, "CC".takeIf { s.hearingImpaired }).joinToString(" · ")
 }
 
+/** One choice in a list: a row of the player's sheets, for the panels which share its make. */
 @Composable
-fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, toggle: Boolean = false, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, label = if (toggle) "$label, ${if (selected) "on" else "off"}" else null) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(22.dp)) { if (selected) Icon(Icons.check, 16.dp, if (f) G.onFocus else G.ink) }
-            T(label, Type.label, modifier = Modifier.weight(1f, fill = !toggle), color = if (f) G.onFocus else if (selected) G.ink else G.inkDim, maxLines = 2)
-            // A switch says which way it stands: a missing tick alone reads as a plain button.
-            if (toggle) { Gap(w = 16.dp); T(if (selected) "On" else "Off", Type.label, color = if (f) G.onFocusDim else if (selected) G.ink else G.muted) }
-        }
-    }
-}
-
-/** A track with what it is made of on a second line: "English" over "Dolby Digital+ · 5.1 · Default". */
-@Composable
-internal fun TrackRow(label: String, detail: String, selected: Boolean, fr: FocusRequester? = null, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(22.dp)) { if (selected) Icon(Icons.check, 16.dp, if (f) G.onFocus else G.ink) }
-            Column {
-                T(label, Type.label, color = if (f) G.onFocus else if (selected) G.ink else G.inkDim, maxLines = 1)
-                if (detail.isNotEmpty()) T(detail, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1, size = 14.sp)
-            }
-        }
-    }
-}
+fun OptionRow(label: String, selected: Boolean, fr: FocusRequester? = null, toggle: Boolean = false, onClick: () -> Unit) =
+    SheetRow(label, chosen = selected && !toggle, value = if (toggle) (if (selected) "On" else "Off") else null, fr = fr, spoken = if (toggle) "$label, ${if (selected) "on" else "off"}" else if (selected) "$label, chosen" else null, onClick = onClick)
 
 /** Silo's decision codes in plain words. */
 /** The line under Night mode. On a bitstream the app leaves the sound alone, and says where to look instead. */
@@ -2233,109 +2026,9 @@ private fun PausedFace(p: app.aurora.silo.CastMember) {
     }
 }
 
-@Composable
-private fun EpisodesStrip(w: Item, onPick: (String) -> Unit) {
-    val graph = LocalGraph.current
-    val seriesId = w.seriesId ?: return
-    // Every season, not only this one: the chips switch without leaving the player.
-    val seasons = app.aurora.tv.ui.components.rememberLoader(seriesId to "player-seasons") {
-        graph.catalog.seasons(seriesId).sortedBy { if (it.isSpecials) 9999 else it.number }
-    }
-    var season by remember(w.id) { mutableStateOf(w.seasonNumber) }
-    val eps = app.aurora.tv.ui.components.rememberLoader(seriesId to season) { season?.let { graph.catalog.episodes(seriesId, it) } ?: emptyList() }
-    val fr = remember { FocusRequester() }
-    var placed by remember { mutableStateOf(false) }
-    val chip = remember { FocusRequester() }
-    val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(400.dp).background(easedShade(G.artShade, 0.96f)))
-        Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom + 8.dp)) {
-            val list = (seasons.load as? app.aurora.tv.ui.components.Load.Ready)?.value.orEmpty()
-            // The season on show has the focus when the row is entered, from either side.
-            if (list.size > 1) CardRow(Modifier.focusRestorer(chip), state = rememberLazyListState((list.indexOfFirst { it.number == season } - 2).coerceAtLeast(0)), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(list.size) { i ->
-                    val s = list[i]
-                    PillButton(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, active = s.number == season, onClick = { season = s.number }, focusRequester = if (s.number == season) chip else null)
-                }
-            } else T("Season ${w.seasonNumber ?: ""}", Type.title, Modifier.padding(start = G.safeX))
-            Gap(h = 8.dp)
-            when (val l = eps.load) {
-                app.aurora.tv.ui.components.Load.Loading -> Box(Modifier.height(190.dp).padding(start = G.safeX)) { Spinner(28.dp) }
-                is app.aurora.tv.ui.components.Load.Failed -> Row(Modifier.height(190.dp).padding(start = G.safeX), verticalAlignment = Alignment.CenterVertically) {
-                    T("Couldn’t load the episodes.", Type.body); Gap(w = 16.dp)
-                    PillButton("Try again", onClick = eps::retry, focusRequester = fr)
-                    LaunchedEffect(Unit) { fr.focusSoon() }
-                }
-                is app.aurora.tv.ui.components.Load.Ready -> {
-                    val episodes = l.value
-                    val current = episodes.indexOfFirst { it.id == w.id }.let { if (it < 0) 0 else it }
-                    val state = rememberLazyListState(current)
-                    CardRow(Modifier.focusRestorer(fr), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                        itemsIndexed(episodes, key = { _, it -> it.id }) { i, ep ->
-                            val hide = spoilerSafe && spoils(if (ep.seasonNumber == null) ep.copy(seasonNumber = season) else ep, w)
-                            Column(Modifier.width(200.dp)) {
-                                Focusable({ onPick(ep.id) }, Modifier.size(200.dp, 112.dp), focusRequester = if (i == current) fr else null,
-                                    label = "Episode ${ep.episodeNumber ?: ""}, ${ep.title}" + if (ep.id == w.id) ", now playing" else "") {
-                                    Art(ep.stillUrl ?: ep.backdropUrl, Modifier.fillMaxSize(), obscure = hide)
-                                    if (ep.id == w.id) Box(Modifier.align(Alignment.TopStart).padding(8.dp).background(G.accent, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                                        T("Now playing", Type.caption, color = G.onAccent)
-                                    }
-                                    ep.progress?.let { app.aurora.tv.ui.components.ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
-                                }
-                                Gap(h = 8.dp)
-                                T("${ep.episodeNumber ?: ""}. ${ep.title}", Type.label, maxLines = 1)
-                                if (!hide) T(ep.overview.orEmpty(), Type.caption, maxLines = 2)
-                            }
-                        }
-                    }
-                    // Focus goes to the playing episode once; switching season leaves it on the chips.
-                    if (!placed) LaunchedEffect(Unit) { delay(16); fr.focusSoon(); placed = true }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The places to jump to, along the foot of the picture. The film plays on above it. The strip starts
- * on the part playing now, with one before it in sight, and "Now" moves on as the film does.
- */
-@Composable
-private fun ChaptersStrip(stops: Stops, pos: () -> Double, w: Item, tiles: TilePictures?, onPick: (app.aurora.silo.Chapter) -> Unit) {
-    val graph = LocalGraph.current
-    val fr = remember { FocusRequester() }
-    val list = stops.list
-    val now by remember(stops) { derivedStateOf { list.indexOfLast { it.start <= pos() }.coerceAtLeast(0) } }
-    val opened = remember { now }
-    val state = rememberLazyListState((opened - 1).coerceAtLeast(0))
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(320.dp).background(easedShade(G.artShade, 0.94f)))
-        Column(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) {
-            T(if (stops.even) "Jump to" else "Chapters", Type.label, Modifier.padding(start = G.safeX, bottom = 2.dp), color = G.ink, shadow = true)
-            CardRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                itemsIndexed(list, key = { _, c -> c.index }) { i, c ->
-                    val name = c.title.ifBlank { if (stops.even) clock(c.start) else "Chapter ${i + 1}" }
-                    Column(Modifier.width(160.dp)) {
-                        Focusable({ onPick(c) }, Modifier.size(160.dp, 90.dp), focusRequester = if (i == opened) fr else null, label = if (i == now) "$name, playing now" else name) {
-                            StopPicture(c, w, tiles)
-                            if (i == now) Box(Modifier.align(Alignment.TopStart).padding(8.dp).background(G.accent, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                                T("Now", Type.caption, color = G.onAccent)
-                            }
-                        }
-                        Gap(h = 4.dp)
-                        T(name, Type.label, maxLines = 1)
-                        if (!stops.even) T(clock(c.start), Type.caption)
-                    }
-                }
-            }
-            LaunchedEffect(Unit) { delay(16); fr.focusSoon() }
-        }
-    }
-}
-
 /** A chapter's own picture from the server, else the film's picture at that second, else the title's. */
 @Composable
-private fun StopPicture(c: app.aurora.silo.Chapter, w: Item, tiles: TilePictures?) {
+internal fun StopPicture(c: app.aurora.silo.Chapter, w: Item, tiles: TilePictures?) {
     val graph = LocalGraph.current
     val own = graph.catalog.imageUrl(c.thumbnailUrl)
     // A few seconds in: the first frame of a part is often black.

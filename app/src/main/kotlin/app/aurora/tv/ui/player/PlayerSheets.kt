@@ -1,7 +1,6 @@
 package app.aurora.tv.ui.player
 
 import app.aurora.tv.ui.components.CardRow
-import android.view.KeyEvent as AKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyListState
@@ -10,12 +9,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.nativeKeyCode
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +27,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layout
+import app.aurora.tv.ui.components.Art
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,11 +69,8 @@ import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.ui.components.TitleCard
 import app.aurora.tv.ui.components.focusSoon
-import app.aurora.tv.ui.screens.BACKGROUNDS
 import app.aurora.tv.ui.screens.COLOURS
-import app.aurora.tv.ui.screens.PersonChip
 import app.aurora.tv.ui.screens.SIZES
-import app.aurora.tv.ui.screens.SubtitleSample
 import app.aurora.tv.ui.screens.label
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
@@ -82,16 +83,19 @@ import kotlin.math.abs
  * playing, so a change of size, colour, speed or picture is seen and heard as it is made.
  */
 
+/** How far a row's white stands out past its words. A sheet of rows moves out by as much, so the words keep the margin. */
+internal val ROW_BLEED = 12.dp
+
 /** The share of the screen a sheet covers. Subtitles are drawn clear of it. */
 internal const val SHEET_SHARE = 0.66f
 
 @Composable
-internal fun PlayerSheet(height: Dp? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun PlayerSheet(height: Dp? = null, bleed: Dp = 0.dp, lift: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
         // The film's foot darkens into the sheet, so its edge is a fold in the light and not a line.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((height ?: 260.dp) + 56.dp).background(Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 0.05f to G.ground.copy(alpha = 0.10f), 0.12f to G.ground.copy(alpha = 0.44f), 0.20f to G.ground.copy(alpha = 0.78f), 0.32f to G.ground.copy(alpha = 0.92f), 1f to G.ground.copy(alpha = 0.98f))))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier)
-            .padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom), content = content)
+            .padding(start = G.safeX - bleed, end = G.safeX - bleed, bottom = G.safeBottom + lift), content = content)
     }
 }
 
@@ -102,40 +106,37 @@ internal fun Modifier.meltsAtFoot(state: LazyListState): Modifier = graphicsLaye
 }
 
 /**
- * A row that steps through its values between two arrows. Right goes on and Left goes back, and OK goes on too, round
- * to the start. The film shows each step at once. Left on the first value leaves the row, as Left does anywhere else.
+ * The one row of the player's sheets: bare at rest and white in focus, its words on the left and what it stands at on
+ * the right. A tick for the one in use, a value for a row which opens a short list, an arrow for one which leads on.
  */
 @Composable
-internal fun StepRow(label: String, options: List<Pair<String, String>>, value: String, fr: FocusRequester? = null, onPick: (String) -> Unit) {
-    val at = options.indexOfFirst { it.first.equals(value, true) }.coerceAtLeast(0)
-    Focusable({ onPick(options[(at + 1) % options.size].first) }, Modifier.fillMaxWidth().onPreviewKeyEvent { ev ->
-        val by = when (ev.key.nativeKeyCode) { AKey.KEYCODE_DPAD_RIGHT -> 1; AKey.KEYCODE_DPAD_LEFT -> -1; else -> 0 }
-        // The last value stands still under Right: there is nothing beyond this column.
-        val to = options.getOrNull(at + by)
-        if (by == 0 || (by < 0 && to == null)) false else { if (ev.type == KeyEventType.KeyDown && to != null) onPick(to.first); true }
-    }, RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = "$label, ${options[at].second}. Left and Right change it.") { f ->
-        Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else G.fill(0.10f)).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val quiet = if (f) G.onFocusDim else G.muted
-            T(label, Type.label, Modifier.weight(1f), color = if (f) G.onFocus else G.ink, maxLines = 1)
-            Icon(Icons.chevronRight, 14.dp, if (at == 0) quiet.copy(alpha = 0.3f) else quiet, Modifier.graphicsLayer { rotationZ = 180f })
-            T(options[at].second, Type.label, Modifier.width(96.dp), color = if (f) G.onFocus else G.inkDim, maxLines = 1, align = TextAlign.Center)
-            Icon(Icons.chevronRight, 14.dp, if (at == options.lastIndex) quiet.copy(alpha = 0.3f) else quiet)
+internal fun SheetRow(
+    label: String, detail: String = "", chosen: Boolean = false, value: String? = null, opens: Boolean = false, icon: ImageVector? = null,
+    fr: FocusRequester? = null, spoken: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
+    Focusable(onClick, modifier.fillMaxWidth(), RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
+        Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).heightIn(min = 40.dp).padding(horizontal = ROW_BLEED, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(label, Type.label, color = if (f) G.onFocus else G.ink, maxLines = if (detail.isEmpty()) 2 else 1)
+                if (detail.isNotEmpty()) T(detail, Type.caption, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)
+            }
+            val ink = if (f) G.onFocus else G.ink
+            if (value != null) { Gap(w = 16.dp); T(value, Type.label, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1) }
+            if (chosen) { Gap(w = 12.dp); Icon(Icons.check, 18.dp, ink) }
+            if (icon != null) { Gap(w = 12.dp); Icon(icon, 16.dp, if (f) G.onFocusDim else G.inkDim) }
+            if (opens) { Gap(w = 8.dp); Icon(Icons.chevronRight, 14.dp, if (f) G.onFocusDim else G.muted) }
         }
     }
 }
 
-/** A row of the same make which opens something. */
 @Composable
-private fun OpenRow(label: String, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(G.rCard), scale = 1f, ring = false) { f ->
-        Row(Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else G.fill(0.10f)).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(label, Type.label, Modifier.weight(1f), color = if (f) G.onFocus else G.ink, maxLines = 1)
-            Icon(Icons.chevronRight, 14.dp, if (f) G.onFocusDim else G.muted)
-        }
-    }
-}
+private fun SheetHead(text: String) { T(text, Type.title, Modifier.padding(start = ROW_BLEED), maxLines = 1); Gap(h = 8.dp) }
 
-/** Subtitles, sound, and how subtitles look, side by side under the film. */
+/**
+ * Subtitles, sound, and how subtitles look, side by side under the film. The arrows only ever move. OK picks, and a
+ * pick shows on the film at once and leaves the sheet where it is. Size, colour and what stands behind the words open
+ * as a short list in their own column: [list] says which. Back closes that list, and then the sheet.
+ */
 @Composable
 internal fun AudioSubtitlePanel(
     started: StartedPlayback?, current: SubtitleTrack?, demoSubs: Boolean = false, online: Boolean = false, audioPick: Int? = null, onFind: () -> Unit = {},
@@ -144,6 +145,7 @@ internal fun AudioSubtitlePanel(
     /** The subtitle language picked last here, and the one the profile asks for: the row to stand on when none is on. */
     lastLanguage: String? = null, myLanguage: String? = null,
     style: SubtitleStyle = SubtitleStyle(), onStyle: (SubtitleStyle) -> Unit = {},
+    list: String? = null, onList: (String?) -> Unit = {}, onLook: (Boolean) -> Unit = {},
     onAudio: (Int) -> Unit, onSubtitle: (SubtitleTrack?) -> Unit,
 ) {
     val fr = remember { FocusRequester() }
@@ -158,68 +160,87 @@ internal fun AudioSubtitlePanel(
     // The order holds while the sheet is open, so no row moves away from under the focus.
     val lead = remember(subs) { subs.firstOrNull { it.trackId == current?.trackId } ?: likelySubtitle(subs, lastLanguage, myLanguage) }
     val rows = remember(subs, lead) { (listOfNotNull(lead) + subs.filter { it.trackId != lead?.trackId }).let { l -> l.zip(plainNames(l)) } }
+    // Each column is entered on the row in use, and again on the row it was left from.
+    val heard = remember { FocusRequester() }
     val audioList = rememberLazyListState((activeAudio - 3).coerceAtLeast(0))
     val subList = rememberLazyListState()
-    PlayerSheet(SHEET_H) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            Column(Modifier.width(276.dp).fillMaxHeight()) {
-                T("Subtitles", Type.title); Gap(h = 8.dp)
-                OptionRow("Off", current == null, if (lead == null) fr else null) { onSubtitle(null) }
+    // Three equal columns. The words of each stand on one line with its heading.
+    PlayerSheet(SHEET_H, bleed = ROW_BLEED) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().focusRestorer(fr).focusGroup()) {
+                SheetHead("Subtitles")
+                val of = rows.size + 1
+                SheetRow("Off", chosen = current == null, fr = if (lead == null) fr else null, spoken = spokenChoice("Off", current == null, 0, of)) { onSubtitle(null) }
                 LazyColumn(Modifier.weight(1f, fill = false).meltsAtFoot(subList), state = subList, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(top = 2.dp)) {
                     items(rows.size) { i ->
                         val (s, name) = rows[i]
-                        TrackRow(name, subtitlePlainly(s), current?.trackId == s.trackId, if (i == 0) fr else null) { onSubtitle(s) }
+                        val on = current?.trackId == s.trackId
+                        val plainly = subtitlePlainly(s)
+                        SheetRow(name, plainly, on, fr = if (i == 0) fr else null, spoken = spokenChoice(listOf(name, plainly).filter { it.isNotEmpty() }.joinToString(", "), on, i + 1, of)) { onSubtitle(s) }
                     }
                 }
                 // Always in sight under the list, however many languages stand above it.
-                if (online || demoSubs) { Gap(h = 2.dp); LinkRow("Find subtitles online", Icons.search, onFind) }
+                if (online || demoSubs) { Gap(h = 2.dp); SheetRow("Find subtitles online", icon = Icons.search, onClick = onFind) }
                 // Why there is nothing more to find: the server, not the TV, fetches subtitles (0.47).
-                else T(MORE_SUBS_OFF, Type.caption, Modifier.padding(top = 8.dp, start = 12.dp), color = G.inkDim, maxLines = 3)
+                else T(MORE_SUBS_OFF, Type.caption, Modifier.padding(top = 8.dp, start = ROW_BLEED, end = ROW_BLEED), color = G.inkDim, maxLines = 3)
             }
-            Column(Modifier.width(276.dp)) {
-                T("Sound", Type.title); Gap(h = 8.dp)
-                if (audio.isEmpty()) T("Original", Type.meta)
+            Column(Modifier.weight(1f).focusRestorer(heard).focusGroup()) {
+                SheetHead("Sound")
+                if (audio.isEmpty()) T("Original", Type.meta, Modifier.padding(start = ROW_BLEED))
                 LazyColumn(Modifier.meltsAtFoot(audioList), state = audioList, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(audio.size) { i ->
                         val a = audio[i]
                         val described = listOfNotNull(a.title).any { t -> AUDIO_DESCRIPTION.containsMatchIn(t) }
                         val original = started?.watch?.originalLanguage?.let { o -> a.language?.let { l -> sameLang(o, l) } } == true
-                        val label = listOfNotNull(langName(a.language).takeIf { described } ?: TrackNames.plainTitle(a.title) ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described }).joinToString(" · ")
-                        TrackRow(label.ifBlank { "Track ${i + 1}" }, audioPlainly(a), i == activeAudio, null) { if (i != activeAudio) onAudio(i) }
+                        val label = listOfNotNull(langName(a.language).takeIf { described } ?: TrackNames.plainTitle(a.title) ?: langName(a.language), "Original".takeIf { original && !described }, "Audio description".takeIf { described }).joinToString(" · ").ifBlank { "Track ${i + 1}" }
+                        val plainly = audioPlainly(a)
+                        SheetRow(label, plainly, i == activeAudio, fr = if (i == activeAudio) heard else null, spoken = spokenChoice(listOf(label, plainly).filter { it.isNotEmpty() }.joinToString(", "), i == activeAudio, i, audio.size)) { if (i != activeAudio) onAudio(i) }
                     }
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("How they look", Type.title)
-                // The style itself, at the size the film shows it, over the film's own colour from dark to lit.
-                Box(Modifier.fillMaxWidth().height(58.dp).background(G.artShade, RoundedCornerShape(G.rCard))
-                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(app.aurora.tv.ui.theme.Aura.accent.copy(alpha = 0.08f), app.aurora.tv.ui.theme.Aura.accent.copy(alpha = 0.6f))), RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
-                    SubtitleSample(style, "Like this")
+            // While this column has the focus the film shows a line in this look, so each pick is seen where it counts.
+            val looks = remember { Look.entries.associateWith { FocusRequester() } }
+            val here = remember { FocusRequester() }
+            val open = Look.entries.firstOrNull { it.name == list }
+            Column(Modifier.weight(1f).onFocusChanged { onLook(it.hasFocus) }.focusRestorer(if (open == null) looks.getValue(Look.Size) else here).focusGroup()) {
+                /** The list which was open last: its row takes the focus back. */
+                var from by remember { mutableStateOf<Look?>(null) }
+                SheetHead(open?.label ?: "How they look")
+                if (open == null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Look.entries.forEach { l ->
+                            val now = l.options.label(l.of(style))
+                            SheetRow(l.label, value = now, opens = true, fr = looks.getValue(l), spoken = "${l.label}, $now") { from = l; onList(l.name) }
+                        }
+                        if (onTiming != null) SheetRow("Too early or too late?", opens = true, onClick = onTiming)
+                    }
+                    LaunchedEffect(Unit) { from?.let { looks.getValue(it).focusSoon() }; from = null }
+                } else {
+                    val at = open.options.indexOfFirst { it.first.equals(open.of(style), true) }.coerceAtLeast(0)
+                    val state = rememberLazyListState((at - 3).coerceAtLeast(0))
+                    LazyColumn(Modifier.meltsAtFoot(state), state = state, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(open.options.size) { i ->
+                            val (key, name) = open.options[i]
+                            SheetRow(name, chosen = i == at, fr = if (i == at) here else null, spoken = spokenChoice(name, i == at, i, open.options.size)) { onStyle(open.to(style, key)) }
+                        }
+                    }
+                    LaunchedEffect(open) { here.focusSoon() }
                 }
-                StepRow("Size", SIZES, style.fontSize) { onStyle(style.copy(fontSize = it)) }
-                StepRow("Colour", COLOURS, style.fontColor) { onStyle(style.copy(fontColor = it)) }
-                StepRow("Behind", BEHIND, style.backgroundStyle) { b -> onStyle(style.copy(backgroundStyle = b, textOutline = b == "outline")) }
-                if (onTiming != null) OpenRow("Too early or too late?", onTiming)
             }
         }
     }
     LaunchedEffect(Unit) { fr.focusSoon() }
+    DisposableEffect(Unit) { onDispose { onLook(false) } }
+}
+
+/** What of a subtitle's look is changed over the film. The rest waits in Settings. */
+private enum class Look(val label: String, val options: List<Pair<String, String>>, val of: (SubtitleStyle) -> String, val to: (SubtitleStyle, String) -> SubtitleStyle) {
+    Size("Size", SIZES, { it.fontSize }, { s, v -> s.copy(fontSize = v) }),
+    Colour("Colour", COLOURS, { it.fontColor }, { s, v -> s.copy(fontColor = v) }),
+    Behind("Behind the words", listOf("box" to "Dark box", "shadow" to "Shadow", "outline" to "Outline", "none" to "Nothing"), { it.backgroundStyle }, { s, v -> s.copy(backgroundStyle = v, textOutline = v == "outline") }),
 }
 
 internal val SHEET_H = 306.dp
-private val BEHIND = listOf("box" to "Dark box", "shadow" to "Shadow", "outline" to "Outline", "none" to "Nothing")
-
-/** A row which leads somewhere else: its icon stands where a chosen row has its tick. */
-@Composable
-private fun LinkRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(G.rSmall), scale = 1f, ring = false) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(22.dp)) { Icon(icon, 16.dp, if (f) G.onFocus else G.inkDim) }
-            T(label, Type.label, color = if (f) G.onFocus else G.inkDim, maxLines = 1)
-        }
-    }
-}
-
 /** Track titles that mark a described-video mix. Silo has no flag for it, so the name decides. */
 private val AUDIO_DESCRIPTION = Regex("""\b(audio[ -]?descri|described video|descriptive|AD)\b""", RegexOption.IGNORE_CASE)
 
@@ -285,7 +306,8 @@ internal fun PlaybackPanel(
     }
     val open = part.takeIf { it in parts } ?: PlaybackPart.Speed
     val gap = Arrangement.spacedBy(8.dp)
-    PlayerSheet {
+    // Higher by a line, so what a pick answers at the foot of the screen covers none of its words.
+    PlayerSheet(lift = 20.dp) {
         CardRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             items(parts.size) { i ->
                 val p = parts[i]
@@ -319,7 +341,7 @@ internal fun PlaybackPanel(
                 PlaybackPart.Sound -> {
                     Row(horizontalArrangement = gap) {
                         VoiceShape.names.forEachIndexed { i, n -> PillButton(n, active = e.voices == i, onClick = { onVoices(i) }, focusRequester = if (e.voices == i) choice else null) }
-                        PillButton(if (e.nightMode) "Night mode on" else "Night mode", Icons.moon, active = e.nightMode, onClick = onNight)
+                        PillButton(if (e.nightMode) "Night mode on" else "Night mode", Icons.moon.takeIf { !e.nightMode }, active = e.nightMode, onClick = onNight)
                     }
                     note(if (e.speedLocked) nightModeHelp(true) else "Raises speech over music and effects. Night mode softens loud moments. Both last until you leave this title.")
                 }
@@ -370,7 +392,8 @@ internal fun PlaybackPanel(
                 PlaybackPart.Stream -> {
                     val st = e.stats
                     val facts = listOfNotNull(
-                        formats.takeIf { it.isNotEmpty() }?.let { "Carries" to it.joinToString(" · ") },
+                        // How it plays stands on the tab already.
+                        formats.filter { it != "Direct play" }.takeIf { it.isNotEmpty() }?.let { "Carries" to it.joinToString(" · ") },
                         plan?.let { "Delivery" to it.deliveryLabel },
                         started?.takeIf { it.swapped }?.let { "Version" to app.aurora.silo.lounge.PickedFile.note(app.aurora.tv.ui.screens.versionLabel(it.version, length = false), app.aurora.tv.ui.screens.versionLabel(it.playing, length = false), it.pickRefused) },
                         plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
@@ -388,7 +411,7 @@ internal fun PlaybackPanel(
                             Column(Modifier.weight(1f)) {
                                 side.forEach { (k, v) ->
                                     Row(Modifier.padding(vertical = 2.dp)) {
-                                        T(k, Type.meta, Modifier.width(110.dp), color = G.inkDim)
+                                        T(k, Type.meta, Modifier.width(136.dp), color = G.inkDim, maxLines = 1)
                                         T(v, Type.meta, color = G.ink, maxLines = 2)
                                     }
                                 }
@@ -396,7 +419,7 @@ internal fun PlaybackPanel(
                         }
                     }
                     Gap(h = 8.dp)
-                    OptionRow("Keep live stream figures in the corner while you watch", live, choice, toggle = true, onClick = onLive)
+                    Box(Modifier.runsOut(ROW_BLEED)) { OptionRow("Keep live stream figures in the corner while you watch", live, choice, toggle = true, onClick = onLive) }
                 }
                 PlaybackPart.Report -> {
                     PillButton("Report a problem with this title", Icons.flag, onClick = { onReport?.invoke() }, focusRequester = choice)
@@ -412,7 +435,7 @@ internal fun PlaybackPanel(
 @Composable
 private fun PartTab(label: String, value: String, open: Boolean, fr: FocusRequester, choice: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
     // Down is the tab's own rule: on the row it would sit outside the row's focus group and never be asked.
-    Focusable(onClick, Modifier.focusProperties { down = choice }, RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, onFocus = { if (it) onFocus() }) { f ->
+    Focusable(onClick, Modifier.focusProperties { down = choice }, CircleShape, scale = 1f, ring = false, focusRequester = fr, onFocus = { if (it) onFocus() }) { f ->
         Column(Modifier.background(when { f -> G.focus; open -> G.fill(0.2f); else -> Color.Transparent }).padding(horizontal = 16.dp).height(48.dp), verticalArrangement = Arrangement.Center) {
             T(label, Type.label, color = if (f) G.onFocus else if (open) G.ink else G.inkDim, maxLines = 1)
             if (value.isNotEmpty()) T(value, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
@@ -430,7 +453,7 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
     PlayerSheet {
         if (carryOn.isNotEmpty()) {
             T("Continue Watching", Type.title); Gap(h = 4.dp)
-            CardRow(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
+            CardRow(Modifier.runsOut(), contentPadding = PaddingValues(vertical = 8.dp, horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 itemsIndexed(carryOn, key = { _, it -> it.id }) { i, it ->
                     Box(if (i == 0) Modifier.focusRequester(first) else Modifier) { TitleCard(it, onClick = { onItem(it) }) }
                 }
@@ -438,12 +461,33 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
         }
         if (cast.isNotEmpty()) {
             Gap(h = 8.dp); T("Cast", Type.title); Gap(h = 4.dp)
-            CardRow(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                itemsIndexed(cast, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p ->
-                    Box(if (i == 0 && carryOn.isEmpty()) Modifier.focusRequester(first) else Modifier) { PersonChip(p) { onPerson(p) } }
-                }
+            CardRow(Modifier.runsOut(), contentPadding = PaddingValues(vertical = 8.dp, horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                itemsIndexed(cast, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p -> Face(p, if (i == 0 && carryOn.isEmpty()) first else null) { onPerson(p) } }
             }
         }
     }
     LaunchedEffect(Unit) { first.focusSoon() }
+}
+
+/** A row inside a sheet's margins which runs on past both of them: to the edges of the screen, or by [by]. */
+private fun Modifier.runsOut(by: Dp = G.safeX): Modifier = layout { m, c ->
+    val out = by.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.maxWidth + out * 2, maxWidth = c.maxWidth + out * 2))
+    layout(c.maxWidth, p.height) { p.place(-out, 0) }
+}
+
+/** One of the cast: the face on the heading's own edge, and the whole name under it, on two lines where it needs them. */
+@Composable
+private fun Face(p: CastMember, fr: FocusRequester?, onClick: () -> Unit) {
+    Column(Modifier.width(112.dp)) {
+        Focusable(onClick, Modifier.size(72.dp), CircleShape, scale = 1f, focusRequester = fr, label = listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", ")) {
+            Box(Modifier.fillMaxSize().background(G.fill(0.14f)), contentAlignment = Alignment.Center) {
+                if (p.photoUrl != null) Art(p.photoUrl, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+                else T(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), Type.title, color = G.ink)
+            }
+        }
+        Gap(h = 8.dp)
+        T(p.name, Type.label, color = G.ink, maxLines = 2)
+        if (p.character.isNotBlank()) T(p.character, Type.caption, color = G.inkDim, maxLines = 1)
+    }
 }
