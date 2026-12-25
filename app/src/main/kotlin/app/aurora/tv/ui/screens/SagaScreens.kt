@@ -141,10 +141,10 @@ fun SagasScreen(directors: Boolean = false, actors: Boolean = false) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Spinner(36.dp); Gap(h = 12.dp); T(if (actors) "Finding your actors" else if (directors) "Finding your directors" else "Finding the roads on your server", Type.body) }
             }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Centered {
-                if (actors) EmptyNote("No actors to follow yet", "An actor shows here once your server holds two of their best-known films: De Niro, Streep, Pacino, Blanchett and seventy more.")
-                else if (directors) EmptyNote("No directors to follow yet", "A director shows here once your server holds two of their films: Scorsese, Tarantino, Nolan, Spielberg and fifty more.")
-                else EmptyNote("No sagas on your server yet", "A saga shows here once your server holds two of its titles: Marvel, Star Wars, Bond, Harry Potter and thirty more.")
+            is Load.Ready -> if (l.value.isEmpty()) {
+                if (actors) app.aurora.tv.ui.components.EmptySpot("No actors to follow yet", "An actor shows here once your server holds two of their best-known films: De Niro, Streep, Pacino, Blanchett and seventy more.", app.aurora.tv.ui.components.Icons.person)
+                else if (directors) app.aurora.tv.ui.components.EmptySpot("No directors to follow yet", "A director shows here once your server holds two of their films: Scorsese, Tarantino, Nolan, Spielberg and fifty more.", app.aurora.tv.ui.components.Icons.film)
+                else app.aurora.tv.ui.components.EmptySpot("No sagas on your server yet", "A saga shows here once your server holds two of its titles: Marvel, Star Wars, Bond, Harry Potter and thirty more.", app.aurora.tv.ui.components.Icons.film)
             } else {
                 val roads = l.value
                 LazyVerticalGrid(
@@ -244,7 +244,7 @@ fun SagaScreen(id: String) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val saga = remember(id, graph.demo) { graph.catalog.roadOf(id) }
-    if (saga == null) { Box(Modifier.fillMaxSize().background(G.ground)) { Centered { EmptyNote("Nothing here", "This is not a saga, a director, an actor or a prize ${Brand.NAME} knows.") } }; return }
+    if (saga == null) { Box(Modifier.fillMaxSize().background(G.ground)) { app.aurora.tv.ui.components.EmptySpot("Nothing here", "This is not a saga, a director, an actor or a prize ${Brand.NAME} knows.", app.aurora.tv.ui.components.Icons.film) }; return }
     val tint = saga.tint
     val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
     val loader = rememberLoader(Triple("saga", id, Triple(graph.store.profile?.id, graph.demo, graph.homeTick))) { if (saga.person) Directors.road(graph.catalog, saga) else Sagas.road(graph.catalog, saga) }
@@ -266,11 +266,11 @@ fun SagaScreen(id: String) {
             is Load.Ready -> {
                 // A director's road already holds the films the server credits beyond the table.
                 val road = remember(l.value, byStory) { if (saga.person) l.value else Sagas.road(saga, l.value.stops.mapNotNull { it.item }, byStory) }
-                if (road.owned == 0) Centered {
-                    if (saga.person) EmptyNote("No ${saga.name} films on your server", "None of the ${saga.titles.size} films in the list are here yet.")
-                    else if (saga.best) EmptyNote("None of the ${saga.name.lowercase()} on your server", "The critics’ ${saga.titles.size} favourites of the year. None are here yet.")
-                    else if (saga.award) EmptyNote("No ${saga.name.lowercase()} on your server", "None of the ${saga.titles.size} winners are here yet.")
-                    else EmptyNote("${saga.name} is not on your server", "None of its ${saga.titles.size} titles are here yet.")
+                if (road.owned == 0) {
+                    if (saga.person) app.aurora.tv.ui.components.EmptySpot("No ${saga.name} films on your server", "None of the ${saga.titles.size} films in the list are here yet.", app.aurora.tv.ui.components.Icons.film)
+                    else if (saga.best) app.aurora.tv.ui.components.EmptySpot("None of the ${saga.name.lowercase()} on your server", "The critics’ ${saga.titles.size} favourites of the year. None are here yet.", app.aurora.tv.ui.components.Icons.film)
+                    else if (saga.award) app.aurora.tv.ui.components.EmptySpot("No ${saga.name.lowercase()} on your server", "None of the ${saga.titles.size} winners are here yet.", app.aurora.tv.ui.components.Icons.film)
+                    else app.aurora.tv.ui.components.EmptySpot("${saga.name} is not on your server", "None of its ${saga.titles.size} titles are here yet.", app.aurora.tv.ui.components.Icons.film)
                 }
                 else {
                     val next = road.next

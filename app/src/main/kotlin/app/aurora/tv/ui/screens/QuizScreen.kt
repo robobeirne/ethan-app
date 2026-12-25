@@ -87,7 +87,7 @@ fun QuizScreen() {
                 val qs = l.value
                 val q = qs.getOrNull(index)
                 when {
-                    qs.size < 3 -> Centered { EmptyNote("Not enough films for a quiz yet", "Quiz Night writes its questions from the films on your server. It needs a few more of them.") }
+                    qs.size < 3 -> app.aurora.tv.ui.components.EmptySpot("Not enough films for a quiz yet", "Quiz Night writes its questions from the films on your server. It needs a few more of them.", app.aurora.tv.ui.components.Icons.film)
                     q == null -> {
                         LaunchedEffect(seed) { if (score > graph.settings.quizBest) graph.settings.quizBest = score; again.focusSoon() }
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

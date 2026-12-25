@@ -350,6 +350,8 @@ object Lift {
     @Volatile var billed: androidx.compose.ui.geometry.Rect? = null
     /** Where the title page in view shows its lettering. Empty from the press until that page has its words. */
     var landing by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    /** The lettering is on its way: the page it left shows its own no longer, so the title is never there twice. */
+    var aloft by mutableStateOf(false)
     /** How far a journey has come, so one that is turned back halfway starts from where the picture is. Null when none is under way. */
     @Volatile var midway: Float? = null
     private val origins = HashMap<String, TransformOrigin>()
@@ -528,6 +530,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
     // Where the page's own lettering stands. Kept, for the way back: the page is gone by then.
     val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     Lift.landing?.let { spot[0] = it }
+    androidx.compose.runtime.DisposableEffect(Unit) { Lift.aloft = logo != null && fly.logoFrom != null; onDispose { Lift.aloft = false } }
     LaunchedEffect(Unit) {
         val beat = tween<Float>(Lift.FLY_MS, easing = FastOutSlowInEasing)
         if (out) {
@@ -535,12 +538,12 @@ private fun Flying(fly: Lift.Flight, out: Boolean) {
             way.animateTo(1f, beat) { Lift.midway = value }
             // The lettering stays on the picture until the page has its own. Never a page without a title.
             if (logo != null) kotlinx.coroutines.withTimeoutOrNull(HOLD_MS) { androidx.compose.runtime.snapshotFlow { Lift.landing }.first { it != null } }
-            Lift.midway = null
+            Lift.midway = null; Lift.aloft = false
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         } else {
             if (seen.value < 1f) seen.animateTo(1f, tween(Lift.FLY_SEAM_MS))
             way.animateTo(0f, beat) { Lift.midway = value }
-            Lift.midway = null
+            Lift.midway = null; Lift.aloft = false
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         }
         there.value = true

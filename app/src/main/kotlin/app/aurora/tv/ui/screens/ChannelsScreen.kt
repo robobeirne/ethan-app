@@ -93,8 +93,8 @@ fun ChannelsScreen() {
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready -> {
                 val channels = l.value
-                if (channels.isEmpty()) Centered {
-                    EmptyNote("Not enough films for channels yet", "A channel needs six films of a kind. Add more films to Silo and the channels fill themselves.")
+                if (channels.isEmpty()) {
+                    app.aurora.tv.ui.components.EmptySpot("Not enough films for channels yet", "A channel needs six films of a kind. Add more films to Silo and the channels fill themselves.", app.aurora.tv.ui.components.Icons.tv)
                 } else {
                     val tuned = remember(channels, now) { channels.map { Channels.tune(it, now) } }
                     val at = sel.coerceIn(0, channels.lastIndex)

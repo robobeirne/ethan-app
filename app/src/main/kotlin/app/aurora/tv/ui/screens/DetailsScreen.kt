@@ -1276,8 +1276,8 @@ private fun HiddenPlot(onShow: () -> Unit) {
 
 /** The whole synopsis in a side panel. Up and Down scroll it; OK or Back closes it. */
 @Composable
-private fun SynopsisPanel(item: Item?, episode: Item?, onClose: () -> Unit) {
-    app.aurora.tv.ui.components.SideShade(item != null, 470.dp)
+private fun SynopsisPanel(item: Item?, episode: Item?, onClose: () -> Unit) = app.aurora.tv.ui.components.Side.Panel {
+    app.aurora.tv.ui.components.Side.Ground(item != null, 470.dp)
     androidx.compose.animation.AnimatedVisibility(item != null, Modifier.fillMaxSize(), enter = app.aurora.tv.ui.components.sideIn(), exit = app.aurora.tv.ui.components.sideOut()) {
         val it = item ?: return@AnimatedVisibility
         val close = remember { FocusRequester() }

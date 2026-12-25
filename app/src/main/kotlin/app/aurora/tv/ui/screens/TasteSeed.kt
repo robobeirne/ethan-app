@@ -159,7 +159,7 @@ fun TasteSeedScreen() {
             when (val l = loader.load) {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-                is Load.Ready -> if (shown.isEmpty()) Centered { EmptyNote("Nothing to pick from yet", "Silo needs a few titles in your libraries first.") } else {
+                is Load.Ready -> if (shown.isEmpty()) app.aurora.tv.ui.components.EmptySpot("Nothing to pick from yet", "Silo needs a few titles in your libraries first.", app.aurora.tv.ui.components.Icons.film) else {
                     LazyVerticalGrid(GridCells.Fixed(COLUMNS), Modifier.padding(start = G.contentX - 8.dp, end = G.safeX - 8.dp),
                         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 60.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

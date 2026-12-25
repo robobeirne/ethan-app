@@ -201,6 +201,12 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val firstChip = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
+    val nav = app.aurora.tv.ui.nav.LocalNav.current
+    /** Clear goes away with the filters it cleared: focus lands on the first chip. */
+    fun clear() {
+        update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId, preset = f.preset))
+        scope.launch { firstChip.focusSoon() }
+    }
 
     val fx = (facets.load as? Load.Ready<Facets>)?.value ?: Facets()
     // Score sorts the server can't fill are left out: a Tomatometer sort with no scores is just A to Z.
@@ -232,11 +238,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(sortChipLabel(f.sort, sorts.firstOrNull { it.first == f.sort }?.second ?: "Sort", f.flip), true, Icons.sort) { open = "sort" }
             // One press turns the sort round: newest to oldest, highest to lowest.
             if (f.sort != "random") Chip(if (f.flip) "Turn round: ${directionLabels(f.sort).first.lowercase()}" else "Turn round: ${directionLabels(f.sort).second.lowercase()}", false) { update(f.copy(flip = !f.flip)) }
-            if (f.activeCount > 0) Chip("Clear", false, Icons.close) {
-                update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId, preset = f.preset))
-                // Clear goes away with the filters it cleared: hand focus to the first chip.
-                scope.launch { firstChip.focusSoon() }
-            }
+            if (f.activeCount > 0) Chip("Clear", false, Icons.close) { clear() }
         }
         // Heading and chips stay put while results reload, so focus on a chip survives every filter change.
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
@@ -255,7 +257,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                     Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
                     is Load.Ready -> if (l.value.items.isEmpty()) {
-                        EmptyNote("Nothing matches", if (coverageNote != null) "Try another score, loosen a filter or press Clear." else "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 32.dp))
+                        app.aurora.tv.ui.components.EmptyPage("Nothing matches", if (coverageNote != null) "Try another score, or start afresh." else "Loosen a filter, or start afresh.", Icons.funnel,
+                            if (f.activeCount > 0) "Clear filters" else "Go back", Modifier.padding(start = G.contentX, top = 16.dp), grab = false) { if (f.activeCount > 0) clear() else nav.back() }
                     } else Row(Modifier.fillMaxSize()) {
                         val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(cursor = c)) }
                         PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = shownScore?.let { field -> { item: Item -> scoreCaption(item, field) } }, onNearEnd = paged::more)
@@ -341,7 +344,7 @@ fun PersonScreen(id: String, name: String) {
                     Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 24.dp)) { Spinner(28.dp) }
                     is Load.Failed -> ErrorPanel(l.error, credits::retry)
                     is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = 24.dp)) {
-                        EmptyNote("None of their work is on your server", "Search finds titles your server could fetch.")
+                        app.aurora.tv.ui.components.EmptyPage("None of their work is on your server", "Search finds titles your server could fetch.", app.aurora.tv.ui.components.Icons.search, "Open Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
                     } else {
                         Column {
                             Row(Modifier.padding(start = G.contentX, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

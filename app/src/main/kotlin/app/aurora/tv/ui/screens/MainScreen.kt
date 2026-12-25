@@ -486,7 +486,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
-                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp).size(16.dp).background(G.ink, CircleShape), contentAlignment = Alignment.Center) {
+                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-8).dp).size(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape), contentAlignment = Alignment.Center) {
                         T(if (unread > 9) "9+" else "$unread", Type.caption, color = G.ground, size = 9.sp, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
@@ -1013,9 +1013,8 @@ private fun HomeTab() {
             val sections = remember(base, roads, dropped, own) {
                 withRowsAfterResume(base, listOfNotNull(nextFilmRow(app.aurora.silo.lounge.NextFilms.offers(roads, dropped))) + own)
             }
-            if (sections.all { it.items.isEmpty() }) Centered {
-                EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here.")
-            } else {
+            if (sections.all { it.items.isEmpty() }) app.aurora.tv.ui.components.EmptySpot("Nothing here yet", "Add films and series to Silo and they will show up here.", app.aurora.tv.ui.components.Icons.film, "Look again", grab = false) { loader.retry() }
+            else {
                 val bill = remember(tonight, day) { tonight?.let { tonightBill(it, day, app.aurora.tv.ui.theme.Today.time) }.orEmpty() }
                 // Pictures for the tiles that own none: from the foot of the page, so none stands twice on one screen.
                 val pool = remember(sections) { sections.filter { !it.isResumeRow && !it.isNextUpRow }.asReversed().flatMap { it.items.asReversed() }.mapNotNull { if (it.isEpisode) null else it.backdropUrl }.distinct().take(24) }
@@ -1193,9 +1192,8 @@ private fun LibraryTab(kind: String) {
         if (tab == LibraryTabs.HOME) when (val l = loader.load) {
             Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-            is Load.Ready -> if (l.value.rows.isEmpty()) Centered {
-                EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
-            } else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word,
+            is Load.Ready -> if (l.value.rows.isEmpty()) app.aurora.tv.ui.components.EmptySpot(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.", app.aurora.tv.ui.components.Icons.film, "Look again", grab = false) { RowsMemo.expire(); loader.retry() }
+            else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word,
                 // Straight to every title, before the genres (0.47).
                 extraButton = { PillButton("All ${word.lowercase()}", Icons.grid, onClick = { picked = true; away = LibraryTabs.ALL; tab = LibraryTabs.ALL }) },
                 strip = l.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> { restore, onTile -> DoorStrip("Genres", g, word, restore, onTile) { nav.go(it.target) } } },
@@ -1249,6 +1247,14 @@ fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, focusOn: String?, req
     }
 }
 
+/** A tab with nothing to show yet, and the way to what the library does hold. */
+@Composable
+private fun EmptyTab(kind: String, id: String) {
+    val nav = LocalNav.current
+    val (head, line) = LibraryTabs.empty(kind, id)
+    app.aurora.tv.ui.components.EmptySpot(head, line, if (kind == "movies") Icons.film else Icons.tv, if (kind == "movies") "All films" else "All series", grab = false) { nav.wantLibraryTab = LibraryTabs.ALL }
+}
+
 /** Continue: every title started, the one watched last first. */
 @Composable
 private fun ContinueGrid(kind: String) {
@@ -1260,7 +1266,7 @@ private fun ContinueGrid(kind: String) {
     when (val l = loader.load) {
         Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> if (l.value.isEmpty()) LibraryTabs.empty(kind, LibraryTabs.CONTINUE).let { (head, line) -> Centered { EmptyNote(head, line) } }
+        is Load.Ready -> if (l.value.isEmpty()) EmptyTab(kind, LibraryTabs.CONTINUE)
             else PosterGrid(null, l.value, { loader.retry() }, topPad = 0.dp, caption = { tabCaption(it, LibraryTabs.CONTINUE) })
     }
 }
@@ -1282,7 +1288,7 @@ private fun TabGrid(kind: String, id: String) {
     when (val l = loader.load) {
         Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> if (l.value.second.items.isEmpty()) LibraryTabs.empty(kind, id).let { (head, line) -> Centered { EmptyNote(head, line) } } else {
+        is Load.Ready -> if (l.value.second.items.isEmpty()) EmptyTab(kind, id) else {
             val (asked, page) = l.value
             val paged = rememberPaged("tab|$kind|$id|$apart|${asked.sort}", page) { c -> graph.catalog.query(asked.copy(cursor = c)) }
             PosterGrid(null, paged.items, { PagedCache.clear(); loader.retry() }, topPad = 0.dp, caption = { tabCaption(it, id) }, onNearEnd = paged::more)
@@ -1304,7 +1310,7 @@ private fun ForYouGrid(kind: String) {
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> {
             val (taste, items) = l.value
-            if (items.isEmpty()) LibraryTabs.empty(kind, LibraryTabs.FOR_YOU).let { (head, line) -> Centered { EmptyNote(head, line) } }
+            if (items.isEmpty()) EmptyTab(kind, LibraryTabs.FOR_YOU)
             else PosterGrid(null, items, { graph.forgetDiscovery(); loader.retry() }, topPad = 0.dp, caption = { taste.match(it)?.let { m -> "$m% match" } })
         }
     }
@@ -1551,6 +1557,7 @@ fun matchesKind(type: String, kind: String): Boolean = when (kind) {
 @Composable
 private fun MyListTab() {
     val graph = LocalGraph.current
+    val nav = LocalNav.current
     var sort by rememberSaveable { mutableStateOf("added") }
     // The order the saved titles were last in: the Saved chip comes back to it from Watched or Collections.
     var listSort by rememberSaveable { mutableStateOf("added") }
@@ -1618,7 +1625,7 @@ private fun MyListTab() {
                     Load.Loading -> RowsSkeleton()
                     is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
                     is Load.Ready -> if (l.value.isEmpty()) {
-                        Centered { EmptyNote("Your list is empty", "Hold OK on any title, or press My List on its page, to save it here.") }
+                        app.aurora.tv.ui.components.EmptySpot("Your list is empty", "Hold OK on any title, or press My List on its page, to save it here.", app.aurora.tv.ui.components.Icons.bookmark, "Find something to watch", grab = false) { nav.home(Tab.Home) }
                     } else {
                         val items = when (sort) {
                             "az" -> l.value.sortedBy { it.title.removePrefix("The ").lowercase() }
@@ -1633,7 +1640,7 @@ private fun MyListTab() {
                                 worthSaving(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home(), l.value)
                             }.onSuccess { value = it }
                         }
-                        if (items.isEmpty()) Centered { EmptyNote("Everything here is watched", "Choose Order added to see your whole list.") }
+                        if (items.isEmpty()) app.aurora.tv.ui.components.EmptySpot("Everything here is watched", "Your whole list still holds every title.", app.aurora.tv.ui.components.Icons.check, "Show the whole list", grab = false) { sort = "added" }
                         else PosterGrid(null, items, loader::retry, topPad = 0.dp, caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
                             after = if (items.size <= SHORT_LIST) offers.takeIf { it.isNotEmpty() }?.let { "You might add" to it } else null)
                     }

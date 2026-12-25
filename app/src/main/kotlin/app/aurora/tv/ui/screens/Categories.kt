@@ -400,7 +400,7 @@ fun ListScreen(kind: String, id: String) {
         is Load.Ready -> {
             val d = l.value
             val list = d.list(kind, id)
-            if (list == null) { Centered { EmptyNote("This list is empty now", "Its titles may have left the server.") }; return@SkyBox }
+            if (list == null) { app.aurora.tv.ui.components.EmptySpot("This list is empty now", "Its titles may have left the server.", app.aurora.tv.ui.components.Icons.film); return@SkyBox }
             val sorts = listOfNotNull(
                 "foryou" to "Best for you",
                 "new" to if (kind == MOVIES) "Newest" else "Latest episode",

@@ -79,7 +79,7 @@ fun AdventScreen() {
         // Under the same sky as the rest of the app: stars, and a cold blue in the far curtain.
         if (!app.aurora.tv.ui.theme.Look.classic) app.aurora.tv.ui.theme.Sky(stars = true, tint = Color(0xFF5BA8FF))
         if (graph.settings.seasonal) Snow()
-        if (!Advent.inSeason(today.toKotlinLocalDate())) Centered { EmptyNote("The calendar hangs in December", "Come back on 1 December for a film a night until Christmas Eve.") }
+        if (!Advent.inSeason(today.toKotlinLocalDate())) app.aurora.tv.ui.components.EmptySpot("The calendar hangs in December", "Come back on 1 December for a film a night until Christmas Eve.", app.aurora.tv.ui.components.Icons.calendar)
         else when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }

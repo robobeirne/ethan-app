@@ -93,7 +93,7 @@ fun StudiosScreen() {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready ->
-                if (l.value.isEmpty()) Centered { EmptyNote("No studios yet", "Studios show once your server holds a film with a studio on record.") }
+                if (l.value.isEmpty()) app.aurora.tv.ui.components.EmptySpot("No studios yet", "Studios show once your server holds a film with a studio on record.", app.aurora.tv.ui.components.Icons.film)
                 else NetworksPage(l.value, "Studios", "Every studio your server holds films from. ${l.value.size} in all.") { nav.go(Route.Brand(it.filter())) }
         }
     }
@@ -115,7 +115,7 @@ fun NetworksScreen() {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready ->
-                if (l.value.isEmpty()) Centered { EmptyNote("No networks yet", "Networks show once your server holds a series with a channel on record.") }
+                if (l.value.isEmpty()) app.aurora.tv.ui.components.EmptySpot("No networks yet", "Networks show once your server holds a series with a channel on record.", app.aurora.tv.ui.components.Icons.tv)
                 else NetworksPage(l.value) { nav.go(Route.Brand(it.filter())) }
         }
     }

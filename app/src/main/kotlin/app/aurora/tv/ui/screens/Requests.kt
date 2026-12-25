@@ -2,7 +2,7 @@ package app.aurora.tv.ui.screens
 
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.components.Undo
-import app.aurora.tv.ui.components.SideShade
+import app.aurora.tv.ui.components.Side
 import app.aurora.tv.ui.components.sideIn
 import app.aurora.tv.ui.components.sideOut
 import app.aurora.tv.ui.components.modal
@@ -91,8 +91,8 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
  * button. Once requested, the button gives way to the request's progress.
  */
 @Composable
-fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Unit = {}) {
-    SideShade(media != null, 460.dp)
+fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Unit = {}) = Side.Panel {
+    Side.Ground(media != null, 460.dp)
     AnimatedVisibility(
         media != null, Modifier.fillMaxSize(),
         enter = sideIn(),

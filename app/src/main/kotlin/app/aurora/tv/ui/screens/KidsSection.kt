@@ -368,12 +368,13 @@ fun KidsTab() {
                         T("Kids", Type.page, size = 28.sp); chips()
                     }
                     Gap(h = 48.dp)
-                    if (tiles.isEmpty()) EmptyNote(
+                    if (tiles.isEmpty()) app.aurora.tv.ui.components.EmptyPage(
                         "No ${cut.word.lowercase()}kids ${if (films) "films" else "series"} yet",
                         if (cut == KidsCut.All) "Animated, family and children’s ${if (films) "films" else "series"} on your server show here."
-                        else "Press ${cut.chip} again to see every kids ${if (films) "film" else "series"}.",
-                        Modifier.padding(start = G.contentX - G.safeX),
-                    ) else MakerStrip(tiles, films, null, {}, open)
+                        else "Your server holds others for kids.",
+                        app.aurora.tv.ui.components.Icons.kids, if (cut == KidsCut.All) "Look again" else "Every kids ${if (films) "film" else "series"}",
+                        Modifier.padding(start = G.contentX), grab = false,
+                    ) { if (cut == KidsCut.All) { RowsMemo.expire(); loader.retry() } else { pressed = "kind"; switched = true; cut = KidsCut.All } } else MakerStrip(tiles, films, null, {}, open)
                     LaunchedEffect(films, cut) { if (switched) { chip.focusSoon(); switched = false } }
                 } else key(films, cut) {
                     RowsPage(

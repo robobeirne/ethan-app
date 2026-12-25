@@ -84,13 +84,12 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
     val canAdd = state.caps.mdbListAccountLists && importable.isNotEmpty()
 
     if (state.collections.isEmpty() && !canAdd) {
-        Centered {
-            EmptyNote(
-                "No collections yet",
-                if (state.caps.mdbListConnectable) "Connect MDBList in Silo’s Watch Providers settings, then add your lists here."
-                else "Make a collection in Silo’s web app and it shows here.",
-            )
-        }
+        app.aurora.tv.ui.components.EmptySpot(
+            "No collections yet",
+            if (state.caps.mdbListConnectable) "Connect MDBList in Silo’s Watch Providers settings, then add your lists here."
+            else "Make a collection in Silo’s web app and it shows here.",
+            app.aurora.tv.ui.components.Icons.bookmark, grab = false,
+        )
         return
     }
     LazyVerticalGrid(
@@ -184,7 +183,7 @@ fun CollectionScreen(id: String, name: String, server: Boolean = false) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.items.isEmpty()) {
-                Centered { EmptyNote("Nothing here on your server", "$name has no titles Silo could match to your libraries yet.") }
+                app.aurora.tv.ui.components.EmptySpot("Nothing here on your server", "$name has no titles Silo could match to your libraries yet.", app.aurora.tv.ui.components.Icons.film)
             } else {
                 val paged = rememberPaged("collection|$id", l.value) { c -> fetch(c) }
                 val kind = if (server) "library_collection" else "user_collection"
@@ -225,7 +224,7 @@ fun BoxSetScreen(id: String, libraryId: String?, name: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> {
                 val box = l.value
-                if (box == null || box.items.isEmpty()) Centered { EmptyNote("Nothing here on your server", "$name has no films you can watch on this profile.") }
+                if (box == null || box.items.isEmpty()) app.aurora.tv.ui.components.EmptySpot("Nothing here on your server", "$name has no films you can watch on this profile.", app.aurora.tv.ui.components.Icons.film)
                 else {
                     val years = listOfNotNull(box.firstYear, box.lastYear).distinct().joinToString("–")
                     val sub = listOfNotNull(titlesLabel(box.items.size), years.ifEmpty { null }, boxSetProgress(box)).joinToString(" · ")

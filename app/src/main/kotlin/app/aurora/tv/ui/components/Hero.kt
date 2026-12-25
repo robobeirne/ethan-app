@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
@@ -258,7 +259,8 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
         if (it == null) return@AnimatedContent
         // Compact, so the first row sits well up the screen: logo, one line per fact, two lines of story at most.
         Column(Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TitleArt(it, maxWidth = 440.dp, height = 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() })
+            TitleArt(it, maxWidth = 440.dp, height = 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() }
+                .graphicsLayer { alpha = if (app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f })
             val rank = topTen[it.detailTarget]
             val full = app.aurora.tv.LocalGraph.current.settings.fullFacts
             if (!full) {

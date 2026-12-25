@@ -459,22 +459,6 @@ fun TileSpot(key: String, content: @androidx.compose.runtime.Composable () -> Un
     else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.focusRequester(memory.spot(key)).onFocusChanged { if (it.hasFocus) memory.focused(key) }) { content() }
 }
 
-/**
- * A panel from the right, the same everywhere: the page goes quiet and melts into the panel's own
- * colour, with no hard edge and the picture still there on the left. It arrives and leaves on a spring.
- */
-@Composable
-fun SideShade(shown: Boolean, width: Dp) {
-    androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.fadeIn(Motion.soft()), exit = androidx.compose.animation.fadeOut(Motion.soft())) {
-        val ground = G.panel.copy(alpha = 1f)
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            val from = 1f - width / maxWidth
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                0f to ground.copy(alpha = 0.45f), (from - 0.28f).coerceAtLeast(0.01f) to ground.copy(alpha = 0.5f), from to ground.copy(alpha = 0.9f), (from + 0.12f).coerceAtMost(0.99f) to ground.copy(alpha = 0.97f), 1f to ground.copy(alpha = 0.98f))))
-        }
-    }
-}
-
 fun sideIn(): androidx.compose.animation.EnterTransition = androidx.compose.animation.slideInHorizontally(Motion.soft()) { it / 8 } + androidx.compose.animation.fadeIn(Motion.soft())
 fun sideOut(): androidx.compose.animation.ExitTransition = androidx.compose.animation.slideOutHorizontally(Motion.soft()) { it / 8 } + androidx.compose.animation.fadeOut(Motion.brisk())
 

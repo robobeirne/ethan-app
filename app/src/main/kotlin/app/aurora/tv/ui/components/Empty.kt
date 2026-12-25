@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,4 +48,18 @@ fun EmptyPage(title: String, text: String, icon: ImageVector, button: String, mo
         PillButton(button, onClick = onClick, focusRequester = fr)
     }
     if (grab) LaunchedEffect(Unit) { fr.focusSoon() }
+}
+
+/**
+ * [EmptyPage] where a whole page or tab would have been, on the page's own left edge. Its button leads
+ * out of the dead end: with nothing named it goes back where the person came from.
+ */
+@Composable
+fun EmptySpot(title: String, text: String, icon: ImageVector, button: String? = null, grab: Boolean = true, onClick: (() -> Unit)? = null) {
+    val nav = app.aurora.tv.ui.nav.LocalNav.current
+    val home = nav.stack.size < 2
+    Box(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX), contentAlignment = Alignment.CenterStart) {
+        EmptyPage(title, text, icon, button ?: if (home) "Browse films" else "Go back", grab = grab,
+            onClick = onClick ?: { if (home) nav.home(app.aurora.tv.ui.nav.Tab.Films) else { nav.back(); Unit } })
+    }
 }

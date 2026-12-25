@@ -415,11 +415,12 @@ class KidsSectionTest {
         assertTrue("one cut at a time: ${texts()}", has("All Live-Action Kids Films") && !has("All Animated Kids Films"))
         press("Series"); settle(4000)
         snap("213-kids-series-live-action")
-        // The demo holds no live-action children's series: the page says so and says how to get back.
-        assertTrue("the cut holds across the two halves: ${texts()}", has("No live-action kids series yet") && has("Press Live action again"))
+        // The demo holds no live-action children's series: the page says so and offers the way out.
+        assertTrue("the cut holds across the two halves: ${texts()}", has("No live-action kids series yet") && has("Every kids series"))
         assertTrue("the chips stay in reach on an empty page", has("Animated") && has("Live action"))
-        press("Live action"); settle(4000)
-        assertTrue("a second press shows both kinds again: ${texts()}", has("All kids series"))
+        press("Every kids series"); settle(4000)
+        assertTrue("the button shows both kinds again: ${texts()}", has("All kids series"))
+        assertTrue("focus lands on the chip of this half: ${focusedLabels()}", focusedLabels().any { it.contains("Series") })
     }
 
     @Test fun theRailStillFitsTheScreen() {

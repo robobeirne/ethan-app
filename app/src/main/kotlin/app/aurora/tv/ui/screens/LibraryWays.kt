@@ -133,8 +133,8 @@ fun BrandScreen(filter: BrowseFilter) {
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> if (l.value.isEmpty()) Centered {
-            EmptyNote("Nothing here yet", "Your server holds no $word from ${filter.title ?: "here"}.")
+        is Load.Ready -> if (l.value.isEmpty()) {
+            app.aurora.tv.ui.components.EmptySpot("Nothing here yet", "Your server holds no $word from ${filter.title ?: "here"}.", app.aurora.tv.ui.components.Icons.film)
         } else RowsPage(l.value, featuredOf(l.value), "brand:${filter.encode()}", loader::retry, pageTitle = filter.title, extraButton = {
             PillButton("All ${filter.title.orEmpty()} $word".replace("  ", " "), Icons.grid, onClick = { nav.go(Route.Browse(filter)) })
         })

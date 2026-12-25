@@ -93,7 +93,7 @@ fun MovieNightScreen() {
         when {
             state == null -> Centered { Spinner(36.dp) }
             state is Throwable -> Centered { ErrorPanel(state as Throwable, { tick++ }) }
-            b == null -> Centered { EmptyNote("Not enough unwatched films", "Movie Night needs four films this profile has not seen. Add more to Silo and try again.") }
+            b == null -> app.aurora.tv.ui.components.EmptySpot("Not enough unwatched films", "Movie Night needs four films this profile has not seen. Add more to Silo and try again.", app.aurora.tv.ui.components.Icons.film)
             champion != null -> {
                 Backdrop(champion.backdropUrl)
                 Column(Modifier.align(Alignment.BottomStart).padding(start = G.contentX, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

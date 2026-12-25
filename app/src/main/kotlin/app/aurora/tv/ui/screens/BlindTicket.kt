@@ -78,7 +78,7 @@ fun BlindTicketScreen() {
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready -> {
                 val ticket = l.value
-                if (ticket == null) Centered { EmptyNote("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.") }
+                if (ticket == null) app.aurora.tv.ui.components.EmptySpot("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.", app.aurora.tv.ui.components.Icons.film)
                 else {
                     Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
                         MarqueeText("Blind Ticket", 40.sp)

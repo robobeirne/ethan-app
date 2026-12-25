@@ -85,8 +85,8 @@ fun WatchTonightScreen() {
         when {
             state == null -> Centered { Spinner(36.dp) }
             state is Throwable -> Centered { ErrorPanel(state as Throwable, { scope.launch { state = null; fill() } }) }
-            pick == null -> Centered {
-                EmptyNote("That’s every pick for now", if (mode == "continue") "Nothing is in progress. Try Something new." else "You’ve passed on everything Silo had in mind. Come back later or start again.")
+            pick == null -> {
+                app.aurora.tv.ui.components.EmptySpot("That’s every pick for now", if (mode == "continue") "Nothing is in progress. Try Something new." else "You’ve passed on everything Silo had in mind. Come back later or start again.", app.aurora.tv.ui.components.Icons.film, if (mode == "continue") "Something new" else "Start again") { if (mode == "continue") mode = "discover" else scope.launch { state = null; fill() } }
             }
             else -> Column(Modifier.align(Alignment.BottomStart).padding(start = G.contentX, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
