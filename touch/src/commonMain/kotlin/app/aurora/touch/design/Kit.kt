@@ -145,9 +145,13 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
         if (year != null) T("$year", Type.fact, maxLines = 1)
         if (len.isNotEmpty()) T(len, Type.fact, maxLines = 1)
         item.contentRating?.takeIf { it.isNotBlank() }?.let { T(it, Type.fact, maxLines = 1) }
-        if (score != null) Row { T(score, Type.fact, color = G.ink, weight = FontWeight.Bold, maxLines = 1); T(" IMDb", Type.fact, maxLines = 1) }
+        val sharp = (item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution)?.let(::resolutionBadge)
+        val rated: @Composable () -> Unit = { if (score != null) Row { T(score, Type.fact, color = G.ink, weight = FontWeight.Bold, maxLines = 1); T(" IMDb", Type.fact, maxLines = 1) } }
+        // Where large letters take two lines the last two facts go to the second together: "4K" alone on a line reads as a fault.
+        val paired = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f && score != null && sharp != null && !watched
+        if (paired) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { rated(); T(sharp!!, Type.fact, maxLines = 1) } else rated()
         if (watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(15.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.fact, color = G.ink, maxLines = 1) }
-        (item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution)?.let(::resolutionBadge)?.let { T(it, Type.fact, maxLines = 1) }
+        if (!paired) sharp?.let { T(it, Type.fact, maxLines = 1) }
     }
 }
 
@@ -313,8 +317,8 @@ private fun RatingMark(r: ExternalRating, label: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         when (r.source) {
             // The box grows with the letters: at a large text size a fixed one left the number out.
-            "metacritic" -> Box(Modifier.alignByBaseline().clip(RoundedCornerShape(G.rSmall)).background(c).defaultMinSize(20.dp, 20.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-                T(value, Type.caption, color = Color.Black, weight = FontWeight.Black)
+            "metacritic" -> Box(Modifier.alignByBaseline().clip(RoundedCornerShape(G.rSmall)).background(c).defaultMinSize(28.dp, 24.dp).padding(horizontal = 4.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                T(value, Type.caption, color = G.figure(c), weight = FontWeight.Bold)
             }
             // The best known score stands as plain figures, as it does in the line of facts.
             "imdb" -> T(value, Type.label, Modifier.alignByBaseline(), color = G.ink, weight = FontWeight.Bold)

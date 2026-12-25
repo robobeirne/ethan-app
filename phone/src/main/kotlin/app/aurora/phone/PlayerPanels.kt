@@ -288,12 +288,13 @@ private fun PanelBody(
         }
         ChromePanel.Tracks -> if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f).rolls()) { SoundSide(sound, desk) }
-            Column(Modifier.weight(1f).rolls()) { SubtitleSwitch(subtitles); SubtitleSide(subtitles, desk, onPanel, headed = !canSwitch(subtitles)) }
+            Column(Modifier.weight(1f).rolls()) { SubtitleSwitch(subtitles); SubtitleSide(subtitles, desk, onPanel) }
         } else Column(Modifier.rolls()) {
+            // The languages stand under their switch: on a small phone they would lie below the edge after the sound.
             SubtitleSwitch(subtitles)
-            SoundSide(sound, desk)
-            Spacer(Modifier.height(12.dp))
             SubtitleSide(subtitles, desk, onPanel)
+            Spacer(Modifier.height(12.dp))
+            SoundSide(sound, desk)
         }
         ChromePanel.Quality -> QualityPanel(desk.quality, wide, done)
         ChromePanel.Episodes -> EpisodesPanel(desk, done)
@@ -338,8 +339,9 @@ private fun SoundSide(sound: List<TrackChoice>, desk: PlayerDesk) {
 }
 
 @Composable
-private fun SubtitleSide(subtitles: List<TrackChoice>, desk: PlayerDesk, onPanel: (ChromePanel?) -> Unit, headed: Boolean = true) {
-    TrackList("Subtitles", subtitles, headed)
+private fun SubtitleSide(subtitles: List<TrackChoice>, desk: PlayerDesk, onPanel: (ChromePanel?) -> Unit) {
+    // The switch above turns them off, so the list holds languages only. With none to choose there is no switch, and the list says so.
+    TrackList("Subtitles", subtitles.filter { it.label != OFF }, headed = !canSwitch(subtitles))
     Spacer(Modifier.height(6.dp))
     if (desk.canFind) LeadRow("Find subtitles", "Search for a language this file lacks.") { onPanel(ChromePanel.Find) }
     LeadRow("How subtitles look", "Size, colour and height.") { onPanel(ChromePanel.Look) }
@@ -361,6 +363,10 @@ class QualityDesk(
     val pick: (String) -> Unit = {},
     /** The film's files, when it has more than one: a longer cut, a smaller copy. */
     val files: List<File> = emptyList(),
+    /** Whether the size picked holds for every title. Null while none is picked by hand. */
+    val forAll: Boolean? = null, val setForAll: (Boolean) -> Unit = {},
+    /** What a pick is for: "film" or "series". */
+    val what: String = "film",
 ) {
     class File(val name: String, val chosen: Boolean, val play: () -> Unit)
 }
@@ -380,7 +386,12 @@ internal fun QualityPanel(q: QualityDesk?, wide: Boolean, done: () -> Unit) {
         if (q.choices.isEmpty()) T("Your server sends this title in one size only.", Type.body, Modifier.padding(8.dp), color = G.inkDim)
     }
     val files: @Composable () -> Unit = { q.files.forEach { f -> ChoiceRow(f.name, f.chosen, "Version") { if (!f.chosen) f.play(); done() } } }
-    val holds: @Composable () -> Unit = { if (q.choices.isNotEmpty()) T("Kept on this device for what you play next, until you pick Auto or change the quality in Settings.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted) }
+    val holds: @Composable () -> Unit = {
+        if (q.choices.isNotEmpty()) {
+            if (q.forAll != null) SwitchRow("Keep for all", "For every film and episode, not only this ${q.what}.", q.forAll, q.setForAll)
+            else T("What you pick is kept for this ${q.what}.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted)
+        }
+    }
     if (wide) Column {
         now()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

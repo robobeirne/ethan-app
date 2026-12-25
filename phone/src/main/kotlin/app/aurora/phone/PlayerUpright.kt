@@ -74,11 +74,12 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A small phone: everything a size smaller and the name up beside Close, so that no tool falls below the edge.
         val tight = maxHeight - foot < 440.dp
-        // The film's own light falls on the page under it.
-        // A tablet has a hand's height more under it: there the light reaches the foot, and no black field is left.
         val broad = maxWidth >= 600.dp
-        if (broad) Box(Modifier.padding(top = foot).fillMaxSize().background(G.ground).background(Brush.verticalGradient(listOf((mood ?: G.ink).copy(alpha = if (mood != null) 0.42f else 0.14f), (mood ?: G.ink).copy(alpha = if (mood != null) 0.14f else 0.04f)))))
-        else if (mood != null) Box(Modifier.padding(top = foot).fillMaxWidth().height(320.dp).background(Brush.verticalGradient(listOf(mood.copy(alpha = 0.34f), Color.Transparent))))
+        // The film's own light falls on the whole page, over the picture and down to the foot: no black field is left.
+        val light = mood ?: G.ink
+        fun glow(a: Float) = light.copy(alpha = if (mood != null) a else a / 3f)
+        Box(Modifier.fillMaxWidth().height(top).background(G.ground).background(Brush.verticalGradient(listOf(glow(0.16f), glow(0.34f)))))
+        Box(Modifier.padding(top = foot).fillMaxSize().background(G.ground).background(Brush.verticalGradient(0f to glow(0.46f), 0.45f to glow(0.26f), 1f to glow(0.14f))))
         Row(Modifier.padding(top = top - UPRIGHT_TOP).fillMaxWidth().height(UPRIGHT_TOP).padding(start = EDGE - 11.dp, end = EDGE - 10.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.close, "Close the player", 48.dp, onClick = actions.close)
             if (tight) Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -121,31 +122,24 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                     else if (!state.playing && !state.loading && state.faces.isNotEmpty()) FacesLine(state, Modifier.align(Alignment.CenterStart).padding(start = edge - 8.dp), onPanel)
                 }
                 Transport(state, actions, play = if (broad) 128.dp else if (tight) 68.dp else 88.dp, jump = if (broad) 112.dp else if (tight) 60.dp else 72.dp, arrow = if (broad) 76.dp else if (tight) 42.dp else 50.dp, gap = if (broad) 72.dp else 32.dp, Modifier)
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(start = if (broad) edge else 16.dp, end = if (broad) edge else 16.dp, top = if (tight) 4.dp else 8.dp), maxItemsInEachRow = 4,
-                    horizontalArrangement = Arrangement.spacedBy(if (broad) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (broad) 12.dp else if (tight) 4.dp else 8.dp),
-                ) {
-                    val room = Modifier.weight(1f).heightIn(min = if (broad) 96.dp else if (tight) 52.dp else 60.dp)
-                    val each = room.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.10f))
-                    val all = buildList<@Composable () -> Unit> {
-                        add { Tile("Subtitles", Icons.subtitles, each, label = "Sound and subtitles", hold = "Subtitles on or off" to actions.subtitles) { onPanel(ChromePanel.Tracks) } }
-                        if (state.episode) add { Tile("Episodes", Icons.episodes, each) { onPanel(ChromePanel.Episodes) } }
-                        else if (state.others) add { Tile("More to watch", Icons.episodes, each) { onPanel(ChromePanel.Others) } }
-                        state.quality?.let { q -> add { Tile("Quality", Icons.layers, each, label = "Quality, now $q", now = q) { onPanel(ChromePanel.Quality) } } }
-                        add { Tile("Speed", Icons.speed, each, label = "Speed: ${speedText(state.speed)}", now = speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) } }
-                        if (state.chapters.size > 1) add { Tile("Chapters", Icons.chapters, each) { onPanel(ChromePanel.Chapters) } }
-                        if (state.episode && state.hasNext) add { Tile("Next", Icons.next, each, label = "Next episode", onClick = actions.next) }
-                        add { Tile(state.sleep ?: "Sleep timer", Icons.moon, each, label = "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), active = state.sleep != null) { onPanel(ChromePanel.Sleep) } }
-                        if (state.smallWindow) add { Tile("Small window", Icons.pip, each, now = "Window", onClick = actions.smallWindow) }
-                    }
-                    all.forEach { it() }
-                    // The last row keeps the columns of the ones above it.
-                    repeat((4 - all.size % 4) % 4) { Spacer(room) }
+                // The most used stand in one row under the thumb, without plates; the others are one tap behind More. A tablet has room for all of them side by side.
+                val tools = barTools(state, actions, onPanel, extras = true).filter { it.text != "Lock" && it.text != "Upright" }
+                val (first, rest) = uprightTools(tools, broad)
+                Row(Modifier.fillMaxWidth().padding(horizontal = if (broad) edge else 16.dp), horizontalArrangement = Arrangement.spacedBy(if (broad) 12.dp else 8.dp)) {
+                    val each = Modifier.weight(1f).heightIn(min = if (broad) 96.dp else if (tight) 60.dp else 72.dp)
+                    first.forEach { t -> Tile(SHORT[t.text] ?: t.text, t.icon, each, t.label ?: t.text, t.lit, t.now, t.hold, t.run) }
+                    if (rest.isNotEmpty()) Tile("More", Icons.more, each, "More buttons", active = rest.any { it.lit }) { PanelFrom.rest = rest.map { it.text }; onPanel(ChromePanel.More) }
                 }
             }
         }
     }
 }
+
+/** The words of a tool that are too long for a quarter of the page. */
+private val SHORT = mapOf("Sound and subtitles" to "Subtitles", "Small window" to "Window")
+
+/** What stands under the play button and what waits behind More: the first three and More on a phone, all of them on a tablet. One alone is never put away. */
+internal fun uprightTools(all: List<Tool>, broad: Boolean): Pair<List<Tool>, List<Tool>> = if (broad || all.size <= 4) all to emptyList() else all.take(3) to all.drop(3)
 
 /**
  * The page's four parts, one under the other: what plays, what comes and goes, the play button, the tools.
@@ -157,7 +151,8 @@ private object EvenBeat : Arrangement.Vertical {
         if (sizes.size != 4) { var y = 0; sizes.forEachIndexed { i, s -> outPositions[i] = y; y += s }; return }
         val (head, slot, play, tools) = sizes
         val free = (totalSize - head - play - tools).coerceAtLeast(0)
-        val over = maxOf(free / 2, minOf(slot, free))
+        // An offer stands clear of the lines over it and of the play button.
+        val over = maxOf(free / 2, minOf(slot + 2 * 16.dp.roundToPx(), free))
         outPositions[0] = 0; outPositions[1] = head + (over - slot) / 2
         outPositions[2] = head + over; outPositions[3] = totalSize - tools
     }
@@ -167,12 +162,12 @@ private object EvenBeat : Arrangement.Vertical {
 @Composable
 private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: String = word, active: Boolean = false, now: String? = null, hold: Pair<String, () -> Unit>? = null, onClick: () -> Unit) = Column(
     modifier.clip(RoundedCornerShape(G.rCard)).combinedClickable(role = Role.Button, onLongClickLabel = hold?.first, onLongClick = hold?.second, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 4.dp),
-    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
 ) {
     Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink)
     }
-    T(now ?: word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = if (LocalDensity.current.fontScale > 1.2f) 2 else 1, align = TextAlign.Center)
+    T(now ?: word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 2, align = TextAlign.Center)
 }
 
 /** One of the picture's touches, told at the first tap on a film. It lies over the picture, stops nothing and goes by itself. */

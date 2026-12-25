@@ -118,6 +118,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         override fun start() = Unit
         override fun net() = this@DownloadsScreenBase.net
         override fun freeBytes() = room
+        override fun wholeBytes() = 128_000_000_000
         override fun device(): DeviceProfile = PhoneCapabilities.measure(RuntimeEnvironment.getApplication(), "test")
         override suspend fun opens(path: String) = true
     }
@@ -137,7 +138,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     }
 
     /** Starts the app with [items] on the device. */
-    private fun start(items: List<LocalDownload>) {
+    private fun start(items: List<LocalDownload>, over: Catalog? = null) {
         File(tmp.root, "book.json").writeText(SiloJson.encodeToString(Book.serializer(), Book(items, capability = capability)))
         items.forEachIndexed { i, d ->
             File(tmp.root, d.key).mkdirs()
@@ -151,8 +152,9 @@ abstract class DownloadsScreenBase(private val device: String) {
         env = object : TouchEnv by graph {
             override val store: SessionStore get() = session
             override var demo = false
-            override val catalog: Catalog get() = graph.demoCatalog
+            override val catalog: Catalog get() = over ?: graph.demoCatalog
             override val offline get() = library
+            override val keep: app.aurora.touch.Keep get() = shelf8
             override val asked = MutableStateFlow<Tab?>(null)
             override fun play(item: Item, request: PlayRequest) { played = request }
         }
@@ -191,6 +193,70 @@ abstract class DownloadsScreenBase(private val device: String) {
         val png = tmp.newFile("first.png")
         png.outputStream().use { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(png))
+    }
+
+    private val shelf8 = object : app.aurora.touch.Keep { val all = HashMap<String, String>(); override fun get(key: String) = all[key]; override fun set(key: String, value: String?) { if (value == null) all.remove(key) else all[key] = value } }
+
+    // ---------- a child with the device ----------
+
+    private val forAll = app.aurora.silo.offline.Rated("U"); private val adult = app.aurora.silo.offline.Rated("18")
+    /** One film for everyone, one for adults, one nobody wrote a certificate down of, and a series for children. */
+    private val mixed get() = listOf(film("k-a", "Paper Harbour", Stage.Done, 2_000_000_000).copy(rated = forAll), film("k-b", "Long Shadows", Stage.Done, 4_100_000_000).copy(rated = adult), film("k-c", "Night Signal", Stage.Done, 3_000_000_000),
+        // Keys of their own: a test before this one may have been in the middle of deleting "ep1".
+        episode(1).copy(key = "k-1", seriesRated = forAll), episode(2).copy(key = "k-2", seriesRated = forAll))
+    private fun toAChild(noServer: Boolean) {
+        shelf8["prefs.p1.kidsMode"] = "on"; shelf8["kids.pin.asked"] = "1"; if (noServer) net = Net.None
+        val graph = RuntimeEnvironment.getApplication().graph
+        start(mixed, app.aurora.touch.KidsMode.over(if (noServer) Gone(graph.demoCatalog) else graph.demoCatalog))
+    }
+    /** No server: every question fails. */
+    private class Gone(c: Catalog) : Catalog by c {
+        override suspend fun home() = throw SiloException(0, "offline")
+        override suspend fun query(q: app.aurora.silo.CatalogQuery) = throw SiloException(0, "offline")
+        override suspend fun libraries() = throw SiloException(0, "offline")
+        override suspend fun item(id: String) = throw SiloException(0, "offline")
+    }
+    private fun shows(t: String) = rule.onAllNodes(hasText(t, substring = true) or hasContentDescription(t, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Flight mode, then the app again: the way round the lock there once was. */
+    @Test fun offlineAChildSeesOnlyWhatPassesTheAgeCheck() {
+        toAChild(noServer = true)
+        waitFor("Ready to watch"); waitFor("Paper Harbour"); waitFor("Lowtide"); snap("kids-offline")
+        for (t in listOf("Long Shadows", "Night Signal", "Edit", "Delete")) assertFalse(t, shows(t))
+        press(hasContentDescription("Paper Harbour", substring = true)); assertEquals("k-a", played!!.contentId)
+        press(hasContentDescription("Lowtide", substring = true)); waitFor("Second Wind"); snap("kids-offline-series")
+        for (t in listOf("Edit", "Delete", "Options for")) assertFalse(t, shows(t))
+    }
+
+    /** The notification of a download leads to the page of downloads: a child's page of them. */
+    @Test fun theNotificationOpensAChildsPage() {
+        toAChild(noServer = false)
+        waitFor("Hi, Sam!"); waitFor("Ready to watch"); snap("kids-home-ready")
+        env.asked.value = Tab.Downloads
+        rule.waitUntil(10_000) { rule.waitForIdle(); !shows("Hi, Sam!") }; waitFor("Paper Harbour"); snap("kids-downloads")
+        for (t in listOf("Long Shadows", "Night Signal", "Edit", "Options for", "free")) assertFalse(t, shows(t))
+        // Held down, a line does not go into Edit either.
+        assertTrue(rule.onAllNodes(hasContentDescription("Paper Harbour", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).fetchSemanticsNodes().isEmpty())
+        env.asked.value = Tab.More; rule.waitForIdle(); assertFalse("no page of a grown-up's", shows("Sign out"))
+    }
+
+    /** No room left: a child is told who can help, and gets no list to delete from. */
+    @Test fun aChildIsNotSentToDelete() {
+        room = 1_100_000_000
+        toAChild(noServer = false)
+        waitFor("Hi, Sam!"); press("Films"); waitFor("Cartoons"); waitFor("Bramble Hollow"); press(hasContentDescription("Bramble Hollow", substring = true))
+        waitFor("Download"); assertTrue("no More that holds a second Play alone", rule.onAllNodes(hasText("More") and hasClickAction()).fetchSemanticsNodes().isEmpty())
+        press(hasText("Download") or hasContentDescription("Download"))
+        waitFor("A grown-up can clear room."); snap("kids-no-room")
+        assertFalse(shows("Make room")); assertFalse(shows("Choose downloads to delete"))
+    }
+
+    /** Simple mode has no page of downloads. What is here stands on its one page, also when the server does not answer. */
+    @Test fun simpleModeShowsWhatIsReady() {
+        shelf8["prefs.p1.simple"] = "true"; shelf8["prefs.p1.simplePin"] = "x"; net = Net.None
+        start(mixed, Gone(RuntimeEnvironment.getApplication().graph.demoCatalog))
+        waitFor("Ready to watch"); waitFor("Long Shadows"); snap("simple-offline")
+        press(hasContentDescription("Long Shadows", substring = true)); assertEquals("k-b", played!!.contentId)
     }
 
     @Test fun onePressStopsEverythingOnItsWay() {
@@ -397,8 +463,8 @@ abstract class DownloadsScreenBase(private val device: String) {
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Download S1:E1", substring = true))
         snap("episodes")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Options for Season 1"))
-        press(hasContentDescription("Options for Season 1")); waitFor("Mark season"); snap("season-options")
-        press(hasText("Download season"))
+        press(hasContentDescription("Options for Season 1")); waitFor("Mark season as watched"); waitFor("Download the whole series"); snap("season-options")
+        press(hasText("Download the season"))
         waitFor("episodes")
         snap("season")
         // The files as they are would not fit on this device. The small copies do.
@@ -427,7 +493,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         rule.onAllNodes(list).onLast().performScrollToNode(hasText("Downloads"))
         press(hasText("Downloads") and hasAnyAncestor(hasScrollToNodeAction()))
         waitFor("Download on mobile data")
-        snap("settings")
+        waitFor("Other"); snap("settings")
     }
 
     @Test fun signingOutAsksFirst() {

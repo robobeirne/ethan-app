@@ -1,5 +1,10 @@
 package app.aurora.touch
 
+import androidx.compose.ui.semantics.contentDescription
+import app.aurora.touch.design.PillButton
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -199,10 +204,14 @@ private class PageData(
     val alerts: NotificationPrefs? = null,
     val libraries: List<UserLibrary> = emptyList(),
     val children: List<app.aurora.silo.Profile> = emptyList(),
+    val rows: List<app.aurora.silo.SectionSetting> = emptyList(),
+    /** One sentence for the taste the server worked out. */
+    val taste: String? = null,
 ) {
     /** The server gave no answer: the page says so, and claims nothing. */
     var lost = false
-    fun with(alerts: NotificationPrefs?) = PageData(devices, sessions, alerts, libraries, children).also { it.lost = lost }
+    fun with(alerts: NotificationPrefs?) = PageData(devices, sessions, alerts, libraries, children, rows, taste).also { it.lost = lost }
+    fun with(rows: List<app.aurora.silo.SectionSetting>) = PageData(devices, sessions, alerts, libraries, children, rows, taste).also { it.lost = lost }
 }
 
 private suspend fun loadPage(id: String, c: Catalog): PageData {
@@ -213,6 +222,7 @@ private suspend fun loadPage(id: String, c: Catalog): PageData {
         "devices" -> PageData(devices = safe(emptyList()) { c.devices() }, sessions = safe(emptyList()) { c.loginSessions() })
         "libraries" -> PageData(libraries = safe(emptyList()) { c.allLibraries() })
         "notifications" -> PageData(alerts = safe(null) { c.notificationPrefs() })
+        "home-screen" -> PageData(rows = safe(emptyList()) { c.homeRowSettings() }, taste = app.aurora.silo.discover.Taste.line(safe(null) { c.tasteProfile() }))
         else -> PageData()
     }
     return page.also { it.lost = lost }
@@ -363,6 +373,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
     var settingPin by remember { mutableStateOf(false) }
     var doorPin by remember { mutableStateOf(false) }
+    var rowsOpen by remember { mutableStateOf(false) }
     /** Devices and sign-ins taken away whose Undo is still open, by id. */
     val gone = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     var actions by remember { mutableStateOf<Triple<String, List<Pair<String, String>>, (String) -> Unit>?>(null) }
@@ -413,7 +424,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
     fun web(title: String, help: String, path: String = page.web): SRow.Go {
         val server = env.store.server?.takeIf { !env.demo }
         return if (server == null) SRow.Go(title, "$help This is on your server's web page.")
-        else SRow.Go(title, "$help Opens ${webAddress(server, path)}.", web = true) {
+        else SRow.Go(title, "$help Opens your server's web page, ${webAddress(server, path)}.", web = true) {
             runCatching { browser.openUri((if (server.startsWith("http://")) "http://" else "https://") + webAddress(server, path)) }.onFailure { Notice.show("No browser opened. Go to ${webAddress(server, path)}") }
         }
     }
@@ -496,25 +507,28 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             "kids" -> {
                 val name = env.store.profile?.name ?: "this profile"
                 val auto = if (env.store.profile?.isChild == true) "On for a child's profile, and $name is one." else "On for a child's profile. $name is not one."
-                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A PIN guards Settings, Switch profile and Sign out, or ${if (env.deviceLock() != null) "this device's screen lock" else "a sum"}.", KIDS_MODES, Prefs.kidsMode) { v ->
+                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A PIN guards Settings, Switch profile and Sign out, or ${if (env.deviceLock() != null) "this device's screen lock" else "a screen lock, once this device has one"}.", KIDS_MODES, Prefs.kidsMode) { v ->
                     val was = KidsMode.on
-                    Prefs.chooseKidsMode(v)
-                    KidsMode.apply(env, true)
-                    if (KidsMode.on != was) Notice.show(if (KidsMode.on) "Kids mode is on. Grown-ups, on Home, leads back here." else "Kids mode is off for $name")
-                    // A child who knows the times table passes the sum, so the PIN comes with the mode. Closing the pad leaves the sum.
-                    if (KidsMode.on && !was && Prefs.grownPin.isEmpty()) GrownUps.offerPin(env)
+                    fun put() {
+                        Prefs.chooseKidsMode(v)
+                        KidsMode.apply(env, true)
+                        if (KidsMode.on != was) { nav.anew(); Notice.show(if (KidsMode.on) "Kids mode is on. Grown-ups, on Home, leads back here." else "Kids mode is off for $name") }
+                    }
+                    // The PIN comes before the mode: once a child's pages are open nobody sets one.
+                    if (!was && (v == "on" || v == "auto" && env.store.profile?.isChild == true)) GrownUps.before(env, hand = true) { put() } else put()
                 })
                 // The switch itself stands first; whoever wants a profile for the child finds that right under it.
                 if (!loading && !lost && data.children.isEmpty() && env.store.profile?.isChild != true)
-                    add(web("Add a child", "Make a profile for them on your server's web page and mark it as a child's. It opens in Kids mode by itself, with an age limit of its own.", "profiles"))
+                    add(web("Add a child", "Make a profile for them there and mark it as a child's. Here it opens in Kids mode by itself, with an age limit of its own.", "profiles"))
                 fun level(who: String, now: String, set: (String) -> Unit) = SRow.Pick("Age limit" + (if (who.isEmpty()) "" else " for $who"), Kids.level(now).note,
                     app.aurora.silo.discover.KidsLevel.entries.map { it.key to "${it.label}. ${it.note.substringBefore(". ").trimEnd('.')}" }, now, set)
                 // This profile's own limit counts only while its pages are a child's. Until then it is no setting of theirs.
                 if (KidsMode.on) add(level("", Prefs.kidsLevel) { v -> Prefs.chooseKidsLevel(v); KidsMode.fresh() })
-                add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN ${if (env.deviceLock() != null) "this device's screen lock does" else "a sum does"}. Three wrong tries and the pad rests for half a minute.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
+                if (KidsMode.on) add(SRow.Go(GROWN_PIN, "It is set outside Kids mode, so that no child can set it: open your own profile, or turn Kids mode off.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set"))
+                else add(SRow.Go(GROWN_PIN, "Four digits open Settings, Switch profile and Sign out in Kids mode. Without a PIN ${if (env.deviceLock() != null) "this device's screen lock does" else "they stay shut until this device has a screen lock"}. After three wrong tries the pad rests, longer each time.", if (Prefs.grownPin.isEmpty()) "Not set" else "Set") {
                     if (Prefs.grownPin.isEmpty()) doorPin = true
-                    else actions = Triple(GROWN_PIN, listOf("pin" to "Choose another PIN", "sum" to "Remove it and use a sum")) { v ->
-                        if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show("A sum opens the door now") }
+                    else actions = Triple(GROWN_PIN, listOf("pin" to "Choose another PIN", "sum" to "Remove it")) { v ->
+                        if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show(if (env.deviceLock() != null) "The screen lock opens the door now" else "The PIN is gone. Set a screen lock on this device, or the grown-ups’ door stays shut.") }
                     }
                 })
                 add(SRow.Go(PLACE, "A night sky, the sea, outer space, a jungle or a sweet shop. A child can change it from Home.", app.aurora.silo.look.Looks.child(Prefs.kidsLook).name) { nav.open(Page.Places) })
@@ -569,7 +583,6 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Head("Cards"))
                 add(SRow.Pick("Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), Prefs.cardScore) { Prefs.chooseCardScore(it) })
-                add(web("Menu and card buttons", "The web app's menu order and card buttons. This app keeps its own tabs."))
                 add(SRow.Head("Title pages"))
                 remotePick(SettingKeys.TITLE_ART, "Show title art", "The title's logo over its artwork. Off sets the name in type.", listOf(yes to "On", no to "Off"))?.let(::add)
                 remotePick(Roaming.HIDE_IMAGES, "Hide stills of unwatched episodes", "Blurs the pictures of episodes after the one you're on.", listOf(no to "Off", yes to "On"))?.let(::add)
@@ -582,8 +595,20 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 remotePick(SettingKeys.NEW_FIRST, "New episodes first in Next Up", "Episodes that just came out go ahead of ones you left waiting.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(SettingKeys.HIDE_WATCHED, "Hide watched titles in rows", "Finished films and series drop out of Home and genre rows. Continue watching stays.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(SettingKeys.AUTO_REQUEST, "Request titles saved to My List", "A title you save that your server lacks is requested for you.", listOf(yes to "On", no to "Off"))?.let(::add)
-                add(web("Home rows", "Hide, add and order Home's rows."))
-                add(web("Taste and matches", "Your taste profile and how matches are worked out.", "personalize"))
+                if (data.rows.isNotEmpty()) {
+                    val off = data.rows.count { it.hidden }
+                    add(SRow.Go(HOME_ROWS, "Which rows Home shows, and in what order. It holds on every device this profile uses.", if (off == 0) "All shown" else "$off hidden") { rowsOpen = true })
+                    add(SRow.Go("Add a row", "Genres, decades and more, from what your server can make a row of.") { scope.launch {
+                        val all = runCatching { c.rowRecipes() }.getOrElse { Notice.show(NO_REACH); return@launch }
+                        if (all.isEmpty()) Notice.show("Your server has no more rows to offer")
+                        else actions = Triple("Add a row to Home", all.mapIndexed { i, r -> "$i" to r.name }) { i -> val r = all[i.toInt()]; scope.launch {
+                            runCatching { c.addHomeRow(r, data.rows.size); c.homeRowSettings() }
+                                .onSuccess { data = data.with(it); Fresh.ask(); Notice.show("${r.name} is now the last row of Home") }.onFailure { Notice.show(NO_REACH) }
+                        } }
+                    } })
+                } else if (!loading && !lost) add(web(HOME_ROWS, "Hide, add and order Home's rows."))
+                data.taste?.let { add(SRow.Go("Your taste", it)) }
+                add(web("Taste and matches", "How your matches are worked out, and what they rest on.", "personalize"))
             }
             "libraries" -> {
                 val hidden = SettingKeys.libraryIds(remote[SettingKeys.HIDDEN_LIBRARIES])
@@ -659,8 +684,58 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
     }
     if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it) }
     if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
+    if (rowsOpen) HomeRowsSheet(data.rows, { rowsOpen = false }) { next ->
+        val was = data.rows
+        fun put(rows: List<app.aurora.silo.SectionSetting>) { data = data.with(rows) }
+        put(next)
+        Notice.undoable("Home rows changed", undo = { put(was) }) {
+            runCatching { c.saveHomeRows(next) }.onSuccess { Fresh.ask() }.onFailure { put(was); Notice.show("Couldn't save that to Silo. Your rows are as they were.") }
+        }
+    }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
     actions?.let { (title, opts, run) -> ChoiceSheet(title, opts, null, { run(it) }) { actions = null } }
+}
+
+internal const val HOME_ROWS = "Home rows"
+
+/** The row at [i] one place up or down. At either end nothing changes. */
+internal fun <E> List<E>.shifted(i: Int, by: Int): List<E> = if (i !in indices || i + by !in indices) this else toMutableList().apply { add(i + by, removeAt(i)) }
+
+/** Home's rows: a tap hides one or shows it, the arrows move it. The server hears of it once, when Done is pressed or the sheet is sent away. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeRowsSheet(rows: List<app.aurora.silo.SectionSetting>, onClose: () -> Unit, onSave: (List<app.aurora.silo.SectionSetting>) -> Unit) {
+    var now by remember { mutableStateOf(rows) }
+    val end = { if (now != rows) onSave(now); onClose() }
+    LowSheet(end) {
+        val leave = LocalLeave.current ?: { then -> then() }
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+            Row(Modifier.padding(start = 24.dp, end = 12.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(HOME_ROWS, Type.sheet, Modifier.weight(1f).semantics { heading() })
+                PillButton("Done", onClick = { leave(end) }, primary = true)
+            }
+            T("Tap a row to hide it or show it. The arrows move it.", Type.meta, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                itemsIndexed(now, key = { _, r -> r.id }) { i, r ->
+                    Row(Modifier.animateItem().fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).heightIn(min = 56.dp).clickable(role = Role.Switch) { now = now.map { if (it.id == r.id) it.copy(hidden = !it.hidden) else it } }
+                            .semantics(mergeDescendants = true) { contentDescription = r.label + if (r.hidden) ", hidden" else ", shown" }, verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (r.hidden) Icons.eyeOff else Icons.eye, null, Modifier.size(24.dp), tint = if (r.hidden) G.muted else G.ink)
+                            Gap(w = 16.dp)
+                            T(r.label, Type.title, Modifier.weight(1f), color = if (r.hidden) G.muted else G.ink, maxLines = 2)
+                        }
+                        listOf(Triple(-1, Icons.chevronUp, "up"), Triple(1, Icons.chevronDown, "down")).forEach { (by, icon, way) ->
+                            val can = i + by in now.indices
+                            Box(Modifier.size(48.dp).clickable(can, role = Role.Button) { now = now.shifted(i, by) }.semantics { contentDescription = "Move ${r.label} $way" }, contentAlignment = Alignment.Center) {
+                                Icon(icon, null, Modifier.size(24.dp), tint = if (can) G.ink else G.muted.copy(alpha = 0.3f))
+                            }
+                        }
+                    }
+                }
+            }
+            Gap(h = 12.dp)
+        }
+    }
 }
 
 /** How subtitles look on this device. The player's own panel changes the same choices. */

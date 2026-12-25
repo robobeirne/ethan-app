@@ -170,10 +170,10 @@ internal fun SignField(
     )
 }
 
-/** One profile with no PIN opens straight away, as a one-person household expects. */
+/** One profile with no PIN opens straight away, as a one-person household expects. A child's waits on its page, where a PIN for the grown-ups is asked for first. */
 suspend fun afterSignIn(env: TouchEnv): Gate {
     val only = runCatching { env.catalog.profiles() }.getOrDefault(emptyList()).singleOrNull()
-    if (only != null && !only.hasPin) { env.store.profileToken = null; env.store.profile = only; return Gate.Library }
+    if (only != null && !only.hasPin && !KidsMode.opensFor(env, only)) { env.store.profileToken = null; env.store.profile = only; return Gate.Library }
     return Gate.Profiles
 }
 
@@ -198,9 +198,9 @@ fun ProfilesScreen() {
     val face = if (wide) 128.dp else 88.dp
 
     fun choose(p: Profile, token: String?) {
-        env.store.profileToken = token
-        env.store.profile = p
-        nav.reset(Gate.Library)
+        val go = { env.store.profileToken = token; env.store.profile = p; nav.reset(Gate.Library) }
+        // The grown-up still holds the device: a PIN is asked for before a child's pages open, never in them.
+        if (KidsMode.opensFor(env, p)) GrownUps.before(env, then = go) else go()
     }
 
     val all = (load.state as? Load.Done)?.value.orEmpty()

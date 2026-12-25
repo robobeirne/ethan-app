@@ -10,9 +10,15 @@ import app.aurora.silo.Profile
 import app.aurora.silo.SiloJson
 import app.aurora.silo.offline.Book
 import app.aurora.silo.offline.LocalDownload
+import app.aurora.silo.offline.OfflineLibrary
 import app.aurora.silo.offline.OfflineManifest
 import app.aurora.silo.offline.Owner
+import app.aurora.silo.offline.Rated
 import app.aurora.silo.offline.Stage
+import app.aurora.touch.KidsMode
+import app.aurora.touch.Prefs
+import app.aurora.touch.clearTheTable
+import kotlinx.coroutines.async
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -102,6 +108,86 @@ class PlayerStartTest {
         set("locked", true)
         screen.stop(); org.robolectric.shadows.ShadowSystemClock.advanceBy(5, java.util.concurrent.TimeUnit.SECONDS); screen.restart()
         assertTrue("still locked", get("locked") == true)
+    }
+
+    // ---------- a child with the device ----------
+
+    @Suppress("UNCHECKED_CAST")
+    private fun inKidsMode(rated: Rated?) {
+        // The book was read when the app began, so what it says of the film is changed where it is held.
+        val book = OfflineLibrary::class.java.getDeclaredField("_book").apply { isAccessible = true }.get(app.graph.offline) as kotlinx.coroutines.flow.MutableStateFlow<Book>
+        book.value = book.value.copy(items = book.value.items.map { it.copy(rated = rated) })
+        app.graph.keep["prefs.p1.kidsMode"] = "on"
+    }
+    @org.junit.After fun noChild() { kids("off"); clearTheTable() }
+    private fun kids(mode: String) { app.graph.keep["prefs.p1.kidsMode"] = mode; Prefs.load(app.graph); KidsMode.apply(app.graph, true) }
+    private fun untilItSays(): String {
+        val end = System.currentTimeMillis() + 15_000
+        while (get("problem") == null && System.currentTimeMillis() < end) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() }
+        return get("problem") as? String ?: "nothing"
+    }
+
+    /** Android may build the player first, with no page before it. A film no one may show a child does not play then either. */
+    @Test fun inKidsModeAFileOfUnknownAgeDoesNotPlay() {
+        inKidsMode(null)
+        screen.create().start()
+        org.junit.Assert.assertEquals(KidsMode.NOT_HERE, untilItSays())
+        org.junit.Assert.assertEquals(0, player.mediaItemCount)
+    }
+
+    @Test fun inKidsModeAFilmForAChildPlays() {
+        inKidsMode(Rated("U"))
+        screen.create().start(); untilLoaded()
+        assertTrue(player.playWhenReady)
+    }
+
+    /** The device goes to a child while a film plays in its small window: the film goes. */
+    @Test fun aFilmEndsWhenKidsModeBegins() {
+        screen.create().start(); untilLoaded()
+        kids("on")
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(screen.get().isFinishing)
+    }
+
+    // ---------- a connection that drops ----------
+
+    private val waits get() = PlayerActivity::class.java.getDeclaredField("line").apply { isAccessible = true }.get(screen.get()) != null
+    /** A film that is not on this device, and nobody at the other end. */
+    private fun farAway() { app.graph.store.server = "http://127.0.0.1:1"; screen = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, "Far", PlayRequest("m9"))) }
+
+    @Test fun withNoConnectionThePlayerWaitsAndSaysSo() {
+        farAway(); screen.create().start()
+        org.junit.Assert.assertEquals(PlayerWords.goesOn(), untilItSays()); assertTrue(waits)
+        run("letLineGo")
+        assertFalse("who pauses ends the wait", waits); assertTrue("and nothing promises it any more", get("problem") == PlayerWords.stopped(androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+    }
+
+    @Test fun nothingWaitsOutOfSight() {
+        farAway(); screen.create().start(); untilItSays()
+        screen.stop(); assertFalse(waits)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(5, java.util.concurrent.TimeUnit.SECONDS); screen.restart()
+        org.junit.Assert.assertEquals("back within a minute it waits on", PlayerWords.goesOn(), untilItSays()); assertTrue(waits)
+        screen.pause().stop().destroy(); assertFalse(waits)
+    }
+
+    /** A connection that comes back ends the rest at once; the one that was there all along does not. */
+    @Test fun aNewConnectionEndsTheWait() = kotlinx.coroutines.runBlocking {
+        val net = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        val before = net.networkCallbacks.toSet()
+        val job = async(kotlinx.coroutines.Dispatchers.Unconfined) { LineBack.wait(app, null) }
+        val ours = (net.networkCallbacks - before).single()
+        assertFalse(job.isCompleted)
+        ours.onAvailable(org.robolectric.shadows.ShadowNetwork.newInstance(77))
+        assertTrue(kotlinx.coroutines.withTimeout(5_000) { job.await() })
+        assertTrue("nothing listens on", (net.networkCallbacks - before).isEmpty())
+        assertFalse("with no news the pause ends it", LineBack.wait(app, 20))
+    }
+
+    @Test fun theServerIsNotAskedForEver() {
+        val all = generateSequence(0) { it + 1 }.map(LineBack::pause).takeWhile { it != null }.map { it!! }.toList()
+        assertTrue(all.size in 5..12); org.junit.Assert.assertEquals("each rest is as long as the one before, or longer", all.sorted(), all)
+        assertTrue(PlayerWords.lineGone(androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+        assertFalse("a refusal is no lost line", PlayerWords.lineGone(androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS))
     }
 
     @Test fun aFilmPausedByHandStaysPaused() {

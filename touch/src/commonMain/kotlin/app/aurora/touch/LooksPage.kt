@@ -70,7 +70,10 @@ internal fun LookSpec.said(): String = if (mono) "Black and white, until you beg
 fun PlacesScreen() = SkyBox { Headed("Where shall we go?") { LookChooser(kids = true) } }
 
 /** The film every look is shown with, and three more for the row under it: from this server, the same in each. */
-private class Shown(val film: Item?, val row: List<Item>)
+private class Shown(val film: Item?, val row: List<Item>) {
+    /** The same films, begun [n] further on. */
+    fun turned(n: Int): Shown { val all = listOfNotNull(film) + row; if (all.size < 2) return this; return List(all.size) { all[(it + n) % all.size] }.let { Shown(it.first(), it.drop(1)) } }
+}
 
 @Composable
 private fun rememberShown(kids: Boolean): Shown {
@@ -102,11 +105,12 @@ fun LookChooser(kids: Boolean) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter)) {
             T(looks.first { it.id == worn }.said() + ".", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), maxLines = 2)
             looks.chunked(across).forEach { line ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // A child's places are all of one size, the last line in the middle, and each shows another film.
+                Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = if (kids) Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(12.dp)) {
                     line.forEach { l ->
                         // The last of an odd number takes the width that is left.
-                        val w = if (line.size == across) wide else (wide * across + 12.dp * (across - 1) - 12.dp * (line.size - 1)) / line.size
-                        LookCard(l, l.id == worn, shown, w, high, Modifier.weight(1f)) {
+                        val w = if (line.size == across || kids) wide else (wide * across + 12.dp * (across - 1) - 12.dp * (line.size - 1)) / line.size
+                        LookCard(l, l.id == worn, if (kids) shown.turned(looks.indexOf(l)) else shown, w, high, if (kids) Modifier.width(w) else Modifier.weight(1f)) {
                             haptic.choice()
                             if (kids) Prefs.chooseKidsLook(l.id) else Prefs.chooseLook(l.id)
                         }
@@ -171,7 +175,7 @@ private fun BoxScope.SmallHome(l: LookSpec, shown: Shown, wide: Dp, high: Dp) {
     val gap = wide * 0.03f
     val small = cardHigh * (if (kids) 1.15f else 1.5f)
     Row(Modifier.align(Alignment.BottomStart).padding(start = edge.dp, bottom = high * 0.05f).width(wide).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        val many = (((wide * (if (kids) 0.62f else 1f)) / (small + gap)).toInt() + if (kids) 0 else 1).coerceIn(2, 6)
+        val many = (((wide * (if (kids) 0.62f else 1f)) / (small + gap)).toInt() + if (kids) 0 else 1).coerceIn(2, 6).let { if (kids) it.coerceAtMost(shown.row.size.coerceAtLeast(2)) else it }
         repeat(many) { i ->
             val item = shown.row.getOrNull(i % shown.row.size.coerceAtLeast(1))
             Box(Modifier.size(small, cardHigh)) {

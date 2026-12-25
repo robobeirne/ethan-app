@@ -102,6 +102,9 @@ class Nav(gate: Gate) {
     /** Goes to a tab's own page and closes every page over it. The tab it leaves keeps its pages. */
     fun to(t: Tab) { swap(t); aside -= t; pages.clear() }
 
+    /** Home, with nothing open over any tab: the app changes hands. */
+    fun anew() { jumped = true; pages.clear(); aside.clear(); tab = Tab.Home }
+
     /** What a tap on the bar does: another tab as it was left, or, on the tab in view, back to its first page and then to its top. */
     fun choose(t: Tab) {
         if (t != tab) { chosen = t; swap(t) }

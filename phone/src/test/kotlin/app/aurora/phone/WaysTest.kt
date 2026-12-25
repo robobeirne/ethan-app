@@ -200,9 +200,9 @@ abstract class WaysBase(private val device: String) {
         assertFalse("a wrong answer opens nothing", shows(hasText("Switch profile")))
         val (a, b) = Regex("(\\d) × (\\d)").find(textOf(" × "))!!.destructured
         digits("${a.toInt() * b.toInt()}")
-        // The first time through, a PIN is offered in place of the sum, and the sum may stay.
-        waitFor("A PIN for grown-ups"); snap("kids-pin-offer"); tap("Use a sum for now")
+        // The demo is nobody's child: there the sum opens all of it. No PIN is offered from inside Kids mode, where a child might set it.
         waitFor("Switch profile"); waitFor("Settings"); waitFor("Leave the demo")
+        assertFalse(shows(hasText("A PIN for grown-ups")))
         snap("kids-grown-ups")
         tap(hasText("Switch profile"))
         waitFor("Alex")

@@ -39,26 +39,32 @@ import app.aurora.silo.look.Cut
 import app.aurora.silo.look.Pose
 import app.aurora.silo.look.Sway
 
-/** The outline a look cuts a child's cards to, as a shape to clip and ring with: the TV's own lines. */
+/** A pillow for a card in the hand: soft corners that start far in and swell, without the long bows of the television's, which took the picture's own corners away. */
+internal fun pillow(size: Size): Path = Path().apply {
+    val w = size.width; val h = size.height; val c = size.minDimension * 0.34f; val t = c * 0.10f
+    moveTo(c, 0f); lineTo(w - c, 0f); cubicTo(w - t, 0f, w, t, w, c); lineTo(w, h - c); cubicTo(w, h - t, w - t, h, w - c, h)
+    lineTo(c, h); cubicTo(t, h, 0f, h - t, 0f, h - c); lineTo(0f, c); cubicTo(0f, t, t, 0f, c, 0f); close()
+}
+
+/** The outline a look cuts a child's cards to, as a shape to clip and ring with: the TV's own lines, but for Bedtime's [pillow]. */
 data class CutShape(val cut: Cut, val corner: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(PathParser().parsePathString(cut.path(size.width, size.height, corner * density.density)).toPath())
+        Outline.Generic(if (cut == Cut.Pillow) pillow(size) else PathParser().parsePathString(cut.path(size.width, size.height, corner * density.density)).toPath())
 }
 
 /**
- * The edge of the icing round a sweet: full round drops side by side, one on every corner, none of them flat. [rim] is how far
- * the icing reaches past the picture on it, and a drop's size follows from that, so the picture's own edge never shows between two.
+ * The icing on a sweet: a row of full round drops along its top edge, one on each corner, none of them flat. [rim] is how far
+ * the icing reaches past the picture under it, and a drop's size follows from that. The sides and the foot stay bare: icing all
+ * the way round was a box about every picture on the page.
  */
 data class IcingShape(val rim: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val r = minOf(with(density) { rim.toPx() } * 2.1f, size.minDimension / 4)
-        val w = size.width - 2 * r; val h = size.height - 2 * r
-        val nx = maxOf(1, (w / (r * 1.6f)).roundToInt()); val ny = maxOf(1, (h / (r * 1.6f)).roundToInt())
+        val w = size.width - 2 * r
+        val nx = maxOf(1, (w / (r * 1.6f)).roundToInt())
         val p = Path()
-        p.addRect(Rect(r, r, size.width - r, size.height - r))
-        fun drop(x: Float, y: Float) = p.addOval(Rect(Offset(x, y), r))
-        for (i in 0..nx) { drop(r + w * i / nx, r); drop(r + w * i / nx, size.height - r) }
-        for (i in 1 until ny) { drop(r, r + h * i / ny); drop(size.width - r, r + h * i / ny) }
+        p.addRect(Rect(r, r, size.width - r, r * 2))
+        for (i in 0..nx) p.addOval(Rect(Offset(r + w * i / nx, r), r))
         return Outline.Generic(p)
     }
 }
@@ -71,8 +77,8 @@ fun rememberCut(): Shape { val l = G.spec; return remember(l.cut, l.corner) { if
 val iced: Boolean @Composable get() = G.spec.cut == Cut.Scallop
 
 /**
- * A plate of cream icing under a picture in the Sweet Shop: few drops, each a full curve, with a soft pink shade under it.
- * Give it the picture's place; it reaches [rim] past it on every side. Nothing is drawn in any other look.
+ * Cream icing on the top edge of a picture in the Sweet Shop: few drops, each a full curve, with a soft pink shade under it.
+ * Give it the picture's place, before the picture; it reaches [rim] past its top and its corners. Nothing is drawn in any other look.
  */
 @Composable
 fun BoxScope.Iced(rim: Dp) {

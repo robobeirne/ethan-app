@@ -23,10 +23,14 @@ Television
 - A child no longer leaves Kids mode through Switch profile. Switch profile and Sign out ask the sum first.
 
 Phone and tablet
-- Kids mode, with the same places as on the television.
+- Kids mode, with the same places as on the television. A PIN or the device's own screen lock keeps the ways out: Switch profile, Settings and Exit. Wrong guesses wait longer each time, also after a restart. Downloads keep to the child's age too. With neither PIN nor screen lock, set a screen lock to leave Kids mode. The app says so before Kids mode begins.
 - A menu on every card, Undo after every removal, pages that follow your finger, and Back to where you were.
 - Play stands after three lines on a title page, and Continue Watching shows on the first screen of Home.
-- The player holds the episode list, chapters, a sleep timer, subtitle size and timing, and quality.
+- The player holds the episode list, chapters, a sleep timer, subtitle size and timing, and quality. Held upright, a phone shows four buttons and keeps the rest behind More. A quality you pick holds for that film or series, or for all of them if you say so.
+- On Android a film which lost its connection waits and goes on by itself once the network is back.
+- Ready to watch: downloads which play on the spot stand in a row on Home, in Kids mode and Simple mode too.
+- Mark or download a season or a whole series in one step.
+- With large text, results are rows, titles take a second line and every tab stays in reach.
 - Tablets have a side rail, two panes and rows made for their width.
 - You add, change and remove servers in Settings.
 

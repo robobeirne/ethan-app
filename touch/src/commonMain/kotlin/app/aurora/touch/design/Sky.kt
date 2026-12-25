@@ -162,6 +162,24 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
     }
 }
 
+/**
+ * The end of a curtain below a big picture, where the picture has gone and the page is dark: a trace of the look's own light, so
+ * the aurora does not leave a page that opens on a film. Nothing in any other look. It hangs below the
+ * picture and never on it: over a face it would read as a stain.
+ */
+@Composable
+internal fun AuroraFall(modifier: Modifier) {
+    if (G.scene != Scene.Aurora || G.worn == Worn.Art) return
+    val lit = if (Aura.on && Aura.lit) Aura.color else null
+    // Mostly the look's green and violet, with a breath of the film: on a film's own light alone it would be one more shade of the picture.
+    val near by animateColorAsState(lit?.let { lerp(Lights.green, Aurora.room(it).first, 0.25f) } ?: Lights.green, tween(1_100), label = "fall-near")
+    val far by animateColorAsState(lit?.let { lerp(Lights.far, Aurora.room(it).second, 0.25f) } ?: Lights.far, tween(1_100), label = "fall-far")
+    Canvas(modifier) {
+        curtain(Aurora.far, far, 0.24f, shift = 0.05f, stretch = 1.2f, height = size.height)
+        curtain(Aurora.near, near, 0.20f, shift = -0.04f, stretch = 1.3f, height = size.height)
+    }
+}
+
 /** How far the curtains have swung, -1 to 1 and back in a minute and a half, for as long as [rests] says the page does. It draws only when there is a step to see. */
 @Composable
 private fun rememberBreath(rests: () -> Boolean): androidx.compose.runtime.State<Float> {
@@ -205,7 +223,7 @@ internal fun evening(hour: Int): Float = when (hour) { in 6..17 -> 0f; in 18..21
 
 /**
  * Over a painted scene the phone's floating bar has no shade of its own, for that would cover the scene. What a page holds is
- * gone by the middle of the bar instead, so nothing shows round its ends or under it.
+ * gone where the bar begins instead, so nothing is cut by its edge or shows round its ends.
  */
 @Composable
 private fun Modifier.overBar(): Modifier {
@@ -215,7 +233,7 @@ private fun Modifier.overBar(): Modifier {
     return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         val foot = size.height - under.toPx()
-        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - 88.dp.toPx(), endY = foot - 44.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - 104.dp.toPx(), endY = foot - 72.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
     }
 }
 

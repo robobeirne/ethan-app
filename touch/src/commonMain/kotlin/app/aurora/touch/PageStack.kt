@@ -55,6 +55,12 @@ import app.aurora.touch.design.Motion
 import app.aurora.touch.design.Sky
 import app.aurora.touch.design.Wear
 import kotlinx.coroutines.launch
+import app.aurora.touch.design.Flight
+import app.aurora.touch.design.LocalFlight
+import app.aurora.touch.design.LocalFlightFace
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 
 /** How far a held Back swipe has pulled the page out: 0 rests, 1 is off the screen. */
@@ -240,11 +246,18 @@ internal fun letteringAt(a: Rect, b: Rect, k: Float): Rect {
     return Rect(Offset(a.left + (b.left - a.left) * t, a.top + (b.top - a.top) * t), Size(a.width * high / a.height, high))
 }
 
-/** The picture between its card and its page, [k] of the way there: first the card's own face, then the page's picture in its place. */
+/**
+ * The picture between its card and its page, [k] of the way there. Where both show the same one it is one drawing, whose crop
+ * goes from the card's to the page's, and only what lies on the card fades. Where the page has another one, the card's goes on
+ * until the page's has come over it from above, behind one soft edge: nowhere are the two seen through each other.
+ */
 @Composable
 private fun Flying(lift: Lift, land: Landing, root: () -> Offset, k: () -> Float) {
     val draw = land.draw ?: return
     fun now(): Rect? { val a = lift.rect() ?: return null; val b = land.rect ?: return null; return androidx.compose.ui.geometry.lerp(a, b, k().coerceIn(0f, 1f)).translate(-root()) }
+    val big = land.url != null
+    val one = big && lift.url == land.url && lift.picture() != null
+    val flight = remember(lift, land, one) { if (big) Flight(land.url.takeIf { one }, one && lift.melts, { if (one) lift.picture() else null }, { lift.rect()?.size }, { land.rect?.size }, k) else null }
     Box(
         Modifier.layout { m, c ->
             val r = now() ?: Rect.Zero
@@ -252,7 +265,25 @@ private fun Flying(lift: Lift, land: Landing, root: () -> Offset, k: () -> Float
             layout(c.maxWidth, c.maxHeight) { p.place(r.left.roundToInt(), r.top.roundToInt()) }
         }.graphicsLayer { shape = Morph(lift.shape, land.shape, k().coerceIn(0f, 1f)); clip = true },
     ) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (k() * 2.6f).coerceIn(0f, 1f) }) { draw { wordsAt(k()) } }
-        lift.face?.let { face -> Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - k() * 2.2f).coerceIn(0f, 1f) }) { face() } }
+        CompositionLocalProvider(LocalFlight provides flight) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (big) 1f else (k() * 2.6f).coerceIn(0f, 1f) }) { draw { wordsAt(k()) } }
+            lift.face?.let { face ->
+                val leaves = if (big && !one) Modifier.givesWay(k) else Modifier.graphicsLayer { alpha = (1f - k() * (if (one) 3f else 2.2f)).coerceIn(0f, 1f) }
+                CompositionLocalProvider(LocalFlightFace provides true) { Box(Modifier.fillMaxSize().then(leaves)) { face() } }
+            }
+        }
     }
+}
+
+/** How much of a card's picture is still there [k] of the way, from its foot up: all of it until a third, nothing by nine tenths. */
+internal fun staysAt(k: Float): Float = (1f - (k - 0.3f) / 0.6f).coerceIn(0f, 1f)
+
+/** A card's picture that the page's own one takes the place of: it goes from above, behind one soft edge, and its foot melts as the page's does. */
+private fun Modifier.givesWay(k: () -> Float): Modifier = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    val left = staysAt(k()); if (left <= 0f) return@drawWithContent
+    drawContent()
+    val soft = size.height * 0.35f; val edge = size.height + soft - (size.height + soft) * left
+    if (left < 1f) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = edge - soft, endY = edge), blendMode = BlendMode.DstIn)
+    val melt = (k() * 8f).coerceIn(0f, 1f)
+    drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to Color.Black.copy(alpha = 1f - 0.66f * melt), 1f to Color.Black.copy(alpha = 1f - melt), startY = size.height * 0.56f, endY = size.height), blendMode = BlendMode.DstIn)
 }
