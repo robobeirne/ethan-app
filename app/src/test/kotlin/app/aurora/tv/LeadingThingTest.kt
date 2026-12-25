@@ -24,7 +24,10 @@ class LeadingThingTest : ScreensBase() {
         assertEquals("new", rows[1].id)
     }
 
-    @Test fun twoFullRowsStayTwo() = assertEquals(3, joinLonely(listOf(row("films", "a", "b"), row("series", "c", "d"), other)).size)
+    @Test fun twoFullRowsStayTwo() = assertEquals(3, joinLonely(listOf(row("films", "a", "b", "c"), row("series", "d", "e", "f"), other)).size)
+
+    /** Two films beside many series leave most of a row empty: one row, as on a tablet. */
+    @Test fun aShortRowJoinsTheOther() = assertEquals(2, joinLonely(listOf(row("films", "a", "b"), row("series", "c", "d", "e", "f"), other)).size)
 
     @Test fun theNameHoldsWhileThePageIsOpen() {
         assertEquals("two rows stay two when one is left with a single title", 3, joinLonely(listOf(row("films", "a"), row("series", "b", "c"), other), one = false).size)

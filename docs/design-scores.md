@@ -23,7 +23,9 @@ Ease of use has ten areas: Home, getting around, title page, episodes, search, p
 | 3 | 7.6 | 7.8 | with phone |
 | 4 | 7.9 | not judged | not judged |
 | 5 | 8.0 | 8.0 | 7.8 |
-R6BEAUTY
+| 6 | 8.1 | 8.0 | 7.9 |
+| 7 | 8.3 | 8.1 | 8.0 |
+R6BEAUTY8
 ## Ease of use, out of 10
 
 | Round | Television | Phone | Tablet |
@@ -34,7 +36,9 @@ R6BEAUTY
 | 3 | 8.0 | 7.7 | with phone |
 | 4 | 8.0 | not judged | not judged |
 | 5 | 8.0 | 7.9 | 8.2 |
-R6USE
+| 6 | 8.0 | 8.2 | 8.2 |
+| 7 | 8.1 | 7.9 | 8.1 |
+R6USE8
 ## The looks, out of 10
 
 | Round | Television | Phone and tablet |
@@ -44,5 +48,7 @@ R6USE
 | 3 | 7.0 | 7.9 |
 | 4 | 8.0 | not judged |
 | 5 | 8.0 | 8.1 |
-R6LOOKS
+| 6 | 8.0 | 8.0 |
+| 7 | 8.2 | 8.2 |
+R6LOOKS8
 ROUNDS

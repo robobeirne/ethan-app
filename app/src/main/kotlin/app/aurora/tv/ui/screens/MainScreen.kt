@@ -336,14 +336,14 @@ fun MainScreen(start: Tab) {
 }
 
 /**
- * Continue Watching stands as two rows, films and series. When one of the two holds a single title the page would open
- * on a row with a hole in it: the two then stand as one, last watched first. Null: there is nothing to say yet.
+ * Continue Watching stands as two rows, films and series. When one of the two holds only one or two titles the page would open
+ * on a row with a hole in it: the two then stand as one, last watched first, as on a tablet. Null: there is nothing to say yet.
  */
 internal fun lonely(rows: List<HomeSection>): Boolean? {
     val at = rows.indexOfFirst { it.isResumeRow }
     val a = rows.getOrNull(at) ?: return null
     val b = rows.getOrNull(at + 1)?.takeIf { it.isResumeRow } ?: return false
-    return minOf(a.items.size, b.items.size) == 1
+    return minOf(a.items.size, b.items.size) <= 2
 }
 
 /** The two as one when [one] says so. The word holds while the page is open: a card taken away never renames the row it stood in. */

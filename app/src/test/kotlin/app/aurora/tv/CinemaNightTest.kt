@@ -289,7 +289,9 @@ class CinemaNightTest {
         val at = Intermission.at(film.totalSeconds, film.versions.firstOrNull()?.chapters.orEmpty())!!
         show(Route.Player(PlayRequest("m17", startAt = at - 2)))
         assertTrue("the break is offered as the film passes its middle", has("Intermission: take 10 minutes"))
-        settle(3500) // the controls hide themselves, and the offer takes focus
+        settle(3500) // the controls hide themselves; OK goes on meaning pause, so the offer waits one press Up away
+        assertFalse("the offer takes no key unasked: ${focusedLabel()}", focusedLabel().contains("Intermission"))
+        keys(listOf(Key.DirectionUp), after = 700)
         assertTrue("focus is on the offer: ${focusedLabel()}", focusedLabel().contains("Intermission"))
         keys(listOf(Key.Enter), after = 1500)
         assertTrue(has("INTERMISSION"))

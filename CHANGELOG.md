@@ -14,13 +14,17 @@ Looks
 Television
 - Home, the title page and the player show one line of facts and one main button. Scores, cast and sound stand one step further down.
 - The Next episode button is one press away in the player. The sleep timer, larger subtitles and their timing stand beside the film, with the film in view.
-- One press on Menu takes back a mark, a removal or a cleared list while the note is on screen. Taking back a watched mark brings back each episode's own mark and the place you reached.
+- Menu always opens a menu. After a mark, a removal or a cleared list, Undo is its first line. Taking back a watched mark brings back each episode's own mark and the place you reached.
+- While a film plays, OK pauses it. Only Skip intro takes OK. Skip recap, Skip credits and "Back to" wait one press Up away and carry a small Up key.
+- Menu on a film's page, then OK, marks it as watched. Menu in the side menu switches the profile.
+- Search opens empty on a fresh visit. Back from a result keeps your word and your place.
+- Continue watching stands as one row when films or series would fill only a corner of theirs.
 - Back lands on the card you left, on every page.
 - Search forgives a slip: a misspelled name offers "Did you mean".
 - Settings has its own search, and the first page holds what people change.
-- After a jump of a minute or more, "Back to" the place you left stands under the focus for eight seconds.
+- After a jump of a minute or more, "Back to" the place you left waits one press Up for eight seconds.
 - "Ask who's watching" at the door: at every start, after a break, or never. A profile's PIN is asked again after each cold start.
-- A child no longer leaves Kids mode through Switch profile. Switch profile and Sign out ask the sum first.
+- A child no longer leaves Kids mode by any way we know of: Switch profile, Sign out, a failed page, an ended sign-in, the choice of servers, update prompts and links all wait behind the grown-ups' PIN or sum. The television offers a PIN once, when a child's profile first opens.
 
 Phone and tablet
 - Kids mode, with the same places as on the television. A PIN or the device's own screen lock keeps the ways out: Switch profile, Settings and Exit. Wrong guesses wait longer each time, also after a restart. Downloads keep to the child's age too. With neither PIN nor screen lock, set a screen lock to leave Kids mode. The app says so before Kids mode begins.
