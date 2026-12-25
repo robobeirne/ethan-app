@@ -211,10 +211,10 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
         val low = seen < 480
         val tall = if (low) maxOf(seen - 88, head.value.toInt() + 230, 300) else 0
         val rail = LocalRail.current
-        Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else 380.dp, if (low) tall.dp else (seen * 0.62f).dp.coerceIn(380.dp, 640.dp))) {
+        Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else 380.dp, if (low) tall.dp else (seen * 0.62f).dp.coerceIn(380.dp, 640.dp).coerceAtLeast(head + 344.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale))) {
             if (light) {
                 val plate = RoundedCornerShape(G.rCard)
-                Lifted(lift, Modifier.align(Alignment.BottomEnd).padding(end = G.gutter, top = if (under) 4.dp else app.aurora.touch.design.topRoom() + 16.dp).fillMaxHeight().fillMaxWidth(0.62f), plate) {
+                Lifted(lift, Modifier.align(Alignment.BottomEnd).padding(end = G.gutter, top = if (under) 4.dp else app.aurora.touch.design.topRoom() + 16.dp).fillMaxHeight().fillMaxWidth(0.59f), plate) {
                     HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), Rect(0.3f, 0.25f, 0.7f, 0.7f), Melt(), onSeen = take)
                 }
             } else {
@@ -298,7 +298,7 @@ internal fun wordsTo(words: Int, top: Float = 0.34f): app.aurora.touch.design.Wo
 private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Unit, info: () -> Unit, modifier: Modifier, brief: Boolean = false, narrow: Boolean = false) {
     val env = LocalEnv.current
     // Beside a plate the words keep to the paper left of it.
-    val room = if (narrow) ((windowWide() - LocalRail.current) * 0.38f - 40f).dp.coerceAtMost(460.dp) else 460.dp
+    val room = if (narrow) ((windowWide() - LocalRail.current) * 0.41f - 40f).dp.coerceAtMost(460.dp) else 460.dp
     Column(modifier.widthIn(max = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TitleArt(item, env.catalog::imageUrl, height = 88.dp, maxWidth = 340.dp)
         BillboardLine(item, center = false)
@@ -351,10 +351,7 @@ private fun BillboardLine(item: Item, center: Boolean) {
     }
     val why = if (rank != null) "Number $rank today" else calloutOf(item)?.short
     if (item.isEpisode) T(listOfNotNull(why, item.episodeLabel, item.title).joinToString("  "), Type.fact, maxLines = 1)
-    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (why != null) T(why, Type.fact, color = G.ink, weight = FontWeight.SemiBold, maxLines = 1)
-        FactsLine(item, center = center && why == null)
-    }
+    else FactsLine(item, center = center, lead = why)
 }
 
 /** At the top of a phone's Home: one tap to what is on this device, and one to You. On a tablet the rail holds both. */

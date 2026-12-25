@@ -1,5 +1,7 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -111,18 +113,46 @@ fun Scenelet(icon: ImageVector, head: String, line: String, modifier: Modifier =
         }
     }, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 460.dp).padding(horizontal = 32.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // An arched window on the look's own scene, with the sign on its sill.
+            // An arched window with the sign on its sill: a picture house before the film in a grown-up's look, the place itself in a child's.
             val low = high < with(androidx.compose.ui.platform.LocalDensity.current) { 480.dp.toPx() }
             val (w, h) = if (low) 104 to 104 else 152 to 176
             val arch = RoundedCornerShape(topStart = (w / 2).dp, topEnd = (w / 2).dp, bottomStart = G.rCard, bottomEnd = G.rCard)
             Box(Modifier.size(w.dp, (h + 24).dp), contentAlignment = Alignment.BottomCenter) {
-                Box(Modifier.align(Alignment.TopCenter).size(w.dp, h.dp).clip(arch).border(1.dp, G.fill(0.22f), arch)) { LookPicture(G, w.toFloat(), w.toFloat() / h, Modifier.fillMaxSize()) }
+                Box(Modifier.align(Alignment.TopCenter).size(w.dp, h.dp).clip(arch).border(1.dp, G.fill(0.22f), arch)) { if (G.spec in app.aurora.silo.look.Looks.children) LookPicture(G, w.toFloat(), w.toFloat() / h, Modifier.fillMaxSize()) else DarkHouse(Modifier.fillMaxSize()) }
                 Box(Modifier.size(56.dp).clip(CircleShape).background(G.surfaceHi).border(3.dp, G.ground, CircleShape), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(24.dp), tint = G.ink) }
             }
             Gap(h = 16.dp)
             if (head.isNotEmpty()) { T(head, Type.headline, align = TextAlign.Center); Gap(h = 8.dp) }
             T(line, Type.body, color = G.inkDim, align = TextAlign.Center)
             more()
+        }
+    }
+}
+
+/** An empty picture house: the screen lit and blank, its light on the backs of three rows of seats. The page's sky is behind it already, so it is not that again. */
+@Composable
+private fun DarkHouse(modifier: Modifier) {
+    val wall = lerp(G.surfaceHi, G.ground, if (G.light) 0.15f else 0.45f)
+    val screen = if (G.light) Color.White else lerp(G.surfaceHi, G.ink, 0.62f)
+    val glow = lerp(G.main, G.ink, if (G.light) 0f else 0.35f)
+    val seat = lerp(G.surfaceHi, if (G.light) G.ink else G.accent, if (G.light) 0.30f else 0.16f)
+    val dark = if (G.light) lerp(G.surfaceHi, G.ink, 0.62f) else lerp(G.ground, Color.Black, 0.35f)
+    androidx.compose.foundation.Canvas(modifier.background(wall)) {
+        val w = size.width; val h = size.height
+        val left = w * 0.17f; val top = h * 0.27f; val wide = w * 0.66f; val high = wide * 0.52f
+        val mid = Offset(w / 2f, top + high / 2f)
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = 0.42f), Color.Transparent), mid, w * 0.72f), w * 0.72f, mid)
+        drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(screen, lerp(screen, glow, 0.25f)), top, top + high), Offset(left, top), androidx.compose.ui.geometry.Size(wide, high), androidx.compose.ui.geometry.CornerRadius(w * 0.02f))
+        // Each row nearer to us is larger and darker; the screen's light lies along the top of every back.
+        for (row in 0..2) {
+            val across = 7 - row * 2; val step = w * (0.17f + 0.07f * row); val back = step * 0.80f; val y = h * (0.62f + 0.105f * row)
+            val tone = lerp(seat, dark, row / 2f)
+            for (i in 0 until across + 2) {
+                val x = w / 2f + (i - (across + 1) / 2f) * step - back / 2f
+                val r = androidx.compose.ui.geometry.CornerRadius(back * 0.30f)
+                drawRoundRect(lerp(tone, glow, 0.45f - 0.12f * row), Offset(x, y), androidx.compose.ui.geometry.Size(back, h), r)
+                drawRoundRect(tone, Offset(x, y + w * 0.012f), androidx.compose.ui.geometry.Size(back, h), r)
+            }
         }
     }
 }

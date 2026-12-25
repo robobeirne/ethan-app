@@ -197,6 +197,9 @@ internal fun Modifier.underRail(rail: Int): Modifier = if (rail == 0) this else 
 }
 
 /** A page on the sky: the ground first, then [content]. */
+/** How far a child's bedroom has darkened at [hour] of the day: not at all until six, then a little more each hour until ten, and so until morning. */
+internal fun evening(hour: Int): Float = when (hour) { in 6..17 -> 0f; in 18..21 -> 0.12f * (hour - 17); else -> 0.52f }
+
 @Composable
 fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, breathes: (() -> Boolean)? = null, content: @Composable BoxScope.() -> Unit) {
     // Under a page of words the road stands back; under pictures it shows in full.
@@ -209,6 +212,8 @@ fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolea
         Box(Modifier.fillMaxSize().underRail(rail).graphicsLayer { alpha = if (land?.aloft?.invoke() == true) 0f else 1f }) {
             Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint, breathes = breathes)
             if (hush != null) Box(Modifier.matchParentSize().background(hush))
+            // The bedroom's lamp goes down as the evening goes on; the moon, drawn over it, does not.
+            if (G.scene == Scene.Night) evening(app.aurora.touch.library.hourNow()).let { if (it > 0f) Box(Modifier.matchParentSize().background(Color(0xFF05030F).copy(alpha = it))) }
         }
         SceneSign { place.sign() }
         CompositionLocalProvider(LocalHeadPlace provides place) { content() }

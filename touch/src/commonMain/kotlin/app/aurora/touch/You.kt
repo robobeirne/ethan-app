@@ -132,7 +132,11 @@ fun YouScreen(width: Int) {
     val seenLast = (rememberLoad(who, plays, memo = "you-seen:$who") { runCatching { env.catalog.watchHistory(null, 1).items.firstOrNull() }.getOrNull() }.state as? Load.Done)?.value
     val saved = (rememberLoad(who, plays, memo = "you-saved:$who") { runCatching { env.catalog.browse(app.aurora.silo.BrowseQuery(source = "watchlist", sort = null, limit = 1)).items.firstOrNull() }.getOrNull() }.state as? Load.Done)?.value
     val onAir = (rememberLoad(who, memo = "you-air:$who") { runCatching { Lounge.channels(env).firstOrNull()?.let { Lounge.tune(it)?.now?.item } }.getOrNull() }.state as? Load.Done)?.value
-    val soonArt = (coming.state as? Load.Done)?.value?.firstNotNullOfOrNull { d -> d.items.firstNotNullOfOrNull { it.posterUrl?.takeIf { u -> u.isNotBlank() } } }
+    val soonest = (coming.state as? Load.Done)?.value?.firstNotNullOfOrNull { d -> d.items.firstOrNull() }
+    // The calendar has posters alone, and a poster's lettering would stand behind the door's: its title is asked for the picture.
+    val soonArt = (rememberLoad(who, soonest?.target, memo = "you-soon:$who:${soonest?.target}") { soonest?.let { s -> face(runCatching { env.catalog.item(s.target) }.getOrNull()) } }.state as? Load.Done)?.value
+    val abroad = (rememberLoad(who, memo = "you-abroad:$who") { runCatching { env.catalog.query(internationalFilter(true).copy(sort = "rating_imdb").toQuery(foreignApart = true).copy(limit = 6, skipTotal = true)).items.firstNotNullOfOrNull { face(it) } }.getOrNull() }.state as? Load.Done)?.value
+    val family = (rememberLoad(who, memo = "you-kids:$who") { runCatching { env.catalog.query(app.aurora.silo.CatalogQuery(type = "movie", sort = "rating_imdb", desc = true, limit = 6, skipTotal = true, kidsShelf = true, rules = listOf(app.aurora.silo.Rules.genre("Animation")))).items.firstNotNullOfOrNull { face(it) } }.getOrNull() }.state as? Load.Done)?.value
     val o = rememberOffline()
     fun place(t: Tab) = nav.open(Page.Place(t))
     val history = YouDoor("history", "History", "What you watched, and titles you hid.", Icons.history, 0, face(seenLast)) { nav.open(Page.History) }
@@ -148,8 +152,8 @@ fun YouScreen(width: Int) {
         if (notes) YouDoor("inbox", "Notifications", when (Inbox.unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "${Inbox.unread} unread." }, Icons.bell, 0) { nav.open(Page.Notifications) } else null)
     val places = listOf(
         YouDoor("lounge", "The Lounge", "Channels, film nights, a quiz and your year.", Icons.sofa, 1, face(onAir)) { place(Tab.Lounge) },
-        YouDoor("world", "International", "Films and series in other languages.", Icons.globe, 1) { place(Tab.World) },
-        YouDoor("kids", "Kids", "Family films and cartoons.", Icons.kids, 1) { place(Tab.Kids) },
+        YouDoor("world", "International", "Films and series in other languages.", Icons.globe, 1, abroad) { place(Tab.World) },
+        YouDoor("kids", "Kids", "Family films and cartoons.", Icons.kids, 1, family) { place(Tab.Kids) },
         YouDoor("settings", "Settings", "Playback, subtitles, the look.", Icons.gear, 2) { nav.open(Page.Settings()) },
     )
     val switch = { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) }
@@ -177,7 +181,7 @@ fun YouScreen(width: Int) {
             Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = foot(24)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.tap("Switch profile", null, switch)) { app.aurora.touch.design.Face(profile?.name, 120.dp) }
                 Gap(h = 16.dp)
-                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
                 T(account, Type.meta, maxLines = 1)
                 Gap(h = 24.dp)
                 WideButton("Switch profile", Icons.person, onClick = switch)

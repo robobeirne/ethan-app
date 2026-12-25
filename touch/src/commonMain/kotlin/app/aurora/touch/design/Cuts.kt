@@ -98,6 +98,16 @@ fun Modifier.rim(shape: Shape, color: Color, wide: Dp = 1.dp): Modifier = drawWi
     drawOutline(line, color, style = Stroke(wide.toPx() * 2, join = StrokeJoin.Round))
 }
 
+/** A porthole's ring with ripples of light along it: short bright runs and long soft ones, fainter toward the foot. */
+internal fun Modifier.rippled(shape: Shape): Modifier = drawWithContent {
+    drawContent()
+    val line = shape.createOutline(size, layoutDirection, this)
+    val pale = Color(0xFFD6F6FF)
+    // Round the ring from three o'clock: the foot comes first, the lit top after half way.
+    val run = listOf(0f to 0.40f, 0.07f to 0.22f, 0.16f to 0.42f, 0.25f to 0.24f, 0.36f to 0.44f, 0.45f to 0.26f, 0.53f to 0.62f, 0.59f to 0.34f, 0.66f to 0.92f, 0.71f to 0.45f, 0.77f to 1f, 0.83f to 0.42f, 0.88f to 0.80f, 0.94f to 0.32f, 1f to 0.40f)
+    drawOutline(line, androidx.compose.ui.graphics.Brush.sweepGradient(*run.map { (at, a) -> at to pale.copy(alpha = a) }.toTypedArray()), style = Stroke(2.dp.toPx() * 2, join = StrokeJoin.Round))
+}
+
 /** How many loops a card moves for before it rests: a page left alone draws nothing. */
 private const val LOOPS = 4
 

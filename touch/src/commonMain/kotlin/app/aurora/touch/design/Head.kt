@@ -174,7 +174,7 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
                     if (end != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = end)
                 }
             },
-            { Box(Modifier.fillMaxSize().behindFrost(frost.takeIf { paned }).melts { (if (range <= 0f) 0f else shrunk()) * (1f - pane()) }) { if (tabs != null && !short) Column(Modifier.fillMaxSize()) { tabs(); Box(Modifier.weight(1f).fillMaxWidth()) { content() } } else content() } },
+            { Box(Modifier.fillMaxSize().behindFrost(frost.takeIf { paned }).melts { (if (range <= 0f) 0f else shrunk()) * (1f - pane()) }) { androidx.compose.runtime.CompositionLocalProvider(LocalSpill provides with(d) { range.coerceAtLeast(0f).toDp() }) { if (tabs != null && !short) Column(Modifier.fillMaxSize()) { tabs(); Box(Modifier.weight(1f).fillMaxWidth()) { content() } } else content() } } },
             // Buttons that stay at the foot of the page however far its head has shrunk.
             { foot?.invoke() },
             // What the page looks like just under the bar is what shines through it.
@@ -198,6 +198,9 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
         }
     }
 }
+
+/** How far the body of a page runs on under the window's foot while its head is large. A page which never scrolls ends so much higher. */
+val LocalSpill = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /** What scrolls out at the top goes softly: 20 dp that run from nothing to all, as far as [much] says. */
 fun Modifier.melts(much: () -> Float): Modifier = graphicsLayer { compositingStrategy = if (much() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {

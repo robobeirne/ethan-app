@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.rippled
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
@@ -340,6 +341,11 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap:
 internal fun BoxScope.KidsRim(shape: androidx.compose.ui.graphics.Shape) {
     if (G.light) return
     val space = G.scene == app.aurora.silo.look.Scene.Space
+    // Under water the light lies on the ring in ripples, brightest at the top where it falls in.
+    if (G.scene == app.aurora.silo.look.Scene.Sea) {
+        Box(Modifier.matchParentSize().rippled(shape))
+        return
+    }
     Box(Modifier.matchParentSize().rim(shape, androidx.compose.ui.graphics.lerp(G.halo, Color.White, 0.55f).copy(alpha = if (space) 0.62f else 0.34f), if (space) 2.dp else 1.5.dp))
 }
 

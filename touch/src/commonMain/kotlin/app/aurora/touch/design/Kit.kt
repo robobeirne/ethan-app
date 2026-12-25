@@ -82,7 +82,7 @@ fun PillButton(
             .clip(G.pill).background(bg)
             .heightIn(min = 48.dp).padding(horizontal = if (text == null) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = fg)
         else if (active) Icon(Icons.check, null, Modifier.size(16.dp), tint = fg)
@@ -128,7 +128,7 @@ fun WordButton(word: String, icon: ImageVector, modifier: Modifier = Modifier, l
 /** One line of plain facts: "2016  2 h 11 min  12  7.7 IMDb". What does not fit is left off whole. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item.played, center: Boolean = false) {
+fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item.played, center: Boolean = false, lead: String? = null) {
     val year = item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull()
     val len = if (item.isSeries && item.seasonCount != null) (if (item.seasonCount == 1) "1 season" else "${item.seasonCount} seasons") else runtimeShort(item.totalSeconds)
     val score = item.allRatings.firstOrNull { it.source == "imdb" }?.let { it.display.ifBlank { it.score.toString() } }
@@ -137,6 +137,7 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
         modifier, maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 1, verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
     ) {
+        if (lead != null) T(lead, Type.fact, color = G.ink, weight = FontWeight.SemiBold, maxLines = 1)
         if (year != null) T("$year", Type.fact, maxLines = 1)
         if (len.isNotEmpty()) T(len, Type.fact, maxLines = 1)
         item.contentRating?.takeIf { it.isNotBlank() }?.let { T(it, Type.fact, maxLines = 1) }
@@ -149,7 +150,7 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, onArt: Boolean = true) {
     Box(modifier.height(height).clip(G.pill).background(if (onArt) Color(0x66FFFFFF) else G.fill(0.2f))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(G.pill).background(if (onArt) Color.White else G.ink))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(G.pill).background(if (G.bare) G.accent else if (onArt) Color.White else G.ink))
     }
 }
 

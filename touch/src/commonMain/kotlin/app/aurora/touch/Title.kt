@@ -600,10 +600,9 @@ private fun rememberEpisodes(series: Item, next: Item?): Episodes {
     LaunchedEffect(list) { if (list != null && (season == null || list.none { it.number == season })) season = list.firstOrNull { !it.isSpecials }?.number ?: list.firstOrNull()?.number }
     var tick by remember { mutableStateOf(0) }
     val episodes = rememberLoad(series.id, season, tick) { season?.let { env.catalog.episodes(series.id, it) } ?: emptyList() }
-    var held by remember { mutableStateOf<Item?>(null) }
-    held?.let { ep ->
+    fun hold(ep: Item) {
         val seen = Changed.played(ep)
-        ActSheet(buildList {
+        CardMenu.episode(ep, buildList {
             add(Act(if (ep.progress != null) "Resume" else "Play", Icons.play, remainingText(ep)) { env.start(ep, PlayRequest(ep.id)) })
             if (ep.resumeSeconds > 0) add(Act("Play from the start", Icons.restart) { env.start(ep, PlayRequest(ep.id, startAt = 0.0)) })
             add(Act(if (seen) "Mark as unwatched" else "Mark as watched", if (seen) Icons.circle else Icons.checkCircle) { Doing.watched(env, ep, !seen) })
@@ -615,9 +614,9 @@ private fun rememberEpisodes(series: Item, next: Item?): Episodes {
                     before.forEach { b -> runCatching { env.catalog.setWatched(b.id, true) }.onFailure { Changed.played -= b.id; Notice.show(NO_REACH) } }
                 }
             })
-        }, { held = null }) { T(episodeLine(ep), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
+        })
     }
-    return Episodes(env, seasons, episodes, season, { season = it }, { tick++ }, { held = it })
+    return Episodes(env, seasons, episodes, season, { season = it }, { tick++ }, ::hold)
 }
 
 /**
@@ -686,8 +685,10 @@ private fun askSeason(env: TouchEnv, series: Item, s: Season, done: () -> Unit) 
 private fun EpisodeRow(series: Item, e: Item, wide: Boolean, now: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
     val env = LocalEnv.current
     val seen = Changed.played(e)
-    Row(Modifier.fillMaxWidth().tap((if (now) "Up next. " else "") + "Play " + episodeLine(e), onHold, "Play", onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
+    // Its still is what stays bright beside its menu on a wide page.
+    val lift = app.aurora.touch.design.rememberLift(e)
+    Row(Modifier.fillMaxWidth().lifts(lift).tap((if (now) "Up next. " else "") + "Play " + episodeLine(e), onHold, "Play", onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Lifted(lift, Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f), RoundedCornerShape(G.rCard)) {
             Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), e.title, if (blurStill) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, null, Modifier.size(18.dp), tint = Color.White)
@@ -746,11 +747,11 @@ private fun CastSection(item: Item) {
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
-            PersonTap(p, Modifier.width(96.dp)) { lift -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            PersonTap(p, Modifier.width(96.dp)) { lift -> Column(Modifier.fillMaxWidth()) {
                 Lifted(lift, Modifier.size(80.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80) }
                 Gap(h = 8.dp)
-                T(p.name, Type.caption, color = G.ink, maxLines = 2, align = TextAlign.Center)
-                if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2, align = TextAlign.Center)
+                T(p.name, Type.caption, color = G.ink, maxLines = 2)
+                if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2)
             } }
         }
     }

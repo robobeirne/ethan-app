@@ -123,7 +123,7 @@ fun RoadsScreen(which: String, width: Int) {
                         going.takeIf { it > 0 }?.let { "$it in progress" }, done.takeIf { it > 0 }?.let { "$it finished" }).joinToString(" · "), Type.body, color = G.inkDim)
                 }
                 // Three roads or fewer on a tablet stand side by side, each as high as the page.
-                if (width >= 840 && windowHigh() >= 600 && roads.size <= 3) Column(Modifier.fillMaxSize().padding(start = G.gutter, end = G.gutter, bottom = foot(24))) {
+                if (width >= 840 && windowHigh() >= 600 && roads.size <= 3) Column(Modifier.fillMaxSize().padding(start = G.gutter, end = G.gutter, bottom = foot(24) + app.aurora.touch.design.LocalSpill.current)) {
                     sum()
                     Row(Modifier.padding(top = 16.dp).weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         roads.forEach { r -> RoadPanel(r, Modifier.weight(1f).fillMaxHeight()) { nav.open(Page.Saga(r.saga.id)) } }

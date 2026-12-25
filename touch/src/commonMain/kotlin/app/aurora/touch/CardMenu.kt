@@ -83,7 +83,7 @@ class Act(val label: String, val icon: ImageVector, val sub: String? = null, val
 
 /** The menu of a card: held, or opened by its three dots. The app's root draws it over any page. */
 object CardMenu {
-    class Open(val item: Item, val resume: Boolean, val extra: List<Pair<String, () -> Unit>>, val lift: app.aurora.touch.design.Lift? = null)
+    class Open(val item: Item, val resume: Boolean, val extra: List<Pair<String, () -> Unit>>, val lift: app.aurora.touch.design.Lift? = null, val own: List<Act>? = null)
 
     var open by mutableStateOf<Open?>(null)
         private set
@@ -92,14 +92,20 @@ object CardMenu {
     var aside by mutableStateOf(false)
         internal set
 
-    fun open(item: Item, resume: Boolean = false, extra: List<Pair<String, () -> Unit>> = emptyList()) { open = Open(item, resume, extra, app.aurora.touch.design.Lift.held()) }
+    fun open(item: Item, resume: Boolean = false, extra: List<Pair<String, () -> Unit>> = emptyList()) { open = Open(item, resume, extra, app.aurora.touch.design.Lift.of(item.id)) }
+    /** The menu of one episode in its list: the same menu, with what can be done to an episode there. */
+    fun episode(ep: Item, acts: List<Act>) { open = Open(ep, false, emptyList(), app.aurora.touch.design.Lift.of(ep.id), acts) }
     fun close() { open = null }
 
     @Composable
     fun Host() {
         val o = open
         val ask = DownloadAsk.item
-        if (o != null) { if (besideCard(o)) MenuBeside(o, actsOf(o)) else MenuSheet(o) }
+        if (o != null) { when {
+            besideCard(o) -> MenuBeside(o, o.own ?: actsOf(o))
+            o.own != null -> ActSheet(o.own, CardMenu::close) { T(listOfNotNull(o.item.episodeLabel, o.item.title).joinToString("  "), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
+            else -> MenuSheet(o)
+        } }
         if (ask != null) DownloadAsk.Sheet(ask)
     }
 }

@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -273,7 +274,7 @@ private class Asked(val key: String, val title: String, val poster: String?, val
  * filled and no poster stands alone; from two panes on, the first stands large at the left.
  */
 @Composable
-private fun AskedGrid(head: String, all: List<Asked>, width: Int) {
+private fun AskedGrid(head: String, many: String, all: List<Asked>, width: Int) {
     val paned = width >= 840
     val pane = (width * 0.3f).toInt().coerceIn(280, 400)
     val rest = if (paned) all.drop(1) else all
@@ -282,21 +283,13 @@ private fun AskedGrid(head: String, all: List<Asked>, width: Int) {
     val seen = windowHigh()
     // Two or three stand side by side at one size, as large as the window lets them, with one line over all of them.
     if (paned && seen >= 600 && all.size <= 3) {
-        val high = (seen - 300).coerceAtLeast(300)
+        val high = (seen - 250).coerceIn(300, 620)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24))) {
-            T(head, Type.lead, Modifier.semantics { heading() })
+            T(if (all.size == 1) head else many, Type.lead, Modifier.semantics { heading() })
             Gap(h = 12.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                val w = minOf((width - 48 - 24 * (all.size - 1)) / all.size, (high / 1.5f).toInt())
-                all.forEach { a ->
-                    Column(Modifier.width(w.dp).tap(listOfNotNull(a.title, a.status).joinToString(", "), null, a.open)) {
-                        Art(a.poster, a.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
-                        Gap(h = 12.dp)
-                        T(a.title, Type.tile, maxLines = 2)
-                        a.status?.let { T(it, Type.meta, maxLines = 2) }
-                        a.progress?.let { Gap(h = 12.dp); ProgressLine(it, Modifier.fillMaxWidth(), onArt = false) }
-                    }
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val w = (width - 48 - 16 * (all.size - 1)) / all.size
+                all.forEach { a -> AskedPanel(a, w, high, Modifier.weight(1f)) }
             }
         }
         return
@@ -306,6 +299,29 @@ private fun AskedGrid(head: String, all: List<Asked>, width: Int) {
         T(head, Type.lead, Modifier.padding(start = G.gutter, top = 8.dp).semantics { heading() })
         AskedPanes(all, rest, width, pane, state, true)
     } else AskedPanes(all, rest, width, pane, state, false)
+}
+
+/** One of a few titles asked for, as a panel [wide] by [high] dp: its poster stands whole on its own picture gone soft, the words beside it, or under it where there is no room. */
+@Composable
+private fun AskedPanel(a: Asked, wide: Int, high: Int, modifier: Modifier) {
+    val beside = wide >= high * 0.95f
+    Box(modifier.height(high.dp).clip(RoundedCornerShape(G.rPanel)).background(G.surface).tap(listOfNotNull(a.title, a.status).joinToString(", "), null, a.open)) {
+        Art(a.poster, "", Modifier.fillMaxSize().blur(if (app.aurora.touch.design.canFrost) 32.dp else 0.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle))
+        Box(Modifier.fillMaxSize().background(G.artShade.copy(alpha = if (app.aurora.touch.design.canFrost) 0.55f else 0.8f)))
+        val words: @Composable () -> Unit = { app.aurora.touch.design.OnArt { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            T(a.title, Type.page, maxLines = 3)
+            a.status?.let { T(it, Type.body, color = G.inkDim, maxLines = 3) }
+            a.progress?.let { ProgressLine(it, Modifier.fillMaxWidth()) }
+        } } }
+        val poster = Modifier.aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(G.rCard))
+        if (beside) Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
+            Art(a.poster, a.title, Modifier.fillMaxHeight().then(poster))
+            Box(Modifier.weight(1f)) { words() }
+        } else Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Art(a.poster, a.title, poster) }
+            words()
+        }
+    }
 }
 
 @Composable
@@ -334,12 +350,12 @@ private fun AskedPanes(all: List<Asked>, rest: List<Asked>, width: Int, pane: In
 @Composable
 fun SavedTitlesGrid(titles: List<WatchlistTitle>, width: Int, onOpen: (WatchlistTitle) -> Unit) {
     if (titles.isEmpty()) { EmptyNote("Nothing saved yet", "Search for a title that isn't on your server, then tap Add to My List."); return }
-    AskedGrid("Saved for later", titles.map { t -> Asked(t.mediaType + t.tmdbId, t.title, t.posterUrl, listOfNotNull(t.year?.toString(), if (t.mediaType == "series") "Series" else "Film").joinToString(" · "), null) { onOpen(t) } }, width)
+    AskedGrid("Saved for later", "Saved for later", titles.map { t -> Asked(t.mediaType + t.tmdbId, t.title, t.posterUrl, listOfNotNull(t.year?.toString(), if (t.mediaType == "series") "Series" else "Film").joinToString(" · "), null) { onOpen(t) } }, width)
 }
 
 /** My List's Requests view: everything this account asked for, newest first. */
 @Composable
 fun RequestsGrid(requests: List<MediaRequest>, width: Int, onOpen: (MediaRequest) -> Unit) {
     if (requests.isEmpty()) { EmptyNote("No requests yet", "Search for a title that isn't on your server, then tap Request."); return }
-    AskedGrid("Your newest request", requests.map { q -> Asked(q.id, q.title.orEmpty(), q.posterUrl, q.cardText, q.download?.percent?.let { it / 100f }) { onOpen(q) } }, width)
+    AskedGrid("Your newest request", "Your requests", requests.map { q -> Asked(q.id, q.title.orEmpty(), q.posterUrl, q.cardText, q.download?.percent?.let { it / 100f }) { onOpen(q) } }, width)
 }

@@ -81,6 +81,13 @@ class Lift(private val item: app.aurora.silo.Item? = null) {
         internal fun mark(l: Lift) { l.rect(); l.item?.let(Glance::keep); next = l }
         /** The card under the finger, for the menu a hold opens beside it. */
         fun held(): Lift? = next
+        /** Every card on the page that shows a title, for a menu which no finger opened: a screen reader's or a keyboard's. */
+        private val shown = mutableListOf<Lift>()
+        internal fun stands(l: Lift) { shown += l }
+        internal fun gone(l: Lift) { shown -= l }
+        /** The card [id] was held on: the one under the finger, else the smallest on the page which shows it. */
+        fun of(id: String): Lift? = next?.takeIf { it.item == null || it.item.id == id }
+            ?: shown.filter { it.item?.id == id && it.at?.isAttached == true && it.rect() != null }.minByOrNull { l -> l.rect()!!.let { it.width * it.height } }
         fun take(): Lift? = next.also { next = null }
     }
 }
@@ -103,6 +110,7 @@ fun Modifier.lifts(l: Lift): Modifier = pointerInput(l) {
 @Composable
 fun Lifted(l: Lift, modifier: Modifier, shape: Shape, content: @Composable BoxScope.() -> Unit) {
     l.face = content; l.shape = shape
+    DisposableEffect(l) { Lift.stands(l); onDispose { Lift.gone(l) } }
     Box(modifier.onGloballyPositioned { l.at = it }.graphicsLayer { alpha = if (l.away()) 0f else 1f }.clip(shape), content = content)
 }
 

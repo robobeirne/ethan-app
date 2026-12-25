@@ -712,8 +712,8 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
 @Composable
 fun SwitchMark(on: Boolean) {
     val x by androidx.compose.animation.core.animateDpAsState(if (on) 22.dp else 2.dp, androidx.compose.animation.core.spring(0.7f, 600f), label = "switch")
-    val ground by androidx.compose.animation.animateColorAsState(if (on) G.accent else G.fill(0.20f), label = "switch-ground")
+    val ground by androidx.compose.animation.animateColorAsState(if (on) (if (G.bare) G.main else G.accent) else G.fill(0.20f), label = "switch-ground")
     Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(ground)) {
-        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(if (on && G.mono) Color.Black else Color.White))
+        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(if (on && (G.mono || G.bare)) Color.Black else Color.White))
     }
 }

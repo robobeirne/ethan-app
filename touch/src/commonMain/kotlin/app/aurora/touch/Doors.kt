@@ -119,9 +119,10 @@ internal fun RoadPanel(r: app.aurora.silo.discover.SagaRoad, modifier: Modifier,
     Box(modifier.lifts(lift).tap("${r.saga.name}. ${app.aurora.touch.library.roadLine(r)}. ${app.aurora.touch.library.roadNext(r)}", null, onClick)) {
         app.aurora.touch.design.Lifted(lift, Modifier.fillMaxSize(), shape) {
             Box(Modifier.fillMaxSize().background(G.wash(tint, 0.24f)))
-            Art(env.catalog.imageUrl(next.posterUrl ?: next.backdropUrl), next.title, Modifier.fillMaxWidth().fillMaxHeight(0.86f), alignment = Alignment.TopCenter)
+            // The film's picture, not its poster: a poster's own lettering would stand behind the road's.
+            HeroArt(env.catalog.imageUrl((next.seriesBackdropUrl.takeIf { next.isEpisode } ?: next.backdropUrl)?.takeIf { it.isNotBlank() } ?: next.posterUrl), next.title, Modifier.fillMaxWidth().fillMaxHeight(0.72f), androidx.compose.ui.geometry.Rect(0.34f, 0.16f, 0.66f, 0.62f), Melt(foot = 0.35f), grey = G.mono)
             val shade = G.artShade
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.30f to Color.Transparent, 0.58f to shade.copy(alpha = 0.82f), 0.80f to shade)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.34f to Color.Transparent, 0.60f to shade.copy(alpha = 0.80f), 0.78f to shade)))
             OnArt { Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(24.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     owned.take(5).forEach { s -> Art(env.catalog.imageUrl(s.item!!.posterUrl ?: s.item!!.seriesPosterUrl), s.item!!.title, Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(G.rSmall))) }

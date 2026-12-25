@@ -152,7 +152,7 @@ private fun BoxScope.SmallHome(l: LookSpec, shown: Shown, wide: Dp, high: Dp) {
             Iced(5.dp)
             HeroArt(art, "", Modifier.fillMaxSize().clip(cut).rim(cut, G.halo.copy(alpha = 0.6f)), free, Melt(), grey = G.mono)
         }
-        G.light -> HeroArt(art, "", Modifier.padding(start = edge.dp, end = edge.dp, top = edge.dp).fillMaxWidth().height(high * 0.40f).clip(RoundedCornerShape((G.spec.corner * 0.5f).dp)), free, Melt())
+        G.light -> HeroArt(art, "", Modifier.padding(start = edge.dp, end = edge.dp, top = edge.dp).fillMaxWidth().height(high * 0.36f).clip(RoundedCornerShape((G.spec.corner * 0.5f).dp)), free, Melt())
         else -> HeroArt(art, "", Modifier.fillMaxWidth().height(high * 0.56f), free, Melt(foot = 0.45f), grey = G.mono)
     }
     if (!kids) {

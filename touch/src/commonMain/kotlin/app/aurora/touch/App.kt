@@ -364,7 +364,7 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
             val row = maxHeight / minOf(places.size, (maxHeight / (if (low) 48 else 64).dp).toInt().coerceAtLeast(1)).coerceAtLeast(1).let { n -> if (n >= places.size) (maxHeight / (if (low) 52 else 64).dp).coerceAtLeast(n.toFloat()) else n.toFloat() }
             val step = with(LocalDensity.current) { row.toPx() }
             // Left between two places, the list goes on to the nearer one.
-            LaunchedEffect(list.isScrollInProgress, step) { if (!list.isScrollInProgress && list.maxValue > 0) { val to = ((list.value / step).roundToInt() * step).roundToInt(); if (to != list.value) list.animateScrollTo(to.coerceIn(0, list.maxValue)) } }
+            LaunchedEffect(list.isScrollInProgress, step) { if (!list.isScrollInProgress && list.maxValue > 0) { val to = ((list.value / step).roundToInt() * step).roundToInt().coerceIn(0, list.maxValue); if (to != list.value) list.animateScrollTo(to) } }
             // Where it does not all fit, the lit place is always in view.
             LaunchedEffect(lit, list.maxValue) { val i = places.indexOf(lit); if (i >= 0 && list.maxValue > 0) list.animateScrollTo(((i - 1) * step).toInt().coerceIn(0, list.maxValue)) }
             val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(still), label = "rail-marker")
