@@ -103,7 +103,7 @@ fun ReportsScreen() {
         val options = buildList {
             if (o != null) {
                 val target = o.target?.takeIf { !o.receipt && it.contentId.isNotBlank() }
-                if (o.status == "open") add("resolve" to "It's fixed now") else if (!o.receipt) add("reopen" to "Still wrong: reopen it")
+                if (o.status == "open") add("resolve" to "It’s fixed now") else if (!o.receipt) add("reopen" to "Still wrong: reopen it")
                 if (target != null) add("title" to "Go to the title")
                 add("withdraw" to "Withdraw this report")
             }
@@ -121,7 +121,7 @@ fun ReportsScreen() {
                         list = if (now == null) list?.filterNot { it.id == r.id } else list?.map { if (it.id == r.id) now.copy(activity = emptyList()) else it }
                         // The withdrawn row is gone: put focus on the list's top rather than nowhere.
                         if (now == null && list.orEmpty().isNotEmpty()) first.focusSoon()
-                        Toast.show(when (v) { "resolve" -> "Thanks. Your server owner will see it's fixed."; "reopen" -> "Reopened. Your server owner will see it again."; else -> "Report withdrawn" })
+                        Toast.show(when (v) { "resolve" -> "Thanks. Your server owner will see it’s fixed."; "reopen" -> "Reopened. Your server owner will see it again."; else -> "Report withdrawn" })
                     }
                     .onFailure { Toast.show(actionFailure(it)) }
                 busy = false
@@ -149,7 +149,7 @@ private fun reportPanelTitle(r: IssueReport): String {
 
 private fun actionFailure(e: Throwable): String = when ((e as? SiloException)?.status) {
     429 -> "Too many open reports. Try again once some are fixed."
-    409 -> "That isn't possible now. The report changed."
+    409 -> "That isn’t possible now. The report changed."
     404 -> "That report is gone."
-    else -> "Couldn't reach Silo. Try again."
+    else -> "Couldn’t reach your server. Try again."
 }

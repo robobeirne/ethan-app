@@ -79,13 +79,13 @@ fun HiddenGrid() {
         } else {
             val paged = rememberPaged("hidden|${graph.store.profile?.id}", l.value) { c -> graph.catalog.notInterestedTitles(cursor = c, limit = 60) }
             PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, onNearEnd = paged::more,
-                extraActions = { item, hide, _ ->
+                extraActions = { item, hide, unhide ->
                     listOf(MenuAction("Show in recommendations again", Icons.eyeOff) {
                         hide()
                         scope.launch {
                             runCatching { graph.catalog.setNotInterested(item.id, false); graph.forgetDiscovery() }
                                 .onSuccess { Toast.show("Back in your recommendations") }
-                                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+                                .onFailure { unhide(); Toast.show("Couldn’t reach your server. ${item.title} stays hidden.") }
                         }
                     })
                 })

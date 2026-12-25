@@ -369,7 +369,7 @@ fun KidsTab() {
                     Gap(h = 48.dp)
                     if (tiles.isEmpty()) EmptyNote(
                         "No ${cut.word.lowercase()}kids ${if (films) "films" else "series"} yet",
-                        if (cut == KidsCut.All) "Animated, family and children's ${if (films) "films" else "series"} on your server show here."
+                        if (cut == KidsCut.All) "Animated, family and children’s ${if (films) "films" else "series"} on your server show here."
                         else "Press ${cut.chip} again to see every kids ${if (films) "film" else "series"}.",
                         Modifier.padding(start = G.contentX - G.safeX),
                     ) else MakerStrip(tiles, films, null, {}, open)

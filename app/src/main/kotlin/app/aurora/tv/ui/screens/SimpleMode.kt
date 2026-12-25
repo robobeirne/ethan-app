@@ -112,11 +112,12 @@ fun SimpleHome() {
     LaunchedEffect(graph.homeTick) { if (graph.homeTick > 0) loader.retry() }
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf(false) }
+    var forgot by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Back never leaves the app from here: it returns to the top of the page.
-    BackHandler(enabled = !asking) { scope.launch { list.animateScrollToItem(0); first.focusSoon() } }
+    BackHandler(enabled = !asking && !forgot) { scope.launch { list.animateScrollToItem(0); first.focusSoon() } }
 
     Box(Modifier.fillMaxSize().background(G.ground)) {
         when (val l = loader.load) {
@@ -158,12 +159,16 @@ fun SimpleHome() {
                 LaunchedEffect(rows.isEmpty()) { if (last == null) first.focusSoon() }
             }
         }
-        if (asking) SimplePinPad("Enter the PIN to leave Simple mode", onCancel = { asking = false }) { pin ->
-            if (!SimpleLock.opens(graph.settings.simplePin, pin)) return@SimplePinPad "Wrong PIN. Try again."
-            asking = false
+        fun leave() {
+            asking = false; forgot = false
             graph.settings.simpleMode = false
-            Toast.show("Simple mode is off. Turn it on again in Settings, under Interface.")
+            Toast.show("Simple mode is off. Settings, Profiles and kids turns it on again.", 5000L)
             nav.reset(Route.Main())
+        }
+        if (forgot) ServerCheck(onCancel = { forgot = false }) { graph.settings.pinTries = ""; leave() }
+        else if (asking) SimplePinPad("Enter the PIN to leave Simple mode", onCancel = { asking = false }, guard = graph.settings, reset = { forgot = true }) { pin ->
+            if (!SimpleLock.opens(graph.settings.simplePin, pin)) return@SimplePinPad "Wrong PIN. Try again."
+            leave()
             null
         }
     }
@@ -184,9 +189,9 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
         Focusable(onClick, modifier.size(w, w * 9 / 16).border(5.dp, if (focused) G.focus else Color.Transparent, shape), shape = shape, scale = 1.04f, ring = false,
             onFocus = { focused = it; onFocus(it) }, label = "Play $name" + if (under.isNotEmpty()) ", $under" else "") { f ->
             Art((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0xB0000000))))
-            if (f) Box(Modifier.align(Alignment.Center).size(54.dp).clip(CircleShape).background(Color(0xE6FFFFFF)), contentAlignment = Alignment.Center) {
-                Icon(Icons.play, 26.dp, Color.Black)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.7f))))
+            if (f) Box(Modifier.align(Alignment.Center).size(54.dp).clip(CircleShape).background(G.focus), contentAlignment = Alignment.Center) {
+                Icon(Icons.play, 24.dp, G.onFocus)
             }
             item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().height(5.dp)) }
         }
@@ -196,112 +201,64 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
     }
 }
 
-/**
- * A four-digit PIN pad over the page. [onPin] gets each full PIN and answers with a line to
- * show (wrong PIN, the next step) or null once it has dealt with the PIN itself.
- */
-@Composable
-fun SimplePinPad(title: String, onCancel: () -> Unit, onPin: (String) -> String?) {
-    var pin by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
-    val first = remember { FocusRequester() }
-    BackHandler { onCancel() }
-    fun press(d: String) {
-        if (pin.length >= SimpleLock.DIGITS) return
-        pin += d
-        if (pin.length == SimpleLock.DIGITS) { message = onPin(pin); pin = "" }
-    }
-    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.96f)), contentAlignment = Alignment.Center) {
-        Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(message ?: title, Type.headline, color = if (message?.startsWith("Wrong") == true || message?.startsWith("Those") == true) G.alert else G.ink)
-            Gap(h = 24.dp)
-            Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} of ${SimpleLock.DIGITS} digits entered" }, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                repeat(SimpleLock.DIGITS) { i -> Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else G.fill(0.20f))) }
-            }
-            Gap(h = 24.dp)
-            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✕").chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { k ->
-                        val label = when (k) { "⌫" -> "Delete"; "✕" -> "Cancel"; else -> k }
-                        Focusable(
-                            { when (k) { "⌫" -> { pin = pin.dropLast(1); message = null }; "✕" -> onCancel(); else -> press(k) } },
-                            Modifier.size(64.dp, 48.dp).semantics { contentDescription = label },
-                            RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
-                        ) { f ->
-                            Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
-                                when (k) {
-                                    "⌫" -> Icon(Icons.backspace, 20.dp, if (f) G.onFocus else G.ink)
-                                    "✕" -> Icon(Icons.close, 18.dp, if (f) G.onFocus else G.ink)
-                                    else -> T(k, Type.title, color = if (f) G.onFocus else G.ink, size = 20.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-                Gap(h = 8.dp)
-            }
-            Gap(h = 8.dp)
-            T("Four digits. Back cancels.", Type.caption)
-        }
-    }
-    LaunchedEffect(Unit) { first.focusSoon() }
-}
-
-/** Settings, Interface, Simple mode: what it does, and the PIN that leaves it. */
+/** Settings, Profiles and kids, Simple mode: what it does, and the PIN that leaves it. */
 @Composable
 fun SimpleSetupScreen() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val settings = graph.settings
-    // "new" asks for a PIN, "again" asks for it a second time, "off" asks for it to turn the mode off.
+    // "new" asks for a PIN and "again" for it a second time. "off" asks for it to turn the mode off, "forgot" for the account's password.
     var step by remember { mutableStateOf<String?>(null) }
     var chosen by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
+    fun off(said: String) { settings.simpleMode = false; settings.pinTries = ""; step = null; Toast.show(said) }
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(620.dp)) {
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(520.dp)) {
             T("Simple mode", Type.page)
             Gap(h = 8.dp)
-            T("For a young child, or for someone who finds the full app too much. It applies to ${graph.store.profile?.name ?: "this profile"} on this Fire TV.", Type.body)
-            Gap(h = 16.dp)
-            listOf(
-                "Large cards, three across, with a thick white border on the one in focus.",
-                "OK plays at once. No title pages, no menus.",
-                "No side bar, no search and no settings.",
-                "When a film or an episode ends, the screen comes back to Home.",
-                "Back never leaves the app.",
-                "\"Grown-ups\" at the foot of the page asks for your PIN and brings the full app back.",
-            ).forEach { line ->
-                Row(Modifier.padding(bottom = 8.dp)) {
-                    Box(Modifier.padding(top = 8.dp).size(5.dp).clip(CircleShape).background(G.muted))
-                    Gap(w = 12.dp)
-                    T(line, Type.body, color = G.ink)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                T("For a young child, or for anyone who finds the full app too much.", Type.body)
+                T("Large cards, and OK plays at once. No menus, no search, no settings.", Type.body)
+                T("Grown-ups, at the foot of the page, asks for your PIN and brings the full app back.", Type.body)
             }
-            Gap(h = 12.dp)
+            Gap(h = 32.dp)
             if (settings.simpleMode) PillButton("Turn off Simple mode", Icons.lock, onClick = { step = "off" }, focusRequester = first)
             else PillButton("Choose a PIN and turn it on", Icons.lock, onClick = { step = "new" }, focusRequester = first)
-            Gap(h = 12.dp)
-            T("Forgot the PIN? Clear ${Brand.NAME}'s data in the Fire TV's own settings, then sign in again.", Type.caption)
+            Gap(h = 16.dp)
+            T("It applies to ${graph.store.profile?.name ?: "this profile"} on this Fire TV. Forgot the PIN? The pad takes your Silo password instead.", Type.caption, maxLines = 2)
         }
+        SimplePicture(Modifier.align(Alignment.CenterEnd).padding(end = G.safeX))
         when (step) {
-            "new" -> SimplePinPad("Choose a 4-digit PIN", onCancel = { step = null }) { pin -> chosen = pin; step = "again"; null }
-            "again" -> SimplePinPad("Enter the PIN once more", onCancel = { step = null }) { pin ->
-                if (pin != chosen) { step = "new"; return@SimplePinPad null.also { Toast.show("Those two PINs differ. Start again.") } }
-                settings.simplePin = SimpleLock.hash(pin)
-                settings.simpleMode = true
-                step = null
-                Toast.show("Simple mode is on. Grown-ups at the foot of the page leaves it.")
-                nav.reset(Route.Main())
+            "off" -> SimplePinPad("Enter the PIN to turn it off", onCancel = { step = null }, guard = settings, reset = { step = "forgot" }) { pin ->
+                if (!SimpleLock.opens(settings.simplePin, pin)) return@SimplePinPad "Wrong PIN. Try again."
+                off("Simple mode is off")
                 null
             }
-            "off" -> SimplePinPad("Enter the PIN to turn it off", onCancel = { step = null }) { pin ->
-                if (!SimpleLock.opens(settings.simplePin, pin)) return@SimplePinPad "Wrong PIN. Try again."
-                settings.simpleMode = false
-                step = null
-                Toast.show("Simple mode is off")
-                null
+            "forgot" -> ServerCheck(onCancel = { step = null }) { off("The PIN is cleared and Simple mode is off") }
+            else -> ChoosePin(step, chosen, onStep = { st, pin -> step = st; chosen = pin }) { pin ->
+                settings.simplePin = SimpleLock.hash(pin); settings.pinTries = ""
+                settings.simpleMode = true
+                Toast.show("Simple mode is on. Grown-ups at the foot of the page leaves it.")
+                nav.reset(Route.Main())
             }
         }
     }
     LaunchedEffect(Unit) { first.focusSoon() }
+}
+
+/** Simple mode in small: a greeting, three big cards, one of them in focus. */
+@Composable
+private fun SimplePicture(modifier: Modifier) {
+    val card = RoundedCornerShape(G.rSmall)
+    Column(modifier.size(288.dp, 176.dp).background(G.ground, RoundedCornerShape(G.rCard)).border(1.dp, G.line, RoundedCornerShape(G.rCard)).padding(16.dp).semantics { contentDescription = "A picture of Simple mode: three large cards" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(96.dp, 8.dp).background(G.ink, CircleShape))
+        repeat(2) { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) { i ->
+                    val here = r == 0 && i == 0
+                    Box(Modifier.size(77.dp, 48.dp).background(G.surfaceHi, card).then(if (here) Modifier.border(3.dp, G.focus, card) else Modifier), contentAlignment = Alignment.Center) { if (here) Icon(Icons.play, 18.dp, G.focus) }
+                }
+            }
+        }
+    }
 }

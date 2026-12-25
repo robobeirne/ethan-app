@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
@@ -168,7 +169,7 @@ class HabitsScreenTest {
         rule.onNodeWithText("Posters").performClick(); settle(2500)
         assertTrue(has("Top rated unwatched series"))
         snap("142-row-maker")
-        rule.onNodeWithText("Add this row to Home").performClick(); settle(1500)
+        rule.onNodeWithText("Add this row to Home").performScrollTo().performClick(); settle(1500)
         val saved = OwnRows.parse(graph.settings.ownRows).single()
         assertEquals("series", saved.filter.type)
         assertEquals("rating_imdb", saved.filter.sort)
@@ -395,7 +396,7 @@ class HabitsScreenTest {
 
     @Test fun theNewSwitchesAreInSettings() {
         show(Route.SettingsPage("playback"))
-        listOf("Subtitles for foreign-language sound", "Ask after episodes in a row", "Ask once at bedtime").forEach { name ->
+        listOf("Subtitles for foreign sound", "Ask after episodes in a row", "Ask once at bedtime").forEach { name ->
             var seen = has(name)
             repeat(30) { if (!seen) { keys(listOf(Key.DirectionDown), after = 0); seen = has(name) } }
             assertTrue("$name is missing from Playback", seen)

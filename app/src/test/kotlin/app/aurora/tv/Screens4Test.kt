@@ -53,9 +53,9 @@ class Screens4Test : ScreensBase() {
         rule.onNodeWithText("A title no longer on the server").assertExists()
         snap("75-your-reports")
         rule.onAllNodesWithText("Open")[0].performClick(); settle(1500)
-        rule.onNodeWithText("It's fixed now").assertExists()
+        rule.onNodeWithText("It’s fixed now").assertExists()
         snap("76-report-reply")
-        rule.onNodeWithText("It's fixed now").performClick(); settle(1500)
+        rule.onNodeWithText("It’s fixed now").performClick(); settle(1500)
         assertEquals("resolved", kotlinx.coroutines.runBlocking { graph.catalog.issueReports() }.first().status)
     }
 
@@ -84,9 +84,10 @@ class Screens4Test : ScreensBase() {
         val lists = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and
             androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))
         val i = lists.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left > 600f }
-        lists[i].performScrollToNode(androidx.compose.ui.test.hasText("Popular Series")); settle(800)
-        rule.onNodeWithText("Not on your server yet").assertExists()
-        rule.onNodeWithText("Trending movies").assertExists()
+        listOf("Not on your server yet", "Trending Movies", "Popular Series").forEach { t ->
+            lists[i].performScrollToNode(androidx.compose.ui.test.hasText(t)); settle(500)
+            rule.onNodeWithText(t).assertExists()
+        }
         snap("78-discover-rows")
     }
 
@@ -106,30 +107,30 @@ class Screens4Test : ScreensBase() {
     /** Settings in two panes: Silo's sections and pages on the left, the chosen page on the right. Back returns to its name. */
     @Test fun settingsSections() {
         show(Route.Main(Tab.Settings)); settle(1500)
-        rule.onNodeWithText("HOME & DISCOVERY").assertExists()
-        // The first page shows beside the list straight away.
+        listOf("Find a setting", "Watching", "Sound and subtitles", "Look", "Home", "Profiles and kids", "Connections", "Account", "About and updates").forEach { assertTrue(it, rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()) }
+        // The first group shows beside the list straight away.
         rule.onNodeWithText("Preferred quality").assertExists()
         snap("84-settings-sections")
-        scroller().performScrollToNode(androidx.compose.ui.test.hasText("Signed-in sessions")); settle(600)
-        rule.onAllNodesWithText("Signed-in sessions")[0].performClick(); settle(2000)
-        rule.onNodeWithText("Firefox on macOS").assertExists()
-        assertTrue("focus never moved into the page", focused().single().left > 700f)
+        rule.onNodeWithText("Account").performClick(); settle(2000)
+        assertTrue("focus never moved into the page", focused().single().left > 640f)
         snap("97-settings-sessions-pane")
         back(); settle(800)
         val onName = focused().single()
-        assertTrue("Back didn't return to the page's name: $onName", onName.left < 700f && onName.left > 100f)
+        assertTrue("Back didn't return to the page's name: $onName", onName.left < 640f && onName.left > 100f)
+        rule.onNodeWithText("Signed-in sessions").performClick(); settle(2000)
         rule.onNodeWithText("Firefox on macOS").assertExists()
     }
 
     /** Moving down the list shows each page; Left from a setting returns to its page's name. */
     @Test fun settingsPaneFollowsFocus() {
         show(Route.Main(Tab.Settings)); settle(1500)
-        keys(listOf(Key.DirectionDown), after = 1500)
+        // Find a setting, Watching, then Sound and subtitles.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown), after = 1500)
         rule.onNodeWithText("Audio language").assertExists()
         keys(listOf(Key.DirectionRight), after = 1500)
-        assertTrue("Right didn't enter the page", focused().single().left > 700f)
+        assertTrue("Right didn't enter the page", focused().single().left > 640f)
         keys(listOf(Key.DirectionLeft), after = 1000)
-        assertTrue("Left didn't return to the list", focused().single().left < 700f)
+        assertTrue("Left didn't return to the list", focused().single().left < 640f)
         rule.onNodeWithText("Audio language").assertExists()
     }
 
@@ -189,7 +190,7 @@ class Screens4Test : ScreensBase() {
         rule.onNodeWithText("Living room Fire TV").assertExists()
         snap("87-settings-devices")
         rule.onNodeWithText("Firefox on macOS").performClick(); settle(800)
-        rule.onNodeWithText("Use the profile's settings here").performClick(); settle(1500)
+        rule.onNodeWithText("Use the profile’s settings here").performClick(); settle(1500)
         assertEquals(0, graph.demoCatalog.demoDevices.first { it.id == "web-1" }.changedCount)
     }
 
@@ -197,8 +198,9 @@ class Screens4Test : ScreensBase() {
     @Test fun settingsLibraries() {
         show(Route.SettingsPage("libraries")); settle(1500)
         snap("88-settings-libraries")
-        rule.onNodeWithText("Series").performClick(); settle(800)
-        rule.onNodeWithText("Hidden").performClick(); settle(1500)
+        // Shown or hidden: OK goes from one to the other, with no list between.
+        rule.onNodeWithText("Series").performClick(); settle(1500)
+        rule.onNodeWithText("Hidden").assertExists()
         assertEquals(setOf("L2"), app.aurora.silo.SettingKeys.libraryIds(graph.demoCatalog.demoSettings[app.aurora.silo.SettingKeys.HIDDEN_LIBRARIES]))
         assertEquals(listOf("L1"), kotlinx.coroutines.runBlocking { graph.catalog.libraries() }.map { it.id })
     }

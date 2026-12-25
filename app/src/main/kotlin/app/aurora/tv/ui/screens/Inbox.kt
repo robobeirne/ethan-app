@@ -93,7 +93,7 @@ fun InboxTab() {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.items.isEmpty()) {
-                Centered { EmptyNote("No notifications", "New episodes of shows you're watching and requests that are ready show here.") }
+                Centered { EmptyNote("No notifications", "New episodes of shows you’re watching and requests that are ready show here.") }
             } else {
                 val page = l.value
                 Row(Modifier.padding(start = G.contentX, bottom = 8.dp).focusGroup()) {
@@ -101,7 +101,7 @@ fun InboxTab() {
                         scope.launch {
                             runCatching { graph.catalog.markAllNotificationsRead(page.readCutoff) }
                                 .onSuccess { graph.refreshUnread(); tick++ }
-                                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+                                .onFailure { Toast.show("Couldn’t reach your server. Try again.") }
                         }
                     }
                 }
@@ -114,7 +114,7 @@ fun InboxTab() {
                             scope.launch {
                                 runCatching { graph.catalog.muteSeries(id, on) }
                                     .onSuccess { Toast.show(if (on) "No more new-episode alerts for ${n.seriesTitle ?: "this series"}" else "Alerts back on for ${n.seriesTitle ?: "this series"}") }
-                                    .onFailure { muted = if (on) muted - id else muted + id; Toast.show("Couldn't reach Silo. Try again.") }
+                                    .onFailure { muted = if (on) muted - id else muted + id; Toast.show("Couldn’t reach your server. Try again.") }
                             }
                         } }) {
                             if (n.unread) scope.launch { runCatching { graph.catalog.markNotificationRead(n.id) }; graph.refreshUnread() }

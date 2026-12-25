@@ -133,7 +133,7 @@ class ActorsAwardsScreensTest {
     @Test fun theLoungeHasAnActorsTile() {
         show(Route.Main(Tab.Lounge)); settle(2000)
         snap("223-lounge-actors")
-        assertTrue("the Lounge offers Actors: ${texts()}", has("Actors") && has("The films of the faces you know"))
+        assertTrue("the Lounge offers Actors: ${texts()}", has("Actors") && has("The faces you know"))
         assertTrue("beside the doors it had", has("Sagas") && has("Directors") && has("Channels") && has("Badges"))
     }
 

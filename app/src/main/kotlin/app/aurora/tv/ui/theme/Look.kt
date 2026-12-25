@@ -4,9 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.aurora.tv.R
 import app.aurora.silo.look.Face
 import app.aurora.silo.look.LookSpec
 import app.aurora.silo.look.Looks
@@ -31,6 +34,9 @@ class Palette(val spec: LookSpec) {
     val onArt = Color(spec.onArt)
     val artShade = Color(spec.artShade)
     val corner: Dp = spec.corner.dp
+    /** The look's own light round what you stand on, and whether it keeps that light or takes the artwork's. */
+    val halo = Color(spec.halo)
+    val haloOwn: Boolean = spec.haloOwn
     val reading: FontFamily = spec.reading.family
     val names: FontFamily = spec.names.family
     val headings: FontFamily = spec.headings.family
@@ -47,7 +53,18 @@ val Face.family: FontFamily get() = when (this) {
     Face.Serif -> Serif
     Face.Wide -> Wide
     Face.Round -> Rounded
+    Face.Book -> Book
+    Face.Grid -> Grid
 }
+
+/** Reading faces of two looks: a book's letters for Picture House, a sign-maker's for Neon. */
+val Book = FontFamily(Font(R.font.book_regular, FontWeight.Normal), Font(R.font.book_medium, FontWeight.Medium), Font(R.font.book_semibold, FontWeight.SemiBold))
+val Grid = FontFamily(Font(R.font.grid_regular, FontWeight.Normal), Font(R.font.grid_medium, FontWeight.Medium), Font(R.font.grid_semibold, FontWeight.SemiBold))
+
+/** True for a look whose halo and rail marker keep the look's own colour, whatever picture is in focus. */
+val G.haloOwn: Boolean get() = Look.now.haloOwn
+/** The light a halo is drawn with: [art], the colour of the picture in focus, or the look's own. */
+fun G.haloOf(art: Color): Color = Look.now.let { if (it.haloOwn) it.halo else art }
 
 /**
  * The look in use. A grown-up's profile wears one of [Looks.adults]; Kids mode wears one of

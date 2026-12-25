@@ -135,6 +135,10 @@ class Settings(private val prefs: SharedPreferences) {
     var simpleMode by Pref(false)
     /** The four digits that leave Simple mode, kept as a hash. */
     var simplePin by Pref("")
+    /** The PIN that leaves Kids mode, kept as a hash. Empty: a sum asks instead. */
+    var kidsPin by Pref("")
+    /** Wrong tries at this profile's PINs, and until when the pad pauses, as PinTries saves them. */
+    var pinTries by Pref("")
     /** Kids mode: "auto" turns it on for a kids profile, "on" and "off" say so for this profile whatever its kind. */
     /** True once this profile has seen the taste picker, or said not now: it is offered once, never pressed. */
     var tasteAsked by Pref(false)
@@ -161,6 +165,11 @@ class Settings(private val prefs: SharedPreferences) {
     /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
     fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }
     fun rememberPinLength(profileId: String, length: Int) = prefs.edit().putInt("pinlen:$profileId", length).apply()
+
+    /** The colour of each profile's face, the same for whoever is watching on this TV. See Faces. */
+    var faces: String
+        get() = prefs.getString("faces", "").orEmpty()
+        set(v) { prefs.edit().putString("faces", v).apply() }
 
     fun load(profileId: String?) {
         profile = profileId ?: "none"

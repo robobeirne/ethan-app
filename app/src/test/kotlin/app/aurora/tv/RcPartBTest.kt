@@ -65,8 +65,8 @@ class RcPartBTest {
     /** "Who's watching?" opened from the profile's page with nothing in focus, so the first Back did nothing. */
     @Test fun whosWatchingOpensWithAProfileInFocusAndBackLeavesAtOnce() {
         show(Route.Main(Tab.You))
-        // Your own face opens the door to the others.
-        key(Key.Enter, 3000)
+        // Focus waits on the next face. Your own, left of it, opens the page of them all.
+        key(Key.DirectionLeft); key(Key.Enter, 3000)
         assertTrue("${panes()}", "Who's watching" in panes())
         assertTrue("a profile holds focus: ${focusedLabel()}", focusedLabel() != "nothing")
         back()

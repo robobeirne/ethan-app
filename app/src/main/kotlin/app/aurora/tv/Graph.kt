@@ -136,7 +136,7 @@ class Graph(context: Context) {
     val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; dress(); Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; dress(); Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.clear() }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -162,8 +162,12 @@ class Graph(context: Context) {
     private val kidsDemo by lazy { KidsCatalog(demoCatalog) { kidsLevel } }
     private val kidsSilo by lazy { KidsCatalog(silo) { kidsLevel } }
 
+    /** A library that tests put in the server's place, such as one that stops answering. */
+    @androidx.annotation.VisibleForTesting var standIn: Catalog? = null
+
     /** Every screen reads titles through here, so in Kids mode nothing reaches any of them unchecked. */
     val catalog: Catalog get() {
+        standIn?.let { return it }
         // The demo library keeps a shelf of family titles for Kids mode.
         if (demo && demoCatalog.family != kids) demoCatalog.family = kids
         return if (kids) (if (demo) kidsDemo else kidsSilo) else if (demo) demoCatalog else silo
@@ -298,12 +302,12 @@ class Graph(context: Context) {
         speedError = null
         scope.launch {
             runCatching {
-                if (!c.speedTestOn()) throw SiloException(501, "This server can't test your connection.")
+                if (!c.speedTestOn()) throw SiloException(501, "This server can’t test your connection.")
                 c.measureSpeed(if (manual) 400_000_000 else 20_000_000, if (manual) 8_000 else 3_000)
             }.onSuccess { r ->
                 speed = r; speedAt = System.currentTimeMillis()
                 runCatching { c.reportSpeed(r, transport(), manual) }
-            }.onFailure { if (manual) speedError = it.message ?: "The speed test didn't finish." }
+            }.onFailure { if (manual) speedError = it.message ?: "The speed test didn’t finish." }
             speedTesting = false
         }
     }
@@ -334,7 +338,7 @@ class Graph(context: Context) {
         val c = catalog
         scope.launch {
             runCatching { c.saveProfileSetting(ServerFeatures.SHOW_ADVISORY, kotlinx.serialization.json.JsonPrimitive(on)) }
-                .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
+                .onFailure { features = before; Toast.show("Couldn’t save that to Silo. Try again.") }
         }
     }
 
@@ -344,7 +348,7 @@ class Graph(context: Context) {
         val c = catalog
         scope.launch {
             runCatching { c.saveProfileSetting(ServerFeatures.BUFFERING_MODE, kotlinx.serialization.json.JsonPrimitive(mode)) }
-                .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
+                .onFailure { features = before; Toast.show("Couldn’t save that to Silo. Try again.") }
         }
     }
 

@@ -1,7 +1,7 @@
 package app.aurora.silo.look
 
 /** The faces a look sets its words in. Each app maps these to its own font files. */
-enum class Face { Letters, Narrow, Serif, Wide, Round }
+enum class Face { Letters, Narrow, Serif, Wide, Round, Book, Grid }
 
 /** What a look paints behind its pages. */
 enum class Scene { Plain, Aurora, Paper, Velvet, Blinds, Horizon, Night, Sea, Space, Jungle, Sweets }
@@ -37,7 +37,103 @@ class LookSpec(
     val stage: String? = null,
     /** One colour per row, in turn: the marks beside the names of a child's rows. */
     val marks: List<Long> = emptyList(),
+    /** The big picture runs off the top and the right edge and melts into the page at its foot. A screen that can't draw it so frames it instead: see [framed]. */
+    val bleed: Boolean = false,
+    /** The light round what you stand on is this look's own [halo]. Else it takes the colour of the artwork. */
+    val haloOwn: Boolean = false, val halo: Long = focus,
+    /** The outline of a child's cards, and how the card in focus moves. */
+    val cut: Cut = Cut.Round, val sway: Sway = Sway.Still,
 )
+
+/**
+ * The outline of a card, cut to the place it hangs in. [path] gives it as SVG path words for a card of
+ * any size, so each app clips and rings its cards with the same line.
+ */
+enum class Cut {
+    /** Plain rounded corners. */
+    Round,
+    /** Sides that swell a little, like a pillow. */
+    Pillow,
+    /** Corners so round the card is nearly a bubble. */
+    Bubble,
+    /** Corners planed off, like the window of a ship. */
+    Hatch,
+    /** Two corners swept round and two kept sharp, like a leaf. */
+    Leaf,
+    /** An edge of small scallops, like a biscuit. */
+    Scallop;
+
+    /** The outline of a card [w] by [h], whose look rounds corners by [corner]. All in one unit. */
+    fun path(w: Float, h: Float, corner: Float): String {
+        val short = minOf(w, h)
+        fun n(v: Float): String { val r = kotlin.math.round(v * 100) / 100; return r.toString() }
+        fun rounded(a: Float, b: Float, c: Float, d: Float) = "M${n(a)},0 L${n(w - b)},0 A${n(b)},${n(b)} 0 0,1 ${n(w)},${n(b)} L${n(w)},${n(h - c)} A${n(c)},${n(c)} 0 0,1 ${n(w - c)},${n(h)} " +
+            "L${n(d)},${n(h)} A${n(d)},${n(d)} 0 0,1 0,${n(h - d)} L0,${n(a)} A${n(a)},${n(a)} 0 0,1 ${n(a)},0 Z"
+        return when (this) {
+            Round -> minOf(corner, short / 2).let { rounded(it, it, it, it) }
+            Bubble -> (short * 0.25f).let { rounded(it, it, it, it) }
+            Leaf -> rounded(short * 0.30f, short * 0.06f, short * 0.30f, short * 0.06f)
+            // Four long curves, each from the middle of one side to the middle of the next: no straight line anywhere.
+            Pillow -> {
+                val a = 0.975f; val b = 0.025f
+                "M${n(w / 2)},0 C${n(w * a)},0 ${n(w)},${n(h * b)} ${n(w)},${n(h / 2)} C${n(w)},${n(h * a)} ${n(w * a)},${n(h)} ${n(w / 2)},${n(h)} " +
+                    "C${n(w * b)},${n(h)} 0,${n(h * a)} 0,${n(h / 2)} C0,${n(h * b)} ${n(w * b)},0 ${n(w / 2)},0 Z"
+            }
+            Hatch -> {
+                // Eight sides. Each corner is planed, and each new corner eased by a short curve.
+                val c = short * 0.17f; val e = short * 0.05f; val k = e * 0.7071f
+                "M${n(c + e)},0 L${n(w - c - e)},0 Q${n(w - c)},0 ${n(w - c + k)},${n(k)} L${n(w - k)},${n(c - k)} Q${n(w)},${n(c)} ${n(w)},${n(c + e)} L${n(w)},${n(h - c - e)} Q${n(w)},${n(h - c)} ${n(w - k)},${n(h - c + k)} " +
+                    "L${n(w - c + k)},${n(h - k)} Q${n(w - c)},${n(h)} ${n(w - c - e)},${n(h)} L${n(c + e)},${n(h)} Q${n(c)},${n(h)} ${n(c - k)},${n(h - k)} L${n(k)},${n(h - c + k)} Q0,${n(h - c)} 0,${n(h - c - e)} " +
+                    "L0,${n(c + e)} Q0,${n(c)} ${n(k)},${n(c - k)} L${n(c - k)},${n(k)} Q${n(c)},0 ${n(c + e)},0 Z"
+            }
+            Scallop -> {
+                // Whole scallops along each side, about a seventh of the short side wide, with the corners rounded by one more.
+                val want = short * 0.145f; val dip = want * 0.24f
+                val nx = maxOf(3, kotlin.math.round((w - 2 * dip) / want).toInt()); val ny = maxOf(3, kotlin.math.round((h - 2 * dip) / want).toInt())
+                val sx = (w - 2 * dip) / nx; val sy = (h - 2 * dip) / ny; val rx = sx * 0.56f; val ry = sy * 0.56f
+                val p = StringBuilder("M${n(dip)},${n(dip)}")
+                for (i in 1..nx) p.append(" A${n(rx)},${n(rx)} 0 0,1 ${n(dip + i * sx)},${n(dip)}")
+                for (i in 1..ny) p.append(" A${n(ry)},${n(ry)} 0 0,1 ${n(w - dip)},${n(dip + i * sy)}")
+                for (i in 1..nx) p.append(" A${n(rx)},${n(rx)} 0 0,1 ${n(w - dip - i * sx)},${n(h - dip)}")
+                for (i in 1..ny) p.append(" A${n(ry)},${n(ry)} 0 0,1 ${n(dip)},${n(h - dip - i * sy)}")
+                p.append(" Z").toString()
+            }
+        }
+    }
+}
+
+/** Where a card in focus stands at one moment: moved by [dx] and [dy] dp, leaned by [turn] degrees, stretched. [hang] is where it hangs from, down its height. */
+class Pose(val dx: Float = 0f, val dy: Float = 0f, val turn: Float = 0f, val wide: Float = 1f, val tall: Float = 1f, val hang: Float = 0.5f)
+
+/** How the card a child stands on moves, each place in its own way. Small, slow, and back at rest at the start and the end of each [LOOP]. */
+enum class Sway {
+    Still,
+    /** Breathes, like someone asleep. */
+    Breathe,
+    /** Rides a swell. */
+    Bob,
+    /** Floats with no weight. */
+    Drift,
+    /** Swings from its top edge, like something on a vine. */
+    Swing,
+    /** Wobbles like jelly, then settles. */
+    Jelly;
+
+    /** The pose [t] of the way through the loop, 0 to 1. */
+    fun at(t: Float): Pose {
+        val a = 2 * kotlin.math.PI.toFloat() * t; val s = kotlin.math.sin(a)
+        return when (this) {
+            Still -> Pose()
+            Breathe -> { val z = 1f + 0.014f * (1f - kotlin.math.cos(a)) / 2f; Pose(wide = z, tall = z) }
+            Bob -> Pose(dy = -2.6f * s, turn = 0.7f * kotlin.math.sin(2 * a))
+            Drift -> Pose(dx = 1.6f * s, dy = -2.4f * (1f - kotlin.math.cos(a)) / 2f, turn = -0.9f * s)
+            Swing -> Pose(turn = 1.5f * s, hang = 0f)
+            Jelly -> { val fade = (1f - t * 1.6f).coerceAtLeast(0f); val q = 0.022f * fade * fade * kotlin.math.sin(a * 4); Pose(wide = 1f + q, tall = 1f - q) }
+        }
+    }
+
+    companion object { /** One loop, in milliseconds. */ const val LOOP = 4_200 }
+}
 
 /**
  * The looks. Aurora is the app's own. Classic is the plain dark ground and red accent of the first
@@ -57,7 +153,7 @@ object Looks {
         ink = 0xFF1D1A16, inkDim = 0xFF4A443B, muted = 0xFF6B6459,
         accent = 0xFFB93A12, onAccent = 0xFFFFFFFF, accentTo = 0xFFE08A1E,
         focus = 0xFFC93F14, onFocus = 0xFFFFFFFF, onArt = 0xFFFBF7EF, artShade = 0xFF1C1712,
-        corner = 14, scene = Scene.Paper, framed = true, light = true, stage = "daylight-stage",
+        corner = 14, scene = Scene.Paper, framed = true, bleed = true, light = true, stage = "daylight-stage", haloOwn = true,
     )
     /** Daylight with the lights down: what a title page and the player wear in it. */
     private val daylightStage = LookSpec(
@@ -65,7 +161,7 @@ object Looks {
         ground = 0xFF17130F, surface = 0xFF28221B, surfaceHi = 0xFF3A3229, panel = 0xFA211B15,
         ink = 0xFFFBF7EF, inkDim = 0xFFD8D0C3, muted = 0xFFADA497,
         accent = 0xFFFF8A5C, onAccent = 0xFF2B0E03, accentTo = 0xFFF2B34C,
-        focus = 0xFFFBF7EF, onFocus = 0xFF1D1A16, corner = 14,
+        focus = 0xFFC93F14, onFocus = 0xFFFFFFFF, corner = 14, haloOwn = true, halo = 0xFFFF9A5C,
     )
     val house = LookSpec(
         "house", "Picture House", "Red velvet, gold and a serif",
@@ -73,23 +169,23 @@ object Looks {
         ink = 0xFFFBF0DC, inkDim = 0xFFDDC9AE, muted = 0xFFB39C86,
         accent = 0xFFE9B949, onAccent = 0xFF2A1803, accentTo = 0xFFF6DD94,
         focus = 0xFFF3CC6B, onFocus = 0xFF2A1206,
-        corner = 6, names = Face.Serif, headings = Face.Serif, scene = Scene.Velvet,
-        framed = true, frameLine = listOf(0xFFF6DD94, 0xFFB57B1E), frameTop = 24, frameEnd = 56,
+        corner = 6, reading = Face.Book, names = Face.Serif, headings = Face.Serif, scene = Scene.Velvet, haloOwn = true, halo = 0xFFFFB45C,
+        framed = true, frameLine = listOf(0xFFF6DD94, 0xFFB57B1E), frameTop = 32, frameEnd = 68,
     )
     val noir = LookSpec(
         "noir", "Noir", "Black and white, until you stand on a picture",
         ground = 0xFF000000, surface = 0xFF161616, surfaceHi = 0xFF2A2A2A, panel = 0xFA0E0E0E,
         ink = 0xFFFFFFFF, inkDim = 0xFFC8C8C8, muted = 0xFF9A9A9A,
         accent = 0xFFFFFFFF, onAccent = 0xFF000000,
-        corner = 2, names = Face.Wide, headings = Face.Wide, scene = Scene.Blinds, mono = true,
+        corner = 2, names = Face.Wide, headings = Face.Wide, scene = Scene.Blinds, mono = true, haloOwn = true,
     )
     val neon = LookSpec(
-        "neon", "Neon", "A pink sun, a cyan grid and an open road",
+        "neon", "Neon", "A sign of a pink sun over an open road",
         ground = 0xFF0F0722, surface = 0xFF221440, surfaceHi = 0xFF35205E, panel = 0xFA180C33,
         ink = 0xFFFDF5FF, inkDim = 0xFFD6C6EE, muted = 0xFFAD9BD0,
         accent = 0xFFFF5CA8, onAccent = 0xFF2E0218, accentTo = 0xFF3FE0FF,
         focus = 0xFF5CEBFF, onFocus = 0xFF07202E,
-        corner = 18, scene = Scene.Horizon, slant = true,
+        corner = 18, reading = Face.Grid, scene = Scene.Horizon, slant = true, haloOwn = true,
         framed = true, frameLine = listOf(0xFFFF5CA8, 0xFF3FE0FF), frameTop = 16, frameEnd = 24,
     )
     val classic = LookSpec(
@@ -104,7 +200,7 @@ object Looks {
         ground = 0xFF1C1A66, surface = 0xFF2F2A80, surfaceHi = 0xFF423CA0, panel = 0xFA241F70,
         ink = 0xFFFFFFFF, inkDim = 0xFFE3E0FF, muted = 0xFFBDB8F2,
         accent = 0xFFFFD23F, onAccent = 0xFF2A1B7A, focus = 0xFFFFD23F, onFocus = 0xFF2A1B7A,
-        corner = 20, reading = Face.Round, names = Face.Round, scene = Scene.Night,
+        corner = 20, reading = Face.Round, names = Face.Round, scene = Scene.Night, haloOwn = true, cut = Cut.Pillow, sway = Sway.Breathe,
         marks = listOf(0xFFFF6B6B, 0xFFFFD23F, 0xFF4ECDC4, 0xFF7BD389, 0xFFFF9F1C, 0xFFB388FF, 0xFF64B5F6),
     )
     val sea = LookSpec(
@@ -112,15 +208,15 @@ object Looks {
         ground = 0xFF063353, surface = 0xFF0E4F7E, surfaceHi = 0xFF155C8D, panel = 0xFA052B47,
         ink = 0xFFFFFFFF, inkDim = 0xFFD6F1FF, muted = 0xFFA9D6EE,
         accent = 0xFFFF9466, onAccent = 0xFF3B1302, focus = 0xFFFFE066, onFocus = 0xFF06304F,
-        corner = 22, reading = Face.Round, names = Face.Round, scene = Scene.Sea,
+        corner = 22, reading = Face.Round, names = Face.Round, scene = Scene.Sea, haloOwn = true, cut = Cut.Bubble, sway = Sway.Bob,
         marks = listOf(0xFFFF9466, 0xFFFFE066, 0xFF7CF0D0, 0xFFFF8FB8, 0xFFA8E6FF, 0xFFC6F68D),
     )
     val space = LookSpec(
-        "space", "Outer Space", "Planets, a rocket and more stars than you can count",
-        ground = 0xFF0C0B2B, surface = 0xFF201C55, surfaceHi = 0xFF342E7C, panel = 0xFA15123F,
-        ink = 0xFFFFFFFF, inkDim = 0xFFDBD8FF, muted = 0xFFB0ABE8,
+        "space", "Outer Space", "A ringed planet, a rocket and the edge of a new world",
+        ground = 0xFF070B14, surface = 0xFF1A2438, surfaceHi = 0xFF2B3A57, panel = 0xFA0F1626,
+        ink = 0xFFFFFFFF, inkDim = 0xFFD5E2F5, muted = 0xFF9FB4D3,
         accent = 0xFF6CF0C2, onAccent = 0xFF04291D, focus = 0xFFFF7A59, onFocus = 0xFF2A0B02,
-        corner = 20, reading = Face.Round, names = Face.Round, scene = Scene.Space,
+        corner = 20, reading = Face.Round, names = Face.Round, scene = Scene.Space, haloOwn = true, cut = Cut.Hatch, sway = Sway.Drift,
         marks = listOf(0xFF6CF0C2, 0xFFFF7A59, 0xFFFFD166, 0xFFB79CFF, 0xFF6EC6FF, 0xFFFF9ACB),
     )
     val jungle = LookSpec(
@@ -128,15 +224,15 @@ object Looks {
         ground = 0xFF0A3224, surface = 0xFF124A36, surfaceHi = 0xFF1A5F46, panel = 0xFA08291D,
         ink = 0xFFFFFFFF, inkDim = 0xFFDDF5DF, muted = 0xFFAED9BA,
         accent = 0xFFFFC145, onAccent = 0xFF33210A, focus = 0xFFFFD447, onFocus = 0xFF17321F,
-        corner = 24, reading = Face.Round, names = Face.Round, scene = Scene.Jungle,
+        corner = 24, reading = Face.Round, names = Face.Round, scene = Scene.Jungle, haloOwn = true, cut = Cut.Leaf, sway = Sway.Swing,
         marks = listOf(0xFFFF7F50, 0xFFFFD447, 0xFFB7F171, 0xFF66D9E8, 0xFFFF9BC2, 0xFFFFB267),
     )
     val sweets = LookSpec(
-        "sweets", "Sweet Shop", "A striped awning, lollipops and sprinkles",
+        "sweets", "Sweet Shop", "A striped awning, lollipops and a cupcake",
         ground = 0xFFFFE9F0, surface = 0xFFFFFFFF, surfaceHi = 0xFFFFD3E2, panel = 0xFCFFF6F9,
-        ink = 0xFF57163E, inkDim = 0xFF76345C, muted = 0xFF8A4C70,
+        ink = 0xFF4A2116, inkDim = 0xFF6A3A2B, muted = 0xFF7E4E3E,
         accent = 0xFFC2256B, onAccent = 0xFFFFFFFF, focus = 0xFFD62B73, onFocus = 0xFFFFFFFF, onArt = 0xFFFFF6FA, artShade = 0xFF3B0D2A,
-        corner = 26, reading = Face.Round, names = Face.Round, scene = Scene.Sweets, framed = true, light = true, stage = "sweets-stage",
+        corner = 26, reading = Face.Round, names = Face.Round, scene = Scene.Sweets, framed = true, bleed = true, light = true, stage = "sweets-stage", haloOwn = true, cut = Cut.Scallop, sway = Sway.Jelly,
         marks = listOf(0xFFE9437F, 0xFFF0932B, 0xFF21A38B, 0xFF7E57C2, 0xFF2E86DE, 0xFFE056A0),
     )
     /** Sweet Shop after closing time, for a title page and the player. */
@@ -144,8 +240,8 @@ object Looks {
         "sweets-stage", "Sweet Shop", "",
         ground = 0xFF3A0F2B, surface = 0xFF551C41, surfaceHi = 0xFF702A57, panel = 0xFA4A1637,
         ink = 0xFFFFF6FA, inkDim = 0xFFFFD6E6, muted = 0xFFE6A9C6,
-        accent = 0xFFFF8FBC, onAccent = 0xFF3A0A22, focus = 0xFFFFE08A, onFocus = 0xFF4A1637,
-        corner = 26, reading = Face.Round, names = Face.Round,
+        accent = 0xFFFF8FBC, onAccent = 0xFF3A0A22, focus = 0xFFD62B73, onFocus = 0xFFFFFFFF, haloOwn = true, halo = 0xFFFF8FBC,
+        corner = 26, reading = Face.Round, names = Face.Round, cut = Cut.Scallop, sway = Sway.Jelly,
     )
 
     /** What a grown-up chooses from, in the order shown. */

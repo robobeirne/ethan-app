@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.Undo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -87,35 +88,62 @@ fun HomeRowsScreen() {
     var taken by remember { mutableStateOf<List<SectionSetting>?>(null) }
     (loader.load as? Load.Ready)?.value?.let { if (it !== taken) { taken = it; rows = it } }
 
+
+    // What the server holds. A change that can't be told goes back to this, and a line says so.
+    var kept by remember { mutableStateOf<List<SectionSetting>?>(null) }
+    (loader.load as? Load.Ready)?.value?.let { if (kept == null) kept = it }
+    fun lost() = Toast.show("Couldn’t reach your server. Your rows are as they were.", 4000L)
+
     fun save(next: List<SectionSetting>) {
         rows = next
         saving = true
         scope.launch {
-            runCatching { graph.catalog.saveHomeRows(next) }
-            graph.forgetHome()
+            try { graph.catalog.saveHomeRows(next); kept = next; graph.forgetHome() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { rows = kept; lost() }
+            saving = false
+        }
+    }
+
+    /** Back to the server's own order, at once. For a few seconds Undo brings the profile's order back. */
+    fun reset() {
+        val before = rows.orEmpty()
+        saving = true
+        scope.launch {
+            try {
+                graph.catalog.resetHomeRows()
+                kept = null; reload()
+                Undo.after("Your rows follow the server’s layout again") {
+                    Undo.scope.launch {
+                        runCatching { graph.catalog.saveHomeRows(before) }
+                            .onSuccess { kept = null; reload() }
+                            .onFailure { Toast.show("Couldn’t reach your server. Its own layout stays.", 4000L) }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { lost() }
             saving = false
         }
     }
 
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp)) {
+            Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
                 T("Home rows", Type.page)
                 if (saving) { Gap(w = 16.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
-            T("Press OK on a row to hide it or move it. Saved to your profile on the server, so every screen matches.", Type.meta)
+            T("Press OK on a row to hide it or move it. Saved to your profile on the server, so every screen matches.", Type.meta, Modifier.padding(start = 16.dp))
             Gap(h = 12.dp)
             when (val l = loader.load) {
                 Load.Loading -> Spinner(28.dp)
                 is Load.Failed -> ErrorPanel(l.error, loader::retry)
                 is Load.Ready -> {
                     val list = rows.orEmpty()
-                    if (list.isEmpty()) T("This server doesn't let profiles change its rows. Your own rows still work.", Type.body)
+                    if (list.isEmpty()) T("This server doesn’t let profiles change its rows. Your own rows still work.", Type.body)
                     LazyColumn(Modifier.width(640.dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
                         itemsIndexed(list, key = { _, r -> r.id }) { i, r ->
                             Box(if (i == 0) Modifier.focusRequester(first) else Modifier) {
-                                SettingRow("${i + 1}.  ${r.label}", if (r.hidden) "Hidden from Home" else r.sectionType.replace('_', ' '), if (r.hidden) "Hidden" else "Shown") { open = r }
+                                SettingRow("${i + 1}.  ${r.label}", "", if (r.hidden) "Hidden" else "Shown") { open = r }
                             }
                         }
                         item {
@@ -133,10 +161,8 @@ fun HomeRowsScreen() {
                             }
                             Gap(h = 12.dp)
                             if ((recipes.load as? Load.Ready)?.value?.isNotEmpty() == true)
-                                SettingRow("Add a row", "Hidden gems, short films, a genre you love and more, from your server's row gallery.", "") { gallery = true }
-                            SettingRow("Reset to the server's layout", "Shows every row in the order your Silo admin set.", "") {
-                                scope.launch { runCatching { graph.catalog.resetHomeRows() }; reload() }
-                            }
+                                SettingRow("Add a row", "Hidden gems, short films, a genre you love and more, from your server’s row gallery.", "") { gallery = true }
+                            SettingRow("Reset to the server’s layout", "Shows every row in the order whoever runs your server set.", "") { if (!saving) reset() }
                         }
                     }
                     LaunchedEffect(Unit) {
@@ -161,7 +187,11 @@ fun HomeRowsScreen() {
                 "change" -> { ownLeft = true; nav.go(app.aurora.tv.ui.nav.Route.RowMaker(i)) }
                 "up" -> graph.settings.ownRows = app.aurora.tv.OwnRows.move(saved, i, -1)
                 "down" -> graph.settings.ownRows = app.aurora.tv.OwnRows.move(saved, i, 1)
-                "delete" -> { graph.settings.ownRows = app.aurora.tv.OwnRows.remove(saved, i); Toast.show("Row deleted") }
+                "delete" -> {
+                    val name = own[i].title()
+                    graph.settings.ownRows = app.aurora.tv.OwnRows.remove(saved, i)
+                    Undo.after("Deleted $name") { graph.settings.ownRows = saved }
+                }
             }
         }) { ownOpen = null }
         val o = open
@@ -179,7 +209,7 @@ fun HomeRowsScreen() {
                 open = null
                 val before = list
                 rows = list.filter { it.id != o.id }
-                app.aurora.tv.ui.components.Undo.later("Removed ${o.label}", back = { rows = before }, done = ::reload) { graph.catalog.removeHomeRow(o.id) }
+                Undo.later("Removed ${o.label}", back = { rows = before }, done = { kept = null; reload() }) { graph.catalog.removeHomeRow(o.id) }
                 return@OptionPanel
             }
             val m = list.toMutableList()
@@ -199,7 +229,7 @@ fun HomeRowsScreen() {
             saving = true
             scope.launch {
                 runCatching { graph.catalog.addHomeRow(r, rows.orEmpty().size) }
-                    .onSuccess { Toast.show("Added ${r.name} to the bottom of Home") }.onFailure { Toast.show("Couldn't add ${r.name}. Try again.") }
+                    .onSuccess { Toast.show("Added ${r.name} to the bottom of Home") }.onFailure { Toast.show("Couldn’t add ${r.name}. Try again.") }
                 saving = false
                 reload()
             }
@@ -228,7 +258,16 @@ fun SubtitleStyleScreen() {
     val first = remember { FocusRequester() }
     (loader.load as? Load.Ready)?.value?.let { if (style == null) style = it }
 
-    fun set(next: SubtitleStyle) { style = next; scope.launch { runCatching { graph.catalog.saveSubtitleStyle(next) } } }
+    // The preview changes at once. When the server can't be told, the last style it kept comes back and a line says so.
+    var kept by remember { mutableStateOf<SubtitleStyle?>(null) }
+    fun set(next: SubtitleStyle) {
+        val last = kept ?: style
+        style = next
+        scope.launch {
+            runCatching { graph.catalog.saveSubtitleStyle(next) }.onSuccess { kept = next }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (style == next) style = last; Toast.show("Couldn’t reach your server. The style is as it was.", 4000L) }
+        }
+    }
 
     app.aurora.tv.ui.theme.SkyBox {
         val s = style
@@ -236,11 +275,11 @@ fun SubtitleStyleScreen() {
             when (val l = loader.load) { is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }; else -> Centered { Spinner(28.dp) } }
             return@SkyBox
         }
-        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp, end = G.safeX)) {
-            Column(Modifier.width(520.dp)) {
-                T("Subtitles", Type.page)
+        Row(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp, end = G.safeX)) {
+            Column(Modifier.width(436.dp)) {
+                T("Subtitle style", Type.page, Modifier.padding(start = 16.dp))
                 Gap(h = 4.dp)
-                T("Applies to text subtitles on this Fire TV. Image subtitles from discs keep their own look.", Type.meta)
+                T("Applies to text subtitles on this Fire TV. Image subtitles from discs keep their own look.", Type.meta, Modifier.padding(start = 16.dp))
                 Gap(h = 12.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.focusRequester(first)) { SettingRow("Size", "", SIZES.label(s.fontSize)) { open = "size" } }
@@ -252,10 +291,10 @@ fun SubtitleStyleScreen() {
                     SettingRow("Reset", "Large white text on a dark box.", "") { set(SubtitleStyle()) }
                 }
             }
-            Gap(w = 48.dp)
-            Box(Modifier.weight(1f).aspectRatio(16f / 9f).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(G.rSmall))) {
+            Gap(w = 32.dp)
+            Box(Modifier.weight(1f).aspectRatio(16f / 9f).border(1.dp, G.line, RoundedCornerShape(G.rSmall))) {
                 Art("demo:still/23/Preview", Modifier.fillMaxSize())
-                SubtitlePreview(s, "I said I'd come back for you.\nI never said when.", Modifier.fillMaxSize())
+                SubtitlePreview(s, "I said I’d come back for you.\nI never said when.", Modifier.fillMaxSize())
             }
         }
         LaunchedEffect(Unit) { first.focusSoon() }
