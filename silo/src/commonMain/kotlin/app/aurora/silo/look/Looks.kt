@@ -90,17 +90,25 @@ enum class Cut {
             }
             Scallop -> {
                 // Whole scallops along each side, about a seventh of the short side wide, with the corners rounded by one more.
-                val want = short * 0.145f; val dip = want * 0.24f
-                val nx = maxOf(3, kotlin.math.round((w - 2 * dip) / want).toInt()); val ny = maxOf(3, kotlin.math.round((h - 2 * dip) / want).toInt())
-                val sx = (w - 2 * dip) / nx; val sy = (h - 2 * dip) / ny; val rx = sx * 0.56f; val ry = sy * 0.56f
-                val p = StringBuilder("M${n(dip)},${n(dip)}")
-                for (i in 1..nx) p.append(" A${n(rx)},${n(rx)} 0 0,1 ${n(dip + i * sx)},${n(dip)}")
-                for (i in 1..ny) p.append(" A${n(ry)},${n(ry)} 0 0,1 ${n(w - dip)},${n(dip + i * sy)}")
-                for (i in 1..nx) p.append(" A${n(rx)},${n(rx)} 0 0,1 ${n(w - dip - i * sx)},${n(h - dip)}")
-                for (i in 1..ny) p.append(" A${n(ry)},${n(ry)} 0 0,1 ${n(dip)},${n(h - dip - i * sy)}")
+                val want = short * 0.145f
+                val nx = maxOf(3, kotlin.math.round(w / want - ARC * 2).toInt()); val ny = maxOf(3, kotlin.math.round(h / want - ARC * 2).toInt())
+                // The tip of every scallop touches the card's edge and none goes past it: the sides leave room for exactly one rise.
+                val over = 2 * ARC
+                val sx = (w * ny - over * h) / (nx * ny - over * over); val sy = (h - over * sx) / ny
+                val left = ARC * sy; val top = ARC * sx; val rx = sx * 0.56f; val ry = sy * 0.56f
+                val p = StringBuilder("M${n(left)},${n(top)}")
+                for (i in 1..nx) p.append(" A${n(rx)},${n(rx)} 0 0,1 ${n(left + i * sx)},${n(top)}")
+                for (i in 1..ny) p.append(" A${n(ry)},${n(ry)} 0 0,1 ${n(w - left)},${n(top + i * sy)}")
+                for (i in 1..nx) p.append(" A${n(rx)},${n(rx)} 0 0,1 ${n(w - left - i * sx)},${n(h - top)}")
+                for (i in 1..ny) p.append(" A${n(ry)},${n(ry)} 0 0,1 ${n(left)},${n(h - top - i * sy)}")
                 p.append(" Z").toString()
             }
         }
+    }
+
+    private companion object {
+        /** How high an arc rises over its chord when its radius is 0.56 of that chord. */
+        const val ARC = 0.3078f
     }
 }
 

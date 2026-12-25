@@ -22,6 +22,7 @@ import app.aurora.tv.Settings
 import app.aurora.tv.ui.theme.Aurora
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
+import app.aurora.tv.ui.theme.tint
 import app.aurora.tv.ui.theme.Type
 
 /** The colours of the household's faces. Each profile keeps the one it was given first, on every page and in the side bar. */
@@ -52,7 +53,8 @@ object Faces {
  */
 @Composable
 fun Avatar(p: Profile?, size: Dp, modifier: Modifier = Modifier, locked: Boolean = false) {
-    val color = Faces.of(LocalGraph.current.settings, p?.id)
+    // A look in black and white keeps one colour nowhere, faces included.
+    val color = Faces.of(LocalGraph.current.settings, p?.id).let { G.tint(it) }
     Box(modifier.size(size)) {
         Box(Modifier.fillMaxSize().clip(CircleShape).background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.18f).compositeOver(color), color, Aurora.cousin(color).copy(alpha = 0.30f).compositeOver(color)))), contentAlignment = Alignment.Center) {
             if (p?.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)

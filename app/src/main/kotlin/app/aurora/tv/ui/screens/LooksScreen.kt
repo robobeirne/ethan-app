@@ -40,12 +40,15 @@ import app.aurora.silo.look.Scene
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
+import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
+import app.aurora.tv.ui.components.LocalLit
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.components.focusSoon
+import app.aurora.tv.ui.theme.CutShape
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Look
 import app.aurora.tv.ui.theme.Palette
@@ -53,6 +56,7 @@ import app.aurora.tv.ui.theme.SceneArt
 import app.aurora.tv.ui.theme.Sky
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
+import app.aurora.tv.ui.components.rememberLoader
 import kotlinx.coroutines.delay
 
 /**
@@ -73,6 +77,11 @@ fun LooksScreen(kids: Boolean) {
     LaunchedEffect(on) { on?.let { delay(140); wear(it.id) } }
     // Whatever was tried on comes off with the page. What was chosen is in the settings by then.
     DisposableEffect(Unit) { onDispose { graph.dress() } }
+    // One film of yours hangs in every door, so what differs is the place.
+    val film = rememberLoader("look-film" to kids) {
+        if (kids) kidsFaces(graph).firstOrNull()?.posterUrl
+        else (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home()).flatMap { it.items }.firstNotNullOfOrNull { it.seriesBackdropUrl ?: it.backdropUrl }
+    }.load.let { (it as? app.aurora.tv.ui.components.Load.Ready)?.value }
     // One row, edge to edge, whatever their number: no hole at the end and none left over.
     val gap = 16.dp
     val wide = (864.dp - gap * (looks.size - 1)) / looks.size
@@ -96,10 +105,10 @@ fun LooksScreen(kids: Boolean) {
                             Toast.show(if (kids) "Welcome to ${l.name}" else "${l.name} it is")
                             nav.back()
                         }, Modifier.size(wide, 304.dp), RoundedCornerShape(G.rCard), scale = 1.04f, focusRequester = if (l.id == worn) first else null, onFocus = { if (it) on = l }, label = l.name + if (l.id == worn) ", in use" else "") {
-                            LookDoor(p, Modifier.fillMaxSize())
+                            LookDoor(p, Modifier.fillMaxSize(), film)
                         }
                         // The name in the look's own letters, under its door: no mark ever covers the picture.
-                        T(l.name, Type.title.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight), Modifier.fillMaxWidth().paddingFromBaseline(top = 38.dp), color = if (here) G.ink else G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
+                        T(l.name, Type.title.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight, fontStyle = p.styles.display.fontStyle), Modifier.fillMaxWidth().paddingFromBaseline(top = 38.dp), color = if (here) G.ink else G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
                         Gap(h = 4.dp)
                         Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (l.id == worn) { Icon(Icons.check, 14.dp, G.accent); Gap(w = 8.dp); T("In use", Type.caption, color = G.inkDim) }
@@ -112,9 +121,12 @@ fun LooksScreen(kids: Boolean) {
     LaunchedEffect(Unit) { first.focusSoon() }
 }
 
-/** A look seen through a doorway: its scene from top to foot, with a grown-up look's own button and line of progress low on the left. */
+/**
+ * A look seen through a doorway: its scene from top to foot, and [film] hanging in it in the place's own cut and light.
+ * A grown-up look also shows its letters, its button and its line of progress.
+ */
 @Composable
-fun LookDoor(p: Palette, modifier: Modifier) {
+fun LookDoor(p: Palette, modifier: Modifier, film: String? = null) {
     val density = LocalDensity.current.density
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val art by produceState<ImageBitmap?>(null, p.id, size) {
@@ -125,13 +137,29 @@ fun LookDoor(p: Palette, modifier: Modifier) {
         art?.let { drawImage(it) }
     }) {
         if (p.scene == Scene.Aurora) Sky(look = p, strength = 1.5f)
+        if (p.spec in Looks.children && film != null) Hung(p, film, Modifier.align(Alignment.Center).size(84.dp, 126.dp), remember(p.id) { CutShape(p.spec.cut, p.spec.corner * 0.6f) })
         if (p.spec in Looks.adults) Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-            T("Aa", p.styles.headline.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight), color = p.ink)
+            if (film != null) { Hung(p, film, Modifier.fillMaxWidth().height(56.dp), RoundedCornerShape((p.spec.corner * 0.6f).dp)); Gap(h = 12.dp) }
+            T("Aa", p.styles.headline.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight, fontStyle = p.styles.display.fontStyle), color = p.ink)
             Gap(h = 12.dp)
             Box(Modifier.size(48.dp, 16.dp).background(p.focus, CircleShape))
             Gap(h = 12.dp)
             Box(Modifier.size(80.dp, 4.dp).clip(CircleShape).background(p.ink.copy(alpha = 0.2f))) { Box(Modifier.size(48.dp, 4.dp).background(Brush.horizontalGradient(listOf(p.accent, p.accentTo)), CircleShape)) }
         }
         Box(Modifier.fillMaxSize().border(1.dp, G.ink.copy(alpha = 0.14f), RoundedCornerShape(G.rCard)))
+    }
+}
+
+/** One film as it hangs in the look [p], whatever look the page itself wears: its cut, its line, its colours or none. */
+@Composable
+private fun Hung(p: Palette, film: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+    val rim = if (p.spec.cut == app.aurora.silo.look.Cut.Scallop) 6.dp else 0.dp
+    Box(modifier.clip(shape).background(if (rim > 0.dp) p.focus else p.surface)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalLit provides true) {
+            Art(film, Modifier.fillMaxSize().padding(rim).clip(RoundedCornerShape(if (rim > 0.dp) 4.dp else 0.dp)), placeholder = p.surface, mono = p.spec.mono)
+        }
+        val line = p.spec.frameLine.map { Color(it) }.let { if (it.size > 1) Brush.horizontalGradient(it) else null }
+        if (line != null) Box(Modifier.fillMaxSize().border(1.5.dp, line, shape))
+        else if (rim == 0.dp) Box(Modifier.fillMaxSize().border(1.dp, p.ink.copy(alpha = 0.25f), shape))
     }
 }

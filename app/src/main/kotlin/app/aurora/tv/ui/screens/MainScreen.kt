@@ -702,7 +702,7 @@ fun RowsPage(
                 }
             }
             // The bar belongs to the top of the page: once a row has focus the title's own details take the space.
-            if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = G.contentX, top = app.aurora.tv.ui.components.topWords()).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = if (pageTitle == null) G.contentX - 12.dp else G.contentX, top = app.aurora.tv.ui.components.topWords()).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (pageTitle != null) { T(pageTitle, Type.page, color = G.onArt, shadow = true); Gap(w = 24.dp) }
                 if (browse != null) CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) { browse() }
             } }

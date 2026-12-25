@@ -338,15 +338,7 @@ fun KidsSetupScreen() {
     val place = app.aurora.silo.look.Looks.child(s.kidsLook)
     val pane = remember { mutableStateOf<RowHelp?>(null) }
     // Three films of the child's own shelf for the picture of the page.
-    val faces = rememberLoader("kids-faces" to s.kidsLevel) { 
-        // The child's own rows, as its Home asks for them, until three faces are found.
-        val found = linkedMapOf<String, Item>()
-        for (row in Kids.homeRows()) {
-            if (found.size >= 3) break
-            graph.catalog.query(row.query).items.filter { it.posterUrl != null && Kids.suits(it, Kids.level(s.kidsLevel)) && app.aurora.silo.discover.KidsShelf.fits(it) }.forEach { found.putIfAbsent(it.id, it) }
-        }
-        found.values.take(3)
-    }.load.value.orEmpty()
+    val faces = rememberLoader("kids-faces" to s.kidsLevel) { kidsFaces(graph) }.load.value.orEmpty()
     app.aurora.tv.ui.theme.SkyBox {
         Column(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp).width(480.dp)) {
             T("Kids mode", Type.page, Modifier.padding(start = 16.dp))
@@ -405,6 +397,17 @@ fun KidsSetupScreen() {
         ChoosePin(step, chosen, onStep = { st, pin -> step = st; chosen = pin }) { pin -> s.kidsPin = SimpleLock.hash(pin); s.pinTries = ""; Toast.show("The PIN is set. Forgot it one day? Your Silo password clears it.") }
     }
     LaunchedEffect(Unit) { first.focusSoon() }
+}
+
+/** Three films of the child's own rows, as its Home asks for them: faces for a picture of that page. */
+internal suspend fun kidsFaces(graph: Graph): List<Item> {
+    val level = Kids.level(graph.settings.kidsLevel)
+    val found = linkedMapOf<String, Item>()
+    for (row in Kids.homeRows()) {
+        if (found.size >= 3) break
+        graph.catalog.query(row.query).items.filter { it.posterUrl != null && Kids.suits(it, level) && app.aurora.silo.discover.KidsShelf.fits(it) }.forEach { found.putIfAbsent(it.id, it) }
+    }
+    return found.values.take(3)
 }
 
 /** The child's Home in small, in the place chosen: its greeting in its own letters, and three cards in its own cut. */

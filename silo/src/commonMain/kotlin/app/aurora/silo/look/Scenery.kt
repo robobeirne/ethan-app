@@ -45,7 +45,7 @@ object Scenery {
     /** The place beside a page's name that the scene's [Part.Sign] fills, as shares of the short side: how wide and how high. */
     fun sign(scene: Scene): Pair<Float, Float>? = when (scene) {
         Scene.Horizon -> 156f / 540f to 78f / 540f; Scene.Night -> 224f / 540f to 128f / 540f; Scene.Sea -> 222f / 540f to 104f / 540f
-        Scene.Space -> 160f / 540f to 108f / 540f; Scene.Jungle -> 206f / 540f to 122f / 540f
+        Scene.Space -> 160f / 540f to 108f / 540f; Scene.Jungle -> 206f / 540f to 122f / 540f; Scene.Sweets -> 216f / 540f to 122f / 540f
         else -> null
     }
 
@@ -419,16 +419,22 @@ object Scenery {
             // The counter, low and pale, with the sweets on its right.
             add(Mark.Shape("M${n(w * 0.34f)},${n(h)} C${n(w * 0.55f)},${n(h - 4 * s)} ${n(w * 0.62f)},${n(h - 34 * s)} ${n(w * 0.80f)},${n(h - 34 * s)} L${n(w)},${n(h - 34 * s)} L${n(w)},${n(h)} Z", 0xFFFFD9E4))
             lolly(w - 30 * s, h - 118 * s, 25 * s, 100 * s, 0xFFB79CFF, 0xFFFFFFFF); lolly(w - 84 * s, h - 92 * s, 34 * s, 76 * s, 0xFFFF86B3, 0xFFFFFFFF)
-            cupcake(w - 152 * s, h - 24 * s, 0.86f * s); cupcake(w - 34 * s, h - 20 * s, 0.62f * s, 0xFFA7E6D6, 0xFF7ED9C3)
+            // On a wide page the last card of a row stands here, and would cut the cake in two.
+            if (w < h) cupcake(w - 152 * s, h - 24 * s, 0.86f * s)
+            cupcake(w - 34 * s, h - 20 * s, 0.62f * s, 0xFFA7E6D6, 0xFF7ED9C3)
         }
-        // Sprinkles lie on the counter and along the right edge, inside the margin of a page. None behind words, so they are ground.
-        val r = Random(8); val hue = listOf(0xFFFF6FA5, 0xFFFFB84D, 0xFF5CC9B0, 0xFFA58BFF, 0xFF6BB8FF)
-        repeat(30) {
-            val edge = it % 3 == 0
-            val x = if (edge) w - r.nextFloat() * 22 * s else w * (0.66f + 0.32f * r.nextFloat()); val y = if (edge) 34 * s + r.nextFloat() * 74 * s else h - 4 * s - r.nextFloat() * 22 * s
+        // Sprinkles lie on the counter. None behind words, so they are ground.
+        val r = Random(8); val hue = SPRINKLES
+        if (part.ground) repeat(20) {
+            val x = w * (0.66f + 0.32f * r.nextFloat()); val y = h - 4 * s - r.nextFloat() * 22 * s
             val a = r.nextFloat() * PI.toFloat(); val t = 5.4f * s
-            if (!part.ground) return@repeat
             add(Mark.Shape("M${n(x)},${n(y)} L${n(x + cos(a) * t)},${n(y + sin(a) * t)}", hue[it % hue.size], 2.6f * s))
+        }
+        if (part.sign) {
+            // The shop's sign: a doughnut on two ribbons, fast asleep in its icing, and two wrapped sweets beside it.
+            candy(w - 196 * s, 58 * s, 9 * s, -0.35f, 0xFF7ED9C3); candy(w - 172 * s, 94 * s, 7 * s, 0.5f, 0xFFB79CFF)
+            spark(w - 218 * s, 88 * s, 4.5f * s, 0xFFFFC65C); spark(w - 40 * s, 46 * s, 5f * s, 0xFFFFC65C); spark(w - 52 * s, 108 * s, 3.6f * s, 0xFFFF9CC2)
+            doughnut(w - 108 * s, 76 * s, 37 * s)
         }
         if (part == Part.Sign) return@buildList
         // The awning ends well above the interface. Each stripe is lit at the top and shaded at its hem.
@@ -436,6 +442,37 @@ object Scenery {
         fun stripe(i: Int, y: Float) = "M${n(i * b)},0 L${n((i + 1) * b)},0 L${n((i + 1) * b)},${n(y)} A${n(b / 2)},${n(hem)} 0 0,1 ${n(i * b)},${n(y)} Z"
         repeat(k) { i -> add(down(drop + hem + 6 * s, 0f to 0x33A0355F, 1f to 0x0FA0355F, path = stripe(i, drop + 3.5f * s))) }
         repeat(k) { i -> val pink = i % 2 == 0; add(down(drop + hem, 0f to if (pink) 0xFFFF7FAE else 0xFFFFFFFF, 0.55f to if (pink) 0xFFF0588F else 0xFFFFFFFF, 1f to if (pink) 0xFFDB3F79 else 0xFFF3DCE5, path = stripe(i, drop))) }
+    }
+
+    private val SPRINKLES = listOf(0xFFFF6FA5, 0xFFFFB84D, 0xFF5CC9B0, 0xFFA58BFF, 0xFF6BB8FF)
+
+    private fun MutableList<Mark>.doughnut(x: Float, y: Float, r: Float) {
+        for (d in listOf(-1f, 1f)) add(Mark.Shape("M${n(x + d * r * 0.72f)},0 L${n(x + d * r * 0.40f)},${n(y - r * 0.82f)}", 0xFFF0588F, r * 0.07f))
+        add(Mark.Glow(x, y + r * 0.12f, r * 1.5f, 0x40C2477A))
+        add(Mark.Run(x - r * 0.7f, y - r * 0.7f, x + r * 0.7f, y + r * 0.7f, listOf(0f to 0xFFFFDDA3, 0.55f to 0xFFEFB56A, 1f to 0xFFC9823A), circle(x, y, r)))
+        // The icing has run a little: nine soft drops round its edge.
+        val p = StringBuilder(); val steps = 72
+        for (i in 0 until steps) { val a = i * 2 * PI.toFloat() / steps; val rr = r * (0.85f + 0.045f * sin(9 * a + 0.6f)); p.append(if (i == 0) "M" else " L").append("${n(x + rr * cos(a))},${n(y + rr * sin(a))}") }
+        add(Mark.Run(x - r * 0.6f, y - r * 0.6f, x + r * 0.6f, y + r * 0.6f, listOf(0f to 0xFFFFB6D2, 0.5f to 0xFFFF86B3, 1f to 0xFFEE5F95), p.append(" Z").toString()))
+        add(Mark.Shape("M${n(x - r * 0.64f)},${n(y - r * 0.30f)} Q${n(x - r * 0.48f)},${n(y - r * 0.64f)} ${n(x - r * 0.12f)},${n(y - r * 0.70f)}", 0x99FFFFFF, r * 0.08f))
+        val hy = y - r * 0.14f
+        add(Mark.Dot(x, hy, r * 0.27f, 0xFFC9823A)); add(Mark.Dot(x, hy + r * 0.035f, r * 0.225f, 0xFFFFEEF1))
+        listOf(Triple(0.28f, -0.62f, 0.5f), Triple(0.55f, -0.40f, 2.2f), Triple(0.10f, -0.52f, 1.6f), Triple(-0.42f, -0.36f, 0.2f), Triple(0.68f, -0.06f, 1.1f), Triple(-0.70f, 0f, 1.9f), Triple(0.42f, 0.66f, 2.6f), Triple(-0.44f, 0.64f, 0.7f)).forEachIndexed { i, (dx, dy, a) ->
+            add(Mark.Shape("M${n(x + (dx - cos(a) * 0.055f) * r)},${n(y + (dy - sin(a) * 0.055f) * r)} L${n(x + (dx + cos(a) * 0.055f) * r)},${n(y + (dy + sin(a) * 0.055f) * r)}", listOf(0xFFFFFFFF, 0xFFFFD166, 0xFF7ED9C3, 0xFFB79CFF)[i % 4], r * 0.075f))
+        }
+        // Its face, under the hole.
+        fun lid(ex: Float) = "M${n(x + (ex - 0.10f) * r)},${n(y + r * 0.24f)} q${n(r * 0.10f)},${n(r * 0.12f)} ${n(r * 0.20f)},0 "
+        add(Mark.Shape(lid(-0.36f) + lid(0.36f) + "M${n(x - r * 0.09f)},${n(y + r * 0.42f)} q${n(r * 0.09f)},${n(r * 0.11f)} ${n(r * 0.18f)},0", 0xFF7A1F4A, r * 0.06f))
+        for (d in listOf(-1f, 1f)) add(Mark.Dot(x + d * r * 0.54f, y + r * 0.40f, r * 0.09f, 0x80FF3E78))
+    }
+
+    /** A sweet in its paper, twisted at both ends. */
+    private fun MutableList<Mark>.candy(x: Float, y: Float, r: Float, turn: Float, c: Long) {
+        val co = cos(turn); val si = sin(turn)
+        fun p(u: Float, v: Float) = "${n(x + (u * co - v * si) * r)},${n(y + (u * si + v * co) * r)}"
+        for (d in listOf(-1f, 1f)) add(Mark.Shape("M${p(d * 0.8f, 0f)} L${p(d * 2.0f, -0.75f)} Q${p(d * 1.75f, 0f)} ${p(d * 2.0f, 0.75f)} Z", mix(c, 0xFFFFFFFF, 0.35f)))
+        add(Mark.Run(x - r, y - r, x + r, y + r, listOf(0f to mix(c, 0xFFFFFFFF, 0.4f), 1f to c), circle(x, y, r)))
+        add(Mark.Shape("M${p(-0.35f, -0.86f)} Q${p(0.15f, 0f)} ${p(-0.35f, 0.86f)} M${p(0.30f, -0.88f)} Q${p(0.80f, 0f)} ${p(0.30f, 0.88f)}", 0xB3FFFFFF, r * 0.2f))
     }
 
     private fun MutableList<Mark>.cupcake(x: Float, y: Float, s: Float, lit: Long = 0xFFFFB3CF, shade: Long = 0xFFF789B3) {
