@@ -77,7 +77,7 @@ import androidx.media3.ui.SubtitleView
 import app.aurora.silo.Chapter
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
-import app.aurora.silo.episodeAfter
+import app.aurora.silo.findEpisodeAfter
 import app.aurora.silo.offline.LocalPlayback
 import app.aurora.silo.offline.Net
 import app.aurora.silo.PlaybackSession
@@ -131,6 +131,8 @@ class PlayerActivity : ComponentActivity() {
         /** The controls hide this long after the last touch while the film plays. */
         const val HIDE_MS = 4_000L
         const val STALLED = "The stream stopped loading. Try again opens it afresh where you are."
+        const val NO_NEXT = "Couldn't ask your server for the next episode."
+        private const val ART = "art"
 
         /** The sleep timer's choice "at the end of this one". */
         const val END = -1
@@ -138,7 +140,8 @@ class PlayerActivity : ComponentActivity() {
         private var inFront: java.lang.ref.WeakReference<PlayerActivity>? = null
 
         /** Every part of [request] rides in the intent: a version picked by hand, a shuffle, a channel and incognito included. */
-        fun intent(context: Context, title: String, request: PlayRequest): Intent = Intent(context, PlayerActivity::class.java)
+        fun intent(context: Context, title: String, request: PlayRequest, art: String? = null): Intent = Intent(context, PlayerActivity::class.java)
+            .putExtra(ART, art)
             .putExtra(ID, request.contentId).putExtra(TITLE, title).putExtra(INCOGNITO, request.incognito)
             .apply {
                 request.startAt?.let { putExtra(START, it) }
@@ -214,6 +217,12 @@ class PlayerActivity : ComponentActivity() {
     private var title by mutableStateOf("")
     private var problem by mutableStateOf<String?>(null)
     private var loading by mutableStateOf(true)
+    /** The film's first picture is on screen. Until then its artwork stands there, and fades into it. */
+    private var shown by mutableStateOf(false)
+    private var art by mutableStateOf<String?>(null)
+    /** Versions that failed on this phone, so the next one offered is another. */
+    private val failedFiles = mutableSetOf<String>()
+    private var triedOther = false
     private var chrome by mutableStateOf(true)
     private var panel by mutableStateOf<ChromePanel?>(null)
     private var fill by mutableStateOf(false)
@@ -236,6 +245,8 @@ class PlayerActivity : ComponentActivity() {
     /** The next episode, fetched once as the credits near. Null for a film or the last episode. */
     private var next: Item? = null
     private var nextAsked = false
+    /** The server gave no answer about the next episode. */
+    private var nextLost by mutableStateOf(false)
     private var nextDismissed by mutableStateOf(false)
     private var countLeft by mutableStateOf<Int?>(null)
     /** True once the file has played to its end. */
@@ -263,6 +274,7 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         title = intent.getStringExtra(TITLE).orEmpty()
+        art = intent.getStringExtra(ART)
         fill = Prefs.pictureFit == "fill"
         // One film at a time: a small window still open gives way to the title just chosen.
         inFront?.get()?.takeIf { it !== this }?.finish()
@@ -285,14 +297,14 @@ class PlayerActivity : ComponentActivity() {
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) ended()
             }
+            override fun onRenderedFirstFrame() { shown = true }
             override fun onCues(cueGroup: CueGroup) { cues = cueGroup }
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (isPlaying) slept = false; offerSmallWindow() }
             override fun onAudioSessionIdChanged(audioSessionId: Int) { if (Prefs.louderVoices) voicesOffered = voices.set(audioSessionId, true) }
             override fun onVideoSizeChanged(videoSize: VideoSize) { offerSmallWindow() }
             override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
             override fun onPlayerError(error: PlaybackException) {
-                problem = "This video stopped: ${error.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}."
-                loading = false
+                if (!anotherWay(error)) { problem = PlayerWords.stopped(error.errorCode); loading = false }
             }
         })
 
@@ -325,12 +337,15 @@ class PlayerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        art = intent.getStringExtra(ART)
+        failedFiles.clear()
         open(request(intent))
     }
 
     /** Starts a Silo session for [req] and hands its stream to the player. */
     private fun open(req: PlayRequest, play: Boolean = true) {
-        problem = null; loading = true; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
+        if (req.contentId != request.contentId) { shown = false; if (watching != null) art = null; failedFiles.clear() }
+        problem = null; loading = true; nextLost = false; triedOther = false; nextUp = null; next = null; nextAsked = false; nextDismissed = false; countLeft = null; over = false
         skip = null; undo = null; marks = null; request = req; bufferingSince = 0L; slept = false
         hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null
         lifecycleScope.launch {
@@ -344,6 +359,7 @@ class PlayerActivity : ComponentActivity() {
                 val st = s.start(req)
                 title = heading(st.watch, title)
                 watching = st.watch
+                if (art == null) art = graph.catalog.imageUrl(st.watch.seriesBackdropUrl ?: st.watch.backdropUrl)
                 load(req, st, play)
             } catch (e: PlaybackUnavailable) {
                 problem = e.message; loading = false
@@ -433,7 +449,11 @@ class PlayerActivity : ComponentActivity() {
         }
         if (!nextAsked) {
             nextAsked = true
-            lifecycleScope.launch { next = findNext(); offerNext() }
+            lifecycleScope.launch {
+                // Asked again a few times: the end of the episode is minutes off, and one lost answer is no last episode.
+                for (wait in listOf(0L, 5_000L, 15_000L)) { delay(wait); if (lookForNext()) break }
+                offerNext()
+            }
         } else offerNext()
     }
 
@@ -449,6 +469,56 @@ class PlayerActivity : ComponentActivity() {
             !waiting -> { bufferingSince = 0L; if (problem == STALLED && player.playbackState == Player.STATE_READY) problem = null }
             bufferingSince == 0L -> bufferingSince = now
             problem == null && now - bufferingSince >= STALL_MS -> { problem = STALLED; loading = false }
+        }
+    }
+
+    /**
+     * The file failed here: a decoder, the container or the sound. Silo is asked for another route to the
+     * same second, such as a stream it makes itself, before the viewer hears of it. A dropped connection
+     * is no such fault.
+     */
+    private fun anotherWay(e: PlaybackException): Boolean {
+        val s = session ?: return false
+        val kind = PlayerWords.kind(e.errorCode) ?: return false
+        if (triedOther || !s.canRecover) return false
+        triedOther = true; loading = true
+        val at = player.currentPosition / 1000.0
+        val req = request
+        lifecycleScope.launch {
+            val st = try { s.recover(at, kind, e.errorCodeName) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (x: Throwable) { null }
+            if (session !== s || request != req) return@launch
+            if (st == null) { problem = PlayerWords.stopped(e.errorCode); loading = false }
+            else load(req.copy(startAt = at), st)
+        }
+        return true
+    }
+
+    /** Another version of this film on the server, not tried yet. */
+    private fun otherFile(): String? {
+        if (local != null) return null
+        val all = watching?.versions.orEmpty()
+        val now = fileId ?: request.fileId
+        return all.firstOrNull { it.fileId != now && it.fileId !in failedFiles }?.fileId
+    }
+
+    private fun playOtherFile() {
+        val to = otherFile() ?: return
+        (fileId ?: request.fileId)?.let { failedFiles += it }
+        val at = player.currentPosition.takeIf { it > 0 && loaded == request }?.let { it / 1000.0 }
+        open(request.copy(fileId = to, startAt = at ?: request.startAt))
+    }
+
+    /** The stream does not keep up: asks Silo for a smaller one at the same second. */
+    private fun lighter() {
+        val s = session ?: return
+        val at = player.currentPosition / 1000.0
+        val req = request
+        problem = null; loading = true; bufferingSince = 0L
+        lifecycleScope.launch {
+            val r = try { s.lower(at, null) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (x: Throwable) { null }
+            if (session !== s || request != req) return@launch
+            if (r is app.aurora.silo.QualityChange.Lowered) { show("Lower quality from here", 2_500); load(req.copy(startAt = at), r.started) }
+            else { loading = false; problem = "Your server has nothing smaller to send. Try again opens the stream afresh." }
         }
     }
 
@@ -486,9 +556,18 @@ class PlayerActivity : ComponentActivity() {
         local?.let { l ->
             graph.offline.after(l.download)?.let { d -> withContext(Dispatchers.IO) { graph.offline.open(d.itemId) } }?.let { return it.started.watch }
             if (graph.offline.reach() == Net.None) return null
-            return withTimeoutOrNull(5_000) { graph.silo.episodeAfter(l.started.watch) }
+            return withTimeoutOrNull(5_000) { graph.silo.findEpisodeAfter(l.started.watch) }
         }
-        return session?.let { s -> runCatching { s.nextEpisode() }.getOrNull() }
+        return watching?.takeIf { session != null }?.let { graph.silo.findEpisodeAfter(it) }
+    }
+
+    /** Asks for the next episode. False when the server gave no answer, which the end of the episode then says. */
+    private suspend fun lookForNext(): Boolean {
+        val asked = request
+        val found = try { findNext() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Throwable) { if (asked == request) nextLost = true; return false }
+        if (asked != request) return true
+        next = found; nextLost = false; nextAsked = true
+        return true
     }
 
     /** Writes down how far a title on this phone got, and sends it up when the server is in reach. */
@@ -511,8 +590,10 @@ class PlayerActivity : ComponentActivity() {
         if (session == null && local == null) return
         if (sleep == END) { fallAsleep(); return }
         lifecycleScope.launch {
-            val n = next ?: if (nextAsked) null else findNext().also { next = it; nextAsked = true }
+            if (next == null && (!nextAsked || nextLost)) lookForNext()
+            val n = next
             when {
+                n == null && nextLost -> { problem = NO_NEXT; loading = false }
                 n == null -> finish()
                 PlayMarks.countdown() != null -> open(nextRequest(n))
                 else -> { nextDismissed = false; nextUp = n; countLeft = null }
@@ -845,8 +926,9 @@ class PlayerActivity : ComponentActivity() {
     /** The Next episode button: the one after this, fetched now if the credits have not fetched it yet. */
     private fun playNext() {
         lifecycleScope.launch {
-            val n = next ?: findNext()?.also { next = it; nextAsked = true }
-            if (n != null) open(nextRequest(n)) else show("This is the last episode")
+            if (next == null) lookForNext()
+            val n = next
+            if (n != null) open(nextRequest(n)) else show(if (nextLost) NO_NEXT else "This is the last episode", 2_500)
         }
     }
 
@@ -927,6 +1009,12 @@ class PlayerActivity : ComponentActivity() {
             faces = faces, trick = trick, trickOffsetMs = offsetMs, picture = { graph.catalog.imageUrl(it) }, smallWindow = hasSmall,
             others = local == null && request.channelId == null && request.shuffleId == null,
         )
+        // A wait that lasts gets words, so nobody wonders whether the app hangs.
+        var waited by remember { mutableStateOf(0) }
+        LaunchedEffect(loading || buffering, problem) {
+            waited = 0
+            if ((loading || buffering) && problem == null) { delay(5_000); waited = 1; if (loading) { delay(20_000); waited = 2 } }
+        }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
                 factory = { ctx ->
@@ -943,6 +1031,13 @@ class PlayerActivity : ComponentActivity() {
                 update = { it.resizeMode = resize(fill) },
                 modifier = Modifier.fillMaxSize(),
             )
+            // The film's own artwork while the stream starts, giving way to the first picture in half a second.
+            androidx.compose.animation.AnimatedVisibility(!shown && art != null && problem == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(500))) {
+                Box(Modifier.fillMaxSize()) {
+                    app.aurora.touch.Art(art, "", Modifier.fillMaxSize(), placeholder = Color.Black)
+                    Box(Modifier.fillMaxSize().background(Color(0x8C000000)))
+                }
+            }
             AndroidView(
                 factory = { ctx -> SubtitleView(ctx) },
                 update = {
@@ -968,7 +1063,13 @@ class PlayerActivity : ComponentActivity() {
             // In the small window Android draws the only controls.
             if (small) return@Box
             if (problem == null) PlayerControls(state, chrome && !locked, actions) { p -> panel = p; touched++ }
-            if ((loading || buffering) && !chrome && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = G.accent)
+            if ((loading || buffering) && !chrome && problem == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            if (waited > 0 && local == null && problem == null && (loading || buffering)) Column(
+                Modifier.align(Alignment.Center).padding(top = 176.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                T(when { waited == 2 -> "Still preparing. A large file takes a while."; loading -> "Your server is preparing this"; else -> "Waiting for your server" }, Type.label, color = G.ink, align = TextAlign.Center, shadow = true)
+                if (waited == 2) PillButton("Try again", onClick = { retry() })
+            }
             Flash(flash, Modifier.align(Alignment.Center).padding(bottom = 140.dp))
             level?.let { (left, v) -> LevelBar(left, v, Modifier.align(if (left) Alignment.CenterEnd else Alignment.CenterStart).safeDrawingPadding().padding(24.dp)) }
             sleepLeft?.takeIf { it < SleepTimer.FADE_SECONDS * 1000L }?.let {
@@ -1019,8 +1120,13 @@ class PlayerActivity : ComponentActivity() {
                 ) {
                     T(p, Type.body, color = G.ink, align = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PillButton("Try again", primary = true, onClick = { retry() })
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (p == NO_NEXT) PillButton("Try again", primary = true, onClick = { problem = null; loading = true; ended() })
+                        else {
+                            PillButton("Try again", primary = true, onClick = { retry() })
+                            if (p == STALLED && session?.canLower == true) PillButton("Lower quality", onClick = { lighter() })
+                            else if (otherFile() != null) PillButton("Try another version", onClick = { playOtherFile() })
+                        }
                         PillButton("Close", onClick = { finish() })
                     }
                 }

@@ -317,7 +317,7 @@ private fun Middle(state: ChromeState, actions: ChromeActions, modifier: Modifie
                     .semantics { contentDescription = name; if (state.loading) stateDescription = "Loading" },
                 contentAlignment = Alignment.Center,
             ) {
-                if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = G.accent, strokeWidth = 3.dp)
+                if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = Color.White, strokeWidth = 3.dp)
                 else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * 0.85f), tint = G.ink)
             }
             JumpButton(state.forwardSeconds, forward = true, big = big, onClick = actions.forward)
@@ -375,7 +375,7 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
                 if (state.episode) BarButton("Episodes", Icons.episodes) { onPanel(ChromePanel.Episodes) }
                 else if (state.others) BarButton("More to watch", Icons.episodes) { onPanel(ChromePanel.Others) }
                 BarButton(if (state.speed == 1f) "Speed" else speedText(state.speed), Icons.speed, label = "Speed: ${speedText(state.speed)}") { onPanel(ChromePanel.Speed) }
-                if (state.chapters.size > 1) BarButton("Chapters", Icons.episodes) { onPanel(ChromePanel.Chapters) }
+                if (state.chapters.size > 1) BarButton("Chapters", Icons.chapters) { onPanel(ChromePanel.Chapters) }
                 if (state.episode) BarButton("Next episode", Icons.next, onClick = actions.next)
             }
             // The picture's size keeps the corner where phone players put it, and says what a tap does.
@@ -409,7 +409,7 @@ internal fun RoundButton(icon: ImageVector, name: String, size: androidx.compose
     ) { Icon(icon, null, Modifier.size(26.dp), tint = G.ink) }
 }
 
-/** The time bar: the aurora line for what has played, a lighter one for what is loaded, and a thumb to drag. */
+/** The time bar: white for what has played, a lighter one for what is loaded, and a thumb to drag. */
 @Composable
 private fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modifier, onScrub: (Boolean) -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -450,7 +450,7 @@ private fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modifi
         val h = if (drag != null) 6.dp else 4.dp
         Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(h)).background(Color(0x40FFFFFF)))
         Box(Modifier.fillMaxWidth(loaded).height(h).clip(RoundedCornerShape(h)).background(Color(0x66FFFFFF)))
-        Box(Modifier.fillMaxWidth(played).height(h).clip(RoundedCornerShape(h)).background(G.accentLine))
+        Box(Modifier.fillMaxWidth(played).height(h).clip(RoundedCornerShape(h)).background(Color.White))
         // The chapters part the bar.
         if (state.chapters.size in 2..60) Canvas(Modifier.fillMaxWidth().height(h)) {
             state.chapters.drop(1).forEach { c -> val x = (c.start * 1000 / dur).toFloat() * size.width; drawRect(Color(0xFF101012), Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) }
@@ -491,16 +491,19 @@ fun PlayerPanel(
 ) {
     // The subtitle pages show the film as they change it: the picture stays bright behind them.
     val clear = panel == ChromePanel.Look || panel == ChromePanel.Timing
-    Box(
-        Modifier.fillMaxSize().background(if (clear) Color.Transparent else Color(0x99000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close") { onPanel(null) },
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        // Behind the panel, not around it: a button around the lists would swallow them for a screen reader.
+        Box(
+            Modifier.fillMaxSize().background(if (clear) Color.Transparent else Color(0x99000000))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close") { onPanel(null) },
+        )
         BoxWithConstraints(Modifier.fillMaxHeight().align(Alignment.CenterEnd)) {
             val wide = panel == ChromePanel.Tracks && maxWidth >= 560.dp
             Column(
                 Modifier.fillMaxHeight().widthIn(max = when { wide -> 620.dp; panel == ChromePanel.Speed -> 260.dp; panel == ChromePanel.Episodes || panel == ChromePanel.Others -> 440.dp; else -> 360.dp })
                     .clip(RoundedCornerShape(topStart = G.rPanel, bottomStart = G.rPanel)).background(if (clear) G.panel.copy(alpha = 0.85f) else G.panel)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                    // Eats a tap beside a row. Not a button: a screen reader would read the whole panel as one.
+                    .pointerInput(Unit) { detectTapGestures { } }
                     .safeDrawingPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

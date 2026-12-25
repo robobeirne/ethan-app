@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -151,9 +152,11 @@ internal fun EpisodesPanel(desk: PlayerDesk, onDone: () -> Unit) {
     Column {
         Reading("seasons", desk.seasons) { seasons ->
             var at by remember { mutableStateOf(now?.seasonNumber ?: seasons.firstOrNull()?.number ?: 1) }
-            if (seasons.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                seasons.forEach { s -> Pick(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == at) { at = s.number } }
-                Pick("More to watch", at == OTHERS) { at = OTHERS }
+            if (seasons.size > 1) androidx.compose.foundation.lazy.LazyRow(
+                Modifier.padding(start = 8.dp, bottom = 8.dp), rememberLazyListState((seasons.indexOfFirst { it.number == at } - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(seasons.size) { i -> val s = seasons[i]; Pick(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == at) { at = s.number } }
+                item { Pick("More to watch", at == OTHERS) { at = OTHERS } }
             } else Row(Modifier.padding(start = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pick(seasons.firstOrNull()?.title?.ifBlank { null } ?: "This series", at != OTHERS) { at = seasons.firstOrNull()?.number ?: 1 }
                 Pick("More to watch", at == OTHERS) { at = OTHERS }
@@ -164,7 +167,7 @@ internal fun EpisodesPanel(desk: PlayerDesk, onDone: () -> Unit) {
                     val here = list.indexOfFirst { it.id == now?.id }
                     if (list.isEmpty()) T("No episodes on your server in this season.", Type.body, Modifier.padding(8.dp))
                     LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = here.coerceAtLeast(0)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        itemsIndexed(list, key = { _, e -> e.id }) { i, e -> StillRow(e, desk, here = i == here, name = e.title, under = listOfNotNull(e.episodeLabel, (e.totalSeconds / 60).toInt().takeIf { it > 0 }?.let { "$it min" }).joinToString("  ·  ")) { if (i != here) desk.play(e); onDone() } }
+                        itemsIndexed(list, key = { _, e -> e.id }) { i, e -> StillRow(e, desk, here = i == here, veiled = app.aurora.touch.Roaming.hideEpisodeImages && i != here && !e.played && e.progress == null, name = e.title, under = listOfNotNull(e.episodeLabel, (e.totalSeconds / 60).toInt().takeIf { it > 0 }?.let { "$it min" }).joinToString("  ·  ")) { if (i != here) desk.play(e); onDone() } }
                     }
                 }
             }
@@ -187,7 +190,7 @@ internal fun OthersPanel(desk: PlayerDesk, onDone: () -> Unit) = Reading("others
 
 /** A still, a name and a line. The one that plays is lit. */
 @Composable
-private fun StillRow(e: Item, desk: PlayerDesk, here: Boolean, name: String, under: String, onClick: () -> Unit) {
+private fun StillRow(e: Item, desk: PlayerDesk, here: Boolean, name: String, under: String, veiled: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(if (here) Color(0x24FFFFFF) else Color.Transparent).clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = listOfNotNull("$under, $name", "playing now".takeIf { here }, "watched".takeIf { e.played }).joinToString(", "); role = Role.Button; selected = here; onClick { onClick(); true } }
@@ -195,7 +198,7 @@ private fun StillRow(e: Item, desk: PlayerDesk, here: Boolean, name: String, und
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
-            Art(desk.image(e.stillUrl ?: e.backdropUrl ?: e.seriesBackdropUrl ?: e.posterUrl), name, Modifier.fillMaxSize())
+            Art(desk.image(e.stillUrl ?: e.backdropUrl ?: e.seriesBackdropUrl ?: e.posterUrl), name, if (veiled) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
             if (here) Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xB3101012)), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(22.dp), tint = G.ink) }
             e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) }
         }
@@ -328,7 +331,7 @@ internal fun FindPanel(desk: PlayerDesk, onDone: () -> Unit) {
             if (found.results.isEmpty()) T(found.warnings.firstOrNull() ?: "Nothing found in this language. Try another one.", Type.body, Modifier.padding(8.dp))
             LazyColumn {
                 itemsIndexed(found.results, key = { i, r -> r.provider + r.id + i }) { _, r ->
-                    LeadRow(r.releaseName.ifBlank { languageName(l) }, if (getting == r.id) "On its way…" else listOfNotNull(r.provider.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, "for the hard of hearing".takeIf { r.hearingImpaired }, r.downloads.takeIf { it > 0 }?.let { "fetched $it times" }).joinToString("  ·  "), arrow = false) {
+                    LeadRow(r.releaseName.ifBlank { languageName(l) }, if (getting == r.id) "On its way…" else listOfNotNull(r.provider.takeIf { it.isNotBlank() }?.let { if (it == "opensubtitles") "OpenSubtitles" else it }?.replaceFirstChar { it.uppercase() }, "for the hard of hearing".takeIf { r.hearingImpaired }, r.downloads.takeIf { it > 0 }?.let { "fetched $it times" }).joinToString("  ·  "), arrow = false) {
                         if (getting != null) return@LeadRow
                         getting = r.id; fault = null
                         scope.launch {

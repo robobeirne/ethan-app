@@ -10,7 +10,7 @@ import app.aurora.silo.ReportOutcome
 import app.aurora.silo.StartedPlayback
 import app.aurora.touch.failureText
 import app.aurora.silo.Cues
-import app.aurora.silo.episodeAfter
+import app.aurora.silo.findEpisodeAfter
 import app.aurora.silo.offline.LocalPlayback
 import app.aurora.silo.offline.Net
 import app.aurora.touch.OfflineTracks
@@ -143,6 +143,8 @@ class IosPlayer(private val env: IosEnv) {
     /** The next episode, fetched once as the credits near. */
     private var next: Item? = null
     private var nextAsked = false
+    /** The server gave no answer about the next episode. */
+    private var nextLost = false
     private var nextDismissed = false
     private var nextShown = false
     private var countLeft: Int? = null
@@ -214,7 +216,7 @@ class IosPlayer(private val env: IosEnv) {
     private fun start(req: PlayRequest, play: Boolean = true) {
         lastRequest = req
         waitingTicks = 0; failureShown = false; dismissAlert()
-        marks = null; next = null; nextAsked = false; nextDismissed = false; nextShown = false; countLeft = null; over = false
+        marks = null; next = null; nextAsked = false; nextLost = false; nextDismissed = false; nextShown = false; countLeft = null; over = false
         skipSeg = null; undoSeg = null
         refresh()
         spinner?.startAnimating()
@@ -293,9 +295,15 @@ class IosPlayer(private val env: IosEnv) {
         local?.let { l ->
             env.offline.after(l.download)?.let { d -> withContext(Dispatchers.IO) { env.offline.open(d.itemId) } }?.let { return it.started.watch }
             if (env.offline.reach() == Net.None) return null
-            return withTimeoutOrNull(5_000) { runCatching { env.silo.episodeAfter(l.started.watch) }.getOrNull() }
+            return withTimeoutOrNull(5_000) { runCatching { env.silo.findEpisodeAfter(l.started.watch) }.onFailure { nextLost = true }.getOrNull() }
         }
-        return session?.let { s -> runCatching { s.nextEpisode() }.getOrNull() }
+        val of = session?.takeIf { it.isStarted }?.started?.watch ?: return null
+        // No answer is not the same as no next episode: asked three times, and said when it stays silent.
+        for (wait in listOf(0L, 5_000L, 15_000L)) {
+            delay(wait)
+            runCatching { env.silo.findEpisodeAfter(of) }.onSuccess { nextLost = false; return it }.onFailure { if (it is CancellationException) throw it; nextLost = true }
+        }
+        return null
     }
 
     private fun load(req: PlayRequest, st: StartedPlayback, play: Boolean = true) {
@@ -339,7 +347,7 @@ class IosPlayer(private val env: IosEnv) {
                     if (!firstFrameSent) { firstFrameSent = true; session?.let { s -> env.scope.launch { try { s.firstFrame(null) } catch (_: Exception) {} } } }
                 }
                 // The loop keeps running after a failure: Try again needs the marks, reports and close check back.
-                AVPlayerItemStatusFailed -> if (!failureShown) { failureShown = true; problem("This video stopped: ${item.error?.localizedDescription ?: "the player gave no reason"}.") }
+                AVPlayerItemStatusFailed -> if (!failureShown) { failureShown = true; problem("Playback stopped. Your place is kept.") }
                 else -> {}
             }
             ticks++
@@ -473,8 +481,9 @@ class IosPlayer(private val env: IosEnv) {
         if (session == null && local == null) return
         if (sleepTick == END) { sleepTick = null; asleep(); return }
         env.scope.launch {
-            val n = next ?: if (nextAsked) null else findNext().also { next = it; nextAsked = true }
+            val n = next ?: if (nextAsked && !nextLost) null else findNext().also { next = it; nextAsked = true }
             when {
+                n == null && nextLost -> problem("Couldn't ask your server for the next episode.")
                 n == null -> close()
                 PlayMarks.countdown() != null -> start(nextRequest(n))
                 else -> { nextDismissed = false; nextShown = true; countLeft = null; refresh() }

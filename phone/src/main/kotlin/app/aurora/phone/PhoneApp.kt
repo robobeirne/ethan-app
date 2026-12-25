@@ -102,7 +102,7 @@ class PhoneGraph(context: Context) : TouchEnv {
     override val asked = MutableStateFlow<app.aurora.touch.Tab?>(null)
 
     override fun play(item: Item, request: PlayRequest) {
-        val i = PlayerActivity.intent(app, item.title, request).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val i = PlayerActivity.intent(app, item.title, request, catalog.imageUrl(item.seriesBackdropUrl ?: item.backdropUrl)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(i)
     }
 
