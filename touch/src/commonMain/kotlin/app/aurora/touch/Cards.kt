@@ -106,7 +106,9 @@ internal fun posterLine(item: Item): String {
 
 /** The line under a card that has a menu to show: a fact, and the dots beside it, on the page and never on the picture. */
 @Composable
-private fun UnderLine(line: String, name: String, menu: () -> Unit) = Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun UnderLine(line: String, name: String, plays: Boolean, menu: () -> Unit) = Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A card that plays at once says so here: the picture above stays free.
+    if (plays) { Icon(Icons.play, null, Modifier.size(16.dp), tint = G.ink); Spacer(Modifier.width(4.dp)) }
     T(line, Type.caption, Modifier.weight(1f), color = G.inkDim, maxLines = 1)
     // The mark ends where the picture ends; what a finger may touch reaches further.
     Box(Modifier.size(24.dp, 36.dp), contentAlignment = Alignment.Center) { MoreDots("Options for $name", Modifier.requiredSize(48.dp).offset(x = 4.dp), bare = true, onTap = menu) }
@@ -138,11 +140,10 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
                 else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopStart))
                 else Changed.left(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
                 Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
-                if (plays) app.aurora.touch.design.PlaysMark(Modifier.align(Alignment.Center))
                 CardEdge()
             }
         }
-        if (LocalDots.current) UnderLine(line ?: posterLine(item), item.title, menu)
+        if (LocalDots.current) UnderLine(line ?: posterLine(item), item.title, plays, menu)
         // Nor are the year and the minutes a child's to read.
         else if (named && (line != null || !KidsMode.on)) T(line ?: posterLine(item), Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
     }
@@ -199,11 +200,10 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
         else if (Changed.played(item) && !item.isSeries) Tick(Modifier.align(Alignment.TopStart))
         else Changed.left(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
         Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) }
-        if (plays) app.aurora.touch.design.PlaysMark(Modifier.align(Alignment.Center))
         CardEdge()
     }
         // A card in Continue Watching wears its menu, for a hold is found by few.
-        if (dots) UnderLine(listOfNotNull(item.episodeLabel?.takeIf { item.isEpisode }, remainingText(item) ?: posterLine(item)).joinToString(", "), name, menu)
+        if (dots) UnderLine(listOfNotNull(item.episodeLabel?.takeIf { item.isEpisode }, remainingText(item) ?: posterLine(item)).joinToString(", "), name, plays, menu)
     }
 }
 
@@ -257,7 +257,7 @@ fun ShelfRow(
     if (items.isEmpty()) return
     val room = (windowWide() - LocalRail.current).dp - G.gutter * 2
     val cardWidth = cardWidth * G.grown
-    val wideCard = if (half != null) (half - G.gutter * 2 - G.cardGap) / 2 else roomyCard(cardWidth * 1.86f, items.size, room, G.cardGap)
+    val wideCard = if (kind == RowKind.Wide && windowHigh() < 480 && isWide(windowWide())) 176.dp else if (half != null) (half - G.gutter * 2 - G.cardGap) / 2 else roomyCard(cardWidth * 1.86f, items.size, room, G.cardGap)
     Column(Modifier.padding(top = 24.dp)) {
         RowHead(title, onSeeAll = onSeeAll)
         Spacer(Modifier.height(10.dp))

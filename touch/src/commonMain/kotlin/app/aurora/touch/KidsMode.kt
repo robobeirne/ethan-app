@@ -167,11 +167,11 @@ private const val WIDE_CARD = 1.25f
 /** How a place sets out its Home: the shape of the cards in its rows and where the name of the big picture stands. */
 private class Room(val ratio: Float, val wide: Dp, val nameOver: Boolean)
 
-/** Five places, five rooms: tall books at bedtime, round windows in the sea and in space, wide leaves in the jungle, square biscuits in the shop. */
+/** Five places, five rooms, one rule for what hangs in them: the film's clear picture with its name in the place's own round letters. Tall pillows at bedtime, round windows in the sea and in space, wide leaves in the jungle, square biscuits in the shop. */
 private fun roomOf(scene: app.aurora.silo.look.Scene): Room = when (scene) {
     app.aurora.silo.look.Scene.Sea -> Room(1f, 156.dp, nameOver = true)
     app.aurora.silo.look.Scene.Space -> Room(1f, 156.dp, nameOver = true)
-    app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 188.dp, nameOver = true)
+    app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 148.dp, nameOver = true)
     app.aurora.silo.look.Scene.Sweets -> Room(4f / 5f, 144.dp, nameOver = false)
     else -> Room(2f / 3f, 136.dp, nameOver = false)
 }
@@ -268,7 +268,9 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
     val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
     val picture: @Composable (Modifier) -> Unit = { m ->
         Box(m.height(high).sway(true)) {
-            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else 12.dp), if (wide) 0.92f else 0.70f) }
+            // The parrot is tall: on a phone it is smaller, so its head stays clear of the Grown-ups button.
+            val parrot = G.scene == app.aurora.silo.look.Scene.Jungle
+            val sitter: @Composable () -> Unit = { app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).padding(end = if (wide) 40.dp else if (parrot) 24.dp else 12.dp), if (wide) 0.92f else if (parrot) 0.50f else 0.70f) }
             // Sweets stand behind the icing, their sticks in it; whoever else sits here sits in front.
             if (app.aurora.touch.design.iced) sitter()
             // The picture lights what is round it in its own colours: itself once more behind, out of focus, over a lamp's light.
@@ -295,11 +297,14 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
         picture(Modifier.width(high * 2))
         Gap(w = 32.dp)
         Column(Modifier.weight(1f).padding(bottom = 16.dp)) {
-            T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1)
-            Gap(h = 16.dp); HeroPlay(Modifier)
+            // Large enough to stand up to the picture beside it.
+            val room = windowWide() - LocalRail.current
+            T(name, if (room >= 960 && name.length <= 24) Type.display else Type.page, maxLines = 3); T(line, Type.fact, Modifier.padding(top = 4.dp), maxLines = 1)
+            Gap(h = 24.dp); HeroPlay(Modifier, large = true)
         }
     } else Column(whole) {
-        picture(Modifier.fillMaxWidth())
+        // Icing reaches past the picture it lies round: on a phone the picture gives it that room inside the margin.
+        picture(Modifier.padding(horizontal = if (app.aurora.touch.design.iced) 12.dp else 0.dp).fillMaxWidth())
         if (!over) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
             Gap(w = 16.dp); HeroPlay(Modifier)
@@ -308,7 +313,7 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onT
 }
 
 @Composable
-private fun HeroPlay(modifier: Modifier) = Box(modifier.size(56.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(32.dp), tint = G.onMain) }
+private fun HeroPlay(modifier: Modifier, large: Boolean = false) = Box(modifier.size(if (large) 88.dp else 56.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(if (large) 48.dp else 32.dp), tint = G.onMain) }
 
 /** A card cut to the shape of the place it hangs in, its name in round type on its foot, clear of the scene behind the page. Under a finger it lights and moves the way its place moves. */
 @Composable
@@ -321,17 +326,15 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap:
     val shape = rememberCut()
     var mood by remember(item.id) { mutableStateOf<Color?>(null) }
     val lift = rememberLift(item)
-    // A square or a wide card shows the film's picture; only a tall one can hold a poster whole.
-    val tall = !wide && room.ratio < 0.7f
     val scenic = (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl)
     Column(Modifier.width(w).lifts(lift).tap(listOfNotNull(name, under, "series".takeIf { item.isSeries }).joinToString(", "), { CardMenu.open(item, resume = wide) }, if (wide) "Play" else "Open", onTap)) {
         Box(Modifier.size(w, h).sway(lift.down)) {
             if (lift.down) Box(Modifier.matchParentSize().glow(shape, G.halo))
             Iced(6.dp)
             Lifted(lift, Modifier.fillMaxSize(), shape) {
-                val art = env.catalog.imageUrl(if (tall) item.posterUrl ?: item.seriesPosterUrl ?: scenic else scenic ?: item.posterUrl)
+                val art = env.catalog.imageUrl(scenic ?: item.posterUrl ?: item.seriesPosterUrl)
                 // Where the shape shows less than the whole picture it shows what the picture is of, with air over it and the name's foot free.
-                if (tall || scenic == null) Art(art, name, Modifier.fillMaxSize())
+                if (scenic == null) Art(art, name, Modifier.fillMaxSize())
                 else app.aurora.touch.design.HeroArt(art, name, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.3f, 0.26f, 0.7f, if (wide) 0.7f else 0.56f), app.aurora.touch.design.Melt(), grey = G.mono, onSeen = { it.mood?.let { m -> mood = m } })
                 if (wide) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0x99000000))))
@@ -339,8 +342,7 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap:
                     // Clear of the corners, whatever the card's cut.
                     Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
                 }
-                // A poster bears its name already.
-                if (!tall) OnArt {
+                OnArt {
                     if (!wide) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.44f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.88f))))
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (wide && Changed.progress(item) != null) 24.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         T(listOfNotNull(name, under.takeIf { wide }).joinToString("  "), Type.title, maxLines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center, shadow = true)

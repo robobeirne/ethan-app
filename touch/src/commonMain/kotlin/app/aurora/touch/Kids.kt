@@ -109,13 +109,13 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
             item(key = "billboard") {
                 HeadOver(featured, width, 152.dp, header)
             }
-            item(key = "all") {
-                Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-                    PillButton(allTitle, Icons.grid, onClick = { nav.open(Page.Browse(BrowseFilter(type = type, title = allTitle, preset = page.makers.base.encode()))) })
-                }
+            // The way to all of them stands at the end of the first strip's name; on a page without strips it stands alone.
+            val all = { nav.open(Page.Browse(BrowseFilter(type = type, title = allTitle, preset = page.makers.base.encode()))) }
+            if (tiles.isEmpty()) item(key = "all") {
+                Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) { PillButton(allTitle, Icons.grid, onClick = all) }
             }
             if (tiles.isNotEmpty()) item(key = "makers") {
-                TileStrip("Studios and channels", tiles, { it.name }) { t ->
+                TileStrip("Studios and channels", tiles, { it.name }, end = allTitle to all) { t ->
                     BrandCard(t.name, t.tint, word, Modifier.size(160.dp, 90.dp), "${t.name}, $word") {
                         nav.open(Page.Browse(makerFilter(type, page.makers, t)))
                     }

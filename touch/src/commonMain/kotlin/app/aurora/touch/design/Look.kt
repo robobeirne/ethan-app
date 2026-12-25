@@ -87,7 +87,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val panel = Color(spec.panel)
     val ink = Color(if (worn == Worn.Art) spec.onArt else spec.ink)
     val inkDim = if (worn == Worn.Art) ink.copy(alpha = 0.82f) else Color(spec.inkDim)
-    val muted = if (worn == Worn.Art) ink.copy(alpha = 0.7f) else Color(spec.muted)
+    val muted = if (worn == Worn.Art) ink.copy(alpha = 0.7f) else if (spec.light && worn == Worn.Page) lerp(Color(spec.muted), Color(spec.ink), 0.10f) else Color(spec.muted)
     val accent = Color(spec.accent)
     /** Ink for text and icons that sit on [accent]. */
     val onAccent = Color(spec.onAccent)
@@ -123,8 +123,9 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     /** The ground of the row or the place that is chosen: an ember on paper, a light glass elsewhere. */
     val chosen: Color = if (light) lerp(surface, accent, 0.17f) else fill(0.18f)
     /** What floats over a page and lets it through: the bar, round buttons. */
-    val veil = lerp(ground, surfaceHi, if (light) 0f else 0.35f).copy(alpha = if (light) 0.74f else 0.66f)
-    val accentLine: Brush = if (bare) SolidColor(red) else if (spec.accent == spec.accentTo) SolidColor(accent) else Brush.horizontalGradient(listOf(accent, Color(spec.accentTo)))
+    val veil = lerp(ground, surfaceHi, if (light) 0f else 0.35f).copy(alpha = if (light) 0.95f else 0.66f)
+    /** Where you are. Classic says it in white: its red is for Play and for how far a film has got, and for nothing else. */
+    val accentLine: Brush = if (bare) SolidColor(ink) else if (spec.accent == spec.accentTo) SolidColor(accent) else Brush.horizontalGradient(listOf(accent, Color(spec.accentTo)))
     val frame: Brush? = spec.frameLine.takeIf { it.size > 1 }?.let { l -> Brush.linearGradient(l.map { Color(it) }) }
 
     /**
@@ -139,6 +140,14 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
         val (h, s, v) = c.hsv()
         val near = if (s < 0.08f) own.first() else own.minBy { o -> abs((h - o.first + 540f).mod(360f) - 180f) }
         return hsvColor(near.first, near.second, (0.24f + v * 0.52f).coerceAtMost(near.third)).copy(alpha = c.alpha)
+    }
+
+    /** A tint for one of many kinds, so that neighbours differ: in a look of few colours each kind takes one of them, clear or deep. */
+    fun kind(c: Color): Color {
+        val own = range ?: return tone(c)
+        val slot = c.hsv().first.let { h -> when { h < 25f || h >= 340f -> 0; h < 90f -> 1; h < 160f -> 2; h < 205f -> 3; h < 260f -> 4; else -> 5 } }
+        val (h, s, v) = own[slot % own.size]
+        return hsvColor(if (slot >= own.size) (h + 16f) % 360f else h, s, if (slot >= own.size) v * 0.72f else (v * 1.25f).coerceAtMost(0.9f))
     }
 
     /** The air between a name and the note under it: letters with long tails need more of it. */
@@ -171,6 +180,8 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
 
     /** Errors keep red. The marks of a score are green, amber and red, dark enough to read on paper, and three greys in a look without colour. */
     val alert = if (mono) Color(0xFFF2F2F2) else if (light) Color(0xFFB3261E) else Color(0xFFFF7A6E)
+    /** The dot that says something is new. Classic's red is for Play and for how far a film has got, so there it is white. */
+    val note = if (bare) Color(0xFFF2F2F2) else alert
     val good = if (mono) Color(0xFFE6E6E6) else if (light) Color(0xFF1E7A3C) else Color(0xFF46C96E)
     val fair = if (mono) Color(0xFFB4B4B4) else if (light) Color(0xFF8A5A00) else Color(0xFFF0B43C)
     val poor = if (mono) Color(0xFF8C8C8C) else if (light) Color(0xFFB3261E) else Color(0xFFFF7A6E)
@@ -285,7 +296,7 @@ object Scale {
 private const val LINING = "lnum"
 
 /** The styles of one look. */
-class TypeSet(f: Faces, p: Palette, roomy: Boolean = false) {
+class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = false) {
     private val base = TextStyle(fontFamily = f.of(p.spec.reading), color = p.ink, letterSpacing = 0.sp, fontFeatureSettings = if (p.spec.names == Face.Wide) LINING else null)
     // Each display face has one cut. Asking for it by its own weight keeps a system from thickening it.
     // The wide face is for a word or two set large ([wide]). Everything longer wears the narrower cut of the same family.
@@ -299,19 +310,18 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false) {
     /** The name of a place, and big words. */
     val display = when { roomy -> name.copy(fontSize = 56.sp, lineHeight = if (broad) 62.sp else 58.sp); broad -> name.copy(fontSize = 40.sp, lineHeight = 46.sp); else -> name.copy(fontSize = 40.sp, lineHeight = 42.sp) }
     /** The name of a place in one short word: a look with a wide face sets it in that one. */
-    fun called(place: String): TextStyle = if (broad && place.length <= 7) display.copy(fontFamily = f.wide) else display
-    private val f = f
+    /** One cut for every page, short name or long: two widths of one face read as two faces. */
+    fun called(@Suppress("UNUSED_PARAMETER") place: String): TextStyle = display
     /** The name of a page that another led to, and of a tile. */
     val page = if (roomy) name.copy(fontSize = 40.sp, lineHeight = if (broad) 46.sp else 44.sp) else name.copy(fontSize = 28.sp, lineHeight = if (broad) 34.sp else 32.sp)
     val tile = if (roomy) name.copy(fontSize = 24.sp, lineHeight = if (broad) 29.sp else 26.sp) else name.copy(fontSize = 20.sp, lineHeight = if (broad) 25.sp else 22.sp)
     /** The page's own name in its bar once the page has moved: its own face, small. */
     val bar = name.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 26.sp)
     val headline = base.copy(fontSize = if (roomy) 24.sp else 28.sp, lineHeight = if (roomy) 30.sp else 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-    /** The name above a row, and of a sheet. */
-    val lead = base.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 25.sp, fontWeight = if (p.bare || broad) FontWeight.Bold else FontWeight.SemiBold, fontFamily = if (p.spec.headings == Face.Wide) f.syne else f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
-    /** The same for a name so long that a phone would break it. */
-    val longLead = if (roomy) lead else lead.copy(fontSize = 16.sp, lineHeight = 21.sp)
-    fun leadOf(name: String): TextStyle = if (broad && name.length > 27) longLead else lead
+    /** What names a sheet or a list wears the face of the page names, whatever it was opened from. */
+    val sheet = if (roomy) name.copy(fontSize = 24.sp, lineHeight = if (broad) 30.sp else 28.sp) else name.copy(fontSize = 20.sp, lineHeight = if (broad) 26.sp else 24.sp)
+    /** The name above a row. In a sheet it is the sheet's own name. */
+    val lead = if (inSheet) sheet else base.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 25.sp, fontWeight = if (p.bare || broad) FontWeight.Bold else FontWeight.SemiBold, fontFamily = if (p.spec.headings == Face.Wide) f.syne else f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
     val title = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
     val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
     val fact = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
@@ -321,6 +331,13 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false) {
 }
 
 val LocalType = staticCompositionLocalOf<TypeSet?> { null }
+
+/** Everything inside is a sheet: its name is set as the pages' names are. */
+@Composable
+fun SheetWords(content: @Composable () -> Unit) {
+    val faces = LocalFaces.current ?: error("The faces are loaded by DesignRoot"); val roomy = LocalRoomy.current; val p = G
+    CompositionLocalProvider(LocalType provides remember(p, faces, roomy) { TypeSet(faces, p, roomy, inSheet = true) }, content = content)
+}
 
 /** The type scale in use. */
 val Type: TypeSet

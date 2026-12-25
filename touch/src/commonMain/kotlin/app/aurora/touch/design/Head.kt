@@ -1,5 +1,6 @@
 package app.aurora.touch.design
 
+import app.aurora.silo.look.Scene
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
@@ -130,7 +131,8 @@ fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, co
     val long = name.length > (if (roomy) 34 else if (arrow) 15 else 17) || d.fontScale > 1.3f
     val style = if (short) barStyle(name) else if (long) Type.page else Type.called(name)
     val sign = signRoom()
-    val showsSign = sign != null && end == null && !short
+    // What hangs beside a name never takes the name's own room: a long one has the line to itself. The Sweet Shop's hangs on phones alone, for on a tablet the cards begin beside it.
+    val showsSign = sign != null && end == null && !short && !(roomy && G.scene == Scene.Sweets) && (roomy || name.length <= 15)
     val low = with(d) { LOW.dp.toPx() }
     val high = with(d) { maxOf(if (short) LOW.dp else if (roomy) 96.dp else 72.dp, if (showsSign) sign!!.second else 0.dp).toPx() }
     val range = high - low

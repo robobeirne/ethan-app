@@ -97,7 +97,7 @@ fun TabLink(label: String, onClick: () -> Unit) = Row(Modifier.heightIn(min = 48
 
 /** A part of the page: words with a line in the accent under the open one. Letters and line start on the page's edge; only the room for a finger reaches past them. */
 @Composable
-fun SectionTab(label: String, selected: Boolean, onClick: () -> Unit) {
+fun SectionTab(label: String, selected: Boolean, opens: Boolean = false, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val line = G.accentLine
     Box(
@@ -107,7 +107,11 @@ fun SectionTab(label: String, selected: Boolean, onClick: () -> Unit) {
         }.heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onClick() }.semantics { this.selected = selected; contentDescription = label }.padding(horizontal = 8.dp)
             .drawBehind { if (selected) drawRoundRect(line, Offset(0f, size.height - 6.dp.toPx()), Size(size.width, 3.dp.toPx()), CornerRadius(2.dp.toPx())) },
         contentAlignment = Alignment.Center,
-    ) { T(label, Type.title, color = if (selected) G.ink else G.inkDim, maxLines = 1) }
+    ) { Row(verticalAlignment = Alignment.CenterVertically) {
+        T(label, Type.title, color = if (selected) G.ink else G.inkDim, maxLines = 1)
+        // More of them stand behind this one.
+        if (opens) { Gap(w = 4.dp); Icon(Icons.chevronDown, null, Modifier.size(18.dp), tint = if (selected) G.ink else G.inkDim) }
+    } }
 }
 
 /** Chips on one line that slides. The chosen one comes to rest inside the page's margin, and what runs on fades at the edge. */

@@ -78,7 +78,7 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
         }
         Gap(h = 8.dp)
         T(title, Type.caption, color = G.ink, maxLines = 2)
-        T(status ?: "Request", Type.caption, color = if (status == null) G.accent else G.muted, maxLines = 3)
+        T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.muted, maxLines = 3)
     }
 }
 

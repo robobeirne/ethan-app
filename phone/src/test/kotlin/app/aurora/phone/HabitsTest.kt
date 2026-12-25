@@ -197,11 +197,12 @@ class TabletLinesTest {
     private fun box(m: SemanticsMatcher) = rule.onAllNodes(m).onFirst().fetchSemanticsNode().boundsInRoot
     private val high get() = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.height
 
-    @Test fun twoShortRowsShareOneLine() {
-        into("Alex", "Continue watching series")
-        val films = box(hasText("Continue watching films")); val series = box(hasText("Continue watching series"))
-        assertEquals("one line", films.top, series.top, 1f)
-        assertTrue("side by side", series.left > films.right)
+    @Test fun aShortRowJoinsTheOther() {
+        into("Alex", "Continue watching")
+        assertTrue(rule.onAllNodes(hasText("Continue watching")).fetchSemanticsNodes().size == 1)
+        for (t in listOf("Continue watching films", "Continue watching series")) assertTrue(t, rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isEmpty())
+        val film = box(hasContentDescription("Ninefold", substring = true) and hasClickAction()); val series = box(hasContentDescription("Lowtide", substring = true) and hasClickAction())
+        assertEquals("a film and a series on one line", film.top, series.top, 1f)
     }
 
     @Test fun allFivePlacesStandOnOneScreen() {

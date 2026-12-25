@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.RowScope
@@ -162,7 +163,7 @@ fun YouScreen(width: Int) {
         else -> (if (o.mine.size == 1) "1 title" else "${o.mine.size} titles") + " on this ${o.device}."
     }, Icons.download, 0) { place(Tab.Downloads) } else null
     // What is yours first, then the places to go, then the app itself: a tint for each.
-    val yours = listOfNotNull(kept, mine, history, soon,
+    val yours = listOfNotNull(mine, history, kept, soon,
         if (notes) YouDoor("inbox", "Notifications", when (Inbox.unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "${Inbox.unread} unread." }, Icons.bell, 0) { nav.open(Page.Notifications) } else null)
     val places = listOf(
         YouDoor("lounge", "The Lounge", "Channels, film nights, a quiz and your year.", Icons.sofa, 1, face(onAir)) { place(Tab.Lounge) },
@@ -183,7 +184,7 @@ fun YouScreen(width: Int) {
     }
     val tiles: @Composable (List<YouDoor>, Int) -> Unit = { doors, across ->
         doors.chunked(across).forEach { line ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height((if (width >= 840 && windowHigh() >= 700) 176 else 148).dp * scale), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height((if (width >= 840 && windowHigh() >= 700) (windowHigh() * 0.36f).toInt().coerceAtMost(360) else if (width >= 840) 176 else 148).dp * scale), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 line.forEach { d -> DoorTile(d, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -205,13 +206,19 @@ fun YouScreen(width: Int) {
                 Column(Modifier.fillMaxWidth()) { about() }
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(list).padding(end = G.gutter, top = 32.dp, bottom = foot(24))) {
-                val room = width - 340
                 T("Yours", Type.lead, Modifier.padding(bottom = 12.dp).semantics { heading() })
-                val across = if (room >= 720 && scale < 1.3f && yours.size != 4) 3 else 2
-                tiles(yours.take(if (yours.size % across == 0 || yours.size <= across) yours.size else yours.size - yours.size % across), across)
-                yours.drop(if (yours.size % across == 0 || yours.size <= across) yours.size else yours.size - yours.size % across).takeIf { it.isNotEmpty() }?.let { tiles(it, it.size) }
-                T("Places", Type.lead, Modifier.padding(top = 12.dp, bottom = 12.dp).semantics { heading() })
-                tiles(places, 2)
+                tiles(yours.take(2), 2)
+                // Everything else is a quiet line: two of them side by side where the page has room.
+                val lines: @Composable (List<YouDoor>) -> Unit = { doors ->
+                    val across = if (width - 340 >= 560 && scale < 1.3f) 2 else 1
+                    doors.chunked(across).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        line.forEach { d -> DoorRow(d, Modifier.weight(1f)) }
+                        repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
+                    } }
+                }
+                lines(yours.drop(2))
+                T("Places", Type.lead, Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+                lines(places)
             }
         } else Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter).padding(top = app.aurora.touch.design.topRoom() + 16.dp)) {
             // The face is the way to the other profiles, and says so.
@@ -221,7 +228,7 @@ fun YouScreen(width: Int) {
                 Column(Modifier.weight(1f)) {
                     T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 2)
                     T(account, Type.meta, maxLines = 1)
-                    Row(verticalAlignment = Alignment.CenterVertically) { T("Switch profile", Type.label, color = G.lit(G.accent)); Icon(Icons.chevronRight, null, Modifier.size(18.dp), tint = G.lit(G.accent)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { T("Switch profile", Type.label, color = G.ink, weight = FontWeight.Bold); Icon(Icons.chevronRight, null, Modifier.size(18.dp), tint = G.ink) }
                 }
             }
             Gap(h = 24.dp)
@@ -246,7 +253,8 @@ private fun YouDoor.tint(): Color = if (group < 2) G.tints[group] else G.inkDim
 private fun DoorRow(d: YouDoor, modifier: Modifier) {
     val tint = d.tint()
     Row(modifier.tap("${d.name}. ${d.line}", null, d.go).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        DoorMark(d.icon, tint, d.art)
+        // One kind of mark for all of them: the two pictures above are the only ones on the page.
+        DoorMark(d.icon, tint, null)
         Gap(w = 16.dp)
         Column(Modifier.weight(1f)) {
             T(d.name, Type.title, maxLines = 1)
@@ -320,7 +328,7 @@ private fun EventRow(e: CalendarEvent, modifier: Modifier, onTap: () -> Unit) {
         Column(Modifier.weight(1f)) {
             T(e.title, Type.title, color = G.ink, maxLines = 2)
             e.episodeTitle?.let { T(it, Type.meta, color = G.inkDim, maxLines = 1) }
-            T(listOfNotNull(flag, line).joinToString(" · "), Type.meta, color = if (flag != null) G.lit(G.accent) else G.muted, maxLines = 1)
+            T(listOfNotNull(flag, line).joinToString(" · "), Type.meta, color = if (flag != null) G.ink else G.muted, maxLines = 1)
         }
         if (e.watched) Icon(Icons.check, null, Modifier.size(22.dp), tint = G.muted)
     }
@@ -346,7 +354,7 @@ fun NotificationsScreen(width: Int) {
     val all: (@Composable RowScope.() -> Unit)? = if (!Inbox.hushed && page?.items?.any { it.unread } == true) ({
         Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
             Inbox.readAll(env.catalog, maxOf(Inbox.unread, page.items.count { it.unread }), page.readCutoff) { tick++ }
-        }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { T("Mark all as read", Type.label, color = G.lit(G.accent)) }
+        }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { T("Mark all as read", Type.label, color = G.ink, weight = FontWeight.Bold) }
     }) else null
     SkyBox { Headed("Notifications", end = all) {
         when (val s = load.state) {
@@ -447,7 +455,7 @@ fun HistoryScreen(width: Int) {
     SkyBox { Headed("History") { Column(Modifier.fillMaxSize()) {
         ChipRow(gap = 4) {
             SectionTab("Watched", !hidden) { hidden = false }
-            SectionTab("Hidden", hidden) { hidden = true }
+            SectionTab("Not interested", hidden) { hidden = true }
         }
         if (hidden) HiddenGrid(width) else WatchedGrid(width)
     } } }
@@ -482,7 +490,7 @@ fun HiddenGrid(width: Int) {
     val pager = rememberPager("hidden", env.demo, env.store.profile?.id) { cursor -> env.catalog.notInterestedTitles(cursor, 60).let { p -> p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true } } }
     LaunchedEffect(Unit) { if (pager.items.isNotEmpty()) pager.again() }
     PagedGrid(pager, width, rememberLazyGridState(), dots = true,
-        empty = "Nothing hidden" to "Titles you mark Not interested leave your suggestions and wait here, so you can bring them back.",
+        empty = "Nothing marked Not interested" to "Titles you mark Not interested leave your suggestions and wait here, so you can bring them back.",
         actions = { item -> listOf("Show in recommendations again" to {
             val at = pager.items.indexOf(item).coerceAtLeast(0)
             // Undo hides it again everywhere, and not only here.

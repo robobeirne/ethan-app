@@ -55,6 +55,8 @@ object Prefs {
     var subHeight by mutableStateOf("low"); private set
     /** Lifts quiet speech and holds down loud effects. */
     var louderVoices by mutableStateOf(false); private set
+    /** The skip buttons this device never shows, by the kind of range: recap, credits. The server keeps only on and off for these two. */
+    var skipNever by mutableStateOf(emptySet<String>()); private set
     /** Leaving the app while a film plays keeps it going in a small window. */
     var smallWindow by mutableStateOf(true); private set
 
@@ -78,6 +80,7 @@ object Prefs {
         subGround = read("subGround") ?: "shadow"
         subHeight = read("subHeight") ?: "low"
         louderVoices = read("louderVoices") == "true"
+        skipNever = read("skipNever").orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
         smallWindow = read("smallWindow") != "false"
         Look.id = look
     }
@@ -105,6 +108,7 @@ object Prefs {
     fun chooseSubHeight(v: String) { subHeight = v; write("subHeight", v) }
     fun chooseSmallWindow(v: Boolean) { smallWindow = v; write("smallWindow", v.toString()) }
     fun chooseLouderVoices(v: Boolean) { louderVoices = v; write("louderVoices", v.toString()) }
+    fun chooseSkipNever(kind: String, never: Boolean) { skipNever = if (never) skipNever + kind else skipNever - kind; write("skipNever", skipNever.joinToString(",")) }
     fun choosePictureFit(v: String) { pictureFit = v; write("pictureFit", v) }
 }
 
@@ -148,8 +152,12 @@ object Roaming {
     val hideEpisodeText get() = bool(HIDE_TEXT) == true
     /** never, ask or always. */
     val introSkip get() = (values[SKIP_MODE] as? JsonPrimitive)?.content ?: "ask"
-    val skipCredits get() = bool(SKIP_CREDITS) == true
-    val skipRecap get() = bool(SKIP_RECAP) == true
+    val skipCredits get() = creditsSkip == "always"
+    val skipRecap get() = recapSkip == "always"
+    /** never, ask or always, as [introSkip]. Never is this device's own. */
+    val recapSkip get() = skipWord("recap", bool(SKIP_RECAP) == true)
+    val creditsSkip get() = skipWord("credits", bool(SKIP_CREDITS) == true)
+    fun skipWord(kind: String, on: Boolean): String = when { kind in Prefs.skipNever -> "never"; on -> "always"; else -> "ask" }
     val skipBack get() = int(SettingKeys.SKIP_BACK) ?: 10
     val skipForward get() = int(SettingKeys.SKIP_FORWARD) ?: 30
     val autoNext get() = bool(SettingKeys.AUTO_NEXT) != false

@@ -81,7 +81,8 @@ abstract class TenBase(private val device: String) {
         snap("signin")
         into(); snap("home"); tap("Search"); waitFor("Browse by genre"); snap("search")
         tap("Series"); waitFor("All series"); tap("All series"); waitFor("Sort: ")
-        waitFor(hasText("Genre") and hasClickAction()); tap("Genre"); waitFor("Every genre"); snap("genre"); tap(hasText("Drama")); gone(hasText("Every genre"))
+        if (shows(hasText("Filters") and hasClickAction())) { tap("Filters"); waitFor("Drama"); snap("genre"); tap(hasText("Drama")); tap(hasText("Show ", substring = true)); gone(hasText("Every genre")) }
+        else { waitFor(hasText("Genre") and hasClickAction()); tap("Genre"); waitFor("Every genre"); snap("genre"); tap(hasText("Drama")); gone(hasText("Every genre")) }
         waitFor(hasText(" series", substring = true) and !hasClickAction()); snap("held")
         rule.onAllNodes(hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Play S1"); snap("series")

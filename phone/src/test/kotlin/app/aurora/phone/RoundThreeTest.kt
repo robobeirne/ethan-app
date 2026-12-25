@@ -149,6 +149,7 @@ abstract class RoundThreeBase(private val device: String) {
         into(); tap("Films"); waitFor("Genres"); tap("All films"); waitFor("Sort: Added to server")
         assertFalse("no letters while the order is another", shows(strip)); assertFalse(shows(words("Clear filters")))
         // A finger, not a word to the button: on a tablet the list opens where the finger came down. On a phone the chip lies further along its strip, and the list opens at the foot of the page.
+        if (device == "phone") { tap("Filters"); waitFor("Drama"); snap("filter-sheet"); tap(hasText("Drama")); tap(hasText("Show ", substring = true)) } else {
         waitFor(hasText("Genre") and hasClickAction())
         val chip = rule.onAllNodes(hasText("Genre") and hasClickAction()).onFirst().apply { if (device == "tablet") performTouchInput { click() } else performSemanticsAction(SemanticsActions.OnClick) }.fetchSemanticsNode().let { it.positionOnScreen to it.size }
         waitFor("Every genre"); snap("filter-sheet")
@@ -156,10 +157,11 @@ abstract class RoundThreeBase(private val device: String) {
         val near = kotlin.math.abs(first.y - (chip.first.y + chip.second.height)) < 160 * rule.activity.resources.displayMetrics.density
         assertEquals("$device: chip at ${chip.first}, list at $first", device == "tablet", near)
         tap(hasText("Drama")); gone(hasText("Every genre"))
+        }
         waitFor("Clear filters"); snap("filtered")
         assertTrue("what is in force can be taken off by itself", shows(words("Take off Drama")))
         waitFor(hasText(" film", substring = true) and !hasClickAction())
-        tap("Clear filters"); gone(words("Clear filters")); assertTrue(shows(hasText("Genre")))
+        tap("Clear filters"); gone(words("Clear filters")); assertTrue(shows(hasText(if (device == "phone") "Filters" else "Genre")))
         tap("Sort: Added to server"); waitFor("Sort by"); tap(words("A to Z")); waitFor(strip); snap("letters")
         fun top() = rule.onAllNodes(hasContentDescription(value = "", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).fetchSemanticsNodes().minByOrNull { it.boundsInRoot.top * 10_000 + it.boundsInRoot.left }?.config?.getOrNull(SemanticsProperties.ContentDescription)?.first()
         val before = top()

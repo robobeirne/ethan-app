@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.draw.clipToBounds
 import app.aurora.touch.design.rim
 import app.aurora.touch.design.TitleArt
 import app.aurora.touch.design.Melt
@@ -125,7 +126,11 @@ private fun LookCard(l: LookSpec, worn: Boolean, shown: Shown, wide: Dp, high: D
     val mark = G.main; val on = G.onMain
     Column(modifier.tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }) {
         Box(Modifier.fillMaxWidth().height(high).clip(shape).border(if (worn) 2.dp else 1.dp, if (worn) mark else G.line, shape)) {
-            Wear(Look.of(l)) { SmallHome(l, shown, wide, high) }
+            Wear(Look.of(l)) {
+                // A picture of the app, not a page to read: its letters keep their size at any text size.
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1f)) { SmallHome(l, shown, wide, high) }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
             Wear(Look.of(l)) { T(l.name, Type.tile, Modifier.weight(1f), color = ink, maxLines = 1) }
@@ -148,17 +153,19 @@ private fun BoxScope.SmallHome(l: LookSpec, shown: Shown, wide: Dp, high: Dp) {
     val words = Modifier.clearAndSetSemantics { }
     when {
         art == null -> {}
-        kids -> Box(Modifier.padding(start = edge.dp, top = high * 0.12f).size(minOf(wide * 0.60f, high * 1.0f), high * 0.46f)) {
+        kids -> Box(Modifier.padding(start = edge.dp, top = high * 0.17f).size(minOf(wide * 0.54f, high * 0.94f), high * 0.46f)) {
             Iced(5.dp)
             HeroArt(art, "", Modifier.fillMaxSize().clip(cut).rim(cut, G.halo.copy(alpha = 0.6f)), free, Melt(), grey = G.mono)
         }
-        G.light -> HeroArt(art, "", Modifier.padding(start = edge.dp, end = edge.dp, top = edge.dp).fillMaxWidth().height(high * 0.36f).clip(RoundedCornerShape((G.spec.corner * 0.5f).dp)), free, Melt())
-        else -> HeroArt(art, "", Modifier.fillMaxWidth().height(high * 0.56f), free, Melt(foot = 0.45f), grey = G.mono)
+        // Classic: a wide frame from side to side. The others hang the picture in their room, so the room is seen round it.
+        G.bare -> HeroArt(art, "", Modifier.padding(top = high * 0.33f).fillMaxWidth().height(high * 0.37f).clipToBounds(), free, Melt())
+        else -> HeroArt(art, "", Modifier.padding(start = edge.dp, top = high * 0.34f).fillMaxWidth(0.56f).height(high * 0.36f).clip(RoundedCornerShape((G.spec.corner * 0.5f).dp)), free, Melt(), grey = G.mono)
     }
     if (!kids) {
-        shown.film?.let { TitleArt(it, env.catalog::imageUrl, Modifier.align(Alignment.TopCenter).padding(top = high * 0.46f).then(words), maxWidth = wide * 0.62f, height = high * 0.12f, center = true) }
-        SmallPlay(Modifier.align(Alignment.TopCenter).padding(top = high * 0.63f), wide * 0.42f, high * 0.10f)
-    } else Box(Modifier.padding(start = edge.dp + minOf(wide * 0.60f, high * 1.0f) - high * 0.17f, top = high * 0.12f + high * 0.29f).size(high * 0.13f).background(G.main, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(high * 0.08f), tint = G.onMain) }
+        // The page's name in the look's own letters says more of it than any film's.
+        T("Films", Type.page, Modifier.padding(start = edge.dp, top = high * 0.08f).then(words), maxLines = 1)
+        SmallPlay(Modifier.align(Alignment.TopEnd).padding(end = edge.dp, top = high * 0.57f), wide * 0.24f, high * 0.10f)
+    } else Box(Modifier.padding(start = edge.dp + minOf(wide * 0.54f, high * 0.94f) - high * 0.17f, top = high * 0.17f + high * 0.29f).size(high * 0.13f).background(G.main, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(high * 0.08f), tint = G.onMain) }
     // The row runs out of the card at the right, as it does on the page.
     val gap = wide * 0.03f
     val small = cardHigh * (if (kids) 1.15f else 1.5f)

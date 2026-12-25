@@ -79,11 +79,13 @@ internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).si
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LowSheet(onClose: () -> Unit, state: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), beside: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    val at = remember { Touched.at }
-    if (beside && at != null && isWide(windowWide()) && windowHigh() >= 600) BesideTouch(at, onClose, content)
+    val middle = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    // Opened by a key or a screen reader there was no finger: then it stands in the middle, not at the far edge.
+    val at = remember { Touched.at ?: Offset(middle.width / 2f, middle.height / 3f) }
+    if (beside && isWide(windowWide()) && windowHigh() >= 600) BesideTouch(at, onClose) { app.aurora.touch.design.SheetWords { content() } }
     else ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Box(Modifier.fillMaxWidth()) {
-            Column(content = content)
+            Column { app.aurora.touch.design.SheetWords { content() } }
             SheetGrip(Modifier.align(Alignment.TopCenter))
         }
     }
@@ -207,7 +209,7 @@ internal fun MenuBeside(o: CardMenu.Open, acts: List<Act>) {
         ) {
             val item = o.item
             if (o.head != null) o.head.invoke(true) else Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
-                T(item.seriesTitle?.takeIf { item.isEpisode } ?: item.title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
+                T(item.seriesTitle?.takeIf { item.isEpisode } ?: item.title, Type.sheet, Modifier.semantics { heading() }, maxLines = 2)
                 val line = if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title).joinToString("  ") else factsLine(item)
                 if (line.isNotBlank()) T(line, Type.meta, Modifier.padding(top = 4.dp), maxLines = 1)
             }

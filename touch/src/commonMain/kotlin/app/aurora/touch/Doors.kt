@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.draw.clipToBounds
 import app.aurora.touch.library.filter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,22 @@ fun PictureDoor(name: String, line: String, icon: ImageVector, tint: Color, behi
         }
         return
     }
+    // On paper nothing is darkened: the picture stands whole over the words, and the words lie on the paper in ink.
+    if (G.light) {
+        Column(modifier.clip(shape).background(G.surface).tap("$name. $line", null, onClick)) {
+            Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+                if (pics.size == 1) HeroArt(pics[0], "", Modifier.matchParentSize().then(if (behind.hidden) Modifier.blur(16.dp) else Modifier), androidx.compose.ui.geometry.Rect(0.36f, 0.24f, 0.86f, 0.7f), Melt())
+                else Row(Modifier.matchParentSize()) { pics.take(2).forEachIndexed { i, p -> HeroArt(p, "", Modifier.weight(1f).fillMaxHeight().half(i == 0), androidx.compose.ui.geometry.Rect(0.3f, 0.2f, 0.7f, 0.7f), Melt()) } }
+                Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(32.dp).background(G.surface, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = G.ink) }
+                if (behind.sign != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).background(G.surface, G.pill).padding(horizontal = 12.dp, vertical = 4.dp)) { T(behind.sign, Type.tile, color = G.ink, maxLines = 1) }
+            }
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+                T(name, Type.tile, maxLines = 1)
+                T(line, Type.caption, color = G.inkDim, maxLines = 2, minLines = 2)
+            }
+        }
+        return
+    }
     Box(modifier.clip(shape).background(G.surface).tap("$name. $line", null, onClick)) {
         if (pics.size == 1) HeroArt(pics[0], "", Modifier.matchParentSize().then(if (behind.hidden) Modifier.blur(16.dp) else Modifier), androidx.compose.ui.geometry.Rect(0.36f, 0.16f, 0.86f, 0.5f), Melt(), grey = G.mono)
         // This one against that one: each picture keeps to its own side of a slanted line.
@@ -95,17 +112,20 @@ fun PictureDoor(name: String, line: String, icon: ImageVector, tint: Color, behi
 /** How far the line between two pictures leans from the middle, at the top one way and at the foot the other. */
 private val LEAN = 14.dp
 
+/** The halves of a picture of two, for a page that sets one against the other. */
+internal fun Modifier.half(end: Boolean, lean: androidx.compose.ui.unit.Dp = LEAN): Modifier = over(end, lean).clip(Slant(end, lean))
+
 /** Lets a half reach over the middle by as much as the line between the two leans. */
-private fun Modifier.over(end: Boolean): Modifier = layout { m, c ->
-    val more = LEAN.roundToPx()
+private fun Modifier.over(end: Boolean, lean: androidx.compose.ui.unit.Dp = LEAN): Modifier = layout { m, c ->
+    val more = lean.roundToPx()
     val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more))
     layout(c.maxWidth, p.height) { p.place(if (end) 0 else -more, 0) }
 }
 
 /** A half cut on the slant at its inner side, a hair short of the line. */
-private class Slant(private val end: Boolean) : androidx.compose.ui.graphics.Shape {
+private class Slant(private val end: Boolean, private val by: androidx.compose.ui.unit.Dp = LEAN) : androidx.compose.ui.graphics.Shape {
     override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
-        val lean = with(density) { LEAN.toPx() } * 2; val hair = with(density) { 1.dp.toPx() }
+        val lean = with(density) { by.toPx() } * 2; val hair = with(density) { 1.dp.toPx() }
         val p = androidx.compose.ui.graphics.Path()
         if (end) { p.moveTo(0f, 0f); p.lineTo(size.width - hair, 0f); p.lineTo(size.width - lean - hair, size.height); p.lineTo(0f, size.height) }
         else { p.moveTo(lean + hair, 0f); p.lineTo(size.width, 0f); p.lineTo(size.width, size.height); p.lineTo(hair, size.height) }
