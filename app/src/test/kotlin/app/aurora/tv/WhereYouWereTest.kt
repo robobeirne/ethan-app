@@ -66,7 +66,7 @@ class WhereYouWereTest : ScreensBase() {
     /** A letter is a jump for this visit: the order chosen for the grid is still the order next time. */
     @Test fun aLetterNeverChangesTheSavedOrder() {
         val was = graph.settings.filmsSort
-        show(Route.Main(Tab.Films)); rule.onNodeWithText("All films").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()
+        show(Route.Main(Tab.Films)); rule.onNodeWithText("All").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()
         rule.onNodeWithText("Go to a letter").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(1000)
         assertTrue(focusedLabel(), focusedLabel().startsWith("Jump to"))
         keys(listOf(D, D, OK))

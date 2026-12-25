@@ -41,8 +41,8 @@ import kotlinx.coroutines.launch
 
 /**
  * A slip can be undone. What a press took away is named at the top of the screen, clear of the cards.
- * The Menu key brings it back: at once where Menu has no other work, and as the first line of a card's
- * menu where it has. Focus never moves for it: the row stays under the hand.
+ * The Menu key brings it back: at once while the words stand, and after that as the first line of a card's
+ * menu. Focus never moves for it: the row stays under the hand.
  *
  * The offer stands until the next change, the next page, or the app leaving the screen, so nobody has
  * to be quick. The words leave sooner, except while a screen reader is on.
@@ -61,6 +61,10 @@ object Undo {
     var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val text: String? get() = offer?.text
+
+    /** The bar with "Press Menu to undo" stands on the screen now: until it goes, one press of Menu is all it takes, on a card as anywhere. */
+    var stands by mutableStateOf(false)
+        private set
 
     /** The screen has already let go of it. [commit] tells the server once nobody has taken it back. */
     fun later(text: String, back: () -> Unit, done: () -> Unit = {}, commit: suspend () -> Unit) =
@@ -110,7 +114,9 @@ object Undo {
             val spoken = readsAloud(ctx)
             if (now != null && !spoken) { delay(STAND_MS); gone = true }
         }
-        AnimatedVisibility(now != null && !gone && FocusTrail.panels == 0, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { -it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {
+        val up = now != null && !gone && FocusTrail.panels == 0
+        androidx.compose.runtime.DisposableEffect(up) { stands = up; onDispose { stands = false } }
+        AnimatedVisibility(up, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { -it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {
             Box(Modifier.fillMaxSize().padding(top = G.safeTop, end = G.safeX), contentAlignment = Alignment.TopEnd) {
                 Row(
                     Modifier.background(G.surface, RoundedCornerShape(G.rCard)).padding(horizontal = 16.dp).height(40.dp)

@@ -121,7 +121,7 @@ fun TitleCard(
         }
         // The score sits bottom right, the one corner a wide card leaves free. Episodes carry none.
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPad)) }
-        // The art is left alone: at rest a dot for what is new and a plain count. The word for it comes with focus.
+        // The art is left alone: at rest one or two small words in a corner. What makes it new comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
         CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null && !f, tick = item.played && !item.isSeries)
         CardWord(f, callout?.short ?: "Top 10".takeIf { rank != null && item.progress == null }, Modifier.align(Alignment.TopStart))
@@ -225,17 +225,18 @@ private fun CardWord(on: Boolean, word: String?, modifier: Modifier) {
 }
 
 /**
- * The top right corner of a card: a small dot for what is new, then a tick for a watched title or how many episodes are
- * left. Plain marks on the picture itself. A soft shade in the corner alone keeps them readable on snow.
+ * The top right corner of a card: a tick for a watched title, how many episodes are left, or the word for what is new.
+ * Plain words on the picture itself. A soft shade in the corner alone keeps them readable on snow.
  */
 @Composable
 private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean) {
     val left = if (tick) null else episodesLeft(item)
     if (!news && !tick && left == null) return
     Row(modifier.cornerShade().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (news) Box(Modifier.size(6.dp).background(Color.White, CircleShape))
+        if (news && left == null) T("New", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
         if (tick) Icon(Icons.check, 14.dp, Color.White)
-        else if (left != null) T(if (left > 999) "999+" else left.toString(), Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
+        // A bare number in this corner reads as an age.
+        else if (left != null) T("${if (left > 999) "999+" else left} left", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

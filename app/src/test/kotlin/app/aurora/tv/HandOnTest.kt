@@ -19,8 +19,9 @@ class HandOnTest : ScreensBase() {
         val next = focusedLabel()
         assertFalse("still on $first", next == first)
         assertFalse("fell to a button: $next", next.contains("Resume") && !next.contains(","))
-        // An offer to undo is the first line of any card's menu.
-        keys(listOf(Key.Menu, Key.DirectionCenter), 1500)
+        // While the bar stands, one press of Menu takes it back, on a card as anywhere.
+        assertTrue("the bar stands", app.aurora.tv.ui.components.Undo.stands)
+        keys(listOf(Key.Menu), 1500)
         assertTrue("Undo landed on ${focusedLabel()}, not $first", focusedLabel() == first)
     }
 

@@ -328,7 +328,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     }
     val road = if (item.isSeries && !graph.kids) rememberRoad(item) else null
     val moreOptions = if (graph.kids) emptyList() else buildList {
-        if (item.isSeries) add("watched" to if (watched) "Mark every episode unwatched" else "Mark every episode watched")
+        // The line most often wanted stands first.
+        add("watched" to when { item.isSeries && watched -> "Mark every episode unwatched"; item.isSeries -> "Mark every episode watched"; watched -> "Mark as unwatched"; else -> "Mark as watched" })
         if (!hasTrailer) add("trailer" to "Look for a trailer") else if (resumable) add("trailer" to "Trailer")
         add("incognito" to "Play without saving to history")
         if (versions.size > 1) {
@@ -336,7 +337,6 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             add("version" to "Version: ${versionLabel(current, short = true)}")
         }
         if (item.isSeries && "series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
-        if (!item.isSeries) add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
         add("hide" to if (notInterested) "Show in recommendations again" else "Not interested")
         if (graph.features.issues != null) add("report" to "Report a problem")
         if (graph.features.allowances && graph.store.profile?.isPrimary == true) add("allow" to "Who can watch")
@@ -420,7 +420,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         val folded = { page.value * (if (page.maxValue > whole * 0.5f && page.maxValue < whole) whole / page.maxValue else 1f) }
         // Its shapes go and its light stays: the film's own colour falls in from the top right, so a page of episodes is never a black one.
         val glow = androidx.compose.ui.graphics.lerp(G.ground, app.aurora.tv.ui.theme.Aura.accent, 0.34f)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.background(G.ground.copy(alpha = 0.96f)).drawBehind {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (folded() / 200.dp.toPx()).coerceIn(0f, 1f) }.then(
+            // A film has one row at its foot: its picture stays over it, and the ground comes up only under the row. Episodes fill the page, and take all of it.
+            if (!item.isSeries) Modifier.background(Brush.verticalGradient(0f to G.ground.copy(alpha = 0.3f), 0.3f to G.ground.copy(alpha = 0.12f), 0.56f to G.ground.copy(alpha = 0.8f), 0.7f to G.ground, 1f to G.ground))
+            else Modifier.background(G.ground)).drawBehind {
+            if (!item.isSeries) return@drawBehind
             val at = androidx.compose.ui.geometry.Offset(size.width * 0.86f, -size.height * 0.1f)
             drawRect(Brush.radialGradient(0f to glow, 0.45f to glow.copy(alpha = 0.45f), 1f to androidx.compose.ui.graphics.Color.Transparent, center = at, radius = size.width * 0.78f))
         })
@@ -594,7 +598,7 @@ private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.fou
         .bringIntoViewRequester(whole)
         .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
         .padding(top = 8.dp, bottom = 32.dp)) {
-        T("More like this", Type.label, Modifier.padding(start = pad, bottom = 8.dp))
+        T("More like this", Type.heading, Modifier.padding(start = pad, bottom = 8.dp), color = G.onArt)
         CardRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
@@ -647,7 +651,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
         .onFocusChanged { inside = it.hasFocus; if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
         .padding(top = 8.dp, bottom = 48.dp)) {
         // The chips name the season, so the row needs no heading over them. One season has none, and says so itself.
-        if (seasonList != null && seasonList.size == 1) T("Episodes", Type.label, Modifier.padding(start = pad, bottom = 12.dp))
+        if (seasonList != null && seasonList.size == 1) T("Episodes", Type.heading, Modifier.padding(start = pad, bottom = 12.dp), color = G.onArt)
         // At rest one quiet line says which season this is. The seasons themselves come up once you are among the episodes,
         // so the page never stacks three rows of buttons. Down goes straight to the episode you are up to.
         if (seasonList != null && seasonList.size > 1) Box(Modifier.height(if (inside) 48.dp else 28.dp)) { if (!inside) {

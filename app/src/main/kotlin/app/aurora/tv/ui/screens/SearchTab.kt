@@ -64,6 +64,9 @@ import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -104,6 +107,8 @@ fun SearchTab() {
     // The request service gave no answer for this word. Said on the page, with a way to ask again.
     var lookupFailed by remember { mutableStateOf(false) }
     var near by remember { mutableStateOf<List<Item>>(emptyList()) }
+    // [near] holds titles a slip or two away, not only ones that begin alike.
+    var meant by remember { mutableStateOf(false) }
     var boxSets by remember { mutableStateOf<List<app.aurora.silo.BoxSet>>(emptyList()) }
     var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
     // Box sets and Silo's own people search: best effort, a little after the titles.
@@ -153,8 +158,13 @@ fun SearchTab() {
         busy = true
         if (SearchMemo.query == q && SearchMemo.results != null && results != null) { busy = false; return@LaunchedEffect }
         try { results = graph.catalog.search(q); SearchMemo.query = q; SearchMemo.results = results; error = null
-            // Nothing under that spelling: what starts the same way is often what was meant.
-            near = if (results.orEmpty().isEmpty() && q.length > 2) runCatching { graph.catalog.search(q.take(maxOf(2, q.length / 2))).take(3) }.getOrDefault(emptyList()) else emptyList()
+            // Nothing under that spelling: a title one slip away is what was meant, or one that starts the same way.
+            near = if (results.orEmpty().isEmpty() && q.length > 2) coroutineScope {
+                // The slip is in one half of the word: the other half still finds it. What Home shows is looked through as well.
+                val halves = listOf(q.take(maxOf(2, q.length / 2)), q.takeLast(maxOf(2, q.length / 2))).distinct().map { h -> async { try { graph.catalog.search(h) } catch (c: CancellationException) { throw c } catch (e: Exception) { emptyList() } } }.awaitAll()
+                val pool = halves.flatten() + (graph.memoryHome().orEmpty().flatMap { it.items } + suggestions).map { if (it.isEpisode) null else it }.filterNotNull()
+                app.aurora.silo.discover.Near.titles(q, pool).also { meant = it.isNotEmpty() }.ifEmpty { halves.first().take(3) }
+            } else emptyList()
         } catch (c: CancellationException) { throw c } catch (e: Exception) { error = e }
         busy = false
     }
@@ -171,6 +181,7 @@ fun SearchTab() {
     // Play on the remote goes from the keys straight to the first result: two letters, Play, OK.
     val firstResult = remember { FocusRequester() }
     var onKeys by remember { mutableStateOf(false) }
+    var onDelete by remember { mutableStateOf(false) }
     var inResults by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = inResults && menu == null && open == null && app.aurora.tv.ui.components.FocusTrail.panels == 0) {
         firstKey.focusSoonIn(scope)
@@ -186,13 +197,14 @@ fun SearchTab() {
         Column(Modifier.padding(start = G.contentX).width(260.dp).onFocusChanged { onKeys = it.hasFocus }) {
             SearchField(query, "Titles, people, genres")
             Gap(h = 12.dp)
-            SearchKeys(onKey = { if (query.length < 60) query += it }, onDelete = { query = query.dropLast(1) }, onClear = { query = "" }, first = firstKey)
+            SearchKeys(onKey = { if (query.length < 60) query += it }, onDelete = { query = query.dropLast(1) }, onClear = { query = "" }, first = firstKey, onDeleteFocus = { onDelete = it })
             Gap(h = 12.dp)
             PhoneTyping { query = it }
             Gap(h = 12.dp)
+            // The one line of help says what the key in focus does more than it shows.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.play, 12.dp, G.muted); Gap(w = 8.dp)
-                T("Play goes to the first result", Type.caption, color = G.muted, maxLines = 1)
+                Icon(if (onDelete) Icons.backspace else Icons.play, 12.dp, G.muted); Gap(w = 8.dp)
+                T(if (onDelete) "Hold OK to clear it all" else "Play goes to the first result", Type.caption, color = G.muted, maxLines = 1)
             }
         }
         Box(Modifier.weight(1f).fillMaxSize().onFocusChanged { inResults = it.hasFocus }) {
@@ -221,7 +233,7 @@ fun SearchTab() {
                         }
                     }
                     if (nothing && near.isNotEmpty()) {
-                        item(key = head("Close to it")) { Heading("Close to it", listState) }
+                        item(key = head("Close to it")) { Heading(if (meant) "Did you mean" else "Close to it", listState) }
                         item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { near.forEach { n -> TitleCard(n, onClick = { openItem(nav, n, graph.settings.okAction == "play") }, width = 168.dp, modifier = spot("near|${n.id}"), onMenu = { menu = n }) } } }
                     } else if (nothing && requestable.isEmpty() && suggestions.isNotEmpty()) {
                         item(key = head("Top picks for you")) { Heading("Top picks for you", listState) }
@@ -376,7 +388,7 @@ private fun GenreChips(names: List<String>, spot: (String) -> Modifier, onPick: 
  * comes round to the last. Holding Delete clears the word.
  */
 @Composable
-internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: () -> Unit, first: FocusRequester) {
+internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: () -> Unit, first: FocusRequester, onDeleteFocus: (Boolean) -> Unit = {}) {
     // The keys are come back to where they were left: on the letter pressed last, not at the top left.
     var last by rememberSaveable { mutableStateOf("a") }
     val rows = remember { (('a'..'z').map { "$it" } + ('1'..'9').map { "$it" } + "0").chunked(6) }
@@ -392,7 +404,7 @@ internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: 
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SearchKey(null, Icons.backspace, "Delete", Modifier.size(32.dp, 128.dp), if (last == "del") first else null, onLong = { last = "del"; onClear() }, onClick = { last = "del"; onDelete() })
+            SearchKey(null, Icons.backspace, "Delete", Modifier.size(32.dp, 128.dp).onFocusChanged { onDeleteFocus(it.hasFocus) }, if (last == "del") first else null, onLong = { last = "del"; onClear() }, onClick = { last = "del"; onDelete() })
             SearchKey(null, Icons.space, "Space", Modifier.size(32.dp, 128.dp), if (last == " ") first else null) { last = " "; onKey(" ") }
         }
     }

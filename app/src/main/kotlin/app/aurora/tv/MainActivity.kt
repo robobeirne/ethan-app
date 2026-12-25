@@ -176,10 +176,12 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             if (e.type == KeyEventType.KeyDown) app.aurora.tv.ui.theme.Room.went = e.key
             when {
                 saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
+                // "Press Menu to undo" is true wherever focus is: the card's own menu waits until those words have gone.
+                e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.stands && app.aurora.tv.ui.components.Undo.take() -> { swallowUp = true; true }
                 swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
                 else -> { if (e.type == KeyEventType.KeyDown) { app.aurora.tv.ui.components.Toast.key(); app.aurora.tv.ui.components.Undo.on(nav.current.key to nav.tab) }; false }
             }
-            // While something can be taken back the Menu key takes it back, unless the card in focus has a menu to open: there it is the first line.
+            // After that the Menu key still takes it back, unless the card in focus has a menu to open: there it is the first line.
         }.onKeyEvent { e -> (e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.take()).also { if (it) swallowUp = true } }) {
             // A film's own pages and the player lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }

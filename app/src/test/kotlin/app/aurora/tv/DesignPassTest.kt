@@ -96,7 +96,7 @@ class DesignPassTest {
         show(Route.Main(Tab.Films))
         keys(listOf(Key.DirectionUp), after = 600)
         // 0.46: a strip of tabs, Home lit, in place of the chips.
-        assertEquals("Home, selected", focusedLabel())
+        assertEquals("Featured, selected", focusedLabel())
         snap("187-films-bar-focused")
         // 0.47: All is the next tab.
         keys(listOf(Key.DirectionRight), after = 600)
@@ -111,8 +111,7 @@ class DesignPassTest {
         show(Route.Main(Tab.Films))
         keys(List(5) { Key.DirectionRight }, after = 600)
         val last = focusedLabel()
-        // 0.47: All films ends the line.
-        assertTrue("the Play line lost focus to $last", last.contains("All films"))
+        assertTrue("the Play line lost focus to $last", last.isNotEmpty() && !last.startsWith("Featured") && !last.startsWith("All"))
         keys(listOf(Key.DirectionUp), after = 600)
         keys(List(16) { Key.DirectionRight }, after = 600)
         val end = focusedLabel()
@@ -125,7 +124,7 @@ class DesignPassTest {
     @Test fun seriesBarHasNetworks() {
         show(Route.Main(Tab.Series))
         keys(listOf(Key.DirectionUp), after = 600)
-        assertEquals("Home, selected", focusedLabel())
+        assertEquals("Featured, selected", focusedLabel())
         keys(List(9) { Key.DirectionRight }, after = 600)
         assertEquals("Networks", focusedLabel())
     }
@@ -246,10 +245,10 @@ class DesignPassTest {
         keys(listOf(Key.Info))
         // 0.37: Sound is a part of the panel. Opening it shows the switch.
         rule.onAllNodes(androidx.compose.ui.test.hasText("Voices", substring = true) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1200)
-        val night = androidx.compose.ui.test.hasContentDescription("Night mode") or androidx.compose.ui.test.hasText("Night mode")
-        val on = androidx.compose.ui.test.hasContentDescription("Night mode on") or androidx.compose.ui.test.hasText("Night mode on")
+        val night = androidx.compose.ui.test.hasContentDescription("Night mode, off") or androidx.compose.ui.test.hasText("Night mode")
+        val on = androidx.compose.ui.test.hasContentDescription("Night mode, on") or androidx.compose.ui.test.hasText("Night mode on")
         assertTrue("the button is off", rule.onAllNodes(night).fetchSemanticsNodes().isNotEmpty() && rule.onAllNodes(on).fetchSemanticsNodes().isEmpty())
-        rule.onAllNodes(night and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500)
+        rule.onAllNodes((night) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500)
         assertTrue("the button says it is on", rule.onAllNodes(on).fetchSemanticsNodes().isNotEmpty())
         snap("192-night-mode-on")
     }

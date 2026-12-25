@@ -41,7 +41,7 @@ object LibraryTabs {
     fun of(kind: String, kids: Boolean): List<Tab> {
         val films = kind == MOVIES
         return buildList {
-            add(Tab(HOME, "Home", Opens.Rows))
+            add(Tab(HOME, "Featured", Opens.Rows))
             add(Tab(ALL, "All", Opens.InPlace))
             add(Tab(CONTINUE, "Continue", Opens.InPlace))
             add(Tab(FOR_YOU, "For you", Opens.InPlace))

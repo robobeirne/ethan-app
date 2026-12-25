@@ -98,7 +98,7 @@ fun TimeMachineScreen() {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop + 8.dp, bottom = 32.dp)) {
             MarqueeText("Time Machine", 40.sp, Modifier.padding(start = G.contentX))
             T("Pick a year and see your library as it stood then.", Type.body, Modifier.padding(start = G.contentX))
-            Gap(h = 8.dp)
+            Gap(h = 16.dp)
             if (year == 0) Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { Spinner(36.dp) }
             else {
                 Focusable(

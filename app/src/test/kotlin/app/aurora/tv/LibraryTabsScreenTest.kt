@@ -90,11 +90,11 @@ class LibraryTabsScreenTest {
     @Test fun theSeriesPageOpensOnHomeWithTheStrip() {
         show(Route.Main(Tab.Series))
         // 0.47: the six tabs the household asked for.
-        listOf("Home", "All", "Continue", "For you", "Best of", "Networks").forEach {
+        listOf("Featured", "All", "Continue", "For you", "Best of", "Networks").forEach {
             assertTrue("no $it tab", rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty())
         }
         keys(listOf(Key.DirectionUp), after = 600)
-        assertEquals("Home, selected", focusedLabel())
+        assertEquals("Featured, selected", focusedLabel())
         snap("236-series-tab-strip")
     }
 
@@ -110,7 +110,7 @@ class LibraryTabsScreenTest {
         keys(listOf(Key.DirectionDown), after = 600)
         assertTrue("Down reaches a poster: ${focusedLabel()}", focusedLabel().contains("unwatched episode"))
         back()
-        assertTrue("back on Home: ${focusedLabel()}", has("Genres") || focusedLabel() == "Home, selected")
+        assertTrue("back on Home: ${focusedLabel()}", has("Genres") || focusedLabel() == "Featured, selected")
     }
 
     @Test fun unwatchedPostersCarryTheGreenCount() {

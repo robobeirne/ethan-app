@@ -231,7 +231,7 @@ class KidsSectionTest {
     @Test fun agesAreBandsOfTheServersOwnCertificates() {
         val makers = KidsMakers(KidsPreset(), ratings = listOf("G", "U", "TV-Y", "PG", "TV-Y7", "12A", "PG-13", "R", "NR", "Zebra"))
         val doors = app.aurora.tv.ui.screens.kidsAgeDoors("movie", makers)
-        assertEquals(listOf("Little Ones", "Ages 7 and Up", "Ages 12 and Up"), doors.map { it.name })
+        assertEquals(listOf("Little Ones", "Ages 7+", "Ages 12+"), doors.map { it.name })
         fun asked(i: Int) = KidsShelf.parse(doors[i].filter!!.preset)!!.ratings
         assertEquals("the youngest band asks for the universal certificates only", listOf("G", "U", "TV-Y"), asked(0))
         assertEquals(listOf("PG", "TV-Y7"), asked(1))
@@ -318,9 +318,9 @@ class KidsSectionTest {
         snap("209-kids-ages")
         assertTrue("further down, the ages: ${focusedLabels()}", has("Ages") && focusedLabels().any { it == "Little Ones, Films" })
         keys(listOf(Key.DirectionRight, Key.DirectionCenter))
-        assertTrue("OK opens the band's kids grid: ${texts()}", has("Kids Films: Ages 7 and Up"))
+        assertTrue("OK opens the band's kids grid: ${texts()}", has("Kids Films: Ages 7+"))
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
-        assertTrue("Back lands on the band: ${focusedLabels()}", focusedLabels().any { it == "Ages 7 and Up, Films" })
+        assertTrue("Back lands on the band: ${focusedLabels()}", focusedLabels().any { it == "Ages 7+, Films" })
         steps = 0
         while (focusedLabels().none { it.endsWith(", Films") && (it.startsWith("Japanese") || it.startsWith("French") || it.startsWith("Irish")) } && steps++ < 6) keys(listOf(Key.DirectionDown))
         snap("210-kids-languages")

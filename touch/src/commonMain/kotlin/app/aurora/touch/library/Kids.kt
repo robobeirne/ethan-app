@@ -153,8 +153,8 @@ fun kidsAgeDoors(type: String, makers: KidsMakers): List<Door> {
     }
     return listOfNotNull(
         band("little", "Little Ones", 0xFFE0A526, 0..KidsLevel.Little.maxCert),
-        band("middle", "Ages 7 and Up", 0xFF2E9E5B, KidsLevel.Little.maxCert + 1..KidsLevel.Kids.maxCert),
-        band("older", "Ages 12 and Up", 0xFF2A7FBF, KidsLevel.Kids.maxCert + 1..KidsLevel.Older.maxCert),
+        band("middle", "Ages 7+", 0xFF2E9E5B, KidsLevel.Little.maxCert + 1..KidsLevel.Kids.maxCert),
+        band("older", "Ages 12+", 0xFF2A7FBF, KidsLevel.Kids.maxCert + 1..KidsLevel.Older.maxCert),
     )
 }
 

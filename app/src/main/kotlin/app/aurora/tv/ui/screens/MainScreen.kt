@@ -521,7 +521,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
-                    if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                    // Beside the name the words say it: the number is for the rail when it is shut.
+                    if (unread > 0 && labels < 0.5f) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                         T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = G.ground, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
@@ -1245,8 +1246,6 @@ private fun LibraryTab(kind: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.rows.isEmpty()) app.aurora.tv.ui.components.EmptySpot(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.", app.aurora.tv.ui.components.Icons.film, "Look again", grab = false) { RowsMemo.expire(); loader.retry() }
             else RowsPage(l.value.rows, featuredOf(l.value.rows), "lib:$kind", { RowsMemo.expire(); loader.retry() }, pageTitle = word,
-                // Straight to every title, before the genres (0.47).
-                extraButton = { PillButton("All ${word.lowercase()}", Icons.grid, onClick = { picked = true; away = LibraryTabs.ALL; tab = LibraryTabs.ALL }) },
                 strip = l.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> { restore, onTile -> DoorStrip("Genres", g, word, restore, onTile) { nav.go(it.target) } } },
                 midStrips = libraryMidStrips(kind, l.value.rows.size, l.value.doors?.decades.orEmpty(), ways, word, graph.kids),
                 browse = strip, startFocus = tabBack.takeIf { away != null }, notice = staleWords(loader, word))
@@ -1655,14 +1654,19 @@ private fun MyListTab() {
         if (graph.features.hiddenList) Chip("Hidden", selected = sort == "hidden") { sort = "hidden" }
         if ((requestsOn.load as? Load.Ready)?.value == true) Chip("Requests", selected = showRequests) { sort = "requests" }
         if ((titlesOn.load as? Load.Ready)?.value == true) Chip("Not on server", selected = showSaved) { sort = "saved" }
-        if (inList) Chip("Not watched", selected = unseen) { unseen = !unseen }
+    }
+    // The places stand on the left. What only changes the list on screen stands apart, at the right edge.
+    val order: @Composable () -> Unit = {
+        if (inList) Chip("Not watched", selected = unseen, icon = Icons.check.takeIf { unseen }) { unseen = !unseen }
         // The sort is small: its name shows only when it is not the usual one.
         if (inList) Chip(if (sort == "added") "Sort" else listSorts.firstOrNull { it.first == sort }?.second?.let { "Sort: $it" } ?: "Sort", icon = Icons.chevronDown) { sortOpen = true }
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
-            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("My List", Type.page, Modifier.weight(1f)); order()
+            }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
