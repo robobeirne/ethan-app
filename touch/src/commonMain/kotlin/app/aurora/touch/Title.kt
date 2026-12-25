@@ -260,7 +260,7 @@ private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Compos
     val rail = LocalRail.current
     val framed = G.framed
     Box(Modifier.fillMaxWidth()) {
-        app.aurora.touch.design.AuroraFall((if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().padding(top = (tall * 0.42f).dp).height((tall * 0.62f).dp))
+        app.aurora.touch.design.AuroraFall((if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().padding(top = (tall * 0.7f).dp).height((tall * 0.62f).dp))
         Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = if (framed) 0f else (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
             HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 440) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled, words = if (wide) wordsTo(if (windowHigh() < 480) 420 else 440, name / tall.toFloat()) else null, blind = G.scene == app.aurora.silo.look.Scene.Blinds, plate = true) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
         }

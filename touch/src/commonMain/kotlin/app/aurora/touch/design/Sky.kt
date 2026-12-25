@@ -164,7 +164,8 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
 
 /**
  * The end of a curtain below a big picture, where the picture has gone and the page is dark: a trace of the look's own light, so
- * the aurora does not leave a page that opens on a film. Nothing in any other look. Give it the band where the picture falls off.
+ * the aurora does not leave a page that opens on a film. Nothing in any other look. It hangs below the
+ * picture and never on it: over a face it would read as a stain.
  */
 @Composable
 internal fun AuroraFall(modifier: Modifier) {

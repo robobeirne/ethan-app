@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -236,7 +237,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
                 // The art fades out to its left and below, so the sky behind runs on under it with no edge.
                 // In a low window it fills the first screen, as the film's own page does there, and the first row lies on its fall-off.
                 val deep = low && head == 0.dp
-                app.aurora.touch.design.AuroraFall(Modifier.underRail(rail).fillMaxSize().padding(top = if (low) 40.dp else 200.dp))
+                app.aurora.touch.design.AuroraFall(Modifier.underRail(rail).fillMaxSize().padding(top = if (low) 40.dp else 200.dp).offset(y = if (low) 60.dp else 130.dp))
                 Lifted(lift, Modifier.underRail(rail).then(if (deep) Modifier.reaching(seen.dp) else Modifier).fillMaxSize(), RectangleShape) {
                     // Neon's picture runs nearly down to its line: the sun has just gone under it.
                     HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(heroWords()).let { if (deep) Rect(it.left, 0.18f, it.right, 0.4f) else it }, Melt(left = 0.42f, foot = if (G.neon) NEON_FOOT else 0.5f), grey = G.mono, words = wordsTo(heroWords()), onSeen = take)
@@ -293,7 +294,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp, under: Boolean = false) {
         val rest = if (G.neon) line else if (small) 40.dp else 64.dp
         Box(Modifier.lifts(lift).fillMaxWidth().heightIn(min = least).tap("More info", hold, onTap = info), contentAlignment = Alignment.BottomCenter) {
             // The picture ends where the name stands: the subject is whole above it, and the name lies on its melted foot.
-            app.aurora.touch.design.AuroraFall(Modifier.matchParentSize().padding(top = least * 0.46f))
+            app.aurora.touch.design.AuroraFall(Modifier.align(Alignment.TopCenter).offset(y = least * 0.66f).fillMaxWidth().requiredHeight(least * 0.62f))
             if (light) Lifted(lift, Modifier.matchParentSize().padding(start = G.gutter, end = G.gutter, top = if (under) 0.dp else app.aurora.touch.design.topRoom() + (if (small) 52.dp else 60.dp), bottom = if (small) 96.dp else 132.dp), RoundedCornerShape(G.rCard)) {
                 HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), Rect(0.3f, 0.25f, 0.7f, 0.7f), Melt(), onSeen = take)
             } else Lifted(lift, Modifier.matchParentSize().padding(bottom = rest), RectangleShape) {
