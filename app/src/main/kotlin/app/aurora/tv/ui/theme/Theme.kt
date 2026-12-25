@@ -202,7 +202,8 @@ object Type {
         // A serif's own box is lower than the app's letters: its lines keep the full line height, or they crowd each other.
         private val base = TextStyle(fontFamily = p.reading, color = p.ink, letterSpacing = 0.sp,
             lineHeightStyle = if (p.spec.reading == app.aurora.silo.look.Face.Book) androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None) else null)
-        private val name = TextStyle(fontFamily = p.names, fontWeight = FontWeight.Bold, color = p.ink, letterSpacing = 0.sp,
+        // Figures as tall as capitals: Noir's face would hang its 3, 4 and 5 under the line.
+        private val name = TextStyle(fontFeatureSettings = "lnum", fontFamily = p.names, fontWeight = FontWeight.Bold, color = p.ink, letterSpacing = 0.sp,
             fontStyle = if (p.spec.slant) androidx.compose.ui.text.font.FontStyle.Italic else null)
         val display = name.copy(fontSize = 40.sp, lineHeight = 42.sp)
         val headline = base.copy(fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
@@ -210,7 +211,7 @@ object Type {
         val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
         val meta = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
         val label = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-        val heading = title.copy(fontFamily = p.headings, fontSize = p.spec.headingSize.sp, letterSpacing = (p.spec.headingSize * p.spec.headingAir).sp)
+        val heading = title.copy(fontFeatureSettings = "lnum", fontFamily = p.headings, fontSize = p.spec.headingSize.sp, letterSpacing = (p.spec.headingSize * p.spec.headingAir).sp)
         val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
         val marquee = name.copy(fontSize = 40.sp, lineHeight = 41.sp)
     }

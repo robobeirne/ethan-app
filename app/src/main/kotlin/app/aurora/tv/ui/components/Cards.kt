@@ -205,7 +205,7 @@ fun TopTenCard(rank: Int, item: Item, onClick: () -> Unit, modifier: Modifier = 
 private fun Numeral(text: String, modifier: Modifier) {
     // The figure is written in the letters of the look's own names, in its own ink. A wide or a round face is drawn narrower, to stand in the same place.
     val face = app.aurora.tv.ui.theme.Look.now.spec.names
-    val style = TextStyle(fontFamily = Type.marquee.fontFamily, fontStyle = Type.marquee.fontStyle, fontWeight = FontWeight.Bold, fontSize = 150.sp, lineHeight = 150.sp, letterSpacing = (-14).sp,
+    val style = TextStyle(fontFeatureSettings = "lnum", fontFamily = Type.marquee.fontFamily, fontStyle = Type.marquee.fontStyle, fontWeight = FontWeight.Bold, fontSize = 150.sp, lineHeight = 150.sp, letterSpacing = (-14).sp,
         textGeometricTransform = when (face) { app.aurora.silo.look.Face.Wide -> androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.42f); app.aurora.silo.look.Face.Narrow -> null; else -> androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.72f) })
     Box(modifier) {
         androidx.compose.foundation.text.BasicText(text, style = style.copy(color = G.ground))
