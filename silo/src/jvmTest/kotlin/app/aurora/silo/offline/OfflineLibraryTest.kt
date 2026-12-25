@@ -852,4 +852,14 @@ class OfflineLibraryTest {
         assertNull(OfflineRules.misfit("mov,mp4,m4a,3gp,3g2,mj2", iphone))
         assertNull("one that does not say", OfflineRules.misfit("", iphone))
     }
+
+    @Test fun aSizeIsHeldAgainstTheRoomThereIs() {
+        assertEquals(null, OfflineRules.short(5, 10)); assertEquals(2L, OfflineRules.short(12, 10)); assertEquals("nobody knows it", null, OfflineRules.short(null, 0))
+        val sizes = listOf<Pair<String, Long?>>("original" to 60L, "10mbps" to 9L, "2mbps" to 2L)
+        assertEquals("the wish fits", "original", OfflineRules.fitting(sizes, 100, "original"))
+        assertEquals("else the best that does", "10mbps", OfflineRules.fitting(sizes, 20, "original"))
+        assertEquals("a smaller wish stays", "2mbps", OfflineRules.fitting(sizes, 100, "2mbps"))
+        assertEquals("nothing fits", null, OfflineRules.fitting(sizes, 1, "original"))
+        assertEquals("an unknown size may be tried", "original", OfflineRules.fitting(listOf("original" to null), 1, "original"))
+    }
 }
