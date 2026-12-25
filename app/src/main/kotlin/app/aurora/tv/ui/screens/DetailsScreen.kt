@@ -212,7 +212,8 @@ fun DetailsScreen(id: String) {
     when (val l = loader.load) {
         // The picture that flew here from its card stays while the words load. The wait shows itself only if it lasts.
         Load.Loading -> Box(Modifier.fillMaxSize()) {
-            app.aurora.tv.ui.nav.Lift.pictureOf(id)?.let { Backdrop(it, foot = 0.55f, title = true) }
+            app.aurora.tv.ui.nav.Lift.pictureOf(id)?.let { Backdrop(it, foot = 0.55f, title = true, logo = "") }
+            KnownWords(id)
             var late by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); late = true }
             if (late) Centered { Spinner() }
@@ -222,6 +223,21 @@ fun DetailsScreen(id: String) {
             Details(l.value.first, l.value.second, l.value.third, reload = loader::retry)
             app.aurora.tv.ui.components.ThemeMusic(l.value.first)
         }
+    }
+}
+
+/** What the card already told of a film, in the page's own places: its facts rise as the lettering lands, and the page takes them over where they stand. */
+@Composable
+private fun KnownWords(id: String) {
+    val graph = LocalGraph.current; val density = LocalDensity.current
+    if (graph.settings.fullFacts) return
+    val item = remember(id) { graph.memoryHome().orEmpty().asSequence().flatMap { it.items }.firstOrNull { it.id == id && !it.isEpisode } } ?: return
+    val at = rememberLanding(id) ?: return
+    Column(Modifier.padding(start = G.titleX, top = with(density) { at.bottom.toDp() } + TitlePage.LINE).width(480.dp).clearAndSetSemantics { }) {
+        FactLine(item, Modifier.arrives(0), watched = item.played)
+        if (item.isSeries || app.aurora.tv.ui.components.plotHidden(graph.settings.hideFilmPlots, item)) return@Column
+        Gap(h = 12.dp)
+        (item.overview ?: item.tagline)?.let { T(it, Type.body, Modifier.arrives(1).widthIn(max = app.aurora.tv.ui.components.STORY), color = G.onArt, maxLines = 2) }
     }
 }
 
@@ -487,7 +503,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         Box(if (framed) Modifier.graphicsLayer {
             // Over a film's one row it comes to rest with its foot above the row's name.
             translationY = -page.value.toFloat().coerceAtMost((app.aurora.tv.ui.components.TitleFoot.at - (if (item.isSeries) SHOW_FOOT else 280.dp)).toPx().coerceAtLeast(0f))
-        } else Modifier) { Backdrop(item.backdropUrl, foot = 0.55f, title = true) }
+        } else Modifier) { Backdrop(item.backdropUrl, foot = 0.55f, title = true, logo = item.logoUrl) }
         // As the page moves up its words cross the bright part of the picture: the picture steps back to let them read.
         // How far the page has folded, in pixels. A short page cannot scroll the whole way: its own last step counts as all of it, so nothing hangs half faded.
         val whole = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
@@ -535,7 +551,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 } else if (plotHidden) HiddenPlot { plotShown = true }
                 else Synopsis(item.overview ?: item.tagline.orEmpty(), 2) { synopsis = true }
                 }
-                if (progress != null) { Gap(h = 12.dp); ProgressLine(progress, Modifier.size(200.dp, 4.dp), color = app.aurora.tv.ui.components.filmLine(target, item)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
+                if (progress != null) Column(Modifier.arrives(1)) { Gap(h = 12.dp); ProgressLine(progress, Modifier.size(200.dp, 4.dp), color = app.aurora.tv.ui.components.filmLine(target, item)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
                 if (full) {
                     // A series gives these two lines to its episodes, which then show at the foot of the page. Cast and crew holds the names.
                     val stars = if (item.isSeries) emptyList() else item.cast.take(3)
@@ -549,7 +565,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 }
                 Gap(h = TitlePage.BUTTONS)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
-                if (!rateOpen) Row(Modifier.arrives(2).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).arrives(2) /* On its own full width: a sheet as wide as the column would cut the last buttons. */, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     PillButton(playLabel, Icons.play, lead = true, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, modifier = Modifier.onFocusChanged { playHas = it.hasFocus }, focusRequester = playFocus)
                     // Five buttons at most, each with its name. In the middle of something the second starts it over; before that it shows the trailer.
                     val kid = graph.kids
@@ -597,7 +613,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 // Down past the tabs moves on to the shelf under them: the episode that is due for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
-                CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.arrives(3).padding(top = TitlePage.tabs()).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
+                CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.padding(top = TitlePage.tabs()).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).arrives(3).onPreviewKeyEvent { e ->
                     if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else if (item.isSeries && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) runCatching { due.requestFocus() }.getOrDefault(false)
@@ -608,8 +624,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     }
                 } }
             }
-            // Over the far end of the buttons: where this film stands on its saga's road. Five named buttons run under it.
-            if (!graph.kids && !item.isSeries) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 152.dp))
+            // On the line of the tabs, at their far end and off the picture: where this film stands on its saga's road.
+            if (!graph.kids && !item.isSeries) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 16.dp).arrives(3))
             } }
             Column(Modifier.onFocusChanged { below = it.hasFocus }) {
                 if (item.isSeries) InlineEpisodes(item, next, changed, marked, due, leftFrom?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { leftFrom = "ep|$it" }, onMarked = { changed++; reload() }) { menu = it }
@@ -659,12 +675,16 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         AllowancesPanel(item.takeIf { allow }) { allow = false }
         RequestPanel(askFor, onClose = { askFor = null })
         val undo = remember(moreOpen) { app.aurora.tv.ui.components.Undo.line }
-        OptionPanel(if (moreOpen) "More" else null, listOfNotNull(undo?.let { "undo" to it }) + moreOptions, null, onMore, ticks = false) { moreOpen = false }
+        OptionPanel(if (moreOpen) "More" else null, listOfNotNull(undo?.let { "undo" to it }) + moreOptions, null, onMore, ticks = false, icons = MORE_ICONS) { moreOpen = false }
         // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
             autoVersion?.fileId, { pickedFile = it; PickedVersions[item.id] = it }, notes = versionNotes(versions)) { versionsOpen = false }
     }
 }
+
+/** The signs of the More menu: the ones a card's own menu has for the same things. */
+private val MORE_ICONS = mapOf("undo" to Icons.restart, "watched" to Icons.check, "trailer" to Icons.film, "shuffle" to Icons.shuffle, "incognito" to Icons.incognito, "version" to Icons.film,
+    "hide" to Icons.eyeOff, "report" to Icons.flag, "allow" to Icons.person, "missing" to Icons.plus, "road" to Icons.road)
 
 /** Titles like this film, in a row at the foot of its page. Past the first fourteen, a last tile opens them all as a grid. */
 @Composable

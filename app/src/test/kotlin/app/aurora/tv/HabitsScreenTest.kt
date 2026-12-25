@@ -172,7 +172,7 @@ class HabitsScreenTest {
         rule.onNodeWithText("Posters").performClick(); settle(2500)
         assertTrue(has("Top rated unwatched series"))
         snap("142-row-maker")
-        rule.onNodeWithText("Add this row to Home").performScrollTo().performClick(); settle(1500)
+        rule.onNodeWithText("Add this row to Home").performClick(); settle(1500)
         val saved = OwnRows.parse(graph.settings.ownRows).single()
         assertEquals("series", saved.filter.type)
         assertEquals("rating_imdb", saved.filter.sort)

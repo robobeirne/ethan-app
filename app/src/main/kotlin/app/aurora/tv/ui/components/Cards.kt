@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -27,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -109,7 +112,8 @@ fun TitleCard(
         else -> item.backdropUrl ?: item.posterUrl
     }
     Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank), aura = img, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) { f ->
-        Art(img, Modifier.fillMaxSize())
+        var shown by remember(img) { mutableStateOf(false) }
+        Art(img, Modifier.fillMaxSize(), onShown = { shown = true })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val logo = item.logoUrl
         // Where a row can show how far a film is, every name of the row stands clear of that line, whether its own card has one or not.
@@ -125,11 +129,12 @@ fun TitleCard(
             T(it, Type.caption, Modifier.align(Alignment.BottomEnd).padding(end = G.cardInset, bottom = bottomPad), color = G.onArt, shadow = true)
         }
         // The score sits bottom right, the one corner a wide card leaves free. Episodes carry none.
-        item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = G.cardInset, bottom = bottomPad)) }
+        // A mark waits for the picture it is pinned to: on an empty card it says nothing.
+        if (shown) item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = G.cardInset, bottom = bottomPad)) }
         // The art is left alone: at rest one or two small words in a corner. What makes it new comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
         val word = cardWord(item, callout?.short, rank != null)
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries, word = word.takeIf { f })
+        if (shown) CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries, word = word, focused = f)
         val p = item.progress
         if (showProgress && p != null) {
             ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(item))
@@ -170,13 +175,14 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
                focusRequester: FocusRequester? = null, score: Boolean = true, news: Boolean = true) {
     Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null),
         aura = item.posterUrl ?: item.seriesPosterUrl, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) { f ->
-        Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
+        var shown by remember(item.posterUrl) { mutableStateOf(false) }
+        Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize(), onShown = { shown = true })
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), color = if (item.seriesPosterUrl == null) G.ink else G.onArt, maxLines = 3, shadow = true)
         val mark = if (score) item.cardScore(LocalCardScore.current) else null
-        if (mark != null) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
+        if (mark != null && shown) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
         val callout = calloutOf(item).takeIf { news }
         val word = if (mark == null) cardWord(item, callout?.short, LocalTopTen.current[item.detailTarget] != null) else null
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played, word = word.takeIf { f })
+        if (shown) CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played, word = word, focused = f)
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item)) }
     }
 }
@@ -188,34 +194,45 @@ fun playKey(item: Item): () -> Unit {
     return { nav.go(app.aurora.tv.ui.nav.Route.Player(app.aurora.silo.PlayRequest(item.playTarget))) }
 }
 
-/** A Top 10 entry: a tall outlined numeral with the poster overlapping it. */
+/** A Top 10 entry: a tall numeral with the poster over its last edge. It lights up with its card. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TopTenCard(rank: Int, item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onMenu: (() -> Unit)? = null) {
     val digits = rank.toString()
     val numeralW = if (digits.length > 1) 112.dp else 66.dp
-    Box(modifier.width(numeralW + G.posterW - 16.dp).height(G.posterH)) {
+    var lit by remember { mutableStateOf(false) }
+    val wide = with(androidx.compose.ui.platform.LocalDensity.current) { (numeralW + G.posterW - 16.dp).toPx() }
+    // The poster has the focus and its number comes along: brought to the margin alone, it left the number behind the menu.
+    val both = remember(wide) { WithNumber(wide) }
+    Box(modifier.bringIntoViewResponder(both).width(numeralW + G.posterW - 16.dp).height(G.posterH)) {
         // Every face stands its figures on the poster's foot. Any lower and they reach the next heading.
-        Numeral(digits, Modifier.align(Alignment.BottomStart).layout { m, c ->
+        Numeral(digits, lit, Modifier.align(Alignment.BottomStart).layout { m, c ->
             val p = m.measure(c); val foot = p[androidx.compose.ui.layout.LastBaseline].let { if (it == androidx.compose.ui.layout.AlignmentLine.Unspecified) p.height else it } + 3.dp.roundToPx()
             layout(p.width, foot) { p.place(0, 0) }
         })
         // The numeral already says Top 10, so the badge stays off here.
         androidx.compose.runtime.CompositionLocalProvider(LocalTopTen provides emptyMap()) {
-            PosterCard(item, onClick, Modifier.align(Alignment.BottomEnd), onMenu = onMenu, onFocus = onFocus)
+            PosterCard(item, onClick, Modifier.align(Alignment.BottomEnd), onMenu = onMenu, onFocus = { lit = it; onFocus(it) })
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class WithNumber(private val wide: Float) : androidx.compose.foundation.relocation.BringIntoViewResponder {
+    override fun calculateRectForParent(localRect: androidx.compose.ui.geometry.Rect) = androidx.compose.ui.geometry.Rect(0f, localRect.top, wide, localRect.bottom)
+    override suspend fun bringChildIntoView(localRect: () -> androidx.compose.ui.geometry.Rect?) {}
+}
+
 @Composable
-private fun Numeral(text: String, modifier: Modifier) {
+private fun Numeral(text: String, lit: Boolean, modifier: Modifier) {
     // The figure is written in the letters of the look's own names, in its own ink. A wide or a round face is drawn narrower, to stand in the same place.
     val face = app.aurora.tv.ui.theme.Look.now.spec.names
     val style = TextStyle(fontFeatureSettings = "lnum", fontFamily = Type.marquee.fontFamily, fontStyle = Type.marquee.fontStyle, fontWeight = FontWeight.Bold, fontSize = 150.sp, lineHeight = 150.sp, letterSpacing = (-14).sp,
         textGeometricTransform = when (face) { app.aurora.silo.look.Face.Wide -> androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.42f); app.aurora.silo.look.Face.Narrow -> null; else -> androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.72f) })
-    Box(modifier) {
-        androidx.compose.foundation.text.BasicText(text, style = style.copy(color = G.ground))
-        androidx.compose.foundation.text.BasicText(text, style = style.copy(color = G.ink.copy(alpha = 0.45f), drawStyle = Stroke(width = 5f)))
-    }
+    // Solid, a step back from the page's own ink, so it reads from the sofa and never outshines the picture it counts.
+    val quiet = androidx.compose.ui.graphics.lerp(G.ground, G.ink, 0.36f); val bright = G.ink
+    val on = androidx.compose.animation.core.animateFloatAsState(if (lit) 1f else 0f, androidx.compose.animation.core.tween(app.aurora.tv.ui.theme.Motion.ms(G.fast)), label = "numeral")
+    androidx.compose.foundation.text.BasicText(text, modifier, style = style, color = { androidx.compose.ui.graphics.lerp(quiet, bright, on.value) })
 }
 
 /** The one word a card says in focus: what is new about the title, or its place in the Top 10 where no other word stands on the card. */
@@ -224,14 +241,18 @@ internal fun cardWord(item: Item, news: String?, ranked: Boolean): String? =
 
 /**
  * The top right corner of a card: a tick for a watched title, how many episodes are left, or the word for what is new.
- * It has one place and one ground at rest and in focus. In focus it says the whole [word], where at rest it is short.
+ * At rest it is a small light, clear of the faces in the picture: gold or the look's own colour for what is new, white for episodes
+ * still to see. In focus it says the whole [word], or how many are left.
  */
 @Composable
-private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean, word: String?) {
+private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean, word: String?, focused: Boolean) {
     val left = if (tick) null else episodesLeft(item)
     // A bare number in this corner reads as an age.
-    val says = word ?: if (tick) null else if (left != null) "${if (left > 999) "999+" else left} left" else if (news) "New" else null
-    if (says == null && !tick) return
+    val says = if (!focused) null else word ?: if (tick) null else if (left != null) "${if (left > 999) "999+" else left} left" else null
+    if (says == null && !tick) {
+        if (left != null || news) Box(modifier.padding(horizontal = G.cardInset, vertical = G.cardRise).size(12.dp).background(MARK, CircleShape).padding(2.dp).background(if (news) G.accent else Color.White, CircleShape))
+        return
+    }
     ArtTag(modifier.padding(horizontal = G.cardInset, vertical = G.cardRise)) {
         if (says != null) T(says, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
         if (tick) Icon(Icons.check, 14.dp, Color.White)

@@ -207,9 +207,11 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
         }.onKeyEvent { e -> (e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.ask()).also { if (it) swallowUp = true } }) {
             // The player and the pages that play like a theatre lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details && !app.aurora.tv.ui.theme.Look.paper || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
-            remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark; dark }
             val film = nav.current.let { it is Route.Player || it is Route.Trailer }
-            remember(film) { app.aurora.tv.ui.theme.Look.film = film; film }
+            // A film comes up over the page it was started from, and that page keeps its own look until it is covered: changed before that, it moved under one's eyes.
+            val opened = remember { booleanArrayOf(false) }
+            remember(dark, film) { if (!film || !opened[0]) { app.aurora.tv.ui.theme.Look.stage = dark; app.aurora.tv.ui.theme.Look.film = film }; opened[0] = true; dark }
+            LaunchedEffect(film) { if (film) { delay(app.aurora.tv.ui.nav.Lift.LIGHTS_MS + 40L); app.aurora.tv.ui.theme.Look.stage = true; app.aurora.tv.ui.theme.Look.film = true } }
             // In a film Menu opens sound and subtitles, and that alone: what stood to be undone is settled as it starts.
             LaunchedEffect(film) { if (film) app.aurora.tv.ui.components.Undo.flush() }
             NavHost(nav) { route ->

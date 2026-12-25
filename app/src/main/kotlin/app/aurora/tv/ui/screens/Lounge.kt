@@ -255,7 +255,9 @@ internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modi
     var tint by remember(art) { mutableStateOf(G.artShade) }
     Focusable(onClick, modifier.heightIn(min = 90.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = if (big) 1.03f else 1.04f, focusRequester = fr, label = "$name. $line", aura = art) { f ->
         Box(Modifier.fillMaxSize().background(G.artShade))
-        if (art != null) Art(art, Modifier.fillMaxSize().asideFromWords(), placeholder = Color.Transparent, onColor = { tint = it })
+        if (art != null)
+            // A low, wide door shows the upper part of its picture whole: what lights it hangs there, and was cut in two.
+            Art(art, Modifier.fillMaxSize().then(if (big) Modifier.asideFromWords() else Modifier), alignment = if (big) Alignment.Center else androidx.compose.ui.BiasAlignment(0f, -0.5f), placeholder = Color.Transparent, onColor = { tint = it })
         // The shade under the words carries a little of the picture's own colour.
         val shade = androidx.compose.ui.graphics.lerp(G.artShade, if (f) tint else G.asShown(tint), 0.22f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.10f), 0.42f to shade.copy(alpha = 0.38f), 0.72f to shade.copy(alpha = 0.86f), 1f to shade.copy(alpha = 0.95f))))

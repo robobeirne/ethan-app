@@ -122,7 +122,7 @@ object Undo {
         OptionPanel(last.takeIf { asking }, listOf("undo" to "Undo", "keep" to "Leave it"), null, ticks = false, onPick = { if (it == "undo") take() }) { asking = false }
         val up = now != null && !gone && FocusTrail.panels == 0
         AnimatedVisibility(up, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { -it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {
-            Box(Modifier.fillMaxSize().padding(top = G.safeTop, end = G.safeX), contentAlignment = Alignment.TopEnd) {
+            Box(Modifier.fillMaxSize().stepsBack(foot = false).padding(top = G.safeTop, end = G.safeX), contentAlignment = Alignment.TopEnd) {
                 Row(
                     Modifier.background(G.surface, RoundedCornerShape(G.rCard)).padding(horizontal = 16.dp).height(40.dp)
                         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "$last. Press Menu for Undo." },

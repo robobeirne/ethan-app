@@ -825,6 +825,9 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override fun Surface(modifier: Modifier) {
         val t = rememberInfiniteTransition(label = "demo-kenburns")
         val s by t.animateFloat(1.04f, 1.14f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "demo-scale")
+        // On its way back to a page the film comes to rest on that page's own crop: the two are one picture as they blend.
+        val nav = app.aurora.tv.ui.nav.LocalNav.current
+        val roam by androidx.compose.animation.core.animateFloatAsState(if (nav.current is app.aurora.tv.ui.nav.Route.Player) 1f else 0f, tween(app.aurora.tv.ui.nav.Lift.SETTLE_MS), label = "demo-rest")
         // The demo has no bars to lose: Fill moves in and Stretch widens, so the setting shows.
         val fx = when (demoFit) { PictureFit.Fit -> 1f; PictureFit.Fill -> 1.2f; PictureFit.Stretch -> 1.18f }
         val fy = if (demoFit == PictureFit.Fill) 1.2f else 1f
@@ -835,7 +838,7 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
             drawn = true
         }
         Box(modifier.fillMaxSize()) {
-            Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = s * fx; scaleY = s * fy }, placeholder = androidx.compose.ui.graphics.Color.Black)
+            Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = 1f + (s * fx - 1f) * roam; scaleY = 1f + (s * fy - 1f) * roam }, placeholder = androidx.compose.ui.graphics.Color.Black)
             if (demoSub != null) Box(Modifier.fillMaxSize()) { app.aurora.tv.ui.screens.SubtitlePreview(demoStyle, "We were never meant to find this place.", Modifier.fillMaxSize(), covered = demoCovered) }
         }
     }

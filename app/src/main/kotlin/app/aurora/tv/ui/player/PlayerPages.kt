@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.player
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -163,7 +164,8 @@ internal fun PostPlay(
                 }
                 if (autoplay != null || onAnother != null) {
                     Gap(h = 4.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Bare words stand on the card's own edge. The fill they get in focus reaches out past it.
+                    Row(Modifier.offset(x = (-16).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (autoplay != null) QuietPill("Autoplay", if (autoplay) "On" else "Off", label = "Autoplay, ${if (autoplay) "on" else "off"}") { onAutoplay(!autoplay) }
                         if (onAnother != null) QuietPill("Pick another", null, icon = Icons.shuffle, onClick = onAnother)
                     }

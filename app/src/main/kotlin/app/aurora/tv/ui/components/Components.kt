@@ -283,6 +283,8 @@ fun Art(
     ink: Boolean = false,
     /** Lettering drawn for the dark, set in this colour instead. */
     tint: Color? = null,
+    /** The picture is there, or none will come: what is pinned to it may show. */
+    onShown: (() -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
     val resolved = remember(url) { graph.catalog.imageUrl(url) }
@@ -290,6 +292,7 @@ fun Art(
     val grey = Look.now.spec.mono
     // Colour floods into a black and white picture from the side focus came from, and drains out as one.
     val lit = grey && LocalLit.current
+    if (resolved == null && onShown != null) LaunchedEffect(Unit) { onShown() }
     val flood = animateFloatAsState(if (lit) 1f else 0f, tween(Motion.ms(if (lit) 350 else 150)), label = "flood")
     val from = remember(lit) { app.aurora.tv.ui.theme.Room.went }
     Box(modifier.background(placeholder)) {
@@ -305,8 +308,8 @@ fun Art(
             if (onColor != null) LaunchedEffect(resolved) { artMood(ctx, resolved)?.let(onColor) }
             val picture: @Composable (Boolean, Modifier) -> Unit = { bare, over -> AsyncImage(
                 model = request,
-                onSuccess = if (ink) ({ Lettering.keep(resolved, it.result.image) }) else null,
-                onError = if (ink) ({ Lettering.lost[resolved] = true }) else null,
+                onSuccess = if (ink || onShown != null) ({ if (ink) Lettering.keep(resolved, it.result.image); onShown?.invoke() }) else null,
+                onError = if (ink || onShown != null) ({ if (ink) Lettering.lost[resolved] = true; onShown?.invoke() }) else null,
                 contentDescription = null,
                 contentScale = scale,
                 alignment = alignment,
@@ -430,6 +433,33 @@ suspend fun artMood(ctx: android.content.Context, resolved: String): Color? {
     return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { moodColor(img) }
 }
 
+/** The brightest thing of a picture where a page sets its lettering: its middle and how far it reaches, as shares of the picture's width and height, and how much shade it takes to calm it. */
+class ArtLight(val x: Float, val y: Float, val wide: Float, val veil: Float)
+
+/** Finds it in the same small copy [artMood] reads, off the main thread. */
+suspend fun artLight(ctx: android.content.Context, resolved: String): ArtLight? {
+    val small = ImageRequest.Builder(ctx).data(resolved).size(24, 14).allowHardware(false).memoryCacheKey("$resolved#mood").build()
+    val img = (coil3.SingletonImageLoader.get(ctx).execute(small) as? coil3.request.SuccessResult)?.image ?: return null
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching {
+        val b = android.graphics.Bitmap.createScaledBitmap(img.toBitmap(), 24, 14, true)
+        lightUnder(FloatArray(24 * 14) { i -> val c = b.getPixel(i % 24, i / 24); ((c shr 16 and 0xFF) * 0.299f + (c shr 8 and 0xFF) * 0.587f + (c and 0xFF) * 0.114f) / 255f }, 24, 14)
+    }.getOrNull() }
+}
+
+/** [light] is a picture of [w] by [h] points, 0 black to 1 white. Only what stands under the lettering counts: the left half, from under the top to the middle. */
+internal fun lightUnder(light: FloatArray, w: Int, h: Int): ArtLight {
+    val xs = w / 16..w * 14 / 24; val ys = h / 7..h * 9 / 14
+    var most = 0f; var sum = 0f; var n = 0
+    for (y in ys) for (x in xs) { val l = light[y * w + x]; sum += l; n++; if (l > most) most = l }
+    // A disc against a dark sky, or a sky bright all over: either way the white of the letters is what must stay the brightest.
+    if (most < 0.34f) return ArtLight(0f, 0f, 0f, 0f)
+    val floor = maxOf(most * 0.78f, sum / n); var sx = 0f; var sy = 0f; var k = 0
+    for (y in ys) for (x in xs) if (light[y * w + x] >= floor) { sx += x + 0.5f; sy += y + 0.5f; k++ }
+    val cx = sx / k; val cy = sy / k; var far = 0f
+    for (y in ys) for (x in xs) if (light[y * w + x] >= floor) far = maxOf(far, kotlin.math.hypot(x + 0.5f - cx, y + 0.5f - cy))
+    return ArtLight(cx / w, cy / h, ((far + 1.2f) / w).coerceAtMost(0.3f), ((most - 0.24f) * 1.5f).coerceIn(0f, 0.6f))
+}
+
 /** The average of a 3 x 3 shrink, pushed darker and more saturated: a backlight colour, not a swatch. */
 private fun moodColor(image: coil3.Image): Color? = runCatching {
     val bmp = image.toBitmap()
@@ -471,14 +501,14 @@ fun PillButton(
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
         Focusable(onClick, Modifier, shape = G.pill, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
-            // A child finds the one button by its colour: it is the same colour before they stand on it and after, only quieter.
             val one = app.aurora.tv.ui.theme.Room.friends(Look.now.scene)
-            val rest = if (one) androidx.compose.ui.graphics.lerp(G.focus, G.ground, 0.22f) else if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
+            val rest = if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
             // In Classic the button that starts the film is red the moment you stand on it. Everything else you stand on is white there.
             val red = lead && Look.now.spec.scope && !Look.film
-            val bg by turning(if (f) (if (red) G.accent else G.focus) else if (only) rest else fillHere(if (active || lead) 0.42f else 0.16f))
-            val fg by turning(if (f) (if (red) G.onAccent else G.onFocus) else if (only) (if (one) G.onFocus else G.onAccent) else inkHere())
-            Column(Modifier.background(bg)) {
+            val bg by turning(if (f) (if (red) G.accent else G.focus) else if (only && one) Color.Transparent else if (only) rest else fillHere(if (active || lead) 0.42f else 0.16f))
+            val fg by turning(if (f) (if (red) G.onAccent else G.onFocus) else if (only && !one) G.onAccent else inkHere())
+            // In a child's place it waits as a quiet outline: a dulled fill looks switched off.
+            Column(Modifier.background(bg).then(if (only && one && !f) Modifier.border(2.dp, inkHere().copy(alpha = 0.6f), G.pill) else Modifier)) {
                 Row(
                     (if (text == null) Modifier.size(h) else Modifier.height(h).padding(horizontal = if (lead) 24.dp else 16.dp)),
                     verticalAlignment = Alignment.CenterVertically,

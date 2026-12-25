@@ -420,6 +420,8 @@ object Lift {
     @Volatile var aimed: androidx.compose.ui.geometry.Rect? = null
     /** The lettering is on its way: the page it left shows its own no longer, so the title is never there twice. */
     var aloft by mutableStateOf(false)
+    /** The lettering is on its way home from a film: the page's other words wait until it has landed. */
+    var homing by mutableStateOf(false)
     /** How far a journey has come, so one that is turned back halfway starts from where the picture is. Null when none is under way. */
     @Volatile var midway: Float? = null
     /** The speed it had there, so turning back bends its way and never stops it. */
@@ -428,6 +430,8 @@ object Lift {
     @Volatile var askedAt = 0L
     /** The lines of words that have risen into place, by page and order. */
     val risen: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    /** The lines still on their way up. What a page shows while it loads and what it shows once it has are one line, and rise as one. */
+    val rising = HashMap<String, androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>()
     private val origins = HashMap<String, TransformOrigin>()
     private val flights = HashMap<String, Flight>()
 
@@ -460,6 +464,10 @@ object Lift {
     const val OPEN_MS = 340
     /** How long the film takes to dim to the picture of its page. */
     const val HOME_MS = 320
+    /** How long the film has before that to come to rest on its page's own crop: two pictures a hair apart would show every line twice. */
+    const val SETTLE_MS = 80
+    /** How long the lights take to go down over a page as its film begins. Until then the page keeps its own look. */
+    const val LIGHTS_MS = 320
     /** The travelling picture: its journey, and the blend at either end where the page's words come and go. */
     const val FLY_MS = 380
     const val FLY_SEAM_MS = 120
@@ -548,11 +556,13 @@ object Lift {
     @Synchronized fun put(key: String, f: Flight) { flights[key] = f }
     @Synchronized fun keys(): Set<String> = origins.keys.toSet()
     /** Pages that left the stack are forgotten. */
-    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live); flights.keys.retainAll(live); risen.removeAll { it.substringBeforeLast('|') !in live } }
+    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live); flights.keys.retainAll(live); risen.removeAll { it.substringBeforeLast('|') !in live }; rising.keys.removeAll { it.substringBeforeLast('|') !in live } }
 
     /** What a move from [from] to [to] is, with [live] the pages on the stack once it is made. */
     sealed interface Turn {
         data object Fade : Turn
+        /** A film begins: the lights go down over the page as it stands, and nothing on it moves. */
+        data object Lights : Turn
         data class Open(val at: TransformOrigin, val fly: Flight? = null) : Turn
         data class Fold(val at: TransformOrigin, val fly: Flight? = null, val home: Home? = null) : Turn
     }
@@ -560,7 +570,7 @@ object Lift {
     fun turn(from: String, to: String, live: Set<String>, moving: Boolean = on && !Motion.reduced && !strained): Turn {
         if (!moving || from == to) return Turn.Fade
         // Forward: the page left behind is still on the stack and the new one knows its card.
-        if (from in live) return of(to)?.let { Turn.Open(it, flight(to)) } ?: Turn.Fade
+        if (from in live) return if (to.startsWith("player") || to.startsWith("trailer")) Turn.Lights else of(to)?.let { Turn.Open(it, flight(to)) } ?: Turn.Fade
         // Back: the page being left is gone from the stack and folds into the card it came from.
         homeward(from, to)?.let { return Turn.Fold(of(from) ?: TransformOrigin.Center, null, it) }
         return of(from)?.let { Turn.Fold(it, flight(from)) } ?: Turn.Fade
@@ -577,13 +587,17 @@ object Lift {
      * stack. A deeper page draws above: forward it covers the page it opens from, and back it is
      * uncovered by the page that folds away.
      */
-    fun spec(t: Turn, depth: Int = 0): ContentTransform = when {
+    fun spec(t: Turn, depth: Int = 0, /** The page arriving lies beneath the one that leaves. */ back: Boolean = false): ContentTransform = when {
+        t is Turn.Lights -> fadeIn(tween(LIGHTS_MS)) togetherWith held(LIGHTS_MS)
+        // Back with a plain fade: the page above goes, over a page that is there. The one beneath coming up would never be seen.
+        // It is one layer on any box, so it takes its time on a weak one too.
+        t is Turn.Fade && back -> EnterTransition.None togetherWith fadeOut(tween(G.normal))
         // The picture travels above both pages (see Travel). The new page waits unseen until it has arrived.
         t is Turn.Open && t.fly != null -> fadeIn(tween(FLY_SEAM_MS, delayMillis = FLY_MS - FLY_SEAM_MS)) togetherWith held(FLY_MS)
         // Back: the picture is on its way to the card in the first frame, and what stood on it sinks away under it: never gone in one frame.
         t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith fadeOut(tween(SINK_MS))
         // Back from a film: its page is there, and the film dims away over it. The lettering goes home above both.
-        t is Turn.Fold && t.home != null -> EnterTransition.None togetherWith fadeOut(tween(HOME_MS))
+        t is Turn.Fold && t.home != null -> EnterTransition.None togetherWith fadeOut(tween(HOME_MS, delayMillis = SETTLE_MS))
         else -> plain(t)
     }.apply { targetContentZIndex = depth.toFloat() }
 
@@ -591,7 +605,7 @@ object Lift {
     fun beat(): androidx.compose.animation.core.SpringSpec<Float> = androidx.compose.animation.core.spring(1f, 300f, 0.002f)
 
     private fun plain(t: Turn): ContentTransform = when (t) {
-        Turn.Fade -> (if (strained) G.fast else G.normal).let { ms -> fadeIn(tween(ms)) togetherWith held(ms) }
+        Turn.Fade, Turn.Lights -> (if (strained) G.fast else G.normal).let { ms -> fadeIn(tween(ms)) togetherWith held(ms) }
         is Turn.Open ->
             (fadeIn(tween(SEAM_MS)) + scaleIn(beat(), initialScale = 0.92f, transformOrigin = t.at)) togetherWith held(OPEN_MS)
         is Turn.Fold ->
@@ -753,15 +767,22 @@ private fun near(a: androidx.compose.ui.geometry.Rect, b: androidx.compose.ui.ge
 fun androidx.compose.ui.Modifier.arrives(at: Int): androidx.compose.ui.Modifier {
     if (Motion.reduced || !Lift.on || Lift.strained) return this
     // Once for each page: back from a player, or from one of its own tabs, the words stand where they were left.
-    val line = "${LocalNav.current.here}|$at"
-    val first = remember(line) { line !in Lift.risen }
-    if (!first) return this
-    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    // The page's own name, not that of the page in view: with another opening above it, its words stay where they are.
+    val nav = LocalNav.current
+    val line = remember { "${nav.here}|$at" }
+    val first = remember { line !in Lift.risen }
+    if (!first) {
+        // Back from a film its title is still on the way. The words come up round it when it has landed.
+        val wait = Lift.homing && line.startsWith(nav.here + "|")
+        val a = androidx.compose.animation.core.animateFloatAsState(if (wait) 0f else 1f, if (wait) snap() else tween(G.normal), label = "words")
+        return graphicsLayer { alpha = a.value }
+    }
+    val a = remember { Lift.rising.getOrPut(line) { androidx.compose.animation.core.Animatable(0f) } }
     LaunchedEffect(Unit) {
-        Lift.risen += line
         val left = Lift.askedAt + Lift.FLY_MS - Lift.FLY_SEAM_MS - android.os.SystemClock.uptimeMillis()
         kotlinx.coroutines.delay(left.coerceIn(0L, Lift.FLY_MS.toLong()) + at * 40L)
         a.animateTo(1f, Motion.soft())
+        Lift.risen += line; Lift.rising -= line
     }
     return graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1f - a.value) * 12.dp.toPx() }
 }
@@ -775,6 +796,8 @@ const val SETTLE_FRAMES = 24
 @Composable
 fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     val holder = rememberSaveableStateHolder()
+    val deep = remember { intArrayOf(nav.stack.size) }
+    val back = remember(nav.here) { (nav.stack.size < deep[0]).also { deep[0] = nav.stack.size } }
     val keys = remember { mutableSetOf<String>() }
     // A second Back while the page it returned to is still settling is the same press landing twice: it does nothing.
     BackHandler(enabled = nav.stack.size > 1) { if (!nav.settling) nav.back() }
@@ -787,7 +810,7 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     AnimatedContent(
         targetState = nav.here to nav.current,
         contentKey = { it.first },
-        transitionSpec = { Lift.spec(Lift.turn(initialState.first, targetState.first, nav.ids.toHashSet()), depth = nav.stack.size) },
+        transitionSpec = { Lift.spec(Lift.turn(initialState.first, targetState.first, nav.ids.toHashSet()), depth = nav.stack.size, back = back) },
         label = "nav",
     ) { (id, route) ->
         holder.SaveableStateProvider(id) {

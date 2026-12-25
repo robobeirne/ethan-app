@@ -802,7 +802,7 @@ fun RowsPage(
         Box(Modifier.fillMaxSize()) {
             val drop by androidx.compose.animation.core.animateFloatAsState(if (atTop) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "bill-drop")
             // With the menu open the words step aside. The picture stays where it is, edge to edge: moved with them it left a seam.
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ASIDE.toPx() * Aside.by }) { Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop }) }
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ASIDE.toPx() * Aside.by }) { Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop }, logo = hero?.logoUrl) }
             // Over a framed picture the last line keeps clear of the frame's foot.
             Box(Modifier.fillMaxWidth().height(ROWS_TOP - if (app.aurora.tv.ui.theme.Look.now.framed) 36.dp else 24.dp).graphicsLayer { translationY = BILL_DROP.toPx() * drop }.padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
                 androidx.compose.animation.AnimatedVisibility(heroTile != null, enter = fadeIn(tween(G.normal)), exit = fadeOut(tween(G.fast))) {
@@ -825,12 +825,12 @@ fun RowsPage(
             val pivotCards = remember(density) { PivotSpec(with(density) { G.contentX.toPx() }) }
             CompositionLocalProvider(LocalBringIntoViewSpec provides pivotRows) {
                 // Cards gone by on the left leave before the rail’s icons, and rows gone by above leave before the film’s words.
-                LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP).fadeEdges(top = 5.dp, bottom = /* A card is never thin over the drawings of a child's place: it passes before them whole. */ if (app.aurora.tv.ui.theme.Room.friends(app.aurora.tv.ui.theme.Look.now.scene)) 0.dp else 28.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(bottom = 260.dp)) {
+                LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP).fadeEdges(top = 5.dp, leaving = list, bottom = /* A card is never thin over the drawings of a child's place: it passes before them whole. */ if (app.aurora.tv.ui.theme.Room.friends(app.aurora.tv.ui.theme.Look.now.scene)) 0.dp else 28.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(bottom = 260.dp)) {
                     item(key = "billboard") { CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) {
                         Row(Modifier.onPreviewKeyEvent { e ->
                             // The film on the billboard has the menu its card would have: it can leave Continue Watching from here too.
                             if (e.key == androidx.compose.ui.input.key.Key.Menu && lead != null) { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) menu = leadRow to lead; true } else false
-                        }.playsWith(lead?.takeIf { f -> f.playTarget.isNotEmpty() }?.let { f -> { nav.go(Route.Player(PlayRequest(f.playTarget))) } }).bringIntoViewResponder(wholeBill).padding(start = G.contentX, bottom = 32.dp, top = BILL_DROP + 4.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        }.playsWith(lead?.takeIf { f -> f.playTarget.isNotEmpty() }?.let { f -> { nav.go(Route.Player(PlayRequest(f.playTarget))) } }).bringIntoViewResponder(wholeBill).padding(start = G.contentX, bottom = if (app.aurora.tv.ui.theme.Look.now.spec.scope) 40.dp else 32.dp, top = BILL_DROP + 4.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val f = lead
                             // Every button wears its name at rest. Only the larger letters take the room, and there the word comes with focus.
                             val named = app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal

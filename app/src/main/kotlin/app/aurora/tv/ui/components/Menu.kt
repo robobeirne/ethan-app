@@ -245,11 +245,13 @@ fun OptionPanel(
     checked: Set<String>? = null,
     /** A second, smaller line under an option's name, by value. A row with one stands taller. */
     notes: Map<String, String> = emptyMap(),
+    /** A sign before an option's name, by value: a list of things to do has them, as a card's own menu does. */
+    icons: Map<String, androidx.compose.ui.graphics.vector.ImageVector> = emptyMap(),
     onClose: () -> Unit,
 ) = Side.Panel {
     // Kept while the panel leaves: its ground goes with it, not before it.
     val rows = remember { intArrayOf(0) }.also { if (title != null) it[0] = options.size }[0]
-    Side.Ground(title != null, 320.dp) { G.safeTop + 48.dp + (if (notes.isEmpty()) 40.dp else 56.dp) * rows }
+    Side.Ground(title != null, 372.dp) { G.safeTop + 48.dp + (if (notes.isEmpty()) 42.dp else 58.dp) * rows }
     AnimatedVisibility(
         title != null, Modifier.fillMaxSize(),
         enter = sideIn(),
@@ -259,10 +261,10 @@ fun OptionPanel(
         BackHandler { onClose() }
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxHeight().width(320.dp).semantics { paneTitle = title.orEmpty() }.padding(top = G.safeTop + 8.dp, start = 24.dp, end = 24.dp)) {
-                T(title.orEmpty(), Type.title, Modifier.semantics { heading() }, maxLines = 2)
+            Column(Modifier.fillMaxHeight().width(372.dp).semantics { paneTitle = title.orEmpty() }.padding(top = G.safeTop, start = 24.dp, end = 24.dp)) {
+                T(title.orEmpty(), Type.title, Modifier.padding(start = 16.dp).semantics { heading() }, maxLines = 2)
                 Gap(h = 12.dp)
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.modal(), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.modal(), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
                     items(options.size) { i ->
                         val (value, label) = options[i]
                         val isSel = value == selected || (selected == null && i == 0)
@@ -272,9 +274,10 @@ fun OptionPanel(
                             Modifier.fillMaxWidth().semantics { if (checked == null && ticks) this.selected = ticked; stateDescription = if (ticked && checked == null) "Chosen, ${i + 1} of ${options.size}" else "${i + 1} of ${options.size}" }, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                             focusRequester = if (isSel) sel else null, label = if (checked != null) "$label, ${if (ticked) "in" else "not in"}" else null) { f ->
                             val note = notes[value]
-                            Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (icons.isNotEmpty()) { Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icons[value]?.let { Icon(it, 18.dp, if (f) G.onFocus else G.inkDim) } }; Gap(w = 12.dp) }
                                 Column(Modifier.weight(1f)) {
-                                    T(label, Type.label, color = if (f) G.onFocus else if (isSel || ticked) G.ink else G.inkDim, maxLines = 1)
+                                    T(label, Type.label, color = if (f) G.onFocus else if (isSel || ticked || !ticks) G.ink else G.inkDim, maxLines = 1)
                                     if (note != null) T(note, Type.meta, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)
                                 }
                                 if (ticked) Icon(Icons.check, 16.dp, if (f) G.onFocus else G.accent)

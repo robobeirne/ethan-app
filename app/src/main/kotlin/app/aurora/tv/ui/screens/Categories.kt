@@ -141,7 +141,7 @@ fun CategoriesTab(start: String = MOVIES) {
             if (jumps.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
             Chip("Filter everything", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter())) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop { listState.canScrollBackward }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(listState), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
             if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Brand(it.filter())) } }
             if (awardRow == 1) item(key = "awards-$kind") { AwardsRow(AWARD_ROW, awards, heads.head(1 + netRow)) }
@@ -474,7 +474,7 @@ private fun listCaption(item: Item, sort: String, taste: app.aurora.silo.discove
 }
 
 /** Rows scrolled up under the chips fade into the page. A drawn scrim, not an offscreen layer: cheap on a Stick Lite. */
-private fun Modifier.fadeTop(moved: () -> Boolean): Modifier = fadeEdges(top = 28.dp, bottom = 0.dp, start = 18.dp, startAt = 60.dp, moved = moved)
+private fun Modifier.fadeTop(list: androidx.compose.foundation.lazy.LazyListState): Modifier = fadeEdges(top = 28.dp, bottom = 0.dp, start = 18.dp, startAt = 60.dp, list = list)
 
 /** One requester per row, kept in a remembered map so a row keeps its own across recompositions. */
 private fun MutableMap<Int, FocusRequester>.head(i: Int): FocusRequester = getOrPut(i) { FocusRequester() }

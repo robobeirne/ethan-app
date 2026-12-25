@@ -104,9 +104,9 @@ fun SettingsTab() {
             // Whose settings these are stands under the page's name in every look, and the name keeps one line with the group's beside it.
             Box {
                 SettingsHeading("Settings", "", Type.page, Modifier.padding(start = 12.dp))
-                if (whose != null) T(whose, Type.caption, Modifier.align(Alignment.BottomStart).offset(y = 8.dp).padding(start = 12.dp), maxLines = 1)
+                if (whose != null) T(whose, Type.caption, Modifier.align(Alignment.BottomStart).offset(y = 12.dp).padding(start = 12.dp), maxLines = 1)
             }
-            Gap(h = 8.dp)
+            Gap(h = 24.dp)
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
                 NavRow("Find a setting", Icons.search, false, null, find, onFocus = { spot.value = null }) { nav.go(Route.SettingsPage(FIND_SETTING)) }
                 hubs.forEach { h ->
@@ -132,7 +132,7 @@ private fun NavRow(title: String, icon: ImageVector, on: Boolean, note: String?,
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr,
         onFocus = { if (it) onFocus() }, label = title + (note?.let { ", $it" } ?: "") + if (on) ", shown" else "") { f ->
         val c = if (f) G.onFocus else if (on) G.ink else G.inkDim
-        Row(Modifier.fillMaxWidth().height(40.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp),
+        Row(Modifier.fillMaxWidth().height(36.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, 20.dp, if (on && !f) G.accent else c)
             Gap(w = 12.dp)
