@@ -609,7 +609,7 @@ private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.fou
         .bringIntoViewRequester(whole)
         .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
         .padding(top = 8.dp, bottom = 32.dp)) {
-        T("More like this", Type.heading, Modifier.padding(start = pad, bottom = 8.dp), color = G.onArt)
+        T("More like this", Type.heading, Modifier.padding(start = pad, bottom = 8.dp), color = G.ink)
         CardRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
@@ -662,7 +662,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
         .onFocusChanged { inside = it.hasFocus; if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
         .padding(top = 8.dp, bottom = 48.dp)) {
         // The chips name the season, so the row needs no heading over them. One season has none, and says so itself.
-        if (seasonList != null && seasonList.size == 1) T("Episodes", Type.heading, Modifier.padding(start = pad, bottom = 12.dp), color = G.onArt)
+        if (seasonList != null && seasonList.size == 1) T("Episodes", Type.heading, Modifier.padding(start = pad, bottom = 12.dp), color = G.ink)
         // At rest one quiet line says which season this is. The seasons themselves come up once you are among the episodes,
         // so the page never stacks three rows of buttons. Down goes straight to the episode you are up to.
         if (seasonList != null && seasonList.size > 1) Box(Modifier.height(if (inside) 48.dp else 28.dp)) { if (!inside) {

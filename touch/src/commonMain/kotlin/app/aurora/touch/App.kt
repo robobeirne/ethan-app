@@ -21,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import app.aurora.touch.design.LocalStill
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import app.aurora.touch.design.notch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,7 +113,7 @@ fun TouchApp(env: TouchEnv) {
                 // Each touch says anew which card it is on: only that one's picture may lift off to a page.
                 awaitPointerEventScope {
                     while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull { it.pressed && !it.previousPressed }
-                        ?.let { app.aurora.touch.design.Lift.clear() }
+                        ?.let { app.aurora.touch.design.Lift.clear(); Touched.at = it.position }
                 }
             }) {
                 val soft = androidx.compose.animation.core.animateFloatAsState(if (CardMenu.aside) 1f else 0f, tween(if (LocalStill.current) 0 else Motion.QUICK), label = "focus")
@@ -129,7 +131,7 @@ fun TouchApp(env: TouchEnv) {
                 Ask.Host()
                 GrownUps.Offer()
                 Fresh.Watch()
-                Notice.Host(this, if (nav.gate == Gate.Library && nav.barShown) BAR_ROOM else 0)
+                Notice.Host(this, if (nav.gate == Gate.Library && nav.barShown && !isWide(windowWide())) BAR_ROOM else 0)
             }
         }
     }
@@ -233,7 +235,7 @@ private fun LibraryShell(nav: Nav) {
     LaunchedEffect(kids) { if (kids && nav.tab !in KidsMode.tabs) nav.to(Tab.Home) }
     OnLeave { nav.lock() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val rail = isWide(maxWidth.value.toInt()) && !kids
+        val rail = isWide(maxWidth.value.toInt())
         val beside = if (rail) ((if (maxHeight < LOW_RAIL.dp) RAIL_LOW else RAIL) * LocalDensity.current.fontScale.coerceIn(1f, NAV_TEXT_MAX)).toInt() else 0
         val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp().value.toInt() }
         val frost = app.aurora.touch.design.rememberFrost()
@@ -261,7 +263,13 @@ private fun LibraryShell(nav: Nav) {
                 }
             }
         }
-        if (rail) app.aurora.touch.design.Wear(if (nav.pages.lastOrNull()?.dark == true) Look.stage else Look.now) { Rail(nav, beside, frost) }
+        if (rail) app.aurora.touch.design.Wear(if (nav.pages.lastOrNull()?.dark == true) Look.stage else Look.now) {
+            Rail(nav, beside, frost)
+            // The garland hangs in front of the rail, over the whole width of the window.
+            if (nav.pages.lastOrNull()?.dark != true && nav.pages.lastOrNull() !is Page.Title) Box(Modifier.width(beside.dp).clipToBounds()) {
+                app.aurora.touch.design.SceneHem(Modifier.layout { m, c -> val w = this@BoxWithConstraints.constraints.maxWidth; val p = m.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, p.height) { p.place(0, 0) } })
+            }
+        }
         else FloatingBar(nav, places, frost, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -276,14 +284,14 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
     val still = LocalStill.current
     AnimatedVisibility(nav.barShown, modifier, enter = if (still) fadeIn() else slideInVertically(Motion.soft(still)) { it } + fadeIn(), exit = if (still) fadeOut() else slideOutVertically(Motion.soft(still)) { it } + fadeOut()) {
         NavText {
-            Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(G.ground.copy(alpha = 0f), G.ground.copy(alpha = 0.7f)))).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 1f to G.ground.copy(alpha = if (G.busy) 0.8f else 0.95f), startY = 0f, endY = with(LocalDensity.current) { 24.dp.toPx() })).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {
                 Frosted(frost, shape)
                 val lit = nav.lit(places)
                 // One soft marker glides to the place under the finger.
                 val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(still), label = "bar-marker")
-                val glow = G.fill(0.12f); val sharp = G.sharp; val edge = G.rCard
+                val glow = if (G.bare) G.main else G.fill(0.12f); val sharp = G.sharp; val edge = G.rCard
                 Row(
                     Modifier.fillMaxSize().clip(shape).padding(horizontal = 8.dp).drawBehind {
                         val w = size.width / places.size; val m = 6.dp.toPx()
@@ -344,16 +352,18 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
     val still = LocalStill.current
     val name = env.store.profile?.name.orEmpty()
     val downloads = rememberOffline()?.shown == true
+    // A child has the same few places as on a phone, at the same side as a grown-up has theirs.
+    val kids = KidsMode.on
     BoxWithConstraints(Modifier.fillMaxHeight().width(wide.dp)) {
         Frosted(frost, androidx.compose.ui.graphics.RectangleShape, rail = true)
         // A low window, a phone on its side, has room for less: the same five places as upright, each with its
         // word and all in view. You leads to the others, as it does upright.
         val low = maxHeight < LOW_RAIL.dp
-        val places = if (low) Tab.entries.filter { it.phone && it != Tab.More } else Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }
+        val places = if (kids) KidsMode.tabs else if (low) Tab.entries.filter { it.phone && it != Tab.More } else Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }
         val lit = nav.lit(places)
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = if (low) 4.dp else 16.dp + hem(), bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val you = lit == Tab.More
-            Column(Modifier.fillMaxWidth().clickable(role = Role.Tab) { haptic.notch(); nav.choose(Tab.More) }.semantics(mergeDescendants = true) { selected = you; contentDescription = "You" + (if (name.isBlank()) "" else ", $name") + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" }.heightIn(min = 48.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (!kids) Column(Modifier.fillMaxWidth().clickable(role = Role.Tab) { haptic.notch(); nav.choose(Tab.More) }.semantics(mergeDescendants = true) { selected = you; contentDescription = "You" + (if (name.isBlank()) "" else ", $name") + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" }.heightIn(min = 48.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 // The ring is drawn inside the face's own box, so nothing below moves when You opens.
                 Box(Modifier.size(if (low) 32.dp else 48.dp).then(if (you) Modifier.border(2.dp, G.accentLine, G.pill) else Modifier), contentAlignment = Alignment.Center) {
                     app.aurora.touch.design.Face(name, if (low) 26.dp else 40.dp)
@@ -362,13 +372,13 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
                 }
                 run { Spacer(Modifier.height(if (low) 2.dp else 4.dp)); T("You", Type.caption, Modifier.clearAndSetSemantics {}, color = if (you) G.ink else G.inkDim, weight = if (you) FontWeight.SemiBold else null) }
             }
-            Spacer(Modifier.height(if (low) 4.dp else 16.dp))
+            if (!kids) Spacer(Modifier.height(if (low) 4.dp else 16.dp))
             // Every place in one list where they fit. In a low window Search and Home, where most ways begin, stay
             // at the top and the rest scrolls under them, with its edge faded where more of it is. The rows share the
             // height there is evenly, so the last one in sight is never cut through.
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val least = if (low) 48.dp else 64.dp
-                if (maxHeight >= least * places.size) RailPlaces(nav, places, lit, minOf(maxHeight / places.size, 64.dp), low)
+            BoxWithConstraints(Modifier.weight(1f), contentAlignment = if (kids) Alignment.CenterStart else Alignment.TopStart) {
+                val least = if (low) 48.dp else if (kids) 88.dp else 64.dp
+                if (maxHeight >= least * places.size) RailPlaces(nav, places, lit, minOf(maxHeight / places.size, if (kids && !low) 88.dp else 64.dp), low)
                 else Column {
                     val (fast, rest) = places.partition { it == Tab.Search || it == Tab.Home }
                     val room = this@BoxWithConstraints.maxHeight - RAIL_LINE.dp
@@ -397,17 +407,19 @@ private fun RailPlaces(nav: Nav, places: List<Tab>, lit: Tab, row: androidx.comp
     val haptic = LocalHapticFeedback.current
     val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(LocalStill.current), label = "rail-marker")
     val step = with(LocalDensity.current) { row.toPx() }
-    val line = G.accentLine; val glow = G.fill(0.10f); val round = if (G.sharp) G.rCard else 16.dp; val shows = lit in places
+    val line = G.accentLine; val kids = KidsMode.on
+    // A child's place is a plate of the look's own colour, a grown-up's a light glass with a line at the edge.
+    val glow = if (kids) G.accent else G.fill(0.10f); val round = if (G.sharp) G.rCard else if (kids) 28.dp else 16.dp; val shows = lit in places
     Column(Modifier.drawBehind {
         if (!shows) return@drawBehind
         val y = at * step; val m = 4.dp.toPx()
         drawRoundRect(glow, androidx.compose.ui.geometry.Offset(2 * m, y + m), androidx.compose.ui.geometry.Size(size.width - 4 * m, step - 2 * m), androidx.compose.ui.geometry.CornerRadius(round.toPx()))
-        drawRoundRect(line, androidx.compose.ui.geometry.Offset(0f, y + step * 0.27f), androidx.compose.ui.geometry.Size(3.dp.toPx(), step * 0.46f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+        if (!kids) drawRoundRect(line, androidx.compose.ui.geometry.Offset(0f, y + step * 0.27f), androidx.compose.ui.geometry.Size(3.dp.toPx(), step * 0.46f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
     }) { places.forEach { t ->
         val on = lit == t
         Column(Modifier.fillMaxWidth().height(row).clickable(role = Role.Tab) { haptic.notch(); nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(t.icon(on), null, Modifier.size(if (low) 24.dp else 26.dp), tint = if (on) G.ink else G.inkDim)
-            T(t.label, Type.caption, Modifier.padding(horizontal = 4.dp), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+            Icon(t.icon(on), null, Modifier.size(if (low) 24.dp else if (kids) 32.dp else 26.dp), tint = if (on) (if (kids) G.onAccent else G.ink) else G.inkDim)
+            T(t.label, Type.caption, Modifier.padding(horizontal = 4.dp), color = if (on) (if (kids) G.onAccent else G.ink) else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
         }
     } }
 }

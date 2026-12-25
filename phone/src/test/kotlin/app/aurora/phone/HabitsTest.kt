@@ -207,21 +207,19 @@ class TabletLinesTest {
     @Test fun allFivePlacesStandOnOneScreen() {
         into("Kids", "Hi, Kids!")
         rule.tap("Change the place"); waitFor("Where shall we go?")
-        val bar = box(hasContentDescription("Films") and hasClickAction()).top
         for (p in app.aurora.silo.look.Looks.children) {
             val card = box(hasContentDescription(p.name, substring = true) and hasClickAction())
-            assertTrue("${p.name} ends at ${card.bottom}, the bar begins at $bar", card.bottom <= bar && card.height > high * 0.2f)
+            assertTrue("${p.name} ends at ${card.bottom}, the window at $high", card.bottom < high && card.height > high * 0.2f)
         }
     }
 
-    /** The big picture has its words beside it or on it, and the first row stands whole above the bar in every place. */
-    @Test fun aChildsFirstRowStandsWholeAboveTheBar() {
+    /** The big picture has its words beside it or on it, and the first row stands whole in the window in every place. The way to the other pages is a rail at the side, so nothing lies over the row. */
+    @Test fun aChildsFirstRowStandsWhole() {
         into("Kids", "New films")
         for (p in app.aurora.silo.look.Looks.children) {
             rule.runOnUiThread { app.aurora.touch.Prefs.chooseKidsLook(p.id) }; rule.waitForIdle()
-            val bar = box(hasContentDescription("Films") and hasClickAction()).top
             val card = box(hasContentDescription("The Kite Thief", substring = true) and hasClickAction())
-            assertTrue("${p.name}: the card ends at ${card.bottom}, the bar begins at $bar", card.bottom <= bar)
+            assertTrue("${p.name}: the card ends at ${card.bottom}, the window at $high", card.bottom < high)
         }
     }
 }

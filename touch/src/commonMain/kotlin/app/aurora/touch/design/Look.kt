@@ -94,8 +94,10 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     /** The one filled button of a page, and what is chosen by it. */
     /** Neon has one accent, its pink; the blue of its other tube is only ever a line. */
     val neon: Boolean = spec.id == "neon"
-    val main = Color(if (neon) spec.accent else spec.focus)
-    val onMain = Color(if (neon) spec.onAccent else spec.onFocus)
+    /** Classic's one red: its main button, the place you are in and how far a film has got. A shade deeper under white words. */
+    val red = Color(spec.line ?: spec.accent)
+    val main = if (spec.id == "classic") lerp(red, Color.Black, 0.10f) else Color(if (neon) spec.accent else spec.focus)
+    val onMain = if (spec.id == "classic") Color.White else Color(if (neon) spec.onAccent else spec.onFocus)
     /** Words and shade over a picture. A picture is always lit from behind, so a light look keeps these light. */
     val onArt = Color(spec.onArt)
     val onArtDim = onArt.copy(alpha = 0.82f)
@@ -122,7 +124,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val chosen: Color = if (light) lerp(surface, accent, 0.17f) else fill(0.18f)
     /** What floats over a page and lets it through: the bar, round buttons. */
     val veil = lerp(ground, surfaceHi, if (light) 0f else 0.35f).copy(alpha = if (light) 0.74f else 0.66f)
-    val accentLine: Brush = if (spec.accent == spec.accentTo) SolidColor(accent) else Brush.horizontalGradient(listOf(accent, Color(spec.accentTo)))
+    val accentLine: Brush = if (bare) SolidColor(red) else if (spec.accent == spec.accentTo) SolidColor(accent) else Brush.horizontalGradient(listOf(accent, Color(spec.accentTo)))
     val frame: Brush? = spec.frameLine.takeIf { it.size > 1 }?.let { l -> Brush.linearGradient(l.map { Color(it) }) }
 
     /**
@@ -279,14 +281,17 @@ object Scale {
     fun under(size: TextUnit): TextUnit = (SIZES.lastOrNull { it < size.value } ?: SIZES.first()).sp
 }
 
+/** Figures as tall as capitals: the wide face sets old ones otherwise, and "Top 10" reads "Top 1o". */
+private const val LINING = "lnum"
+
 /** The styles of one look. */
 class TypeSet(f: Faces, p: Palette, roomy: Boolean = false) {
-    private val base = TextStyle(fontFamily = f.of(p.spec.reading), color = p.ink, letterSpacing = 0.sp)
+    private val base = TextStyle(fontFamily = f.of(p.spec.reading), color = p.ink, letterSpacing = 0.sp, fontFeatureSettings = if (p.spec.names == Face.Wide) LINING else null)
     // Each display face has one cut. Asking for it by its own weight keeps a system from thickening it.
     // The wide face is for a word or two set large ([wide]). Everything longer wears the narrower cut of the same family.
     private val broad = p.spec.names == Face.Wide
     private val cut = if (broad) f.syne else f.of(p.spec.names)
-    private val name = TextStyle(fontFamily = cut, fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = if (p.bare) (-0.02).em else 0.sp, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
+    private val name = TextStyle(fontFamily = cut, fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = if (p.bare) (-0.035).em else 0.sp, fontFeatureSettings = if (broad) LINING else null, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
         // A name in neon is a tube of light: it glows on the wall behind it.
         shadow = if (p.neon) androidx.compose.ui.graphics.Shadow(p.accent.copy(alpha = 0.75f), Offset.Zero, 22f) else null)
     /** A number that fills the page: a year, a countdown. */

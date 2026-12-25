@@ -21,12 +21,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.Item
@@ -42,7 +44,9 @@ import app.aurora.touch.design.lifts
 import app.aurora.touch.design.tap
 
 /** What stands behind a door, for its tile to show: the pictures of one or two titles, or, where there is none, a [sign] set large: a day, a count. */
-class Behind(val art: List<String> = emptyList(), val sign: String? = null) {
+class Behind(val art: List<String> = emptyList(), val sign: String? = null, /** The picture is out of focus: what is behind this door is not told. */ val hidden: Boolean = false) {
+    fun with(sign: String? = null, hidden: Boolean = false) = Behind(art, sign, hidden)
+
     companion object {
         fun of(vararg items: Item?) = Behind(items.mapNotNull { i -> i?.let { (it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl ?: it.posterUrl)?.takeIf { u -> u.isNotBlank() } } })
     }
@@ -72,14 +76,41 @@ fun PictureDoor(name: String, line: String, icon: ImageVector, tint: Color, behi
         return
     }
     Box(modifier.clip(shape).background(G.surface).tap("$name. $line", null, onClick)) {
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            pics.take(2).forEach { u -> HeroArt(u, "", Modifier.weight(1f).fillMaxHeight(), androidx.compose.ui.geometry.Rect(0.36f, 0.16f, 0.86f, 0.5f), Melt(), grey = G.mono) }
+        if (pics.size == 1) HeroArt(pics[0], "", Modifier.matchParentSize().then(if (behind.hidden) Modifier.blur(16.dp) else Modifier), androidx.compose.ui.geometry.Rect(0.36f, 0.16f, 0.86f, 0.5f), Melt(), grey = G.mono)
+        // This one against that one: each picture keeps to its own side of a slanted line.
+        else Row(Modifier.matchParentSize()) {
+            HeroArt(pics[0], "", Modifier.weight(1f).fillMaxHeight().over(end = true).clip(Slant(end = true)), androidx.compose.ui.geometry.Rect(0.3f, 0.16f, 0.62f, 0.5f), Melt(), grey = G.mono)
+            HeroArt(pics[1], "", Modifier.weight(1f).fillMaxHeight().over(end = false).clip(Slant(end = false)), androidx.compose.ui.geometry.Rect(0.38f, 0.16f, 0.7f, 0.5f), Melt(), grey = G.mono)
         }
         // The shade is for the words alone, at the foot and behind the mark; the picture is itself between them.
         val shade = G.artShade
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.42f), 0.34f to shade.copy(alpha = 0.10f), 0.56f to shade.copy(alpha = 0.72f), 1f to shade.copy(alpha = 0.95f))))
+        if (behind.sign != null) T(behind.sign, Type.display, Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 4.dp), color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.72f), size = 40.sp, maxLines = 1, shadow = true)
+        else if (behind.hidden) Icon(icon, null, Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-10).dp).size(104.dp), tint = Color.White.copy(alpha = 0.22f))
         OnArt { DoorWords(name, line, icon, Color.White) }
         Box(Modifier.matchParentSize().rim(shape, androidx.compose.ui.graphics.lerp(tint, Color.White, 0.25f).copy(alpha = 0.5f), 1.dp))
+    }
+}
+
+/** How far the line between two pictures leans from the middle, at the top one way and at the foot the other. */
+private val LEAN = 14.dp
+
+/** Lets a half reach over the middle by as much as the line between the two leans. */
+private fun Modifier.over(end: Boolean): Modifier = layout { m, c ->
+    val more = LEAN.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more))
+    layout(c.maxWidth, p.height) { p.place(if (end) 0 else -more, 0) }
+}
+
+/** A half cut on the slant at its inner side, a hair short of the line. */
+private class Slant(private val end: Boolean) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val lean = with(density) { LEAN.toPx() } * 2; val hair = with(density) { 1.dp.toPx() }
+        val p = androidx.compose.ui.graphics.Path()
+        if (end) { p.moveTo(0f, 0f); p.lineTo(size.width - hair, 0f); p.lineTo(size.width - lean - hair, size.height); p.lineTo(0f, size.height) }
+        else { p.moveTo(lean + hair, 0f); p.lineTo(size.width, 0f); p.lineTo(size.width, size.height); p.lineTo(hair, size.height) }
+        p.close()
+        return androidx.compose.ui.graphics.Outline.Generic(p)
     }
 }
 

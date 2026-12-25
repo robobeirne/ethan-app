@@ -195,7 +195,7 @@ fun YouScreen(width: Int) {
             Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = foot(24)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.tap("Switch profile", null, switch)) { app.aurora.touch.design.Face(profile?.name, 120.dp) }
                 Gap(h = 16.dp)
-                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
+                T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.page, Modifier.semantics { heading() }, size = if (G.spec.names == app.aurora.silo.look.Face.Wide) app.aurora.touch.design.Scale.under(Type.page.fontSize) else androidx.compose.ui.unit.TextUnit.Unspecified, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
                 T(account, Type.meta, maxLines = 1)
                 Gap(h = 24.dp)
                 WideButton("Switch profile", Icons.person, onClick = switch)

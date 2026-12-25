@@ -197,8 +197,10 @@ fun LoungeScreen(width: Int) {
             "Sagas" to Behind.of(first), "Directors" to Behind.of(second), "Actors" to Behind.of(stop(actors) ?: one()), "Channels" to Behind.of(onAir?.now?.item),
             "Movie Night" to Behind.of(match?.first, match?.second), "Quiz Night" to Behind.of(one()), "Can't Decide?" to Behind.of(one()),
             "Time Machine" to Behind.of(films.filter { it.id !in told && it.year != null }.minByOrNull { it.year!! }),
-            "Your $year" to Behind.of(history?.firstOrNull()), "Advent Calendar" to Behind(sign = "$day"),
-            "Badges" to Behind(sign = badges?.count { it.earned }?.toString()),
+            "Your $year" to Behind.of(history?.firstOrNull()), "Advent Calendar" to Behind.of(one()).with(sign = "$day"),
+            "Badges" to Behind.of(one()).with(sign = badges?.count { it.earned }?.toString()),
+            // The film on the ticket keeps its name back, and its picture too.
+            "Blind Ticket" to Behind.of(one()).with(hidden = true),
         )
     }
     val tiles = buildList {
@@ -240,7 +242,7 @@ fun LoungeScreen(width: Int) {
                 T(name, Type.lead, Modifier.padding(top = 24.dp, bottom = 12.dp).semantics { heading() })
                 val across = if (wide) here.size.coerceAtMost(if (width >= 840) 5 else 3) else 2
                 here.chunked(across).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = G.cardGap), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                         row.forEach { t -> PictureDoor(t.name, t.line, t.icon, G.tints[group], behind[t.name] ?: Behind(), Modifier.weight(1f).height(((if (wide) (if (windowHigh() >= 700) 176 else 156) else 148) * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp), t.go) }
                         if (wide) repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                     }

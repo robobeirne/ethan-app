@@ -4,6 +4,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -76,13 +78,47 @@ internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).si
 /** Every sheet that rises from the foot of the window: one paper, one corner, one grip at one height. What is in it leaves 24 dp free at the top. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LowSheet(onClose: () -> Unit, state: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), content: @Composable ColumnScope.() -> Unit) =
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+internal fun LowSheet(onClose: () -> Unit, state: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), beside: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val at = remember { Touched.at }
+    if (beside && at != null && isWide(windowWide()) && windowHigh() >= 600) BesideTouch(at, onClose, content)
+    else ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Box(Modifier.fillMaxWidth()) {
             Column(content = content)
             SheetGrip(Modifier.align(Alignment.TopCenter))
         }
     }
+}
+
+/** Where a finger last came down in the app's window. */
+internal object Touched { var at: Offset? = null }
+
+/** On a wide window a list to pick from opens at what was tapped, as the menu of a held card does, and not at the foot of the page. */
+@Composable
+private fun BesideTouch(at: Offset, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val still = LocalStill.current
+    val come = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { come.animateTo(1f, Motion.soft(still)) }
+    var below by remember { mutableStateOf(true) }
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val place = remember(at, d) { object : androidx.compose.ui.window.PopupPositionProvider {
+        override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): IntOffset {
+            val edge = with(d) { 16.dp.roundToPx() }; val gap = with(d) { 32.dp.roundToPx() }
+            val x = (at.x.roundToInt() - gap).coerceIn(edge, (windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge))
+            val under = at.y.roundToInt() + gap; val over = at.y.roundToInt() - gap - popupContentSize.height
+            val last = (windowSize.height - popupContentSize.height - edge).coerceAtLeast(edge)
+            below = under <= last || over < edge
+            return IntOffset(x, if (below) minOf(under, last) else over)
+        }
+    } }
+    androidx.compose.ui.window.Popup(place, onClose, androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        val shape = RoundedCornerShape(G.rPanel)
+        Column(
+            Modifier.width(400.dp).heightIn(max = (windowHigh() * 0.8f).dp).graphicsLayer { val k = come.value; alpha = k.coerceIn(0f, 1f); scaleX = 0.92f + 0.08f * k; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, if (below) 0f else 1f) }
+                .dropShadow(shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = if (G.light) 0.24f else 0.55f))).clip(shape).background(G.surface).border(1.dp, G.line, shape),
+            content = content,
+        )
+    }
+}
 
 /** One line of a menu: an icon and words, and at its end what it stands at. */
 @Composable
@@ -131,7 +167,7 @@ internal fun MenuBeside(o: CardMenu.Open, acts: List<Act>) {
     val come = remember(o) { Animatable(0f) }
     var root by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(o) { come.animateTo(1f, if (still) tween(0) else Motion.soft(false)) }
-    fun leave(then: () -> Unit = {}) { scope.launch { come.animateTo(0f, tween(if (still) 0 else 110)) }.invokeOnCompletion { CardMenu.close(); then() } }
+    fun leave(then: () -> Unit = {}) { scope.launch { come.animateTo(0f, if (still) tween(0) else androidx.compose.animation.core.spring(stiffness = 1600f, visibilityThreshold = 0.02f)) }.invokeOnCompletion { CardMenu.close(); then() } }
     val aim = remember(o) { Aim() }
     DisposableEffect(o) { CardMenu.aside = true; onDispose { CardMenu.aside = false } }
     SystemBack(true, remember { BackDrag() }) { leave() }

@@ -480,7 +480,8 @@ object Scenery {
             add(Mark.Glow(w * 0.80f, -h * 0.05f, h * 0.7f, 0x8CFFFFFF))
             // The counter, low and pale, with the sweets on its right.
             add(Mark.Shape("M${n(w * 0.34f)},${n(h)} C${n(w * 0.55f)},${n(h - 4 * s)} ${n(w * 0.62f)},${n(h - 34 * s)} ${n(w * 0.80f)},${n(h - 34 * s)} L${n(w)},${n(h - 34 * s)} L${n(w)},${n(h)} Z", 0xFFFFD9E4))
-            lolly(w - 30 * s, h - 118 * s, 25 * s, 100 * s, 0xFFB79CFF, 0xFFFFFFFF); lolly(w - 84 * s, h - 92 * s, 34 * s, 76 * s, 0xFFFF86B3, 0xFFFFFFFF)
+            // Behind a hand's cards the tall ones would stand cut in half between two of them.
+            if (part != Part.Wall) { lolly(w - 30 * s, h - 118 * s, 25 * s, 100 * s, 0xFFB79CFF, 0xFFFFFFFF); lolly(w - 84 * s, h - 92 * s, 34 * s, 76 * s, 0xFFFF86B3, 0xFFFFFFFF) }
             // On a wide page the last card of a row stands here, and would cut the cake in two.
             if (w < h) cupcake(w - 152 * s, h - 24 * s, 0.86f * s)
             cupcake(w - 34 * s, h - 20 * s, 0.62f * s, 0xFFA7E6D6, 0xFF7ED9C3)

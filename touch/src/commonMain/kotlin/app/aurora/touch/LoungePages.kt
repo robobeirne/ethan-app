@@ -677,7 +677,7 @@ private fun AdventDoorTile(door: AdventDoor, locked: Boolean, open: Boolean, tod
     val env = LocalEnv.current
     val item = door.item
     // The door turns on its hinge: the face swaps at the half turn.
-    val turn by animateFloatAsState(if (open) 180f else 0f, tween(520), label = "door")
+    val turn by animateFloatAsState(if (open) 180f else 0f, if (app.aurora.touch.design.LocalStill.current) tween(0) else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 90f, visibilityThreshold = 0.5f), label = "door")
     val poster = item?.posterUrl ?: item?.seriesPosterUrl
     val spoken = when { locked -> "Door ${door.day}, locked"; !open -> "Door ${door.day}, ready to open"; item == null -> "Door ${door.day}, a night off"; else -> "Door ${door.day}, ${item.title}" }
     Box(

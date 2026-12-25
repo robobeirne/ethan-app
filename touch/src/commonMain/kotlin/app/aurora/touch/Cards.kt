@@ -89,7 +89,8 @@ private val cardShape: androidx.compose.ui.graphics.Shape
 /** A card's own edge: a hairline of light, so a picture whose foot is as dark as the page keeps its corners. */
 @Composable
 internal fun BoxScope.CardEdge(shape: androidx.compose.ui.graphics.Shape = cardShape) {
-    if (!G.light) Box(Modifier.matchParentSize().rim(shape, G.onArt.copy(alpha = if (G.sharp) 0.16f else 0.13f)))
+    // Classic shows a picture and nothing round it.
+    if (!G.light && !G.bare) Box(Modifier.matchParentSize().rim(shape, G.onArt.copy(alpha = if (G.sharp) 0.16f else 0.13f)))
 }
 
 /** True where a card carries its three dots: the grids whose own actions live in the menu alone. */

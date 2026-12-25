@@ -913,7 +913,7 @@ class PlayerActivity : ComponentActivity() {
         val v = window.decorView
         val film = surface?.videoSurfaceView as? android.view.SurfaceView
         val smooth = !still && !small && problem == null && stage?.fits(v.width, v.height) == true && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
-        if (!smooth) { finish(); cut(0, android.R.anim.fade_out); return }
+        if (!smooth) { finish(); cut(0, if (still) android.R.anim.fade_out else R.anim.film_away); return }
         player.pause()
         chrome = false; panel = null; nextUp = null
         WindowInsetsControllerCompat(window, v).show(WindowInsetsCompat.Type.systemBars())
@@ -1296,7 +1296,7 @@ class PlayerActivity : ComponentActivity() {
         LaunchedEffect(Unit) { open.animateTo(1f, if (calm || !grows) tween(Motion.QUICK) else Motion.page(false)) }
         LaunchedEffect(leaving) {
             if (!leaving) return@LaunchedEffect
-            open.snapTo(1f)
+            // A film that is still opening turns round where it is, with the speed it has.
             open.animateTo(0f, Motion.page(false))
             finish(); cut(0, 0)
         }

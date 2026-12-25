@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import app.aurora.silo.Catalog
 import app.aurora.silo.Item
@@ -146,7 +148,14 @@ abstract class RoundThreeBase(private val device: String) {
     @Test fun allFilmsHasFiltersAndLetters() {
         into(); tap("Films"); waitFor("Genres"); tap("All films"); waitFor("Sort: Added to server")
         assertFalse("no letters while the order is another", shows(strip)); assertFalse(shows(words("Clear filters")))
-        waitFor(hasText("Genre") and hasClickAction()); tap("Genre"); waitFor("Every genre"); snap("filter-sheet"); tap(hasText("Drama")); gone(hasText("Every genre"))
+        // A finger, not a word to the button: on a tablet the list opens where the finger came down. On a phone the chip lies further along its strip, and the list opens at the foot of the page.
+        waitFor(hasText("Genre") and hasClickAction())
+        val chip = rule.onAllNodes(hasText("Genre") and hasClickAction()).onFirst().apply { if (device == "tablet") performTouchInput { click() } else performSemanticsAction(SemanticsActions.OnClick) }.fetchSemanticsNode().let { it.positionOnScreen to it.size }
+        waitFor("Every genre"); snap("filter-sheet")
+        val first = rule.onAllNodes(hasText("Every genre")).onFirst().fetchSemanticsNode().positionOnScreen
+        val near = kotlin.math.abs(first.y - (chip.first.y + chip.second.height)) < 160 * rule.activity.resources.displayMetrics.density
+        assertEquals("$device: chip at ${chip.first}, list at $first", device == "tablet", near)
+        tap(hasText("Drama")); gone(hasText("Every genre"))
         waitFor("Clear filters"); snap("filtered")
         assertTrue("what is in force can be taken off by itself", shows(words("Take off Drama")))
         waitFor(hasText(" film", substring = true) and !hasClickAction())
@@ -185,6 +194,12 @@ abstract class RoundThreeBase(private val device: String) {
         rule.onAllNodes(words("My List") and hasClickAction()).let { it.onLast().performSemanticsAction(SemanticsActions.OnClick) }
         waitFor("Titles"); waitFor(hasText("Not watched") and hasClickAction()); snap("my-list")
         tap(hasText("Series")); gone(hasContentDescription("A Quiet Harbour", substring = true)); snap("my-list-series")
+        if (device == "tablet") {
+            // However large the first of a short list stands, its Play button stays in the window.
+            val play = rule.onAllNodes(hasText("Play") and hasClickAction()).onFirst().fetchSemanticsNode()
+            val end = play.positionInRoot.y + play.size.height
+            assertTrue("Play ends at $end", end < rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.height)
+        }
     }
 
     @Test fun aSwitchForAlertsTurnsAtOnceAndGoesBackWhenRefused() {

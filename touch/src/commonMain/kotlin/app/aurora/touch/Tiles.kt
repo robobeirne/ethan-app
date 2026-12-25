@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -108,7 +109,8 @@ fun DoorTile(d: Door, word: String, modifier: Modifier, onClick: () -> Unit) {
     val light = G.light
     val tint = G.tone(if (G.ranged) mood ?: Color(d.tint) else Color(d.tint))
     val plate = if (light) lerp(G.surface, tint, 0.24f) else lerp(Color.Black, tint, 0.42f)
-    Box(modifier.clip(tileShape).background(plate).tap("${d.name}, $word", null, onClick)) {
+    // Plate, picture and shade are one layer before the corners are cut: cut one by one, the picture's dark edge shows under a pale plate.
+    Box(modifier.clip(tileShape).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.background(plate).tap("${d.name}, $word", null, onClick)) {
         if (d.art != null) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.66f)) {
             Art(url, d.name, Modifier.fillMaxSize(), placeholder = Color.Transparent, onSeen = { s -> s.mood?.let { mood = it } })
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to plate, 0.5f to plate.copy(alpha = 0.35f), 1f to plate.copy(alpha = 0f))))
