@@ -113,12 +113,12 @@ object SettingsPages {
     /** Every setting by name, for the search field. A test opens each page and looks for them. */
     val finds = listOf(
         SettingFind("Preferred quality", "playback", "4k 1080p resolution video"), SettingFind(DATA_HOUR, "playback", "maximum bitrate data mobile slow speed limit mbps"),
-        SettingFind("Picture size", "playback", "fit fill zoom crop black bars"), SettingFind("Skip intros", "playback", "opening titles"),
+        SettingFind("Picture size", "playback", "fit fill zoom crop black bars"), SettingFind("Skip intros", "playback", "opening titles ask always never"),
         SettingFind(SMALL_WINDOW, "playback", "picture in picture pip background"), SettingFind(LOUDER, "playback", "dialogue speech sound quiet volume boost"),
-        SettingFind("Skip recaps", "playback", "previously on"), SettingFind("Skip credits", "playback", "end"),
+        SettingFind("Skip recaps", "playback", "previously on ask always never"), SettingFind("Skip credits", "playback", "end ask always never"),
         SettingFind("Rewind interval", "playback", "back seconds jump"), SettingFind("Fast-forward interval", "playback", "forward seconds jump"),
-        SettingFind("Autoplay", "playback", "play the next episode auto"), SettingFind("Next Up opens", "playback", "next episode prompt"),
-        SettingFind("Next episode countdown", "playback", "autoplay seconds"), SettingFind("Go back on resume", "playback", "rewind continue"),
+        SettingFind("Autoplay", "playback", "play the next episode auto"), SettingFind("Offer the next episode", "playback", "next up opens prompt"),
+        SettingFind("Count down for", "playback", "next episode countdown starts after autoplay seconds"), SettingFind("Go back on resume", "playback", "rewind continue"),
         SettingFind("Audio language", "language", "sound dub track voice"), SettingFind("Subtitles", "language", "captions cc on off"),
         SettingFind("Subtitle language", "language", "captions"), SettingFind("Forced subtitles", "language", "foreign signs"),
         SettingFind("Title and description language", "language", "metadata"), SettingFind("Subtitle size", "language", "captions text larger smaller font"),
@@ -159,7 +159,7 @@ sealed interface SRow {
         val onKey: String? get() = options.takeIf { it.size == 2 && it.map { o -> o.second }.toSet() == setOf("On", "Off") }?.first { it.second == "On" }?.first
     }
     /** Does something, or only tells. */
-    class Go(override val title: String, val help: String, val value: String = "", val web: Boolean = false, val onClick: (() -> Unit)? = null) : SRow
+    class Go(override val title: String, val help: String, val value: String = "", val web: Boolean = false, /** It leads to a page of its own. */ val opens: Boolean = false, val onClick: (() -> Unit)? = null) : SRow
     /** A small heading inside a page. */
     class Head(override val title: String) : SRow
 }
@@ -307,7 +307,7 @@ private fun QuickSettings(onLook: () -> Unit) {
             add(SRow.Pick("Subtitles", "", listOf("auto" to "Automatic", "always" to "Always on", "off" to "Off"), (v as? JsonPrimitive)?.content ?: "auto") { save(SettingKeys.SUB_MODE, JsonPrimitive(it)) })
         }
         if (o?.capability?.usable == true) add(SRow.Pick("Download on mobile data", "Off waits for Wi-Fi.", listOf("on" to "On", "off" to "Off"), if (o.book.settings.wifiOnly) "off" else "on") { v -> scope.launch { o.library.choose { it.copy(wifiOnly = v != "on") } } })
-        add(SRow.Go("Look", "", app.aurora.silo.look.Looks.adult(Prefs.look).name) { onLook() })
+        add(SRow.Go("Look", "", app.aurora.silo.look.Looks.adult(Prefs.look).name, opens = true) { onLook() })
     }
     Column { rows.forEachIndexed { i, r -> SettingLine(r, i == 0, i == rows.lastIndex) { open = it } } }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
@@ -398,6 +398,15 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
         return SRow.Pick(title, help, shown, cur) { pick -> options.firstOrNull { it.first.toString() == pick }?.first?.let { save(key, it) } }
     }
 
+    /** The server's on or off, said in the three words the intros have. It knows no Never: this device keeps that. */
+    fun skipPick(key: String, kind: String, title: String, help: String): SRow? {
+        val v = remote[key] ?: return null
+        return SRow.Pick(title, help, listOf("ask" to "Ask", "always" to "Always", "never" to "Never"), Roaming.skipWord(kind, v.toString() == "true")) { pick ->
+            Prefs.chooseSkipNever(kind, pick == "never")
+            save(key, JsonPrimitive(pick == "always"))
+        }
+    }
+
     // What only the web app can do opens there, in the browser. The demo has no server to open.
     val browser = androidx.compose.ui.platform.LocalUriHandler.current
     fun web(title: String, help: String, path: String = page.web): SRow.Go {
@@ -430,18 +439,18 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 if (env.smallWindow) add(SRow.Pick(SMALL_WINDOW, "The film goes on in a corner while you use another app. Off pauses it.", onOff, b(Prefs.smallWindow)) { Prefs.chooseSmallWindow(it == "on") })
                 if (env.louderVoices) add(SRow.Pick(LOUDER, "Lifts speech and holds down loud effects.", onOff, b(Prefs.louderVoices)) { Prefs.chooseLouderVoices(it == "on") })
                 add(SRow.Head("Skipping"))
-                remotePick(Roaming.SKIP_MODE, "Skip intros", "Ask shows a Skip Intro button. Automatically skips by itself.",
-                    listOf("ask" to "Ask", "always" to "Automatically", "never" to "Never").map { JsonPrimitive(it.first) to it.second })?.let(::add)
-                remotePick(Roaming.SKIP_RECAP, "Skip recaps", "Off shows a Skip Recap button. On skips by itself.", listOf(no to "Off", yes to "On"))?.let(::add)
-                remotePick(Roaming.SKIP_CREDITS, "Skip credits", "On jumps past the credits of films and episodes with no scene after them.", listOf(no to "Off", yes to "On"))?.let(::add)
+                remotePick(Roaming.SKIP_MODE, "Skip intros", "Ask shows a Skip Intro button. Always skips by itself.",
+                    listOf("ask" to "Ask", "always" to "Always", "never" to "Never").map { JsonPrimitive(it.first) to it.second })?.let(::add)
+                skipPick(Roaming.SKIP_RECAP, "recap", "Skip recaps", "Ask shows a Skip Recap button. Always skips by itself. Never shows no button on this device.")?.let(::add)
+                skipPick(Roaming.SKIP_CREDITS, "credits", "Skip credits", "Always jumps past the credits of films and episodes with no scene after them. Never shows no button on this device.")?.let(::add)
                 remotePick(SettingKeys.SKIP_BACK, "Rewind interval", "How far the player's back button goes.", seconds)?.let(::add)
                 remotePick(SettingKeys.SKIP_FORWARD, "Fast-forward interval", "How far the player's forward button goes.", seconds)?.let(::add)
                 add(SRow.Head("Next episode"))
                 remotePick(SettingKeys.AUTO_NEXT, "Autoplay", "The next episode starts by itself. Off waits for a tap at the end of each episode, on every device.", listOf(yes to "On", no to "Off"))?.let(::add)
-                remotePick(SettingKeys.NEXT_PROMPT, "Next Up opens", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
+                remotePick(SettingKeys.NEXT_PROMPT, "Offer the next episode", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
                     listOf(0 to "At the end", 10 to "10 seconds before", 20 to "20 seconds before", 30 to "30 seconds before", 45 to "45 seconds before", 60 to "1 minute before", 90 to "90 seconds before", 120 to "2 minutes before")
                         .map { JsonPrimitive(it.first) to it.second })?.let(::add)
-                add(SRow.Pick("Next episode countdown", "How long the next episode waits before it starts, on this device.",
+                add(SRow.Pick("Count down for", "How long the countdown runs before the next episode starts, on this device.",
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds") + (if (Prefs.nextCountdown == 0) listOf("0" to "It waits for you") else emptyList()), Prefs.nextCountdown.toString()) { Prefs.chooseNextCountdown(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
@@ -700,10 +709,10 @@ private fun SettingLine(row: SRow, first: Boolean, last: Boolean, lit: Boolean =
         is SRow.Head -> T(row.title, Type.title, Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() })
         is SRow.Pick -> {
             val key = row.onKey
-            if (key == null) Line(row.title, row.help, row.options.firstOrNull { it.first == row.current }?.second?.substringBefore("\n")?.substringBefore(". ") ?: "", first, last, lit = lit) { onPick(row) }
+            if (key == null) Line(row.title, row.help, row.options.firstOrNull { it.first == row.current }?.second?.substringBefore("\n")?.substringBefore(". ") ?: "", first, last, opens = true, lit = lit) { onPick(row) }
             else Line(row.title, row.help, "", first, last, lit = lit, switch = row.current == key) { row.set(if (row.current == key) row.options.first { it.first != key }.first else key) }
         }
-        is SRow.Go -> Line(row.title, row.help, row.value, first, last, web = row.web, lit = lit, onClick = row.onClick)
+        is SRow.Go -> Line(row.title, row.help, row.value, first, last, opens = row.opens, web = row.web, lit = lit, onClick = row.onClick)
     }
 }
 
@@ -746,8 +755,8 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
 @Composable
 fun SwitchMark(on: Boolean) {
     val x by androidx.compose.animation.core.animateDpAsState(if (on) 22.dp else 2.dp, androidx.compose.animation.core.spring(0.7f, 600f), label = "switch")
-    val ground by androidx.compose.animation.animateColorAsState(if (on) (if (G.bare) G.main else G.accent) else G.fill(0.20f), label = "switch-ground")
+    val ground by androidx.compose.animation.animateColorAsState(if (on) (if (G.bare) G.ink else G.accent) else G.fill(0.20f), label = "switch-ground")
     Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(ground)) {
-        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(if (on && G.mono) Color.Black else Color.White))
+        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(if (on && (G.mono || G.bare)) Color.Black else Color.White))
     }
 }

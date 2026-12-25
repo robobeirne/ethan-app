@@ -153,9 +153,9 @@ abstract class WaysBase(private val device: String) {
         toYou(); find("My List"); onThePage(hasText("My List", substring = true)); waitFor("Collections")
         tap("Collections"); rule.mainClock.advanceTimeBy(800); snap("collections")
         // What was watched and what was hidden stand together, on History.
-        toYou(); find("History"); tap(hasText("History", substring = true)); waitFor("Hidden")
+        toYou(); find("History"); tap(hasText("History", substring = true)); waitFor("Not interested")
         rule.mainClock.advanceTimeBy(800); snap("watched")
-        tap("Hidden"); waitFor("Nothing hidden"); rule.mainClock.advanceTimeBy(800); snap("empty-hidden")
+        tap("Not interested"); waitFor("Nothing marked Not interested"); rule.mainClock.advanceTimeBy(800); snap("empty-hidden")
     }
 
     @Test fun everySettingIsFoundByItsNameAndStandsOnItsPage() {

@@ -39,3 +39,17 @@ internal fun ComposeTestRule.place(name: String, first: String) {
     }
     orPicture(this) { check(onAllNodes(there).fetchSemanticsNodes().isNotEmpty()) { "no \"$first\" at $name" } }
 }
+
+/** A part of Films or Series. On a phone those that do not fit stand behind More, or behind the name of the open one of them. */
+internal fun ComposeTestRule.part(name: String) {
+    val door = (hasText(name) or hasContentDescription(name)) and hasClickAction()
+    fun there() = onAllNodes(door).fetchSemanticsNodes().isNotEmpty()
+    if (!there()) for (more in listOf("More", "Best of", "For you", "Continue")) {
+        val m = hasContentDescription(more) and hasClickAction()
+        if (onAllNodes(m).fetchSemanticsNodes().isEmpty()) continue
+        onAllNodes(m).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        repeat(20) { if (!there()) { waitForIdle(); mainClock.advanceTimeBy(100) } }
+        if (there()) break
+    }
+    onAllNodes(door).onLast().performSemanticsAction(SemanticsActions.OnClick); waitForIdle()
+}

@@ -469,7 +469,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     }
     Box(Modifier.fillMaxWidth()) {
         if (barred > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = barred }) { Frosted(frost, RectangleShape) }
-        Row(Modifier.padding(top = app.aurora.touch.design.topRoom()).fillMaxWidth().height(BAR.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = app.aurora.touch.design.topRoom(), bottom = app.aurora.touch.design.MELTS).fillMaxWidth().height(BAR.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp, 48.dp).combinedClickable(role = Role.Button, onLongClickLabel = if (nav.pages.size > 1) "Back to the start" else null, onLongClick = if (nav.pages.size > 1) nav::start else null) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp).graphicsLayer { alpha = 1f - barred }.clip(G.pill).background(G.veil))
                 Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)

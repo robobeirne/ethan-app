@@ -266,7 +266,7 @@ private fun LibraryShell(nav: Nav) {
         if (rail) app.aurora.touch.design.Wear(if (nav.pages.lastOrNull()?.dark == true) Look.stage else Look.now) {
             Rail(nav, beside, frost)
             // The garland hangs in front of the rail, over the whole width of the window.
-            if (nav.pages.lastOrNull()?.dark != true && nav.pages.lastOrNull() !is Page.Title) Box(Modifier.width(beside.dp).clipToBounds()) {
+            if (nav.pages.lastOrNull()?.dark != true) Box(Modifier.width(beside.dp).clipToBounds()) {
                 app.aurora.touch.design.SceneHem(Modifier.layout { m, c -> val w = this@BoxWithConstraints.constraints.maxWidth; val p = m.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, p.height) { p.place(0, 0) } })
             }
         }
@@ -291,7 +291,7 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
                 val lit = nav.lit(places)
                 // One soft marker glides to the place under the finger.
                 val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(still), label = "bar-marker")
-                val glow = if (G.bare) G.main else G.fill(0.12f); val sharp = G.sharp; val edge = G.rCard
+                val glow = G.fill(if (G.bare) 0.20f else 0.12f); val sharp = G.sharp; val edge = G.rCard
                 Row(
                     Modifier.fillMaxSize().clip(shape).padding(horizontal = 8.dp).drawBehind {
                         val w = size.width / places.size; val m = 6.dp.toPx()
@@ -308,7 +308,7 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
                         ) {
                             Box {
                                 Icon(t.icon(on), null, Modifier.size(24.dp), tint = tint)
-                                if (t == Tab.More && Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(G.alert))
+                                if (t == Tab.More && Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(G.note))
                             }
                             Spacer(Modifier.height(4.dp))
                             T(t.label, Type.caption, color = tint, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
@@ -368,7 +368,7 @@ private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = N
                 Box(Modifier.size(if (low) 32.dp else 48.dp).then(if (you) Modifier.border(2.dp, G.accentLine, G.pill) else Modifier), contentAlignment = Alignment.Center) {
                     app.aurora.touch.design.Face(name, if (low) 26.dp else 40.dp)
                     // Unread notifications show as a dot by the profile.
-                    if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).size(11.dp).clip(CircleShape).background(G.alert))
+                    if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).size(11.dp).clip(CircleShape).background(G.note))
                 }
                 run { Spacer(Modifier.height(if (low) 2.dp else 4.dp)); T("You", Type.caption, Modifier.clearAndSetSemantics {}, color = if (you) G.ink else G.inkDim, weight = if (you) FontWeight.SemiBold else null) }
             }

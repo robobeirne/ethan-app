@@ -1,5 +1,12 @@
 package app.aurora.touch
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Shape
@@ -89,8 +96,10 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
         val pull = nav.drag.at
         nav.drag.at = 0f
         away.dropLast(1).forEach(::drop)
+        val under = mutableListOf<Sheet>()
         away.lastOrNull()?.let { s ->
-            if (fresh.isNotEmpty()) drop(s) else {
+            // A page that another takes the place of stays where it is until that one has come over it.
+            if (fresh.isNotEmpty()) { s.leaving = true; under += s } else {
                 s.leaving = true
                 s.fades = nav.jumped
                 scope.launch {
@@ -101,12 +110,13 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
             }
         }
         val lift = Lift.take()
-        if (fresh.isNotEmpty()) sheets.filter { it.leaving }.forEach(::drop)
+        // One still on its way out goes on under the new page. Only the very page that is opened again gives up its place at once: what it holds is kept once.
+        fresh.forEachIndexed { i, p -> sheets.filter { it.leaving && it.depth == same + i && it.page == p }.forEach { under -= it; drop(it) } }
         fresh.forEachIndexed { i, p ->
             val top = i == fresh.lastIndex
             val s = Sheet(same + i, p, if (top) 1f else 0f, lift.takeIf { top && it?.rect() != null })
             sheets += s
-            if (top) scope.launch { s.out.animateTo(0f, Motion.page(still)) }
+            if (top) scope.launch { s.out.animateTo(0f, Motion.page(still)); under.forEach(::drop) }
         }
     }
     val top = sheets.lastOrNull { !it.leaving }
@@ -121,10 +131,10 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
     /** How far what lies under sheet number [i] is uncovered: 1 when nothing covers it. */
     fun clear(i: Int): Float = if (i >= sheets.size) 1f else minOf(outOf(sheets[i]), clear(i + 1))
     @Composable
-    fun Layer(i: Int, leaving: Boolean, content: @Composable () -> Unit) {
+    fun Layer(i: Int, leaving: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         val covered = leaving || open.size > i
         Box(
-            Modifier.fillMaxSize().graphicsLayer {
+            modifier.fillMaxSize().graphicsLayer {
                 val c = clear(i)
                 alpha = when { c <= 0f -> 0f; still -> 1f; else -> 0.45f + 0.55f * c }
                 // Fully covered, it lies still: moved aside it would reach under the tablet's rail and take the rail's taps.
@@ -133,12 +143,16 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
         ) { content() }
     }
     Box(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { root = it.positionInRoot() }) {
-        Layer(0, false, base)
+        Layer(0, false, content = base)
         // Four deep is enough to go back through at once; older ones come back from what they saved.
         sheets.toList().forEachIndexed { i, s ->
             if (i >= sheets.size - 4) key(s.depth, s.page, s) {
                 // A film and a game have the room dark, whatever the look: each page wears its own colours while it moves.
-                Wear(if (s.page.dark) Look.stage else Look.now) { Layer(i + 1, s.leaving) {
+                // A page on its way out is a picture and no more: it is drawn over the page under it, but lies below it for the finger,
+                // so the first tap after Back is taken by what is seen coming.
+                val shot = rememberGraphicsLayer()
+                val parting = if (s.leaving) Modifier.zIndex(-1f).drawWithContent { outOf(s); shot.record { this@drawWithContent.drawContent() } } else Modifier
+                Wear(if (s.page.dark) Look.stage else Look.now) { Layer(i + 1, s.leaving, parting) {
                     val aloft = remember(s) { derivedStateOf { flies(s) } }
                     if (s.lift != null) LaunchedEffect(s) { s.landing.aloft = { aloft.value }; s.lift.away = { aloft.value } }
                     Box(
@@ -155,7 +169,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                                 }
                                 else -> { translationX = o * size.width; shadowElevation = 24f * density * (1f - o) }
                             }
-                        }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+                        }.pointerInput(s.leaving) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(if (s.leaving) PointerEventPass.Initial else PointerEventPass.Main); if (s.leaving) e.changes.forEach { it.consume() } } } },
                     ) {
                         // The ground comes up first, then the picture crosses it, then the words.
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (aloft.value) ((1f - outOf(s)) * 2.4f).coerceIn(0f, 1f) else 1f }.background(G.ground)) { if (s.lift != null && aloft.value) Sky(follow = true) }
@@ -165,6 +179,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                         }
                     }
                 } }
+                if (s.leaving) Spacer(Modifier.fillMaxSize().drawBehind { outOf(s); drawLayer(shot) })
             }
         }
     }

@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.SectionTab
 import app.aurora.touch.design.Headed
@@ -120,12 +121,7 @@ fun LibraryScreen(kind: String, width: Int) {
             else -> tab = t.id
         }
     }
-    val parts: @Composable () -> Unit = { ChipRow(gap = 4) { 
-        val (doors, own) = tabs.partition { it.opens == LibraryTabs.Opens.Page }
-        own.forEach { t -> SectionTab(t.label, t.id == tab) { choose(t) } }
-        // These open a page of their own, so they are no tabs: words with an arrow.
-        doors.forEach { t -> app.aurora.touch.design.TabLink(t.label) { choose(t) } }
-    } }
+    val parts: @Composable () -> Unit = { FittingTabs(tabs, tab, choose) }
     SystemBack(tab != LibraryTabs.HOME && nav.pages.isEmpty(), remember { BackDrag() }) { tab = LibraryTabs.HOME }
     SkyBox(follow = tab == LibraryTabs.HOME) {
         if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width) { OverHead(word, parts) }
@@ -138,6 +134,34 @@ fun LibraryScreen(kind: String, width: Int) {
                 }
             }
         } }
+    }
+}
+
+/** How many of [widths], each with [gap] after it, stand in [room] beside a last one of [more]. All of them where all fit. */
+internal fun fitting(widths: List<Float>, gap: Float, room: Float, more: Float): Int {
+    if (widths.sum() + gap * (widths.size - 1) <= room) return widths.size
+    var used = more; var n = 0
+    for (w in widths) { if (used + w + gap > room) break; used += w + gap; n++ }
+    return n.coerceAtLeast(1)
+}
+
+/** The parts of a library page. Where they do not all fit, those that do stand on the line and the others behind More, which says the open one's name when it is among them. */
+@Composable
+private fun FittingTabs(tabs: List<LibraryTabs.Tab>, tab: String, choose: (LibraryTabs.Tab) -> Unit) {
+    val (doors, own) = remember(tabs) { tabs.partition { it.opens == LibraryTabs.Opens.Page } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val say = androidx.compose.ui.text.rememberTextMeasurer(); val d = androidx.compose.ui.platform.LocalDensity.current; val style = Type.title
+        val room = with(d) { maxWidth.toPx() - G.gutter.toPx() * 2 }
+        val all = own + doors
+        fun wide(s: String, extra: Int) = say.measure(s, style, maxLines = 1).size.width + with(d) { extra.dp.toPx() }
+        val n = remember(all, room, style, d) { fitting(all.map { wide(it.label, if (it in doors) 36 else 8) }, with(d) { 4.dp.toPx() }, room, wide(own.maxBy { it.label.length }.label, 32)) }
+        var open by remember { mutableStateOf(false) }
+        val rest = all.drop(n)
+        ChipRow(gap = 4) {
+            all.take(n).forEach { t -> if (t in doors) app.aurora.touch.design.TabLink(t.label) { choose(t) } else SectionTab(t.label, t.id == tab) { choose(t) } }
+            if (rest.isNotEmpty()) SectionTab(rest.firstOrNull { it.id == tab }?.label ?: "More", rest.any { it.id == tab }, opens = true) { open = true }
+        }
+        ChoiceSheet(if (open) "More" else null, rest.map { it to it.label }, rest.firstOrNull { it.id == tab }, choose, icon = null) { open = false }
     }
 }
 
@@ -238,13 +262,14 @@ private fun AllGrid(kind: String, width: Int) {
     }.let { p -> if (start == 0) p else p.from(start) { from, count -> env.catalog.query(asked.copy(seek = from.takeIf { it > 0 }, limit = count)).items } }
     Column(Modifier.fillMaxSize()) {
         FilterChips(f, sorts) { if (it != f) letter = null; f = it }
-        Row(Modifier.weight(1f).fillMaxWidth()) {
+        // The letters lie on the page's margin, over the posters' edge: the posters keep the size they had.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             val strip = letters.size > 1
-            Box(Modifier.weight(1f)) {
-                PagedGrid(pager, if (strip) width - STRIP else width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, caption = { gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
+            Box(Modifier.fillMaxSize()) {
+                PagedGrid(pager, width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, caption = { gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
                     empty = if (f.activeCount > 0) "Nothing matches" to "No ${if (kind == MOVIES) "films" else "series"} on your server fit these filters. Take one off to see more." else "Nothing here" to "Silo returned no titles.")
             }
-            if (strip) LetterStrip(letters, letter ?: letters.first().letter) { letter = it.letter }
+            if (strip) Box(Modifier.align(Alignment.CenterEnd)) { LetterStrip(letters, letter ?: letters.first().letter) { letter = it.letter } }
         }
     }
 }

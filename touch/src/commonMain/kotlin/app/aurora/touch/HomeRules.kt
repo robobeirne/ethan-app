@@ -13,6 +13,7 @@ import app.aurora.silo.discover.isForeign
 
 const val CW_FILMS = "cw-films"
 const val CW_SERIES = "cw-series"
+const val CW_ALL = "cw-all"
 
 /**
  * Continue Watching split into films and series, then one Trending row and one Recently Added row,
@@ -52,6 +53,12 @@ private fun isTrending(s: HomeSection) = s.sectionType.startsWith("trending") ||
 
 private fun isRecentlyAdded(s: HomeSection) = s.sectionType == "recently_added" || s.sectionType == "new_to_library" ||
     Regex("^(recently added|just added|new on (your )?server)", RegexOption.IGNORE_CASE).containsMatchIn(s.title.trim())
+
+/** The rows of what was begun as one: the last watched first, then what comes next in a series. */
+fun oneRow(begun: List<HomeSection>): HomeSection {
+    val (started, next) = begun.flatMap { it.items }.distinctBy { it.id }.partition { it.progress != null || !it.progressUpdatedAt.isNullOrBlank() }
+    return HomeSection(CW_ALL, "Continue Watching", "continue_watching", items = Continue.recentFirst(started) + next)
+}
 
 /** Silo's For You rows after the rows that resume and the first row after them, skipping names Home already shows. */
 fun withServerRows(sections: List<HomeSection>, rows: List<RecommendationRow>): List<HomeSection> {

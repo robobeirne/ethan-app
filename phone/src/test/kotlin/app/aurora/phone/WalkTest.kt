@@ -64,7 +64,7 @@ abstract class WalkBase {
         // The tab strip: All lists every film with a sort to change.
         rule.onNodeWithText("All films").performClick()
         waitFor("Sort: Added to server")
-        rule.onNodeWithText("Best of").performScrollTo().performClick()
+        rule.part("Best of")
         waitFor("IMDb")
         rule.onAllNodesWithText("Series").onFirst().performClick()
         waitFor("Genres")
@@ -74,7 +74,7 @@ abstract class WalkBase {
         intoDemo()
         rule.onAllNodesWithText("Films").onFirst().performClick()
         waitFor("Genres")
-        rule.onNodeWithText("Sagas").performScrollTo().performClick()
+        rule.part("Sagas")
         waitFor("on your server")
         rule.onAllNodes(hasText("watched", substring = true)).onFirst().performClick()
         waitFor("Saga ·")
@@ -109,8 +109,8 @@ abstract class WalkBase {
         waitFor("Nothing new.")
         rule.onAllNodesWithText("History").onFirst().performClick()
         waitFor("Dec")
-        rule.onNodeWithText("Hidden").performClick()
-        waitFor("Nothing hidden")
+        rule.onNodeWithText("Not interested").performClick()
+        waitFor("Nothing marked Not interested")
     }
 
     @Test fun titlePageRatesAndOpensItsSections() {
@@ -138,7 +138,7 @@ abstract class WalkBase {
         rule.onNodeWithText("The Lounge").performScrollTo().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true), 10_000)
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Movie Night.", substring = true)).performScrollTo().performClick()
-        waitFor("VS")
+        waitFor("Pick as the winner")
         // Seven matches settle eight films: always pick the first.
         repeat(7) {
             rule.waitUntilAtLeastOneExists(hasContentDescription("Pick as the winner", substring = true), 10_000)

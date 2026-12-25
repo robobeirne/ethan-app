@@ -349,7 +349,7 @@ fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?,
     if (title == null) return
     LowSheet(onClose, androidx.compose.material3.rememberModalBottomSheetState(), beside = true) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-            T(title.substringBefore('\n'), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if ('\n' in title) 0.dp else 8.dp).semantics { heading() }, maxLines = 3)
+            T(title.substringBefore('\n'), Type.sheet, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if ('\n' in title) 0.dp else 8.dp).semantics { heading() }, maxLines = 3)
             if ('\n' in title) T(title.substringAfter('\n'), Type.meta, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 items(options, key = { it.second }) { (k, label) ->
@@ -426,19 +426,60 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
         value = null
         if (held.isNotEmpty()) value = try { env.catalog.query(f.toQuery(foreignApart = true).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }
+    val clear = { onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade)) }
+    if (windowWide() < 600) { PhoneFilters(sort, parts, held, count?.let { countWords(it, f.type) }, open, { open = it }, clear); return }
     Column(Modifier.padding(bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChipRow(Modifier.weight(1f)) { (held + sort + (parts - held.toSet())).forEach { p -> androidx.compose.runtime.key(p.id) { FilterChip(p, open == p.id) { open = if (it) p.id else null } } } }
             if (held.isNotEmpty()) Box(
                 Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
-                    onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade))
+                    clear()
                 }.semantics { contentDescription = "Clear filters" }.padding(start = 12.dp, end = G.gutter), contentAlignment = Alignment.Center,
-            ) { T("Clear", Type.label, color = G.lit(G.accent), maxLines = 1) }
+            ) { T("Clear", Type.label, color = G.ink, weight = FontWeight.Bold, maxLines = 1) }
         }
         if (held.isNotEmpty()) Box(Modifier.heightIn(min = 24.dp).padding(horizontal = G.gutter).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
             count?.let { n -> T(countWords(n, f.type), Type.meta, maxLines = 1) }
         }
     }
+}
+
+/**
+ * The same on a phone, where five chips never fitted: the order, and one door to all filters with how many are in force.
+ * Those stand under it, each with its cross, and Clear after the last. Nothing is cut at the edge.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PhoneFilters(sort: FilterPart<*>, parts: List<FilterPart<*>>, held: List<FilterPart<*>>, count: String?, open: String?, onOpen: (String?) -> Unit, onClear: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = G.gutter, end = G.gutter, bottom = 8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(sort, open == sort.id) { onOpen(if (it) sort.id else null) }
+            Chip(if (held.isEmpty()) "Filters" else "Filters, ${held.size} on", selected = held.isNotEmpty(), opens = true) { onOpen("all") }
+        }
+        if (held.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            held.forEach { p -> androidx.compose.runtime.key(p.id) { FilterChip(p, open == p.id) { onOpen(if (it) p.id else null) } } }
+            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClear).semantics { contentDescription = "Clear filters" }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                T("Clear", Type.label, color = G.ink, weight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+        if (held.isNotEmpty()) Box(Modifier.heightIn(min = 24.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) { count?.let { T(it, Type.meta, maxLines = 1) } }
+    }
+    if (open == "all") LowSheet({ onOpen(null) }) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+            T("Filters", Type.sheet, Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 4.dp).semantics { heading() })
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) { parts.forEach { p -> FilterGroup(p) } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                app.aurora.touch.design.PillButton(if (held.isNotEmpty() && count != null) "Show $count" else "Show titles", primary = true, onClick = { onOpen(null) })
+                if (held.isNotEmpty()) PlainButton("Clear all") { onClear() }
+            }
+        }
+    }
+}
+
+/** One filter with all it offers, to pick from in place. */
+@Composable
+private fun <K> FilterGroup(p: FilterPart<K>) {
+    T(p.title, Type.title, Modifier.padding(top = 12.dp).semantics { heading() })
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { p.options.forEach { (k, word) -> Chip(word, selected = k == p.now) { p.pick(k) } } }
 }
 
 /** "42 films", "1 series", "7 titles". */
@@ -464,7 +505,7 @@ private fun <K> ChoiceMenu(open: Boolean, title: String, options: List<Pair<K, S
     val columns = ((options.size + rows - 1) / rows).coerceIn(1, 3)
     val deep = (options.size + columns - 1) / columns
     androidx.compose.material3.DropdownMenu(open, onClose, containerColor = G.surface, shape = RoundedCornerShape(G.rPanel)) {
-        T(title, Type.label, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() }, color = G.inkDim)
+        T(title, Type.sheet, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() })
         Row(Modifier.padding(horizontal = 8.dp)) {
             options.chunked(deep).forEach { line -> Column(Modifier.width(if (columns == 1) 264.dp else 200.dp)) {
                 line.forEach { (k, word) ->
@@ -479,8 +520,8 @@ private fun <K> ChoiceMenu(open: Boolean, title: String, options: List<Pair<K, S
     }
 }
 
-/** The width of [LetterStrip], as wide as a thumb needs. */
-internal const val STRIP = 48
+/** How far in from the page's edge a finger finds [LetterStrip]: its margin, where the letters stand, and as much again of the posters' edge. */
+internal const val STRIP = 32
 
 /**
  * The letters of a list sorted A to Z, down its right edge. A finger laid on it and drawn along it names the
@@ -521,7 +562,7 @@ internal fun LetterStrip(letters: List<app.aurora.silo.Letter>, now: String?, on
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 1f)) {
                 Column(Modifier.clearAndSetSemantics {}) { letters.forEachIndexed { i, l ->
                     val on = i == (held ?: at)
-                    Box(Modifier.width(STRIP.dp).height(each), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(start = STRIP.dp - G.gutter).width(G.gutter).height(each), contentAlignment = Alignment.Center) {
                         if (i % step == 0 || on) T(l.letter, Type.caption, color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                         else if (i % step == step / 2) Box(Modifier.size(4.dp).clip(CircleShape).background(G.muted))
                     }

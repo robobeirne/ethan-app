@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading
@@ -67,12 +68,18 @@ internal val tileShape: RoundedCornerShape
 
 /** A strip of tiles under a heading with its count, as the TV draws its strips. */
 @Composable
-fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp to 90.dp, onAll: (() -> Unit)? = null, tile: @Composable (T) -> Unit) {
+fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp to 90.dp, onAll: (() -> Unit)? = null, /** Words at the end of the name's line, and where they lead. */ end: Pair<String, () -> Unit>? = null, tile: @Composable (T) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
-        Row(Modifier.padding(horizontal = G.gutter)) {
-            T(title, Type.lead, Modifier.alignByBaseline().semantics { heading() })
-            Gap(w = 8.dp)
-            T("${items.size}", Type.meta, Modifier.alignByBaseline(), color = G.muted)
+        Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f)) {
+                T(title, Type.lead, Modifier.weight(1f, fill = false).alignByBaseline().semantics { heading() })
+                Gap(w = 8.dp)
+                T("${items.size}", Type.meta, Modifier.alignByBaseline(), color = G.muted)
+            }
+            if (end != null) Row(Modifier.heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = end.second).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(end.first, Type.label, color = G.ink, weight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                Icon(Icons.chevronRight, null, Modifier.size(18.dp), tint = G.ink)
+            }
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -103,20 +110,19 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, onOpen: (Door) -> 
 @Composable
 fun DoorTile(d: Door, word: String, modifier: Modifier, onClick: () -> Unit) {
     val env = LocalEnv.current
-    // In a look with colours of its own a tile takes its dark side from its own picture, held to them. On paper the plate is a pale wash and the word is ink.
+    // In a look with colours of its own each kind takes one of them, so neighbours differ. On paper the plate is a pale wash and the word is ink.
     val url = env.catalog.imageUrl(d.art) ?: d.art
-    var mood by remember(url) { mutableStateOf(seenOf(url)?.mood) }
     val light = G.light
-    val tint = G.tone(if (G.ranged) mood ?: Color(d.tint) else Color(d.tint))
-    val plate = if (light) lerp(G.surface, tint, 0.24f) else lerp(Color.Black, tint, 0.42f)
+    val tint = G.kind(Color(d.tint))
+    val plate = if (light) lerp(G.surface, tint, 0.24f) else lerp(Color.Black, tint, if (G.ranged) 0.66f else 0.42f)
     // Plate, picture and shade are one layer before the corners are cut: cut one by one, the picture's dark edge shows under a pale plate.
     Box(modifier.clip(tileShape).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.background(plate).tap("${d.name}, $word", null, onClick)) {
         if (d.art != null) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.66f)) {
-            Art(url, d.name, Modifier.fillMaxSize(), placeholder = Color.Transparent, onSeen = { s -> s.mood?.let { mood = it } })
+            Art(url, d.name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to plate, 0.5f to plate.copy(alpha = 0.35f), 1f to plate.copy(alpha = 0f))))
         }
         // The word never lies on the bright part of the picture.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (light) 0.28f else 0.35f) to plate.copy(alpha = 0f), (if (light) 0.66f else 1f) to plate.copy(alpha = if (light) 0.94f else 0.8f), 1f to plate.copy(alpha = if (light) 1f else 0.8f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (light) 0.42f else 0.35f) to plate.copy(alpha = 0f), (if (light) 0.72f else 1f) to plate.copy(alpha = if (light) 0.92f else 0.8f), 1f to plate.copy(alpha = if (light) 1f else 0.8f))))
         T(d.name, Type.tile, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), color = if (light) G.ink else Color.White, maxLines = 2, shadow = !light)
     }
 }
@@ -192,7 +198,8 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), tall: Bo
                 fan.reversed().forEachIndexed { i, s ->
                     val at = fan.size - 1 - i
                     val item = s.item!!
-                    Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title,
+                    // What shows behind the front poster is a strip of a picture without lettering: a poster there would show half a name.
+                    Art(env.catalog.imageUrl(if (at == 0) item.posterUrl ?: item.seriesPosterUrl else item.backdropUrl ?: item.seriesBackdropUrl ?: item.posterUrl), item.title,
                         Modifier.align(Alignment.CenterStart).offset(x = 22.dp * at).size(56.dp, 84.dp).clip(RoundedCornerShape(G.rSmall)))
                 }
             }
@@ -217,13 +224,13 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), tall: Bo
 @Composable
 private fun TallSaga(r: SagaRoad, tint: Color, countdown: String?, lift: app.aurora.touch.design.Lift, modifier: Modifier, onClick: () -> Unit) {
     val env = LocalEnv.current
-    val owned = (listOfNotNull(r.next) + r.stops.filter { it.owned }).distinctBy { it.item!!.id }.take(5)
+    val owned = (listOfNotNull(r.next) + r.stops.filter { it.owned }).distinctBy { it.item!!.id }.take(3)
     Column(modifier.lifts(lift).clip(tileShape).background(Brush.verticalGradient(listOf(G.wash(tint, 0.34f), G.surface))).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick).padding(12.dp)) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val gap = 8.dp
-            // Three posters fill the width; more of them move closer together.
+            // Three posters fill the width, each one whole: a poster half behind another shows half a name.
             val w = (maxWidth - gap * 2) / 3
-            val step = if (owned.size <= 3) w + gap else (maxWidth - w) / (owned.size - 1)
+            val step = w + gap
             Lifted(lift, Modifier.fillMaxWidth().height(w * 1.5f), RoundedCornerShape(G.rSmall)) {
                 owned.withIndex().reversed().forEach { (i, s) ->
                     val item = s.item!!

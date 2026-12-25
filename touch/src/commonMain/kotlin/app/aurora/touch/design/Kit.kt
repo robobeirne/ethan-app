@@ -208,7 +208,9 @@ private val faces = listOf(0xFFB93A1E, 0xFF0E7C7B, 0xFF9A5B00, 0xFF7D5BA6, 0xFF2
 fun Face(name: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val n = name.orEmpty()
     val style = when { size >= 80.dp -> Type.display; size >= 52.dp -> Type.headline; else -> Type.title }
-    Box(modifier.size(size).clip(G.pill).background(G.tone(faces[(n.hashCode() and 0x7fffffff) % faces.size])), contentAlignment = Alignment.Center) {
+    // A ring in the look's own colour, so a face belongs to the room and never sinks into its ground.
+    val ring = if (G.bare || G.mono || G.scene == app.aurora.silo.look.Scene.Aurora) Modifier else Modifier.border(if (size >= 80.dp) 4.dp else 2.dp, if (G.light) G.accent else androidx.compose.ui.graphics.lerp(G.accent, Color.White, 0.25f), G.pill)
+    Box(modifier.size(size).clip(G.pill).then(ring).background(G.tone(faces[(n.hashCode() and 0x7fffffff) % faces.size])), contentAlignment = Alignment.Center) {
         T(n.take(1).uppercase().ifBlank { "?" }, style, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -408,7 +410,7 @@ fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Mo
 @Composable
 fun RowHead(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-        T(app.aurora.silo.look.RowNames.plain(title), Type.leadOf(title), Modifier.weight(1f).semantics { heading() }, maxLines = 2)
+        T(app.aurora.silo.look.RowNames.plain(title), Type.lead, Modifier.weight(1f).semantics { heading() }, maxLines = 2)
         if (onSeeAll != null) Box(Modifier.heightIn(min = 48.dp).combinedClickable(onClick = onSeeAll, role = Role.Button).semantics { contentDescription = "See all, $title" }.padding(start = 12.dp), contentAlignment = Alignment.Center) { T("See all", Type.label, color = G.inkDim) }
     }
 }

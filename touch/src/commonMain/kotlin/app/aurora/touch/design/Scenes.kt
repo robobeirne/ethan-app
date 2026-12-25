@@ -80,7 +80,10 @@ object SceneArt {
                 val w = full.width / density; val h = full.height / density
                 val all = Scenery.of(scene, w, h, part)
                 // A hand's screen shows more ground between the cards than the television does, and space is full of light.
-                if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); marks(all.drop(4)) } else marks(all)
+                // On a phone the bar lies where the new world's edge would rise, so it stays away there.
+                if (scene == Scene.Space && part.ground) { marks(all.take(1)); marks(nebula(w, h)); if (w >= 600f) marks(all.drop(4)) }
+                else if (scene == Scene.Blinds && part.ground) { marks(all.take(1)); marks(slats(w, h)) }
+                else marks(all)
             }
         }
         return art
@@ -93,7 +96,19 @@ private fun nebula(w: Float, h: Float): List<Mark> = buildList {
     add(Mark.Glow(w * 0.10f, h * 0.10f, m * 0.52f, 0x8C5B2FD6)); add(Mark.Glow(w * 0.92f, h * 0.30f, m * 0.46f, 0x73B5308F))
     add(Mark.Glow(w * 0.42f, h * 0.40f, m * 0.34f, 0x4D2F6BFF)); add(Mark.Glow(w * 0.06f, h * 0.74f, m * 0.42f, 0x6B148F9A)); add(Mark.Glow(w * 0.86f, h * 0.80f, m * 0.34f, 0x594A2BC4))
     val r = kotlin.random.Random(41)
-    repeat(110) { i -> add(Mark.Dot(w * r.nextFloat(), h * r.nextFloat(), 0.6f + (i % 5) * 0.28f, if (i % 7 == 0) 0xE6CFF7FF else if (i % 5 == 0) 0xD9FFE9C9 else 0x99FFFFFF)) }
+    // No star stands behind words: not where the rows' names are at the left, nor beside the big picture of a wide page.
+    fun read(x: Float, y: Float) = y > 0.16f && (x < 0.62f || w >= 600f && y in 0.30f..0.74f)
+    repeat(190) { i -> val x = r.nextFloat(); val y = r.nextFloat(); if (!read(x, y)) add(Mark.Dot(w * x, h * y, 0.6f + (i % 5) * 0.28f, if (i % 7 == 0) 0xE6CFF7FF else if (i % 5 == 0) 0xD9FFE9C9 else 0x99FFFFFF)) }
+}
+
+/** The light of a window on a wall in Noir: seven clean slats leaning from the top right corner, each with sharp edges, thinner the further they fall. */
+private fun slats(w: Float, h: Float): List<Mark> = buildList {
+    val m = minOf(w, h); val step = m * 0.075f
+    repeat(7) { i ->
+        val y = m * 0.05f + i * step; val deep = step * 0.46f; val fall = m * 0.20f; val x0 = w - m * (0.72f - i * 0.03f)
+        val a = 0x26 - i * 4
+        add(Mark.Run(x0, 0f, w, 0f, listOf(0f to 0x00FFFFFFL, 0.55f to ((a.toLong() shl 24) or 0xFFFFFF), 1f to ((a.toLong() shl 24) or 0xFFFFFF)), "M$x0 ${y + fall}L$w ${y}L$w ${y + deep}L$x0 ${y + deep + fall}Z"))
+    }
 }
 
 /** Draws [marks], whose numbers are in dp. */

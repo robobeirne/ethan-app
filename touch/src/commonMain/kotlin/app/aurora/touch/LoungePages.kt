@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.blur
 import app.aurora.touch.design.Headed
@@ -155,7 +157,7 @@ private fun MovieNightPage(width: Int) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
                     Art(env.catalog.imageUrl(champion.backdropUrl), champion.title, Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xCC000000))))
-                    MarqueeText("Tonight's winner", 28.sp, Modifier.align(Alignment.BottomStart).padding(12.dp), color = G.accent, shadow = true)
+                    MarqueeText("Tonight's winner", 28.sp, Modifier.align(Alignment.BottomStart).padding(12.dp), color = Color.White, shadow = true)
                 }
                 Gap(h = 12.dp)
                 T(champion.title, Type.headline, maxLines = 2)
@@ -173,7 +175,7 @@ private fun MovieNightPage(width: Int) {
             }
             else -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    T(b.round, Type.label, Modifier.weight(1f), color = G.lit(G.accent))
+                    T(b.round, Type.label, Modifier.weight(1f), color = G.inkDim)
                     // One pip for each match: played, this one, still to come.
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         repeat(b.matches) { m ->
@@ -183,15 +185,14 @@ private fun MovieNightPage(width: Int) {
                 }
                 Gap(h = 12.dp)
                 val pair = b.pair ?: return@LoungePage
-                if (isWide(width)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val large = width >= 840 && windowHigh() >= 600
-                    Contender(pair.first, Modifier.weight(1f), large) { Lounge.night = b.pick(true) }
-                    MarqueeText("VS", 40.sp, Modifier.width(64.dp), color = G.lit(G.accent), align = TextAlign.Center)
-                    Contender(pair.second, Modifier.weight(1f), large) { Lounge.night = b.pick(false) }
-                } else Column {
-                    Contender(pair.first, Modifier.fillMaxWidth()) { Lounge.night = b.pick(true) }
-                    MarqueeText("VS", 28.sp, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = G.lit(G.accent), align = TextAlign.Center)
-                    Contender(pair.second, Modifier.fillMaxWidth()) { Lounge.night = b.pick(false) }
+                // Two pictures that meet on a slanted line, as on the Lounge's own card: each half, with the words under it, is a button.
+                val high = if (isWide(width)) (windowHigh() - 330).coerceIn(200, 820) else (windowHigh() - 470).coerceIn(200, 420)
+                Box(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth()) {
+                        Contender(pair.first, high, true, Modifier.weight(1f)) { Lounge.night = b.pick(true) }
+                        Contender(pair.second, high, false, Modifier.weight(1f)) { Lounge.night = b.pick(false) }
+                    }
+                    MarqueeText("VS", Type.display.fontSize, Modifier.fillMaxWidth().padding(top = (high / 2 - if (isWide(width)) 32 else 24).dp).clearAndSetSemantics {}, color = Color.White, align = TextAlign.Center, shadow = true)
                 }
                 Gap(h = 16.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,34 +204,30 @@ private fun MovieNightPage(width: Int) {
     }
 }
 
-@Composable
-private fun Contender(item: Item, modifier: Modifier, large: Boolean = false, onPick: () -> Unit) {
-    val env = LocalEnv.current
-    // On a tablet the two posters are the page: as high as the window lets them stand, the words on the film's own picture under them.
-    if (large) {
-        Column(modifier.tap("${item.title}. Pick as the winner", null, onPick)) {
-            val high = (windowHigh() - 336).coerceIn(300, 900)
-            Box(Modifier.fillMaxWidth().height(high.dp).clip(RoundedCornerShape(G.rPanel))) {
-                Art(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), "", Modifier.fillMaxSize().blur(if (app.aurora.touch.design.canFrost) 24.dp else 0.dp))
-                Box(Modifier.fillMaxSize().background(Color(0x59000000)))
-                Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.align(Alignment.Center).padding(vertical = 16.dp).fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(G.rCard)))
-            }
-            Gap(h = 12.dp)
-            T(item.title, Type.headline, maxLines = 1)
-            T(listOfNotNull(item.year?.toString(), minutes(item), item.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() }, item.ratingImdb?.let { "$it IMDb" }).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
-            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, Modifier.padding(top = 4.dp), maxLines = 1, minLines = 1)
-        }
-        return
+/** Round at the outer side alone. At the inner side it lets the picture reach past the middle, as far as the slanted line leans. */
+private class OuterCorners(private val left: Boolean, private val r: androidx.compose.ui.unit.Dp, private val past: androidx.compose.ui.unit.Dp) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline = with(density) {
+        val c = androidx.compose.ui.geometry.CornerRadius(r.toPx()); val none = androidx.compose.ui.geometry.CornerRadius.Zero; val p = past.toPx()
+        androidx.compose.ui.graphics.Outline.Rounded(if (left) androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width + p, size.height, c, none, none, c)
+        else androidx.compose.ui.geometry.RoundRect(-p, 0f, size.width, size.height, none, c, c, none))
     }
-    Row(modifier.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.12f)).tap("${item.title}. Pick as the winner", null, onPick).padding(8.dp)) {
-        Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
-        Gap(w = 12.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            T(item.title, Type.title, maxLines = 2)
-            T(listOfNotNull(item.year?.toString(), minutes(item)).joinToString(" · "), Type.caption, color = G.inkDim, maxLines = 1)
-            if (item.genres.isNotEmpty()) T(item.genres.take(2).joinToString(" · "), Type.caption, maxLines = 1)
-            RatingsStrip(item, max = 2)
-            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 4, size = 14.sp)
+}
+
+/** One of the two: its half of the picture, [high] dp high and cut on the slant where the other begins, and its name and facts under it. */
+@Composable
+private fun Contender(item: Item, high: Int, left: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    val env = LocalEnv.current
+    val wide = isWide(windowWide())
+    val r = G.rPanel
+    Column(modifier.tap("${item.title}. Pick as the winner", null, onPick)) {
+        Box(Modifier.fillMaxWidth().height(high.dp).clip(OuterCorners(left, r, 40.dp))) {
+            app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize().half(left, if (wide) 40.dp else 20.dp), androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.76f, 0.62f), app.aurora.touch.design.Melt(), grey = G.mono)
+        }
+        Column(Modifier.fillMaxWidth().padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            T(item.title, if (wide) Type.page else Type.tile, maxLines = 2)
+            T(listOfNotNull(item.year?.toString(), minutes(item)).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
+            T(listOfNotNull(item.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() }, item.ratingImdb?.let { "$it IMDb" }?.takeIf { wide }).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
+            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = if (wide) 1 else 3)
         }
     }
 }
@@ -577,7 +574,7 @@ private fun ChannelRow(number: Int, name: String, t: Tuned?, on: Boolean, onClic
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MarqueeText(number.toString(), 20.sp, Modifier.width(28.dp), color = if (on) Color.Black else G.accent)
+        MarqueeText(number.toString(), 20.sp, Modifier.width(28.dp), color = if (on) Color.Black else G.ink)
         MarqueeText(name, 20.sp, Modifier.width(104.dp), color = ink)
         Column(Modifier.weight(1f)) {
             T(t?.now?.item?.title.orEmpty(), Type.label, color = ink, maxLines = 1)
@@ -598,7 +595,7 @@ private fun OnAir(t: Tuned, now: Long, modifier: Modifier, onJoin: () -> Unit) {
             Art(env.catalog.imageUrl(film.backdropUrl), film.title, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000))))
             Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                T("On now, channel ${t.channel.number}: ${t.channel.name}", Type.label, color = G.accent, maxLines = 1, shadow = true)
+                T("On now, channel ${t.channel.number}: ${t.channel.name}", Type.label, color = Color.White, maxLines = 1, shadow = true)
                 T(film.title, Type.headline, maxLines = 2, shadow = true)
             }
         }
@@ -720,7 +717,7 @@ private fun Item.wide(): String? = backdropUrl ?: seriesBackdropUrl
 private fun Item.tall(): String? = posterUrl ?: seriesPosterUrl
 
 /** One card of the year: a colour, a picture behind, the words a screen reader says, and what it shows. */
-private class YearCard(val tint: Color, val art: String?, val spoken: String, val content: @Composable ColumnScope.() -> Unit)
+private class YearCard(val tint: Color, val art: String?, val spoken: String, /** The opening: the year's posters are the page, and its number stands on their foot. */ val wall: List<Item> = emptyList(), val content: @Composable ColumnScope.() -> Unit)
 
 @Composable
 private fun YearPage(width: Int) {
@@ -744,10 +741,14 @@ private fun YearPage(width: Int) {
                 val i = at.coerceIn(0, cards.lastIndex)
                 val card = cards[i]
                 Box(Modifier.fillMaxSize()) {
-                    card.art?.let { Art(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), placeholder = G.ground) }
-                    Box(Modifier.fillMaxSize().background(Color(0xD4101012)))
-                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(card.tint.copy(alpha = 0.5f), Color.Transparent))))
-                    Headed("Your $year", foot = { Column {
+                    if (card.wall.isNotEmpty()) YearWall(card.wall, width)
+                    else {
+                        card.art?.let { Art(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), placeholder = G.ground) }
+                        // The picture is seen: its shade is for the words, deep at their side and thin at the other.
+                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9101012), 1f to Color(if (isWide(width)) 0x40101012 else 0xA6101012))))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x99101012), 0.3f to Color(0x00101012), 0.7f to Color(0x00101012), 1f to Color(0xB3101012))))
+                    }
+                    Headed("Your year", foot = { Column {
                         if (years.size > 1 || year != day0.year) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             (years + day0.year).distinct().sortedDescending().forEach { y -> Chip("$y", selected = y == year) { year = y; at = 0 } }
                         }
@@ -765,7 +766,7 @@ private fun YearPage(width: Int) {
                         Column(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 24.dp)
                                 .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.Center,
+                            verticalArrangement = if (card.wall.isNotEmpty()) Arrangement.Bottom else Arrangement.Center,
                         ) { card.content(this) }
                     } }
                 }
@@ -775,12 +776,12 @@ private fun YearPage(width: Int) {
 }
 
 @Composable
-private fun Kicker(text: String, tint: Color) = T(text, Type.label, color = G.lit(tint))
+private fun Kicker(text: String, tint: Color) = T(text, Type.label, color = Color.White)
 
 @Composable
 private fun BigStat(number: String, label: String, tint: Color, size: Int) {
     Column {
-        MarqueeText(number, size.sp, color = G.lit(tint), shadow = true)
+        MarqueeText(number, size.sp, color = Color.White, shadow = true)
         T(label, Type.caption, color = G.ink)
     }
 }
@@ -847,10 +848,10 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
         out += YearCard(tint, art, spoken) { content(tint) }
     }
     val span = listOfNotNull(r.first, r.latest.takeIf { it?.id != r.first?.id })
-    card(r.latest?.wide(), "$whose ${r.year}. ${plural(r.titles, "title")}.") { tint ->
-        Kicker(if (running) "$whose year so far" else "$whose year", tint)
-        MarqueeText("${r.year}", big.sp, shadow = true)
-        T(plural(r.titles, "title") + (if (span.size == 2) ", from ${span[0].title} to ${span[1].title}." else "."), Type.title, maxLines = 3)
+    // The year is said once, as large as the page lets it be, on the films themselves.
+    out += YearCard(tints[0], null, "$whose ${r.year}. ${plural(r.titles, "title")}.", r.wall.filter { it.tall() != null }.distinctBy { it.tall() }) {
+        MarqueeText("${r.year}", Type.number.fontSize * if (wide) 2.8f else 1.8f, color = Color.White, shadow = true)
+        T(plural(r.titles, "title") + (if (running) " so far" else "") + (if (span.size == 2) ", from ${span[0].title} to ${span[1].title}." else "."), Type.title, color = Color.White, maxLines = 3)
     }
     card(r.first?.wide(), "${plural(r.films, "film")}, ${r.series} series, ${plural(r.filmHours, "hour")} of film.") { tint ->
         Kicker("The numbers", tint)
@@ -927,6 +928,24 @@ private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boole
     return out
 }
 
+/** The year as a wall: its posters from edge to edge, row under row, the foot of it in the dark for the number that stands there. */
+@Composable
+private fun YearWall(items: List<Item>, width: Int) {
+    val env = LocalEnv.current
+    val across = if (width >= 840) 6 else if (isWide(width)) 5 else 3
+    val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value }
+    val rows = kotlin.math.ceil(high / ((width - 4f * (across - 1)) / across * 1.5f + 4f)).toInt().coerceIn(1, 6)
+    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(rows) { y -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Few titles come round again, each row a step further on, so no poster stands over itself.
+                repeat(across) { x -> Art(env.catalog.imageUrl(items[(y * (across + if (items.size % across == 0) 1 else 0) + x) % items.size].tall()), "", Modifier.weight(1f).aspectRatio(2f / 3f)) }
+            } }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB8101012), 0.16f to Color(0x59101012), 0.42f to Color(0x1F101012), 0.72f to Color(0xD1101012), 1f to Color(0xFA101012))))
+    }
+}
+
 @Composable
 private fun WallPoster(item: Item, modifier: Modifier) {
     val env = LocalEnv.current
@@ -998,7 +1017,7 @@ private fun BadgeCell(b: Badge, tint: Color, large: Boolean, modifier: Modifier)
         }
         Gap(h = 8.dp)
         T(b.name, Type.label, maxLines = 2, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
-        T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, maxLines = 1, color = if (b.earned) G.lit(tint) else G.muted)
+        T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, maxLines = 1, color = if (b.earned) G.inkDim else G.muted)
     }
 }
 
@@ -1052,7 +1071,7 @@ private fun TonightPage(width: Int) {
             else {
                 val picture: @Composable (Modifier) -> Unit = { m -> Art(env.catalog.imageUrl(if (pick.isEpisode) pick.seriesBackdropUrl ?: pick.backdropUrl else pick.backdropUrl), pick.title, m.aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rPanel))) }
                 val words: @Composable (Modifier) -> Unit = { m -> Column(m) {
-                T(pickReason(pick, cold), Type.label, color = G.accent)
+                T(pickReason(pick, cold), Type.label, color = G.inkDim)
                 T(pick.title, Type.headline, maxLines = 2)
                 MetaLine(pick)
                 RatingsStrip(pick, Modifier.padding(top = 8.dp), max = 3)
