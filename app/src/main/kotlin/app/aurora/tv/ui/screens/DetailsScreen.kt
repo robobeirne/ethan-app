@@ -689,12 +689,12 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
 }
 
 /** The episode as it stands once the whole series has been marked. Null: as the server has it. */
-private fun Item.marked(on: Boolean?): Item =
+internal fun Item.marked(on: Boolean?): Item =
     if (on == null || (played == on && progress == null)) this
     else copy(userState = (userState ?: app.aurora.silo.UserState()).copy(played = on), userData = userData?.copy(played = on), positionSeconds = 0.0)
 
 /** "Episode 4, Lost bearings, 48 minutes, watched". */
-private fun spokenEpisode(e: Item): String = listOfNotNull("Episode ${e.episodeNumber ?: ""}".trim(), e.title, runtimeText(e.totalSeconds).ifBlank { null },
+internal fun spokenEpisode(e: Item): String = listOfNotNull("Episode ${e.episodeNumber ?: ""}".trim(), e.title, runtimeText(e.totalSeconds).ifBlank { null },
     when { e.progress != null -> "${((e.progress ?: 0f) * 100).toInt()}% watched"; e.played -> "watched"; else -> null }).joinToString(", ")
 
 @Composable

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +47,11 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -66,7 +70,6 @@ import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
-import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.ui.components.TitleCard
 import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.screens.COLOURS
@@ -89,13 +92,22 @@ internal val ROW_BLEED = 12.dp
 /** The share of the screen a sheet covers. Subtitles are drawn clear of it. */
 internal const val SHEET_SHARE = 0.66f
 
+/** From a quarter down the screen to its foot. */
+private val SHEET_SHADE = 390.dp
+/** Dark soon enough for the headings of a sheet and still without an edge: it starts at nothing, and so does its slope. */
+private fun sheetShade(c: Color, steps: Int = 24): Brush = Brush.verticalGradient(*Array(steps + 1) { i ->
+    val t = i / steps.toFloat()
+    val x = (1f - t).let { 1f - it * it * it * it }
+    t to c.copy(alpha = 0.97f * x * x * (3 - 2 * x))
+})
+
 @Composable
 internal fun PlayerSheet(height: Dp? = null, bleed: Dp = 0.dp, lift: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        // The film's foot darkens into the sheet, so its edge is a fold in the light and not a line.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((height ?: 260.dp) + 56.dp).background(Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 0.05f to G.ground.copy(alpha = 0.10f), 0.12f to G.ground.copy(alpha = 0.44f), 0.20f to G.ground.copy(alpha = 0.78f), 0.32f to G.ground.copy(alpha = 0.92f), 1f to G.ground.copy(alpha = 0.98f))))
+        // One fall of the light from the middle of the film to its foot, with no line anywhere in it.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SHEET_SHADE).background(sheetShade(G.ground)))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier)
-            .padding(start = G.safeX - bleed, end = G.safeX - bleed, bottom = G.safeBottom + lift), content = content)
+            .padding(start = G.contentX - bleed, end = G.safeX - bleed, bottom = G.safeBottom + lift), content = content)
     }
 }
 
@@ -112,10 +124,12 @@ internal fun Modifier.meltsAtFoot(state: LazyListState): Modifier = graphicsLaye
 @Composable
 internal fun SheetRow(
     label: String, detail: String = "", chosen: Boolean = false, value: String? = null, opens: Boolean = false, icon: ImageVector? = null,
+    /** Its choices stand beside it: it stays marked while the focus is among them. */
+    open: Boolean = false,
     fr: FocusRequester? = null, spoken: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
     Focusable(onClick, modifier.fillMaxWidth(), RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).heightIn(min = 40.dp).padding(horizontal = ROW_BLEED, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(if (f) G.focus else if (open) G.fill(0.16f) else Color.Transparent).heightIn(min = 40.dp).padding(horizontal = ROW_BLEED, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T(label, Type.label, color = if (f) G.onFocus else G.ink, maxLines = if (detail.isEmpty()) 2 else 1)
                 if (detail.isNotEmpty()) T(detail, Type.caption, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)
@@ -244,9 +258,13 @@ internal val SHEET_H = 306.dp
 /** Track titles that mark a described-video mix. Silo has no flag for it, so the name decides. */
 private val AUDIO_DESCRIPTION = Regex("""\b(audio[ -]?descri|described video|descriptive|AD)\b""", RegexOption.IGNORE_CASE)
 
-/** The parts of the Playback sheet, in the order they are listed. */
-enum class PlaybackPart(val label: String) {
-    Speed("Speed"), Sound("Voices"), Quality("Quality"), Picture("Picture"), Version("Version"), Next("Autoplay"), Sleep("Sleep timer"), Stream("Stream"), Report("Report")
+/** The time most people set, in minutes. */
+private const val SLEEP_USUAL = 30
+
+/** The parts of the Playback sheet, in the order they are listed. [asks] stands over the choices of each. */
+enum class PlaybackPart(val label: String, val asks: String) {
+    Speed("Speed", "How fast"), Sound("Voices", "How speech sounds"), Quality("Quality", "How sharp"), Picture("Picture", "How it fits the screen"), Version("Version", "Which file"),
+    Next("Autoplay", "When the next one starts"), Sleep("Sleep timer", "When to stop"), Stream("Stream", "How it reaches you"), Report("Report", "Something wrong?")
 }
 
 /** What each part of the sheet stands at now, said in a word or two under its name. */
@@ -271,9 +289,8 @@ internal fun playbackValue(
 }
 
 /**
- * Speed, voices, quality, picture, sleep timer and what the stream is doing, under the film. The parts run
- * along the top with what each stands at, so the whole sheet reads at a glance. The part in focus shows its
- * choices below it.
+ * Speed, voices, quality, picture, sleep timer and what the stream is doing, under the film, in the three columns of
+ * the subtitles sheet: the parts with what each stands at, the choices of the part in focus, and what they do.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -287,8 +304,12 @@ internal fun PlaybackPanel(
     /** What the stream carries, in the names on the box. */
     formats: List<String> = emptyList(),
     part: PlaybackPart = PlaybackPart.Speed, onPart: (PlaybackPart) -> Unit = {},
+    /** Focus starts on [part]'s choices, for whoever asked for them by name. Else it starts on the parts, on [part]. */
+    atChoice: Boolean = false,
+    /** Something was chosen in this part, as opposed to looked at on the way past. */
+    onUsed: (PlaybackPart) -> Unit = {},
 ) {
-    // The choice in use, in whichever part is open: focus starts there, and Down from the parts lands there.
+    // The choice in use, in whichever part is open: Down from the parts lands there.
     val choice = remember { FocusRequester() }
     val tabs = remember { PlaybackPart.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
@@ -305,140 +326,137 @@ internal fun PlaybackPanel(
         }
     }
     val open = part.takeIf { it in parts } ?: PlaybackPart.Speed
-    val gap = Arrangement.spacedBy(8.dp)
     // Higher by a line, so what a pick answers at the foot of the screen covers none of its words.
-    PlayerSheet(lift = 20.dp) {
-        CardRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(parts.size) { i ->
-                val p = parts[i]
-                val value = playbackValue(p, current, quality, lowered, fit.label, versions.firstOrNull { it.fileId == fileId }?.let { app.aurora.tv.ui.screens.versionLabel(it, short = true) },
-                    sleep, sleepLeft, episode, e.nightMode, plan?.deliveryLabel?.takeIf { it.isNotBlank() } ?: formats.lastOrNull(), e.voices, countdown ?: 0)
-                PartTab(p.label, value, p == open, tabs.getValue(p), choice, onFocus = { onPart(p) }) { onPart(p); scope.launch { choice.focusSoon() } }
+    PlayerSheet(SHEET_H + 20.dp, bleed = ROW_BLEED, lift = 20.dp) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val partList = rememberLazyListState((parts.indexOf(open) - 3).coerceAtLeast(0))
+            // Right, or OK, goes to the choices of the part in focus. No other way leads out.
+            Column(Modifier.weight(1f).focusProperties {
+                onExit = { if (requestedFocusDirection == FocusDirection.Right) choice.requestFocus() else cancelFocusChange() }
+            }.focusGroup()) {
+                SheetHead("Playback")
+                LazyColumn(Modifier.weight(1f, fill = false).meltsAtFoot(partList), state = partList, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(parts.size) { i ->
+                        val p = parts[i]
+                        val value = playbackValue(p, current, quality, lowered, fit.label, versions.firstOrNull { it.fileId == fileId }?.let { app.aurora.tv.ui.screens.versionLabel(it, short = true) },
+                            sleep, sleepLeft, episode, e.nightMode, plan?.deliveryLabel?.takeIf { it.isNotBlank() } ?: formats.lastOrNull(), e.voices, countdown ?: 0)
+                        SheetRow(p.label, value = value.ifEmpty { null }, opens = true, open = p == open, fr = tabs.getValue(p), spoken = listOf(p.label, value).filter { it.isNotEmpty() }.joinToString(", "),
+                            modifier = Modifier.onFocusChanged { if (it.hasFocus) onPart(p) }) { onPart(p); scope.launch { choice.focusSoon() } }
+                    }
+                }
             }
-        }
-        Gap(h = 12.dp)
-        // Up goes back to the open part's name. No other way leads out.
-        Column(Modifier.fillMaxWidth().height(if (open == PlaybackPart.Stream) 190.dp else 104.dp).focusProperties {
-            onExit = { if (requestedFocusDirection == FocusDirection.Up) tabs.getValue(open).requestFocus() else cancelFocusChange() }
-        }.focusGroup()) {
-            @Composable fun note(text: String, color: Color = G.inkDim) = T(text, Type.meta, color = color, modifier = Modifier.padding(top = 8.dp), maxLines = 2)
-            when (open) {
-                PlaybackPart.Speed -> {
-                    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+            // Left goes back to the part these belong to.
+            Column(Modifier.weight(if (open == PlaybackPart.Stream) 2f else 1f).focusProperties {
+                onExit = { if (requestedFocusDirection == FocusDirection.Left) tabs.getValue(open).requestFocus() else cancelFocusChange() }
+            }.onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) && open != PlaybackPart.Stream && open != PlaybackPart.Report) onUsed(open)
+                false
+            }.focusGroup()) {
+                SheetHead(open.asks)
+                when (open) {
+                    PlaybackPart.Speed -> {
                         // A speed off the list (2× while OK is held) still leaves focus somewhere: on its nearest neighbour.
-                        val nearest = SpeedBook.speeds.minByOrNull { abs(it - current) }
-                        SpeedBook.speeds.forEach { s ->
-                            PillButton(if (s == 1f) "Normal" else "${fmtSpeed(s)}×", active = abs(s - current) < 0.01f, onClick = { onSpeed(s) },
-                                focusRequester = if (s == nearest) choice else null)
-                        }
+                        val at = SpeedBook.speeds.indices.minByOrNull { abs(SpeedBook.speeds[it] - current) } ?: 0
+                        Choices(open, SpeedBook.speeds.map { if (it == 1f) "Normal" else "${fmtSpeed(it)}×" }, at.takeIf { abs(SpeedBook.speeds[it] - current) < 0.01f }, at, choice) { onSpeed(SpeedBook.speeds[it]) }
                     }
-                    note(when {
-                        e.speedLocked -> SPEED_LOCKED
-                        episode -> "Kept for every episode of this series. While watching, hold OK for 2× until you let go."
-                        else -> "While watching, hold OK for 2× until you let go."
-                    }, if (e.speedLocked) G.fair else G.inkDim)
+                    PlaybackPart.Sound -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        VoiceShape.names.forEachIndexed { i, n -> SheetRow(n, chosen = e.voices == i, fr = if (e.voices == i) choice else null, spoken = spokenChoice(n, e.voices == i, i, VoiceShape.names.size)) { onVoices(i) } }
+                        Gap(h = 4.dp)
+                        SheetRow("Night mode", value = if (e.nightMode) "On" else "Off", spoken = "Night mode, ${if (e.nightMode) "on" else "off"}", onClick = onNight)
+                    }
+                    PlaybackPart.Quality -> {
+                        val now = plan?.effectiveRecipe?.height?.let { "${it}p" }
+                        val at = rungs.indexOfFirst { it.label == quality } + 1
+                        val auto = when { lowered -> "Auto (lowered)"; quality == "auto" && now != null -> "Auto · $now"; else -> "Auto" }
+                        Choices(open, listOf(auto) + rungs.map { it.name }, at.takeIf { quality == "auto" || it > 0 }, at, choice) { onQuality?.invoke(if (it == 0) "auto" else rungs[it - 1].label) }
+                    }
+                    PlaybackPart.Picture -> PictureFit.entries.indexOf(fit).let { at -> Choices(open, PictureFit.entries.map { it.label }, at, at, choice) { onFit(PictureFit.entries[it]) } }
+                    PlaybackPart.Version -> {
+                        val at = versions.indexOfFirst { it.fileId == fileId }
+                        Choices(open, versions.map { app.aurora.tv.ui.screens.versionLabel(it) }, at.takeIf { it >= 0 }, at.coerceAtLeast(0), choice) { if (it != at) onVersion(versions[it]) }
+                    }
+                    PlaybackPart.Next -> {
+                        val at = AUTOPLAY.indexOfFirst { it.first == countdown }.coerceAtLeast(0)
+                        Choices(open, AUTOPLAY.map { it.second }, at, at, choice) { onCountdown(AUTOPLAY[it].first) }
+                    }
+                    PlaybackPart.Sleep -> {
+                        // Off already, nobody comes here to press Off: focus lands on the time most people choose.
+                        val set = listOf<Int?>(null, -1) + SleepTimer.minutes
+                        val at = set.indexOf(sleep).takeIf { it >= 0 }
+                        Choices(open, set.map { m -> when (m) { null -> "Off"; -1 -> if (episode) "End of episode" else "End of film"; else -> "$m min" } }, at, if (sleep == null) set.indexOf(SLEEP_USUAL) else at ?: 0, choice) { onSleep(set[it]) }
+                    }
+                    PlaybackPart.Stream -> {
+                        StreamFacts(e, started, modeNote, dvNote, formats)
+                        Gap(h = 8.dp)
+                        SheetRow("Keep live stream figures in the corner while you watch", value = if (live) "On" else "Off", fr = choice, spoken = "Live stream figures, ${if (live) "on" else "off"}", onClick = onLive)
+                    }
+                    PlaybackPart.Report -> SheetRow("Report a problem with this title", icon = Icons.flag, fr = choice) { onReport?.invoke() }
                 }
-                PlaybackPart.Sound -> {
-                    Row(horizontalArrangement = gap) {
-                        VoiceShape.names.forEachIndexed { i, n -> PillButton(n, active = e.voices == i, onClick = { onVoices(i) }, focusRequester = if (e.voices == i) choice else null) }
-                        PillButton(if (e.nightMode) "Night mode on" else "Night mode", Icons.moon.takeIf { !e.nightMode }, active = e.nightMode, onClick = onNight)
-                    }
-                    note(if (e.speedLocked) nightModeHelp(true) else "Raises speech over music and effects. Night mode softens loud moments. Both last until you leave this title.")
-                }
-                PlaybackPart.Quality -> {
-                    val now = plan?.effectiveRecipe?.height?.let { "${it}p" }
-                    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-                        PillButton(when { lowered -> "Auto (lowered)"; quality == "auto" && now != null -> "Auto · $now"; else -> "Auto" },
-                            active = quality == "auto", onClick = { onQuality?.invoke("auto") }, focusRequester = if (quality == "auto" || rungs.none { it.label == quality }) choice else null)
-                        rungs.forEach { q -> PillButton(q.name, active = quality == q.label, onClick = { onQuality?.invoke(q.label) }, focusRequester = if (quality == q.label) choice else null) }
-                    }
-                    note(if (lowered) "Lowered after buffering. Auto restores the full quality." else "Auto picks the best your Fire TV and connection carry. A pick lasts for this film or episode.")
-                }
-                PlaybackPart.Picture -> {
-                    Row(horizontalArrangement = gap) {
-                        PictureFit.entries.forEach { f -> PillButton(f.label, active = f == fit, onClick = { onFit(f) }, focusRequester = if (f == fit) choice else null) }
-                    }
-                    note(fit.note)
-                }
-                PlaybackPart.Version -> {
-                    val at = versions.indexOfFirst { it.fileId == fileId }.coerceAtLeast(0)
-                    CardRow(state = rememberLazyListState(at), horizontalArrangement = gap) {
-                        items(versions.size) { i -> val v = versions[i]
-                            PillButton(app.aurora.tv.ui.screens.versionLabel(v), active = v.fileId == fileId, onClick = { if (v.fileId != fileId) onVersion(v) }, focusRequester = if (i == at) choice else null)
-                        }
-                    }
-                    note("Another cut or file of this title. Playback carries on from the same minute.")
-                }
-                PlaybackPart.Next -> {
-                    Row(horizontalArrangement = gap) {
-                        listOf(0 to "Off", 5 to "After 5 seconds", 10 to "After 10 seconds", 20 to "After 20 seconds").forEach { (s, n) ->
-                            PillButton(n, active = countdown == s, onClick = { onCountdown(s) }, focusRequester = if (countdown == s || (s == 0 && countdown !in listOf(5, 10, 20))) choice else null)
-                        }
-                    }
-                    note(if (countdown == 0) "The next episode waits for you to press Play." else "The next episode starts by itself when the credits roll. Watch credits stops it.")
-                }
-                PlaybackPart.Sleep -> {
-                    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-                        PillButton("Off", active = sleep == null, onClick = { onSleep(null) }, focusRequester = if (sleep == null || (sleep != -1 && sleep !in SleepTimer.minutes)) choice else null)
-                        SleepTimer.minutes.forEach { m -> PillButton("$m min", active = sleep == m, onClick = { onSleep(m) }, focusRequester = if (sleep == m) choice else null) }
-                        PillButton(if (episode) "End of episode" else "End of film", active = sleep == -1, onClick = { onSleep(-1) }, focusRequester = if (sleep == -1) choice else null)
-                    }
-                    note(when {
+            }
+            // What the choice does and how long it holds, beside it, as the page of a setting tells it.
+            if (open != PlaybackPart.Stream) Column(Modifier.weight(1f).padding(horizontal = ROW_BLEED)) {
+                T("What it does", Type.title, maxLines = 1); Gap(h = 12.dp)
+                T(when (open) {
+                    PlaybackPart.Speed -> if (e.speedLocked) SPEED_LOCKED else (if (episode) "Kept for every episode of this series. " else "") + "While watching, hold OK for 2× until you let go."
+                    PlaybackPart.Sound -> if (e.speedLocked) nightModeHelp(true) else "Raises speech over music and effects. Night mode softens loud moments. Both last until you leave this title."
+                    PlaybackPart.Quality -> if (lowered) "Lowered after buffering. Auto restores the full quality." else "Auto picks the best your Fire TV and connection carry. A pick lasts for this film or episode."
+                    PlaybackPart.Picture -> fit.note
+                    PlaybackPart.Version -> "Another cut or file of this title. Playback carries on from the same minute."
+                    PlaybackPart.Next -> if (countdown == 0) "The next episode waits for you to press Play." else "The next episode starts by itself when the credits roll. Watch credits stops it."
+                    PlaybackPart.Sleep -> when {
                         sleep == -1 -> "Playback stops when this ${if (episode) "episode" else "film"} ends. Nothing plays after it."
                         sleepLeft != null -> "Playback stops in ${SleepTimer.label(sleepLeft)}. The picture dims for the last 45 seconds, and any button keeps it going."
                         else -> "Stops playback after a set time and keeps your place."
-                    })
-                }
-                PlaybackPart.Stream -> {
-                    val st = e.stats
-                    val facts = listOfNotNull(
-                        // How it plays stands on the tab already.
-                        formats.filter { it != "Direct play" }.takeIf { it.isNotEmpty() }?.let { "Carries" to it.joinToString(" · ") },
-                        plan?.let { "Delivery" to it.deliveryLabel },
-                        started?.takeIf { it.swapped }?.let { "Version" to app.aurora.silo.lounge.PickedFile.note(app.aurora.tv.ui.screens.versionLabel(it.version, length = false), app.aurora.tv.ui.screens.versionLabel(it.playing, length = false), it.pickRefused) },
-                        plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
-                        plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
-                        st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
-                        st.audio?.let { "Audio" to it + (app.aurora.silo.lounge.OwnSound.label(st.audioDecoder)?.let { d -> "  ($d)" } ?: "") },
-                        started?.let { stereoNote(it, st.audioChannels) }?.let { "Sound" to it },
-                        dvNote?.let { "HDR" to it },
-                        modeNote?.let { "Display" to it },
-                        "Dropped frames" to st.droppedFrames.toString(),
-                    )
-                    // Two columns, so the picture above keeps its room.
-                    Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                        facts.chunked((facts.size + 1) / 2).forEach { side ->
-                            Column(Modifier.weight(1f)) {
-                                side.forEach { (k, v) ->
-                                    Row(Modifier.padding(vertical = 2.dp)) {
-                                        T(k, Type.meta, Modifier.width(136.dp), color = G.inkDim, maxLines = 1)
-                                        T(v, Type.meta, color = G.ink, maxLines = 2)
-                                    }
-                                }
-                            }
-                        }
                     }
-                    Gap(h = 8.dp)
-                    Box(Modifier.runsOut(ROW_BLEED)) { OptionRow("Keep live stream figures in the corner while you watch", live, choice, toggle = true, onClick = onLive) }
-                }
-                PlaybackPart.Report -> {
-                    PillButton("Report a problem with this title", Icons.flag, onClick = { onReport?.invoke() }, focusRequester = choice)
-                    note("Sends your server owner what’s wrong, the moment and how this Fire TV plays it.")
-                }
+                    else -> "Sends your server owner what’s wrong, the moment and how this Fire TV plays it."
+                }, Type.body, color = if (e.speedLocked && (open == PlaybackPart.Speed || open == PlaybackPart.Sound)) G.fair else G.inkDim, maxLines = 7)
             }
         }
     }
-    LaunchedEffect(Unit) { choice.focusSoon() }
+    LaunchedEffect(Unit) { if (atChoice) choice.focusSoon() else tabs.getValue(open).focusSoon() }
 }
 
-/** A part of the Playback sheet: its name over what it stands at. */
+/** Whether the next one starts by itself, and after how long. */
+private val AUTOPLAY = listOf(0 to "Off", 5 to "After 5 seconds", 10 to "After 10 seconds", 20 to "After 20 seconds")
+
+/** The choices of one part as a list: a tick on the one in use, and the focus on [stand] when the list is entered. */
 @Composable
-private fun PartTab(label: String, value: String, open: Boolean, fr: FocusRequester, choice: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
-    // Down is the tab's own rule: on the row it would sit outside the row's focus group and never be asked.
-    Focusable(onClick, Modifier.focusProperties { down = choice }, CircleShape, scale = 1f, ring = false, focusRequester = fr, onFocus = { if (it) onFocus() }) { f ->
-        Column(Modifier.background(when { f -> G.focus; open -> G.fill(0.2f); else -> Color.Transparent }).padding(horizontal = 16.dp).height(48.dp), verticalArrangement = Arrangement.Center) {
-            T(label, Type.label, color = if (f) G.onFocus else if (open) G.ink else G.inkDim, maxLines = 1)
-            if (value.isNotEmpty()) T(value, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
+private fun Choices(of: PlaybackPart, names: List<String>, used: Int?, stand: Int, choice: FocusRequester, onPick: (Int) -> Unit) = androidx.compose.runtime.key(of) {
+    val state = rememberLazyListState((stand - 3).coerceAtLeast(0))
+    LazyColumn(Modifier.meltsAtFoot(state), state = state, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items(names.size) { i -> SheetRow(names[i], chosen = i == used, fr = if (i == stand) choice else null, spoken = spokenChoice(names[i], i == used, i, names.size)) { onPick(i) } }
+    }
+}
+
+/** What the stream is made of and how it reaches this Fire TV, in two columns. */
+@Composable
+private fun StreamFacts(e: Engine, started: StartedPlayback?, modeNote: String?, dvNote: String?, formats: List<String>) {
+    val plan = started?.plan
+    val st = e.stats
+    val facts = listOfNotNull(
+        // How it plays stands beside the part's name already.
+        formats.filter { it != "Direct play" }.takeIf { it.isNotEmpty() }?.let { "Carries" to it.joinToString(" · ") },
+        plan?.let { "Delivery" to it.deliveryLabel },
+        started?.takeIf { it.swapped }?.let { "Version" to app.aurora.silo.lounge.PickedFile.note(app.aurora.tv.ui.screens.versionLabel(it.version, length = false), app.aurora.tv.ui.screens.versionLabel(it.playing, length = false), it.pickRefused) },
+        plan?.decisionReason?.takeIf { it.isNotBlank() }?.let { "Why" to reasonText(it) },
+        plan?.source?.let { src -> "Source" to listOfNotNull(src.videoCodec, src.dynamicRange, src.height?.let { "${it}p" }, src.audioCodec, src.bitrateKbps?.let { "${it / 1000} Mbps" }).joinToString(" · ") },
+        st.video?.let { "Video" to it + (st.videoDecoder?.let { d -> "  ($d)" } ?: "") },
+        st.audio?.let { "Audio" to it + (app.aurora.silo.lounge.OwnSound.label(st.audioDecoder)?.let { d -> "  ($d)" } ?: "") },
+        started?.let { stereoNote(it, st.audioChannels) }?.let { "Sound" to it },
+        dvNote?.let { "HDR" to it },
+        modeNote?.let { "Display" to it },
+        "Dropped" to st.droppedFrames.toString(),
+    )
+    Row(Modifier.padding(horizontal = ROW_BLEED), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+        facts.chunked((facts.size + 1) / 2).forEach { side ->
+            Column(Modifier.weight(1f)) {
+                side.forEach { (k, v) ->
+                    Row(Modifier.padding(vertical = 2.dp)) {
+                        T(k, Type.meta, Modifier.width(96.dp), color = G.inkDim, maxLines = 1)
+                        T(v, Type.meta, color = G.ink, maxLines = 2)
+                    }
+                }
+            }
         }
     }
 }
@@ -453,7 +471,7 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
     PlayerSheet {
         if (carryOn.isNotEmpty()) {
             T("Continue Watching", Type.title); Gap(h = 4.dp)
-            CardRow(Modifier.runsOut(), contentPadding = PaddingValues(vertical = 8.dp, horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+            CardRow(Modifier.runsOut(), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 itemsIndexed(carryOn, key = { _, it -> it.id }) { i, it ->
                     Box(if (i == 0) Modifier.focusRequester(first) else Modifier) { TitleCard(it, onClick = { onItem(it) }) }
                 }
@@ -461,7 +479,7 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
         }
         if (cast.isNotEmpty()) {
             Gap(h = 8.dp); T("Cast", Type.title); Gap(h = 4.dp)
-            CardRow(Modifier.runsOut(), contentPadding = PaddingValues(vertical = 8.dp, horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+            CardRow(Modifier.runsOut(), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 itemsIndexed(cast, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p -> Face(p, if (i == 0 && carryOn.isEmpty()) first else null) { onPerson(p) } }
             }
         }
@@ -469,11 +487,11 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
     LaunchedEffect(Unit) { first.focusSoon() }
 }
 
-/** A row inside a sheet's margins which runs on past both of them: to the edges of the screen, or by [by]. */
-private fun Modifier.runsOut(by: Dp = G.safeX): Modifier = layout { m, c ->
-    val out = by.roundToPx()
-    val p = m.measure(c.copy(minWidth = c.maxWidth + out * 2, maxWidth = c.maxWidth + out * 2))
-    layout(c.maxWidth, p.height) { p.place(-out, 0) }
+/** A row inside a sheet's margins which runs on past both of them, to the edges of the screen. */
+private fun Modifier.runsOut(): Modifier = layout { m, c ->
+    val left = G.contentX.roundToPx(); val w = c.maxWidth + left + G.safeX.roundToPx()
+    val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+    layout(c.maxWidth, p.height) { p.place(-left, 0) }
 }
 
 /** One of the cast: the face on the heading's own edge, and the whole name under it, on two lines where it needs them. */

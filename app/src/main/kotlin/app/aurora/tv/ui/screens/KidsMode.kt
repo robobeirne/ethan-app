@@ -3,19 +3,17 @@ package app.aurora.tv.ui.screens
 import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,13 +36,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
 import app.aurora.silo.discover.Kids
@@ -53,7 +48,6 @@ import app.aurora.tv.Graph
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Centered
-import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
@@ -65,7 +59,6 @@ import app.aurora.tv.ui.components.ProgressLine
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.components.focusSoon
-import app.aurora.tv.ui.components.modal
 import app.aurora.tv.ui.components.rememberLoader
 import app.aurora.tv.ui.components.value
 import app.aurora.tv.ui.nav.LocalNav
@@ -340,46 +333,45 @@ fun KidsSetupScreen() {
     // Three films of the child's own shelf for the picture of the page.
     val faces = rememberLoader("kids-faces" to s.kidsLevel) { kidsFaces(graph) }.load.value.orEmpty()
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp).width(480.dp)) {
-            T("Kids mode", Type.page, Modifier.padding(start = 16.dp))
+        val films = remember { graph.memoryHome().orEmpty().flatMap { it.items }.distinctBy { it.seriesId ?: it.id }.take(6) }
+        val look = app.aurora.tv.ui.theme.Look.of(place)
+        androidx.compose.runtime.CompositionLocalProvider(LocalRowHelp provides pane) { Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(828.dp)) {
+            T("Kids mode", Type.page)
             Gap(h = 8.dp)
-            // Three lines, and no more: what it is, what it keeps out, and what it is not.
-            Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                T(when {
-                    graph.kids && child -> "On for $name, because this is a child’s profile."
-                    graph.kids -> "On for $name. You turned it on here."
-                    child -> "Off for $name, though this is a child’s profile."
-                    else -> "Off for $name, who is not a child’s profile."
-                }, Type.body, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = G.ink, weight = FontWeight.SemiBold, maxLines = 2)
-                T("On: a Home of its own, with one colourful place to look at.", Type.body)
-                T("Lists, search and ideas keep to the ages you choose.", Type.body)
-                T("It is a filter, not a lock. Silo’s web app sets hard limits.", Type.body)
-            }
+            // Two lines, and no more: whose it is, and what it is not.
+            T(when {
+                graph.kids && child -> "On for $name, because this is a child’s profile."
+                graph.kids -> "On for $name. You turned it on here."
+                child -> "Off for $name, though this is a child’s profile."
+                else -> "Off for $name, who is not a child’s profile."
+            }, Type.body, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = G.ink, weight = FontWeight.SemiBold, maxLines = 2)
+            Gap(h = 4.dp)
+            T("It is a filter, not a lock. Silo’s web app sets hard limits.", Type.body)
             Gap(h = 24.dp)
-            androidx.compose.runtime.CompositionLocalProvider(LocalRowHelp provides pane) {
-                Box(Modifier.focusRequester(first)) { SettingRow("Kids mode", "For $name, on this Fire TV. A profile marked as a child’s has it from the start.", if (graph.kids) "On" else "Off", flips = true) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                ChoiceTile("Kids mode", if (graph.kids) "On" else "Off", "A Home of its own for $name on this Fire TV, with one colourful place to look at. A profile marked as a child’s has it from the start.", Modifier.weight(1f), first, onClick = {
                     val on = !graph.kids
                     setKids(graph, on)
-                    // You are still a grown-up here: Back goes to the settings you came from, and the child's Home is the last row's work.
+                    // You are still a grown-up here: Back goes to the settings you came from, and the child's Home is the last button's work.
                     graph.grownUp = on
                     Toast.show(if (on) "Kids mode is on for $name" else "Kids mode is off for $name")
                     // The way out is chosen as the mode goes on, not found out later by a child.
                     if (on && s.kidsPin.isEmpty()) panel = "ask"
-                } }
-                SettingRow("Ages", level.note, level.label) { panel = "level" }
-                SettingRow("Place", "What the child’s pages look like. The child may change it too, from the top of their Home.", place.name, door = true) { nav.go(Route.Looks(kids = true)) }
-                SettingRow("Grown-ups’ door", if (s.kidsPin.isEmpty()) "A sum such as 7 × 8 stands before the settings and the other profiles. It stops a young child. A PIN stops an older one too." else "Your PIN stands before the settings and the other profiles. Five wrong tries close the pad for a while.",
-                    if (s.kidsPin.isEmpty()) "A sum" else "PIN") { panel = "door" }
-                if (graph.kids) SettingRow("Open the full settings", "They close again when you go back to Home.", "", door = true) { graph.grownUp = true; nav.home(app.aurora.tv.ui.nav.Tab.Settings) }
-                SettingRow("Go to $name’s Home", if (graph.kids) "What $name sees from now on." else "Out of these settings.", "", door = true) { graph.grownUp = false; nav.reset(Route.Main()) }
+                }) { if (graph.kids) PlacePicture(look, name, faces) else AppPicture(films) }
+                ChoiceTile("Ages", level.label, level.note + " Lists, search and ideas keep to it.", Modifier.weight(1f), onClick = { panel = "level" }) { AgesPicture(level) }
+                ChoiceTile("Place", place.name, "What the child’s pages look like. The child may change it too, from the top of their Home.", Modifier.weight(1f), onClick = { nav.go(Route.Looks(kids = true)) }) { LookDoor(look, Modifier.fillMaxSize()) }
+                ChoiceTile("Grown-ups’ door", if (s.kidsPin.isEmpty()) "A sum" else "PIN",
+                    if (s.kidsPin.isEmpty()) "A sum such as 7 × 8 stands before the settings and the other profiles. It stops a young child. A PIN stops an older one too." else "Your PIN stands before the settings and the other profiles.",
+                    Modifier.weight(1f), onClick = { panel = "door" }) { DoorPicture(pin = s.kidsPin.isNotEmpty()) }
             }
-        }
-        Column(Modifier.align(Alignment.CenterEnd).padding(end = G.safeX).width(288.dp)) {
-            PlacePicture(app.aurora.tv.ui.theme.Look.of(place), name, faces)
-            Gap(h = 12.dp)
-            // The words under the picture belong to the row in focus. Two lines are kept for them.
-            T(pane.value?.text ?: place.note, Type.meta, Modifier.height(80.dp), maxLines = 4)
-        }
+            Gap(h = 16.dp)
+            ChoiceHelp(lines = 2)
+            Gap(h = 24.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Go to $name’s Home", Icons.home, onClick = { graph.grownUp = false; nav.reset(Route.Main()) })
+                if (graph.kids) PillButton("Open the full settings", Icons.gear, onClick = { graph.grownUp = true; nav.home(app.aurora.tv.ui.nav.Tab.Settings) })
+            }
+        } }
         OptionPanel(
             when (panel) { "ask" -> "What stops a child leaving?"; "level" -> "Ages"; "door" -> "Grown-ups’ door"; else -> null },
             when (panel) { "level" -> KidsLevel.entries.map { it.key to it.label }; "ask" -> listOf("pin" to "A PIN", "sum" to "A sum"); "door" -> listOf("sum" to "A sum") + (if (s.kidsPin.isEmpty()) listOf("pin" to "A PIN") else listOf("pin" to "The PIN you chose", "new" to "Choose a new PIN")); else -> emptyList() },
@@ -412,22 +404,43 @@ internal suspend fun kidsFaces(graph: Graph): List<Item> {
 
 /** The child's Home in small, in the place chosen: its greeting in its own letters, and three cards in its own cut. */
 @Composable
-private fun PlacePicture(p: app.aurora.tv.ui.theme.Palette, name: String, faces: List<Item>) = Box(Modifier.size(288.dp, 288.dp).semantics { contentDescription = "${p.spec.name}, as $name will see it" }) {
-    val cut = remember(p.id) { app.aurora.tv.ui.theme.CutShape(p.spec.cut, p.spec.corner * 0.6f) }
+private fun BoxScope.PlacePicture(p: app.aurora.tv.ui.theme.Palette, name: String, faces: List<Item>) {
+    val cut = remember(p.id) { app.aurora.tv.ui.theme.CutShape(p.spec.cut, p.spec.corner * 0.3f) }
     LookDoor(p, Modifier.fillMaxSize())
-    Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp, top = 48.dp).clearAndSetSemantics {}) {
-        T("Hi, $name!", p.styles.title.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight), color = p.ink, maxLines = 1)
-        Gap(h = 12.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.align(Alignment.CenterStart).padding(start = 12.dp)) {
+        T("Hi, $name!", p.styles.label.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight), color = p.ink, maxLines = 1)
+        Gap(h = 8.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(3) { i ->
-                Box(Modifier.size(72.dp, 108.dp).clip(cut).background(p.surfaceHi)) {
+                Box(Modifier.size(32.dp, 48.dp).clip(cut).background(p.surfaceHi)) {
                     faces.getOrNull(i)?.posterUrl?.let { Art(it, Modifier.fillMaxSize(), placeholder = Color.Transparent) }
-                    if (i == 0) Box(Modifier.fillMaxSize().border(3.dp, p.focus, cut))
+                    if (i == 0) Box(Modifier.fillMaxSize().border(2.dp, p.focus, cut))
                 }
             }
         }
     }
 }
+
+/** Children side by side, each older and taller than the last: those [level] is for stand in the light. */
+@Composable
+private fun BoxScope.AgesPicture(level: KidsLevel) = Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+    KidsLevel.entries.forEachIndexed { i, l ->
+        val c = if (l <= level) G.accent else G.fill(0.16f)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size((16 + 2 * i).dp).background(c, CircleShape))
+            Box(Modifier.size((24 + 2 * i).dp, (28 + 12 * i).dp).background(c, RoundedCornerShape(topStart = G.rCard, topEnd = G.rCard)))
+        }
+    }
+}
+
+/** What stands before the settings: a sum to work out, or four dots under a lock. */
+@Composable
+private fun BoxScope.DoorPicture(pin: Boolean) =
+    if (!pin) T("7 × 8 = ?", Type.headline, Modifier.align(Alignment.Center), maxLines = 1)
+    else Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        app.aurora.tv.ui.components.Icon(Icons.lock, 28.dp, G.ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(4) { Box(Modifier.size(12.dp).background(G.ink, CircleShape)) } }
+    }
 
 /** Hides what has gone up past the top of a [moved] list, before it meets what the place has hanging there. */
 private fun Modifier.topFade(moved: () -> Boolean): Modifier = graphicsLayer { compositingStrategy = if (moved()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.drawWithContent {

@@ -17,7 +17,7 @@ import app.aurora.silo.look.Looks
 import app.aurora.silo.look.Scene
 
 /** One look of the whole app, ready to draw with: its colours, its letters, its corners and what it paints behind the pages. */
-class Palette(val spec: LookSpec) {
+class Palette(val spec: LookSpec, /** Stronger contrast: quiet words come up to the full ink, and lines and rings stand out. */ val strong: Boolean = false) {
     val id get() = spec.id
     val name get() = spec.name
     val ground = Color(spec.ground)
@@ -25,8 +25,8 @@ class Palette(val spec: LookSpec) {
     val surfaceHi = Color(spec.surfaceHi)
     val panel = Color(spec.panel)
     val ink = Color(spec.ink)
-    val inkDim = Color(spec.inkDim)
-    val muted = Color(spec.muted)
+    val inkDim = lit(Color(spec.inkDim), 10f)
+    val muted = lit(Color(spec.muted), 7f)
     val accent = Color(spec.accent)
     val onAccent = Color(spec.onAccent)
     val accentTo = Color(spec.accentTo)
@@ -46,7 +46,17 @@ class Palette(val spec: LookSpec) {
     val scene: Scene get() = spec.scene
     val marks = spec.marks.map { Color(it) }
     val styles by lazy { Type.Styles(this) }
+
+    /** [quiet] as it is, or with stronger contrast brought toward the ink until it stands [least] to one on every ground a page has. */
+    private fun lit(quiet: Color, least: Float): Color {
+        if (!strong) return quiet
+        val ink = Color(spec.ink); val grounds = listOf(spec.ground, spec.surface, spec.panel).map { Color(it).copy(alpha = 1f) }
+        return (0..10).map { androidx.compose.ui.graphics.lerp(quiet, ink, it / 10f) }.firstOrNull { c -> grounds.all { contrast(c, it) >= least } } ?: ink
+    }
 }
+
+/** How far two colours stand apart, 1 to 21, as the web's accessibility rules count it. */
+internal fun contrast(a: Color, b: Color): Float { val x = a.luminance() + 0.05f; val y = b.luminance() + 0.05f; return if (x > y) x / y else y / x }
 
 val Face.family: FontFamily get() = when (this) {
     Face.Letters -> Letters
@@ -75,13 +85,20 @@ fun G.tint(c: Color): Color = if (!Look.now.spec.mono) c else (0.16f + c.luminan
  */
 object Look {
     private val made = HashMap<String, Palette>()
-    fun of(spec: LookSpec): Palette = synchronized(made) { made.getOrPut(spec.id) { Palette(spec) } }
+    /** Stronger contrast, as the profile chose under Accessibility. It works on every look. */
+    var strong: Boolean
+        get() = bold
+        set(v) { if (v != bold) { bold = v; chosen = of(chosen.spec); child = child?.let { of(it.spec) } } }
+    private var bold by mutableStateOf(false)
+    fun of(spec: LookSpec): Palette = bold.let { s -> synchronized(made) { made.getOrPut(if (s) spec.id + "!" else spec.id) { Palette(spec, s) } } }
 
     private var chosen by mutableStateOf(of(Looks.aurora))
     /** The child's look while Kids mode is on, else nothing. */
     private var child by mutableStateOf<Palette?>(null)
     /** True on pages that belong to a film, and in the player: the room goes dark whatever the look. */
     var stage by mutableStateOf(false)
+    /** True in the player, whose buttons are white in every look. */
+    var film by mutableStateOf(false)
 
     val now: Palette get() = (child ?: chosen).let { p -> if (stage && p.spec.stage != null) of(Looks.onStage(p.spec)) else p }
     /** The profile's own look, by name. An unknown name falls back to Aurora. */

@@ -46,6 +46,6 @@ class HomeExtrasTest {
         assertFalse(f.hideEpisodeText || f.autoSkipRecap)
         assertEquals("never", f.introSkipMode)
         assertNull(ServerFeatures.from(emptySet(), false, mapOf(ServerFeatures.SKIP_MODE to JsonPrimitive("sometimes"))).introSkipMode)
-        assertEquals("Skip Credits", skipLabel("credits"))
+        assertEquals("Skip credits", skipLabel("credits"))
     }
 }

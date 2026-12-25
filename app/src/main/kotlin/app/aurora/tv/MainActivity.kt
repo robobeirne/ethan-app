@@ -19,7 +19,6 @@ import app.aurora.tv.ui.nav.Tab
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -47,7 +46,6 @@ import app.aurora.tv.ui.screens.MainScreen
 import app.aurora.tv.ui.screens.ProfilesScreen
 import app.aurora.tv.ui.screens.SignInScreen
 import app.aurora.tv.ui.player.PlayerScreen
-import app.aurora.tv.ui.theme.G
 
 class MainActivity : ComponentActivity() {
     private val link = mutableStateOf<Route?>(null)
@@ -147,7 +145,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
         if (graph.signedOut) {
             graph.signedOut = false
             val server = graph.store.server
-            nav.reset(if (server != null) Route.SignIn(server) else Route.Connect)
+            if (server != null) nav.signInAgain(server, graph.store.profile?.id) else nav.reset(Route.Connect)
         }
     }
     var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -167,7 +165,9 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     DisposableEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); onDispose { } }
     // One score on every card, when the profile asks for it. Children's profiles never see scores.
     val cardScore = if (graph.store.profile?.isChild == true || graph.kids) "off" else graph.settings.scoreOnCards
-    CompositionLocalProvider(LocalGraph provides graph, LocalNav provides nav, app.aurora.tv.ui.components.LocalCardScore provides cardScore) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val letters = app.aurora.tv.ui.theme.TextSize.now
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides remember(density, letters) { letters.on(density) }, LocalGraph provides graph, LocalNav provides nav, app.aurora.tv.ui.components.LocalCardScore provides cardScore) {
         // Where focus sits, kept for the page that opens from it. One listener for the whole app.
         // No ground here, and none on the window once the first page shows: each page fills the screen with its own, so the screen is filled once.
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
@@ -176,17 +176,19 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             when {
                 saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
                 swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
-                else -> { if (e.type == KeyEventType.KeyDown) app.aurora.tv.ui.components.Undo.on(nav.current.key to nav.tab); false }
+                else -> { if (e.type == KeyEventType.KeyDown) { app.aurora.tv.ui.components.Toast.key(); app.aurora.tv.ui.components.Undo.on(nav.current.key to nav.tab) }; false }
             }
             // While something can be taken back the Menu key takes it back, unless the card in focus has a menu to open: there it is the first line.
         }.onKeyEvent { e -> (e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.take()).also { if (it) swallowUp = true } }) {
             // A film's own pages and the player lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
             remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
+            val film = nav.current is Route.Player
+            remember(film) { app.aurora.tv.ui.theme.Look.film = film }
             NavHost(nav) { route ->
                 when (route) {
                     Route.Connect -> ConnectScreen()
-                    is Route.SignIn -> SignInScreen(route.server, route.name)
+                    is Route.SignIn -> SignInScreen(route.server, route.name, route.expired)
                     Route.Profiles -> ProfilesScreen()
                     is Route.Main -> if (graph.settings.simpleMode) app.aurora.tv.ui.screens.SimpleHome() else MainScreen(route.tab)
                     is Route.Details -> RailPage { DetailsScreen(route.id) }
@@ -233,7 +235,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             app.aurora.tv.ui.components.Side.Host()
             if (saver) Screensaver()
             app.aurora.tv.ui.components.Confirm.Host()
-            app.aurora.tv.ui.components.Toast.Host()
+            // A message that waits for a key waits behind the screensaver, and is there when a key ends it.
+            if (!saver) app.aurora.tv.ui.components.Toast.Host()
             app.aurora.tv.ui.components.Undo.Host()
         }
     }

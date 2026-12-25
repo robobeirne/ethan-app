@@ -842,13 +842,18 @@ fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Float = 0f, own: an
     own?.let { styleSubtitleView(it, s, lift) }
 }
 
+/** The app's own letters, bold: what subtitles are set in unless the style asks for another face. The system's stand in for any sign they lack. */
+private var reading: Typeface? = null
+private fun readingFace(c: android.content.Context): Typeface =
+    reading ?: (runCatching { androidx.core.content.res.ResourcesCompat.getFont(c, app.aurora.tv.R.font.aurora_bold) }.getOrNull() ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)).also { reading = it }
+
 /** One look for every subtitle line, the player's and the app's own. */
 fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lift: Float) {
     fun argb(hex: String, opacity: Int): Int {
         val c = runCatching { android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex") }.getOrDefault(android.graphics.Color.WHITE)
         return (c and 0x00FFFFFF) or ((opacity.coerceIn(0, 100) * 255 / 100) shl 24)
     }
-    val face = when (s.fontFamily) { "serif" -> Typeface.SERIF; "monospace" -> Typeface.MONOSPACE; else -> Typeface.SANS_SERIF }
+    val face = when (s.fontFamily) { "serif" -> Typeface.SERIF; "monospace" -> Typeface.MONOSPACE; else -> readingFace(sv.context) }
     val box = s.backgroundStyle == "box"
     val edge = when {
         s.backgroundStyle == "outline" || s.textOutline -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
@@ -863,7 +868,7 @@ fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lif
         if (box) argb(s.backgroundColor, s.backgroundOpacity) else 0,
         0, edge,
         if (s.backgroundStyle == "outline" || s.textOutline) argb(s.textOutlineColor, 100) else 0xCC000000.toInt(),
-        Typeface.create(face, Typeface.BOLD),
+        if (face === reading) face else Typeface.create(face, Typeface.BOLD),
     ))
     sv.setFractionalTextSize(s.heightFraction)
     // Top: room for two lines at the chosen size, so the first line never leaves the screen.

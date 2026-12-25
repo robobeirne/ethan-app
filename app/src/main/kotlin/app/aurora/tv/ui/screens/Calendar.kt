@@ -275,7 +275,7 @@ private fun EventHero(day: String, e: CalendarEvent, item: app.aurora.silo.Item?
 @Composable
 private fun EventSlip(e: CalendarEvent, day: String?, spot: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     val line = eventLine(e)
-    Focusable(onClick, spot.size(256.dp, 92.dp), onLongClick = onMenu, aura = e.posterUrl, label = listOfNotNull(e.title, day, episodeName(e), line, eventFlag(e), if (e.watched) "Watched" else null).joinToString(", ")) { _ ->
+    Focusable(onClick, spot.size(if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal) 256.dp else 304.dp, 92.dp), onLongClick = onMenu, aura = e.posterUrl, label = listOfNotNull(e.title, day, episodeName(e), line, eventFlag(e), if (e.watched) "Watched" else null).joinToString(", ")) { _ ->
         Row(Modifier.fillMaxSize().background(G.artShade.copy(alpha = 0.72f)), verticalAlignment = Alignment.CenterVertically) {
             Art(e.posterUrl, Modifier.size(62.dp, 92.dp))
             Column(Modifier.padding(horizontal = 12.dp)) {
@@ -306,7 +306,7 @@ private fun EventCard(e: CalendarEvent, day: String?, spot: Modifier, onMenu: ()
             }
         }
         Gap(h = 8.dp)
-        T(e.title, Type.label, color = G.ink, maxLines = 1)
+        T(e.title, Type.label, color = G.ink, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
         T(line, Type.meta, color = G.inkDim, maxLines = 1)
         // Under its own date a card is a line taller already: the episode's name waits on its page.
         if (day == null) name?.let { T(it, Type.meta, color = G.muted, maxLines = 1) }

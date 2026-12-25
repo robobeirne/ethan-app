@@ -21,7 +21,7 @@ class SettingsPagesTest {
     @Test fun everySiloPageIsThere() {
         val want = mapOf(
             SettingsSection.Playback to listOf("Playback", "Language and subtitles", "Your devices"),
-            SettingsSection.Appearance to listOf("Cards and menus", "Title pages", "Accessibility"),
+            SettingsSection.Appearance to listOf("Cards and menus", "Title pages", "Accessibility", "Remote keys"),
             SettingsSection.Home to listOf("Home screen", "Libraries", "Taste and picks"),
             SettingsSection.Connections to listOf("Other apps", "Watch services", "Webhook sync", "History import"),
             SettingsSection.Account to listOf("Notifications", "Your data", "Profiles", "Account", "Signed-in sessions"),

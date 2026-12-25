@@ -143,17 +143,22 @@ class HonestSettingsTest : HonestBase() {
 
 /** Home rows, requests and Search: nothing changes on the page that did not change on the server, and Undo stands by. */
 class HonestChangesTest : HonestBase() {
+    /** The eye at the end of the row: one press, no panel. */
+    private fun hideTopPicks() {
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("OK hides Top Picks for You", substring = true)).performSemanticsAction(SemanticsActions.OnClick); settle(1200)
+    }
+
     @Test fun aRowThatCouldNotBeHiddenComesBack() {
         show(Route.HomeRows); settle(800)
         writes = false
-        click("Top Picks for You"); click("Hide this row")
+        hideTopPicks()
         assertFalse("${texts()}", texts().any { it == "Hidden" })
         assertEquals("Couldn’t reach your server. Your rows are as they were.", Toast.message)
     }
 
     @Test fun resettingTheRowsCanBeUndone() {
         show(Route.HomeRows); settle(800)
-        click("Top Picks for You"); click("Hide this row")
+        hideTopPicks()
         assertTrue(runBlocking { graph.catalog.homeRowSettings() }.any { it.hidden })
         scroller().performScrollToEnd()
         click("Reset to the server’s layout", 1500)
@@ -171,7 +176,7 @@ class HonestChangesTest : HonestBase() {
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("Friday night", BrowseFilter(type = "movie"), posters = false)))
         show(Route.HomeRows); settle(800)
         scroller().performScrollToEnd()
-        click("Friday night"); click("Delete this row")
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Change Friday night")).performSemanticsAction(SemanticsActions.OnClick); settle(1200); click("Delete this row")
         assertTrue(OwnRows.parse(graph.settings.ownRows).isEmpty())
         rule.runOnUiThread { Undo.take() }; settle(600)
         assertEquals("Friday night", OwnRows.parse(graph.settings.ownRows).single().name)

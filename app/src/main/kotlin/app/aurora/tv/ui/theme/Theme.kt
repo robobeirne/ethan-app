@@ -35,16 +35,17 @@ object G {
     val ink: Color get() = p.ink
     val inkDim: Color get() = p.inkDim
     val muted: Color get() = p.muted
-    val line: Color get() = p.ink.copy(alpha = 0.2f)
+    val line: Color get() = p.ink.copy(alpha = if (p.strong) 0.6f else 0.2f)
     val accent: Color get() = p.accent
     /** Ink for text and icons that sit on [accent]. */
     val onAccent: Color get() = p.onAccent
     /** Words and shade over a picture. A light look keeps these light: a picture is always lit from behind. */
     val onArt: Color get() = p.onArt
-    val onArtDim: Color get() = p.onArt.copy(alpha = 0.78f)
+    val onArtDim: Color get() = p.onArt.copy(alpha = if (p.strong) 0.96f else 0.78f)
     val artShade: Color get() = p.artShade
     /** A quiet fill over the ground, or over a picture: buttons at rest, chips, rows. */
-    fun fill(alpha: Float): Color = if (p.busy && !Look.stage) androidx.compose.ui.graphics.lerp(p.ground, p.ink, alpha).copy(alpha = 0.86f) else p.ink.copy(alpha = alpha)
+    fun fill(alpha: Float): Color = filled(if (p.strong && alpha < 0.3f) alpha * 1.6f else alpha)
+    private fun filled(alpha: Float): Color = if (p.busy && !Look.stage) androidx.compose.ui.graphics.lerp(p.ground, p.ink, alpha).copy(alpha = 0.86f) else p.ink.copy(alpha = alpha)
     fun artFill(alpha: Float): Color = p.onArt.copy(alpha = alpha)
     /** The aurora's own colours: the green of its near curtain, the violet of the far one, and the ice between. */
     val aurora = Color(0xFF52E8B4)
@@ -55,9 +56,11 @@ object G {
         if (p.accent == p.accentTo) androidx.compose.ui.graphics.SolidColor(accent) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(p.accent, p.accentTo))
     /** Errors and warnings keep red, whatever the accent. */
     val alert = Color(0xFFFF6B5E)
-    val focus: Color get() = p.focus
-    val onFocus: Color get() = p.onFocus
-    val onFocusDim: Color get() = p.onFocus.copy(alpha = 0.68f)
+    /** What you stand on. Over a film it is white in every look: the one colour there is the film's own, on its line. */
+    val focus: Color get() = if (Look.film) Color.White else p.focus
+    val onFocus: Color get() = if (Look.film) OVER_WHITE else p.onFocus
+    private val OVER_WHITE = Color(0xFF101114)
+    val onFocusDim: Color get() = onFocus.copy(alpha = if (p.strong) 0.92f else 0.68f)
     val good = Color(0xFF46C96E)
     val fair = Color(0xFFF0B43C)
     val poor = Color(0xFFE5574B)
@@ -83,7 +86,8 @@ object G {
     val rPanel get() = (Look.now.corner * 1.75f).coerceAtMost(32.dp)
     val cardRadius get() = rCard
     val focusScale = 1.06f
-    val focusRing = 2.dp
+    /** Twice as thick with stronger contrast: where you stand shows from the far end of the room. */
+    val focusRing get() = if (Look.now.strong) 4.dp else 2.dp
 
     // Motion, in milliseconds
     const val fast = 150
@@ -229,7 +233,7 @@ object Type {
     val page get() = now.display
 
     /** For text over artwork: a soft shadow keeps it legible on bright frames. */
-    val overArt = Shadow(Color(0x99000000), blurRadius = 8f)
+    val overArt: Shadow get() = if (Look.now.strong) Shadow(Color(0xE6000000), blurRadius = 14f) else Shadow(Color(0x99000000), blurRadius = 8f)
 }
 
 @Composable

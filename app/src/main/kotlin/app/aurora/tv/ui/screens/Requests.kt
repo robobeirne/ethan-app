@@ -210,7 +210,7 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                                                 Undo.scope.launch {
                                                     runCatching { graph.catalog.createRequest(m, seasons) }
                                                         .onSuccess { request = it; onChanged() }
-                                                        .onFailure { Toast.show("Couldn’t reach your server. The request stays cancelled.", 4000L) }
+                                                        .onFailure { Toast.show("Couldn’t reach your server. The request stays cancelled.") }
                                                 }
                                             }
                                         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = "Your request still stands. " + friendly(e) }

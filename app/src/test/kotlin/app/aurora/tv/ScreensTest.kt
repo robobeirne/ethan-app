@@ -50,7 +50,7 @@ class ScreensTest : ScreensBase() {
     @Test fun myList() { show(Route.Main(Tab.MyList)); snap("08-my-list") }
 
     @Test fun player() {
-        // Past the intro, so OK pauses the episode and does not press Skip Intro.
+        // Past the intro, so OK pauses the episode and does not press Skip intro.
         show(Route.Player(PlayRequest("s0e1x4", startAt = 600.0)))
         keys(listOf(Key.Enter), after = 1000) // pause: controls come back
         snap("09-player")

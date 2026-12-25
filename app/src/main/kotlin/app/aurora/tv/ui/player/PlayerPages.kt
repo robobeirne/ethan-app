@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
@@ -72,27 +73,30 @@ import kotlinx.datetime.toKotlinLocalTime
 
 internal val NEXT_W = 344.dp
 
-/** The next thing's own picture as the card, its words standing on its foot. [part] fills a thin line along the edge. */
+/** Dark by the height of a card's name, so no figure in the picture stands behind the words. */
+private val NAME_SHADE get() = G.artShade.let { c -> Brush.verticalGradient(0f to c.copy(alpha = 0f), 0.16f to c.copy(alpha = 0.16f), 0.32f to c.copy(alpha = 0.56f), 0.48f to c.copy(alpha = 0.88f), 1f to c.copy(alpha = 0.97f)) }
+
+/** The next thing's own picture as the card, its words standing on its foot. */
 @Composable
-internal fun NextCard(picture: String?, over: String?, name: String, line: String? = null, part: (() -> Float)? = null) {
+internal fun NextCard(picture: String?, over: String?, name: String, line: String? = null) {
     Box(Modifier.width(NEXT_W).height(NEXT_W * 9 / 16).clip(RoundedCornerShape(G.rPanel)).background(G.artShade)) {
         Art(picture, Modifier.fillMaxSize(), placeholder = G.artShade)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(132.dp).background(easedShade(G.artShade, 0.94f)))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = if (part != null) 24.dp else 16.dp)) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(148.dp).background(NAME_SHADE))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             if (over != null) T(over, Type.caption, color = G.onArtDim, maxLines = 1)
             T(name, Type.title, color = G.onArt, maxLines = 1)
             if (line != null) T(line, Type.caption, color = G.onArtDim, maxLines = 1)
         }
-        // Drawn, not laid out: it moves on every frame. It stands on the words' own edges, clear of the card's round corners.
-        if (part != null) Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(G.artFill(0.24f)).drawBehind { drawRect(G.onArt, size = size.copy(width = size.width * part())) })
     }
 }
 
-/** A pill which takes the width it is given: the lead button under a card runs along with it. */
+/** A pill which takes the width it is given: the lead button under a card runs along with it. [part] of it is filled, from the left, while it counts down. */
 @Composable
-internal fun LeadPill(text: String, icon: ImageVector?, modifier: Modifier, focus: FocusRequester? = null, label: String? = null, onClick: () -> Unit) {
+internal fun LeadPill(text: String, icon: ImageVector?, modifier: Modifier, focus: FocusRequester? = null, label: String? = null, part: (() -> Float)? = null, onClick: () -> Unit) {
     Focusable(onClick, modifier.height(44.dp), CircleShape, scale = 1f, ring = false, focusRequester = focus, label = label ?: text) { f ->
-        Row(Modifier.fillMaxSize().background(if (f) G.focus else G.artFill(0.42f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        // Drawn, not laid out: the filling moves on every frame.
+        val fill = if (f) G.focus else G.artFill(0.42f)
+        Row(Modifier.fillMaxSize().background(if (part == null) fill else fill.copy(alpha = fill.alpha * 0.72f)).drawBehind { if (part != null) drawRect(fill, size = size.copy(width = size.width * part())) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             val ink = if (f) G.onFocus else G.onArt
             if (icon != null) Icon(icon, 18.dp, ink)
             T(text, Type.label, color = ink, maxLines = 1)
@@ -132,10 +136,12 @@ internal fun PostPlay(
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(easedShade(G.artShade, if (over) 0.9f else 0.78f)))
         CompositionLocalProvider(LocalOnArt provides true) {
             Column(Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = G.safeBottom).width(NEXT_W)) {
-                NextCard(next.stillUrl ?: next.backdropUrl ?: next.seriesBackdropUrl, listOfNotNull(next.seriesTitle?.takeIf { next.isEpisode }, next.episodeLabel ?: next.year?.toString()).joinToString(" · ").ifBlank { null }, next.title, part = if (counts) { { ((seconds - left + within) / seconds).coerceIn(0f, 1f) } } else null)
+                NextCard(next.stillUrl ?: next.backdropUrl ?: next.seriesBackdropUrl, listOfNotNull(next.seriesTitle?.takeIf { next.isEpisode }, next.episodeLabel ?: next.year?.toString()).joinToString(" · ").ifBlank { null }, next.title)
                 Gap(h = 12.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LeadPill(if (counts) "Next $what in $left" else "Play next $what", Icons.play, Modifier.weight(1f), focus, onClick = onPlay)
+                    // The button fills from left to right, and that is the whole countdown. A screen reader hears the seconds.
+                    LeadPill(if (counts) "Next $what" else "Play next $what", Icons.play, Modifier.weight(1f), focus, label = if (counts) "Next $what in $left" else null,
+                        part = if (counts) ({ if (seconds > 0) ((seconds - left + within) / seconds).coerceIn(0f, 1f) else 0f }) else null, onClick = onPlay)
                     LeadPillQuiet(if (over) "Done" else "Watch credits", onCredits)
                 }
                 if (autoplay != null || onAnother != null) {
@@ -220,10 +226,11 @@ internal fun FilmEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
         Gap(h = 8.dp)
         T(if (rating == null) "How was it?" else "Rated. Your picks lean this way from now on.", Type.title, color = G.onArt, maxLines = 1)
         Gap(h = 16.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        var told by remember(w.id) { mutableStateOf<Thumb?>(null) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Thumb.entries.forEachIndexed { i, t ->
                 val icon = when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Up -> Icons.thumbUp; else -> Icons.thumbsTwo }
-                ThumbPill(t.label, icon, t == rating, if (i == 1) fr else null) {
+                ThumbMark(t.label, icon, t == rating, if (i == 1) fr else null, { if (it) told = t else if (told == t) told = null }) {
                     val before = rating
                     // The same thumb again takes the rating back.
                     val now = t.takeIf { it != before }
@@ -231,6 +238,8 @@ internal fun FilmEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
                     scope.launch { runCatching { graph.catalog.setRating(w.id, now?.score); graph.forgetDiscovery() }.onFailure { rating = before; Toast.show("Couldn’t save the rating. Try again.") } }
                 }
             }
+            // The word of the mark in focus, or of the verdict given: one word, where the eye is.
+            (told ?: rating)?.let { T(it.label, Type.label, color = G.onArt, maxLines = 1) }
             if (looked && second == null) LeadPillQuiet("Done", onDone)
         }
     }
@@ -241,14 +250,12 @@ internal fun FilmEnd(w: Item, onPlay: (Item) -> Unit, onDone: () -> Unit) {
     }
 }
 
-/** A thumb with its word. The one given is filled in white glass and its icon stays white: no second accent on the film's own page. */
+/** A verdict as a small round mark. The one given is filled and ticked in white glass: no second accent on the film's own page. */
 @Composable
-private fun ThumbPill(text: String, icon: ImageVector, given: Boolean, focus: FocusRequester?, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.height(44.dp), CircleShape, scale = 1f, ring = false, focusRequester = focus, label = if (given) "$text, chosen" else text) { f ->
-        Row(Modifier.fillMaxHeight().background(if (f) G.focus else G.artFill(if (given) 0.42f else 0.16f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            val ink = if (f) G.onFocus else G.onArt
-            Icon(if (given) Icons.check else icon, 18.dp, ink); Gap(w = 8.dp)
-            T(text, Type.label, color = ink, maxLines = 1)
+private fun ThumbMark(text: String, icon: ImageVector, given: Boolean, focus: FocusRequester?, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.size(40.dp), CircleShape, scale = 1.08f, ring = false, focusRequester = focus, onFocus = onFocus, label = if (given) "$text, chosen" else text) { f ->
+        Box(Modifier.fillMaxSize().background(if (f) G.focus else G.artFill(if (given) 0.42f else 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(if (given) Icons.check else icon, 18.dp, if (f) G.onFocus else G.onArt)
         }
     }
 }

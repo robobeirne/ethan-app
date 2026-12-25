@@ -118,8 +118,26 @@ private val SpotMove = TwoWayConverter<Spot, AnimationVector3D>({ AnimationVecto
 
 /** The curtain's own times: the name waits for the page to be there, goes to the middle, and from there to the bar. */
 internal const val NAME_HOLD_MS = 180
+/** A film which is there this soon needs no curtain: the name goes straight from the page to the bar. */
+internal const val NAME_STAY_MS = 420
 private const val NAME_RISE_MS = 520
-private const val NAME_HOME_MS = 640
+private const val NAME_HOME_MS = 600
+/** How long a logo is waited for before the name comes in type. */
+private const val NAME_WAIT_MS = 80L
+
+/** Asks for the logo of [w] without showing it, and says when it is at hand. */
+@Composable
+private fun LogoFor(w: Item, onReady: () -> Unit) {
+    val graph = LocalGraph.current
+    val ctx = LocalContext.current
+    TitleArt(w, NameStage.BOX_W, NameStage.BOX_H, Modifier.graphicsLayer { alpha = 0f })
+    LaunchedEffect(w.logoUrl) {
+        val address = graph.catalog.imageUrl(w.logoUrl) ?: return@LaunchedEffect
+        val cache = SingletonImageLoader.get(ctx).memoryCache ?: return@LaunchedEffect
+        while (cache.keys.none { it.key == "$address#ink" }) delay(200)
+        onReady()
+    }
+}
 
 /**
  * The film's name over the curtain and over the film. It is laid out once and only moved, so its light never changes
@@ -127,6 +145,23 @@ private const val NAME_HOME_MS = 640
  */
 @Composable
 internal fun StageName(w: Item, stage: NameStage, at: NameAt, seen: Boolean, from: Rect? = null, barDrop: Dp = 0.dp) {
+    val hasLogo = !w.logoUrl.isNullOrBlank() && LocalGraph.current.features.titleArt
+    // A film's name is never missing: a logo which is not at hand at once leaves the place to the name in type, and
+    // comes the next time the name does. In sight one never turns into the other.
+    var typed by remember(w.id, w.logoUrl) { mutableStateOf(false) }
+    var ready by remember(w.id, w.logoUrl) { mutableStateOf(false) }
+    if (hasLogo) LaunchedEffect(w.id, w.logoUrl, seen, ready) {
+        if (!seen) { delay(G.normal.toLong()); if (ready) typed = false; return@LaunchedEffect }
+        if (!ready) { delay(NAME_WAIT_MS); if (!ready) typed = true }
+    }
+    // While the type stands, the logo is fetched out of sight, at the size it will be drawn in.
+    if (typed && !ready) LogoFor(w) { ready = true }
+    val named = if (typed) w.copy(logoUrl = null) else w
+    androidx.compose.runtime.key(typed) { NameOnStage(named, stage, at, seen, from, barDrop) { ready = true } }
+}
+
+@Composable
+private fun NameOnStage(w: Item, stage: NameStage, at: NameAt, seen: Boolean, from: Rect?, barDrop: Dp, onLogo: () -> Unit) {
     val graph = LocalGraph.current
     val ctx = LocalContext.current
     val density = LocalDensity.current
@@ -147,7 +182,7 @@ internal fun StageName(w: Item, stage: NameStage, at: NameAt, seen: Boolean, fro
                 while (stage.letters == null) {
                     // The logo is kept under its address and the size it was cut for: the address alone finds it.
                     val img = cache?.keys?.firstOrNull { it.key == "$resolved#ink" }?.let { cache[it]?.image }
-                    if (img != null && img.width > 0 && img.height > 0) { val f = minOf(box.width / img.width, box.height / img.height); stage.letters = Size(img.width * f, img.height * f) }
+                    if (img != null && img.width > 0 && img.height > 0) { val f = minOf(box.width / img.width, box.height / img.height); stage.letters = Size(img.width * f, img.height * f); onLogo() }
                     else delay(if (tries++ < 100) 40 else 500)
                 }
             }
@@ -161,7 +196,7 @@ internal fun StageName(w: Item, stage: NameStage, at: NameAt, seen: Boolean, fro
                 fun px(d: Dp) = with(density) { d.toPx() }
                 val to = when {
                     at == NameAt.Page && from != null -> Spot(from.left, from.bottom, stage.fit(maxOf(from.width, if (stage.logo) 0f else l.width), from.height, density))
-                    at == NameAt.Bar -> Spot(px(G.safeX), px(G.safeTop + NAME_H + barDrop), stage.fit(px(NameStage.BAR_W), px(NAME_H), density).let { if (stage.logo) it else if (l.height > px(80.dp)) 20f / 44f else 28f / 72f })
+                    at == NameAt.Bar -> Spot(px(G.contentX), px(G.safeTop + NAME_H + barDrop), stage.fit(px(NameStage.BAR_W), px(NAME_H), density).let { if (stage.logo) it else if (l.height > px(80.dp)) 20f / 44f else 28f / 72f })
                     else -> stage.fit(px(NameStage.CENTRE_W), px(NameStage.CENTRE_H), density).let { s -> Spot((wide - l.width * s) / 2f, px(NameStage.CENTRE_FOOT), s) }
                 }
                 if (!placed || !there || Motion.reduced) { move.snapTo(to); placed = true }

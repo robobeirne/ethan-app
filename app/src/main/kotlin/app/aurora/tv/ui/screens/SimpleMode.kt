@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,8 +37,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.HomeSection
@@ -58,7 +57,6 @@ import app.aurora.tv.ui.components.ProgressLine
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.components.focusSoon
-import app.aurora.tv.ui.components.modal
 import app.aurora.tv.ui.components.rememberLoader
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
@@ -172,7 +170,7 @@ fun SimpleHome() {
         fun leave() {
             asking = false; forgot = false
             graph.settings.simpleMode = false
-            Toast.show("Simple mode is off. Settings, Profiles and kids turns it on again.", 5000L)
+            Toast.show("Simple mode is off. Settings, Profiles and kids turns it on again.")
             nav.reset(Route.Main())
         }
         if (forgot) ServerCheck(onCancel = { forgot = false }) { graph.settings.pinTries = ""; leave() }
@@ -224,21 +222,24 @@ fun SimpleSetupScreen() {
     val first = remember { FocusRequester() }
     fun off(said: String) { settings.simpleMode = false; settings.pinTries = ""; step = null; Toast.show(said) }
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(440.dp)) {
+        val films = remember { graph.memoryHome().orEmpty().flatMap { it.items }.distinctBy { it.seriesId ?: it.id }.take(6) }
+        val who = graph.store.profile?.name ?: "this profile"
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(828.dp)) {
             T("Simple mode", Type.page)
             Gap(h = 8.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                T("For a young child, or anyone who wants less.", Type.body)
-                T("Large cards, and OK plays at once. No menus, no search.", Type.body)
-                T("Your PIN, behind Grown-ups, brings the full app back.", Type.body)
+            T("What $who sees on this Fire TV.", Type.body)
+            Gap(h = 24.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                ChoiceTile("The full app", if (settings.simpleMode) "Your PIN brings it back." else "What $who has now.", "", Modifier.weight(1f), if (settings.simpleMode) first else null, on = !settings.simpleMode,
+                    says = if (settings.simpleMode) "The full app, turn off Simple mode" else "The full app, on now",
+                    onClick = { if (settings.simpleMode) step = "off" else nav.back() }) { AppPicture(films) }
+                ChoiceTile("Simple mode", if (settings.simpleMode) "On now." else "Large cards, and OK plays at once. No menus, no search.", "", Modifier.weight(1f), if (settings.simpleMode) null else first, on = settings.simpleMode,
+                    says = if (settings.simpleMode) "Simple mode, on now" else "Simple mode, choose a PIN and turn it on. Large cards, and OK plays at once. No menus, no search.",
+                    onClick = { if (settings.simpleMode) nav.back() else step = "new" }) { SimplePicture() }
             }
-            Gap(h = 32.dp)
-            if (settings.simpleMode) PillButton("Turn off Simple mode", Icons.lock, onClick = { step = "off" }, focusRequester = first)
-            else PillButton("Choose a PIN and turn it on", Icons.lock, onClick = { step = "new" }, focusRequester = first)
-            Gap(h = 16.dp)
-            T("It applies to ${graph.store.profile?.name ?: "this profile"} on this Fire TV. Forgot the PIN? The pad takes your Silo password instead.", Type.caption, maxLines = 2)
+            Gap(h = 24.dp)
+            T("For a young child, or anyone who wants less. You choose a PIN as it goes on, and Grown-ups at the foot of the page asks for it. Forgot it? The pad takes your Silo password instead.", Type.caption, Modifier.width(600.dp), maxLines = 3)
         }
-        SimplePicture(Modifier.align(Alignment.CenterEnd).padding(end = G.safeX))
         when (step) {
             "off" -> SimplePinPad("Enter the PIN to turn it off", onCancel = { step = null }, guard = settings, reset = { step = "forgot" }) { pin ->
                 if (!SimpleLock.opens(settings.simplePin, pin)) return@SimplePinPad "Wrong PIN. Try again."
@@ -259,13 +260,14 @@ fun SimpleSetupScreen() {
 
 /** Simple mode in small, with this profile's own films: the greeting, a row's name and three large cards, the first in focus. */
 @Composable
-private fun SimplePicture(modifier: Modifier) {
+private fun BoxScope.SimplePicture() {
     val graph = LocalGraph.current
     val rows = remember { graph.memoryHome()?.let(::simpleRows).orEmpty() }
     val cards = remember(rows) { rows.firstOrNull { it.items.size >= 3 }?.items?.take(3) ?: rows.flatMap { it.items }.take(3) }
     val shape = RoundedCornerShape(G.rSmall)
+    Box(Modifier.fillMaxSize().background(G.ground))
     Column(
-        modifier.width(336.dp).background(G.ground, RoundedCornerShape(G.rCard)).border(1.dp, G.line, RoundedCornerShape(G.rCard)).padding(16.dp).clearAndSetSemantics { contentDescription = "A picture of Simple mode: three large cards" },
+        Modifier.align(Alignment.Center).width(336.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         T(graph.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.title, maxLines = 1)

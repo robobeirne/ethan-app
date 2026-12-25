@@ -52,7 +52,8 @@ sealed interface Route {
     val key: String
 
     data object Connect : Route { override val key = "connect" }
-    data class SignIn(val server: String, val name: String? = null) : Route { override val key = "signin:$server" }
+    /** [expired]: the server ended a sign-in this TV had, and the page says so. */
+    data class SignIn(val server: String, val name: String? = null, val expired: Boolean = false) : Route { override val key = "signin:$server" }
     data object Profiles : Route { override val key = "profiles" }
     data class Main(val tab: Tab = Tab.Home) : Route { override val key = "main" }
     data class Details(val id: String) : Route { override val key = "details:$id" }
@@ -231,7 +232,29 @@ class Navigator(start: Route) {
     fun replace(route: Route) { stack[stack.lastIndex] = route }
 
     /** Start over at [route], forgetting everything before. */
-    fun reset(route: Route) { stack.clear(); stack += route; resets++; aside = null; Lift.keep(emptySet()) }
+    fun reset(route: Route) { stack.clear(); stack += route; resets++; aside = null; if (route is Route.Main || route == Route.Connect) left = null; Lift.keep(emptySet()) }
+
+    /** The pages that stood open when the sign-in ran out, and who was watching. */
+    private class Left(val profile: String?, val pages: List<Route>)
+    private var left: Left? = null
+    /** Who was watching when the sign-in ran out, while signing in again. */
+    val leftBy: String? get() = left?.profile
+
+    /** The server ended the sign-in of [profile]: ask for a new one on [server], and keep the pages for after it. */
+    fun signInAgain(server: String, profile: String?) {
+        if (current is Route.SignIn) return
+        // A film picks up from the place the server keeps, not from where it was first asked to start.
+        val pages = stack.map { if (it is Route.Player) Route.Player(it.request.copy(startAt = null)) else it }
+        reset(Route.SignIn(server, expired = true))
+        left = Left(profile, pages)
+    }
+
+    /** [profile] is watching now: on the pages they had open when the sign-in ran out, else from the main page. */
+    fun begin(profile: String?) {
+        val l = left
+        reset(Route.Main())
+        if (l != null && l.profile == profile && l.pages.firstOrNull() is Route.Main) { stack.clear(); stack += l.pages }
+    }
 
     /** Counts resets. Each one forgets every page's saved state: a new profile starts clean, not on the last one's tab. */
     var resets by androidx.compose.runtime.mutableIntStateOf(0)
