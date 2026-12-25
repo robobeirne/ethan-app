@@ -30,7 +30,7 @@ class RoundSevenUseTest : UseBase() {
 
     @Before @After fun asNew() {
         Undo.flush(); YouMemo.last = null; YouMemo.profile = null; SearchMemo.clear()
-        graph.store.profile = alex; graph.settings.kidsMode = "auto"; graph.settings.kidsPin = ""; graph.settings.doorAsked = false
+        graph.store.profile = alex; graph.settings.kidsMode = "auto"; graph.settings.kidsPin = ""; graph.settings.leftBySum = false
         graph.settings.recentSearches = ""; graph.grownUp = false; graph.kidsChanged()
     }
 
@@ -70,9 +70,12 @@ class RoundSevenUseTest : UseBase() {
         assertEquals(listOf("Categories"), panes())
     }
 
-    @Test fun theRowSaysWhereItsFirstTitleWent() {
-        show(Route.Main()); settle(2000)
-        assertTrue("${all()}", has("stands above"))
+    @Test fun theRowIsWholeAndHasTheTitleOfTheBigPictureFirst() {
+        show(Route.Main()); settle(2000); snap("r8-home")
+        assertFalse("no note on it: ${all()}", has("stands above"))
+        keys(listOf(D), 1200); snap("r8-home-row")
+        // Meridian is the title of the big picture, as the picture r8-home shows.
+        assertTrue("the first card: ${focusedLabel()}", focusedLabel().startsWith("Meridian"))
     }
 
     @Test fun aRatingIsTakenBackWithMenu() {
@@ -90,7 +93,8 @@ class RoundSevenUseTest : UseBase() {
         show(Route.Main(Tab.Search)); settle(2000)
         rule.onNode(androidx.compose.ui.test.hasText("moon") and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus); settle(500)
         assertTrue("the line says how: ${all()}", has("Menu takes it off the list")); snap("r7-recent")
-        keys(listOf(Key.Menu), 900)
+        keys(listOf(Key.Menu), 900); snap("r8-recent-menu")
+        assertTrue("its menu: ${focusedLabel()}", focusedLabel().contains("Take it off the list")); keys(listOf(OK), 900)
         assertEquals("harbour", graph.settings.recentSearches)
         rule.runOnUiThread { Undo.take() }; settle(400)
         assertEquals("moon\nharbour", graph.settings.recentSearches)
@@ -103,9 +107,9 @@ class RoundSevenUseTest : UseBase() {
         if (!lead.startsWith("Next episode in")) settle(8000)
         assertTrue("the card counts: ${focusedLabel()}", focusedLabel().startsWith("Next episode in"))
         keys(listOf(R), 700); snap("r7-next-waits")
-        assertTrue("said on the button: ${all()}", has("Waits for you"))
+        assertTrue("said on the button: ${all()}", has("Play next episode") && !has("Next episode in"))
         settle(20_000)
-        assertTrue("nothing started: ${all()}", has("Waits for you") || has("Play next episode"))
+        assertTrue("nothing started: ${all()}", has("Play next episode"))
     }
 
     @Test fun menuInAFilmIsSoundAndSubtitlesAndTheColumnSaysWhoseLook() {

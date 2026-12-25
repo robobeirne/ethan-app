@@ -284,13 +284,14 @@ private fun LibrariesRow(kind: String) {
     val type = if (kind == MOVIES) "movie" else "series"
     val word = if (kind == MOVIES) "Films" else "Series"
     val tiles = buildList {
-        (libs.load as? Load.Ready)?.value?.forEach { l ->
-            add(Tile(l.name, "", BrowseFilter(title = l.name, libraryId = l.id)))
-        }
-        add(Tile("All films", "", BrowseFilter(type = "movie", title = "All films")))
-        add(Tile("All series", "", BrowseFilter(type = "series", title = "All series")))
-        add(Tile("Kids and family", word, BrowseFilter(type = type, genre = "Family", title = "Kids and family")))
-        add(Tile("Animation", word, BrowseFilter(type = type, genre = "Animation", title = "Animation")))
+        val own = (libs.load as? Load.Ready)?.value.orEmpty()
+        own.forEach { l -> add(Tile(l.name, "", BrowseFilter(title = l.name, libraryId = l.id))) }
+        // No second door to a room: a server's one library of films is all its films, and a name on the row stands there once.
+        if (own.count { matchesKind(it.type, MOVIES) } != 1) add(Tile("All films", "", BrowseFilter(type = "movie", title = "All films")))
+        if (own.count { matchesKind(it.type, SERIES) } != 1) add(Tile("All series", "", BrowseFilter(type = "series", title = "All series")))
+        fun shelf(name: String, genre: String) { if (own.none { it.name.trim().equals(name, ignoreCase = true) }) add(Tile(name, word, BrowseFilter(type = type, genre = genre, title = name))) }
+        shelf("Kids and family", "Family")
+        shelf("Animation", "Animation")
     }
     // Drawn once the library list is in: tiles added in front later would leave the row scrolled past them.
     if (libs.load is Load.Loading) Column {

@@ -117,15 +117,24 @@ internal fun Modifier.plate(edge: Float = 0.28f): Modifier = background(G.artSha
 
 /** A button on the bare film: glass with a bright edge at rest, and the look's focus colour in focus. */
 @Composable
-internal fun FilmButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focus: FocusRequester, onClick: () -> Unit) {
+internal fun FilmButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focus: FocusRequester, /** It waits for Up and says so, until it is stood on. */ up: Boolean = false, onClick: () -> Unit) {
     Focusable(onClick, Modifier, CircleShape, scale = 1.04f, ring = false, focusRequester = focus, label = text) { f ->
         Row(Modifier.then(if (f) Modifier.background(G.focus) else Modifier.plate(0.6f)).height(44.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             val fg = if (f) G.onFocus else G.onArt
             if (icon != null) { Icon(icon, 18.dp, fg); Gap(w = 8.dp) }
             T(text, Type.label, color = fg, maxLines = 1)
+            // The key that reaches it, drawn as a key. Its room is kept in focus, so the button never changes its width.
+            if (up) {
+                Gap(w = 12.dp)
+                Box(Modifier.graphicsLayer { alpha = if (f) 0f else 1f }.size(24.dp).border(1.dp, G.onArtDim, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.chevronDown, 14.dp, G.onArt, Modifier.graphicsLayer { rotationZ = 180f }) }
+            }
         }
     }
 }
+
+/** Runs [then] as what stands here goes. */
+@Composable
+internal fun LetGo(then: () -> Unit) = androidx.compose.runtime.DisposableEffect(Unit) { onDispose(then) }
 
 /** A quiet line over the film. It takes no focus and no key. */
 @Composable
@@ -258,8 +267,8 @@ internal class BarWord(val label: String, val icon: androidx.compose.ui.graphics
 internal const val SLEEP_BUTTON = "Sleep timer"
 /** From margin to margin. */
 private val BAR_W = 960.dp - G.contentX - G.safeX
-/** A button has one name on every film and episode. A row too full leaves a word off, in this order; the picture stays, and the word stands beside it in focus. */
-private val GIVES_UP = listOf("Chapters", "Jump to", "Playback", "Guide", "Next channel", "Next film", "Next episode", SLEEP_BUTTON, "Sound and subtitles", "Episodes")
+/** A button has one name on every film and episode. A row too full leaves a word off, in this order, and what plays next last of all; the picture stays, and the word stands beside it in focus. */
+private val GIVES_UP = listOf("Chapters", "Jump to", "Playback", "Guide", SLEEP_BUTTON, "Episodes", "Sound and subtitles", "Next channel", "Next film", "Next episode")
 
 /** How a row of buttons fits: which buttons show their picture alone at rest. */
 internal class BarFit(val bare: Set<String>)

@@ -270,7 +270,8 @@ class Graph(context: Context) {
             LiveAction.Home -> bumpHome()
             is LiveAction.Notification -> {
                 refreshUnread()
-                a.item?.let { n -> val (t, sub) = notificationText(n); Toast.show(listOfNotNull(t, sub).joinToString(". ")) }
+                // News is for grown-ups, as the page it leads to is.
+                if (!kids) a.item?.let { n -> val (t, sub) = notificationText(n); Toast.show(listOfNotNull(t, sub).joinToString(". ")) }
             }
             LiveAction.NotificationRead -> refreshUnread()
             LiveAction.Settings -> { featuresKey = null; loadFeatures() }

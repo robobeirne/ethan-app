@@ -50,7 +50,7 @@ class PagesKeepTheirPlaceTest : ScreensBase() {
         val before = texts("Mark as watched")
         assertEquals("the menu offers the mark", 1, before)
         rule.onNodeWithText("Mark as watched", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(900)
-        assertTrue("an offer to undo stands", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Press Menu to undo", substring = true)).fetchSemanticsNodes().size == 1)
+        assertTrue("an offer to undo stands", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Press Menu for Undo", substring = true)).fetchSemanticsNodes().size == 1)
         assertTrue("the page says so", texts("Watched") + rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Watched", substring = true)).fetchSemanticsNodes().size >= 1)
         snap("231-marked-watched")
     }

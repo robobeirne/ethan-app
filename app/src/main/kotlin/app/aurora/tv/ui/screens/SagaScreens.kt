@@ -355,7 +355,7 @@ fun SagaScreen(id: String) {
                                 // In release order each chapter is named where it begins.
                                 val chapter = s.title.chapter.takeIf { !road.byStory && it.isNotEmpty() && stops.getOrNull(i - 1)?.title?.chapter != it }
                                 RoadStop(s, i, tint, s == next, chapter, i == stops.lastIndex && saga.finale == null, if (i == nextAt) nextFocus else null, spot.here(s.title.title), onMenu = { menu = it }, onFocus = { if (it) focusedStop = s },
-                                    onMissing = { graph.pendingSearch = s.title.title; nav.home(Tab.Search) })
+                                    onMissing = { graph.pendingSearch = s.title.title; nav.home(Tab.Search); nav.newSearch = false })
                             }
                             saga.finale?.let { f -> item("finale") { RoadEnd(f.title, f.date, stops.size, tint) } }
                         }

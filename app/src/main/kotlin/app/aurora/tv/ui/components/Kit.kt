@@ -275,11 +275,15 @@ internal fun mendOf(t: Throwable): Mend = when {
  */
 @Composable
 fun ErrorPanel(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier, retryFocus: FocusRequester? = null, grab: Boolean = true) {
+    val graph = app.aurora.tv.LocalGraph.current
+    // A child's page has none of the buttons below: they lead to the settings and to the sign-in.
+    if (graph.kids && !graph.grownUp) { app.aurora.tv.ui.screens.KidsTrouble(error, onRetry, modifier, retryFocus, grab); return }
     val fr = retryFocus ?: remember { FocusRequester() }
     val nav = app.aurora.tv.ui.nav.LocalNav.current
-    val server = app.aurora.tv.LocalGraph.current.store.server
-    val profile = app.aurora.tv.LocalGraph.current.store.profile?.id
-    val mend = mendOf(error).let { if (it == Mend.Back && nav.stack.size < 2 || it == Mend.SignIn && server == null) Mend.Again else it }
+    val server = graph.store.server
+    val profile = graph.store.profile?.id
+    // Simple mode keeps to its page: its own door stands on it.
+    val mend = mendOf(error).let { if (it == Mend.Back && nav.stack.size < 2 || it == Mend.SignIn && server == null || graph.settings.simpleMode && (it == Mend.SignIn || it == Mend.Update)) Mend.Again else it }
     Column(modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         T(mend.head, Type.headline, align = TextAlign.Center)
         T(friendly(error), Type.body, align = TextAlign.Center)

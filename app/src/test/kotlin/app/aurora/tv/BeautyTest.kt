@@ -132,7 +132,7 @@ class PictureBeautyTest : UseBase() {
         assertEquals("Kids mode, On", focusedLabel())
         keys(listOf(R), 600); assertTrue(focusedLabel(), focusedLabel().startsWith("Ages, "))
         keys(listOf(R), 600); assertTrue(focusedLabel(), focusedLabel().startsWith("Place, "))
-        keys(listOf(R), 600); assertEquals("Grown-ups’ door, A sum", focusedLabel())
+        keys(listOf(R), 600); assertEquals("Grown-ups’ door, A sum, no PIN yet", focusedLabel())
         keys(listOf(D), 600); assertTrue("Down reaches the way out: ${focusedLabel()}", focusedLabel().startsWith("Go to") || focusedLabel().startsWith("Open the full"))
         graph.settings.kidsMode = "auto"; rule.runOnUiThread { graph.kidsChanged() }
     }

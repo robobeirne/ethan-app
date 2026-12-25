@@ -41,8 +41,8 @@ import kotlinx.coroutines.launch
 
 /**
  * A slip can be undone. What a press took away is named at the top of the screen, clear of the cards.
- * The Menu key brings it back: at once while the words stand, and after that as the first line of a card's
- * menu. Focus never moves for it: the row stays under the hand.
+ * The Menu key opens a menu as it always does, and its first line brings it back: on a card its own menu, anywhere
+ * else a menu for that alone. Focus never moves for it: the row stays under the hand.
  *
  * The offer stands until the next change, a film, or the app leaving the screen, so nobody has to be
  * quick. Another page leaves it its full [STAND_MS] and no more: by then nobody knows what it speaks of.
@@ -64,9 +64,12 @@ object Undo {
 
     val text: String? get() = offer?.text
 
-    /** The bar with "Press Menu to undo" stands on the screen now: until it goes, one press of Menu is all it takes, on a card as anywhere. */
-    var stands by mutableStateOf(false)
-        private set
+    /** The first line of every menu while something can be taken back. */
+    val line: String? get() = text?.let { "Undo: ${it.replaceFirstChar(Char::lowercase)}" }
+
+    private var asking by mutableStateOf(false)
+    /** The Menu key where nothing has a menu of its own. False when there is nothing to take back. */
+    fun ask(): Boolean { if (offer == null) return false; asking = true; return true }
 
     /** The screen has already let go of it. [commit] tells the server once nobody has taken it back. */
     fun later(text: String, back: () -> Unit, done: () -> Unit = {}, commit: suspend () -> Unit) =
@@ -86,7 +89,7 @@ object Undo {
         if (o.page == null) o.page = page else if (o.page != page && clock() - o.at > STAND_MS) flush()
     }
 
-    /** The Menu key while an offer stands. False when there is nothing to take back. */
+    /** Takes it back. False when there is nothing to take back. */
     fun take(): Boolean {
         val o = offer ?: return false
         offer = null
@@ -116,13 +119,13 @@ object Undo {
             val spoken = readsAloud(ctx)
             if (now != null && !spoken) { delay(STAND_MS); gone = true }
         }
+        OptionPanel(last.takeIf { asking }, listOf("undo" to "Undo", "keep" to "Leave it"), null, ticks = false, onPick = { if (it == "undo") take() }) { asking = false }
         val up = now != null && !gone && FocusTrail.panels == 0
-        androidx.compose.runtime.DisposableEffect(up) { stands = up; onDispose { stands = false } }
         AnimatedVisibility(up, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { -it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {
             Box(Modifier.fillMaxSize().padding(top = G.safeTop, end = G.safeX), contentAlignment = Alignment.TopEnd) {
                 Row(
                     Modifier.background(G.surface, RoundedCornerShape(G.rCard)).padding(horizontal = 16.dp).height(40.dp)
-                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "$last. Press Menu to undo." },
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "$last. Press Menu for Undo." },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     T(last, Type.meta, color = G.ink, maxLines = 1)
@@ -132,7 +135,7 @@ object Undo {
                     // The key itself, drawn as it is on the remote. An outline, never the white of a thing in focus: OK does not work it.
                     Box(Modifier.size(26.dp).border(1.dp, G.inkDim, RoundedCornerShape(G.rSmall)), contentAlignment = Alignment.Center) { Icon(Icons.menuKey, 16.dp, G.ink) }
                     Gap(w = 8.dp)
-                    T("to undo", Type.meta, color = G.inkDim)
+                    T("for Undo", Type.meta, color = G.inkDim)
                 }
             }
         }

@@ -117,7 +117,7 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) = S
         val it = item ?: return@AnimatedVisibility
         val first = remember { FocusRequester() }
         // The last change made stands first while it can still be taken back.
-        val undo = remember { Undo.text }?.let { t -> MenuAction("Undo: ${t.replaceFirstChar(Char::lowercase)}", Icons.restart, apart = false) { Undo.take() } }
+        val undo = remember { Undo.line }?.let { MenuAction(it, Icons.restart, apart = false) { Undo.take() } }
         val lines = listOfNotNull(undo) + actions
         // The card that opened this panel: a question one of its actions asks returns focus there.
         val opener = remember { FocusTrail.last }

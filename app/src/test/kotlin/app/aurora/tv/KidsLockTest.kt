@@ -22,7 +22,7 @@ class KidsLockTest : UseBase() {
 
     @Before @After fun fresh() {
         Undo.flush()
-        graph.store.profile = child; graph.settings.kidsMode = "auto"; graph.settings.kidsPin = ""; graph.settings.doorAsked = false
+        graph.store.profile = child; graph.settings.kidsMode = "auto"; graph.settings.kidsPin = ""; graph.settings.pinOffered = true; graph.settings.leftBySum = false
         graph.store.profile = alex; graph.settings.kidsMode = "auto"; graph.grownUp = false; graph.kidsChanged()
     }
 
@@ -30,6 +30,7 @@ class KidsLockTest : UseBase() {
         show(Route.Main(Tab.You)); settle(1500); click("Kids", 2500)
         assertEquals("the child is watching", "p4", graph.store.profile?.id)
         assertFalse("no offer to undo: ${all()}", has("press Menu"))
+        assertTrue("the way out has the name it has in the menu: ${all()}", has("“Grown-ups” in the menu"))
         keys(listOf(Key.Back), 800); keys(listOf(Key.Menu), 900)
         assertEquals("and Menu does not take it back", "p4", graph.store.profile?.id)
     }
@@ -38,38 +39,17 @@ class KidsLockTest : UseBase() {
         graph.store.profile = child; graph.kidsChanged()
         show(Route.Main()); settle(1500)
         assertFalse("${all()}", has("A PIN") || has("What stops"))
-        assertFalse(graph.settings.doorAsked)
     }
 
-    @Test fun behindTheSumThePinIsOfferedOnceAndRecommended() {
+    /** Who stands here has answered the sum, and that may be the child: a PIN chosen now could shut the grown-ups out. */
+    @Test fun behindTheSumNoPinIsOfferedNorChosen() {
         graph.store.profile = child; graph.kidsChanged(); graph.grownUp = true
-        show(Route.KidsSetup); settle(1500); snap("kids-lock-ask")
-        assertTrue("${all()}", has("What stops a child leaving") && has("A PIN") && has("A sum") && has("Recommended"))
-        click("A sum", 1200)
-        assertTrue(graph.settings.doorAsked)
-        assertFalse("answered, it goes: ${all()}", has("What stops a child leaving"))
-    }
-
-    @Test fun backIsAnAnswerTooAndTheQuestionStaysAway() {
-        graph.store.profile = child; graph.kidsChanged()
-        graph.settings.doorAsked = false
-        show(Route.KidsSetup); settle(1500)
-        assertTrue("asked once, so it is answered whatever comes: ${all()}", has("What stops a child leaving") && graph.settings.doorAsked)
-        back(900)
-        assertFalse(has("What stops a child leaving"))
-    }
-
-    @Test fun aPinChosenThereStandsBeforeTheWayOut() {
-        graph.store.profile = child; graph.kidsChanged()
-        show(Route.KidsSetup); settle(1500); click("A PIN", 1200)
-        snap("kids-lock-pin")
-        assertTrue("${all()}", has("Choose a 4-digit PIN"))
-        // The pad stands in a window of its own. Robolectric gives such a window no focus, so its digits are pressed by name.
-        repeat(2) { for (d in "1234") click("$d", 200); settle(800) }
-        assertTrue("kept as a hash", graph.settings.kidsPin.isNotEmpty() && "1234" !in graph.settings.kidsPin)
-        assertTrue(graph.settings.doorAsked)
-        graph.store.profile = alex
-        assertTrue("one PIN for every child on this television", graph.settings.kidsPin.isNotEmpty())
+        show(Route.KidsSetup); settle(1500); snap("kids-lock-setup")
+        assertFalse("nothing is asked: ${all()}", has("What stops a child leaving") || has("Choose a PIN"))
+        click("Grown-ups’ door", 1200)
+        assertFalse("and the tile opens no pad: ${all()}", has("Choose a PIN") || has("4-digit"))
+        assertTrue("it says where: ${all()}", has("outside Kids mode"))
+        assertTrue(graph.settings.kidsPin.isEmpty())
     }
 
     @Test fun aGrownUpsOwnKidsModeIsNotAskedThere() {

@@ -103,8 +103,8 @@ class HabitsScreenTest {
         // in AuroraLookTest. Off here, so the row is on the first screen.
         graph.settings.tonightStrip = false
         show(Route.Main(), 6000)
-        // One film and several series are under way: they share one Continue watching row.
-        keys(listOf(Key.DirectionDown, Key.DirectionDown))
+        // Two films and several series are under way, the film of the big picture among them: a row for each.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         assertTrue("the row is on Home", has("Your next film"))
         assertTrue("under Continue Watching comes the next film: ${focusedLabel()}", focusedLabel().contains("Undercurrent"))
         assertTrue("beside it stands the road it is on", has("Tideline") && has("You have watched 1 of"))
@@ -134,7 +134,8 @@ class HabitsScreenTest {
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("", BrowseFilter(sort = "title"))))
         val total = read { graph.demoCatalog.query(BrowseFilter(sort = "title").let { CatalogQuery(type = "video", sort = "title", desc = false, limit = 100) }) }.items.size
         show(Route.Main(), 6000)
-        keys(listOf(Key.DirectionDown, Key.DirectionDown))
+        // Two films and several series are under way, the film of the big picture among them: a row for each.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
         assertTrue("the row is named after its rules", has("Films and series, A to Z"))
         assertTrue("first card of the own row: ${focusedLabel()}", focusedLabel().isNotEmpty() && !focusedLabel().contains("See all"))
         keys(List(20) { Key.DirectionRight }, after = 1500)

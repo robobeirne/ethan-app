@@ -532,12 +532,11 @@ fun Skeleton(modifier: Modifier, shape: Shape = RoundedCornerShape(G.cardRadius)
 
 /** A row heading, aligned with the first card. */
 @Composable
-fun RowHeading(text: String, modifier: Modifier = Modifier, position: Int? = null, count: Int = 0, note: String? = null) {
+fun RowHeading(text: String, modifier: Modifier = Modifier, position: Int? = null, count: Int = 0) {
     Row(modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
         T(app.aurora.silo.look.RowNames.plain(text), Type.heading, Modifier.weight(1f, fill = false), maxLines = 1)
         // Where focus is in a long row, like the page marks other TV apps draw.
         if (position != null && count > 6) { Gap(w = 12.dp); T("${position + 1} of $count", Type.caption) }
-        else if (note != null) { Gap(w = 12.dp); T(note, Type.caption, maxLines = 1) }
     }
 }
 

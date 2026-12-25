@@ -18,6 +18,8 @@
 
     <!-- On a phone or tablet this app points at its phone version, and opens it when it is there. -->
     <queries>
+        <!-- The TV's own speech page, for a spoken search. Many have none. -->
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <package android:name="${phoneApp}" />
     </queries>
 

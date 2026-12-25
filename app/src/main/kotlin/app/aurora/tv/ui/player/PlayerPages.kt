@@ -156,8 +156,8 @@ internal fun PostPlay(
                 Gap(h = 12.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val waits = counts && held
-                    // The seconds are said on the button, and a ring round its mark runs with them.
-                    LeadPill(if (waits) "Waits for you" else if (counts) (if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal) "Next $what in" else "Next in") else "Play next $what", Icons.play, Modifier.weight(1f).onFocusChanged { leadHas = it.hasFocus }, focus, label = if (waits) "Next $what, waits for you" else if (counts) "Next $what in $left" else null,
+                    // The seconds are said on the button, and a ring round its mark runs with them. While it waits the ring stands still.
+                    LeadPill(if (counts && !waits) (if (app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal) "Next $what in" else "Next in") else "Play next $what", Icons.play, Modifier.weight(1f).onFocusChanged { leadHas = it.hasFocus }, focus, label = if (waits) "Play next $what, waiting for you" else if (counts) "Next $what in $left" else null,
                         part = if (counts) ({ if (seconds > 0) ((seconds - left + within) / seconds).coerceIn(0f, 1f) else 0f }) else null, count = if (counts && !waits) left else null, onClick = onPlay)
                     LeadPillQuiet(if (over) "Done" else "Watch credits", onCredits)
                 }

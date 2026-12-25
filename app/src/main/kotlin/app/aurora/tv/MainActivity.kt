@@ -116,6 +116,8 @@ fun startRoute(graph: Graph): Route = when {
     graph.demo -> if (graph.store.profile == null || graph.asks(cold = true) != Door.Asks.Nothing) Route.Profiles else Route.Main()
     // A fresh install with the family server built in goes straight to the login.
     graph.store.server == null && Brand.SERVER.isNotEmpty() -> Route.SignIn(Brand.SERVER)
+    // A child's TV whose sign-in has run out opens where a grown-up signs in again, and not on the choice of servers.
+    graph.store.accessToken == null && graph.kids && graph.store.profile != null && graph.store.server != null -> Route.SignIn(graph.store.server!!, expired = true)
     graph.store.server == null || graph.store.accessToken == null -> Route.Connect
     graph.store.profile == null || graph.asks(cold = true) != Door.Asks.Nothing -> Route.Profiles
     else -> Route.Main()
@@ -128,8 +130,8 @@ internal fun behindDoor(r: Route): Boolean = when (r) {
     else -> false
 }
 
-/** One of those pages is open, on top or underneath. */
-private fun doorOpen(nav: Navigator) = nav.tab == Tab.Settings || nav.stack.any(::behindDoor)
+/** One of those pages is open, on top or underneath, or on its way in. */
+private fun doorOpen(nav: Navigator) = nav.tab == Tab.Settings || nav.wantTab == Tab.Settings || nav.stack.any(::behindDoor)
 
 @OptIn(ExperimentalComposeUiApi::class)
 /** Pages made like a film, on a dark ground of their own whatever the look. */
@@ -144,6 +146,9 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     LaunchedEffect(graph.atDoor) { val a = graph.atDoor; if (a != Door.Asks.Nothing) { graph.atDoor = Door.Asks.Nothing; nav.askWho(graph.store.profile?.id, a) } }
     // A grown-up's visit to the settings ends by itself. What a child had open, a film among it, stays as it is.
     LaunchedEffect(graph.doorShut) { if (graph.doorShut > 0 && graph.kids && doorOpen(nav)) nav.reset(Route.Main()) }
+    // The door falls shut behind a grown-up who has gone back to the child's pages, by whatever way. A page on its way in has a moment to stand.
+    val beyond = doorOpen(nav) || nav.current is Route.SignIn || nav.current == Route.Connect
+    LaunchedEffect(beyond) { if (!beyond) { delay(500); graph.grownUp = false } }
     // A household nobody has counted yet is counted once, when the app has settled.
     LaunchedEffect(Unit) { if (!graph.demo && graph.store.profile != null && graph.store.household.isEmpty()) { delay(20_000); runCatching { graph.household() } } }
     app.aurora.tv.ui.components.FocusHandBack()
@@ -155,7 +160,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
         // Simple mode has one page: a voice search or a link opens nothing there.
         // A link to a main page while one is already open switches its tab: opening "the same page"
         // again changed nothing, so a search link was lost whenever the app sat on Home.
-        if (link != null && nav.stack.first() is Route.Main && !graph.settings.simpleMode) { if (link is Route.Main) nav.home(link.tab) else nav.go(link) }
+        if (link != null && nav.stack.first() is Route.Main && !graph.settings.simpleMode) { if (link is Route.Main) { nav.home(link.tab); /* It brings its own words. */ nav.newSearch = false } else nav.go(link) }
         if (link != null) { linkSeen++; onLinkUsed() }
     }
     // The server ended the session (refresh token revoked or expired): back to sign-in, once.
@@ -174,7 +179,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     LaunchedEffect(Unit) {
         while (true) {
             delay(10_000)
-            if (graph.kids && doorOpen(nav) && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > Graph.GROWN_UP_MS) graph.shutDoor()
+            if (graph.kids && (graph.grownUp || doorOpen(nav)) && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > Graph.GROWN_UP_MS) graph.shutDoor()
             val m = graph.settings.screensaverMinutes
             if (!saver && m > 0 && nav.current !is Route.Player && nav.current !is Route.Trailer && System.currentTimeMillis() - lastInput > m * 60_000L) saver = true
         }
@@ -195,18 +200,16 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             if (e.type == KeyEventType.KeyDown) app.aurora.tv.ui.theme.Room.went = e.key
             when {
                 saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
-                // "Press Menu to undo" is true wherever focus is: the card's own menu waits until those words have gone.
-                e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.stands && app.aurora.tv.ui.components.Undo.take() -> { swallowUp = true; true }
                 swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
                 else -> { if (e.type == KeyEventType.KeyDown) { app.aurora.tv.ui.components.Toast.key(); app.aurora.tv.ui.components.Undo.on(nav.current.key to nav.tab) }; false }
             }
-            // After that the Menu key still takes it back, unless the card in focus has a menu to open: there it is the first line.
-        }.onKeyEvent { e -> (e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.take()).also { if (it) swallowUp = true } }) {
+            // Menu opens the menu of what has the focus, with Undo as its first line. Where there is none, a menu with that line alone.
+        }.onKeyEvent { e -> (e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.ask()).also { if (it) swallowUp = true } }) {
             // The player and the pages that play like a theatre lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details && !app.aurora.tv.ui.theme.Look.paper || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
-            remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
+            remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark; dark }
             val film = nav.current.let { it is Route.Player || it is Route.Trailer }
-            remember(film) { app.aurora.tv.ui.theme.Look.film = film }
+            remember(film) { app.aurora.tv.ui.theme.Look.film = film; film }
             // In a film Menu opens sound and subtitles, and that alone: what stood to be undone is settled as it starts.
             LaunchedEffect(film) { if (film) app.aurora.tv.ui.components.Undo.flush() }
             NavHost(nav) { route ->
@@ -262,6 +265,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             app.aurora.tv.ui.components.Side.Host()
             if (saver) Screensaver()
             app.aurora.tv.ui.components.Confirm.Host()
+            app.aurora.tv.ui.screens.SwitchProfile.Host()
             // A message that waits for a key waits behind the screensaver, and is there when a key ends it.
             if (!saver) app.aurora.tv.ui.components.Toast.Host()
             app.aurora.tv.ui.components.Undo.Host()

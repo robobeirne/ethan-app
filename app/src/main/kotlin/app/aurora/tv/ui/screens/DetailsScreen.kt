@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import app.aurora.silo.bestTrailer
@@ -338,16 +339,16 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     }
     val road = if (item.isSeries && !graph.kids) rememberRoad(item) else null
     val moreOptions = if (graph.kids) emptyList() else buildList {
-        // The line most often wanted stands first. On a series that is not the one which marks every episode at once.
-        if (!item.isSeries) add("watched" to if (watched) "Mark as unwatched" else "Mark as watched")
-        else if ("series" in graph.features.shuffle) add("shuffle" to "Shuffle episodes")
+        // What is wanted most stands first: Menu opens this on its first line. On a series that is not the one which marks every episode at once.
+        val mark = "watched" to when { item.isSeries -> if (watched) "Mark every episode unwatched" else "Mark every episode watched"; watched -> "Mark as unwatched"; else -> "Mark as watched" }
+        if (!item.isSeries) add(mark)
         if (!hasTrailer) add("trailer" to "Look for a trailer") else if (resumable) add("trailer" to "Trailer")
+        if (item.isSeries) { if ("series" in graph.features.shuffle) add(size.coerceAtMost(if (hasTrailer) 1 else 0), "shuffle" to "Shuffle episodes"); add(size.coerceAtMost(1), mark) }
         add("incognito" to "Play without saving to history")
         if (versions.size > 1) {
             val current = autoVersion ?: versions.first()
             add("version" to "Version: ${versionLabel(current, short = true)}")
         }
-        if (item.isSeries) add("watched" to if (watched) "Mark every episode unwatched" else "Mark every episode watched")
         add("hide" to if (notInterested) "Show in recommendations again" else "Not interested")
         if (graph.features.issues != null) add("report" to "Report a problem")
         if (graph.features.allowances && graph.store.profile?.isPrimary == true) add("allow" to "Who can watch")
@@ -381,6 +382,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     }
     val onMore: (String) -> Unit = { key ->
         when (key) {
+            "undo" -> app.aurora.tv.ui.components.Undo.take()
             "trailer" -> showTrailer()
             "incognito" -> nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile, incognito = true)))
             "version" -> afterMore { versionsOpen = true }
@@ -423,7 +425,12 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { keyed = true; false }
         // The Play key plays this title from any button of its page.
-        .playsWith { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }) {
+        .playsWith { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }
+        // Menu anywhere on the page that has no menu of its own is this title's: More, from any button, in one press.
+        .onKeyEvent { e ->
+            if (e.key != Key.Menu || section != null || rateOpen || moreOptions.isEmpty()) false
+            else { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) moreOpen = true; true }
+        }) {
         // A framed picture goes up with the page. One that fills the screen stays, and steps back.
         val framed = app.aurora.tv.ui.theme.Look.now.framed; val paper = app.aurora.tv.ui.theme.Look.now.spec.light
         Box(if (framed) Modifier.graphicsLayer {
@@ -505,7 +512,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     // The thumb you gave stands on the button itself.
                     if (!kid) thumbOf(rating).let { t -> PillButton(if (t == null) "Rate" else "Rated", when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.thumbsTwo; else -> Icons.thumbUp }, active = t != null,
                         label = if (t == null) "Rate" else "Your rating: ${t.label}. Change it", onClick = { cameFrom = "rate"; rateOpen = true }, focusRequester = rateFocus) }
-                    if (moreOptions.isNotEmpty()) PillButton("More", Icons.more, onClick = { moreOpen = true }, focusRequester = moreFocus)
+                    if (moreOptions.isNotEmpty()) PillButton("More", Icons.menuKey, onClick = { moreOpen = true }, focusRequester = moreFocus)
                 } else RateRow(thumbOf(rating)) { chosen ->
                     rateOpen = false
                     val before = rating
@@ -598,7 +605,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         SynopsisPanel(item.takeIf { synopsis }, next?.takeIf { item.isSeries }) { synopsis = false }
         AllowancesPanel(item.takeIf { allow }) { allow = false }
         RequestPanel(askFor, onClose = { askFor = null })
-        OptionPanel(if (moreOpen) "More" else null, moreOptions, null, onMore, ticks = false) { moreOpen = false }
+        val undo = remember(moreOpen) { app.aurora.tv.ui.components.Undo.line }
+        OptionPanel(if (moreOpen) "More" else null, listOfNotNull(undo?.let { "undo" to it }) + moreOptions, null, onMore, ticks = false) { moreOpen = false }
         // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
             autoVersion?.fileId, { pickedFile = it; PickedVersions[item.id] = it }, notes = versionNotes(versions)) { versionsOpen = false }

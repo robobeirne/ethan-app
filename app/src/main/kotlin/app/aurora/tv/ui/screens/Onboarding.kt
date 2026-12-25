@@ -114,6 +114,7 @@ fun normalizeServer(raw: String): String {
 @Composable
 fun ConnectScreen() {
     val graph = LocalGraph.current
+    if (signInShut(graph)) { KidsSignedOut(); return }
     val nav = LocalNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -216,19 +217,25 @@ private fun Field(text: String, placeholder: Boolean = false, width: androidx.co
 @Composable
 fun SignInScreen(server: String, name: String?, expired: Boolean = false) {
     val graph = LocalGraph.current
+    if (signInShut(graph)) { KidsSignedOut(); return }
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     // On the family server people sign in with the login they were sent, so that form comes first.
     var usePassword by rememberSaveable { mutableStateOf(server == Brand.SERVER) }
-    val otherServer: () -> Unit = { nav.reset(Route.Connect) }
+    // A page further, never a fresh start: Back returns here, and the pages kept for after the sign-in are kept still.
+    val otherServer: () -> Unit = { if (nav.stack.getOrNull(nav.stack.lastIndex - 1) == Route.Connect) nav.back() else nav.go(Route.Connect) }
+    val same = remember { graph.store.server == server }
+    // Signing in forgets who was watching. A child's TV goes on as the child's, and never to the row of everybody's faces.
+    val child = remember { graph.store.profile.takeIf { graph.kids && same } }
 
     suspend fun finish() {
+        if (!same) nav.forgetLeft()
         // One profile with no PIN goes straight to Home, as a single-person household expects.
         // A profile approved on the phone is used as is.
         if (graph.store.profile != null && graph.store.profileToken != null) { nav.begin(graph.store.profile?.id); return }
         val all = runCatching { graph.silo.profiles() }.getOrDefault(emptyList())
         // After a sign-in that ran out, whoever was watching carries on without being asked who they are.
-        val only = all.firstOrNull { it.id == nav.leftBy } ?: all.singleOrNull()
+        val only = all.firstOrNull { it.id == (nav.leftBy ?: child?.id) } ?: all.singleOrNull() ?: child.takeIf { all.isEmpty() }
         if (only != null && !only.hasPin) become(graph, nav, only) else nav.reset(Route.Profiles)
     }
 
@@ -411,6 +418,10 @@ fun ProfilesScreen() {
     // Still the same person, with no PIN between: their pages are where they were.
     fun choose(p: Profile, token: String? = null) = if (nav.door != app.aurora.tv.Door.Asks.Nothing && p.id == graph.store.profile?.id && !p.hasPin) nav.begin(p.id) else become(graph, nav, p, token)
 
+    // The first time a child's profile opens, a grown-up may set the PIN that leads back out.
+    var offer by remember { mutableStateOf<Profile?>(null) }
+    fun open(p: Profile) { offer = null; if (p.hasPin) pinFor = p else choose(p) }
+
     val leaving: @Composable () -> Unit = {
         if (shut) { if (!graph.settings.simpleMode) PillButton("Grown-ups", app.aurora.tv.ui.components.Icons.lock, onClick = { grown = true }) }
         else PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
@@ -426,7 +437,9 @@ fun ProfilesScreen() {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner() }
             // A server that moved is mended by signing out and typing its new address, so that way stands here too.
-            is Load.Failed -> Centered { Column(horizontalAlignment = Alignment.CenterHorizontally) { ErrorPanel(l.error, loader::retry); Gap(h = 16.dp); leaving() } }
+            is Load.Failed -> Centered { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (shut && graph.kids) KidsTrouble(l.error, loader::retry, onPass = { shut = false }) else { ErrorPanel(l.error, loader::retry); Gap(h = 16.dp); leaving() }
+            } }
             is Load.Ready -> {
                 val first = remember { FocusRequester() }
                 var held by remember { mutableStateOf(false) }
@@ -453,7 +466,7 @@ fun ProfilesScreen() {
                         items(profiles.size, key = { profiles[it].id }) { i ->
                             val p = profiles[i]
                             ProfileTile(p, if (i == at) first else null, size = face, onFocus = { lit = Faces.of(graph.settings, p.id) }) {
-                                if (p.hasPin) pinFor = p else choose(p)
+                                if (offersPin(graph, p)) offer = p else open(p)
                             }
                         }
                     }
@@ -464,10 +477,11 @@ fun ProfilesScreen() {
                 // on the Cube Back did nothing until a direction key was pressed. Ask until the page holds it, for up to 3 s.
                 LaunchedEffect(Unit) {
                     first.focusSoon()
-                    repeat(30) { if (held || pinFor != null) return@LaunchedEffect; kotlinx.coroutines.delay(100); if (!held && pinFor == null) first.focusSoon() }
+                    repeat(30) { if (held || pinFor != null || offer != null) return@LaunchedEffect; kotlinx.coroutines.delay(100); if (!held && pinFor == null && offer == null) first.focusSoon() }
                 }
             }
         }
+        PinOffer(offer, onStay = { offer = null }, onOpen = ::open)
         pinFor?.let { p -> ProfilePin(p, onCancel = { pinFor = null }) { token -> pinFor = null; choose(p, token) } }
         if (grown) GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel = { grown = false }) { grown = false; shut = false }
     }

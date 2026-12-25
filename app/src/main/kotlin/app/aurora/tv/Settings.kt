@@ -152,8 +152,14 @@ class Settings(private val prefs: SharedPreferences) {
     var kidsPin: String
         get() = housePin.value.ifEmpty { ownKidsPin }
         set(v) { ownKidsPin = ""; housePin.value = v; prefs.edit().putString("kids_pin", v).apply() }
-    /** True once a grown-up has said what stands before the way out of Kids mode here: a PIN or a sum. */
-    var doorAsked by Pref(false)
+    /** True once a grown-up was asked for a PIN as a child's profile opened here, whatever they said: asked once for the whole house. */
+    var pinOffered: Boolean
+        get() = prefs.getBoolean("kids_pin_offered", false)
+        set(v) = prefs.edit().putBoolean("kids_pin_offered", v).apply()
+    /** Somebody has left Kids mode by its sum since a PIN was last set. That may have been a child, so a first PIN asks for the account from then on. */
+    var leftBySum: Boolean
+        get() = prefs.getBoolean("kids_left_by_sum", false)
+        set(v) = prefs.edit().putBoolean("kids_left_by_sum", v).apply()
     /** Wrong tries at this profile's PINs, and until when the pad pauses, as PinTries saves them. */
     var pinTries by Pref("")
     /** Kids mode: "auto" turns it on for a kids profile, "on" and "off" say so for this profile whatever its kind. */

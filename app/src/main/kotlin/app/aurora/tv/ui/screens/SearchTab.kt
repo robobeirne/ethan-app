@@ -77,20 +77,22 @@ import kotlinx.coroutines.launch
  * Letter grid on the left; results on the right, grouped the way people
  * search: titles, then people, then genres. Results follow each key press.
  * An empty result says so, and offers what comes close. Back goes from the results to the keys, then
- * leaves. The word stays for the next visit; holding Delete clears it.
+ * leaves. A result keeps the word and its place for the way back, and a fresh visit starts empty: Recent searches has the word.
  */
 @Composable
 fun SearchTab() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    var query by rememberSaveable { mutableStateOf(graph.pendingSearch?.also { graph.pendingSearch = null } ?: SearchMemo.typed) }
-    androidx.compose.runtime.SideEffect { SearchMemo.typed = query }
+    var query by rememberSaveable { mutableStateOf(graph.pendingSearch?.also { graph.pendingSearch = null } ?: "") }
+    val firstKey = remember { FocusRequester() }
     var results by remember { mutableStateOf(SearchMemo.results.takeIf { SearchMemo.query == query && query.isNotBlank() }) }
     // A voice search that arrives while this page is already open replaces the query.
     graph.pendingSearch?.let { spoken -> LaunchedEffect(spoken) { query = spoken; graph.pendingSearch = null } }
     // Back from anything on the page lands on it again, not on the keyboard: "title|id", "person|name", "box|id".
     var lastId by rememberSaveable { mutableStateOf<String?>(null) }
     var touched by remember { mutableStateOf(false) }
+    // Search chosen again from the menu of another page is a fresh visit too.
+    LaunchedEffect(nav.newSearch) { if (nav.newSearch) { nav.newSearch = false; if (graph.pendingSearch == null) { query = ""; lastId = null; touched = false; firstKey.focusSoon() } } }
     // Titles a card's menu has taken away.
     var hidden by remember { mutableStateOf(setOf<String>()) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -102,10 +104,10 @@ fun SearchTab() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Exception?>(null) }
     var attempt by remember { mutableStateOf(0) }
-    val firstKey = remember { FocusRequester() }
     // The words searched for lately, and the one in focus. Menu takes that one away, with an Undo like any other card's.
     var searched by remember { mutableStateOf(graph.settings.recentSearches) }
     var onRecent by remember { mutableStateOf<String?>(null) }
+    var wordMenu by remember { mutableStateOf<String?>(null) }
     fun forget(word: String) {
         val was = graph.settings.recentSearches
         firstKey.focusSoonIn(scope)
@@ -211,7 +213,10 @@ fun SearchTab() {
             Gap(h = 12.dp)
             SearchKeys(onKey = { if (query.length < 60) query += it }, onDelete = { query = query.dropLast(1) }, onClear = { query = "" }, first = firstKey, onDeleteFocus = { onDelete = it })
             Gap(h = 12.dp)
+            val speech = rememberSpeech { query = it }
             PhoneTyping { query = it }
+            // Only where this TV takes speech.
+            if (speech != null) { Gap(h = 8.dp); app.aurora.tv.ui.components.PillButton("Say it", Icons.mic, onClick = speech) }
             Gap(h = 12.dp)
             // The one line of help says what the key in focus does more than it shows.
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,8 +271,8 @@ fun SearchTab() {
                             Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 recent.take(4).forEach { r ->
                                     Box(Modifier.onFocusChanged { onRecent = if (it.hasFocus) r else if (onRecent == r) null else onRecent }.onPreviewKeyEvent { e ->
-                                        if (e.key != Key.Menu) false else { if (e.type == KeyEventType.KeyDown) forget(r); true }
-                                    }) { Chip(r, icon = Icons.search, onLong = { forget(r) }) { query = r } }
+                                        if (e.key != Key.Menu) false else { if (e.type == KeyEventType.KeyDown) wordMenu = r; true }
+                                    }) { Chip(r, icon = Icons.search, onLong = { wordMenu = r }) { query = r } }
                                 }
                             }
                             // The room is kept, so nothing moves when the line comes.
@@ -276,7 +281,7 @@ fun SearchTab() {
                     }
                     if (query.isNotBlank() && boxSets.isNotEmpty()) {
                         item(key = head("Box sets")) { Heading("Box sets", listState) }
-                        item {
+                        item(key = "boxes") {
                             CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(boxSets, key = { it.id }) { b ->
                                     app.aurora.tv.ui.components.CollectionCard(app.aurora.silo.Collection(b.id, b.title, posterUrl = b.posterUrl, backdropUrl = b.backdropUrl, itemCount = b.movieCount), spot("box|${b.id}").size(168.dp, 95.dp)) {
@@ -289,7 +294,7 @@ fun SearchTab() {
                     fun peopleRow() {
                         if (people.isNotEmpty()) {
                             item(key = head("People")) { Heading("People", listState) }
-                            item {
+                            item(key = "people") {
                                 CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     items(people) { p -> PersonChip(p, spot("person|${p.name}")) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
                                 }
@@ -300,7 +305,8 @@ fun SearchTab() {
                     if (titles.isNotEmpty()) {
                         item(key = head(if (query.isBlank()) "Top picks for you" else "Titles")) { Heading(if (query.isBlank()) "Top picks for you" else "Titles", listState) }
                         titles.chunked(3).forEachIndexed { line, row ->
-                            item {
+                            // By name: box sets and people come in above a moment later, and a row known by its place alone would lose the focus it holds.
+                            item(key = "titles|$line") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     row.forEach { item ->
                                         // Three titles can share a name. The one in focus says which it is, in room kept for it.
@@ -376,15 +382,35 @@ fun SearchTab() {
             SearchMemo.results = null
             if (query.isBlank()) scope.launch { runCatching { featuredRow(graph.catalog.home()) }.onSuccess { suggestions = it } } else attempt++
         }, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
+    WordMenu(wordMenu, ::forget) { wordMenu = null }
+}
+
+/** Asks the TV's own speech page for a search in words. Null where the TV has none, as on most Fire TVs, and in Kids mode, which that page would leave. */
+@Composable
+private fun rememberSpeech(onText: (String) -> Unit): (() -> Unit)? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val ask = remember { android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH) }
+    val here = remember { ask.resolveActivity(context.packageManager) != null }
+    if (!here || LocalGraph.current.kids) return null
+    val page = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let(onText)
+    }
+    return { runCatching { page.launch(ask) }.onFailure { app.aurora.tv.ui.components.Toast.show("Speech is not answering here. Type it instead.") } }
+}
+
+/** The menu of a recent search: Undo while there is something to undo, and the way off the list. */
+@Composable
+private fun WordMenu(word: String?, onForget: (String) -> Unit, onClose: () -> Unit) {
+    val undo = remember(word) { app.aurora.tv.ui.components.Undo.line }
+    app.aurora.tv.ui.components.OptionPanel(word?.let { "“$it”" }, listOfNotNull(undo?.let { "undo" to it }, "off" to "Take it off the list"), null, ticks = false,
+        onPick = { v -> if (v == "undo") app.aurora.tv.ui.components.Undo.take() else word?.let(onForget) }, onClose = onClose)
 }
 
 /** The last search and its titles, so Back from a result shows them at once. */
 object SearchMemo {
     var query = ""
     var results: List<Item>? = null
-    /** What stands in the box, so a visit to another page doesn't lose it. Another profile starts empty. */
-    var typed = ""
-    fun clear() { query = ""; results = null; typed = "" }
+    fun clear() { query = ""; results = null }
 }
 
 private fun FocusRequester.focusSoonIn(scope: kotlinx.coroutines.CoroutineScope) { scope.launch { focusSoon() } }

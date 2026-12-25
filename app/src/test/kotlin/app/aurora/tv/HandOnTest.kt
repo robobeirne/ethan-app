@@ -19,9 +19,12 @@ class HandOnTest : ScreensBase() {
         val next = focusedLabel()
         assertFalse("still on $first", next == first)
         assertFalse("fell to a button: $next", next.contains("Resume") && !next.contains(","))
-        // While the bar stands, one press of Menu takes it back, on a card as anywhere.
-        assertTrue("the bar stands", app.aurora.tv.ui.components.Undo.stands)
-        keys(listOf(Key.Menu), 1500)
+        // Menu opens the card's own menu, as always, and Undo is its first line.
+        assertTrue("the line says how", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Press Menu for Undo", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        keys(listOf(Key.Menu), 900)
+        assertTrue("the menu, on Undo: ${focusedLabel()}", focusedLabel().startsWith("Undo"))
+        assertTrue("with the card's own lines under it", rule.onAllNodes(androidx.compose.ui.test.hasText("Remove from", substring = true) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        keys(listOf(Key.DirectionCenter), 1500)
         assertTrue("Undo landed on ${focusedLabel()}, not $first", focusedLabel() == first)
     }
 
@@ -55,9 +58,9 @@ class HandOnTest : ScreensBase() {
 
     /** What a grown-up looked for is gone once a child has the remote, words and results alike. */
     @Test fun aSearchDoesNotPassToTheChild() {
-        app.aurora.tv.ui.screens.SearchMemo.typed = "night"; app.aurora.tv.ui.screens.SearchMemo.query = "night"
+        app.aurora.tv.ui.screens.SearchMemo.query = "night"
         app.aurora.tv.ui.screens.SearchMemo.results = listOf(app.aurora.silo.Item(id = "x", title = "Night"))
         graph.settings.kidsMode = "on"; graph.kidsChanged()
-        assertTrue(app.aurora.tv.ui.screens.SearchMemo.typed.isEmpty() && app.aurora.tv.ui.screens.SearchMemo.query.isEmpty() && app.aurora.tv.ui.screens.SearchMemo.results == null)
+        assertTrue(app.aurora.tv.ui.screens.SearchMemo.query.isEmpty() && app.aurora.tv.ui.screens.SearchMemo.results == null)
     }
 }

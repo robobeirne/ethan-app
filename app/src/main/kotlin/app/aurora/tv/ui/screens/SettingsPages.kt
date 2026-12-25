@@ -409,6 +409,7 @@ internal fun SettingsPageContent(
     var phone by remember { mutableStateOf<SRow.Go?>(null) }
     var phoneAt by remember { mutableStateOf("") }
     var pinFor by remember { mutableStateOf<Profile?>(null) }
+    var offer by remember { mutableStateOf<Profile?>(null) }
     var update by remember { mutableStateOf(false) }
     var kidsPin by remember { mutableStateOf(false) }
     var listFocused by remember { mutableStateOf(false) }
@@ -535,8 +536,8 @@ internal fun SettingsPageContent(
                 remotePick(SettingKeys.SKIP_FORWARD, "Fast-forward interval", "How far one press of Fast-forward, or of Right on the remote, goes ahead.", listOf(5, 10, 15, 30, 45, 60, 90).map { JsonPrimitive(it) to "$it seconds" })?.let(::add)
                 add(SRow.Head("Next episode"))
                 add(autoNext())
-                remotePick(SettingKeys.NEXT_PROMPT, "Show the next episode", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
-                    listOf(0 to "At the end", 10 to "10 seconds before the end", 20 to "20 seconds before the end", 30 to "30 seconds before the end", 45 to "45 seconds before the end", 60 to "1 minute before the end", 90 to "90 seconds before the end", 120 to "2 minutes before the end")
+                remotePick(SettingKeys.NEXT_PROMPT, "Offer next episode", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
+                    listOf(0 to "At the end", 10 to "10 seconds before", 20 to "20 seconds before", 30 to "30 seconds before", 45 to "45 seconds before", 60 to "1 minute before", 90 to "90 seconds before", 120 to "2 minutes before")
                         .map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 if (playsOn()) add(local("next", "Count down for", "How long the countdown runs before the next episode starts on this Fire TV.",
                     listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds"), s.nextCountdown.coerceAtLeast(5).toString()) { s.nextCountdown = it.toInt() })
@@ -583,7 +584,7 @@ internal fun SettingsPageContent(
                     listOf(JsonPrimitive("auto") to "Automatic", JsonPrimitive("always") to "Always on", JsonPrimitive("off") to "Off"))?.let(::add)
                 remotePick(SettingKeys.SUB_LANG, "Subtitle language", "The language Silo looks for first.", langs("Same as audio"))?.let(::add)
                 remotePick(SettingKeys.FORCED, "Forced subtitles", "Lines for foreign speech and signs in a film that is otherwise in your language.", listOf(yes to "Show", no to "Hide"))?.let(::add)
-                remotePick(SettingKeys.METADATA_LANG, "Title and description language", "The language of titles, descriptions and artwork, when Silo has it.", langs("Server default"))?.let(::add)
+                remotePick(SettingKeys.METADATA_LANG, "Language of titles", "The language of titles, descriptions and artwork, when Silo has it.", langs("Server default"))?.let(::add)
                 if (remote.isEmpty() && !data.loading && !data.gone) add(SRow.Fact("Languages", "This server keeps no language settings for profiles. The player’s audio and subtitle menus still work.", ""))
                 add(SRow.Head("Look"))
                 add(SRow.Go("Subtitle style", "Size, font, colour, background and position.", "", opens = true) { nav.go(Route.SubtitleStyle) })
@@ -635,8 +636,8 @@ internal fun SettingsPageContent(
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
                 add(SRow.Go("Kids mode", "A Home made for a child. Nothing above the age you choose, and no horror.",
                     if (graph.kids) "On" else "Off", opens = true) { nav.go(Route.KidsSetup) })
-                add(SRow.Go("Grown-ups’ PIN", if (s.kidsPin.isEmpty()) "Four digits that stand before every way out of Kids mode on this TV. Without one a sum asks, and an older child solves that." else "Stands before every way out of Kids mode, for every child on this TV. Your Silo password clears it.",
-                    if (s.kidsPin.isEmpty()) "Not set" else "Set", id = "kidspin") { kidsPin = true })
+                add(SRow.Go("Grown-ups’ PIN", if (s.kidsPin.isEmpty()) "Four digits that stand before every way out of Kids mode on this TV. Without one a sum asks, and an older child solves that." + (if (graph.kids) " $PIN_OUTSIDE" else "") else "Stands before every way out of Kids mode, for every child on this TV. Your Silo password clears it.",
+                    if (s.kidsPin.isEmpty()) "Not set" else "Set", id = "kidspin") { if (graph.kids) Toast.show(PIN_OUTSIDE) else kidsPin = true })
                 add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off", opens = true) { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app’s menu order and card buttons. The Fire TV keeps its own side menu."))
             }
@@ -808,7 +809,7 @@ internal fun SettingsPageContent(
                     val here = p.id == graph.store.profile?.id
                     val what = listOfNotNull("Main profile".takeIf { p.isPrimary }, "A child’s profile".takeIf { p.isChild }, "Asks for a PIN".takeIf { p.hasPin }).joinToString(". ").let { if (it.isBlank()) "" else "$it." }
                     add(SRow.Go(p.name, (what + if (here) " Watching now." else " OK switches to ${p.name}.").trim(), if (here) "Watching now" else "", locked = p.hasPin) {
-                        when { here -> nav.go(Route.Profiles); p.hasPin -> pinFor = p; else -> become(graph, nav, p) }
+                        when { here -> nav.go(Route.Profiles); offersPin(graph, p) -> offer = p; p.hasPin -> pinFor = p; else -> become(graph, nav, p) }
                     })
                 }
                 if (data.profiles.size > 1) add(local("askwho", "Ask who’s watching", "For this TV: with every start, or when someone comes back after two hours or more. A profile with a PIN always asks for it then. Kids mode and Simple mode open as they are.",
@@ -836,7 +837,9 @@ internal fun SettingsPageContent(
             "remote" -> {
                 fun key(name: String, does: String) = add(SRow.Fact(name, does, read = true))
                 add(SRow.Head("On every page"))
-                key("Menu", "The menu of the card in focus: play it, My List, watched, or out of its row. While a line at the top offers Undo, Menu takes that change back first. Holding OK opens the same menu.")
+                key("Menu", "The menu of the card in focus: play it, My List, watched, or out of its row. After a change, Undo is its first line. Holding OK opens the same menu.")
+                key("Menu on a title page", "More: mark it as watched, the trailer, and the rest.")
+                key("Menu in the side menu", "Switch profile.")
                 key("Play", "On a film or series: plays it at once, from where you were.")
                 key("Fast forward and Rewind", "On a long page of posters: a screenful at a time.")
                 key("Back", "One page back. From inside a page, first to its top.")
@@ -845,7 +848,7 @@ internal fun SettingsPageContent(
                 key("Hold OK", "Plays at twice the speed until you let go.")
                 key("Left and Right", "Back ${f.skipBackSeconds} seconds and on ${f.skipForwardSeconds}. Held, the steps grow.")
                 key("Menu in a film", "Always sound and subtitles. Again: back to the film.")
-                key("Up", "The chapters, or places to jump to, while the film goes on.")
+                key("Up", "A button that waits on the picture, such as the way back after a long jump. Else the chapters, or places to jump to, while the film goes on.")
                 key("Down", "The buttons. Down again: what else you are watching, and who is in it.")
                 key("Sleep timer", "Down for the buttons, then Left.")
                 key("Any key, as the picture dims", "The sleep timer waits 15 minutes more.")
@@ -981,7 +984,7 @@ internal fun SettingsPageContent(
                                                 other != null -> "OK changes it to ${other.second}."
                                                 else -> "OK shows ${ch.options.size} choices."
                                             },
-                                            from = from[r], flips = other != null, picture = pictureOr(id, r.key, (r as? SRow.Go)?.value) ?: Pictured(r.key, ch?.current.orEmpty(), ch?.let { c0 -> c0.options.firstOrNull { it.first == c0.current }?.second } ?: (r as? SRow.Go)?.value.orEmpty()), focusRequester = places.getOrPut(k) { FocusRequester() },
+                                            from = from[r], flips = other != null, picture = pictureOr(id, r.key, (r as? SRow.Go)?.value) ?: Pictured(r.key, ch?.current.orEmpty(), ch?.let { c0 -> c0.options.firstOrNull { it.first == c0.current }?.second } ?: (r as? SRow.Go)?.value.orEmpty()), focusRequester = remember(k) { places.getOrPut(k) { FocusRequester() } },
                                         ) {
                                             when (r) {
                                                 is SRow.Go -> r.onClick()
@@ -1038,6 +1041,7 @@ internal fun SettingsPageContent(
             })
         }
         phone?.let { p -> HandoffPanel(p.title, p.help, graph.store.server, phoneAt) { phone = null } }
+        PinOffer(offer, onStay = { offer = null }) { p -> offer = null; if (p.hasPin) pinFor = p else become(graph, nav, p) }
         pinFor?.let { who -> ProfilePin(who, onCancel = { pinFor = null }) { token -> pinFor = null; become(graph, nav, who, token) } }
         if (about) DiagnosticsPanel { about = false }
         if (update) UpdatePanel(PendingUpdate.offer) { update = false }

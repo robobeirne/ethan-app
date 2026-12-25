@@ -29,6 +29,7 @@ object Icons {
     val pause = icon("pause", fill = "M6 4h4v16H6zM14 4h4v16h-4z")
     val plus = icon("plus", stroke = "M12 5v14M5 12h14")
     /** The three lines on the remote's Menu key. */
+    val mic = icon("mic", stroke = "M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21")
     val menuKey = icon("menuKey", stroke = "M4 7h16M4 12h16M4 17h16")
     val check = icon("check", stroke = "M5 12.5l4.5 4.5L19 7.5")
     val info = icon("info", stroke = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5")

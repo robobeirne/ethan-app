@@ -253,6 +253,8 @@ class Navigator(start: Route) {
     private var left: Left? = null
     /** Who was watching when the sign-in ran out, while signing in again. */
     val leftBy: String? get() = left?.profile
+    /** Another server's sign-in: the pages kept from the one before mean nothing there. */
+    fun forgetLeft() { left = null }
 
     /** The server ended the sign-in of [profile]: ask for a new one on [server], and keep the pages for after it. */
     fun signInAgain(server: String, profile: String?) {
@@ -280,6 +282,9 @@ class Navigator(start: Route) {
     /** A tab asked for from another page's rail. The main page takes it and clears it. */
     var wantTab by androidx.compose.runtime.mutableStateOf<Tab?>(null)
 
+    /** Search was asked for by name from another page: it starts empty. The Search page takes it and clears it. */
+    var newSearch by androidx.compose.runtime.mutableStateOf(false)
+
     /** A library page tab asked for from Home ("All films"). The Films or Series page takes it and clears it. */
     var wantLibraryTab by androidx.compose.runtime.mutableStateOf<String?>(null)
 
@@ -294,6 +299,7 @@ class Navigator(start: Route) {
         // Every other tab starts afresh, as before.
         aside = if (tab == Tab.You && stack.size > at + 1) Aside(this.tab, stack.subList(at + 1, stack.size).toList()) else null
         wantTab = tab
+        if (tab == Tab.Search) newSearch = true
         while (stack.size > at + 1) stack.removeAt(stack.lastIndex)
     }
 

@@ -246,7 +246,8 @@ fun PlayerScreen(initial: PlayRequest) {
     /** The jump came from the strip of chapters: Up opens that strip again, so the way back waits with the controls. */
     var jumpedInStrip by remember { mutableStateOf(false) }
     var jumpedAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var jumpHeld by remember { mutableStateOf(false) }
+    /** The focus is on a button which waits over the film. */
+    var waitHeld by remember { mutableStateOf(false) }
     var fit by remember { mutableStateOf(PictureFit.of(settings.pictureFit)) }
     var liveStats by remember { mutableStateOf(settings.liveStats) }
     var autoplays by remember { mutableIntStateOf(0) }
@@ -323,8 +324,8 @@ fun PlayerScreen(initial: PlayRequest) {
     var refocus by remember { mutableStateOf<FocusRequester?>(null) }
     val skipFocus = remember { FocusRequester() }
     val offerFocus = remember { FocusRequester() }
-    /** The chapter strip was opened from the bare picture, and closes to that. */
-    var stripOverPicture by remember { mutableStateOf(false) }
+    /** The chapters, or a sheet, were opened from the bare picture and close to that. */
+    var overPicture by remember { mutableStateOf(false) }
     val skipUndoFocus = remember { FocusRequester() }
     val jumpFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
@@ -1123,8 +1124,11 @@ fun PlayerScreen(initial: PlayRequest) {
     LaunchedEffect(engine, fit) { engine?.setFit(fit) }
     /** Where the series end page shows: the last episode on the server, played to its end in the usual way. */
     val seriesEndPage = w != null && w.isEpisode && channelId == null && req.shuffleId == null && next == null && settings.filmEndPage && sleepChoice != -1 && !incognito && !settings.simpleMode
-    // On the bare picture the Skip button has the focus, from the first second. With the bar up it waits above the time line.
-    LaunchedEffect(skip != null, controls, phase, panel, jumpedFrom == null) { if (skip != null && jumpedFrom == null && !controls && phase == Phase.Playing && panel == Panel.None) skipFocus.focusSoon() }
+    // On the bare picture Skip intro has the focus, from the first second, and is the one button that ever takes OK unasked.
+    // With the bar up it waits above the time line.
+    val rootFocus = remember { FocusRequester() }
+    val takesOk = skip?.first?.kind == "intro" && jumpedFrom == null
+    LaunchedEffect(takesOk, controls, phase, panel) { if (takesOk && !controls && phase == Phase.Playing && panel == Panel.None) skipFocus.focusSoon() }
 
     fun playNext(auto: Boolean) {
         val n = next ?: return
@@ -1177,25 +1181,36 @@ fun PlayerScreen(initial: PlayRequest) {
     }
 
     // ---------------------------------------------------------------- keys
-    val rootFocus = remember { FocusRequester() }
+    /** The button standing over the film which nobody asked for, and which waits one press Up away: OK goes on meaning pause. */
+    val waits: FocusRequester? = when {
+        jumpedFrom != null && (controls || !jumpedInStrip) -> jumpFocus
+        skip != null -> skipFocus.takeIf { controls || !takesOk }
+        skipUndo != null -> skipUndoFocus
+        breakAsk -> breakFocus
+        undoLeft != null || askLeft != null -> offerFocus
+        else -> null
+    }
     fun showControls(focusScrub: Boolean = false) {
-        controls = true; quiet = false; touch()
+        controls = true; quiet = false; overPicture = false; touch()
         scope.launch { delay(16); (if (focusScrub) scrubFocus else playFocus).focusSoon() }
     }
-    /** Puts a sheet away, and focus where it belongs: on the card for what follows, else on the bar. */
-    fun closePanel() { panel = Panel.None; lookList = null; if (postPlay) { touch(); scope.launch { delay(16); nextFocus.focusSoon() } } else showControls() }
+    /** The film with nothing over it, as it was before the chapters or a sheet. */
+    fun barePicture() {
+        overPicture = false; controls = false; touch()
+        scope.launch { delay(16); (if (takesOk) skipFocus else rootFocus).focusSoon() }
+    }
+    /** Puts a sheet away, and focus where it belongs: on the card for what follows, on the bare film it was opened over, else on the bar. */
+    fun closePanel() { panel = Panel.None; lookList = null; if (postPlay) { touch(); scope.launch { delay(16); nextFocus.focusSoon() } } else if (overPicture) barePicture() else showControls() }
     fun togglePause() {
         val en = engine ?: return
         if (en.playing || en.waiting) en.pause() else en.play()
         touch()
     }
     /** The chapters over the film, which plays on. Opened from the bare picture, they give it back when they close. */
-    fun openStrip() { KeyTip.known(context, KeyTip.Up); stripOverPicture = !controls; quiet = false; panel = Panel.Chapters; touch() }
+    fun openStrip() { KeyTip.known(context, KeyTip.Up); overPicture = !controls; quiet = false; panel = Panel.Chapters; touch() }
     fun closeStrip() {
         panel = Panel.None
-        if (!stripOverPicture) { showControls(); return }
-        controls = false; touch()
-        scope.launch { delay(16); (if (skip != null) skipFocus else rootFocus).focusSoon() }
+        if (overPicture) barePicture() else showControls()
     }
     // Left alone, the strip goes and leaves the film.
     LaunchedEffect(panel, lastInput, engine?.playing) { if (panel == Panel.Chapters && engine?.playing == true) { delay(STRIP_HIDE_MS); closeStrip() } }
@@ -1219,7 +1234,7 @@ fun PlayerScreen(initial: PlayRequest) {
         jumpedAt = System.currentTimeMillis()
     }
     LaunchedEffect(jumpedAt, jumpedFrom != null, phase) {
-        if (jumpedFrom != null && phase == Phase.Playing) { delay(JumpBack.STAYS_MS); val had = jumpHeld; jumpedFrom = null; if (had) (if (controls) scrubFocus else rootFocus).focusSoon() }
+        if (jumpedFrom != null && phase == Phase.Playing) { delay(JumpBack.STAYS_MS); val had = waitHeld; jumpedFrom = null; if (had) (if (controls) scrubFocus else rootFocus).focusSoon() }
     }
     fun jumpBack() {
         // The press which made the jump may come twice.
@@ -1256,14 +1271,15 @@ fun PlayerScreen(initial: PlayRequest) {
     val hasTracks = (started?.playing?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo
 
     // Back closes what's open first. On the loading curtain or an error, it leaves at once.
-    BackHandler(enabled = phase == Phase.Playing && (breakLeft != null || panel != Panel.None || controls || scrubSec != null || (postPlay && !lastFrame) || (filmEndPage && atCredits))) {
+    BackHandler(enabled = phase == Phase.Playing && (breakLeft != null || panel != Panel.None || controls || waitHeld || scrubSec != null || (postPlay && !lastFrame) || (filmEndPage && atCredits))) {
         when {
             breakLeft != null -> endBreak()
             panel == Panel.Chapters -> closeStrip()
             panel == Panel.Audio && lookList != null -> lookList = null
             panel != Panel.None -> closePanel()
             scrubSec != null -> { scrubSec = null }
-            controls -> { controls = false; runCatching { rootFocus.requestFocus() } }
+            // Off a button which waits, and on with the film.
+            controls || waitHeld -> { controls = false; runCatching { rootFocus.requestFocus() } }
             // Back in a film's credits: the film end page first, and Back again leaves.
             filmEndPage && atCredits && !postPlay -> { finishSession(); phase = Phase.FilmEnd }
             else -> { postPlayDismissed = true; noCount = true; runCatching { rootFocus.requestFocus() } }
@@ -1272,7 +1288,7 @@ fun PlayerScreen(initial: PlayRequest) {
     // What could follow is looked for while the credits run, so the end page has it as it opens.
     LaunchedEffect(w?.id, filmEndPage && atCredits) { if (filmEndPage && atCredits) runCatching { graph.lounge.films() } }
     // Controls that hide themselves hand focus back to the screen, so the next press scrubs or pauses.
-    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null, jumpedFrom == null) { if (panel == Panel.None && !postPlay && !controls && skip == null && skipUndo == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
+    LaunchedEffect(controls, takesOk, waits, breakLeft != null) { if (panel == Panel.None && !postPlay && !controls && !takesOk && !waitHeld && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -1333,9 +1349,9 @@ fun PlayerScreen(initial: PlayRequest) {
                 val clear = phase == Phase.Playing && panel == Panel.None
                 // A sheet gives way to a key which means something else. Work in hand (a search, a timing, a report) keeps the screen.
                 val yields = phase == Phase.Playing && panel != Panel.FindSubs && panel != Panel.SubTiming && panel != Panel.Report
-                fun sheet(p: Panel) { if (panel == p) closePanel() else { lookList = null; quiet = false; panel = p } }
+                fun sheet(p: Panel) { if (panel == p) closePanel() else { if (panel == Panel.None) overPicture = !controls && !postPlay; lookList = null; quiet = false; panel = p } }
                 // On the way back to where a jump left from, the arrows go on jumping, and Down goes to the line.
-                if (clear && controls && jumpHeld && jumpedFrom != null) when (code) {
+                if (clear && controls && waitHeld && jumpedFrom != null) when (code) {
                     AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_DPAD_RIGHT -> {
                         scrubSec = (srcPos() + scrubStep(0, code == AKey.KEYCODE_DPAD_RIGHT, graph.features.skipBackSeconds.toDouble(), graph.features.skipForwardSeconds.toDouble())).coerceIn(0.0, srcDuration())
                         scrubFocus.requestFocus(); return@onPreviewKeyEvent true
@@ -1388,7 +1404,7 @@ fun PlayerScreen(initial: PlayRequest) {
                                 showControls(focusScrub = true); true
                             }
                             AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER -> {
-                                if (jumpHeld || ((skip != null || skipUndo != null) && jumpedFrom == null) || breakAsk) false else {
+                                if (waitHeld || takesOk) false else {
                                     if (ev.nativeKeyEvent.repeatCount == 0) okDown = true
                                     else if (okDown && !okHeld) {
                                         okHeld = true
@@ -1402,10 +1418,10 @@ fun PlayerScreen(initial: PlayRequest) {
                                     true
                                 }
                             }
-                            // Up: the chapters, while the film plays on. A skip button on screen does not stand in the way.
+                            // Up: the button which waits over the film, else the chapters, while the film plays on. Skip intro does not stand in the way.
                             AKey.KEYCODE_DPAD_UP -> when {
-                                breakAsk || jumpHeld || undoLeft != null || askLeft != null -> false
-                                jumpedFrom != null && !jumpedInStrip -> { jumpFocus.requestFocus(); true }
+                                waitHeld -> false
+                                waits != null -> { waits.requestFocus(); true }
                                 stops.any -> { openStrip(); true }
                                 else -> { showControls(); true }
                             }
@@ -1461,7 +1477,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     val observed = engine?.throughputKbps
                     changeQuality({ s, p -> s.lower(p, observed) }) { r -> if (r !is QualityChange.Lowered) { noLower = true; Toast.show("Your server has no lower quality for this one.") } }
                 }) else null,
-                onSignIn = if (ph.signIn) ({ graph.signedOut = true }) else null,
+                onSignIn = if (ph.signIn && !graph.kids) ({ graph.signedOut = true }) else null,
                 why = e?.errorFormat?.let { StreamFault.why(ph.message, version, it.sampleMimeType, it.width.coerceAtLeast(0)) },
                 onRetry = { val at = if (engine != null) srcPos() else req.startAt; if (at != null) openAgain(at) else reopen++ }, onBack = { nav.back() })
             is Phase.Stalled -> StalledCurtain(w, ph.message, begun = e?.begun == true,
@@ -1520,15 +1536,12 @@ fun PlayerScreen(initial: PlayRequest) {
                     onPanel = { if (it == Panel.Chapters) openStrip() else { panel = it; touch() } },
                     // Up from the time line: the button standing above it, else the chapters.
                     onUp = when {
-                        jumpedFrom != null -> ({ jumpFocus.requestFocus(); Unit })
-                        skip != null -> ({ skipFocus.requestFocus(); Unit })
-                        skipUndo != null -> ({ skipUndoFocus.requestFocus(); Unit })
-                        breakAsk -> ({ breakFocus.requestFocus(); Unit })
+                        waits != null -> ({ waits.requestFocus(); Unit })
                         stops.any -> ::openStrip
                         else -> null
                     },
                     // From the buttons Up goes straight to a button which stands over them, one press away.
-                    onSkip = when { jumpedFrom != null -> ({ jumpFocus.requestFocus(); Unit }); skip != null -> ({ skipFocus.requestFocus(); Unit }); skipUndo != null -> ({ skipUndoFocus.requestFocus(); Unit }); breakAsk -> ({ breakFocus.requestFocus(); Unit }); else -> null },
+                    onSkip = waits?.let { w -> ({ w.requestFocus(); Unit }) },
                     onStrip = if (stops.any) ::openStrip else null,
                     onMore = if (moreCast.isNotEmpty() || moreItems.isNotEmpty()) ({ MoreHint.known(context); panel = Panel.More; touch() }) else null,
                     onNext = { playNext(false) },
@@ -1551,39 +1564,38 @@ fun PlayerScreen(initial: PlayRequest) {
 
             // What stands low on the right rises with the bar, on the bar's own spring.
             val foot by androidx.compose.animation.core.animateDpAsState(when { controls -> if (hint && (moreCast.isNotEmpty() || moreItems.isNotEmpty())) BAR_H else BAR_H - HINT_H; quiet && named -> 96.dp; else -> G.safeBottom + 24.dp }, app.aurora.tv.ui.theme.Motion.soft(), label = "foot")
-            val low = Modifier.align(Alignment.BottomEnd).padding(end = G.safeX).offset { IntOffset(0, -foot.roundToPx()) }
+            val low = Modifier.onFocusChanged { waitHeld = it.hasFocus && waits != null }.align(Alignment.BottomEnd).padding(end = G.safeX).offset { IntOffset(0, -foot.roundToPx()) }
             val sk = skip
             val su = skipUndo
             when {
                 panel != Panel.None || postPlay || breakLeft != null -> Unit
                 // After a long jump: where it left from, one press Up away. The focus stays where it was, so OK goes on meaning pause.
                 jumpedFrom != null && (controls || !jumpedInStrip) -> {
-                    Box(low.then(Modifier.onFocusChanged { jumpHeld = it.hasFocus })) { FilmButton("Back to ${clock(jumpedFrom ?: 0.0)}", Icons.restart, jumpFocus, ::jumpBack) }
-                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { jumpHeld = false } }
+                    Box(low) { FilmButton("Back to ${clock(jumpedFrom ?: 0.0)}", Icons.restart, jumpFocus, up = true, onClick = ::jumpBack) }
+                    LetGo { waitHeld = false }
                 }
-                sk != null -> Box(low) { FilmButton(sk.second, focus = skipFocus, onClick = ::skipNow) }
+                sk != null -> { Box(low) { FilmButton(sk.second, focus = skipFocus, up = waits != null, onClick = ::skipNow) }; LetGo { waitHeld = false } }
                 // After an automatic skip: what was skipped, and a way back to it.
                 su != null -> {
                     Row(low, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilmNote(AutoSkip.done(su.kind))
-                        FilmButton(AutoSkip.undo(su.kind), Icons.restart, skipUndoFocus, ::undoSkip)
+                        FilmButton(AutoSkip.undo(su.kind), Icons.restart, skipUndoFocus, up = true, onClick = ::undoSkip)
                     }
-                    LaunchedEffect(su, controls) { if (!controls) skipUndoFocus.focusSoon() }
+                    LetGo { waitHeld = false }
                 }
                 // The break, offered as the film passes its middle. It waits behind a skip button.
                 breakAsk -> {
-                    Box(low) { FilmButton("Intermission: take 10 minutes", Icons.clock, breakFocus) { startBreak() } }
-                    LaunchedEffect(controls) { if (!controls) breakFocus.focusSoon() }
+                    Box(low) { FilmButton("Intermission: take 10 minutes", Icons.clock, breakFocus, up = true) { startBreak() } }
+                    LetGo { waitHeld = false }
                 }
                 // Buffering: what happened, and the one thing to do about it, on a button like the others.
                 undoLeft != null || askLeft != null -> {
                     val lowered = undoLeft != null
                     Row(low, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilmNote(if (lowered) "Quality lowered to stop the buffering" else "This keeps buffering")
-                        FilmButton(if (lowered) "Restore it" else "Lower the quality", if (lowered) Icons.restart else null, offerFocus, ::takeOffer)
+                        FilmButton(if (lowered) "Restore it" else "Lower the quality", if (lowered) Icons.restart else null, offerFocus, up = true, onClick = ::takeOffer)
                     }
-                    LaunchedEffect(lowered, controls) { if (!controls) offerFocus.focusSoon() }
-                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!controls && panel == Panel.None && phase == Phase.Playing) scope.launch { rootFocus.focusSoon() } } }
+                    LetGo { waitHeld = false }
                 }
             }
 

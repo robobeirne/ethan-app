@@ -60,6 +60,12 @@ abstract class UseBase : ScreensBase() {
     protected fun click(text: String, after: Long = 900) {
         rule.onAllNodes((hasText(text, substring = true) or hasContentDescription(text, substring = true)) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); settle(after)
     }
+    /** The texts whose last line ends in dots or whose words run out of their box. */
+    protected fun cut(): Set<String> = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().flatMap { n ->
+        val got = mutableListOf<TextLayoutResult>()
+        rule.runOnUiThread { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(got) }
+        got.filter { r -> (r.lineCount == 1 && r.multiParagraph.maxIntrinsicWidth > r.size.width + 1) || r.multiParagraph.didExceedMaxLines || (0 until r.lineCount).any(r::isLineEllipsized) }.map { it.layoutInput.text.text.replace(Regex("\\d"), "0") }
+    }.toSet()
     protected fun play(id: String, at: Double, ms: Long = 2500) = rule.setContent { AuroraRoot(graph, Route.Player(PlayRequest(id, startAt = at))) }.also { settle(ms) }
     protected fun hold(key: Key, ms: Long = 900, after: Long = 900) {
         rule.onRoot().performKeyInput { keyDown(key); advanceEventTime(ms); keyUp(key) }; settle(after)
@@ -256,13 +262,6 @@ class UseSettingsTest : UseBase() {
 
 /** The largest text on the main pages: nothing is cut that Normal shows whole. */
 class UseLargestTest : UseBase() {
-    /** The texts whose last line ends in dots or whose words run out of their box. */
-    private fun cut(): Set<String> = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().flatMap { n ->
-        val got = mutableListOf<TextLayoutResult>()
-        rule.runOnUiThread { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(got) }
-        got.filter { r -> (r.lineCount == 1 && r.multiParagraph.maxIntrinsicWidth > r.size.width + 1) || r.multiParagraph.didExceedMaxLines || (0 until r.lineCount).any(r::isLineEllipsized) }.map { it.layoutInput.text.text.replace(Regex("\\d"), "0") }
-    }.toSet()
-
     /** Words which run on for lines are cut at every size: the page holds a summary, and its panel the whole. */
     private fun short(s: String) = s.length <= 40
 
@@ -278,6 +277,15 @@ class UseLargestTest : UseBase() {
     @Test fun search() = check("search", Route.Main(Tab.Search))
     @Test fun list() = check("list", Route.Main(Tab.MyList))
     @Test fun settings() = check("settings", Route.Main(Tab.Settings))
+    /** Beside its groups a page of Settings is narrow: every name and every value still stands there whole. */
+    @Test fun settingsCutNothing() {
+        show(Route.Main(Tab.Settings)); settle(1500)
+        val seen = linkedMapOf<String, Set<String>>()
+        // The rail holds its names folded away until it has the focus.
+        val folded = setOf("", "Alex", "0 unread", "Coming Up", "Search", "Home", "Films", "Series", "Kids", "International", "My List", "Settings")
+        repeat(9) { n -> cut().filter { it.trim(',', ' ') !in folded }.filter(::short).takeIf { it.isNotEmpty() }?.let { seen["group ${n + 1}"] = it.toSet() }; keys(listOf(Key.DirectionDown), 700) }
+        assertEquals(emptyMap<String, Set<String>>(), seen)
+    }
     @Test fun access() = check("access", Route.SettingsPage("accessibility"))
     @Test fun film() = check("film", Route.Details("m0"))
     @Test fun series() = check("series", Route.Details("s0"))

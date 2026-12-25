@@ -197,7 +197,7 @@ class HonestChangesTest : HonestBase() {
         assertTrue("there is somewhere to go from here", has("Browse by genre"))
     }
 
-    @Test fun backLeavesTheResultsThenThePageAndTheWordStays() {
+    @Test fun backLeavesTheResultsThenThePageAndTheNextVisitIsFresh() {
         graph.pendingSearch = "meridian"
         show(Route.Main(Tab.Search)); settle(1500)
         keys(listOf(Key.MediaPlayPause), 1500)
@@ -207,15 +207,23 @@ class HonestChangesTest : HonestBase() {
         assertTrue(has("meridian"))
         back(1000)
         assertFalse("second Back: the page goes", "Search" in panes())
-        assertEquals("the word waits for the next visit", "meridian", SearchMemo.typed)
+        keys(listOf(Key.DirectionLeft), 900)
+        repeat(3) { if (!focusedLabel().startsWith("Search")) keys(listOf(Key.DirectionUp), 400) }
+        keys(listOf(Key.DirectionCenter), 1800)
+        assertTrue("on Search again: ${panes()}", "Search" in panes())
+        assertFalse("with an empty box: ${texts()}", texts().any { it == "meridian" })
     }
 
-    @Test fun aWordSurvivesAVisitElsewhere() {
-        graph.pendingSearch = "salt"
-        show(Route.Main(Tab.Search)); settle(1200)
-        assertEquals("salt", SearchMemo.typed)
-        rule.runOnUiThread { graph.profileChanged() }
-        assertEquals("another profile starts empty", "", SearchMemo.typed)
+    @Test fun aResultKeepsTheSearchAndItsPlace() {
+        graph.pendingSearch = "meridian"
+        show(Route.Main(Tab.Search)); settle(1500)
+        keys(listOf(Key.MediaPlayPause), 1500)
+        val at = focusedLabel()
+        keys(listOf(Key.DirectionCenter), 2000); assertFalse("a result opened", "Search" in panes())
+        // Box sets and people come in above the titles a moment later: the focus stays on the title all the same.
+        back(2000)
+        assertTrue("the word is there: ${texts()}", texts().any { it == "meridian" })
+        assertEquals("and the result has the focus", at, focusedLabel())
     }
 
     @Test fun deleteIsNextToTheLettersAndTheTopRowComesRound() {

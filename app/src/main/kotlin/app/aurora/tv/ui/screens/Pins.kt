@@ -192,10 +192,10 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, guard: Settings? = null, r
 /**
  * The way back in without the PIN: whoever holds the account this TV is signed in with approves a code on their
  * phone, or gives its password, on the phone's keys or on these. A right answer calls [onOpen]. The demo has no
- * account, so it opens at once.
+ * account, so it opens at once. [title] and [act] say what for, on the page and on its button.
  */
 @Composable
-internal fun ServerCheck(onCancel: () -> Unit, onOpen: () -> Unit) {
+internal fun ServerCheck(onCancel: () -> Unit, title: String = "Sign in to clear the PIN", act: String = "Clear the PIN", onOpen: () -> Unit) {
     val graph = LocalGraph.current
     var password by remember { mutableStateOf(graph.demo) }
 
@@ -221,10 +221,10 @@ internal fun ServerCheck(onCancel: () -> Unit, onOpen: () -> Unit) {
     BackHandler { onCancel() }
     Box(Modifier.fillMaxSize().background(G.ground), contentAlignment = Alignment.Center) {
         app.aurora.tv.ui.theme.SkyBox { }
-        Column(Modifier.modal().width(640.dp).semantics { paneTitle = "Clear the PIN" }) {
-            T("Sign in to clear the PIN", Type.headline)
+        Column(Modifier.modal().width(640.dp).semantics { paneTitle = act }) {
+            T(title, Type.headline)
             Gap(h = 4.dp)
-            if (password) PasswordCheck(::prove, onOpen, onCancel, onCode = if (graph.demo) null else ({ password = false }))
+            if (password) PasswordCheck(::prove, act, onOpen, onCancel, onCode = if (graph.demo) null else ({ password = false }))
             else {
                 T("On your phone, open the link or scan the code, then approve. Use the account this Fire TV is signed in with.", Type.body)
                 Gap(h = 24.dp)
@@ -248,7 +248,7 @@ private fun CodeCheck(prove: suspend (suspend () -> app.aurora.silo.TokenPair?) 
 }
 
 @Composable
-private fun PasswordCheck(prove: suspend (suspend () -> app.aurora.silo.TokenPair?) -> String?, onOpen: () -> Unit, onCancel: () -> Unit, onCode: (() -> Unit)?) {
+private fun PasswordCheck(prove: suspend (suspend () -> app.aurora.silo.TokenPair?) -> String?, act: String, onOpen: () -> Unit, onCancel: () -> Unit, onCode: (() -> Unit)?) {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf(graph.store.account?.username.orEmpty()) }
@@ -273,7 +273,7 @@ private fun PasswordCheck(prove: suspend (suspend () -> app.aurora.silo.TokenPai
         }
     }
     BackHandler(enabled = phone) { phone = false }
-    T(if (graph.demo) "The demo has no account. Choose Clear the PIN." else "Use the username and password you use for Silo.", Type.body)
+    T(if (graph.demo) "The demo has no account. Press “$act”." else "Use the username and password you use for Silo.", Type.body)
     Gap(h = 16.dp)
     SignInFields(user, pass, at, shown, onField = { at = it })
     Gap(h = 12.dp)
@@ -283,7 +283,7 @@ private fun PasswordCheck(prove: suspend (suspend () -> app.aurora.silo.TokenPai
     } else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Keyboard(onKey = { if (at == 0) user += it else pass += it }, onBackspace = { if (at == 0) user = user.dropLast(1) else pass = pass.dropLast(1) }, extended = true, firstKey = key)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton(if (busy) "Checking…" else if (at == 0) "Next" else "Clear the PIN", onClick = { if (at == 0 && !graph.demo) at = 1 else check() })
+            PillButton(if (busy) "Checking…" else if (at == 0) "Next" else act, onClick = { if (at == 0 && !graph.demo) at = 1 else check() })
             PillButton(if (shown) "Hide password" else "Show password", if (shown) Icons.eyeOff else Icons.eye, onClick = { shown = !shown })
             if (!graph.demo) PillButton("Type on your phone", Icons.phone, onClick = { phone = true })
             if (onCode != null) PillButton("Use a code", onClick = onCode)

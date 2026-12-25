@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.sp
 import app.aurora.silo.Profile
 import app.aurora.silo.lounge.Advent
 import app.aurora.tv.LocalGraph
+import androidx.compose.ui.focus.focusProperties
+import app.aurora.tv.ui.nav.Navigator
+import app.aurora.tv.Graph
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.RowHeading
 import app.aurora.tv.ui.components.TitleCard
@@ -79,9 +82,71 @@ fun youDoors(unread: Int, notifications: Boolean, coming: String?, adventLine: S
 
 /** What a switch with no Undo says: who is watching, and how the one before comes back. */
 internal fun wayBack(now: Profile, was: Profile?, door: Boolean): String = "${now.name} is watching now." + when {
-    door -> " “For grown-ups” in the menu leads back."
+    door -> " “Grown-ups” in the menu leads back."
     was?.hasPin == true -> " ${was.name} comes back with the PIN."
     else -> ""
+}
+
+/** The way from one profile to another, the same from every place that offers it: a PIN where there is one, and Undo where nothing else leads back. */
+internal class ProfileMoves {
+    private var offer by mutableStateOf<Profile?>(null)
+    private var pinFor by mutableStateOf<Profile?>(null)
+    /** A question stands on the way. */
+    val asks get() = offer != null || pinFor != null
+
+    fun to(graph: Graph, nav: Navigator, who: Profile) { if (offersPin(graph, who)) offer = who else open(graph, nav, who) }
+
+    private fun open(graph: Graph, nav: Navigator, who: Profile) {
+        offer = null
+        if (who.hasPin) { pinFor = who; return }
+        // One press is enough to change who is watching, so what follows takes it back.
+        // Into a profile with a PIN, or out of a child's, there is a door instead: the line says which.
+        val was = graph.store.profile; val token = graph.store.profileToken
+        SwitchProfile.moved = true
+        become(graph, nav, who)
+        // A child's page has one way out, and a grown-up opens it.
+        val door = graph.kids || graph.settings.simpleMode
+        if (was != null && !was.hasPin && !door) app.aurora.tv.ui.components.Undo.after("${who.name} is watching now") { become(graph, nav, was, token) }
+        else app.aurora.tv.ui.components.Toast.show(wayBack(who, was, door))
+    }
+
+    /** What is asked on the way. The first time a child's profile opens, a grown-up may set the PIN that leads back out. */
+    @Composable
+    fun Host() {
+        val graph = LocalGraph.current
+        val nav = LocalNav.current
+        PinOffer(offer, onStay = { offer = null }) { open(graph, nav, it) }
+        pinFor?.let { who -> ProfilePin(who, onCancel = { pinFor = null }) { token -> SwitchProfile.moved = true; pinFor = null; become(graph, nav, who, token) } }
+    }
+}
+
+/** The rest of the household in a side panel, over any page: the Menu key in the side menu. */
+object SwitchProfile {
+    private var asked by mutableStateOf(false)
+    private val moves = ProfileMoves()
+    /** The panel, or a question it leads to, is on the screen. */
+    val up get() = asked || moves.asks
+    /** Somebody else is watching since it opened. */
+    var moved = false
+    fun ask() { moved = false; asked = true }
+
+    @Composable
+    fun Host() {
+        val graph = LocalGraph.current
+        val nav = LocalNav.current
+        var all by remember { mutableStateOf<List<Profile>>(emptyList()) }
+        LaunchedEffect(asked) {
+            if (!asked) return@LaunchedEffect
+            all = graph.store.household.ifEmpty { runCatching { graph.household() }.getOrDefault(emptyList()) }
+            if (all.none { it.id != graph.store.profile?.id }) { asked = false; app.aurora.tv.ui.components.Toast.show("Nobody else has a profile here.") }
+        }
+        val others = all.filter { it.id != graph.store.profile?.id }
+        val undo = remember(asked) { app.aurora.tv.ui.components.Undo.line }
+        app.aurora.tv.ui.components.OptionPanel(if (asked && others.isNotEmpty()) "Switch profile" else null, listOfNotNull(undo?.let { "undo" to it }) + others.map { it.id to it.name }, null, ticks = false,
+            notes = others.filter { it.hasPin || it.isChild }.associate { it.id to if (it.hasPin) "Asks for a PIN" else "A child’s profile" },
+            onPick = { v -> if (v == "undo") app.aurora.tv.ui.components.Undo.take() else others.firstOrNull { it.id == v }?.let { moves.to(graph, nav, it) } }) { asked = false }
+        moves.Host()
+    }
 }
 
 /**
@@ -103,7 +168,6 @@ fun YouTab() {
     val seen = rememberLoader("you-seen" to (p?.id to graph.demo)) { graph.catalog.watchHistory(limit = 12).items }.load.value.orEmpty()
     // What this profile is in the middle of: the title Home would carry on with.
     val now = rememberLoader("you-now" to (p?.id to graph.demo)) { mergeResumeRows(graph.memoryHome() ?: graph.catalog.home()).firstOrNull { it.isResumeRow }?.items?.firstOrNull()?.let(::listOf).orEmpty() }.load.value?.firstOrNull()
-    var pinFor by remember { mutableStateOf<Profile?>(null) }
     var menu by remember { mutableStateOf<app.aurora.silo.Item?>(null) }
     var hidden by remember { mutableStateOf(setOf<String>()) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -116,6 +180,8 @@ fun YouTab() {
     } else null
     val doors = youDoors(graph.unread, graph.features.notifications, days?.let { nextUpLine(it, today) }, adventLine)
     if (YouMemo.profile != p?.id) { YouMemo.profile = p?.id; YouMemo.last = null }
+    val moves = remember { ProfileMoves() }
+    val other = remember { FocusRequester() }
     val back = remember { FocusRequester() }
     val start = remember { YouMemo.last }
     // Until the household has answered, this profile's own face stands alone.
@@ -129,8 +195,13 @@ fun YouTab() {
         item(key = "faces") {
             Row(Modifier.fillMaxWidth().height(LEAD_H).padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
                 if (p != null) {
-                    Focusable({ nav.go(Route.Profiles) }, Modifier.size(FACE), shape = CircleShape, scale = 1.05f, focusRequester = if (first && doors.isEmpty()) back else null,
-                        onFocus = { if (it) YouMemo.last = null }, label = "${p.name}, watching now") { Avatar(p, FACE) }
+                    val more = faces.size > 1
+                    var lit by remember { mutableStateOf(false) }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Focusable({ nav.go(Route.Profiles) }, Modifier.size(FACE), shape = CircleShape, scale = 1.05f, focusRequester = if (first && doors.isEmpty()) back else null,
+                            onFocus = { lit = it; if (it) YouMemo.last = null }, label = "${p.name}, watching now" + if (more) ". Switch profile" else "") { Avatar(p, FACE) }
+                        if (more) { Gap(h = 12.dp); T("Switch profile", Type.label, color = if (lit) G.ink else G.inkDim, maxLines = 1) }
+                    }
                     Gap(w = 24.dp)
                 }
                 Column(Modifier.weight(1f)) {
@@ -143,16 +214,8 @@ fun YouTab() {
                         CardRow(Modifier.offset(x = (-4).dp), contentPadding = PaddingValues(top = 4.dp, bottom = 2.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(others.size, key = { others[it].id }) { i ->
                                 val who = others[i]
-                                ProfileTile(who, null, size = 52.dp, onFocus = { YouMemo.last = null }) {
-                                    if (who.hasPin) pinFor = who else {
-                                        // One press is enough to change who is watching, so one press takes it back.
-                                        // Into a profile with a PIN, or out of a child's, there is a door instead: the line says which.
-                                        val was = p; val token = graph.store.profileToken
-                                        become(graph, nav, who)
-                                        // A child's page has one way out, and a grown-up opens it.
-                                        if (was != null && !was.hasPin && !graph.kids && !graph.settings.simpleMode) app.aurora.tv.ui.components.Undo.after("${who.name} is watching now") { become(graph, nav, was, token) }
-                                        else app.aurora.tv.ui.components.Toast.show(wayBack(who, was, graph.kids || graph.settings.simpleMode))
-                                    }
+                                ProfileTile(who, if (i == 0) other else null, size = 52.dp, onFocus = { YouMemo.last = null }) {
+                                    moves.to(graph, nav, who)
                                 }
                             }
                         }
@@ -165,7 +228,7 @@ fun YouTab() {
         item(key = "doors") {
             Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                 doors.forEachIndexed { i, d ->
-                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f).height(124.dp), if (d.key == start || first && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
+                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f).height(124.dp).then(if (i == 0 && faces.size > 1) Modifier.focusProperties { up = other } else Modifier), if (d.key == start || first && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
                 }
             }
         }
@@ -184,7 +247,7 @@ fun YouTab() {
             }
         }
     }
-    pinFor?.let { who -> ProfilePin(who, onCancel = { pinFor = null }) { token -> pinFor = null; become(graph, nav, who, token) } }
+    moves.Host()
     ActionPanel(menu, menu?.let { m ->
         cardActions(m, null, graph.catalog, nav, scope, hide = { hidden = hidden + it }, refresh = {}, unhide = { hidden = hidden - it }) +
             if (m.id == now?.id) emptyList() else listOf(removeAction(m, { hidden = hidden + m.id }, { hidden = hidden - m.id }, graph.catalog))

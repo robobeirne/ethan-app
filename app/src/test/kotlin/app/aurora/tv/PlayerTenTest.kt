@@ -207,7 +207,7 @@ class PlayerTenTest : ScreensBase() {
         click("Sleep timer"); pick("30 min"); open("the sleep timer")
         remoteBack(800)
         assertFalse("Back closes it", has("Voices"))
-        assertTrue("and the bar is there", said("Time bar"))
+        assertFalse("to the bare film it was opened over", said("Time bar"))
     }
 
     /** The remote's own keys work with a sheet open: they put it away, or change it for theirs. */

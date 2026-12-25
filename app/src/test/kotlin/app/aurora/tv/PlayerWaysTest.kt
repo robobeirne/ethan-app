@@ -79,7 +79,7 @@ class PlayerWaysTest : UseBase() {
     @Test fun anEpisodesButtonsKeepTheirWords() {
         play("s0e1x4", 900.0); keys(listOf(D), 900); snap("ways-episode-bar")
         val words = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("text") { true }, useUnmergedTree = true).fetchSemanticsNodes().flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.map { it.text } }
-        assertTrue("$words", "Episodes" in words && words.any { it.startsWith("Sleep") })
+        assertTrue("what plays next has its word: $words", "Next episode" in words)
         assertTrue("the picture alone says nothing", words.any { it == "Sound and subtitles" })
     }
 
@@ -89,8 +89,11 @@ class PlayerWaysTest : UseBase() {
         assertTrue("${all()}", has("Find subtitles online") && has("Sound"))
         keys(listOf(Key.Menu), 900)
         assertFalse("and closes it: ${all()}", has("Find subtitles online"))
-        back(600); keys(listOf(OK), 600); keys(listOf(Key.Menu), 900)
+        assertFalse("to the bare film it was opened over: ${all()}", has("Sleep timer"))
+        keys(listOf(D), 600); keys(listOf(Key.Menu), 900)
         assertTrue("from the bar too", has("Find subtitles online"))
+        back(900)
+        assertTrue("and there it gives the bar back: ${all()}", has("Sleep timer") && !has("Find subtitles online"))
     }
 
     @Test fun aChildFetchesNoSubtitles() {

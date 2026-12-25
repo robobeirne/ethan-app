@@ -223,9 +223,10 @@ fun MainScreen(start: Tab) {
     // Every few hours the app looks for a newer version on GitHub. Each new version asks once, over
     // Home, with Install and the Downloader code (0.47); after that it waits at the top of Settings.
     // Nothing installs without OK.
-    LaunchedEffect(Unit) {
+    // A child is asked nothing: it waits for a grown-up's own Home.
+    LaunchedEffect(graph.kids) {
         val now = System.currentTimeMillis()
-        if (app.aurora.tv.BuildConfig.DEBUG || !Brand.UPDATES || now - graph.store.updateCheckedAt < UPDATE_EVERY_MS) return@LaunchedEffect
+        if (graph.kids || app.aurora.tv.BuildConfig.DEBUG || !Brand.UPDATES || now - graph.store.updateCheckedAt < UPDATE_EVERY_MS) return@LaunchedEffect
         delay(5_000) // let Home load first
         val found = runCatching { graph.updater.check() }.getOrNull() ?: return@LaunchedEffect
         graph.store.updateCheckedAt = now
@@ -329,7 +330,7 @@ fun MainScreen(start: Tab) {
                 }
             }
             // A new version found in the background: asked once, over Home.
-            if (PendingUpdate.prompt && PendingUpdate.offer != null) UpdatePanel(PendingUpdate.offer) { PendingUpdate.prompt = false }
+            if (PendingUpdate.prompt && PendingUpdate.offer != null && !graph.kids) UpdatePanel(PendingUpdate.offer) { PendingUpdate.prompt = false }
         }
     }
 }
@@ -510,6 +511,14 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var held by remember { mutableStateOf(false) }
+    var inside by remember { mutableStateOf(false) }
+    val switching = SwitchProfile.up
+    LaunchedEffect(switching) {
+        if (switching || !held) return@LaunchedEffect
+        // The panel hands focus back to the row it was opened from. Somebody else is watching: the new page has it.
+        if (!SwitchProfile.moved) gate.ask { repeat(60) { if (inside) return@ask; androidx.compose.runtime.withFrameNanos { } } }
+        if (!inside) { held = false; onOpen(false) }
+    }
     val open = held || naming
     val width by animateDpAsState(if (open) 236.dp else G.railW, app.aurora.tv.ui.theme.Motion.soft(), label = "rail")
     val labels by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-labels")
@@ -523,7 +532,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
     Column(
         Modifier.fillMaxHeight().width(width)
             .padding(start = 12.dp, top = G.safeTop, bottom = G.safeBottom)
-            .onFocusChanged { held = it.hasFocus; onOpen(it.hasFocus) }
+            // It stays open under the panel its own Menu key opens, and Back from there finds it.
+            .onFocusChanged { inside = it.hasFocus; if (inside || !SwitchProfile.up) { held = inside; onOpen(inside) } }
             // Right always returns to the page. The open rail covers the page's first column, and the
             // TV's own search for "the nearest thing to the right" can find nothing, as on Categories.
             .onPreviewKeyEvent { e ->
@@ -535,10 +545,12 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                     else -> null
                 }
                 if (wrap != null) { if (down) runCatching { wrap.requestFocus() }; true }
+                // The menu of this menu: who is watching. A child's has none.
+                else if (e.key == androidx.compose.ui.input.key.Key.Menu && !graph.kids) { if (down && e.nativeKeyEvent.repeatCount == 0) SwitchProfile.ask(); true }
                 else down && e.key == androidx.compose.ui.input.key.Key.DirectionRight && onRight()
             }
             // Two groups: the outer one turns focus away unless the rail was asked for, the inner one puts it on the tab the page is on.
-            .focusProperties { onEnter = { if (!gate.open) cancelFocusChange() } }
+            .focusProperties { onEnter = { if (!gate.open && !SwitchProfile.up) cancelFocusChange() } }
             .focusGroup()
             .focusRestorer(focus[current.rail]!!)
             .focusGroup(),
@@ -555,13 +567,9 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         val behind = if (!you) under else (if (unread > 0) "$unread unread. " else "") + "Notifications, Coming Up and the Lounge"
         // Both doors out of Kids mode, this one and Settings at the foot, wait behind a sum only a grown-up answers at a glance.
         var asking by remember { mutableStateOf<Route?>(null) }
-        asking?.let { to ->
-            androidx.compose.ui.window.Dialog(onDismissRequest = { asking = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-                GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel = { asking = null }) { asking = null; nav.go(to) }
-            }
-        }
+        asking?.let { to -> GrownUpDoor({ asking = null }) { asking = null; nav.go(to) } }
         Focusable({ if (you) onSelect(Tab.You) else asking = Route.Profiles }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
-            focusRequester = focus[Tab.You]!!, label = listOfNotNull(p?.name ?: "Profile", behind).joinToString(". ")) { f ->
+            focusRequester = focus[Tab.You]!!, label = listOfNotNull(p?.name ?: "Profile", behind, "Menu switches profile".takeIf { you }).joinToString(". ")) { f ->
             val mark by androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-you")
             // The face wears a ring where the other destinations carry a dot.
             if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = 4.dp).size(36.dp).border(2.dp, mark, CircleShape))
@@ -577,7 +585,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 Gap(w = 12.dp)
                 Column(Modifier.alpha(labels)) {
                     T(p?.name ?: "Profile", Type.label, color = if (f) G.onFocus else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
-                    Row {
+                    if (f && you) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.menuKey, 14.dp, G.onFocusDim); Gap(w = 4.dp); T("Switch profile", Type.caption, color = G.onFocusDim, maxLines = 1) }
+                    else Row {
                         T(under, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
                         if (unread > 0) T(", Coming Up", Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
                     }
@@ -699,8 +708,6 @@ fun RowsPage(
     shelf: String? = null,
     /** Said along the top when the page is a kept copy: the server has not answered. */
     notice: String? = null,
-    /** A row's id and a few words beside its name: why it lacks the title the billboard shows. */
-    rowNote: Pair<String, String>? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -859,7 +866,7 @@ fun RowsPage(
                             Column(Modifier.padding(bottom = if (top) 12.dp else 16.dp)) {
                                 val here = focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 }
                                 val all = more[s.id]
-                                RowHeading(s.title, position = here, count = all?.first?.count ?: s.items.size.takeIf { it > 0 } ?: s.collections.size, note = rowNote?.takeIf { n -> n.first == s.id || s.isResumeRow && rows.none { it.id == n.first } && rows.first { it.isResumeRow } === s }?.second)
+                                RowHeading(s.title, position = here, count = all?.first?.count ?: s.items.size.takeIf { it > 0 } ?: s.collections.size)
                                 if (s.items.isEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     // A row of collections an admin set up in Silo: Pixar, Christmas, Oscar winners.
                                     CardRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -1137,11 +1144,8 @@ private fun HomeTab() {
                 val lead = sections.takeWhile { it.isResumeRow || it.isNextUpRow }.count { it.items.isNotEmpty() }.coerceAtLeast(1)
                 // Speed on this Fire TV: the first time Home shows its rows ends the cold start.
                 LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; app.aurora.tv.Pulse.homeReady() }
-                // The lead title is on the billboard already: its row starts with the next one, unless it stands there alone.
-                val shownRows = remember(sections, featured) { withoutLead(sections, featured?.takeIf { it.progress != null }) }
-                val above = featured?.takeIf { shownRows !== sections }
-                val firstRow = shownRows.firstOrNull { (it.isResumeRow || it.isNextUpRow) && it.items.size != sections.firstOrNull { s -> s.id == it.id }?.items?.size }?.id
-                RowsPage(shownRows, featured, "home", loader::retry, rowNote = if (above != null && firstRow != null) firstRow to "${above.seriesTitle?.takeIf { _ -> above.isEpisode } ?: above.title} stands above" else null, shelf = remember(sections, graph.settings.posterShelf) { shelfRow(sections).takeIf { graph.settings.posterShelf } }, browse = {
+                // Whole, with the title the billboard shows at its head: the row is where people look for what they watch.
+                RowsPage(sections, featured, "home", loader::retry, shelf = remember(sections, graph.settings.posterShelf) { shelfRow(sections).takeIf { graph.settings.posterShelf } }, browse = {
                     // Straight to everything (0.47), as quiet words along the top: one Up from Play.
                     WordDoor("All films") { nav.openLibrary(Tab.Films, LibraryTabs.ALL) }
                     WordDoor("All series") { nav.openLibrary(Tab.Series, LibraryTabs.ALL) }
@@ -1166,14 +1170,6 @@ fun WordDoor(text: String, modifier: Modifier = Modifier, on: Boolean = false, f
             trail?.invoke(c)
         }
     }
-}
-
-/** The rows with [lead] taken out of the one it leads: the billboard shows it, and twice on one screen reads as a fault. */
-fun withoutLead(sections: List<HomeSection>, lead: Item?): List<HomeSection> {
-    if (lead == null) return sections
-    val at = sections.indexOfFirst { s -> (s.isResumeRow || s.isNextUpRow) && s.items.any { it.id == lead.id } }
-    if (at < 0 || sections[at].items.size < 2) return sections
-    return sections.mapIndexed { i, s -> if (i == at) s.copy(items = s.items.filter { it.id != lead.id }) else s }
 }
 
 /**

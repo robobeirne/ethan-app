@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.silo.Profile
 import app.aurora.silo.look.whose
 import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.draw.drawWithContent
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -56,6 +58,7 @@ import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.Load
+import app.aurora.tv.ui.components.Mend
 import app.aurora.tv.ui.components.OptionPanel
 import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.ui.components.ProgressLine
@@ -77,6 +80,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** Kids mode's own look: a night-sky ground, a sunny focus ring and round, friendly type. */
 object KidsLook {
@@ -151,15 +155,7 @@ fun KidsHome() {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(40.dp) }
             is Load.Failed -> Centered {
-                val again = remember { FocusRequester() }
-                Column(Modifier.width(520.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    T("We can’t reach your films right now", KidsLook.head, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
-                    Gap(h = 8.dp)
-                    T("They are still there. Ask a grown-up, or try again in a minute.", Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
-                    Gap(h = 24.dp)
-                    PillButton("Try again", Icons.restart, onClick = loader::retry, focusRequester = again)
-                }
-                LaunchedEffect(l) { again.focusSoon() }
+                KidsTrouble(l.error, loader::retry)
             }
             is Load.Ready -> {
                 val rows = remember(l.value, hidden) { l.value.map { r -> r.copy(items = r.items.filter { "${r.id}|${it.id}" !in hidden && "*|${it.detailTarget}" !in hidden }) }.filter { it.items.isNotEmpty() } }
@@ -293,6 +289,84 @@ private fun androidx.compose.foundation.layout.BoxScope.Bubbles(of: String) {
 private val BUBBLES = listOf(Triple(0.30f, 5f, 0f), Triple(0.62f, 3.4f, 0.14f), Triple(0.48f, 6.4f, 0.28f))
 
 /**
+ * What a child sees where a page has failed: another try, and the way to a grown-up behind the PIN or the sum.
+ * Nothing else stands here. The settings and the sign-in, which mend some of these faults, are on the far side of that
+ * door. [onPass] is for a page with a way of its own once a grown-up has answered.
+ */
+@Composable
+internal fun KidsTrouble(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier, retryFocus: FocusRequester? = null, grab: Boolean = true, onPass: (() -> Unit)? = null) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val again = retryFocus ?: remember { FocusRequester() }
+    val mend = app.aurora.tv.ui.components.mendOf(error).let { if (it == Mend.Back && nav.stack.size < 2) Mend.Again else it }
+    // A title the child's shelf keeps shut answers 403: see KidsCatalog.
+    val (head, says) = if (error is app.aurora.silo.SiloException && error.status == 403) "This one is not in Kids mode" to "Press Back and choose another." else when (mend) {
+        Mend.Back -> "This one has gone" to "Press Back and choose another."
+        Mend.SignIn, Mend.Update -> GROWN_UP_MENDS to "Your films are still there."
+        Mend.Server -> "We can’t reach your films right now" to "They are still there. Ask a grown-up, or try again in a minute."
+        Mend.Again -> "That didn’t work" to "Try again in a minute, or ask a grown-up."
+    }
+    Column(modifier.widthIn(max = 520.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        T(head, KidsLook.head, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Gap(h = 8.dp)
+        T(says, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Gap(h = 24.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton("Try again", Icons.restart, onClick = onRetry, focusRequester = again)
+            // Simple mode has a door and a PIN of its own on its page, and this one would lead round it.
+            if (!graph.settings.simpleMode) AskAGrownUp {
+                val server = graph.store.server
+                when {
+                    onPass != null -> onPass()
+                    mend == Mend.SignIn && server != null -> nav.signInAgain(server, graph.store.profile?.id)
+                    mend == Mend.Update -> nav.go(Route.SettingsPage("about"))
+                    else -> nav.go(Route.KidsSetup)
+                }
+            }
+        }
+    }
+    if (grab) LaunchedEffect(Unit) { again.focusSoon() }
+}
+
+private const val GROWN_UP_MENDS = "A grown-up can mend this"
+
+/** The one button of a child's page that leads out of it. The PIN or the sum stands behind it, and [onPass] behind that. */
+@Composable
+internal fun AskAGrownUp(focus: FocusRequester? = null, onPass: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    PillButton("Ask a grown-up", Icons.lock, onClick = { asking = true }, focusRequester = focus)
+    if (asking) GrownUpDoor({ asking = false }) { asking = false; onPass() }
+}
+
+/** [GrownUpGate] in a window of its own, over whatever page asks for it. */
+@Composable
+internal fun GrownUpDoor(onCancel: () -> Unit, onPass: () -> Unit) =
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel, onPass)
+    }
+
+/** True where the pages of the sign-in stand before a child: they lead to another server and to the demo, where nobody is a child. */
+internal fun signInShut(graph: Graph): Boolean = graph.kids && graph.store.profile != null && !graph.grownUp
+
+/** What a child sees when the sign-in has run out. No second try helps there, so a grown-up is the only way on. */
+@Composable
+internal fun KidsSignedOut() {
+    val ask = remember { FocusRequester() }
+    app.aurora.tv.ui.theme.SkyBox {
+        Centered {
+            Column(Modifier.widthIn(max = 520.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                T(GROWN_UP_MENDS, KidsLook.head, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                Gap(h = 8.dp)
+                T("This TV has to be signed in again. Your films are still there.", Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
+                Gap(h = 24.dp)
+                AskAGrownUp(ask) { }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { ask.focusSoon() }
+}
+
+/**
  * A sum past the times tables a child learns by heart, such as 4 × 17. The same two numbers for a whole visit, so a
  * wrong guess teaches nothing new. It asks only where nobody has chosen a PIN.
  */
@@ -321,11 +395,13 @@ class GrownUpSum(val a: Int, val b: Int) {
 fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
     val graph = LocalGraph.current
     val s = graph.settings
+    // A sum may have been solved by the child: from then on a first PIN asks for this TV's account. See NewPin.
+    fun open(bySum: Boolean) { if (bySum) s.leftBySum = true; s.pinTries = ""; graph.grownUp = true; onPass() }
     if (s.kidsPin.isNotEmpty()) {
         var forgot by remember { mutableStateOf(false) }
-        if (forgot) ServerCheck(onCancel = { forgot = false }) { s.kidsPin = ""; s.pinTries = ""; Toast.show("The PIN is cleared. A sum asks from now on."); onPass() }
+        if (forgot) ServerCheck(onCancel = { forgot = false }) { s.kidsPin = ""; Toast.show("The PIN is cleared. A sum asks from now on."); open(bySum = false) }
         else SimplePinPad("Enter the grown-ups’ PIN", onCancel, guard = s, reset = { forgot = true }) { pin ->
-            if (SimpleLock.opens(s.kidsPin, pin)) { onPass(); null } else "Wrong PIN. Try again."
+            if (SimpleLock.opens(s.kidsPin, pin)) { open(bySum = false); null } else "Wrong PIN. Try again."
         }
         return
     }
@@ -339,7 +415,7 @@ fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
         onDigit = { d ->
             wrong = false; typed += d
             if (typed.length == 2) {
-                if (typed.toIntOrNull() == sum.answer) { s.pinTries = ""; onPass() } else { wrong = true; typed = ""; s.pinTries = PinTries.wrong(s.pinTries, pinClock(), PinTries.SUM_FREE) }
+                if (typed.toIntOrNull() == sum.answer) open(bySum = true) else { wrong = true; typed = ""; s.pinTries = PinTries.wrong(s.pinTries, pinClock(), PinTries.SUM_FREE) }
             }
         },
         onDelete = { typed = typed.dropLast(1); wrong = false }, onCancel = onCancel,
@@ -368,16 +444,12 @@ fun KidsSetupScreen() {
     val s = graph.settings
     val name = graph.store.profile?.name ?: "this profile"
     var panel by remember { mutableStateOf<String?>(null) }
-    // The PIN, asked twice: "new", then "again".
-    var step by remember { mutableStateOf<String?>(null) }
-    var chosen by remember { mutableStateOf("") }
+    var choosing by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val level = Kids.level(s.kidsLevel)
     val child = graph.store.profile?.isChild == true
     val place = app.aurora.silo.look.Looks.child(s.kidsLook)
     val pane = remember { mutableStateOf<RowHelp?>(null) }
-    // Whoever stands here came through the sum: the one moment a PIN is offered. It asks once, whatever the answer.
-    LaunchedEffect(Unit) { if (graph.kids && s.kidsPin.isEmpty() && !s.doorAsked) { s.doorAsked = true; panel = "ask" } }
     // Three films of the child's own shelf for the picture of the page.
     val faces = rememberLoader("kids-faces" to s.kidsLevel) { kidsFaces(graph) }.load.value.orEmpty()
     app.aurora.tv.ui.theme.SkyBox {
@@ -391,7 +463,7 @@ fun KidsSetupScreen() {
                 graph.kids && child -> "On for $name, because this is a child’s profile."
                 graph.kids -> "On for $name. You turned it on here."
                 child -> "Off for $name, though this is a child’s profile."
-                else -> "Off for $name, who is not a child’s profile."
+                else -> "Off for $name."
             }, Type.body, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = G.ink, weight = FontWeight.SemiBold, maxLines = 2)
             Gap(h = 4.dp)
             T("It is a filter, not a lock. Silo’s web app sets hard limits.", Type.body)
@@ -405,13 +477,14 @@ fun KidsSetupScreen() {
                     Toast.show(if (on) "Kids mode is on for $name" else "Kids mode is off for $name")
                     // The way out is chosen as the mode goes on, not found out later by a child.
                     if (on && s.kidsPin.isEmpty()) panel = "ask"
-                    s.doorAsked = true
                 }) { if (graph.kids) PlacePicture(look, name, faces) else AppPicture(films) }
                 ChoiceTile("Ages", level.label, level.note + " Lists, search and ideas keep to it.", Modifier.weight(1f), onClick = { panel = "level" }) { AgesPicture(level) }
                 ChoiceTile("Place", place.name, "What the child’s pages look like. The child may change it too, from the top of their Home.", Modifier.weight(1f), onClick = { nav.go(Route.Looks(kids = true)) }) { LookDoor(look, Modifier.fillMaxSize()) }
                 ChoiceTile("Grown-ups’ door", if (s.kidsPin.isEmpty()) "A sum, no PIN yet" else "PIN",
-                    if (s.kidsPin.isEmpty()) "A sum such as 4 × 17 stands before the settings and the other profiles. A PIN is safer: it stops an older child too." else "Your PIN stands before the settings and the other profiles, for every child on this TV.",
-                    Modifier.weight(1f), onClick = { panel = "door" }) { DoorPicture(pin = s.kidsPin.isNotEmpty()) }
+                    if (s.kidsPin.isEmpty()) "A sum such as 4 × 17 stands before the settings and the other profiles. A PIN is safer. " + (if (graph.kids) PIN_OUTSIDE else "It stops an older child too.") else "Your PIN stands before the settings and the other profiles, for every child on this TV.",
+                    Modifier.weight(1f), 
+                    // Whoever solved the sum may be the child: a PIN of theirs would shut the grown-ups out.
+                    onClick = { if (graph.kids) Toast.show(PIN_OUTSIDE) else panel = "door" }) { DoorPicture(pin = s.kidsPin.isNotEmpty()) }
             }
             Gap(h = 16.dp)
             ChoiceHelp(lines = 2)
@@ -430,12 +503,12 @@ fun KidsSetupScreen() {
             onPick = { v ->
                 when (panel) {
                     "level" -> { s.kidsLevel = v; panel = null; graph.kidsChanged() }
-                    "door" -> { panel = null; if (v == "sum") s.kidsPin = "" else if (v == "new" || s.kidsPin.isEmpty()) step = "new" }
-                    "ask" -> { panel = null; if (v == "pin") step = "new" }
+                    "door" -> { panel = null; if (v == "sum") s.kidsPin = "" else if (v == "new" || s.kidsPin.isEmpty()) choosing = true }
+                    "ask" -> { panel = null; if (v == "pin") choosing = true }
                 }
             },
         ) { panel = null }
-        ChoosePin(step, chosen, onStep = { st, pin -> step = st; chosen = pin }) { pin -> s.kidsPin = SimpleLock.hash(pin); s.pinTries = ""; Toast.show("The PIN is set. Forgot it one day? Your Silo password clears it.") }
+        if (choosing) NewPin({ choosing = false }) { Toast.show("The PIN is set. Forgot it one day? Your Silo password clears it.") }
     }
     LaunchedEffect(Unit) { first.focusSoon() }
 }
@@ -449,13 +522,54 @@ internal fun GrownUpsPin(open: Boolean, onDone: () -> Unit) {
     if (!open) return
     val s = LocalGraph.current.settings
     val had = remember { s.kidsPin.isNotEmpty() }
-    var step by remember { mutableStateOf(if (had) null else "new") }
+    var choosing by remember { mutableStateOf(!had) }
+    OptionPanel(if (had && !choosing) "Grown-ups’ PIN" else null, listOf("new" to "Choose a new PIN", "sum" to "No PIN, a sum instead"), null, ticks = false, notes = mapOf("sum" to "Stops the very young"), onPick = { v ->
+        if (v == "new") choosing = true else { s.kidsPin = ""; Toast.show("The PIN is gone. A sum asks from now on."); onDone() }
+    }) { if (!choosing) onDone() }
+    if (choosing) androidx.compose.ui.window.Dialog(onDismissRequest = onDone, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        NewPin(onDone) { Toast.show("The PIN is set, for every child on this TV. Forgot it one day? Your Silo password clears it.") }
+    }
+}
+
+/** Where the PIN is chosen, said to whoever looks for it inside Kids mode. */
+internal const val PIN_OUTSIDE = "Set it in a grown-up’s own settings, outside Kids mode."
+
+/**
+ * A new PIN for the grown-ups, typed twice. Once somebody has left Kids mode by the sum, a first PIN asks for this
+ * TV's account before it: the one who solved it may be the child, and their PIN would shut the grown-ups out.
+ */
+@Composable
+internal fun NewPin(onClose: () -> Unit, onSet: () -> Unit) {
+    val s = LocalGraph.current.settings
+    var known by remember { mutableStateOf(s.kidsPin.isNotEmpty() || !s.leftBySum) }
+    var step by remember { mutableStateOf("new") }
     var chosen by remember { mutableStateOf("") }
-    OptionPanel(if (had && step == null) "Grown-ups’ PIN" else null, listOf("new" to "Choose a new PIN", "sum" to "No PIN, a sum instead"), null, ticks = false, notes = mapOf("sum" to "Stops the very young"), onPick = { v ->
-        if (v == "new") step = "new" else { s.kidsPin = ""; Toast.show("The PIN is gone. A sum asks from now on."); onDone() }
-    }) { if (step == null) onDone() }
-    if (step != null) androidx.compose.ui.window.Dialog(onDismissRequest = onDone, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        ChoosePin(step, chosen, onStep = { st, pin -> step = st; chosen = pin; if (st == null) onDone() }) { pin -> s.kidsPin = SimpleLock.hash(pin); s.pinTries = ""; Toast.show("The PIN is set, for every child on this TV. Forgot it one day? Your Silo password clears it.") }
+    if (!known) ServerCheck(onClose, title = "Sign in to choose a PIN", act = "Choose a PIN") { known = true }
+    else ChoosePin(step, chosen, onStep = { st, pin -> if (st == null) onClose() else { step = st; chosen = pin } }) { pin ->
+        s.kidsPin = SimpleLock.hash(pin); s.pinTries = ""; s.leftBySum = false; onSet()
+    }
+}
+
+/** True when opening [p] is the moment to ask a grown-up for a PIN: a child's profile, from outside Kids mode, with no PIN yet, and never asked before. */
+internal fun offersPin(graph: Graph, p: Profile): Boolean = graph.settings.let { p.isChild && !graph.kids && it.kidsPin.isEmpty() && !it.pinOffered && !it.leftBySum }
+
+/** Asked once, before [to] opens for the first time on this TV: a PIN for the way back out. "Not now" opens the profile as it is, and Back stays here. */
+@Composable
+internal fun PinOffer(to: Profile?, onStay: () -> Unit, onOpen: (Profile) -> Unit) {
+    val s = LocalGraph.current.settings
+    var choosing by remember(to?.id) { mutableStateOf(false) }
+    // Asked from a list of profiles, it waits until that panel has gone: one panel holds focus fast, and this one would open without it.
+    var clear by remember(to?.id) { mutableStateOf(false) }
+    LaunchedEffect(to?.id) {
+        if (to == null) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { app.aurora.tv.ui.components.FocusTrail.panels }.first { it == 0 }
+        s.pinOffered = true; clear = true
+    }
+    OptionPanel(if (to != null && clear && !choosing) "Set a PIN for grown-ups?" else null, listOf("pin" to "Choose a PIN", "later" to "Not now"), null, ticks = false,
+        notes = mapOf("pin" to "It alone leads out again", "later" to "A sum stands there: 4 × 17"),
+        onPick = { v -> if (v == "pin") choosing = true else to?.let(onOpen) }) { if (!choosing) onStay() }
+    if (to != null && choosing) androidx.compose.ui.window.Dialog(onDismissRequest = onStay, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        NewPin(onStay) { onOpen(to) }
     }
 }
 
