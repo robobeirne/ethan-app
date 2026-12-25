@@ -68,7 +68,7 @@ class HabitsTest {
     private fun waitFor(t: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(words(t), 10_000) }
     private fun into() { waitFor("Try the demo library"); rule.tap("Try the demo library"); waitFor("Alex"); rule.tap("Alex"); waitFor("Continue watching") }
     private fun thereAndBack() {
-        rule.onAllNodes(hasContentDescription("Meridian", substring = true) and hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.tap("More info")
         rule.waitUntilAtLeastOneExists(hasContentDescription("Back"), 10_000); rule.waitForIdle()
         rule.tap("Back"); rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
     }

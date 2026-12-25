@@ -131,6 +131,16 @@ object OfflineRules {
         else -> cap.presets.firstOrNull { it != DownloadCapability.ORIGINAL } ?: DownloadCapability.ORIGINAL
     }
 
+    /** How much more room a file of [bytes] needs than the [room] there is. Null when it fits, or when nobody knows its size. */
+    fun short(bytes: Long?, room: Long): Long? = bytes?.let { it - room }?.takeIf { it > 0 }
+
+    /** The size to offer first: the one [wanted] when it fits, else the largest that does, else none. A size nobody knows counts as fitting only when it is the one wanted. */
+    fun fitting(sizes: List<Pair<String, Long?>>, room: Long, wanted: String): String? {
+        val w = sizes.firstOrNull { it.first == wanted }
+        if (w != null && short(w.second, room) == null) return wanted
+        return sizes.filter { it.second != null && short(it.second, room) == null }.maxByOrNull { it.second!! }?.first
+    }
+
     /** The presets this account gets. Smaller copies need the server to make them. */
     fun offered(cap: DownloadCapability): List<String> = cap.presets.filter { it == DownloadCapability.ORIGINAL || cap.converts }
 

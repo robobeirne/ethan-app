@@ -63,7 +63,7 @@ object SimpleLock {
 }
 
 /** The three choices of Simple mode. */
-private enum class Easy(val word: String) { CarryOn("Carry on"), Films("Films"), Series("Series") }
+private enum class Easy(val word: String) { CarryOn("Continue"), Films("Films"), Series("Series") }
 
 private const val EASY_CARDS = 12
 

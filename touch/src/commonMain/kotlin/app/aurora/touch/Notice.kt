@@ -52,12 +52,20 @@ import kotlinx.coroutines.launch
  * An action that takes something away shows its line with Undo for five seconds, longer for who
  * asked their device for more time to act. What it does on
  * the server waits those seconds, so Undo is certain and needs no second call.
+ *
+ * A second act while the first can still be taken back joins it: "2 removed", and Undo takes back both.
  */
 object Notice {
     const val UNDO_MS = 5_000L
     private const val SHOW_MS = 2_800L
 
-    class Line(val text: String, val undo: (() -> Unit)?, val commit: (suspend () -> Unit)?)
+    /** One line. [deeds] are the acts it can still take back, the oldest first. */
+    class Line internal constructor(val text: String, internal val deeds: List<Deed>) {
+        val undo: (() -> Unit)? get() = if (deeds.isEmpty()) null else ({ deeds.asReversed().forEach { it.undo() } })
+    }
+
+    /** Something done, how to take it back and what the server is told once that is over. [many] says what several of its kind are together. */
+    internal class Deed(val undo: () -> Unit, val commit: (suspend () -> Unit)?, val many: String?)
 
     var line by mutableStateOf<Line?>(null)
         private set
@@ -66,26 +74,27 @@ object Notice {
     /** Outlives the page the tap was on. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun show(line: String) = put(Line(line, null, null))
+    fun show(line: String) { settle(); this.line = Line(line, emptyList()) }
 
     /**
      * Says [text] with Undo. The change is on screen already; [undo] takes it back there. After five
      * seconds, or when the next line comes or the app leaves the screen, [commit] tells the server.
-     * With no [commit] the server knows already, and [undo] tells it again.
+     * With no [commit] the server knows already, and [undo] tells it again. [many] is the word for
+     * several of these at once: "removed" makes "2 removed".
      */
-    fun undoable(text: String, undo: () -> Unit, commit: (suspend () -> Unit)?) = put(Line(text, undo, commit))
-
-    private fun put(l: Line) {
-        settle()
-        line = l
+    fun undoable(text: String, undo: () -> Unit, many: String? = null, commit: (suspend () -> Unit)?) {
+        val deed = Deed(undo, commit, many)
+        val all = line?.deeds.orEmpty() + deed
+        line = Line(if (all.size == 1) text else if (all.all { it.many != null && it.many == many }) "${all.size} $many" else "${all.size} changes made", all)
     }
 
     /** Carries out what waits. */
     fun settle() {
         val l = line ?: return
         line = null
-        // Undo is over: from here the change is made.
-        l.commit?.let { c -> scope.launch { c() } }
+        // Undo is over: from here the changes are made, in the order they were asked for.
+        val waiting = l.deeds.mapNotNull { it.commit }
+        if (waiting.isNotEmpty()) scope.launch { waiting.forEach { it() } }
     }
 
     fun takeBack() { val l = line ?: return; line = null; l.undo?.invoke() }

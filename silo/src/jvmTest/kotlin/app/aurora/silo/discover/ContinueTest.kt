@@ -67,6 +67,14 @@ class ContinueTest {
         assertEquals(listOf("half", "pilot", "done", "long"), Continue.titles(s, "series").map { it.id })
     }
 
+    /** The tab's cards carry on where the Home row does: a series stands as the episode to go on with. */
+    @Test fun aSeriesStandsAsItsEpisode() = runTest {
+        val row = listOf(ep("e9", "half", "2026-12-23T21:00:00Z"), ep("e2", "pilot", "2026-12-22T21:00:00Z"))
+        val s = Server(shows = listOf(series("half", "2026-10-01T20:00:00Z"), series("long", "2025-01-01T00:00:00Z")),
+            home = listOf(HomeSection("cw", "Continue Watching", "continue_watching", items = row)), whole = mapOf("cw" to row))
+        assertEquals(listOf("e9", "e2", "long"), Continue.cards(s, "series").map { it.id })
+    }
+
     @Test fun nextEpisodesKeepTheirPlaceInTheServersRow() {
         // Combined mode: a next episode carries no date. Sorting by date alone sent it to the end.
         val row = listOf(ep("next", "s1"), ep("e1", "s2", "2026-12-20T21:00:00Z"), ep("next2", "s3"), ep("e4", "s4", "2026-12-01T21:00:00Z"))

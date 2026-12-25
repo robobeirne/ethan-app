@@ -64,7 +64,20 @@ object Continue {
     }
 
     /** The Continue tab for [kind] (movies or series): every title started, the one watched last first. */
-    suspend fun titles(catalog: Catalog, kind: String): List<Item> = coroutineScope {
+    suspend fun titles(catalog: Catalog, kind: String): List<Item> = read(catalog, kind).second
+
+    /**
+     * The same titles as cards that carry on: a series stands as the episode its row holds, so a tap plays
+     * it and Remove from Continue watching knows what to remove. A series no row holds stays itself.
+     */
+    suspend fun cards(catalog: Catalog, kind: String): List<Item> {
+        val (book, all) = read(catalog, kind)
+        val at = HashMap<String, Item>()
+        book.rows.flatten().filter { it.isEpisode }.forEach { e -> e.seriesId?.let { id -> if (id !in at) at[id] = e } }
+        return all.map { at[it.id] ?: it }
+    }
+
+    private suspend fun read(catalog: Catalog, kind: String): Pair<Book, List<Item>> = coroutineScope {
         val films = kind == MOVIES
         val ask = LibraryTabs.ask(kind, LibraryTabs.CONTINUE)!!
         val book = async { book(catalog) }
@@ -77,7 +90,7 @@ object Continue {
             row.filter { it.isEpisode && it.progressUpdatedAt != null }.mapNotNull { it.seriesId }.distinct().filter { it !in have }
                 .take(EXTRA).map { id -> async { quietly { catalog.item(id) } } }.awaitAll().filterNotNull().filter { it.isSeries }
         }
-        b.sort(asked + more)
+        b to b.sort(asked + more)
     }
 
     /**
