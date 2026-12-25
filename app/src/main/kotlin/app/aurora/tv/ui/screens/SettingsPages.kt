@@ -555,7 +555,7 @@ internal fun SettingsPageContent(
                 add(local("rewind", "Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), s.resumeRewind.toString()) { s.resumeRewind = it.toInt() })
                 add(local("version", "Default version", "Which file plays when a title has several. Best is the sharpest this television shows. 1080p at most plays 4K only when there is nothing else. Smallest uses the least data. To pick one by hand, open a title, then More, then Version.",
-                    app.aurora.silo.lounge.VersionPick.choices, s.versionDefault) { s.versionDefault = it })
+                    app.aurora.silo.lounge.VersionPick.choices.map { (k, said) -> k to if (k == app.aurora.silo.lounge.VersionPick.BEST) "Best for this TV" else said }, s.versionDefault) { s.versionDefault = it })
                 add(local("own-sound", "Decode lossless sound", "A Fire TV has no decoder for Dolby TrueHD and DTS-HD. On, the app decodes them, so such a film starts faster and jumps at once. A receiver that takes these formats still gets them untouched. Off, your server converts the sound to stereo.",
                     onOff, b(s.ownSound)) { s.ownSound = it == "on" })
                 add(local("rate", "Match frame rate", "Switches the TV to the film’s own frame rate, so pans stay smooth. The screen blanks for a second when it switches.",
@@ -977,7 +977,7 @@ internal fun SettingsPageContent(
                                                 other != null -> "OK changes it to ${other.second}."
                                                 else -> "OK shows ${ch.options.size} choices."
                                             },
-                                            from = from[r], flips = other != null, picture = Pictured(r.key, ch?.current.orEmpty(), ch?.let { c0 -> c0.options.firstOrNull { it.first == c0.current }?.second } ?: (r as? SRow.Go)?.value.orEmpty()), focusRequester = places.getOrPut(k) { FocusRequester() },
+                                            from = from[r], flips = other != null, picture = pictureOr(id, r.key, (r as? SRow.Go)?.value) ?: Pictured(r.key, ch?.current.orEmpty(), ch?.let { c0 -> c0.options.firstOrNull { it.first == c0.current }?.second } ?: (r as? SRow.Go)?.value.orEmpty()), focusRequester = places.getOrPut(k) { FocusRequester() },
                                         ) {
                                             when (r) {
                                                 is SRow.Go -> r.onClick()
@@ -1045,7 +1045,7 @@ internal fun SettingsPageContent(
 internal fun SettingsHeading(title: String, line: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, beside: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     // With no line under it, the name gives that room to the list: ten groups then stand clear of the screen's foot.
     Column(modifier.height(if (line.isBlank()) 60.dp else 88.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) { app.aurora.tv.ui.components.FitLine(title, style, listOf(style.fontSize, 28.sp, 20.sp).filter { it <= style.fontSize }, Modifier.paddingFromBaseline(top = 40.dp).semantics { heading() }); beside() }
+        Row(verticalAlignment = Alignment.Bottom) { app.aurora.tv.ui.components.FitLine(title, if (style == Type.title) Type.heading else style, listOf(style.fontSize, 28.sp, 20.sp).filter { it <= style.fontSize }, Modifier.paddingFromBaseline(top = 40.dp).semantics { heading() }); beside() }
         if (line.isNotBlank()) T(line, Type.meta, Modifier.paddingFromBaseline(top = 24.dp), maxLines = 1)
     }
 }

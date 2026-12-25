@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.Brand
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -277,11 +278,12 @@ fun RowMakerScreen(index: Int) {
                 SettingRow("Order", "", orders.firstOrNull { it.first == f.sort }?.second ?: "Recently added") { open = "sort" }
                 SettingRow("Cards", "", if (posters) "Posters" else "Wide cards") { open = "cards" }
                 Gap(h = 8.dp)
-                SettingRow(if (existing == null) "Add this row to Home" else "Save", "", "") {
+                // What the page is for, on a button of its own colour: it is no thirteenth rule.
+                PillButton(if (existing == null) "Add this row to Home" else "Save", Icons.check, modifier = Modifier.padding(start = 16.dp), only = true, onClick = {
                     settings.ownRows = OwnRows.put(settings.ownRows, index, OwnRow(existing?.name.orEmpty(), f, posters))
                     Toast.show(if (existing == null) "Added to Home: $name" else "Saved")
                     nav.back()
-                }
+                })
                 if (existing != null) SettingRow("Delete this row", "", "") {
                     val before = settings.ownRows
                     settings.ownRows = OwnRows.remove(before, index)

@@ -34,7 +34,7 @@ import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Look
 
 /** How far past its [Bleed] height a picture runs: a clear step under the buttons at the top of a page, under the words among the rows. */
-private fun foot(height: Dp): Dp = 10.dp + 18.dp * ((height - 234.dp) / 113.dp).coerceIn(0f, 1f)
+private fun foot(height: Dp): Dp = 12.dp + 24.dp * ((height - 234.dp) / 113.dp).coerceIn(0f, 1f)
 
 /**
  * A title page's own frame: how far down its picture reaches, a step under the buttons. The page says where they end.
@@ -47,8 +47,10 @@ internal object TitleFoot {
     /** [c] stands right under the buttons. Measured on the page itself, so a scroll or a page in flight changes nothing. */
     fun under(c: LayoutCoordinates, density: Density) {
         val y = page?.takeIf { it.isAttached && c.isAttached }?.localPositionOf(c, Offset.Zero)?.y ?: return
-        at = with(density) { y.toDp() } + 16.dp
+        at = with(density) { y.toDp() } + AIR
     }
+    /** The air between the buttons and the foot of the picture they stand on, over the white border of a print. */
+    val AIR = 32.dp
     /** The picture of a title page on a screen [w] by [h], in the look in use: what a card's picture lands on. */
     fun frame(w: Float, h: Float, density: Density): Rect = if (!Look.now.framed) Rect(0f, 0f, w, h)
         else with(density) { Rect(0f, if (Look.now.spec.scope) BAR.toPx() else 0f, w, at.toPx().coerceAtMost(h)) }

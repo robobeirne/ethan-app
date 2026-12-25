@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.components
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,10 @@ fun EmptySpot(title: String, text: String, icon: ImageVector, button: String? = 
     val home = nav.stack.size < 2
     // In a child's place its friend keeps the empty half of the page company.
     app.aurora.tv.ui.theme.Room.Company()
+    // Anywhere else a small painted room does: an evening's picture on a wall, waiting for a film.
+    if (!app.aurora.tv.ui.theme.Room.friends(app.aurora.tv.ui.theme.Look.now.scene)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(end = G.safeX), contentAlignment = Alignment.CenterEnd) {
+        if (maxWidth > 860.dp) app.aurora.tv.ui.screens.EmptyRoom(Modifier.width(272.dp))
+    }
     Box(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX), contentAlignment = Alignment.CenterStart) {
         EmptyPage(title, text, icon, button ?: if (home) "Browse films" else "Go back", grab = grab,
             onClick = onClick ?: { if (home) nav.home(app.aurora.tv.ui.nav.Tab.Films) else { nav.back(); Unit } })

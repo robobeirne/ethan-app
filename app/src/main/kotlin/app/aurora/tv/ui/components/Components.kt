@@ -205,7 +205,7 @@ fun Focusable(
 fun cardShape(): Shape = if (Look.now.spec.cut == app.aurora.silo.look.Cut.Round) RoundedCornerShape(G.rCard) else app.aurora.tv.ui.theme.rememberCut()
 
 /** The two colours of the Sweet Shop's biscuits, strawberry and cream, and how much of them shows round a picture. */
-internal val ICING = listOf(Color(0xFFFFA9C8), Color(0xFFFFFBF2))
+internal val ICING = listOf(Color(0xFFFFC4D9), Color(0xFFFFFBF2))
 internal val RIM = 7.dp
 
 /** The shadow of a card on paper. */
@@ -464,9 +464,13 @@ fun PillButton(
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
         Focusable(onClick, Modifier, shape = G.pill, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
-            val rest = if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
-            val bg by turning(if (f) G.focus else if (only) rest else fillHere(if (active || lead) 0.42f else 0.16f))
-            val fg by turning(if (f) G.onFocus else if (only) G.onAccent else inkHere())
+            // A child finds the one button by its colour: it is the same colour before they stand on it and after, only quieter.
+            val one = app.aurora.tv.ui.theme.Room.friends(Look.now.scene)
+            val rest = if (one) androidx.compose.ui.graphics.lerp(G.focus, G.ground, 0.22f) else if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
+            // In Classic the button that starts the film is red the moment you stand on it. Everything else you stand on is white there.
+            val red = lead && Look.now.spec.scope && !Look.film
+            val bg by turning(if (f) (if (red) G.accent else G.focus) else if (only) rest else fillHere(if (active || lead) 0.42f else 0.16f))
+            val fg by turning(if (f) (if (red) G.onAccent else G.onFocus) else if (only) (if (one) G.onFocus else G.onAccent) else inkHere())
             Column(Modifier.background(bg)) {
                 Row(
                     (if (text == null) Modifier.size(h) else Modifier.height(h).padding(horizontal = if (lead) 24.dp else 16.dp)),

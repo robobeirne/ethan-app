@@ -135,6 +135,7 @@ internal fun SceneGround(scene: Scene, modifier: Modifier) {
         if (a != null) drawImage(a)
     })
     if (scene == Scene.Velvet) Box(modifier) { Room.Hung() }
+    if (scene == Scene.Horizon) Box(modifier) { Room.Sunset() }
     if (scene == Scene.Sea) Box(modifier) { Room.Shoal() }
     // What hangs beside the page's name stands on the ground, under everything else.
     if (Room.friends(scene)) Box(modifier) { Room.Foot(scene); Room.Sign(scene, late) }

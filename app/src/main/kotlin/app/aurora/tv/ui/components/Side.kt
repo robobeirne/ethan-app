@@ -1,10 +1,12 @@
 package app.aurora.tv.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -27,13 +29,18 @@ import androidx.compose.ui.unit.dp
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Motion
 
-/** How far before a panel its light begins, and how much of the page it covers where the words stand. */
-private val FALL = 144.dp
-/** Where the words of a panel stand its ground is whole, in every look: one honest material, and no poster under a line of text. */
+/** How far before a panel its light begins to go. */
+private val FALL = 112.dp
+/** Where the words of a panel stand its ground is whole, in every look: one honest material, and no letter of the page under a line of text. */
 internal const val PAPER = 1f
 internal const val NIGHT = 1f
 /** The ground is whole this far before the panel, which keeps its own words 24 dp in: 40 dp before the first letter. */
 private val WHOLE = 16.dp
+/** How wide the shadow of a paper panel falls on the page beside it. */
+private val SHADOW = 32.dp
+/** The page behind steps back this far on a dark look, and on a bright one. */
+internal const val BACK_DARK = 0.62f
+internal const val BACK_LIGHT = 0.42f
 /** From nothing to [full] at [edge] of the way across, slow at both ends, and even from there on. */
 private fun fall(c: Color, edge: Float, full: Float, steps: Int = 16): Brush = Brush.horizontalGradient(*Array(steps + 1) { i -> val x = i / steps.toFloat(); x * edge to c.copy(alpha = full * x * x * (3 - 2 * x)) }, 1f to c.copy(alpha = full))
 
@@ -65,17 +72,21 @@ object Side {
     }
 
     /**
-     * The page steps back a little and one fall of the light goes over it from the side, as the player's
-     * sheets have it from below: no wall and no edge. It is whole before the first word, so nothing of the
-     * page stands under one. A bright look's fall is its paper, over a page dimmed with its ink.
+     * The page steps back and one fall of the light goes over it from the side, as the player's sheets have it
+     * from below. It is whole before the first word and there before the words are, so no letter of the page ever
+     * shows through a panel's own. On a bright look the panel is a sheet of its paper: a clean edge, and a soft shadow on the page.
      */
     @Composable
     fun Ground(shown: Boolean, width: Dp) {
-        AnimatedVisibility(shown, enter = fadeIn(Motion.soft()), exit = fadeOut(Motion.soft())) {
+        AnimatedVisibility(shown, enter = fadeIn(tween(Motion.ms(G.fast))), exit = fadeOut(tween(Motion.ms(G.normal)))) {
             val ground = G.panel.copy(alpha = 1f)
             val bright = ground.luminance() > 0.4f
-            Box(Modifier.fillMaxSize().background(if (bright) G.ink.copy(alpha = 0.34f) else ground.copy(alpha = 0.42f)), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.fillMaxHeight().width(width + FALL).background(remember(ground, width) { fall(ground, (FALL - WHOLE) / (width + FALL), if (bright) PAPER else NIGHT) }))
+            Box(Modifier.fillMaxSize().background(if (bright) G.ink.copy(alpha = BACK_LIGHT) else ground.copy(alpha = BACK_DARK)), contentAlignment = Alignment.CenterEnd) {
+                if (bright) Row(Modifier.fillMaxHeight()) {
+                    val shade = G.ink
+                    Box(Modifier.fillMaxHeight().width(SHADOW).background(remember(shade) { fall(shade, 1f, 0.24f) }))
+                    Box(Modifier.fillMaxHeight().width(width + WHOLE).background(ground))
+                } else Box(Modifier.fillMaxHeight().width(width + FALL).background(remember(ground, width) { fall(ground, (FALL - WHOLE) / (width + FALL), NIGHT) }))
             }
         }
     }

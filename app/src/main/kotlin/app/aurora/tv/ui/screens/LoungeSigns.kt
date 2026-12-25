@@ -85,6 +85,10 @@ internal fun SignArt(name: String, size: Dp, number: String? = null, strength: F
 }
 
 /** A small door of the Lounge: its own sign on a ground of its own colour, the name, and where the profile stands. */
+/** A door's name at its smallest: in the look's own letters where those are the wide ones, so the page speaks in one hand. */
+private fun small(): androidx.compose.ui.text.TextStyle = if (app.aurora.tv.ui.theme.Look.now.spec.headings != app.aurora.silo.look.Face.Wide) Type.label
+    else Type.heading.copy(fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.sp, textGeometricTransform = androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.72f))
+
 @Composable
 internal fun SignTile(name: String, line: String, number: String?, modifier: Modifier, fr: FocusRequester?, onFocus: () -> Unit, among: List<String> = emptyList(), onClick: () -> Unit) {
     val own = LOUNGE_SIGNS[if (name.startsWith("Your ")) "Year" else name]?.tint ?: G.accent
@@ -97,7 +101,7 @@ internal fun SignTile(name: String, line: String, number: String?, modifier: Mod
         Box(Modifier.padding(start = 12.dp, top = 8.dp)) { SignArt(name, if (grown) 36.dp else 48.dp, number) }
         // The names stand on one line along the row, whatever the line under them needs.
         Column(Modifier.padding(start = 12.dp, top = if (grown) 48.dp else 64.dp, end = 8.dp)) {
-            app.aurora.tv.ui.components.FitLine(name, Type.marquee, listOf(20.sp, 16.sp), color = G.onArt, with = among, plain = Type.label)
+            app.aurora.tv.ui.components.FitLine(name, Type.marquee, listOf(20.sp, 16.sp), color = G.onArt, with = among, plain = small())
             Gap(h = 2.dp)
             T(line.replace(" of ", "\u00A0of\u00A0"), Type.caption, color = G.onArtDim, maxLines = 2)
         }

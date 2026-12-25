@@ -231,6 +231,8 @@ fun HomeRowsScreen() {
                     Gap(w = 24.dp)
                     // What the keys do now, where the eye goes from the row. It changes as a row is picked up.
                     Column(Modifier.width(216.dp).padding(top = 8.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+                        SettingPicture(Pictured("rows-order", if (held != null) "held" else "", ""))
+                        Gap(h = 16.dp)
                         T(if (held != null) "In your hand" else "Move a row", Type.title)
                         Gap(h = 8.dp)
                         T(if (held != null) "Up and Down carry it. OK puts it down. Back puts it back where it was." else "OK picks it up. Right of it, the eye hides it or shows it.", Type.body)

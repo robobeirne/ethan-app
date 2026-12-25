@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import app.aurora.tv.ui.components.CardRow
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -354,11 +357,36 @@ internal fun joinLonely(rows: List<HomeSection>, one: Boolean? = lonely(rows)): 
 
 /** What a card alone in its row is: the time left or its facts, then its story in two lines. */
 @Composable
-private fun AloneWords(item: Item) {
+private fun AloneWords(item: Item, /** Off while the page's top tells the same story. */ story: Boolean = true) {
     val left = app.aurora.tv.ui.components.remainingText(item)
     Column(Modifier.width(440.dp).height(G.cardH).padding(start = 8.dp), verticalArrangement = Arrangement.Center) {
         T(listOfNotNull(left, item.year?.toString()?.takeIf { !item.isEpisode }, item.contentRating).joinToString("   "), Type.label, color = inkHere(), maxLines = 1)
-        item.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 4.dp); T(it, Type.meta, color = inkDimHere(), maxLines = 2) }
+        if (story) item.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 4.dp); T(it, Type.meta, color = inkDimHere(), maxLines = 2) }
+    }
+}
+
+/** Beside the next film of a road: which road it is, and its stops, with those behind you lit. */
+@Composable
+private fun RoadWords(item: Item) {
+    val graph = LocalGraph.current
+    val offer = remember(item.id) { app.aurora.silo.lounge.NextFilms.sagaOf(app.aurora.silo.lounge.NextFilms.offers(graph.lounge.roadsNow().orEmpty()), item.id) } ?: return AloneWords(item)
+    Column(Modifier.width(440.dp).height(G.cardH).padding(start = 8.dp), verticalArrangement = Arrangement.Center) {
+        T(offer.saga.name, Type.title, color = inkHere(), maxLines = 1)
+        Gap(h = 4.dp)
+        T("You have watched ${offer.watched} of ${offer.owned}.", Type.meta, color = inkDimHere(), maxLines = 1)
+        Gap(h = 12.dp)
+        val lit = G.accent; val rest = inkDimHere(); val here = inkHere()
+        androidx.compose.foundation.Canvas(Modifier.width((24 * (offer.owned.coerceIn(2, 12) - 1) + 12).dp).height(12.dp)) {
+            val n = offer.owned.coerceIn(2, 12); val r = 4.dp.toPx(); val step = 24.dp.toPx(); val y = size.height / 2
+            fun at(i: Int) = androidx.compose.ui.geometry.Offset(size.height / 2 + i * step, y)
+            drawLine(rest.copy(alpha = 0.4f), at(0), at(n - 1), 2.dp.toPx())
+            if (offer.watched > 1) drawLine(lit, at(0), at((offer.watched - 1).coerceAtMost(n - 1)), 2.dp.toPx())
+            for (i in 0 until n) when {
+                i < offer.watched -> drawCircle(lit, r, at(i))
+                i == offer.watched -> { drawCircle(here, r * 1.5f, at(i)); drawCircle(G.ground, r * 0.75f, at(i)) }
+                else -> drawCircle(androidx.compose.ui.graphics.lerp(G.ground, rest, 0.5f), r, at(i))
+            }
+        }
     }
 }
 
@@ -458,13 +486,23 @@ fun RailPage(content: @Composable () -> Unit) {
     // Set up as the menu opens, so it stands in front of the page's own Back.
     if (railOpen && FocusTrail.panels == 0) BackHandler { toPage() }
     CompositionLocalProvider(LocalRail provides openRail) {
+        // The page steps aside for the menu, as a main page does: no word of it is left standing under the menu's own.
+        val aside = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(railOpen) { aside.animateTo(if (railOpen) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft()) }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(openRail)) { content() }
+            Box(Modifier.fillMaxSize().stepsAside { aside.value.coerceIn(0f, 1f) }.focusRequester(contentFocus).focusRestorer().focusGroup().leftOpensRail(openRail)) { content() }
             if (summoned) SideRail(tab, railFocus, railGate, false, onOpen = { open ->
                 if (open) { if (!railOpen) leftFrom = FocusTrail.lastOutside(railFocus.values); railOpen = true } else if (railOpen) { railOpen = false; summoned = false }
             }, onRight = { toPage() }) { t -> nav.home(t) }
         }
     }
+}
+
+/** Moves a page [ASIDE] for the open menu and into the dark. A shade over it, and never a page made thin: through thin cards the picture and the sky behind would show. */
+internal fun Modifier.stepsAside(by: () -> Float): Modifier = graphicsLayer { translationX = ASIDE.toPx() * by() }.drawWithContent {
+    drawContent()
+    val a = by()
+    if (a > 0f) drawRect(G.ground, androidx.compose.ui.geometry.Offset(-ASIDE.toPx() * a, 0f), androidx.compose.ui.geometry.Size(size.width + ASIDE.toPx(), size.height), alpha = 0.55f * a)
 }
 
 @Composable
@@ -665,6 +703,9 @@ fun RowsPage(
     var focusKey by rememberSaveable(pageKey) { mutableStateOf<String?>(null) }
     val ownRoute = remember { nav.current.key }
     var focused by remember { mutableStateOf<Item?>(null) }
+    // The tile of a strip that holds focus, in place of a title's card.
+    var tile by remember { mutableStateOf<StripLead?>(null) }
+    var heroTile by remember { mutableStateOf<StripLead?>(null) }
     var hero by remember { mutableStateOf(featured) }
     var restorePending by remember { mutableStateOf(true) }
     var hidden by remember { mutableStateOf(setOf<String>()) }
@@ -678,7 +719,7 @@ fun RowsPage(
     var focusAt by rememberSaveable(pageKey) { mutableStateOf<Pair<String, Int>?>(null) }
     // Focus that falls on the billboard as a card's menu closes on the way to a title page is no choice
     // of the viewer: the card keeps its place, so Back returns to it.
-    fun onBill(id: String) { focused = null; if (!restorePending && menu == null && FocusTrail.panels == 0 && nav.current.key == ownRoute) { focusKey = null; focusAt = null; billAt = id } }
+    fun onBill(id: String) { focused = null; tile = null; if (!restorePending && menu == null && FocusTrail.panels == 0 && nav.current.key == ownRoute) { focusKey = null; focusAt = null; billAt = id } }
     val cardFocus = remember { HashMap<String, FocusRequester>() }
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     val scope = rememberCoroutineScope()
@@ -707,7 +748,7 @@ fun RowsPage(
         rows.firstOrNull { it.isResumeRow && it.items.isNotEmpty() }?.items?.first() ?: rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.id != featured.id } } else featured
     val leadNow by androidx.compose.runtime.rememberUpdatedState(lead)
     // A quarter-second dwell before the billboard follows focus: holding Right skims cards without loading every backdrop.
-    LaunchedEffect(Unit) { snapshotFlow { focused ?: leadNow }.collectLatest { delay(260); hero = it } }
+    LaunchedEffect(Unit) { snapshotFlow { (focused ?: tile?.film ?: leadNow.takeIf { tile == null }) to tile?.takeIf { focused == null && it.film == null } }.collectLatest { (film, words) -> delay(260); hero = film; heroTile = words } }
     // A refresh or a menu action can take away the focused card (a finished film leaves Continue Watching).
     // Focus then steps to the card now in its place, or to Play, never into the rail.
     LaunchedEffect(rows) {
@@ -743,20 +784,18 @@ fun RowsPage(
         } else scope.launch { list.animateScrollToItem(0); playFocus.focusSoon() }
     }
 
-    val nextNote = remember(focusKey, sections) {
-        focusKey?.takeIf { it.startsWith("$NEXT_FILM_ROW|") }
-            ?.let { k -> app.aurora.silo.lounge.NextFilms.sagaOf(app.aurora.silo.lounge.NextFilms.offers(graph.lounge.roadsNow().orEmpty()), k.substringAfter('|')) }
-            ?.let { "Your next film on the ${it.saga.name} road. You have watched ${it.watched} of ${it.owned}." }
-    }
     CompositionLocalProvider(LocalTopTen provides topTen) {
         Box(Modifier.fillMaxSize()) {
             val drop by androidx.compose.animation.core.animateFloatAsState(if (atTop) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "bill-drop")
             // With the menu open the words step aside. The picture stays where it is, edge to edge: moved with them it left a seam.
             Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ASIDE.toPx() * Aside.by }) { Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop }) }
-            Box(Modifier.fillMaxWidth().height(ROWS_TOP - 24.dp).graphicsLayer { translationY = BILL_DROP.toPx() * drop }.padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
+            // Over a framed picture the last line keeps clear of the frame's foot.
+            Box(Modifier.fillMaxWidth().height(ROWS_TOP - if (app.aurora.tv.ui.theme.Look.now.framed) 36.dp else 24.dp).graphicsLayer { translationY = BILL_DROP.toPx() * drop }.padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
+                androidx.compose.animation.AnimatedVisibility(heroTile != null, enter = fadeIn(tween(G.normal)), exit = fadeOut(tween(G.fast))) {
+                    val said = remember { arrayOf(heroTile) }.also { if (heroTile != null) it[0] = heroTile }[0]
+                    if (said != null) Column(Modifier.width(500.dp).clearAndSetSemantics { }) { MarqueeText(said.name, 40.sp, color = G.onArt, maxLines = 1, shadow = true); Gap(h = 8.dp); T(said.line, Type.body, color = G.onArtDim, maxLines = 1) }
+                }
                 HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true && !graph.kids, carryOn = featured?.id?.takeIf { featured.progress != null }) { item ->
-                    // The focused row's heading has scrolled away: say why this film is offered.
-                    if (nextNote != null && focusKey == "$NEXT_FILM_ROW|${item.id}") T(nextNote, Type.caption, color = G.onArtDim, maxLines = 1)
                 }
             }
             // The bar belongs to the top of the page: once a row has focus the title's own details take the space.
@@ -772,7 +811,7 @@ fun RowsPage(
             val pivotCards = remember(density) { PivotSpec(with(density) { G.contentX.toPx() }) }
             CompositionLocalProvider(LocalBringIntoViewSpec provides pivotRows) {
                 // Cards gone by on the left leave before the rail’s icons, and rows gone by above leave before the film’s words.
-                LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP).fadeEdges(top = 5.dp, bottom = 28.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(bottom = 260.dp)) {
+                LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP).fadeEdges(top = 5.dp, bottom = /* A card is never thin over the drawings of a child's place: it passes before them whole. */ if (app.aurora.tv.ui.theme.Room.friends(app.aurora.tv.ui.theme.Look.now.scene)) 0.dp else 28.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(bottom = 260.dp)) {
                     item(key = "billboard") { CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) {
                         Row(Modifier.onPreviewKeyEvent { e ->
                             // The film on the billboard has the menu its card would have: it can leave Continue Watching from here too.
@@ -797,15 +836,15 @@ fun RowsPage(
                     if (strip != null) item(key = "strip") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                             strip(focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)) { name ->
-                                restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null
+                                restorePending = false; focused = null; tile = null; focusKey = STRIP_KEY + name; focusAt = null
                             }
                         }
                     }
-                    val stripCall: (String) -> Unit = { name -> restorePending = false; focused = null; focusKey = STRIP_KEY + name; focusAt = null }
+                    fun stripCall(m: MidStrip): (String) -> Unit = { name -> restorePending = false; focused = null; tile = m.leads(name); focusKey = STRIP_KEY + name; focusAt = null }
                     val stripRestore = focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)
                     rows.forEachIndexed { rowAt, s ->
                         // A strip set after more rows than the page has closes the page.
-                        midStrips.filter { it.after.coerceAtMost(rows.size) == rowAt && rowAt > 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall) } } }
+                        midStrips.filter { it.after.coerceAtMost(rows.size) == rowAt && rowAt > 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall(m)) } } }
                         item(key = "row:${s.id}") {
                             val top = isTopTen(s)
                             Column(Modifier.padding(bottom = if (top) 12.dp else 16.dp)) {
@@ -820,7 +859,7 @@ fun RowsPage(
                                             val fr = remember { FocusRequester() }
                                             DisposableEffect(key) { cardFocus[key] = fr; onDispose { if (cardFocus[key] === fr) cardFocus.remove(key) } }
                                             if (restorePending && key == focusKey) LaunchedEffect(Unit) { if (fr.focusSoon()) restorePending = false }
-                                            CollectionCard(c, Modifier.focusRequester(fr), onFocus = { if (it) { restorePending = false; focused = null; focusKey = key; focusAt = null } }) {
+                                            CollectionCard(c, Modifier.focusRequester(fr), onFocus = { if (it) { restorePending = false; focused = null; tile = null; focusKey = key; focusAt = null } }) {
                                                 nav.go(Route.Collection(c.id, c.title, server = c.source != "user"))
                                             }
                                         }
@@ -838,7 +877,7 @@ fun RowsPage(
                                             val key = "${s.id}|${item.id}"
                                             val fr = remember { FocusRequester() }
                                             DisposableEffect(key) { cardFocus[key] = fr; onDispose { if (cardFocus[key] === fr) cardFocus.remove(key) } }
-                                            val onFocus: (Boolean) -> Unit = { if (it) { focused = item; focusKey = key; focusAt = s.id to i } }
+                                            val onFocus: (Boolean) -> Unit = { if (it) { focused = item; tile = null; focusKey = key; focusAt = s.id to i } }
                                             val onMenu = { menu = s to item }
                                             val direct = s.isResumeRow || s.isNextUpRow || settings.okAction == "play"
                                             if (top && i < 10) TopTenCard(i + 1, item, { openItem(nav, item, direct) }, Modifier.focusRequester(fr), onFocus, onMenu)
@@ -856,13 +895,13 @@ fun RowsPage(
                                             if (restorePending && key == focusKey) LaunchedEffect(Unit) { if (fr.focusSoon()) restorePending = false }
                                         }
                                         // One title on its own: its story stands beside the card, where the row would lie empty.
-                                        if (all == null && !top && !posters && s.items.size == 1) item(key = "words") { AloneWords(s.items[0]) }
+                                        if (all == null && !top && !posters && s.items.size == 1) item(key = "words") { if (s.id == NEXT_FILM_ROW) RoadWords(s.items[0]) else AloneWords(s.items[0], story = focusKey != "${s.id}|${s.items[0].id}") }
                                         if (all != null) item(key = SEE_ALL_KEY) {
                                             val key = "${s.id}|$SEE_ALL_KEY"
                                             val fr = remember { FocusRequester() }
                                             DisposableEffect(key) { cardFocus[key] = fr; onDispose { if (cardFocus[key] === fr) cardFocus.remove(key) } }
                                             SeeAllTile(all.first.count, s.title, if (posters || top) G.posterW else G.cardW, if (posters || top) G.posterH else G.cardH, Modifier.focusRequester(fr),
-                                                onFocus = { if (it) { focused = null; focusKey = key; focusAt = s.id to s.items.size } }) { nav.go(seeAllRoute(all.second, settings)) }
+                                                onFocus = { if (it) { focused = null; tile = null; focusKey = key; focusAt = s.id to s.items.size } }) { nav.go(seeAllRoute(all.second, settings)) }
                                             if (restorePending && key == focusKey) LaunchedEffect(Unit) { restorePending = false; fr.focusSoon() }
                                         }
                                     }
@@ -870,7 +909,7 @@ fun RowsPage(
                             }
                         }
                     }
-                    midStrips.filter { it.after >= rows.size || it.after <= 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall) } } }
+                    midStrips.filter { it.after >= rows.size || it.after <= 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall(m)) } } }
                 }
             }
             val m = menu
@@ -928,7 +967,12 @@ fun RowsPage(
 }
 
 /** A row of tiles set between a page's rows of titles: after [after] of them. [key] is its own on the page. */
-class MidStrip(val after: Int, val key: String, val content: @Composable (restore: String?, onTile: (String) -> Unit) -> Unit)
+class MidStrip(val after: Int, val key: String,
+    /** What the top of the page shows for the tile named: its own film, or else its own words on a quiet ground. */
+    val leads: (String) -> StripLead? = { null }, val content: @Composable (restore: String?, onTile: (String) -> Unit) -> Unit)
+
+/** What a tile of a strip says at the top of the page: the [film] it leads to, or its [name] and [line] where it leads to none. */
+class StripLead(val film: Item?, val name: String, val line: String)
 
 /** The focus key of a row's "See all" tile, in place of a title's id. */
 const val SEE_ALL_KEY = "see-all"
@@ -1092,7 +1136,7 @@ private fun HomeTab() {
                     WordDoor("All series") { nav.openLibrary(Tab.Series, LibraryTabs.ALL) }
                     WordDoor("Can’t decide?") { nav.go(Route.WatchTonight) }
                     if (cold) WordDoor("Tell us what you like") { nav.go(Route.TasteSeed) }
-                }, notice = staleWords(loader, "Home"), midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight") { restore, onTile ->
+                }, notice = staleWords(loader, "Home"), midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight", leads = { k -> bill.firstOrNull { it.key == k }?.let { StripLead(it.film, it.name, it.line) } }) { restore, onTile ->
                     TonightStrip(bill, day, restore, onTile, pool) { nav.go(it.route) }
                 }))
             }

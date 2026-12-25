@@ -139,7 +139,7 @@ class Screens4Test : ScreensBase() {
         assertEquals("best", graph.settings.versionDefault)
         show(Route.SettingsPage("playback")); settle(1500)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Default version")); settle(600)
-        rule.onNodeWithText("Best this television plays").assertExists()
+        rule.onNodeWithText("Best for this TV").assertExists()
         rule.onNodeWithText("Default version").performClick(); settle(800)
         snap("234-settings-default-version")
         rule.onNodeWithText("1080p at most").assertExists()
@@ -269,7 +269,7 @@ class Screens4Test : ScreensBase() {
     @Test fun trailerInApp() {
         show(Route.Trailer("abcDEF12345", "The Long Harbour")); settle(1500)
         rule.onNodeWithText("The Long Harbour").assertExists()
-        rule.onNodeWithText("Back  Return to The Long Harbour").assertExists()
+        rule.onNodeWithText("Return to The Long Harbour").assertExists()
         snap("98-trailer")
         keys(listOf(Key.Enter, Key.DirectionRight, Key.DirectionLeft), after = 500)
     }

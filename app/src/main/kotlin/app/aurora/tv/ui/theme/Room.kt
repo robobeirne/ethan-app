@@ -135,6 +135,9 @@ object Room {
         val scene = place
         if (scene == Scene.Aurora) { Crown(); return }
         if (scene == Scene.Velvet) { Cloth(left = true, narrow = 0.30f) { 0f }; Cloth(left = false, narrow = 0.62f) { 0f }; return }
+        // A child's film keeps one friend from its place, up in the corner where the picture is empty. It goes as the page folds.
+        if (friends(scene) && scene != Scene.Sweets) { val late = remember { late() }
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = GUEST; scaleY = GUEST; transformOrigin = TransformOrigin(1f, 0f); alpha = 1f - folded() }) { Layer("sign:$scene:$late", crisp = HOME) { Rooms.sign(scene, late)!! } } }
         if (Rooms.edge(scene) == null) return
         val soil = Color(Rooms.soil(scene))
         Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(Rooms.H.dp + LIFT).graphicsLayer {
@@ -145,6 +148,8 @@ object Room {
             drawRect(Brush.horizontalGradient(0.40f to Color.Transparent, 0.56f to Color.Black.copy(alpha = 0.35f), 0.76f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }) { Layer("edge:$scene") { Rooms.edge(scene)!! } }
     }
+    /** How large the friend stands on a film's own page, beside its own measure. */
+    private const val GUEST = 0.6f
     /** How far above the foot of the screen that piece stands while the first cards of the page show there. */
     private val LIFT = 60.dp
 
@@ -155,6 +160,18 @@ object Room {
     /** Both curtains of the Picture House, behind the page's words and cards. The one on the side of the menu keeps clear of the icons and the name. */
     @Composable
     fun Hung() { Cloth(left = true, narrow = 0.40f) { 0f }; Cloth(left = false) { 0f } }
+
+    /** Neon's sun stands on its road where a page holds words and no cards. */
+    @Composable
+    fun Sunset() {
+        val nav = app.aurora.tv.ui.nav.LocalNav.current
+        if (sunny(nav.current, nav.tab)) Layer("sunset") { Rooms.sunset }
+    }
+    internal fun sunny(route: app.aurora.tv.ui.nav.Route, tab: app.aurora.tv.ui.nav.Tab): Boolean = when (route) {
+        is app.aurora.tv.ui.nav.Route.Main -> tab == app.aurora.tv.ui.nav.Tab.Settings
+        is app.aurora.tv.ui.nav.Route.SettingsPage, app.aurora.tv.ui.nav.Route.HomeRows, app.aurora.tv.ui.nav.Route.Reports, app.aurora.tv.ui.nav.Route.Quiz, app.aurora.tv.ui.nav.Route.Inbox, app.aurora.tv.ui.nav.Route.Connect -> true
+        else -> false
+    }
 
     /** One shoal swims in from the edge behind the rows, and stays. */
     @Composable

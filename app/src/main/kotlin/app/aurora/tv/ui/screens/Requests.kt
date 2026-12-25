@@ -71,20 +71,17 @@ import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.launch
 
-/** A poster for a title that is not on the server yet, with its request state along the bottom. */
+/** A poster for a title that is not on the server yet, whole, with its request state under it: no word of ours ever covers the title painted on a poster. */
 @Composable
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, onClick: () -> Unit, width: Dp = G.posterW, modifier: Modifier = Modifier) {
-    Focusable(onClick, modifier.width(width).aspectRatio(2f / 3f), label = listOfNotNull(title, status).joinToString(", ")) { f ->
-        Art(posterUrl, Modifier.fillMaxSize())
-        if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            // Dark enough at the words to cover a name the poster itself carries at its foot.
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0xEB000000), 1f to Color(0xF5000000))).padding(start = 8.dp, end = 8.dp, top = 32.dp, bottom = 8.dp)) {
-            Column {
-                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
-                if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
-            }
+    Column(modifier.width(width)) {
+        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(2f / 3f), label = listOfNotNull(title, status).joinToString(", "), aura = posterUrl) { _ ->
+            Art(posterUrl, Modifier.fillMaxSize())
+            if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
         }
+        Gap(h = 8.dp)
+        T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, maxLines = 1)
+        if (progress != null) { Gap(h = 4.dp); ProgressLine(progress, Modifier.fillMaxWidth()) }
     }
 }
 

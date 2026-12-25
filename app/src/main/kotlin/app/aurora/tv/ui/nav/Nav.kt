@@ -442,21 +442,46 @@ object Lift {
     const val FOLD_MS = 300
     /** How long a page blends as it arrives or leaves. The rest of its move it is drawn as it is. */
     const val SEAM_MS = 100
+    /** How long the words of a page take to go as its picture leaves for the card. */
+    const val SINK_MS = 100
     /** Page turns counted before a device is judged, and the share of frames on time under which it is strained. */
     const val STRAIN_TURNS = 12L
     const val STRAIN_PERCENT = 90.0
 
     /**
-     * This device cannot keep the move on the screen's beat: measured over [STRAIN_TURNS] page turns,
-     * under [STRAIN_PERCENT] of their frames came on time. Pages then change with a short fade
-     * until the app closes. Set from the speed page's own count, never from a guess at the hardware.
+     * How much of the journey this device is given: 0 the whole of it, 1 a lighter one, which is one picture and nothing
+     * else on the move, 2 a short fade. Set by [judge] from the speed page's own count, never from a guess at the hardware.
      */
-    @Volatile var strained = false
+    @Volatile var step = 0
+        private set
+    /** This device cannot keep even the lighter move on the screen's beat: pages change with a short fade, for now. */
+    var strained: Boolean
+        get() = step == 2
+        set(v) { step = if (v) 2 else 0; markTurns = 0; markSum = 0.0; rest = REST_TURNS; tried = false }
+    /** Where the count stood when the present step began, and how many page turns on the beat it takes to try the fuller one again. */
+    private var markTurns = 0L; private var markSum = 0.0; private var rest = REST_TURNS; private var tried = false
+    const val REST_TURNS = 24L
+    const val EASY_PERCENT = 97.0
 
-    /** Looks at the count so far. Once strained, it stays so for this run. */
-    fun judge(turns: Long, percent: Double?) {
-        if (!strained && percent != null && turns >= STRAIN_TURNS && percent < STRAIN_PERCENT) strained = true
+    /**
+     * Looks at the page turns counted since the last change. Under [STRAIN_PERCENT] of frames on time over [STRAIN_TURNS] of
+     * them, the journey gets one step lighter. After [REST_TURNS] that kept the beat it gets one step fuller, and if that
+     * proves too much again, the next try waits twice as long: a bad minute at the start never costs a whole evening.
+     */
+    @Synchronized fun judge(turns: Long, percent: Double?) {
+        if (percent == null) return
+        if (turns < markTurns) { markTurns = 0; markSum = 0.0 }
+        val n = turns - markTurns; if (n <= 0) return
+        val share = (percent * turns - markSum) / n
+        val to = when {
+            step < 2 && n >= STRAIN_TURNS && share < STRAIN_PERCENT -> { if (tried) rest = (rest * 2).coerceAtMost(REST_TURNS * 8); tried = false; step + 1 }
+            step > 0 && n >= rest && share >= EASY_PERCENT -> { tried = true; step - 1 }
+            else -> { if (n >= LOOK_BACK) { markTurns = turns; markSum = percent * turns }; return }
+        }
+        step = to; markTurns = turns; markSum = percent * turns
     }
+    /** Page turns older than this no longer count against a device, or for it. */
+    private const val LOOK_BACK = 48L * 4
 
     /** The middle of [x], [y] as a share of a screen [w] by [h], kept inside it. */
     fun origin(x: Float, y: Float, w: Float, h: Float): TransformOrigin? =
@@ -487,7 +512,8 @@ object Lift {
     /** A test, or a caller that knows the place, says where the page under [key] opens from. */
     @Synchronized fun put(key: String, o: TransformOrigin) { origins[key] = o }
     @Synchronized fun of(key: String): TransformOrigin? = origins[key]
-    @Synchronized fun flight(key: String): Flight? = flights[key]
+    /** The journey of the page under [key]. The lighter one is a single picture, the page's own, with no lettering and no blend on the way. */
+    @Synchronized fun flight(key: String): Flight? = flights[key]?.let { if (step == 1) it.copy(small = it.large ?: it.small, logo = null, logoFrom = null) else it }
     /** The wide picture that travelled to the title page of [id], for the page to show until its own words are there. */
     @Synchronized fun pictureOf(id: String, kind: String = "details:"): String? =
         (flights.keys.filter { it.startsWith("$kind$id#") }.maxByOrNull { it.substringAfterLast('#').toIntOrNull() ?: 0 } ?: "$kind$id").let { flights[it]?.large }
@@ -527,8 +553,8 @@ object Lift {
     fun spec(t: Turn, depth: Int = 0): ContentTransform = when {
         // The picture travels above both pages (see Travel). The new page waits unseen until it has arrived.
         t is Turn.Open && t.fly != null -> fadeIn(tween(FLY_SEAM_MS, delayMillis = FLY_MS - FLY_SEAM_MS)) togetherWith held(FLY_MS)
-        // Back: the picture is on its way to the card in the first frame. What stood on it goes with the page.
-        t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith held(0)
+        // Back: the picture is on its way to the card in the first frame, and what stood on it sinks away under it: never gone in one frame.
+        t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith fadeOut(tween(SINK_MS))
         else -> plain(t)
     }.apply { targetContentZIndex = depth.toFloat() }
 

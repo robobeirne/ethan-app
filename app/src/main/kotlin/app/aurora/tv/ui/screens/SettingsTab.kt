@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,8 +100,14 @@ fun SettingsTab() {
                 if (e.key == Key.DirectionRight) { if (e.type == KeyEventType.KeyDown) enter(); true } else false
             },
         ) {
-            SettingsHeading("Settings", "", Type.page, Modifier.padding(start = 12.dp)) {
-                graph.store.profile?.name?.let { Gap(w = 12.dp); T("For $it", Type.meta, Modifier.weight(1f).padding(bottom = 4.dp), maxLines = 1) }
+            val whose = graph.store.profile?.name?.let { "For $it" }
+            // The wide letters leave no room beside the page's name: whose settings these are then stands under it, whole.
+            val apart = whose != null && app.aurora.tv.ui.theme.Look.now.spec.names.let { it == app.aurora.silo.look.Face.Wide || it == app.aurora.silo.look.Face.Serif }
+            Box {
+                SettingsHeading("Settings", "", Type.page, Modifier.padding(start = 12.dp).offset(y = if (apart) (-8).dp else 0.dp)) {
+                    if (whose != null && !apart) { Gap(w = 12.dp); T(whose, Type.meta, Modifier.weight(1f).padding(bottom = 4.dp), maxLines = 1) }
+                }
+                if (whose != null && apart) T(whose, Type.caption, Modifier.align(Alignment.BottomStart).padding(start = 12.dp), maxLines = 1)
             }
             Gap(h = 8.dp)
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
@@ -139,7 +146,7 @@ private fun NavRow(title: String, icon: ImageVector, on: Boolean, note: String?,
 }
 
 /** The look's scene stays a hint behind a page of small type: the ground comes up over it, from the foot to just under the top. */
-internal fun Modifier.calm(): Modifier = background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.92f else 0.45f), 0.25f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.82f), 1f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.92f)))
+internal fun Modifier.calm(): Modifier = background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.92f else 0.08f), 0.34f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.66f), 1f to G.ground.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.strong) 0.96f else 0.92f)))
 
 /** What the setting in focus is for, shown in its own place beside the list. */
 class RowHelp(val title: String, val text: String, val hint: String? = null, val from: String? = null, val picture: Pictured? = null)
@@ -225,7 +232,7 @@ internal fun FactLine(title: String, help: String, value: String) = Row(Modifier
 internal fun FactRow(title: String, help: String, value: String) {
     val pane = LocalRowHelp.current
     var on by remember { mutableStateOf(false) }
-    if (on && pane != null) LaunchedEffect(title, help) { pane.value = RowHelp(title, help) }
+    if (on && pane != null) LaunchedEffect(title, help) { pane.value = RowHelp(title, help, picture = keyPicture(title)) }
     Row(Modifier.fillMaxWidth().height(ROW_H).onFocusChanged { on = it.isFocused }.focusable().semantics(mergeDescendants = true) {}
         .background(if (on) G.fill(0.14f) else Color.Transparent, RoundedCornerShape(G.rCard)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         T(title, Type.label, Modifier.weight(1f), color = if (on) G.ink else G.inkDim, maxLines = 1)
@@ -241,7 +248,7 @@ private fun Switch(on: Boolean, focused: Boolean) {
     val knob = if (focused) (if (on) G.focus else G.onFocus) else if (on) G.onAccent else G.muted
     androidx.compose.foundation.Canvas(Modifier.size(32.dp, 18.dp)) {
         // A look with square buttons has square switches.
-        val square = app.aurora.tv.ui.theme.Look.now.spec.control?.dp?.toPx()
+        val square = app.aurora.tv.ui.theme.Look.now.control?.dp?.toPx()
         drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(square ?: (size.height / 2)))
         val r = size.height / 2 - 3.dp.toPx()
         val mid = androidx.compose.ui.geometry.Offset(size.height / 2 + (size.width - size.height) * at, size.height / 2)

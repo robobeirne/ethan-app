@@ -14,6 +14,8 @@ class RowNamesTest {
             "Because You Watched New Girl" to "Because You Watched New Girl".replace("You Watched", "you watched"),
             "Top 10 Films Today" to "Top 10 films today",
             "HBO Originals" to "HBO Originals",
+            "More from Harbour Pictures" to "More from Harbour Pictures",
+            "Recently Added Pictures" to "Recently added pictures",
             "Best Picture Winners" to "Best Picture Winners",
         )) assertEquals(ours, RowNames.plain(server))
     }

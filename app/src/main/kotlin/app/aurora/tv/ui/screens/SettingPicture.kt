@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
@@ -68,6 +69,39 @@ internal fun SettingPicture(p: Pictured, modifier: Modifier = Modifier) {
 private val tiny get() = RoundedCornerShape(G.rSmall * 0.5f)
 
 internal fun hasPicture(key: String) = key in SCENES
+
+/** A remote with the key of [name] lit, for the page that says what each key does. */
+internal fun keyPicture(name: String): Pictured? = KEYS.firstOrNull { name.startsWith(it.first) }?.let { Pictured("remote-key", it.second, name) }
+private val KEYS = listOf("Hold OK" to "ok", "OK" to "ok", "Menu" to "menu", "Play" to "play", "Fast forward" to "seek", "Back" to "back", "Left and Right" to "sides", "Up" to "up", "Down" to "down", "Sleep timer" to "down", "Any key" to "all")
+
+/** What stands for a row of a page of words that has no picture of its own: a phone where the row is changed there, else the page's. */
+internal fun pictureOr(page: String, key: String, says: String?): Pictured? = when {
+    hasPicture(key) -> null
+    says == "On your phone" -> Pictured("phone", "", "")
+    page == "account" || page == "profiles" || page == "sessions" -> Pictured("askwho", "on", "On")
+    page == "app" || page == "speed" -> Pictured("lift", "on", "On")
+    else -> null
+}
+
+/** Beside the words of an empty page: a picture on the wall of a dark room, and nobody in the seats yet. */
+@Composable
+internal fun EmptyRoom(modifier: Modifier = Modifier) = Box(modifier.aspectRatio(4f / 3f).clearAndSetSemantics {}.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; clip = true }) {
+    val light = G.accent; val seat = lerp(G.ground, G.ink, 0.14f); val back = lerp(G.ground, G.ink, 0.08f)
+    Canvas(Modifier.fillMaxSize()) {
+        // The light of the screen on the floor.
+        val at = Offset(size.width / 2, size.height * 0.42f)
+        drawCircle(Brush.radialGradient(0f to light.copy(alpha = 0.20f), 1f to Color.Transparent, center = at, radius = size.width * 0.42f), size.width * 0.42f, at)
+    }
+    Box(Modifier.align(Alignment.TopCenter).padding(top = 16.dp).fillMaxWidth(0.72f).aspectRatio(16f / 9f).clip(tiny)) { Film(dim = 0.12f) }
+    Canvas(Modifier.fillMaxSize()) {
+        fun row(y: Float, w: Float, n: Int, c: Color) { val step = size.width / n; for (i in -1..n) { val x = i * step + if (n % 2 == 0) step / 2 else 0f
+            drawRoundRect(c, Offset(x + (step - w) / 2, y), Size(w, size.height * 0.3f), androidx.compose.ui.geometry.CornerRadius(w * 0.22f)) } }
+        row(size.height * 0.78f, size.width / 9f, 7, back); row(size.height * 0.87f, size.width / 7.4f, 6, seat)
+        // The rows run out softly to the sides and the floor.
+        drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = size.height * 0.84f, endY = size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstOut)
+        drawRect(Brush.horizontalGradient(0f to Color.Black, 0.2f to Color.Transparent, 0.8f to Color.Transparent, 1f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstOut)
+    }
+}
 
 /** The picture that stands for a whole group of settings, while nobody is on one of its lines yet. */
 internal fun hubPicture(hub: String?): Pictured? = when (hub) {
@@ -166,6 +200,31 @@ private fun BoxScope.Story(facts: Boolean = false, more: Boolean = false, hidden
 
 private val posters: Scene = { p -> Cards(under = { if (on(p)) { Gap(h = 4.dp); Line(28.dp, G.inkDim) } }) }
 
+/** The upper half of the remote: the ring, OK in its middle, and two rows of keys under it. The key [lit] glows. */
+@Composable
+private fun BoxScope.RemoteDrawn(lit: String) {
+    val body = lerp(G.surfaceHi, Color.Black, if (app.aurora.tv.ui.theme.Look.now.spec.light) 0.72f else 0.3f); val key = lerp(body, Color.White, 0.16f); val on = G.accent; val mark = lerp(body, Color.White, 0.7f)
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.radialGradient(listOf(on.copy(alpha = 0.22f), Color.Transparent), Offset(size.width / 2, size.height * 0.42f), size.width * 0.5f))
+        val w = size.height * 0.62f; val left = (size.width - w) / 2; val cx = size.width / 2; val cy = size.height * 0.42f; val r = w * 0.36f
+        drawRoundRect(body, Offset(left, size.height * 0.06f), Size(w, size.height * 1.2f), androidx.compose.ui.geometry.CornerRadius(w * 0.24f))
+        drawCircle(if (lit == "all") on else key, r, Offset(cx, cy))
+        fun side(from: Float) = drawArc(on, from, 90f, true, Offset(cx - r, cy - r), Size(2 * r, 2 * r))
+        if (lit == "sides") { side(-45f); side(135f) }; if (lit == "up") side(225f); if (lit == "down") side(45f)
+        drawCircle(body, r * 0.56f, Offset(cx, cy)); drawCircle(if (lit == "ok" || lit == "all") on else key, r * 0.46f, Offset(cx, cy))
+        val names = listOf(listOf("back", "home", "menu"), listOf("seek", "play", "seek"))
+        names.forEachIndexed { row, l -> l.forEachIndexed { i, n ->
+            val at = Offset(cx + (i - 1) * w * 0.29f, cy + r + w * (0.18f + 0.26f * row)); val c = if (n == lit || lit == "all") on else key
+            drawCircle(c, w * 0.1f, at)
+            val m = if (n == lit || lit == "all") body else mark; val q = w * 0.045f
+            when { n == "play" || n == "seek" -> { val d = if (n == "seek" && i == 0) -1f else 1f; drawPath(Path().apply { moveTo(at.x - q * d * 0.7f, at.y - q); lineTo(at.x + q * d, at.y); lineTo(at.x - q * d * 0.7f, at.y + q); close() }, m) }
+                n == "menu" -> for (k in -1..1) drawLine(m, Offset(at.x - q, at.y + k * q * 0.7f), Offset(at.x + q, at.y + k * q * 0.7f), 1.dp.toPx())
+                n == "back" -> { drawLine(m, Offset(at.x + q * 0.5f, at.y - q), Offset(at.x - q * 0.6f, at.y), 1.5f.dp.toPx()); drawLine(m, Offset(at.x - q * 0.6f, at.y), Offset(at.x + q * 0.5f, at.y + q), 1.5f.dp.toPx()) }
+                else -> drawCircle(m, q * 0.7f, at) }
+        } }
+    }
+}
+
 private val SCENES: Map<String, Scene> = buildMap {
     // While a film plays.
     put(SettingKeys.QUALITY, sharp); put(SettingKeys.MAX_BITRATE, sharp); put("version", sharp)
@@ -197,6 +256,13 @@ private val SCENES: Map<String, Scene> = buildMap {
     } }
     put("Kids mode") { _ -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Color(0xFFFFC83D), Color(0xFF4FC3F7), Color(0xFFFF8A80)).forEach { Box(Modifier.size(48.dp).background(G.tint(it), CircleShape)) } } }
     put("Home rows") { Many() }
+    put("rows-order") { p -> Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { repeat(4) { i ->
+        val up = i == 1 && p.value == "held"
+        Row(Modifier.offset(x = if (up) 12.dp else 0.dp).fillMaxWidth().height(16.dp).background(if (i == 1) G.focus else G.surfaceHi, tiny).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { Line(if (i % 2 == 0) 56.dp else 72.dp, if (i == 1) G.onFocus else G.muted) }
+    } } }
+    put("phone") { _ -> Film(dim = 0.42f); Column(Modifier.align(Alignment.Center).size(48.dp, 84.dp).background(G.artShade, tiny).border(2.dp, G.onArt.copy(alpha = 0.84f), tiny).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.lock, 16.dp, G.onArt); Line(24.dp, G.onArt.copy(alpha = 0.5f)); Line(24.dp, G.accent) } }
+    put("remote-key") { p -> RemoteDrawn(p.value) }
     // A card, and the page it has grown into: outlines on the way there, or a page that is simply there.
     put("lift") { p -> Box(Modifier.align(Alignment.Center).size(152.dp, 88.dp).clip(tiny)) { Film() }
         if (on(p)) listOf(112.dp, 72.dp, 40.dp).forEach { w -> Box(Modifier.align(Alignment.Center).size(w, w * 9 / 16).border(1.dp, G.onArt.copy(alpha = 0.64f), tiny)) } }

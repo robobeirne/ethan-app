@@ -530,7 +530,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 // Down past the tabs moves on to the shelf under them: episodes for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
-                CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.arrives(3).padding(top = 32.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
+                CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides false) { Row(Modifier.arrives(3).padding(top = if (app.aurora.tv.ui.theme.Look.now.framed) 48.dp else 32.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
                     if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else false
@@ -862,11 +862,11 @@ private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark:
 @Composable
 private fun EpisodeRow(e: Item, series: Item?, hideSpoilers: Boolean, sayWhy: Boolean, modifier: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     Focusable(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1.02f, onLongClick = onMenu, onPlay = onClick, label = spokenEpisode(e)) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.fill(0.15f) else Color.Transparent).padding(8.dp)) {
-            Box(Modifier.size(176.dp, 99.dp)) {
+        Row(Modifier.fillMaxWidth().background(if (!f) Color.Transparent else if (app.aurora.tv.ui.theme.Look.now.spec.light) G.surface else G.fill(0.15f)).padding(8.dp)) {
+            Box(Modifier.size(176.dp, 99.dp).clip(RoundedCornerShape(G.rSmall))) {
                 Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
                 if (hideSpoilers && !f) Box(Modifier.align(Alignment.Center).size(30.dp).background(Color(0x80000000), RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.eyeOff, 16.dp, G.inkDim)
+                    Icon(Icons.eyeOff, 16.dp, G.onArt)
                 }
                 if (f) Box(Modifier.align(Alignment.Center).size(36.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
                     Icon(Icons.play, 18.dp, Color.White)

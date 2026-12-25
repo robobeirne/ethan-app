@@ -108,7 +108,7 @@ fun TitleCard(
         Art(img, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
         val logo = item.logoUrl
-        val bottomPad = if (showProgress && item.progress != null) 16.dp else 8.dp
+        val bottomPad = if (showProgress && item.progress != null) 16.dp else G.cardRise
         if (logo != null && !episodeStill) {
             Art(logo, Modifier.align(Alignment.BottomStart).padding(start = G.cardInset, bottom = bottomPad).fillMaxWidth(0.6f).height(height * 0.32f), ink = true,
                 scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent)
@@ -123,8 +123,9 @@ fun TitleCard(
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = G.cardInset, bottom = bottomPad)) }
         // The art is left alone: at rest one or two small words in a corner. What makes it new comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null && !f, tick = item.played && !item.isSeries)
-        CardWord(f, callout?.short ?: "Top 10".takeIf { rank != null && item.progress == null }, Modifier.align(Alignment.TopStart))
+        val word = cardWord(item, callout?.short, rank != null)
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries, bare = f && word != null)
+        CardWord(f, word, Modifier.align(Alignment.TopStart))
         val p = item.progress
         if (showProgress && p != null) {
             ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(item))
@@ -170,8 +171,9 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
         val mark = if (score) item.cardScore(LocalCardScore.current) else null
         if (mark != null) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
         val callout = calloutOf(item).takeIf { news }
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null && !f, tick = item.played)
-        if (mark == null) CardWord(f, callout?.short ?: "Top 10".takeIf { LocalTopTen.current[item.detailTarget] != null && item.progress == null }, Modifier.align(Alignment.TopStart))
+        val word = if (mark == null) cardWord(item, callout?.short, LocalTopTen.current[item.detailTarget] != null) else null
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played, bare = f && word != null)
+        CardWord(f, word, Modifier.align(Alignment.TopStart))
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item)) }
     }
 }
@@ -213,12 +215,16 @@ private fun Numeral(text: String, modifier: Modifier) {
     }
 }
 
+/** The one word a card says in focus: what is new about the title, or its place in the Top 10 where no other word stands on the card. */
+internal fun cardWord(item: Item, news: String?, ranked: Boolean): String? =
+    news ?: "Top 10".takeIf { ranked && item.progress == null && !item.played && episodesLeft(item) == null }
+
 /** The word for what is special about a title, on its card while it has focus: a quiet dark pill, top left. */
 @Composable
 private fun CardWord(on: Boolean, word: String?, modifier: Modifier) {
     if (word == null) return
     androidx.compose.animation.AnimatedVisibility(on, modifier, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(G.fast)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(G.fast))) {
-        Box(Modifier.padding(horizontal = G.cardInset, vertical = 8.dp).clip(CircleShape).background(Color(0xB8101012)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Box(Modifier.padding(horizontal = G.cardInset, vertical = G.cardRise).clip(CircleShape).background(Color(0xB8101012)).padding(horizontal = 8.dp, vertical = 2.dp)) {
             T(word, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
         }
     }
@@ -229,11 +235,11 @@ private fun CardWord(on: Boolean, word: String?, modifier: Modifier) {
  * Plain words on the picture itself. A soft shade in the corner alone keeps them readable on snow.
  */
 @Composable
-private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean) {
-    val left = if (tick) null else episodesLeft(item)
-    if (!news && !tick && left == null) return
-    Row(modifier.cornerShade().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (news && left == null) T("New", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
+private fun CardCorner(item: Item, modifier: Modifier, news: Boolean, tick: Boolean, /** The other corner has a word now: this one keeps no more than a tick. */ bare: Boolean = false) {
+    val left = if (tick || bare) null else episodesLeft(item)
+    if ((!news || bare) && !tick && left == null) return
+    Row(modifier.cornerShade().padding(horizontal = G.cardInset, vertical = G.cardRise), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (news && !tick && !bare && left == null) T("New", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
         if (tick) Icon(Icons.check, 14.dp, Color.White)
         // A bare number in this corner reads as an age.
         else if (left != null) T("${if (left > 999) "999+" else left} left", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)

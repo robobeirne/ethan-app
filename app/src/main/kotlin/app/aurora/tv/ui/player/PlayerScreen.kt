@@ -200,6 +200,8 @@ fun PlayerScreen(initial: PlayRequest) {
     var liftedOn by remember { mutableStateOf<Engine?>(null) }
     /** What is known of the title before its stream is: the picture for the curtain. */
     var early by remember { mutableStateOf(knownNow(graph, nav, initial.contentId)) }
+    // Which film [early] was read for. Between a press on another film and that reading, it still holds the one before.
+    var earlyFor by remember { mutableStateOf(initial.contentId) }
     /** The page Play was pressed on, read before that page goes: the opening starts from its picture and its lettering. */
     val from = remember { OpenedFrom.now(nav, early) }
     /** The name's way: it stands where the page had it, goes to the middle, and once the film is there to the bar. */
@@ -636,7 +638,8 @@ fun PlayerScreen(initial: PlayRequest) {
         skipped.clear()
         // The curtain needs a picture now. The next episode is already known by name; anything else is read below, before the stream is asked for.
         val here = req.contentId
-        early = next?.takeIf { it.id == here } ?: early?.takeIf { it.id == here } ?: knownNow(graph, nav, here)
+        early = next?.takeIf { it.id == here } ?: early?.takeIf { it.id == here } ?: knownNow(graph, nav, here, opened = here == initial.contentId)
+        earlyFor = here
         try {
             if (graph.demo) {
                 val w = graph.catalog.watch(req.contentId)
@@ -1418,7 +1421,8 @@ fun PlayerScreen(initial: PlayRequest) {
         val curtain = phase == Phase.Loading || (phase == Phase.Playing && shownOn !== e)
         // A title keeps the lettering it was opened with: an answer that comes later may leave it out, or name another.
         val letters = remember(req.contentId) { arrayOfNulls<String>(1) }
-        val titled = (watch?.takeIf { it.id == req.contentId } ?: early ?: w)?.let { t ->
+        // Never the film before: one frame of its name was enough to hold its lettering for the whole of this one.
+        val titled = titledFor(req.contentId, watch, early, earlyFor, next) { knownNow(graph, nav, it, opened = it == initial.contentId) }?.let { t ->
             if (letters[0].isNullOrBlank()) letters[0] = t.logoUrl
             if (t.logoUrl == letters[0]) t else t.copy(logoUrl = letters[0])
         }
@@ -1445,7 +1449,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     looking = false
                 }
             }, onBack = { nav.back() })
-            is Phase.Failed -> FailedCurtain((w ?: early), ph.message,
+            is Phase.Failed -> FailedCurtain(titled, ph.message,
                 versions = if (ph.away || channelId != null || graph.kids) emptyList() else (w?.takeIf { it.id == req.contentId } ?: early)?.versions.orEmpty(),
                 playing = started?.playing?.fileId ?: req.fileId,
                 onVersion = { v -> Trace.say("another file picked after a fault"); req = req.copy(fileId = v.fileId, startAt = if (engine != null) srcPos() else req.startAt, audioTrackIndex = null, subtitleTrackIndex = null) },
@@ -1596,7 +1600,7 @@ fun PlayerScreen(initial: PlayRequest) {
             if (liveStats && panel == Panel.None && breakLeft == null) LiveStatsCorner(e, started, Modifier.align(Alignment.TopStart).padding(start = G.contentX, top = if (controls || quiet) 144.dp else G.safeTop))
 
             // The film itself is the sample: with no subtitles on, one line stands on it while their look is chosen.
-            if (panel == Panel.Audio && lookSample && subtitle == null) app.aurora.tv.ui.screens.SubtitlePreview(subStyle ?: app.aurora.silo.SubtitleStyle(), "This is how they will look.", Modifier.fillMaxSize(), covered = SHEET_SHARE, widest = 450.dp)
+            if (panel == Panel.Audio && lookSample && subtitle == null) app.aurora.tv.ui.screens.SubtitlePreview(subStyle ?: app.aurora.silo.SubtitleStyle(), "This is how they look.", Modifier.fillMaxSize(), covered = SHEET_SHARE, widest = 450.dp)
 
             when (panel) {
                 Panel.More -> MoreSheet(moreCast, moreItems,
