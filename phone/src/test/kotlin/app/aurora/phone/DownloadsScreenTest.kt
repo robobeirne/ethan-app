@@ -283,7 +283,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         start(emptyList())
         waitFor("More info"); press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
         press(hasContentDescription("Download")); waitFor("9.0 GB free")
-        press(hasText("Original file", substring = true) and hasClickAction()); waitFor("Download: ")
+        press(hasText("5 Mbps", substring = true)); waitFor("Download: ")
         everyWordStandsApart("-small")
     }
 
@@ -321,13 +321,13 @@ abstract class DownloadsScreenBase(private val device: String) {
         press(hasContentDescription("Download"))
         waitFor("Make room"); waitFor("1 GB is kept free for this ${device.substringBefore('-')}"); snap("make-room")
         press(hasText("Make room", substring = true))
-        waitFor("What you have watched is ticked."); waitFor("Delete 1"); snap("make-room-edit")
+        waitFor("What you have watched is ticked."); waitFor("Delete 1"); waitFor("1 of 3 episodes ticked"); snap("make-room-edit")
         press(hasText("Delete 1", substring = true))
         waitFor("Delete this download?"); waitFor("Lowtide")
         assertEquals("nothing goes before the answer", 4, library.mine().size)
         room = 9_000_000_000
         press(hasText("Delete it, 1.1 GB") and hasClickAction())
-        waitFor("9.0 GB free"); waitFor("Original file")
+        waitFor("9.0 GB free"); waitFor("5 Mbps"); snap("make-room-made")
         assertEquals(3, library.mine().size); assertFalse(File(tmp.root, "ep1").exists())
     }
 

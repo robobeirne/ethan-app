@@ -606,7 +606,7 @@ fun DownloadsScreen(width: Int, series: String? = null) {
                 LazyVerticalGrid(GridCells.Fixed(cols), Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(start = G.gutter - 8.dp, end = G.gutter - 8.dp, top = 4.dp, bottom = if (editing) 24.dp else foot(24)), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!paned) item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { top() } }
                     items(shelves, key = { it.id }) { s ->
-                        DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(s.keys) else null,
+                        DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(s.keys) else null, part = if (editing) s.keys.count { it in chosen } else 0,
                             onMore = { if (s.series) pile = s.id else sheet = s.keys.single() }, onHold = { choose(s.keys) }) {
                             val d = s.items.first()
                             when {
@@ -645,12 +645,14 @@ fun DownloadsScreen(width: Int, series: String? = null) {
 }
 
 @Composable
-private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boolean, o: Offline, inSeries: Boolean, chosen: Boolean?, onMore: () -> Unit, onHold: () -> Unit, onTap: () -> Unit) {
+private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boolean, o: Offline, inSeries: Boolean, chosen: Boolean?, part: Int, onMore: () -> Unit, onHold: () -> Unit, onTap: () -> Unit) {
     val d = items.first()
     val live = o.live[d.key]
     val busy = items.count { it.stage != Stage.Done }
     val smaller = if (!series && d.stage == Stage.Failed) smallerThan(d, o.capability) else emptyList()
-    val line = if (!series) lineOf(d, o, way = smaller.isEmpty()) else listOfNotNull(
+    // Some of a series are ticked, not all: the row says how many, for Delete counts them.
+    val some = chosen == false && part > 0
+    val line = if (!series) lineOf(d, o, way = smaller.isEmpty()) else if (some) "$part of ${items.size} episodes ticked · ${OfflineRules.size(o.library.used(items))}" else listOfNotNull(
         "${items.size} episode${if (items.size == 1) "" else "s"}", OfflineRules.size(o.library.used(items)), if (busy > 0) "$busy on the way" else null,
     ).joinToString(" · ")
     val label = (if (series) "Open $title" else if (d.stage == Stage.Done) "Play $title" else title) + ". " + line
@@ -660,7 +662,7 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
             .tap(label, onHold, onTap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (chosen != null) { Icon(if (chosen) Icons.checkCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen) G.accent else G.muted); Gap(w = 12.dp) }
+        if (chosen != null) { Icon(if (chosen) Icons.checkCircle else if (some) Icons.minusCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen || some) G.accent else G.muted); Gap(w = 12.dp) }
         // An episode shows its still, a film and a series their poster.
         val art = remember(d.key, d.assets) { if (inSeries) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
         Box((if (inSeries) Modifier.width(128.dp).height(72.dp) else if (LocalRoomy.current) Modifier.width(96.dp).height(144.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {
