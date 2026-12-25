@@ -258,10 +258,10 @@ fun RowMakerScreen(index: Int) {
     val orders = OwnRows.sorts + if (f.sort == "rating_tmdb" || (coverage != null && !coverage.full("rating_imdb") && !coverage.none("rating_tmdb"))) listOf("rating_tmdb" to "Top rated on TMDB") else emptyList()
 
     app.aurora.tv.ui.theme.SkyBox {
-        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp, end = G.safeX)) {
-            Column(Modifier.width(420.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                T(if (existing == null) "Make your own row" else "Change your row", Type.page)
-                T("Pick the rules. The row fills itself and stays up to date.", Type.meta)
+        Row(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp, end = G.safeX)) {
+            Column(Modifier.width(436.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                T(if (existing == null) "Make your own row" else "Change your row", Type.page, Modifier.padding(start = 16.dp))
+                T("Pick the rules. The row fills itself and stays up to date.", Type.meta, Modifier.padding(start = 16.dp))
                 Gap(h = 8.dp)
                 Box(Modifier.focusRequester(first)) {
                     SettingRow("Show", "", when (f.type) { "movie" -> "Films"; "series" -> "Series"; else -> "Films & Series" }) { open = "type" }
@@ -280,8 +280,9 @@ fun RowMakerScreen(index: Int) {
                     nav.back()
                 }
                 if (existing != null) SettingRow("Delete this row", "", "") {
-                    settings.ownRows = OwnRows.remove(settings.ownRows, index)
-                    Toast.show("Row deleted")
+                    val before = settings.ownRows
+                    settings.ownRows = OwnRows.remove(before, index)
+                    app.aurora.tv.ui.components.Undo.after("Deleted ${existing.title(library)}") { settings.ownRows = before }
                     nav.back()
                 }
             }
@@ -293,7 +294,7 @@ fun RowMakerScreen(index: Int) {
                 Gap(h = 4.dp)
                 when (val l = preview.load) {
                     Load.Loading -> Spinner(22.dp, G.muted)
-                    is Load.Failed -> T("Couldn't reach Silo to try these rules.", Type.meta)
+                    is Load.Failed -> T("Couldn’t reach your server to try these rules.", Type.meta)
                     is Load.Ready -> {
                         val total = l.value.total ?: l.value.items.size
                         if (coverageNote != null) { T(coverageNote, Type.meta, Modifier.width(380.dp), color = G.fair, maxLines = 3); Gap(h = 4.dp) }

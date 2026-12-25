@@ -161,6 +161,7 @@ class Screens2Test : ScreensBase() {
         rule.onNodeWithText("Watched").performClick(); settle(1500)
         snap("58-watched")
         keys(listOf(Key.DirectionDown, Key.Menu))
+        snap("58b-watched-menu")
         rule.onNodeWithText("from history", substring = true).assertExists()
     }
 
@@ -252,7 +253,7 @@ class Screens2Test : ScreensBase() {
         rule.onNodeWithText("Done: 3 picked").assertExists()
         snap("66-taste-seed")
         rule.onNodeWithText("Done: 3 picked").performClick(); settle(2500)
-        rule.onNodeWithText("Alex's taste").assertExists()
+        rule.onNodeWithText("Alex’s taste").assertExists()
         rule.onNodeWithText("See your Home").assertExists()
         snap("175-taste-result")
         rule.onNodeWithText("See your Home").performClick(); settle(2000)
@@ -276,7 +277,7 @@ class Screens2Test : ScreensBase() {
     /** Settings shows the taste Silo has learned, and the way into the picker. */
     @Test fun tastePage() {
         show(Route.Taste); settle(2000)
-        rule.onNodeWithText("Alex's taste").assertExists()
+        rule.onNodeWithText("Alex’s taste").assertExists()
         rule.onNodeWithText("Change picks").assertExists()
         snap("176-taste-page")
         rule.onNodeWithText("Change picks").performClick(); settle(1500)

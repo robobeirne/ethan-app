@@ -70,4 +70,83 @@ class LooksTest {
         }
         assertNotNull(Scenery)
     }
+
+    /** The light round the focus is the look's own, in every look with a scene. The bright ones let the big picture melt into the page. */
+    @Test fun everyLookWithASceneLightsItsOwnFocus() {
+        for (l in Looks.adults + Looks.children) if (l.scene != Scene.Plain && l.scene != Scene.Aurora) assertTrue(l.id, l.haloOwn)
+        for (l in Looks.every) if (l.bleed) assertTrue("${l.id} is paper", l.light)
+    }
+
+    @Test fun eachChildsPlaceCutsAndMovesItsCardsInItsOwnWay() {
+        assertEquals(Looks.children.size, Looks.children.map { it.cut }.distinct().size)
+        assertEquals(Looks.children.size, Looks.children.map { it.sway }.distinct().size)
+        assertTrue("grown-ups' cards keep still", Looks.adults.all { it.cut == Cut.Round && it.sway == Sway.Still })
+    }
+
+    /** A cut is one closed line that keeps inside its card, for a poster, a wide card and a thumbnail. */
+    @Test fun aCutKeepsInsideItsCard() {
+        for (c in Cut.entries) for ((w, h) in listOf(128f to 192f, 240f to 135f, 40f to 40f)) {
+            val path = c.path(w, h, 20f)
+            assertTrue("$c", path.startsWith("M") && path.trimEnd().endsWith("Z"))
+            // The last two numbers of each word are where the pen lands.
+            for (word in path.split(' ').filter { ',' in it }) {
+                val (x, y) = word.trimStart { it.isLetter() }.split(',').map { it.toFloat() }
+                assertTrue("$c lands at $x,$y on $w x $h", x >= -0.01f && y >= -0.01f && x <= w + 0.01f && y <= h + 0.01f)
+            }
+        }
+    }
+
+    /** A card that sways is at rest where its loop begins and ends, and never leans or shifts enough to blur a title. */
+    @Test fun everySwayIsSmallAndComesHome() {
+        for (s in Sway.entries) {
+            for (t in listOf(0f, 1f)) { val p = s.at(t); assertTrue("$s at $t", kotlin.math.abs(p.dx) + kotlin.math.abs(p.dy) + kotlin.math.abs(p.turn) + kotlin.math.abs(p.wide - 1) + kotlin.math.abs(p.tall - 1) < 0.01f) }
+            for (i in 0..40) { val p = s.at(i / 40f); assertTrue("$s", kotlin.math.abs(p.dx) <= 4 && kotlin.math.abs(p.dy) <= 4 && kotlin.math.abs(p.turn) <= 2 && kotlin.math.abs(p.wide - 1) < 0.03f) }
+        }
+    }
+
+    /** No drawing stands where words do on a television: over the side bar with its lock, and the page's name with its line. */
+    @Test fun theDrawingsKeepClearOfTheWords() {
+        val number = Regex("-?\\d+(\\.\\d+)?")
+        // Where the line runs: ends of straight lines and arcs, and points along each curve. A small letter counts from where the pen is.
+        fun points(d: String): List<List<Float>> {
+            val out = ArrayList<List<Float>>(); var pen = listOf(0f, 0f); var start = pen; var pull: List<Float>? = null
+            fun line(to: List<Float>) { pen = to; out += to }
+            fun curve(vararg q: List<Float>) {
+                val p = listOf(pen) + q
+                for (i in 1..8) { var l = p; val t = i / 8f; while (l.size > 1) l = l.zipWithNext { m, n -> listOf(m[0] + (n[0] - m[0]) * t, m[1] + (n[1] - m[1]) * t) }; out += l[0] }
+                pull = q[q.size - 2]; pen = q.last()
+            }
+            for (c in Regex("([A-Za-z])([^A-Za-z]*)").findAll(d)) {
+                val v = number.findAll(c.groupValues[2]).map { it.value.toFloat() }.toList(); val near = c.groupValues[1][0].isLowerCase()
+                fun at(x: Float, y: Float) = if (near) listOf(pen[0] + x, pen[1] + y) else listOf(x, y)
+                fun mirror() = pull?.let { listOf(2 * pen[0] - it[0], 2 * pen[1] - it[1]) } ?: pen
+                when (c.groupValues[1].uppercase()) {
+                    "Z" -> pen = start
+                    "M" -> v.chunked(2).forEachIndexed { i, q -> line(at(q[0], q[1])); if (i == 0) start = pen }
+                    "L" -> v.chunked(2).forEach { line(at(it[0], it[1])) }
+                    "H" -> v.forEach { line(listOf(if (near) pen[0] + it else it, pen[1])) }
+                    "V" -> v.forEach { line(listOf(pen[0], if (near) pen[1] + it else it)) }
+                    "A" -> v.chunked(7).forEach { line(at(it[5], it[6])) }
+                    "Q" -> v.chunked(4).forEach { curve(at(it[0], it[1]), at(it[2], it[3])) }
+                    "T" -> v.chunked(2).forEach { curve(mirror(), at(it[0], it[1])) }
+                    "C" -> v.chunked(6).forEach { curve(at(it[0], it[1]), at(it[2], it[3]), at(it[4], it[5])) }
+                    "S" -> v.chunked(4).forEach { curve(mirror(), at(it[0], it[1]), at(it[2], it[3])) }
+                }
+                if (c.groupValues[1].uppercase() !in "QTCS") pull = null
+            }
+            return out
+        }
+        class R(val l: Float, val t: Float, val r: Float, val b: Float) { fun hits(o: R) = l < o.r && o.l < r && t < o.b && o.t < b }
+        val calm = mapOf("the side bar" to R(14f, 40f, 62f, 520f), "the page's name" to R(84f, 32f, 480f, 112f))
+        for (scene in Scene.entries) for (m in Scenery.of(scene, 960f, 540f)) {
+            val box = when (m) {
+                is Mark.Dot -> R(m.x - m.r, m.y - m.r, m.x + m.r, m.y + m.r)
+                is Mark.Shape -> if ((m.color ushr 24) and 0xFF < 0x60) continue else points(m.path).let { p -> R(p.minOf { it[0] }, p.minOf { it[1] }, p.maxOf { it[0] }, p.maxOf { it[1] }) }
+                else -> continue
+            }
+            // Ground, hills and curtains are no drawings: they are what the page is made of.
+            if (box.r - box.l > 480f || box.b - box.t > 400f) continue
+            for ((name, zone) in calm) assertFalse("$scene draws at ${box.l},${box.t} to ${box.r},${box.b}, over $name", box.hits(zone))
+        }
+    }
 }

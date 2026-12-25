@@ -12,6 +12,7 @@ import org.junit.Test
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 
@@ -187,9 +188,10 @@ class Screens3Test : ScreensBase() {
     @Test fun foreignSetting() {
         show(Route.SettingsPage("libraries")); settle(800)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Foreign-language titles")); settle(400)
-        rule.onNodeWithText("Foreign-language titles").performClick(); settle(800)
         snap("83-foreign-setting")
-        rule.onNodeWithText("Mixed in everywhere").performClick(); settle(600)
+        // Two values: OK goes from one to the other, with no list between.
+        rule.onNodeWithText("Foreign-language titles").performClick(); settle(800)
+        rule.onNodeWithText("Mixed in everywhere").assertExists()
         org.junit.Assert.assertFalse(graph.settings.foreignApart)
     }
 
@@ -197,7 +199,8 @@ class Screens3Test : ScreensBase() {
     @Test fun speedTest() {
         show(Route.SettingsPage("playback")); settle(800)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Test connection speed")); settle(600)
-        rule.onNodeWithText("Test connection speed").performClick(); settle(2500)
+        rule.onNodeWithText("Test connection speed").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(400)
+        keys(listOf(Key.Enter), 2500)
         rule.onNodeWithText("96 Mbps").assertExists()
         rule.onNodeWithText("Enough for 4K remuxes as they are.", substring = true).assertExists()
         snap("67-speed-test")
@@ -258,7 +261,7 @@ class Screens3Test : ScreensBase() {
     @Test fun bufferingSetting() {
         show(Route.SettingsPage("playback")); settle(1200)
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Lower quality when buffering")); settle(600)
-        rule.onNodeWithText("Automatically").assertExists()
+        rule.onNodeWithText("Always").assertExists()
         rule.onNodeWithText("Lower quality when buffering").performClick(); settle(800)
         snap("72-buffering-setting")
         rule.onNodeWithText("Ask first").performClick(); settle(1500)

@@ -231,7 +231,7 @@ class AuroraLookTest {
     @Test fun theProfilePickerGreetsYouUnderTheSky() {
         show(Route.Profiles)
         assertTrue(has("Good evening."))
-        assertTrue(has("Who's watching?"))
+        assertTrue(has("Who’s watching?"))
         snap("216-profiles-aurora")
         keys(listOf(Key.DirectionRight))
         snap("217-profiles-second-light")

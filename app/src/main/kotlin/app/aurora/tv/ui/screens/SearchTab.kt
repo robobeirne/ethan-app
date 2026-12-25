@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusProperties
 import app.aurora.tv.ui.components.cardActions
 import app.aurora.tv.ui.components.ActionPanel
 import androidx.compose.ui.focus.focusRequester
@@ -49,7 +52,6 @@ import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
-import app.aurora.tv.ui.components.Keyboard
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.TitleCard
 import app.aurora.tv.ui.components.focusSoon
@@ -66,13 +68,15 @@ import kotlinx.coroutines.launch
 /**
  * Letter grid on the left; results on the right, grouped the way people
  * search: titles, then people, then genres. Results follow each key press.
- * An empty result says so plainly instead of padding the page.
+ * An empty result says so, and offers what comes close. Back goes from the results to the keys,
+ * then clears the word, then leaves. A word that is not cleared is still there on the next visit.
  */
 @Composable
 fun SearchTab() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    var query by rememberSaveable { mutableStateOf(graph.pendingSearch?.also { graph.pendingSearch = null } ?: "") }
+    var query by rememberSaveable { mutableStateOf(graph.pendingSearch?.also { graph.pendingSearch = null } ?: SearchMemo.typed) }
+    androidx.compose.runtime.SideEffect { SearchMemo.typed = query }
     var results by remember { mutableStateOf(SearchMemo.results.takeIf { SearchMemo.query == query && query.isNotBlank() }) }
     // A voice search that arrives while this page is already open replaces the query.
     graph.pendingSearch?.let { spoken -> LaunchedEffect(spoken) { query = spoken; graph.pendingSearch = null } }
@@ -91,6 +95,9 @@ fun SearchTab() {
     // Why a missing title has no request button here, in a line. Null while requests work or the answer is not in.
     var requestsWhy by remember { mutableStateOf<String?>(null) }
     var requestable by remember { mutableStateOf<List<app.aurora.silo.RequestMedia>>(emptyList()) }
+    // The request service gave no answer for this word. Said on the page, with a way to ask again.
+    var lookupFailed by remember { mutableStateOf(false) }
+    var near by remember { mutableStateOf<List<Item>>(emptyList()) }
     var boxSets by remember { mutableStateOf<List<app.aurora.silo.BoxSet>>(emptyList()) }
     var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
     // Box sets and Silo's own people search: best effort, a little after the titles.
@@ -123,18 +130,22 @@ fun SearchTab() {
     // Titles the server could fetch, from Silo's request service. Asked after the library search, a little later.
     LaunchedEffect(query, requestsOn, requestTick) {
         val q = query.trim()
+        lookupFailed = false
         if (!requestsOn || q.length < 2) { requestable = emptyList(); return@LaunchedEffect }
         delay(500)
-        requestable = runCatching { graph.catalog.searchRequests(q).filter { !it.onServer } }.getOrDefault(emptyList())
+        try { requestable = graph.catalog.searchRequests(q).filter { !it.onServer } } catch (c: CancellationException) { throw c } catch (e: Exception) { requestable = emptyList(); lookupFailed = true }
     }
     LaunchedEffect(query, attempt) {
         val q = query.trim()
-        if (q.isEmpty()) { results = null; busy = false; error = null; return@LaunchedEffect }
+        if (q.isEmpty()) { results = null; near = emptyList(); busy = false; error = null; return@LaunchedEffect }
         if (SearchMemo.query != q) busy = true
         delay(260) // wait for a pause in typing before asking the server
         busy = true
         if (SearchMemo.query == q && SearchMemo.results != null && results != null) { busy = false; return@LaunchedEffect }
-        try { results = graph.catalog.search(q); SearchMemo.query = q; SearchMemo.results = results; error = null } catch (c: CancellationException) { throw c } catch (e: Exception) { error = e }
+        try { results = graph.catalog.search(q); SearchMemo.query = q; SearchMemo.results = results; error = null
+            // Nothing under that spelling: what starts the same way is often what was meant.
+            near = if (results.orEmpty().isEmpty() && q.length > 2) runCatching { graph.catalog.search(q.take(maxOf(2, q.length / 2))).take(3) }.getOrDefault(emptyList()) else emptyList()
+        } catch (c: CancellationException) { throw c } catch (e: Exception) { error = e }
         busy = false
     }
 
@@ -150,6 +161,10 @@ fun SearchTab() {
     // Play on the remote goes from the keys straight to the first result: two letters, Play, OK.
     val firstResult = remember { FocusRequester() }
     var onKeys by remember { mutableStateOf(false) }
+    var inResults by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = (inResults || query.isNotEmpty()) && menu == null && open == null && app.aurora.tv.ui.components.FocusTrail.panels == 0) {
+        if (inResults) firstKey.focusSoonIn(scope) else query = ""
+    }
     Row(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp).onPreviewKeyEvent { e ->
         if (!onKeys || e.key != Key.MediaPlayPause && e.key != Key.MediaPlay ) false
         else { if (e.type == KeyEventType.KeyDown) scope.launch {
@@ -160,7 +175,7 @@ fun SearchTab() {
         Column(Modifier.padding(start = G.contentX).width(260.dp).onFocusChanged { onKeys = it.hasFocus }) {
             SearchField(query, "Titles, people, genres")
             Gap(h = 12.dp)
-            Keyboard(onKey = { if (query.length < 60) query += it }, onBackspace = { query = query.dropLast(1) }, firstKey = firstKey, onClear = { query = "" })
+            SearchKeys(onKey = { if (query.length < 60) query += it }, onDelete = { query = query.dropLast(1) }, onClear = { query = "" }, first = firstKey)
             Gap(h = 12.dp)
             PhoneTyping { query = it }
             Gap(h = 12.dp)
@@ -169,20 +184,39 @@ fun SearchTab() {
                 T("Play goes to the first result", Type.caption, color = G.muted, maxLines = 1)
             }
         }
-        Box(Modifier.weight(1f).fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxSize().onFocusChanged { inResults = it.hasFocus }) {
             val shown = results
             when {
                 error != null -> app.aurora.tv.ui.components.ErrorPanel(error!!, { error = null; busy = true; attempt++; scope.launch { firstKey.focusSoon() } }, Modifier.align(Alignment.Center), grab = false)
                 shown == null && query.isNotBlank() -> Box(Modifier.padding(start = 32.dp, top = 8.dp)) { Spinner(28.dp) }
-                else -> LazyColumn(contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                else -> LazyColumn(contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.footFade()) {
                     val titles = if (query.isBlank()) suggestions else shown.orEmpty()
-                    if (query.isNotBlank() && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && !busy) item {
-                        Column(Modifier.width(440.dp)) {
-                            T("“${query.trim()}” isn't on your server", Type.title)
-                            Gap(h = 8.dp)
-                            T(if (requestsOn) "Titles your server can fetch are below. Press one to request it." else "Try another spelling, an actor or a genre.", Type.body)
-                            if (!requestsOn) requestsWhy?.let { Gap(h = 8.dp); T(it, Type.meta) }
+                    val nothing = query.isNotBlank() && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && !busy
+                    if (nothing) item {
+                        Column(Modifier.width(500.dp)) {
+                            T("“${query.trim()}” isn’t on your server", Type.title)
+                            Gap(h = 4.dp)
+                            // Only what is on the page is promised.
+                            T(if (requestable.isNotEmpty()) "Your server can fetch these. Press one to ask for it." else "Try another spelling, an actor or a genre.", Type.body)
+                            if (!requestsOn) requestsWhy?.let { Gap(h = 4.dp); T(it, Type.meta, maxLines = 2) }
                         }
+                    }
+                    if (lookupFailed && query.isNotBlank()) item {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            T("Couldn’t ask what your server can fetch.", Type.meta)
+                            Chip("Try again", icon = Icons.restart) { requestTick++; firstKey.focusSoonIn(scope) }
+                        }
+                    }
+                    if (nothing && near.isNotEmpty()) {
+                        item { T("Close to it", Type.title) }
+                        item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { near.forEach { n -> TitleCard(n, onClick = { openItem(nav, n, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = n }) } } }
+                    } else if (nothing && requestable.isEmpty() && suggestions.isNotEmpty()) {
+                        item { T("Top picks for you", Type.title) }
+                        item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { suggestions.take(3).forEach { n -> TitleCard(n, onClick = { openItem(nav, n, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = n }) } } }
+                    }
+                    if (nothing && genres.isNotEmpty()) {
+                        item { T("Browse by genre", Type.title) }
+                        item { GenreChips(genres.take(8)) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) } }
                     }
                     val recent = graph.settings.recentSearches.lines().filter { it.isNotBlank() }
                     if (query.isBlank() && recent.isNotEmpty()) item {
@@ -210,7 +244,7 @@ fun SearchTab() {
                         item { T(if (query.isBlank()) "Top picks for you" else "Titles", Type.title) }
                         titles.chunked(3).forEachIndexed { line, row ->
                             item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     row.forEach { item ->
                                         Box((if (line == 0 && item === row.first()) Modifier.focusRequester(firstResult) else Modifier).onFocusChanged { if (it.hasFocus) lastId = item.id }) {
                                             TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp,
@@ -242,9 +276,7 @@ fun SearchTab() {
                     if (genreHits.isNotEmpty()) {
                         item { T(if (query.isBlank()) "Browse by genre" else "Genres", Type.title) }
                         item {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                genreHits.take(18).forEach { g -> Chip(g) { nav.go(Route.Browse(BrowseFilter(genre = g))) } }
-                            }
+                            GenreChips(genreHits.take(18)) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) }
                         }
                     }
                     if (query.isBlank() && discover.isNotEmpty()) {
@@ -279,7 +311,63 @@ fun SearchTab() {
 }
 
 /** The last search and its titles, so Back from a result shows them at once. */
-object SearchMemo { var query = ""; var results: List<Item>? = null }
+object SearchMemo {
+    var query = ""
+    var results: List<Item>? = null
+    /** What stands in the box, so a visit to another page doesn't lose it. Another profile starts empty. */
+    var typed = ""
+    fun clear() { query = ""; results = null; typed = "" }
+}
+
+private fun FocusRequester.focusSoonIn(scope: kotlinx.coroutines.CoroutineScope) { scope.launch { focusSoon() } }
+
+/** Lets a list run out softly at the screen's safe edge, so no row is ever cut across. */
+private fun Modifier.footFade(): Modifier = padding(bottom = G.safeBottom).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - 40.dp.toPx(), endY = size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+}
+
+@Composable
+private fun GenreChips(names: List<String>, onPick: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    names.forEach { g -> Chip(g) { onPick(g) } }
+}
+
+/**
+ * The letters of the search page, six to a row, with Delete and Space standing tall at their right: from
+ * any letter both are in the same direction and never more than six presses off. Up from the first row
+ * comes round to the last. Holding Delete clears the word, as Back does.
+ */
+@Composable
+internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: () -> Unit, first: FocusRequester) {
+    val rows = remember { (('a'..'z').map { "$it" } + ('1'..'9').map { "$it" } + "0").chunked(6) }
+    val foot = remember { List(6) { FocusRequester() } }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            rows.forEachIndexed { r, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEachIndexed { c, k ->
+                        SearchKey(k, null, k, Modifier.size(34.dp, 40.dp).then(if (r == 0) Modifier.focusProperties { up = foot[c] } else Modifier), when { k == "a" -> first; r == rows.lastIndex -> foot[c]; else -> null }) { onKey(k) }
+                    }
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SearchKey(null, Icons.backspace, "Delete", Modifier.size(32.dp, 128.dp), null, onLong = onClear, onClick = onDelete)
+            SearchKey(null, Icons.space, "Space", Modifier.size(32.dp, 128.dp), null) { onKey(" ") }
+        }
+    }
+}
+
+@Composable
+private fun SearchKey(text: String?, icon: androidx.compose.ui.graphics.vector.ImageVector?, said: String, modifier: Modifier, fr: FocusRequester?, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    Focusable(onClick, modifier, shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong, label = said) { f ->
+        Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
+            val c = if (f) G.onFocus else G.ink
+            if (text != null) T(text, Type.label, color = c)
+            if (icon != null) Icon(icon, 18.dp, c)
+        }
+    }
+}
 
 /** What is typed so far, in a box over the keys. [hint] says what to type. */
 @Composable
@@ -294,14 +382,16 @@ internal fun SearchField(query: String, hint: String) {
     }
 }
 
-/** A round photo with a name and a role. Opens the person's page. */
+/** A round photo with a name and a role. Opens the person's page. Someone without a page stands there and takes no focus. */
 @Composable
 fun PersonChip(p: CastMember, onClick: () -> Unit) {
     Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Focusable(onClick, Modifier.size(80.dp), shape = CircleShape, label = listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", ")) {
+        val face: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
             Art(p.photoUrl, Modifier.fillMaxSize().clip(CircleShape))
             if (p.photoUrl == null) T(p.name.split(' ').mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.title, Modifier.align(Alignment.Center), color = G.inkDim)
         }
+        if (p.personId == null) Box(Modifier.size(80.dp), content = face)
+        else Focusable(onClick, Modifier.size(80.dp), shape = CircleShape, label = listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", ")) { face() }
         Gap(h = 8.dp)
         T(p.name, Type.meta, color = G.ink, maxLines = 1, align = TextAlign.Center)
         if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1, align = TextAlign.Center)
@@ -309,7 +399,7 @@ fun PersonChip(p: CastMember, onClick: () -> Unit) {
 }
 
 private fun featuredRow(sections: List<app.aurora.silo.HomeSection>): List<Item> =
-    (sections.firstOrNull { it.featured } ?: sections.firstOrNull { !it.isResumeRow && it.items.isNotEmpty() })?.items.orEmpty().take(9)
+    (sections.firstOrNull { it.featured } ?: sections.firstOrNull { !it.isResumeRow && it.items.isNotEmpty() })?.items.orEmpty().let { it.take(wholeRows(it.size)) }
 
 /**
  * Why Search offers no request for a missing title, said so a viewer knows where the switch is.
@@ -343,10 +433,13 @@ fun PhoneTyping(onText: (String) -> Unit) {
         if (url != null) {
             app.aurora.tv.ui.components.QrCode(url, Modifier.size(150.dp))
             Gap(h = 8.dp)
-            T("Scan with your phone's camera. Your phone needs the same Wi-Fi as this Fire TV.", Type.caption, maxLines = 3)
-        } else T("This Fire TV is on no home network, so a phone can't reach it.", Type.caption, maxLines = 3)
+            T("Scan with your phone’s camera. Your phone needs the same Wi-Fi as this Fire TV.", Type.caption, maxLines = 3)
+        } else T("This Fire TV is on no home network, so a phone can’t reach it.", Type.caption, maxLines = 3)
         Gap(h = 8.dp)
         app.aurora.tv.ui.components.PillButton("Done", Icons.check, onClick = { on = false }, focusRequester = done)
     }
     LaunchedEffect(Unit) { done.focusSoon() }
 }
+
+/** How many of [n] picks fill rows of three: nine, six or three, never one left over. Fewer than three all show. */
+internal fun wholeRows(n: Int): Int = if (n < 3) n else minOf(9, n - n % 3)

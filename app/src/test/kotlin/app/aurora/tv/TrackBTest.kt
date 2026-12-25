@@ -125,19 +125,18 @@ class TrackBTest {
         listOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.Kids, Tab.MyList, Tab.Settings, Tab.You).forEach { assertEquals(it, it.rail) }
     }
 
-    @Test fun theProfilesPageOpensOnSwitchProfile() {
-        val doors = youDoors(unread = 2, notifications = true, coming = "Lowtide S4:E1, tomorrow", festive = false, adventLine = null)
-        assertEquals(listOf("profile", "inbox", "coming", "lounge"), doors.map { it.key })
-        assertEquals(Route.Profiles, doors.first().route)
-        assertEquals("2 unread.", doors[1].line)
-        assertEquals("Next: Lowtide S4:E1, tomorrow.", doors[2].line)
+    @Test fun theProfilesPageHoldsThreeDoors() {
+        val doors = youDoors(unread = 2, notifications = true, coming = "Lowtide S4:E1, tomorrow", adventLine = null)
+        assertEquals(listOf("inbox", "coming", "lounge"), doors.map { it.key })
+        assertEquals("2 unread.", doors[0].line)
+        assertEquals("Next: Lowtide S4:E1, tomorrow.", doors[1].line)
     }
 
     @Test fun aServerWithoutNotificationsShowsNoDoorForThem() {
-        val doors = youDoors(unread = 0, notifications = false, coming = null, festive = true, adventLine = "Advent: door 12 is ready to open.")
-        assertEquals(listOf("profile", "coming", "lounge"), doors.map { it.key })
-        assertEquals("Advent: door 12 is ready to open.", doors.last().line)
-        assertEquals("New episodes and releases over the next 30 days.", doors[1].line)
+        val doors = youDoors(unread = 0, notifications = false, coming = null, adventLine = "Advent: door 12 is ready.")
+        assertEquals(listOf("coming", "lounge"), doors.map { it.key })
+        assertEquals("Advent: door 12 is ready.", doors.last().line)
+        assertEquals("New episodes and home releases.", doors[0].line)
     }
 
     @Test fun theNextThingOnTheCalendarIsSaidInAFewWords() {
@@ -334,14 +333,14 @@ class TrackBTest {
         // Home is the second item under the profile's row.
         keys(listOf(Key.DirectionUp, Key.DirectionUp, Key.DirectionCenter))
         assertTrue("You is on screen: ${panes()}", "You" in panes())
-        listOf("SWITCH PROFILE", "NOTIFICATIONS", "COMING UP", "THE LOUNGE").forEach { assertEquals("$it is a door", 1, exact(it)) }
-        assertTrue("focus sits on Switch profile: ${focusedLabel()}", focusedLabel().startsWith("Switch profile"))
+        listOf("Notifications", "Coming Up", "The Lounge").forEach { assertEquals("$it is a door", 1, exact(it)) }
+        assertTrue("focus waits on the next face, one press from a switch: ${focusedLabel()}", focusedLabel().startsWith("Sam"))
         snap("222-you")
     }
 
     @Test fun theLoungeIsOneDoorAwayAndBackLandsOnItsDoor() {
         show(Route.Main(Tab.You))
-        rule.onNodeWithText("THE LOUNGE").performClick(); settle(2500)
+        rule.onNodeWithText("The Lounge").performClick(); settle(2500)
         assertTrue("the Lounge opened: ${panes()}", "The Lounge" in panes())
         assertTrue(has("Movie Night"))
         back()
@@ -351,11 +350,11 @@ class TrackBTest {
 
     @Test fun notificationsAndTheCalendarOpenFromTheirDoors() {
         show(Route.Main(Tab.You))
-        rule.onNodeWithText("NOTIFICATIONS").performClick(); settle(2500)
+        rule.onNodeWithText("Notifications").performClick(); settle(2500)
         assertTrue("${panes()}", "Notifications" in panes())
         assertTrue(has("New episode of"))
         back()
-        rule.onNodeWithText("COMING UP").performClick(); settle(2500)
+        rule.onNodeWithText("Coming Up").performClick(); settle(2500)
         assertTrue("${panes()}", "Coming Up" in panes())
         assertTrue(has("Shows you watch"))
     }

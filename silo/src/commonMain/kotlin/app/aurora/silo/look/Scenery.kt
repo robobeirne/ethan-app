@@ -21,8 +21,11 @@ sealed interface Mark {
 /**
  * The scenes behind the looks, painted by hand in code: no picture to download, sharp on every
  * screen, and laid out for the page they are given, wide or tall. The same size gives the same
- * scene each time. What stands behind words stays quiet: the lively parts keep to the top right
- * and the foot.
+ * scene each time.
+ *
+ * Words come first. The page's left side, its middle and the corner where the lock sits hold nothing
+ * but light. What a scene has to show stands in two clear places: the top right, beside the page's
+ * name, and the lower right corner.
  */
 object Scenery {
     fun of(scene: Scene, w: Float, h: Float): List<Mark> = when (scene) {
@@ -45,242 +48,359 @@ object Scenery {
         fun ch(s: Int): Long { val x = (a shr s) and 0xFF; val y = (b shr s) and 0xFF; return (x + (y - x) * t).toLong().coerceIn(0, 255) shl s }
         return 0xFF000000 or ch(16) or ch(8) or ch(0)
     }
+    private fun circle(x: Float, y: Float, r: Float) = "M${n(x - r)},${n(y)} a${n(r)},${n(r)} 0 1,0 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1,0 ${n(-2 * r)},0 Z"
+
+    /** A beam of light from ([x],0) to the foot, leaning by [lean], soft on both sides: its strength runs out towards each edge. */
+    private fun beam(x: Float, wide: Float, lean: Float, h: Float, a: Float, c: Long = 0xFFFFFF): Mark {
+        // The colour runs square across the beam, so its edges fade evenly all the way down.
+        val len = kotlin.math.sqrt(lean * lean + h * h); val nx = h / len; val ny = -lean / len; val across = wide * nx
+        return Mark.Run(x, 0f, x + nx * across, ny * across, listOf(0f to alpha(c, 0f), 0.3f to alpha(c, a * 0.55f), 0.5f to alpha(c, a), 0.7f to alpha(c, a * 0.55f), 1f to alpha(c, 0f)),
+            "M${n(x)},0 L${n(x + wide)},0 L${n(x + wide + lean)},${n(h)} L${n(x + lean)},${n(h)} Z")
+    }
 
     // ------------------------------------------------ grown-ups
 
-    /** Morning on paper: light through a tall window, falling across the page from the right. */
+    /** Morning on paper: light through a tall window, and the shadow of the branch outside it. */
     private fun paper(w: Float, h: Float) = buildList {
-        add(down(h, 0f to 0xFFFBF6EC, 0.55f to 0xFFF5F0E6, 1f to 0xFFEDE4D4))
-        add(Mark.Glow(w * 0.92f, -h * 0.1f, max(w, h) * 0.55f, 0x66FFDFA6))
-        // Four panes, leaning, with the bars of the window between them.
-        val pane = w * 0.085f; val lean = h * 0.55f
-        repeat(4) { i ->
-            val x = w * 0.60f + i * pane * 1.22f
-            val a = 0.42f - i * 0.06f
-            listOf(0f to 0.46f, 0.50f to 0.98f).forEach { (t0, t1) ->
-                fun px(t: Float) = x - lean * t
-                add(Mark.Run(x, 0f, x - lean, h, listOf(0f to alpha(0xFFFFFF, a), 1f to alpha(0xFFFFFF, 0f)), "M${n(px(t0))},${n(h * t0)} L${n(px(t0) + pane)},${n(h * t0)} L${n(px(t1) + pane)},${n(h * t1)} L${n(px(t1))},${n(h * t1)} Z"))
-            }
+        val s = min(w, h) / 540f
+        add(down(h, 0f to 0xFFFCF8EF, 0.55f to 0xFFF6F1E7, 1f to 0xFFF0E8DA))
+        add(Mark.Glow(w * 1.02f, -h * 0.12f, max(w, h) * 0.62f, 0x7AFFDDA0))
+        repeat(4) { i -> add(beam(w * 0.66f + i * w * 0.095f, w * 0.082f, -h * 0.52f, h, 0.62f - i * 0.05f)) }
+        // The shadow keeps to the top right and is as light as pencil.
+        val ink = 0x8A6A3C
+        fun twig(x: Float, y: Float, len: Float, turn: Float, a: Float) {
+            val co = cos(turn); val si = sin(turn)
+            fun p(u: Float, v: Float) = "${n(x + (u * co - v * si) * len)},${n(y + (u * si + v * co) * len)}"
+            add(Mark.Shape("M${p(0f, 0f)} Q${p(0.5f, 0.10f)} ${p(1f, 0.02f)}", alpha(ink.toLong(), a), 1.6f * s))
+            for (k in 0..5) { val u = 0.18f + k * 0.15f; val side = if (k % 2 == 0) 1f else -1f; val b = 0.05f * (1f - (u - 0.5f) * (u - 0.5f) * 3f)
+                add(Mark.Shape("M${p(u, b)} Q${p(u + 0.06f, b + side * 0.17f)} ${p(u + 0.22f, b + side * 0.20f)} Q${p(u + 0.17f, b + side * 0.03f)} ${p(u, b)} Z", alpha(ink.toLong(), a))) }
         }
-        val r = Random(5)
-        repeat(140) { add(Mark.Dot(r.nextFloat() * w, r.nextFloat() * h, 0.4f + r.nextFloat() * 0.6f, alpha(0x8A7350, 0.10f + r.nextFloat() * 0.10f))) }
+        twig(w + 14 * s, -16 * s, 250 * s, 2.62f, 0.10f); twig(w + 10 * s, 58 * s, 190 * s, 2.85f, 0.075f); twig(w - 150 * s, -24 * s, 130 * s, 2.2f, 0.06f)
+        // Dusk along the foot, so a row of cards has something to stand on.
+        add(down(h, 0.82f to 0x00D9C8A6, 1f to 0x3DD9C8A6))
     }
 
-    /** The curtain before the film: heavy folds under a warm light, with a gold hem. */
+    /** The curtain before the film: heavy folds under a warm lamp, and a draped valance with a gold fringe. */
     private fun velvet(w: Float, h: Float) = buildList {
-        add(down(h, 0f to 0xFF3A0E19, 1f to 0xFF16070B))
-        var x = 0f; var i = 0
-        val r = Random(9)
-        // A fold is three strips: the lit edge, the cloth, the deep shadow it throws.
+        val s = min(w, h) / 540f
+        add(down(h, 0f to 0xFF2A0A12, 1f to 0xFF16070B))
+        val r = Random(9); var x = -12f * s
+        // A fold turns from the light into its own shadow like a column: narrow highlight, broad cloth, a deep crease.
         while (x < w) {
-            val fold = 26f + r.nextFloat() * 20f
-            val lit = 0.5f + 0.5f * cos((x / w - 0.62f) * PI.toFloat() * 1.3f)
-            val hi = mix(0xFF4A111F, 0xFF8E2238, lit); val lo = mix(0xFF1B070C, 0xFF3A0C17, lit)
-            add(Mark.Run(x, 0f, x + fold, 0f, listOf(0f to lo, 0.28f to mix(lo, hi, 0.55f), 0.46f to hi, 0.66f to mix(lo, hi, 0.4f), 1f to lo), "M${n(x)},0 L${n(x + fold + 0.5f)},0 L${n(x + fold + 0.5f)},${n(h)} L${n(x)},${n(h)} Z"))
-            x += fold; i++
+            val fold = (34f + r.nextFloat() * 30f) * s; val depth = 0.75f + r.nextFloat() * 0.25f
+            val lit = (1f - kotlin.math.abs((x + fold / 2) / w - 0.80f) * 1.15f).coerceIn(0f, 1f).let { it * it }
+            val hi = mix(0xFF4B1321, 0xFFB23248, lit * depth); val cloth = mix(0xFF300C16, 0xFF701B2C, lit); val crease = mix(0xFF120408, 0xFF24070E, lit)
+            add(Mark.Run(x, 0f, x + fold, 0f, listOf(0f to crease, 0.10f to mix(crease, cloth, 0.6f), 0.26f to mix(cloth, hi, 0.7f), 0.34f to hi, 0.44f to mix(cloth, hi, 0.6f), 0.66f to cloth, 0.86f to mix(crease, cloth, 0.45f), 1f to crease),
+                "M${n(x)},0 L${n(x + fold + 0.6f)},0 L${n(x + fold + 0.6f)},${n(h)} L${n(x)},${n(h)} Z"))
+            x += fold
         }
-        // The light stays up by the rail: the page's words and pictures stand in the dark.
-        add(down(h, 0f to 0x0016070B, 0.16f to 0x4016070B, 0.45f to 0xBF16070B, 1f to 0xF016070B))
-        add(Mark.Run(0f, 0f, w, 0f, listOf(0f to 0x8016070B, 0.08f to 0xB316070B, 0.35f to 0x9916070B, 0.75f to 0x0016070B)))
-        add(Mark.Glow(w * 0.78f, -h * 0.12f, max(w, h) * 0.42f, 0x40FFB45C))
-        // The pelmet: a scalloped edge with a gold cord.
-        val n = max(5, (w / 96f).toInt()); val s = w / n
-        val edge = StringBuilder("M0,0"); val cord = StringBuilder("M0,6")
-        edge.append(" L0,6"); repeat(n) { k -> val seg = " Q${n((k + 0.5f) * s)},24 ${n((k + 1) * s)},6"; edge.append(seg); cord.append(seg) }
-        edge.append(" L${n(w)},0 Z")
-        add(down(18f, 0f to 0xFF2A0910, 1f to 0xFF5E1525, path = edge.toString()))
-        add(Mark.Shape(cord.toString(), 0xB3E9B949, 1.4f))
-        repeat(n + 1) { k -> add(Mark.Dot(k * s, 7f, 2.6f, 0xFFE9B949)) }
+        // The lamp lights the top right. The rest of the cloth hangs in the dark, where the words are.
+        add(down(h, 0f to 0x0016070B, 0.12f to 0x3316070B, 0.40f to 0xB816070B, 0.72f to 0xE616070B, 1f to 0xF216070B))
+        add(Mark.Run(0f, 0f, w, 0f, listOf(0f to 0xD916070B, 0.45f to 0xB816070B, 0.72f to 0x4016070B, 0.88f to 0x0016070B, 1f to 0x2616070B)))
+        add(Mark.Glow(w * 0.86f, -h * 0.06f, max(w, h) * 0.34f, 0x38FFB45C))
+        // The valance: swags that hang from gold rosettes, each a stack of curved pleats, over a fringe.
+        val k = max(3, (w / (188f * s)).toInt()); val b = w / k; val drop = 17f * s; val top = 7f * s
+        fun swag(i: Int, y0: Float, d: Float) = "M${n(i * b)},${n(y0)} Q${n((i + 0.5f) * b)},${n(y0 + 2 * d)} ${n((i + 1) * b)},${n(y0)}"
+        repeat(k) { i ->
+            add(down(top + drop, 0f to 0xFF3C0E19, 0.6f to 0xFF7A1D30, 1f to 0xFF4A1320, path = swag(i, top, drop) + " L${n((i + 1) * b)},0 L${n(i * b)},0 Z"))
+            for (q in 1..4) { val f = q / 5f; add(Mark.Shape(swag(i, top * (1f - f * 0.3f) - (1 - f) * 2 * s, drop * f), if (q % 2 == 0) 0x40E77B86 else 0x66200509, 1.5f * s)) }
+            val fringe = StringBuilder()
+            for (q in 1..21) { val t = q / 22f; val fx = (i + t) * b; val fy = top + 4 * drop * t * (1 - t) ; fringe.append("M${n(fx)},${n(fy)} L${n(fx)},${n(fy + 4.2f * s)} ") }
+            add(Mark.Shape(fringe.toString(), 0xCCB98328, 1.3f * s)); add(Mark.Shape(swag(i, top, drop), 0xFFE9B949, 1.6f * s))
+        }
+        repeat(k + 1) { i -> add(Mark.Dot(i * b, top, 5f * s, 0xFF9A6A1C)); add(Mark.Dot(i * b, top, 3.6f * s, 0xFFE9B949)); add(Mark.Dot(i * b - 1f * s, top - 1.2f * s, 1.3f * s, 0xFFFFF0C4)) }
     }
 
-    /** A street lamp through a venetian blind. */
+    /** A street lamp through a venetian blind: bars of white light that fan out from the lamp and die away on the wall. */
     private fun blinds(w: Float, h: Float) = buildList {
-        add(down(h, 0f to 0xFF0A0A0A, 1f to 0xFF000000))
-        val x0 = w * 0.50f; val slat = 15f; var y = -8f; var k = 0
-        while (y < h * 0.52f) {
-            val fall = 1f - y.coerceAtLeast(0f) / (h * 0.52f)
-            val rise = w * 0.09f
-            add(Mark.Run(x0, 0f, w, 0f, listOf(0f to 0x00FFFFFF, 0.35f to alpha(0xFFFFFF, 0.10f * fall), 0.8f to alpha(0xFFFFFF, 0.24f * fall), 1f to alpha(0xFFFFFF, 0.14f * fall)),
-                "M${n(x0)},${n(y + rise)} L${n(w)},${n(y)} L${n(w)},${n(y + slat * 0.56f)} L${n(x0)},${n(y + rise + slat * 0.56f)} Z"))
-            y += slat; k++
+        add(down(h, 0f to 0xFF0B0B0B, 1f to 0xFF000000))
+        // The lamp stands outside, high on the right. Each gap throws a bar which widens and dims as it goes.
+        val lx = w * 1.95f; val ly = -h * 0.30f; val near = w * 1.0f; val far = w * 0.52f; val bars = 9
+        repeat(bars) { i ->
+            val t = i / (bars - 1f); val a = 0.20f * (1f - t * 0.8f)
+            val y0 = h * (-0.10f + i * 0.050f); val y1 = y0 + h * 0.027f
+            fun at(y: Float, x: Float) = y + (y - ly) / (near - lx) * (x - near)
+            // Three bars of one light, each a little narrower: a soft edge without a blur.
+            for ((grow, share) in listOf(0.40f to 0.25f, 0.14f to 0.35f, -0.12f to 0.40f)) {
+                val g = (y1 - y0) * grow; val ya = y0 - g; val yb = y1 + g
+                add(Mark.Run(far, 0f, near, 0f, listOf(0f to 0x00FFFFFF, 0.42f to alpha(0xFFFFFF, a * share * 0.34f), 0.85f to alpha(0xFFFFFF, a * share), 1f to alpha(0xFFFFFF, a * share * 0.92f)),
+                    "M${n(near)},${n(ya)} L${n(far)},${n(at(ya, far))} L${n(far)},${n(at(yb, far))} L${n(near)},${n(yb)} Z"))
+            }
         }
-        // The cord of the blind, and the frame's shadow.
-        add(Mark.Shape("M${n(w * 0.83f)},0 L${n(w * 0.83f)},${n(h * 0.56f)}", 0xE6000000, 5f))
-        add(Mark.Glow(w * 1.02f, h * 0.02f, max(w, h) * 0.34f, 0x2EFFFFFF))
+        add(Mark.Glow(w * 1.04f, -h * 0.02f, max(w, h) * 0.30f, 0x24FFFFFF))
     }
 
-    /** The last sun over a grid that runs to the horizon. */
+    /** A sign of the last sun, in tubes of light, over a road that runs into the dark. */
     private fun horizon(w: Float, h: Float) = buildList {
-        val sky = h * 0.60f
-        add(down(h, 0f to 0xFF12082B, 0.38f to 0xFF2A0F4F, 0.60f to 0xFF4A1560, 0.602f to 0xFF150A2E, 1f to 0xFF0B051B))
-        val r = Random(21)
-        repeat(70) { add(Mark.Dot(r.nextFloat() * w, r.nextFloat() * sky * 0.7f, 0.5f + r.nextFloat(), alpha(0xFFFFFF, 0.2f + r.nextFloat() * 0.5f))) }
-        val cx = w * 0.80f; val cr = min(w, h) * 0.25f; val cy = sky - cr * 0.42f
-        add(Mark.Glow(cx, cy, cr * 2.1f, 0x59FF5CA8))
-        // The sun, cut by bands which widen as they near the ground.
-        val bands = 9; var top = cy - cr
+        val s = min(w, h) / 540f; val floor = h * 0.905f
+        add(down(h, 0f to 0xFF140A2E, 0.5f to 0xFF150A30, 0.905f to 0xFF1C0C3C, 0.907f to 0xFF140829, 1f to 0xFF0D061F))
+        add(Mark.Glow(w * 0.90f, floor, h * 0.62f, 0x2EFF5CA8)); add(Mark.Glow(w * 0.70f, floor, h * 0.5f, 0x1F3FE0FF))
+        // The sign hangs whole in the clear corner by the page's name.
+        val cx = w - 100f * s; val cy = 44f * s; val cr = 27f * s
+        add(Mark.Glow(cx, cy, cr * 2.6f, 0x3DFF5CA8))
+        fun half(y: Float): Float { val d = (y - cy) / cr; return if (d * d >= 1f) 0f else cr * kotlin.math.sqrt(1f - d * d) }
+        val base = cy + cr * 0.62f; var y0 = cy - cr; val bands = 6
         repeat(bands) { b ->
-            val hgt = cr * 1.42f / bands; val gap = 0.6f + b * 0.85f
-            val y0 = top; val y1 = min(top + hgt - gap, sky)
-            if (y1 > y0) {
-                fun half(y: Float): Float { val d = (y - cy) / cr; return if (d * d >= 1f) 0f else cr * kotlin.math.sqrt(1f - d * d) }
-                val p = StringBuilder(); val steps = 6
-                for (s in 0..steps) { val y = y0 + (y1 - y0) * s / steps; p.append(if (s == 0) "M" else " L").append("${n(cx - half(y))},${n(y)}") }
-                for (s in steps downTo 0) { val y = y0 + (y1 - y0) * s / steps; p.append(" L${n(cx + half(y))},${n(y)}") }
-                add(Mark.Run(0f, cy - cr, 0f, sky, listOf(0f to 0xFFFFD36B, 0.45f to 0xFFFF7A7F, 1f to 0xFFFF3D9A), p.append(" Z").toString()))
-            }
-            top += hgt
+            val hgt = (base - (cy - cr)) / bands; val y1 = y0 + hgt - (0.3f + b * 0.72f) * s
+            val p = StringBuilder(); val steps = 6
+            for (q in 0..steps) { val y = y0 + (y1 - y0) * q / steps; p.append(if (q == 0) "M" else " L").append("${n(cx - half(y))},${n(y)}") }
+            for (q in steps downTo 0) { val y = y0 + (y1 - y0) * q / steps; p.append(" L${n(cx + half(y))},${n(y)}") }
+            add(Mark.Run(0f, cy - cr, 0f, base, listOf(0f to 0xFFFFD98A, 0.45f to 0xFFFF7F8E, 1f to 0xFFFF3D9A), p.append(" Z").toString()))
+            y0 += hgt
         }
-        // The grid.
-        add(Mark.Run(0f, sky, 0f, sky + 3f, listOf(0f to 0xCCFF8AC4, 1f to 0x00FF8AC4), "M0,${n(sky - 1)} L${n(w)},${n(sky - 1)} L${n(w)},${n(sky + 3)} L0,${n(sky + 3)} Z"))
-        val lines = StringBuilder()
-        for (k in -16..16) lines.append("M${n(cx + k * w * 0.028f)},${n(sky)} L${n(cx + k * w * 0.21f)},${n(h)} ")
-        var step = 4f; var y = sky + 4f
-        while (y < h) { lines.append("M0,${n(y)} L${n(w)},${n(y)} "); step *= 1.42f; y += step }
-        add(Mark.Shape(lines.toString(), 0x733FE0FF, 1f))
-        // The whole evening sits behind words and pictures: dusk over it, deepest on the left.
-        add(Mark.Run(0f, 0f, w, 0f, listOf(0f to 0xE60F0722, 0.42f to 0xA60F0722, 1f to 0x590F0722)))
+        // Two tubes under it: glow, colour, then the white-hot gas.
+        fun tube(d: String, c: Long) { add(Mark.Shape(d, alpha(c, 0.10f), 11f * s)); add(Mark.Shape(d, alpha(c, 0.20f), 6f * s)); add(Mark.Shape(d, 0xFF000000 or c, 2.6f * s)); add(Mark.Shape(d, 0xE6FFFFFF, 0.9f * s)) }
+        tube("M${n(cx - 46 * s)},${n(base + 4 * s)} L${n(cx + 46 * s)},${n(base + 4 * s)}", 0x3FE0FF)
+        tube("M${n(cx - 30 * s)},${n(base + 11 * s)} L${n(cx + 30 * s)},${n(base + 11 * s)}", 0xFF5CA8)
+        // The floor: a few lines, brightest far off on the right, gone before they reach the menu.
+        val vx = w * 0.78f; val lines = StringBuilder()
+        for (q in -9..9) lines.append("M${n(vx + q * w * 0.05f)},${n(floor)} L${n(vx + q * w * 0.16f)},${n(h)} ")
+        for (t in listOf(0.10f, 0.28f, 0.58f)) lines.append("M${n(w * 0.12f)},${n(floor + (h - floor) * t)} L${n(w)},${n(floor + (h - floor) * t)} ")
+        add(Mark.Shape(lines.toString(), 0x473FE0FF, 1f))
+        add(Mark.Run(w * 0.10f, 0f, w, 0f, listOf(0f to 0x00FF8AC4, 0.45f to 0x73FF8AC4, 0.8f to 0xE6FF8AC4, 1f to 0xB3FF8AC4), "M${n(w * 0.10f)},${n(floor - 0.8f)} L${n(w)},${n(floor - 0.8f)} L${n(w)},${n(floor + 0.8f)} L${n(w * 0.10f)},${n(floor + 0.8f)} Z"))
+        add(Mark.Run(0f, 0f, w, 0f, listOf(0f to 0xFF150A2E, 0.10f to 0xFF150A2E, 0.42f to 0x80120828, 0.7f to 0x00120828), "M0,${n(floor + 1)} L${n(w)},${n(floor + 1)} L${n(w)},${n(h)} L0,${n(h)} Z"))
     }
 
     // ------------------------------------------------ children
 
-    private fun night(w: Float, h: Float) = buildList {
-        add(down(h, 0f to 0xFF2A1B7A, 0.5f to 0xFF1B2470, 1f to 0xFF0C2A55))
-        add(Mark.Glow(w * 0.86f, h * 0.17f, h * 0.40f, 0x40FF6BD6)); add(Mark.Glow(w * 0.11f, h * 0.9f, h * 0.36f, 0x3340E0D0)); add(Mark.Glow(w * 0.55f, h, h * 0.28f, 0x26FFD23F))
-        val r = Random(4)
-        repeat(46) { add(Mark.Dot(r.nextFloat() * w, r.nextFloat() * h * 0.7f, 0.8f + r.nextFloat() * 1.3f, alpha(0xFFFFFF, 0.25f + r.nextFloat() * 0.5f))) }
-        // A moon with a nightcap's worth of cloud under it.
-        val s = min(w, h) / 540f; val mx = w - 118f * s; val my = 52f * s
-        add(Mark.Glow(mx, my, 96f * s, 0x59FFE9A8)); add(Mark.Dot(mx, my, 34f * s, 0xFFFFE9A8)); add(Mark.Dot(mx - 11f * s, my - 8f * s, 5f * s, 0x40D9A63C)); add(Mark.Dot(mx + 10f * s, my + 9f * s, 7f * s, 0x40D9A63C)); add(Mark.Dot(mx + 13f * s, my - 14f * s, 3.4f * s, 0x40D9A63C))
-        cloud(mx - 46f * s, my + 26f * s, s, 0xFFB9B2F5); cloud(mx + 34f * s, my + 34f * s, s * 0.7f, 0xFF8F87E0)
-        cloud(w * 0.42f, h * 0.05f, s * 0.6f, 0x59B9B2F5)
+    /** Stars that keep out of the way: only in the clear band beside the page's name, thinning out towards the words. */
+    private fun MutableList<Mark>.starband(w: Float, h: Float, count: Int, seed: Int, s: Float, foot: Float) {
+        val r = Random(seed)
+        repeat(count) {
+            val t = kotlin.math.sqrt(r.nextFloat()); val x = w * (0.50f + 0.49f * t); val y = r.nextFloat() * r.nextFloat() * foot + 5 * s
+            add(Mark.Dot(x, y, (0.6f + r.nextFloat() * 1.1f) * s, alpha(0xFFFFFF, 0.25f + r.nextFloat() * 0.6f)))
+        }
     }
 
-    private fun MutableList<Mark>.cloud(x: Float, y: Float, s: Float, c: Long) {
-        add(Mark.Shape("M${n(x - 34 * s)},${n(y + 10 * s)} q${n(-10 * s)},${n(-16 * s)} ${n(10 * s)},${n(-16 * s)} q${n(6 * s)},${n(-18 * s)} ${n(24 * s)},${n(-9 * s)} q${n(20 * s)},${n(-10 * s)} ${n(24 * s)},${n(9 * s)} q${n(20 * s)},${n(1 * s)} ${n(10 * s)},${n(16 * s)} Z", c))
+    private fun night(w: Float, h: Float) = buildList {
+        val s = min(w, h) / 540f
+        add(down(h, 0f to 0xFF2A1B7A, 0.5f to 0xFF1B2470, 1f to 0xFF0E2C5A))
+        add(Mark.Glow(w * 0.88f, h * 0.10f, h * 0.44f, 0x3DFF6BD6)); add(Mark.Glow(w * 0.62f, h * 1.02f, h * 0.5f, 0x2640E0D0))
+        starband(w, h, 34, 4, s, 104 * s)
+        listOf(0.61f to 30f, 0.735f to 60f, 0.965f to 22f).forEach { (x, y) -> spark(w * x, y * s, 5f * s, 0xE6FFF3C4) }
+        // Hills asleep, one behind the other, with one window still lit.
+        hill(w, h, 0.40f, 66 * s, 30 * s, 0xFF1D2F74); hill(w, h, 0.62f, 40 * s, 52 * s, 0xFF17265F)
+        val hx = w - 66 * s; val hy = h - 50 * s
+        add(Mark.Glow(hx, hy + 4 * s, 46 * s, 0x33FFD23F))
+        add(Mark.Shape("M${n(hx - 15 * s)},${n(hy + 22 * s)} L${n(hx - 15 * s)},${n(hy)} L${n(hx - 20 * s)},${n(hy)} L${n(hx)},${n(hy - 17 * s)} L${n(hx + 20 * s)},${n(hy)} L${n(hx + 15 * s)},${n(hy)} L${n(hx + 15 * s)},${n(hy + 22 * s)} Z M${n(hx + 7 * s)},${n(hy - 9 * s)} l0,${n(-8 * s)} l${n(5 * s)},0 l0,${n(12 * s)} Z", 0xFF0F1B49))
+        add(Mark.Shape("M${n(hx - 5 * s)},${n(hy + 3 * s)} l${n(10 * s)},0 l0,${n(10 * s)} l${n(-10 * s)},0 Z", 0xFFFFDF7A)); add(Mark.Shape("M${n(hx)},${n(hy + 3 * s)} l0,${n(10 * s)} M${n(hx - 5 * s)},${n(hy + 8 * s)} l${n(10 * s)},0", 0xFF0F1B49, 1.2f * s))
+        hill(w, h, 0.86f, 24 * s, 28 * s, 0xFF111F52)
+        // The moon, asleep behind its cloud.
+        val mx = w - 112f * s; val my = 56f * s; val mr = 35f * s
+        add(Mark.Glow(mx, my, 104f * s, 0x59FFE9A8)); add(Mark.Run(mx - mr, my - mr, mx + mr, my + mr, listOf(0f to 0xFFFFF6D2, 1f to 0xFFFFD97F), circle(mx, my, mr)))
+        add(Mark.Dot(mx + 14f * s, my - 17f * s, 4.4f * s, 0x33D9A63C)); add(Mark.Dot(mx + 22f * s, my + 2f * s, 3f * s, 0x33D9A63C))
+        add(Mark.Shape("M${n(mx - 19 * s)},${n(my - 3 * s)} q${n(6 * s)},${n(6 * s)} ${n(12 * s)},0 M${n(mx + 3 * s)},${n(my - 3 * s)} q${n(6 * s)},${n(6 * s)} ${n(12 * s)},0", 0xFF9A6B1F, 2.2f * s))
+        add(Mark.Shape("M${n(mx - 7 * s)},${n(my + 10 * s)} q${n(5 * s)},${n(5 * s)} ${n(10 * s)},0", 0xFF9A6B1F, 2f * s))
+        add(Mark.Dot(mx - 20 * s, my + 7 * s, 4.2f * s, 0x59FF9A7A)); add(Mark.Dot(mx + 17 * s, my + 7 * s, 4.2f * s, 0x59FF9A7A))
+        cloud(mx - 46f * s, my + 32f * s, 0.95f * s, 0xFFC9C3FA, 0xFF9A93E6); cloud(mx + 40f * s, my + 36f * s, 0.62f * s, 0xFFA9A2EE, 0xFF7F78D8)
+        cloud(w * 0.66f, 30 * s, 0.42f * s, 0x66C9C3FA, 0x409A93E6)
+    }
+
+    private fun MutableList<Mark>.spark(x: Float, y: Float, t: Float, c: Long) =
+        add(Mark.Shape("M${n(x)},${n(y - t)} Q${n(x)},${n(y)} ${n(x + t)},${n(y)} Q${n(x)},${n(y)} ${n(x)},${n(y + t)} Q${n(x)},${n(y)} ${n(x - t)},${n(y)} Q${n(x)},${n(y)} ${n(x)},${n(y - t)} Z", c))
+
+    /** A long low hill along the foot, highest near the right edge and gone by [from] of the way across. */
+    private fun MutableList<Mark>.hill(w: Float, h: Float, from: Float, high: Float, dip: Float, c: Long) =
+        add(Mark.Shape("M${n(w * from)},${n(h)} C${n(w * (from + (1 - from) * 0.35f))},${n(h)} ${n(w * (from + (1 - from) * 0.45f))},${n(h - high)} ${n(w * (from + (1 - from) * 0.72f))},${n(h - high)} C${n(w * (from + (1 - from) * 0.88f))},${n(h - high)} ${n(w * (from + (1 - from) * 0.94f))},${n(h - dip)} ${n(w)},${n(h - dip)} L${n(w)},${n(h)} Z", c))
+
+    /** A cloud of five puffs on a flat foot, lit from above. */
+    private fun MutableList<Mark>.cloud(x: Float, y: Float, s: Float, top: Long, foot: Long) {
+        val d = StringBuilder("M${n(x - 40 * s)},${n(y + 14 * s)} ")
+        d.append("a${n(12 * s)},${n(12 * s)} 0 0,1 ${n(2 * s)},${n(-23 * s)} a${n(15 * s)},${n(15 * s)} 0 0,1 ${n(24 * s)},${n(-12 * s)} a${n(19 * s)},${n(19 * s)} 0 0,1 ${n(33 * s)},${n(6 * s)} a${n(13 * s)},${n(13 * s)} 0 0,1 ${n(17 * s)},${n(14 * s)} a${n(8 * s)},${n(8 * s)} 0 0,1 ${n(-2 * s)},${n(15 * s)} Z")
+        add(Mark.Run(0f, y - 26 * s, 0f, y + 16 * s, listOf(0f to top, 0.45f to top, 1f to foot), d.toString()))
     }
 
     private fun sea(w: Float, h: Float) = buildList {
         val s = min(w, h) / 540f
-        add(down(h, 0f to 0xFF1787C2, 0.30f to 0xFF0C5C93, 0.72f to 0xFF07395F, 1f to 0xFF052B49))
-        // Light from the surface.
-        repeat(6) { i ->
-            val x = w * (0.08f + i * 0.17f); val ww = (26f + (i * 37 % 40)) * s
-            add(down(h * 0.75f, 0f to alpha(0xFFFFFF, 0.17f), 1f to 0x00FFFFFF, path = "M${n(x)},0 L${n(x + ww)},0 L${n(x + ww * 2.1f - 70 * s)},${n(h * 0.75f)} L${n(x - 90 * s)},${n(h * 0.75f)} Z"))
+        add(down(h, 0f to 0xFF1A86BD, 0.24f to 0xFF0E6297, 0.62f to 0xFF08406A, 1f to 0xFF052B49))
+        // Light from the surface: soft beams, all from one sun, gone by half way down.
+        repeat(5) { i -> val x = w * (0.40f + i * 0.13f); add(beam(x, (70f + (i * 53 % 60)) * s, -120f * s - i * 10 * s, h, 0.20f - 0.015f * i, 0xCFF3FF)) }
+        add(down(h, 0f to 0x00000000, 0.05f to 0x0008406A, 0.30f to 0x9908406A, 0.55f to 0xFF08406A, 0.75f to 0xFF073658, 1f to 0xFF052B49))
+        // Rocks far off, then the sand, then the reef: three depths, all in the lower right.
+        hill(w, h, 0.42f, 74 * s, 46 * s, 0xFF0A3F66); hill(w, h, 0.30f, 26 * s, 34 * s, 0xFF0F4F78)
+        fun weed(x: Float, t: Float, c: Long, wide: Float) {
+            // A ribbon that thins to its tip.
+            val a = 9 * s
+            add(Mark.Shape("M${n(x - wide)},${n(h)} C${n(x - wide - a)},${n(h - t * 0.35f)} ${n(x + a)},${n(h - t * 0.6f)} ${n(x)},${n(h - t)} C${n(x + a * 1.9f)},${n(h - t * 0.55f)} ${n(x + wide - a)},${n(h - t * 0.35f)} ${n(x + wide)},${n(h)} Z", c))
         }
+        weed(w - 84 * s, 74 * s, 0xFF11705F, 6 * s); weed(w - 20 * s, 112 * s, 0xFF15806B, 7 * s); weed(w - 40 * s, 86 * s, 0xFF1E9C82, 6 * s); weed(w - 66 * s, 50 * s, 0xFF1E9C82, 5 * s)
+        coral(w - 128 * s, h + 2 * s, 46 * s, 0xFFD9604F); coral(w - 158 * s, h + 4 * s, 28 * s, 0xFFB04C72)
+        // Bubbles rise from the fish, never across the words.
         val r = Random(14)
-        repeat(26) { val b = (2f + r.nextFloat() * 7f) * s; val x = r.nextFloat() * w; val y = r.nextFloat() * h; add(Mark.Dot(x, y, b, 0x24FFFFFF)); add(Mark.Dot(x - b * 0.3f, y - b * 0.35f, b * 0.24f, 0xA6FFFFFF)) }
-        // The floor, its weed and its coral.
-        add(Mark.Shape("M0,${n(h)} L0,${n(h - 26 * s)} Q${n(w * 0.2f)},${n(h - 54 * s)} ${n(w * 0.45f)},${n(h - 24 * s)} T${n(w)},${n(h - 34 * s)} L${n(w)},${n(h)} Z", 0xFF0F4A72))
-        fun weed(x: Float, t: Float, c: Long) { add(Mark.Shape("M${n(x)},${n(h)} q${n(-14 * s)},${n(-t * 0.3f)} 0,${n(-t * 0.5f)} t0,${n(-t * 0.5f)}", c, 7f * s)) }
-        weed(w - 40 * s, 120 * s, 0xFF1E9C82); weed(w - 62 * s, 82 * s, 0xFF2BBF9A); weed(w - 20 * s, 70 * s, 0xFF17806B); weed(26 * s, 84 * s, 0xFF1E9C82)
-        listOf(-22f, 0f, 20f).forEachIndexed { i, dx -> add(Mark.Shape("M${n(w - 120 * s)},${n(h)} q${n(dx * 0.3f * s)},${n(-26 * s)} ${n(dx * s)},${n(-(44f + i * 9) * s)}", 0xFFFF7F6B, 9f * s)) }
-        fish(w - 128 * s, 46 * s, 1.0f * s, 0xFFFF9B54, 0xFFFFE066); fish(w - 230 * s, 72 * s, 0.55f * s, 0xFFFF8FB8, 0xFFFFD3E4); fish(w - 262 * s, 40 * s, 0.42f * s, 0xFF7CF0D0, 0xFFD6FFF3)
+        repeat(9) { i -> val b = (1.6f + r.nextFloat() * 3.4f) * s; val x = w - 196 * s - r.nextFloat() * 22 * s; val y = 12 * s + i * 7.5f * s
+            add(Mark.Shape(circle(x, y, b), 0x8CFFFFFF, 0.9f * s)); add(Mark.Dot(x - b * 0.3f, y - b * 0.35f, b * 0.26f, 0xCCFFFFFF)) }
+        fish(w - 116 * s, 62 * s, 0.98f * s, 0xFFFFB05E, 0xFFF27B3C, 0xFFFFE9A6); fish(w - 262 * s, 74 * s, 0.44f * s, 0xFFFF9CC1, 0xFFE9669A, 0xFFFFD3E4); fish(w - 306 * s, 50 * s, 0.34f * s, 0xFF9CF6DE, 0xFF4CCBAA, 0xFFD6FFF3)
     }
 
-    private fun MutableList<Mark>.fish(x: Float, y: Float, s: Float, body: Long, fin: Long) {
-        add(Mark.Shape("M${n(x + 40 * s)},${n(y)} L${n(x + 66 * s)},${n(y - 20 * s)} Q${n(x + 58 * s)},${n(y)} ${n(x + 66 * s)},${n(y + 20 * s)} Z", fin))
-        add(Mark.Shape("M${n(x - 6 * s)},${n(y - 22 * s)} Q${n(x + 12 * s)},${n(y - 42 * s)} ${n(x + 26 * s)},${n(y - 16 * s)} Z", fin))
-        add(Mark.Shape("M${n(x - 46 * s)},${n(y)} Q${n(x - 6 * s)},${n(y - 42 * s)} ${n(x + 46 * s)},${n(y)} Q${n(x - 6 * s)},${n(y + 42 * s)} ${n(x - 46 * s)},${n(y)} Z", body))
-        add(Mark.Shape("M${n(x - 2 * s)},${n(y - 21 * s)} q${n(14 * s)},${n(21 * s)} 0,${n(42 * s)}", fin, 6f * s))
-        add(Mark.Dot(x - 24 * s, y - 6 * s, 6.4f * s, 0xFFFFFFFF)); add(Mark.Dot(x - 25.5f * s, y - 6 * s, 3.4f * s, 0xFF0B2A40))
-        add(Mark.Shape("M${n(x - 36 * s)},${n(y + 7 * s)} q${n(6 * s)},${n(6 * s)} ${n(12 * s)},${n(3 * s)}", 0xFF0B2A40, 2f * s))
+    /** A branching coral, [t] tall, from its root. */
+    private fun MutableList<Mark>.coral(x: Float, y: Float, t: Float, c: Long) {
+        fun b(x0: Float, y0: Float, x1: Float, y1: Float, wide: Float) = add(Mark.Shape("M${n(x + x0 * t)},${n(y - y0 * t)} Q${n(x + x0 * t)},${n(y - (y0 + (y1 - y0) * 0.6f) * t)} ${n(x + x1 * t)},${n(y - y1 * t)}", c, wide * t))
+        b(0f, 0f, 0.05f, 1.0f, 0.17f); b(0f, 0.15f, -0.48f, 0.80f, 0.15f); b(0.02f, 0.28f, 0.46f, 0.88f, 0.14f); b(-0.24f, 0.40f, -0.22f, 0.94f, 0.12f); b(0.26f, 0.45f, 0.72f, 0.60f, 0.12f)
+    }
+
+    private fun MutableList<Mark>.fish(x: Float, y: Float, s: Float, lit: Long, body: Long, fin: Long) {
+        // Tail, back fin and belly fin first, then the body over their roots.
+        add(Mark.Shape("M${n(x + 34 * s)},${n(y)} C${n(x + 48 * s)},${n(y - 8 * s)} ${n(x + 56 * s)},${n(y - 26 * s)} ${n(x + 72 * s)},${n(y - 24 * s)} C${n(x + 64 * s)},${n(y - 8 * s)} ${n(x + 64 * s)},${n(y + 8 * s)} ${n(x + 72 * s)},${n(y + 24 * s)} C${n(x + 56 * s)},${n(y + 26 * s)} ${n(x + 48 * s)},${n(y + 8 * s)} ${n(x + 34 * s)},${n(y)} Z", fin))
+        add(Mark.Shape("M${n(x - 12 * s)},${n(y - 20 * s)} C${n(x)},${n(y - 42 * s)} ${n(x + 20 * s)},${n(y - 38 * s)} ${n(x + 28 * s)},${n(y - 12 * s)} Z", fin))
+        add(Mark.Shape("M${n(x - 4 * s)},${n(y + 20 * s)} C${n(x + 4 * s)},${n(y + 36 * s)} ${n(x + 18 * s)},${n(y + 32 * s)} ${n(x + 20 * s)},${n(y + 14 * s)} Z", fin))
+        add(Mark.Run(0f, y - 26 * s, 0f, y + 26 * s, listOf(0f to lit, 0.45f to lit, 1f to body), "M${n(x - 46 * s)},${n(y + 2 * s)} C${n(x - 38 * s)},${n(y - 26 * s)} ${n(x + 12 * s)},${n(y - 36 * s)} ${n(x + 44 * s)},${n(y)} C${n(x + 12 * s)},${n(y + 36 * s)} ${n(x - 38 * s)},${n(y + 28 * s)} ${n(x - 46 * s)},${n(y + 2 * s)} Z"))
+        add(Mark.Shape("M${n(x - 8 * s)},${n(y - 24.5f * s)} C${n(x + 3 * s)},${n(y - 10 * s)} ${n(x + 3 * s)},${n(y + 12 * s)} ${n(x - 8 * s)},${n(y + 24.5f * s)} C${n(x - 1 * s)},${n(y + 25.5f * s)} ${n(x + 3 * s)},${n(y + 24.5f * s)} ${n(x + 7 * s)},${n(y + 23 * s)} C${n(x + 15 * s)},${n(y + 10 * s)} ${n(x + 15 * s)},${n(y - 10 * s)} ${n(x + 7 * s)},${n(y - 23 * s)} C${n(x + 3 * s)},${n(y - 24.5f * s)} ${n(x - 1 * s)},${n(y - 25.5f * s)} ${n(x - 8 * s)},${n(y - 24.5f * s)} Z", fin))
+        add(Mark.Shape("M${n(x + 13 * s)},${n(y - 2 * s)} q${n(12 * s)},${n(3 * s)} ${n(10 * s)},${n(11 * s)} q${n(-9 * s)},0 ${n(-10 * s)},${n(-11 * s)} Z", fin))
+        add(Mark.Dot(x - 25 * s, y - 5 * s, 6.6f * s, 0xFFFFFFFF)); add(Mark.Dot(x - 26.5f * s, y - 5 * s, 3.9f * s, 0xFF0B2A40)); add(Mark.Dot(x - 28f * s, y - 6.8f * s, 1.4f * s, 0xFFFFFFFF))
+        add(Mark.Shape("M${n(x - 40 * s)},${n(y + 8 * s)} q${n(5 * s)},${n(6 * s)} ${n(12 * s)},${n(3 * s)}", 0xFF0B2A40, 2.2f * s))
+        add(Mark.Dot(x - 18 * s, y + 7 * s, 3.6f * s, 0x4DFF5D73))
     }
 
     private fun space(w: Float, h: Float) = buildList {
         val s = min(w, h) / 540f
-        add(down(h, 0f to 0xFF1D1352, 0.5f to 0xFF0F0D38, 1f to 0xFF0A0924))
-        add(Mark.Glow(w * 0.7f, h * 0.02f, h * 0.55f, 0x40A64DFF)); add(Mark.Glow(w * 0.12f, h * 0.8f, h * 0.5f, 0x332F7BFF))
-        val r = Random(33)
-        repeat(120) { add(Mark.Dot(r.nextFloat() * w, r.nextFloat() * h, (0.5f + r.nextFloat() * 1.3f) * s, alpha(0xFFFFFF, 0.25f + r.nextFloat() * 0.65f))) }
-        repeat(7) { val x = r.nextFloat() * w; val y = r.nextFloat() * h * 0.6f; val t = (4f + r.nextFloat() * 4f) * s
-            add(Mark.Shape("M${n(x)},${n(y - t)} Q${n(x)},${n(y)} ${n(x + t)},${n(y)} Q${n(x)},${n(y)} ${n(x)},${n(y + t)} Q${n(x)},${n(y)} ${n(x - t)},${n(y)} Q${n(x)},${n(y)} ${n(x)},${n(y - t)} Z", 0xE6FFF3C4)) }
-        // A ringed planet, its small moon, and the ground of another.
-        val px = w - 250 * s; val py = 50 * s
-        add(Mark.Run(px - 30 * s, py - 30 * s, px + 30 * s, py + 30 * s, listOf(0f to 0xFFFFB067, 1f to 0xFFE0567A), circle(px, py, 28 * s)))
-        add(Mark.Shape("M${n(px - 52 * s)},${n(py + 15 * s)} Q${n(px - 6 * s)},${n(py + 24 * s)} ${n(px + 52 * s)},${n(py - 15 * s)}", 0xFFFFE1A8, 5f * s))
-        add(Mark.Dot(px + 74 * s, py + 28 * s, 7 * s, 0xFFB9C7FF))
-        val gx = w + 10 * s; val gy = h + 60 * s
-        add(Mark.Run(gx - 150 * s, gy - 150 * s, gx, gy, listOf(0f to 0xFF5D4BD6, 1f to 0xFF2A1F80), circle(gx, gy, 160 * s)))
-        add(Mark.Dot(gx - 86 * s, gy - 96 * s, 16 * s, 0x590C0B2B)); add(Mark.Dot(gx - 40 * s, gy - 122 * s, 9 * s, 0x590C0B2B)); add(Mark.Dot(gx - 118 * s, gy - 62 * s, 7 * s, 0x590C0B2B))
-        rocket(w - 108 * s, 48 * s, s)
+        add(down(h, 0f to 0xFF0B1326, 0.5f to 0xFF070B14, 1f to 0xFF060A12))
+        // Two clouds of gas give the dark its colour. The stars keep to the clear band.
+        add(Mark.Glow(w * 0.80f, h * 0.02f, h * 0.60f, 0x3D1FA5A0)); add(Mark.Glow(w * 0.98f, h * 0.16f, h * 0.42f, 0x33FF6A4D)); add(Mark.Glow(w * 0.56f, -h * 0.04f, h * 0.34f, 0x2B4E6BFF))
+        starband(w, h, 78, 33, s, 108 * s)
+        spark(w * 0.60f, 34 * s, 6f * s, 0xE6FFF3C4); spark(w * 0.965f, 92 * s, 5f * s, 0xE6CFF7FF); spark(w * 0.70f, 84 * s, 4f * s, 0xCCFFFFFF)
+        // The planet, with its ring passing behind it and then in front.
+        val px = w - 252 * s; val py = 58 * s; val pr = 27 * s; val tilt = -20f
+        fun ring(rx: Float, ry: Float, front: Boolean): String {
+            val a = tilt * PI.toFloat() / 180f; val dx = rx * cos(a); val dy = rx * sin(a)
+            // Half of an ellipse, from its left end to its right: over the top behind, under the foot in front.
+            return "M${n(px - dx)},${n(py - dy)} A${n(rx)},${n(ry)} ${n(tilt)} 0,${if (front) 0 else 1} ${n(px + dx)},${n(py + dy)}"
+        }
+        fun rings(front: Boolean) { add(Mark.Shape(ring(52 * s, 13 * s, front), if (front) 0xFFFFE3B0 else 0xFFA9855E, 5f * s)); add(Mark.Shape(ring(45 * s, 10.4f * s, front), if (front) 0xFFE9A86C else 0xFF7F5C46, 2f * s)) }
+        add(Mark.Glow(px, py, 62 * s, 0x33FF9A6B)); rings(front = false)
+        add(Mark.Run(px - pr * 0.8f, py - pr, px + pr * 0.8f, py + pr, listOf(0f to 0xFFFFD08A, 0.45f to 0xFFFF9361, 1f to 0xFF9C3A55), circle(px, py, pr)))
+        // Its bands of cloud, bent round it.
+        listOf(-10f to 22f, 3f to 24f).forEach { (dy, half) -> add(Mark.Shape("M${n(px - half * s)},${n(py + (dy + 4) * s)} Q${n(px)},${n(py + (dy + 8) * s)} ${n(px + half * s)},${n(py + (dy - 8) * s)}", 0x40FFE9C9, 3.4f * s)) }
+        rings(front = true)
+        add(Mark.Run(px + 58 * s, py + 24 * s, px + 74 * s, py + 40 * s, listOf(0f to 0xFFE6ECFF, 1f to 0xFF7E8FC4), circle(px + 66 * s, py + 32 * s, 7 * s)))
+        // The edge of a new world along the foot: dark ground under a thin line of air.
+        val wr = max(w, h) * 1.25f; val wx = w * 0.88f; val wy = h - 40 * s + wr
+        add(Mark.Glow(wx, wy - wr + 8 * s, w * 0.40f, 0x3338D6C8))
+        add(Mark.Run(wx, wy - wr, wx, wy - wr + 60 * s, listOf(0f to 0xFF123A4A, 1f to 0xFF071019), circle(wx, wy, wr)))
+        fun air(wide: Float, c: Long) { val a = 0.40f; add(Mark.Shape("M${n(wx - wr * sin(a))},${n(wy - wr * cos(a))} A${n(wr)},${n(wr)} 0 0,1 ${n(wx + wr * sin(a))},${n(wy - wr * cos(a))}", c, wide * s)) }
+        air(9f, 0x1F6CF0E4); air(4f, 0x476CF0E4); air(1.4f, 0xD9C9FFF8)
+        listOf(Triple(150f, 26f, 15f), Triple(78f, 20f, 9f), Triple(206f, 33f, 8f)).forEach { (dx, dy, rr) -> add(Mark.Shape("M${n(w - (dx + rr) * s)},${n(h - 40 * s + dy * s)} a${n(rr * s)},${n(rr * 0.32f * s)} 0 1,0 ${n(2 * rr * s)},0 a${n(rr * s)},${n(rr * 0.32f * s)} 0 1,0 ${n(-2 * rr * s)},0 Z", 0x59050B12)) }
+        rocket(w - 96 * s, 58 * s, 0.94f * s)
     }
-
-    private fun circle(x: Float, y: Float, r: Float) = "M${n(x - r)},${n(y)} a${n(r)},${n(r)} 0 1,0 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1,0 ${n(-2 * r)},0 Z"
 
     /** A rocket on its way up and to the right. */
     private fun MutableList<Mark>.rocket(cx: Float, cy: Float, s: Float) {
-        val a = PI.toFloat() * 0.28f; val co = cos(a) * s; val si = sin(a) * s
+        val a = PI.toFloat() * 0.27f; val co = cos(a) * s; val si = sin(a) * s
         // Points are written for a rocket that stands upright, then leaned.
         fun p(x: Float, y: Float) = "${n(cx + x * co - y * si)},${n(cy + x * si + y * co)}"
-        add(Mark.Shape("M${p(-7f, 26f)} Q${p(-9f, 46f)} ${p(0f, 60f)} Q${p(9f, 46f)} ${p(7f, 26f)} Z", 0xFFFFB23F))
-        add(Mark.Shape("M${p(-4f, 26f)} Q${p(-4f, 38f)} ${p(0f, 47f)} Q${p(4f, 38f)} ${p(4f, 26f)} Z", 0xFFFFF0A8))
-        add(Mark.Shape("M${p(-12f, 4f)} Q${p(-26f, 14f)} ${p(-22f, 30f)} L${p(-9f, 22f)} Z M${p(12f, 4f)} Q${p(26f, 14f)} ${p(22f, 30f)} L${p(9f, 22f)} Z", 0xFFFF5D73))
-        add(Mark.Shape("M${p(0f, -40f)} Q${p(20f, -14f)} ${p(11f, 26f)} L${p(-11f, 26f)} Q${p(-20f, -14f)} ${p(0f, -40f)} Z", 0xFFF4F2FF))
-        add(Mark.Shape("M${p(0f, -40f)} Q${p(10f, -27f)} ${p(13f, -15f)} Q${p(0f, -20f)} ${p(-13f, -15f)} Q${p(-10f, -27f)} ${p(0f, -40f)} Z", 0xFFFF5D73))
-        val wx = cx + 3f * si; val wy = cy - 3f * co
-        add(Mark.Dot(wx, wy, 7.5f * s, 0xFF39347F)); add(Mark.Dot(wx, wy, 5.4f * s, 0xFF7FDBFF))
+        fun across(path: String, vararg st: Pair<Float, Long>) = add(Mark.Run(cx - 16 * co, cy - 16 * si, cx + 16 * co, cy + 16 * si, st.toList(), path))
+        add(Mark.Glow(cx - 48 * si, cy + 48 * co, 34 * s, 0x59FF9A3D))
+        add(Mark.Shape("M${p(-7f, 27f)} C${p(-13f, 42f)} ${p(-4f, 48f)} ${p(0f, 66f)} C${p(4f, 48f)} ${p(13f, 42f)} ${p(7f, 27f)} Z", 0xFFFF9A3D))
+        add(Mark.Shape("M${p(-4f, 27f)} C${p(-7f, 37f)} ${p(-2f, 41f)} ${p(0f, 52f)} C${p(2f, 41f)} ${p(7f, 37f)} ${p(4f, 27f)} Z", 0xFFFFF0A8))
+        across("M${p(-12f, 6f)} C${p(-24f, 12f)} ${p(-27f, 24f)} ${p(-22f, 36f)} C${p(-18f, 28f)} ${p(-14f, 25f)} ${p(-9f, 24f)} Z M${p(12f, 6f)} C${p(24f, 12f)} ${p(27f, 24f)} ${p(22f, 36f)} C${p(18f, 28f)} ${p(14f, 25f)} ${p(9f, 24f)} Z", 0f to 0xFFFF7A86, 1f to 0xFFD93A56)
+        across("M${p(0f, -42f)} C${p(14f, -28f)} ${p(18f, -4f)} ${p(10f, 26f)} L${p(-10f, 26f)} C${p(-18f, -4f)} ${p(-14f, -28f)} ${p(0f, -42f)} Z", 0f to 0xFFFFFFFF, 0.5f to 0xFFF1F3FF, 1f to 0xFFB6BFE4)
+        across("M${p(0f, -42f)} C${p(8f, -34f)} ${p(12f, -26f)} ${p(13.4f, -17f)} Q${p(0f, -22f)} ${p(-13.4f, -17f)} C${p(-12f, -26f)} ${p(-8f, -34f)} ${p(0f, -42f)} Z", 0f to 0xFFFF7A86, 1f to 0xFFD93A56)
+        add(Mark.Shape("M${p(-10.5f, 23f)} L${p(10.5f, 23f)}", 0xFFFF5D73, 3.4f * s))
+        val wx = cx + 4f * si; val wy = cy - 4f * co
+        add(Mark.Dot(wx, wy, 8f * s, 0xFF8792C4)); add(Mark.Dot(wx, wy, 6f * s, 0xFF17436B)); add(Mark.Dot(wx - 1.6f * s, wy - 1.8f * s, 2.4f * s, 0xFF9BE8FF))
     }
 
     private fun jungle(w: Float, h: Float) = buildList {
         val s = min(w, h) / 540f
-        add(down(h, 0f to 0xFF2A8A57, 0.32f to 0xFF14593F, 1f to 0xFF08301F))
-        add(Mark.Glow(w * 0.62f, -h * 0.05f, h * 0.62f, 0x80FFE27A))
-        // Hills of leaves far off, then the big ones close by.
-        add(Mark.Shape("M0,${n(h * 0.30f)} Q${n(w * 0.12f)},${n(h * 0.16f)} ${n(w * 0.27f)},${n(h * 0.27f)} T${n(w * 0.55f)},${n(h * 0.24f)} T${n(w * 0.8f)},${n(h * 0.26f)} T${n(w)},${n(h * 0.2f)} L${n(w)},${n(h)} L0,${n(h)} Z", 0x6B0B4630))
-        add(Mark.Shape("M0,${n(h * 0.52f)} Q${n(w * 0.18f)},${n(h * 0.38f)} ${n(w * 0.38f)},${n(h * 0.5f)} T${n(w * 0.75f)},${n(h * 0.46f)} T${n(w)},${n(h * 0.5f)} L${n(w)},${n(h)} L0,${n(h)} Z", 0x8008301F))
-        leaf(w + 6 * s, h + 4 * s, 170 * s, -2.35f, 0xFF1F8F58, 0xFF56C27F); leaf(w + 10 * s, h - 40 * s, 130 * s, -2.9f, 0xFF176F45, 0xFF3FA76B); leaf(w - 70 * s, h + 14 * s, 120 * s, -1.8f, 0xFF2AA867, 0xFF7ADB9E)
-        leaf(-8 * s, h + 6 * s, 120 * s, -0.85f, 0xFF1F8F58, 0xFF56C27F); leaf(30 * s, h + 14 * s, 92 * s, -1.3f, 0xFF176F45, 0xFF3FA76B)
-        leaf(w + 8 * s, -12 * s, 150 * s, 2.55f, 0xFF1C7F4F, 0xFF4DB878); leaf(w - 60 * s, -16 * s, 92 * s, 2.0f, 0xFF27A063, 0xFF74D69A)
-        // Vines from the top.
-        listOf(0.44f to 62f, 0.47f to 38f, 0.93f to 118f).forEach { (x, t) -> add(Mark.Shape("M${n(w * x)},0 q${n(10 * s)},${n(t * 0.5f * s)} 0,${n(t * s)}", 0xFF3FA76B, 3.4f * s)); add(Mark.Dot(w * x, t * s, 5 * s, 0xFF7ADB9E)) }
-        parrot(w - 178 * s, 50 * s, s)
+        add(down(h, 0f to 0xFF1F7A52, 0.30f to 0xFF115039, 0.7f to 0xFF0A3626, 1f to 0xFF07281B))
+        add(Mark.Glow(w * 0.74f, -h * 0.06f, h * 0.60f, 0x75FFE27A))
+        repeat(3) { i -> add(beam(w * (0.66f + i * 0.10f), 60 * s, -190 * s, h, 0.16f - i * 0.03f, 0xFFF0B0)) }
+        // Three walls of forest, each paler and further off than the next, with the mist between them.
+        canopy(w, h * 0.30f, h, 13, 30 * s, 0x5C1B6B4A); trunks(w, h, listOf(0.36f, 0.58f, 0.72f, 0.93f), 9 * s, 0x47104B35)
+        add(down(h, 0.22f to 0x00A9E6B8, 0.42f to 0x1AA9E6B8, 0.60f to 0x00A9E6B8))
+        canopy(w, h * 0.50f, h, 9, 40 * s, 0x73104B35); trunks(w, h, listOf(0.28f, 0.66f, 0.84f), 15 * s, 0x660B3A29)
+        add(down(h, 0.48f to 0x007FD6A0, 0.68f to 0x147FD6A0, 0.84f to 0x007FD6A0))
+        canopy(w, h * 0.76f, h, 7, 34 * s, 0xA6082C1E)
+        // The leaves close by: a fan in each right-hand corner, the far ones dark, the near ones bright.
+        leaf(w + 4 * s, h + 10 * s, 176 * s, -2.62f, 0xFF145C3C, 0xFF19694A); leaf(w + 6 * s, h + 6 * s, 160 * s, -1.86f, 0xFF145C3C, 0xFF19694A); leaf(w + 8 * s, h + 12 * s, 168 * s, -2.24f, 0xFF1F8F58, 0xFF27A366)
+        leaf(w - 96 * s, h + 16 * s, 88 * s, -2.05f, 0xFF176F45, 0xFF1E8052); leaf(w - 80 * s, h + 18 * s, 92 * s, -1.45f, 0xFF1F8F58, 0xFF27A366)
+        leaf(w + 8 * s, -10 * s, 122 * s, 2.86f, 0xFF17714A, 0xFF1C8055); leaf(w + 6 * s, -14 * s, 116 * s, 2.02f, 0xFF17714A, 0xFF1C8055); leaf(w + 8 * s, -16 * s, 118 * s, 2.44f, 0xFF27A063, 0xFF34B673)
+        // The branch grows in from the edge and carries the parrot.
+        val by = 82 * s
+        add(down(h, 0f to 0xFF9A6236, 0.15f to 0xFF9A6236, 0.18f to 0xFF6B4122, 1f to 0xFF6B4122, path = "M${n(w)},${n(by - 9 * s)} C${n(w - 70 * s)},${n(by - 4 * s)} ${n(w - 130 * s)},${n(by - 3 * s)} ${n(w - 262 * s)},${n(by + 9 * s)} C${n(w - 150 * s)},${n(by + 7 * s)} ${n(w - 70 * s)},${n(by + 8 * s)} ${n(w)},${n(by + 9 * s)} Z"))
+        add(Mark.Shape("M${n(w - 20 * s)},${n(by)} C${n(w - 70 * s)},${n(by + 1 * s)} ${n(w - 110 * s)},${n(by + 2 * s)} ${n(w - 150 * s)},${n(by + 4 * s)}", 0x4D3A200E, 1.3f * s))
+        leaf(w - 236 * s, by + 5 * s, 34 * s, 2.5f, 0xFF27A063, 0xFF34B673); leaf(w - 214 * s, by + 3 * s, 30 * s, -2.2f, 0xFF1F8F58, 0xFF27A366); leaf(w - 96 * s, by - 3 * s, 34 * s, -2.0f, 0xFF27A063, 0xFF34B673)
+        parrot(w - 158 * s, by - 33 * s, 0.98f * s)
     }
 
-    /** One leaf from its stalk at ([x],[y]), [len] long, pointing [turn] radians round, with its ribs. */
-    private fun MutableList<Mark>.leaf(x: Float, y: Float, len: Float, turn: Float, c: Long, rib: Long) {
+    /** Tree tops as a row of soft domes, from [top] down. */
+    private fun MutableList<Mark>.canopy(w: Float, top: Float, h: Float, domes: Int, rise: Float, c: Long) {
+        val b = w / domes; val r = Random(domes); val p = StringBuilder("M0,${n(h)} L0,${n(top)}")
+        repeat(domes) { i -> val up = rise * (0.5f + r.nextFloat() * 0.8f); p.append(" Q${n((i + 0.5f) * b)},${n(top - up * 2)} ${n((i + 1) * b)},${n(top + (r.nextFloat() - 0.5f) * rise * 0.3f)}") }
+        add(Mark.Shape(p.append(" L${n(w)},${n(h)} Z").toString(), c))
+    }
+
+    private fun MutableList<Mark>.trunks(w: Float, h: Float, at: List<Float>, wide: Float, c: Long) = at.forEach { x ->
+        add(Mark.Shape("M${n(w * x - wide * 0.4f)},0 C${n(w * x - wide * 0.3f)},${n(h * 0.5f)} ${n(w * x - wide * 0.6f)},${n(h * 0.8f)} ${n(w * x - wide * 1.1f)},${n(h)} L${n(w * x + wide * 1.1f)},${n(h)} C${n(w * x + wide * 0.5f)},${n(h * 0.8f)} ${n(w * x + wide * 0.4f)},${n(h * 0.5f)} ${n(w * x + wide * 0.4f)},0 Z", c))
+    }
+
+    /** One leaf from its stalk at ([x],[y]), [len] long, pointing [turn] radians round: one half in [c], the lit half in [lit], and veins that stop inside its edge. */
+    private fun MutableList<Mark>.leaf(x: Float, y: Float, len: Float, turn: Float, c: Long, lit: Long) {
         val co = cos(turn); val si = sin(turn)
         fun p(u: Float, v: Float) = "${n(x + (u * co - v * si) * len)},${n(y + (u * si + v * co) * len)}"
-        add(Mark.Shape("M${p(0f, 0f)} Q${p(0.34f, -0.36f)} ${p(1f, 0f)} Q${p(0.34f, 0.36f)} ${p(0f, 0f)} Z", c))
-        val ribs = StringBuilder("M${p(0f, 0f)} L${p(0.94f, 0f)}")
-        listOf(0.2f, 0.36f, 0.52f, 0.68f).forEach { u -> ribs.append(" M${p(u, 0f)} L${p(u + 0.12f, -0.12f)} M${p(u, 0f)} L${p(u + 0.12f, 0.12f)}") }
-        add(Mark.Shape(ribs.toString(), alpha(rib, 0.7f), len * 0.016f))
+        val up = if (co > 0) -1f else 1f
+        add(Mark.Shape("M${p(0f, 0f)} C${p(0.22f, -0.30f)} ${p(0.70f, -0.24f)} ${p(1f, 0f)} C${p(0.70f, 0.24f)} ${p(0.22f, 0.30f)} ${p(0f, 0f)} Z", c))
+        add(Mark.Shape("M${p(0f, 0f)} C${p(0.22f, 0.30f * up)} ${p(0.70f, 0.24f * up)} ${p(1f, 0f)} Q${p(0.5f, 0.025f * up)} ${p(0f, 0f)} Z", lit))
+        val veins = StringBuilder("M${p(0.03f, 0f)} Q${p(0.5f, 0.025f * up)} ${p(0.95f, 0f)}")
+        // The edge stands about 0.19 out at the widest. Each vein ends well inside it.
+        for ((u, v) in listOf(0.22f to 0.10f, 0.38f to 0.125f, 0.54f to 0.11f, 0.70f to 0.07f)) for (d in listOf(-1f, 1f)) veins.append(" M${p(u, 0f)} Q${p(u + 0.05f, d * v * 0.35f)} ${p(u + 0.13f, d * v)}")
+        add(Mark.Shape(veins.toString(), 0x3DE6FFD0, len * 0.011f))
     }
 
     private fun MutableList<Mark>.parrot(x: Float, y: Float, s: Float) {
-        add(Mark.Shape("M${n(x - 60 * s)},${n(y + 31 * s)} Q${n(x)},${n(y + 24 * s)} ${n(x + 70 * s)},${n(y + 34 * s)}", 0xFF7A4B27, 6f * s))
-        add(Mark.Shape("M${n(x + 4 * s)},${n(y + 20 * s)} L${n(x - 6 * s)},${n(y + 62 * s)} L${n(x + 16 * s)},${n(y + 58 * s)} Z", 0xFF2E86DE))
-        add(Mark.Shape("M${n(x - 18 * s)},${n(y - 14 * s)} Q${n(x - 24 * s)},${n(y + 24 * s)} ${n(x + 4 * s)},${n(y + 32 * s)} Q${n(x + 26 * s)},${n(y + 24 * s)} ${n(x + 18 * s)},${n(y - 16 * s)} Q${n(x + 14 * s)},${n(y - 36 * s)} ${n(x - 2 * s)},${n(y - 35 * s)} Q${n(x - 18 * s)},${n(y - 34 * s)} ${n(x - 18 * s)},${n(y - 14 * s)} Z", 0xFFFF5A47))
-        add(Mark.Shape("M${n(x + 2 * s)},${n(y - 4 * s)} Q${n(x + 26 * s)},${n(y)} ${n(x + 16 * s)},${n(y + 34 * s)} Q${n(x - 2 * s)},${n(y + 20 * s)} ${n(x + 2 * s)},${n(y - 4 * s)} Z", 0xFFFFC93C))
-        add(Mark.Shape("M${n(x + 6 * s)},${n(y + 10 * s)} Q${n(x + 22 * s)},${n(y + 14 * s)} ${n(x + 15 * s)},${n(y + 36 * s)} Q${n(x + 3 * s)},${n(y + 26 * s)} ${n(x + 6 * s)},${n(y + 10 * s)} Z", 0xFF2E86DE))
-        add(Mark.Dot(x - 7 * s, y - 19 * s, 7.4f * s, 0xFFFFFFFF)); add(Mark.Dot(x - 8 * s, y - 19 * s, 3.6f * s, 0xFF14201A))
-        add(Mark.Shape("M${n(x - 15 * s)},${n(y - 21 * s)} Q${n(x - 34 * s)},${n(y - 20 * s)} ${n(x - 26 * s)},${n(y - 2 * s)} Q${n(x - 22 * s)},${n(y - 10 * s)} ${n(x - 13 * s)},${n(y - 10 * s)} Z", 0xFF2B2B2B))
+        // Tail behind the branch, then the body, the wing in three colours, the face.
+        add(Mark.Shape("M${n(x + 2 * s)},${n(y + 24 * s)} C${n(x + 4 * s)},${n(y + 44 * s)} ${n(x + 12 * s)},${n(y + 58 * s)} ${n(x + 24 * s)},${n(y + 70 * s)} C${n(x + 26 * s)},${n(y + 52 * s)} ${n(x + 22 * s)},${n(y + 36 * s)} ${n(x + 16 * s)},${n(y + 22 * s)} Z", 0xFF2E86DE))
+        add(Mark.Shape("M${n(x - 1 * s)},${n(y + 24 * s)} C${n(x - 1 * s)},${n(y + 42 * s)} ${n(x + 5 * s)},${n(y + 54 * s)} ${n(x + 13 * s)},${n(y + 63 * s)} C${n(x + 16 * s)},${n(y + 48 * s)} ${n(x + 13 * s)},${n(y + 34 * s)} ${n(x + 9 * s)},${n(y + 22 * s)} Z", 0xFFE8483F))
+        add(Mark.Run(x - 22 * s, 0f, x + 22 * s, 0f, listOf(0f to 0xFFFF6A55, 1f to 0xFFD93A3A), "M${n(x - 17 * s)},${n(y - 16 * s)} C${n(x - 24 * s)},${n(y + 8 * s)} ${n(x - 16 * s)},${n(y + 32 * s)} ${n(x + 2 * s)},${n(y + 34 * s)} C${n(x + 20 * s)},${n(y + 34 * s)} ${n(x + 25 * s)},${n(y + 10 * s)} ${n(x + 17 * s)},${n(y - 16 * s)} C${n(x + 13 * s)},${n(y - 38 * s)} ${n(x - 12 * s)},${n(y - 38 * s)} ${n(x - 17 * s)},${n(y - 16 * s)} Z"))
+        fun wing(top: Float, foot: Float, wide: Float, c: Long) = add(Mark.Shape("M${n(x + 4 * s)},${n(y + top * s)} C${n(x + (4 + wide) * s)},${n(y + (top + 2) * s)} ${n(x + 27 * s)},${n(y + (foot - 14) * s)} ${n(x + 17 * s)},${n(y + foot * s)} C${n(x + 5 * s)},${n(y + (foot - 6) * s)} ${n(x - 1 * s)},${n(y + (top + 14) * s)} ${n(x + 4 * s)},${n(y + top * s)} Z", c))
+        wing(-7f, 38f, 18f, 0xFFFFC93C); wing(4f, 40f, 15f, 0xFF35B36B); wing(14f, 42f, 11f, 0xFF2E86DE)
+        add(Mark.Shape("M${n(x - 18 * s)},${n(y - 20 * s)} C${n(x - 16 * s)},${n(y - 31 * s)} ${n(x - 2 * s)},${n(y - 32 * s)} ${n(x + 1 * s)},${n(y - 21 * s)} C${n(x + 2 * s)},${n(y - 10 * s)} ${n(x - 12 * s)},${n(y - 6 * s)} ${n(x - 18 * s)},${n(y - 12 * s)} Z", 0xFFFFF7EA))
+        add(Mark.Dot(x - 7 * s, y - 20 * s, 4.2f * s, 0xFF14201A)); add(Mark.Dot(x - 8.4f * s, y - 21.6f * s, 1.4f * s, 0xFFFFFFFF))
+        add(Mark.Shape("M${n(x - 15 * s)},${n(y - 24 * s)} C${n(x - 32 * s)},${n(y - 25 * s)} ${n(x - 34 * s)},${n(y - 10 * s)} ${n(x - 26 * s)},${n(y)} C${n(x - 25 * s)},${n(y - 8 * s)} ${n(x - 20 * s)},${n(y - 11 * s)} ${n(x - 15 * s)},${n(y - 11 * s)} Z", 0xFF33322E))
+        add(Mark.Shape("M${n(x - 18 * s)},${n(y - 20 * s)} Q${n(x - 27 * s)},${n(y - 19 * s)} ${n(x - 28 * s)},${n(y - 11 * s)}", 0x59FFFFFF, 1.6f * s))
+        add(Mark.Shape("M${n(x - 5 * s)},${n(y + 33 * s)} l0,${n(5 * s)} M${n(x - 1 * s)},${n(y + 34 * s)} l0,${n(5 * s)} M${n(x + 6 * s)},${n(y + 34 * s)} l0,${n(5 * s)}", 0xFF33322E, 2.6f * s))
     }
 
     private fun sweets(w: Float, h: Float) = buildList {
         val s = min(w, h) / 540f
-        add(down(h, 0f to 0xFFFFE3EC, 0.6f to 0xFFFFEFF0, 1f to 0xFFFFF3DD))
-        val r = Random(8); val hue = listOf(0xFFFF8FB8, 0xFFFFD166, 0xFF7ED9C3, 0xFFB79CFF, 0xFF8CCBFF)
-        repeat(54) {
-            val x = r.nextFloat() * w; val y = 30 * s + r.nextFloat() * h; val a = r.nextFloat() * PI.toFloat(); val t = 5f * s
-            add(Mark.Shape("M${n(x)},${n(y)} L${n(x + cos(a) * t)},${n(y + sin(a) * t)}", alpha(hue[it % hue.size], 0.75f), 2.6f * s))
+        add(down(h, 0f to 0xFFFFE4ED, 0.55f to 0xFFFFEEF1, 1f to 0xFFFFF4E2))
+        add(Mark.Glow(w * 0.80f, -h * 0.05f, h * 0.7f, 0x8CFFFFFF))
+        // The counter, low and pale, with the sweets on its right.
+        add(Mark.Shape("M${n(w * 0.34f)},${n(h)} C${n(w * 0.55f)},${n(h - 4 * s)} ${n(w * 0.62f)},${n(h - 34 * s)} ${n(w * 0.80f)},${n(h - 34 * s)} L${n(w)},${n(h - 34 * s)} L${n(w)},${n(h)} Z", 0xFFFFD9E4))
+        lolly(w - 30 * s, h - 118 * s, 25 * s, 100 * s, 0xFFB79CFF, 0xFFFFFFFF); lolly(w - 84 * s, h - 92 * s, 34 * s, 76 * s, 0xFFFF86B3, 0xFFFFFFFF)
+        cupcake(w - 152 * s, h - 24 * s, 0.86f * s); cupcake(w - 34 * s, h - 20 * s, 0.62f * s, 0xFFA7E6D6, 0xFF7ED9C3)
+        // Sprinkles lie on the counter and along the right edge. None behind words.
+        val r = Random(8); val hue = listOf(0xFFFF6FA5, 0xFFFFB84D, 0xFF5CC9B0, 0xFFA58BFF, 0xFF6BB8FF)
+        repeat(30) {
+            val edge = it % 3 == 0
+            val x = if (edge) w - r.nextFloat() * 22 * s else w * (0.66f + 0.32f * r.nextFloat()); val y = if (edge) 34 * s + r.nextFloat() * 74 * s else h - 4 * s - r.nextFloat() * 22 * s
+            val a = r.nextFloat() * PI.toFloat(); val t = 5.4f * s
+            add(Mark.Shape("M${n(x)},${n(y)} L${n(x + cos(a) * t)},${n(y + sin(a) * t)}", hue[it % hue.size], 2.6f * s))
         }
-        // Lollipops at the foot, on the right.
-        lolly(w - 60 * s, h - 92 * s, 40 * s, 110 * s, 0xFFFF6FA5, 0xFFFFFFFF); lolly(w - 124 * s, h - 54 * s, 27 * s, 70 * s, 0xFF7ED9C3, 0xFFFFFFFF); lolly(30 * s, h - 48 * s, 24 * s, 60 * s, 0xFFFFB64D, 0xFFFFFFFF)
-        // The awning.
-        val n = max(8, (w / (52f * s)).toInt()); val b = w / n; val drop = 15f * s
-        repeat(n) { k ->
-            val c = if (k % 2 == 0) 0xFFF0588F else 0xFFFFFFFF
-            add(Mark.Shape("M${n(k * b)},0 L${n((k + 1) * b)},0 L${n((k + 1) * b)},${n(drop)} A${n(b / 2)},${n(b / 3.2f)} 0 0,1 ${n(k * b)},${n(drop)} Z", c))
-        }
-        add(down(drop + b / 3f, 0f to 0x3357163E, 0.5f to 0x0057163E, path = "M0,0 L${n(w)},0 L${n(w)},${n(drop * 0.6f)} L0,${n(drop * 0.6f)} Z"))
+        // The awning ends well above the interface. Each stripe is lit at the top and shaded at its hem.
+        val k = max(10, (w / (40f * s)).toInt()); val b = w / k; val drop = 9f * s; val hem = b * 0.26f
+        fun stripe(i: Int, y: Float) = "M${n(i * b)},0 L${n((i + 1) * b)},0 L${n((i + 1) * b)},${n(y)} A${n(b / 2)},${n(hem)} 0 0,1 ${n(i * b)},${n(y)} Z"
+        repeat(k) { i -> add(down(drop + hem + 6 * s, 0f to 0x33A0355F, 1f to 0x0FA0355F, path = stripe(i, drop + 3.5f * s))) }
+        repeat(k) { i -> val pink = i % 2 == 0; add(down(drop + hem, 0f to if (pink) 0xFFFF7FAE else 0xFFFFFFFF, 0.55f to if (pink) 0xFFF0588F else 0xFFFFFFFF, 1f to if (pink) 0xFFDB3F79 else 0xFFF3DCE5, path = stripe(i, drop))) }
+    }
+
+    private fun MutableList<Mark>.cupcake(x: Float, y: Float, s: Float, lit: Long = 0xFFFFB3CF, shade: Long = 0xFFF789B3) {
+        // The case with its pleats, then three rolls of icing, a cherry and a few sprinkles.
+        add(Mark.Run(x - 24 * s, 0f, x + 24 * s, 0f, listOf(0f to 0xFFF6C27A, 0.4f to 0xFFFFDFA6, 1f to 0xFFD9964B), "M${n(x - 25 * s)},${n(y - 24 * s)} L${n(x + 25 * s)},${n(y - 24 * s)} L${n(x + 18 * s)},${n(y + 10 * s)} Q${n(x)},${n(y + 14 * s)} ${n(x - 18 * s)},${n(y + 10 * s)} Z"))
+        val pleats = StringBuilder(); for (i in -3..3) pleats.append("M${n(x + i * 7 * s)},${n(y - 22 * s)} L${n(x + i * 5 * s)},${n(y + 11 * s)} "); add(Mark.Shape(pleats.toString(), 0x40A5642A, 1.4f * s))
+        fun roll(cy: Float, half: Float, t: Float) = add(Mark.Run(x - half * s, y + (cy - t) * s, x + half * 0.5f * s, y + (cy + t) * s, listOf(0f to mix(lit, 0xFFFFFFFF, 0.45f), 0.5f to lit, 1f to shade),
+            "M${n(x - half * s)},${n(y + (cy + t * 0.6f) * s)} C${n(x - (half + 6) * s)},${n(y + (cy - t) * s)} ${n(x - half * 0.5f * s)},${n(y + (cy - t * 1.3f) * s)} ${n(x)},${n(y + (cy - t * 1.3f) * s)} C${n(x + half * 0.5f * s)},${n(y + (cy - t * 1.3f) * s)} ${n(x + (half + 6) * s)},${n(y + (cy - t) * s)} ${n(x + half * s)},${n(y + (cy + t * 0.6f) * s)} Q${n(x)},${n(y + (cy + t * 1.5f) * s)} ${n(x - half * s)},${n(y + (cy + t * 0.6f) * s)} Z"))
+        roll(-30f, 28f, 10f); roll(-43f, 20f, 9f); roll(-54f, 11f, 8f)
+        add(Mark.Shape("M${n(x + 1 * s)},${n(y - 72 * s)} q${n(3 * s)},${n(-9 * s)} ${n(10 * s)},${n(-11 * s)}", 0xFF7A4A2A, 1.8f * s))
+        add(Mark.Run(x - 7 * s, y - 76 * s, x + 7 * s, y - 62 * s, listOf(0f to 0xFFFF6B7D, 1f to 0xFFC21F3F), circle(x, y - 68 * s, 7.4f * s))); add(Mark.Dot(x - 2.4f * s, y - 71 * s, 1.7f * s, 0xCCFFFFFF))
+        listOf(Triple(-16f, -32f, 0xFF6BB8FF), Triple(-4f, -27f, 0xFFFFFFFF), Triple(12f, -33f, 0xFFFFD166), Triple(-7f, -45f, 0xFFFFD166), Triple(8f, -44f, 0xFF7ED9C3)).forEach { (dx, dy, c) -> add(Mark.Shape("M${n(x + dx * s)},${n(y + dy * s)} l${n(3.6f * s)},${n(2f * s)}", c, 2.2f * s)) }
     }
 
     private fun MutableList<Mark>.lolly(x: Float, y: Float, r: Float, stick: Float, c: Long, swirl: Long) {
-        add(Mark.Shape("M${n(x)},${n(y)} L${n(x)},${n(y + stick)}", 0xFFFFFFFF, r * 0.16f)); add(Mark.Dot(x, y, r, c))
+        add(Mark.Run(x - r * 0.08f, 0f, x + r * 0.08f, 0f, listOf(0f to 0xFFFFFFFF, 1f to 0xFFF0C9D8), "M${n(x - r * 0.08f)},${n(y)} L${n(x + r * 0.08f)},${n(y)} L${n(x + r * 0.08f)},${n(y + stick + r)} L${n(x - r * 0.08f)},${n(y + stick + r)} Z"))
+        add(Mark.Run(x - r * 0.7f, y - r * 0.7f, x + r * 0.7f, y + r * 0.7f, listOf(0f to mix(c, 0xFFFFFFFF, 0.25f), 0.5f to c, 1f to mix(c, 0xFF7A1F4A, 0.22f)), circle(x, y, r)))
         val p = StringBuilder(); val turns = 2.4f; val steps = 44
-        for (i in 0..steps) { val t = i / steps.toFloat(); val a = t * turns * 2 * PI.toFloat(); val rr = r * 0.88f * t; p.append(if (i == 0) "M" else " L").append("${n(x + rr * cos(a))},${n(y + rr * sin(a))}") }
-        add(Mark.Shape(p.toString(), alpha(swirl, 0.85f), r * 0.13f))
-        add(Mark.Shape("M${n(x - r * 0.55f)},${n(y - r * 0.5f)} Q${n(x - r * 0.3f)},${n(y - r * 0.78f)} ${n(x)},${n(y - r * 0.78f)}", 0x8CFFFFFF, r * 0.1f))
+        for (i in 0..steps) { val t = i / steps.toFloat(); val a = t * turns * 2 * PI.toFloat(); val rr = r * 0.90f * t; p.append(if (i == 0) "M" else " L").append("${n(x + rr * cos(a))},${n(y + rr * sin(a))}") }
+        add(Mark.Shape(p.toString(), alpha(swirl, 0.80f), r * 0.12f))
+        add(Mark.Shape("M${n(x - r * 0.62f)},${n(y - r * 0.48f)} Q${n(x - r * 0.36f)},${n(y - r * 0.78f)} ${n(x - r * 0.04f)},${n(y - r * 0.80f)}", 0xB3FFFFFF, r * 0.09f))
     }
 }

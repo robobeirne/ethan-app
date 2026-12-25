@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -55,7 +56,9 @@ import app.aurora.tv.R
 import app.aurora.tv.device.Discovery
 import app.aurora.tv.device.FoundServer
 import app.aurora.tv.ui.components.Art
+import app.aurora.tv.ui.components.Avatar
 import app.aurora.tv.ui.components.Centered
+import app.aurora.tv.ui.components.Faces
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -296,50 +299,53 @@ fun SignInScreen(server: String, name: String?) {
         var user by rememberSaveable { mutableStateOf("") }
         var pass by remember { mutableStateOf("") }
         var field by remember { mutableStateOf(0) }
+        var shown by remember { mutableStateOf(false) }
+        var phone by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         val key = remember { FocusRequester() }
-        OnboardingFrame("Sign in with a password", "Use the username and password you use for Silo. Codes are safer on a shared TV.") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Focusable({ field = 0 }, shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false) {
-                        Field(user.ifEmpty { "Username" }, user.isEmpty(), 220.dp, field == 0)
-                    }
-                    Focusable({ field = 1 }, shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false) {
-                        Field(if (pass.isEmpty()) "Password" else "•".repeat(pass.length), pass.isEmpty(), 220.dp, field == 1)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Keyboard(
-                        onKey = { if (field == 0) user += it else pass += it },
-                        onBackspace = { if (field == 0) user = user.dropLast(1) else pass = pass.dropLast(1) },
-                        extended = true, firstKey = key,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton(if (field == 0) "Next" else if (busy) "Signing in…" else "Sign in", onClick = {
-                            if (field == 0) { field = 1; return@PillButton }
-                            if (busy || user.isBlank() || pass.isEmpty()) return@PillButton
-                            busy = true; error = null
-                            scope.launch {
-                                try { graph.silo.login(server, user.trim(), pass); finish() } catch (e: Exception) {
-                                    error = if (e is SiloException && (e.status == 401 || e.status == 400)) "That username and password don't match." else friendly(e)
-                                } finally { busy = false }
-                            }
-                        })
-                        PillButton("Use a code", onClick = { usePassword = false })
-                        PillButton("Use another server", onClick = otherServer)
-                    }
-                }
-                error?.let { T(it, Type.meta, color = G.alert) }
+        val way = remember { FocusRequester() }
+        fun signIn() {
+            if (busy) return
+            if (user.isBlank() || pass.isEmpty()) { error = if (user.isBlank()) "Type your username first." else "Type your password first."; return }
+            busy = true; error = null
+            scope.launch {
+                try { graph.silo.login(server, user.trim(), pass); finish() } catch (e: Exception) {
+                    error = if (e is SiloException && (e.status == 401 || e.status == 400)) "That username and password don’t match." else friendly(e)
+                } finally { busy = false }
             }
-            LaunchedEffect(Unit) { key.focusSoon() }
+        }
+        BackHandler(enabled = phone) { phone = false }
+        OnboardingFrame("Sign in with a password", "Use the username and password you use for Silo.") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SignInFields(user, pass, field, shown, onField = { field = it; error = null })
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    if (phone) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        PhoneSignIn { u, p -> user = u; pass = p; field = 1; phone = false; signIn() }
+                        PillButton("Use the TV’s keyboard", onClick = { phone = false }, focusRequester = way)
+                    } else {
+                        Keyboard(
+                            onKey = { error = null; if (field == 0) user += it else pass += it },
+                            onBackspace = { if (field == 0) user = user.dropLast(1) else pass = pass.dropLast(1) },
+                            extended = true, firstKey = key,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton(if (field == 0) "Next" else if (busy) "Signing in…" else "Sign in", onClick = { if (field == 0) field = 1 else signIn() })
+                            PillButton(if (shown) "Hide password" else "Show password", if (shown) Icons.eyeOff else Icons.eye, onClick = { shown = !shown })
+                            PillButton("Type on your phone", Icons.phone, onClick = { phone = true })
+                            PillButton("Use a code", onClick = { usePassword = false })
+                            PillButton("Use another server", onClick = otherServer)
+                        }
+                    }
+                }
+                Box(Modifier.height(24.dp)) { error?.let { T(it, Type.meta, color = G.alert, maxLines = 1) } }
+            }
+            LaunchedEffect(phone) { if (phone) way.focusSoon() else key.focusSoon() }
         }
     }
 }
 
 // ---------------------------------------------------------------- Profiles
-
-internal val avatarColors = listOf(0xFFE4572E, 0xFF17BEBB, 0xFFF3A712, 0xFF7D5BA6, 0xFF43AA8B, 0xFF5BC0EB).map { Color(it) }
 
 @Composable
 fun ProfilesScreen() {
@@ -356,36 +362,39 @@ fun ProfilesScreen() {
     // The sky wears the colour of the profile in focus: move along the row and the light follows.
     var lit by remember { mutableStateOf<Color?>(null) }
     app.aurora.tv.ui.theme.SkyBox(drift = true, tint = lit) {
-        BrandMark(Modifier.align(Alignment.TopStart).padding(start = G.safeX, top = G.safeTop + 8.dp))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner() }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> {
                 val first = remember { FocusRequester() }
                 var held by remember { mutableStateOf(false) }
-                Column(Modifier.fillMaxSize().onFocusChanged { held = it.hasFocus }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                val profiles = l.value
+                // Few faces stand large. A big household gets a size that shows six at once.
+                val face = if (profiles.size <= 5) 136.dp else 112.dp
+                Column(Modifier.fillMaxSize().padding(top = G.safeTop + 16.dp, bottom = G.safeBottom).onFocusChanged { held = it.hasFocus }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    BrandMark(size = 40.dp)
+                    // The question and the faces sit a little above the middle, where the eye takes the middle to be.
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(0.8f))
                     T(app.aurora.tv.ui.theme.Today.greeting() + ".", Type.title, color = G.inkDim, weight = FontWeight.Medium)
                     Gap(h = 4.dp)
-                    T("Who's watching?", Type.page, size = 40.sp)
+                    T("Who’s watching?", Type.page)
                     Gap(h = 32.dp)
                     // Scrolls when a household has more profiles than fit, centred when it doesn't.
-                    val profiles = l.value
                     val at = profiles.indexOfFirst { it.id == graph.store.profile?.id }.coerceAtLeast(0)
                     androidx.compose.foundation.lazy.LazyRow(
                         Modifier.fillMaxWidth(),
                         state = androidx.compose.foundation.lazy.rememberLazyListState((at - 2).coerceAtLeast(0)),
-                        contentPadding = PaddingValues(horizontal = G.safeX, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = G.safeX, vertical = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                     ) {
                         items(profiles.size, key = { profiles[it].id }) { i ->
                             val p = profiles[i]
-                            val c = avatarColors[i % avatarColors.size]
-                            ProfileTile(p, c, if (i == at) first else null, onFocus = { lit = c }) {
+                            ProfileTile(p, if (i == at) first else null, size = face, onFocus = { lit = Faces.of(graph.settings, p.id) }) {
                                 if (p.hasPin) pinFor = p else choose(p)
                             }
                         }
                     }
-                    Gap(h = 32.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
                         val leave: () -> Unit = { scope.launch { if (graph.demo) graph.enterDemo(false) else runCatching { graph.silo.logout() }; nav.reset(Route.Connect) } }
                         if (graph.demo) leave()
@@ -424,32 +433,29 @@ internal fun ProfilePin(p: Profile, onCancel: () -> Unit, onOpen: (String?) -> U
         } catch (e: CancellationException) { throw e } catch (e: app.aurora.silo.SiloException) {
             when {
                 e.status == 429 -> PinOutcome.Locked
-                e.isOffline -> PinOutcome.Problem("Can't reach your Silo server. Check it is running, then try again.")
+                e.isOffline -> PinOutcome.Problem("Can’t reach your Silo server. Check it is running, then try again.")
                 else -> PinOutcome.Problem(e.message)
             }
         }
     }
 }
 
-/** One profile: a round face in its own colour. In focus it grows, brightens and lights the sky. */
+/** One profile: its face, with the name and at most one line under it. In focus it grows, and on the picker it lights the sky. */
 @Composable
-internal fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, size: Dp = 116.dp, note: String? = null, onFocus: () -> Unit, onClick: () -> Unit) {
+internal fun ProfileTile(p: Profile, fr: FocusRequester?, size: Dp, note: String? = null, onFocus: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val dim by animateFloatAsState(if (focused) 1f else 0.6f, label = "profile-dim")
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Focusable(onClick, Modifier.size(size), shape = CircleShape, scale = 1.12f, focusRequester = fr, onFocus = { focused = it; if (it) onFocus() }, label = listOfNotNull(p.name, note).joinToString(", ")) {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(color, app.aurora.tv.ui.theme.Aurora.cousin(color).copy(alpha = 0.55f).compositeOver(color)))), contentAlignment = Alignment.Center) {
-                if (p.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
-                else T(p.name.take(1).uppercase(), Type.marquee, size = if (size < 100.dp) 28.sp else 40.sp, color = Color(0xF2FFFFFF))
-                if (!focused) Box(Modifier.fillMaxSize().background(Color(0x59000000)))
+    val line = note ?: if (p.isChild && !p.name.equals("Kids", true)) "Kids" else null
+    Column(Modifier.width(size + 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
+            Focusable(onClick, Modifier.size(size), shape = CircleShape, scale = 1.08f, focusRequester = fr, onFocus = { focused = it; if (it) onFocus() }, label = listOfNotNull(p.name, line, "PIN".takeIf { p.hasPin }).joinToString(", ")) {
+                Avatar(p, size)
             }
+            // The lock hangs on the rim, outside the ring's clip, so the name under the face stays on its middle.
+            if (p.hasPin) app.aurora.tv.ui.components.LockBadge(size, Modifier.align(Alignment.BottomEnd))
         }
         Gap(h = 12.dp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (p.hasPin) { Icon(Icons.lock, 13.dp, G.ink.copy(alpha = dim)); Gap(w = 8.dp) }
-            T(p.name, if (size < 100.dp) Type.label else Type.title, color = G.ink.copy(alpha = dim), maxLines = 1)
-        }
-        if (note != null) T(note, Type.caption, color = G.accent) else if (p.isChild && !p.name.equals("Kids", true)) T("Kids", Type.caption)
+        T(p.name, if (size < 100.dp) Type.label else Type.title, color = if (focused) G.ink else G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
+        if (line != null) T(line, Type.caption, Modifier.wrapContentWidth(unbounded = true), color = if (note != null) G.accent else G.muted, maxLines = 1)
     }
 }
 
@@ -479,9 +485,8 @@ sealed interface PinOutcome {
 const val MAX_PIN = 72
 
 /**
- * Digits, Delete and OK. A PIN of known length (the last one that worked on this TV) is
- * sent as soon as it is complete; otherwise OK sends it, so a six-digit PIN never burns
- * an attempt at four.
+ * A profile's PIN. One of known length (the last one that worked on this TV) is sent as soon as it is
+ * complete; otherwise Unlock sends it, so a six-digit PIN never burns an attempt at four.
  */
 @Composable
 private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: suspend (String) -> PinOutcome) {
@@ -489,8 +494,6 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val first = remember { FocusRequester() }
-    BackHandler { onCancel() }
     fun submit() {
         if (busy || pin.isEmpty()) return
         busy = true
@@ -498,51 +501,41 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
             when (val r = verify(pin)) {
                 PinOutcome.Ok -> {}
                 PinOutcome.Wrong -> { message = "Wrong PIN. Try again."; delay(350); pin = "" }
-                PinOutcome.Locked -> { message = "Too many tries. ${p.name}'s profile is locked for five minutes."; pin = "" }
+                PinOutcome.Locked -> { message = "Too many tries. ${p.name}’s profile is locked for five minutes."; pin = "" }
                 is PinOutcome.Problem -> message = r.message
             }
             busy = false
         }
     }
-    fun press(d: String) {
-        if (busy || pin.length >= MAX_PIN) return
-        message = null; pin += d
-        if (knownLength != null && pin.length == knownLength) submit()
-    }
-    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.96f)), contentAlignment = Alignment.Center) {
-        Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(message ?: "Enter ${p.name}'s PIN", Type.headline, color = if (message != null) G.alert else G.ink)
-            Gap(h = 24.dp)
-            Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} digits entered" }, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                val slots = maxOf(knownLength ?: 4, minOf(pin.length, 12))
-                repeat(slots) { i ->
-                    Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else G.fill(0.20f)))
-                }
-                if (pin.length > 12) T("+${pin.length - 12}", Type.label)
-            }
-            Gap(h = 24.dp)
-            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
-            keys.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { k ->
-                        val label = when (k) { "⌫" -> "Delete"; "OK" -> "Unlock"; else -> k }
-                        Focusable(
-                            { when (k) { "⌫" -> { pin = pin.dropLast(1); message = null }; "OK" -> submit(); else -> press(k) } },
-                            Modifier.size(64.dp, 48.dp).semantics { contentDescription = label },
-                            RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
-                        ) { f ->
-                            Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
-                                if (k == "⌫") Icon(Icons.backspace, 20.dp, if (f) G.onFocus else G.ink)
-                                else T(k, Type.title, color = if (f) G.onFocus else G.ink, size = 20.sp)
-                            }
-                        }
-                    }
-                }
-                Gap(h = 8.dp)
-            }
-            Gap(h = 8.dp)
-            T(if (busy) "Checking…" else "Choose Unlock when done. Back cancels.", Type.caption)
+    CodePad(
+        message ?: "Enter ${p.name}’s PIN", wrong = message != null, typed = if (pin.length > 12) pin.take(12) else pin, slots = maxOf(knownLength ?: 4, minOf(pin.length, 12)),
+        onDigit = { d -> if (!busy && pin.length < MAX_PIN) { message = null; pin += d; if (knownLength != null && pin.length == knownLength) submit() } },
+        onDelete = { pin = pin.dropLast(1); message = null }, onCancel = onCancel,
+        foot = if (busy) "Checking…" else "Press Unlock when done. Back cancels.", done = "Unlock", onDone = ::submit,
+    )
+}
+
+/** The username and the password as two boxes. [at] is the one the keyboard types in. */
+@Composable
+internal fun SignInFields(user: String, pass: String, at: Int, shown: Boolean, onField: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Focusable({ onField(0) }, shape = RoundedCornerShape(G.rSmall), scale = 1f, label = "Username, " + user.ifEmpty { "empty" }) { Field(user.ifEmpty { "Username" }, user.isEmpty(), 220.dp, at == 0) }
+        Focusable({ onField(1) }, shape = RoundedCornerShape(G.rSmall), scale = 1f, label = "Password, ${pass.length} characters") {
+            Field(if (pass.isEmpty()) "Password" else if (shown) pass else "•".repeat(pass.length), pass.isEmpty(), 220.dp, at == 1)
         }
     }
-    LaunchedEffect(Unit) { first.focusSoon() }
+}
+
+/** Signing in from a phone: a code opens a page on the phone, and what is typed there arrives here. */
+@Composable
+private fun PhoneSignIn(onLogin: (String, String) -> Unit) {
+    val keys = remember { app.aurora.tv.PhoneKeys(signIn = true) }
+    val url = remember { keys.start() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { keys.stop() } }
+    LaunchedEffect(keys) { keys.login.collect { l -> if (l != null) onLogin(l.first, l.second) } }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (url != null) QrCode(url, Modifier.size(200.dp))
+        T(if (url != null) "Scan with your phone’s camera, type your username and password there, and press Send. Your phone needs the same Wi-Fi as this Fire TV. What you type crosses it encrypted."
+          else "This Fire TV is on no home network, so a phone can’t reach it.", Type.body, Modifier.width(240.dp))
+    }
 }

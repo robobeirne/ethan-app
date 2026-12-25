@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,10 +62,19 @@ fun dayHeading(date: String, today: LocalDate = LocalDate.now()): String {
     }
 }
 
+/** The same over a single card, short enough to stand whole: "Mon 28 Dec". */
+internal fun dayShort(day: String, today: LocalDate = LocalDate.now()): String {
+    val d = runCatching { LocalDate.parse(day) }.getOrNull() ?: return day
+    return if (d == today || d == today.plusDays(1)) dayHeading(day, today) else d.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK))
+}
+
+/** When it goes out, on this Fire TV's clock: "20:00". */
+internal fun airTime(e: CalendarEvent): String? = e.airAt?.let { at -> runCatching { java.time.OffsetDateTime.parse(at).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull() }
+
 /** The line under a calendar poster: the episode and its time, or which home release a film gets. */
 fun eventLine(e: CalendarEvent): String {
     val ep = if (e.seasonNumber != null && e.episodeNumber != null) "S${e.seasonNumber}:E${e.episodeNumber}" else null
-    val time = e.airAt?.let { at -> runCatching { java.time.OffsetDateTime.parse(at).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull() }
+    val time = airTime(e)
     return when {
         e.type == "movie" && "physical" in e.badges -> "On disc"
         e.type == "movie" -> "Digital release"
@@ -135,7 +147,7 @@ fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
             is Load.Ready -> if (l.value.all { it.items.isEmpty() }) {
                 Centered {
                     EmptyNote("Nothing coming up", when (filter) {
-                        "following" -> "New episodes of shows you're part way through show here. Try Everything for the whole library."
+                        "following" -> "New episodes of shows you’re part way through show here. Try Everything for the whole library."
                         "watchlist" -> "Add a series or an upcoming film to My List to see its dates here."
                         else -> "Silo has no air dates or release dates in the next 30 days."
                     })
@@ -145,44 +157,101 @@ fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
     }
 }
 
+/** The hero's own words: "Tonight at 20:00", "Tomorrow", "Saturday 2 January". */
+internal fun heroWhen(day: String, e: CalendarEvent, today: LocalDate): String {
+    val time = airTime(e)
+    val evening = (time?.take(2)?.toIntOrNull() ?: 0) >= 17
+    val name = dayHeading(day, today).let { if (it == "Today" && evening) "Tonight" else it }
+    return if (time != null) "$name at $time" else name
+}
+
+/** The episode's name, unless it only says the series' name again ("Low Tide" of "Lowtide"). */
+internal fun episodeName(e: CalendarEvent): String? {
+    fun bare(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    return e.episodeTitle?.takeIf { it.isNotBlank() && bare(it) != bare(e.title) }
+}
+
+/**
+ * The days ahead. A day with one thing on it, first in line, takes the screen: its picture, its date and
+ * what it is. Days with one or two things share a row, each card under its own date; a full day gets its own.
+ */
 @Composable
 private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (CalendarEvent) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        days.filter { it.items.isNotEmpty() }.forEach { day ->
-            item(key = day.date) {
+    val full = days.filter { it.items.isNotEmpty() }
+    val hero = full.first().takeIf { it.items.size == 1 }
+    val rest = if (hero != null) full.drop(1) else full
+    // Neighbouring thin days run together.
+    val rows = remember(rest) {
+        val out = ArrayList<MutableList<CalendarDay>>()
+        for (d in rest) { val last = out.lastOrNull(); if (last != null && d.items.size <= 2 && last.last().items.size <= 2) last.add(d) else out.add(mutableListOf(d)) }
+        out
+    }
+    app.aurora.tv.ui.components.RowPages(head = { 72.dp }) { inRow -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (hero != null) item(key = "hero") { EventHero(hero.date, hero.items.first(), today) { onOpen(hero.items.first()) } }
+        rows.forEachIndexed { at, run ->
+            item(key = run.first().date) {
                 Column {
-                    T(dayHeading(day.date, today), Type.title, Modifier.padding(start = G.contentX))
+                    // Every card stands as far below its row's top, so each row lands alike.
+                    if (run.size == 1 && (at > 0 || hero != null)) Gap(h = 24.dp)
+                    T(if (run.size > 1) (if (hero != null) "After that" else "Coming days") else dayHeading(run.first().date, today), Type.title, Modifier.padding(start = G.contentX))
                     Gap(h = 8.dp)
-                    LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-                        items(day.items, key = { it.contentId + it.localAirDate }) { e -> EventCard(e) { onOpen(e) } }
-                    }
+                    inRow { LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                        run.forEach { day -> items(day.items, key = { day.date + it.contentId }) { e -> EventCard(e, dayShort(day.date, today).takeIf { run.size > 1 }) { onOpen(e) } } }
+                    } }
                 }
             }
         }
+    } }
+}
+
+/** One premiere, across the page: the title's own picture at the right, its day in large letters at the left. */
+@Composable
+private fun EventHero(day: String, e: CalendarEvent, today: LocalDate, onClick: () -> Unit) {
+    val graph = LocalGraph.current
+    val item by androidx.compose.runtime.produceState<app.aurora.silo.Item?>(null, e.target) { value = runCatching { graph.catalog.item(e.target) }.getOrNull() }
+    val flag = eventFlag(e)
+    val said = heroWhen(day, e, today)
+    val line = listOfNotNull(eventLine(e).substringBefore(" · ").takeIf { airTime(e) != null || e.type == "movie" } ?: eventLine(e), episodeName(e)).joinToString("  ")
+    Focusable(onClick, Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(256.dp), shape = RoundedCornerShape(G.rPanel), scale = 1.01f, aura = item?.backdropUrl,
+        label = listOfNotNull(e.title, said, flag, line).joinToString(", ")) { f ->
+        Box(Modifier.fillMaxSize().background(G.artShade))
+        Art(item?.backdropUrl ?: e.posterUrl, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.92f), 0.42f to G.artShade.copy(alpha = 0.62f), 0.78f to Color.Transparent)))
+        Column(Modifier.align(Alignment.BottomStart).padding(24.dp).width(480.dp)) {
+            if (flag != null) { T(flag, Type.label, color = G.onArtDim); Gap(h = 4.dp) }
+            MarqueeText(e.title, 40.sp, color = G.onArt, maxLines = 2)
+            Gap(h = 4.dp)
+            T(said, Type.title, color = G.onArt)
+            Gap(h = 4.dp)
+            T(line, Type.meta, color = G.onArtDim, maxLines = 1)
+            item?.overview?.takeIf { it.isNotBlank() }?.let { Gap(h = 8.dp); T(it, Type.body, color = G.onArtDim, maxLines = 2) }
+        }
+        if (e.watched) Icon(Icons.check, 20.dp, G.onArt, Modifier.align(Alignment.TopEnd).padding(16.dp))
     }
 }
 
 @Composable
-private fun EventCard(e: CalendarEvent, onClick: () -> Unit) {
+private fun EventCard(e: CalendarEvent, day: String?, onClick: () -> Unit) {
     val line = eventLine(e)
     val flag = eventFlag(e)
-    val spoken = listOfNotNull(e.title, e.episodeTitle, line, flag, if (e.watched) "Watched" else null).joinToString(", ")
+    val name = episodeName(e)
+    val spoken = listOfNotNull(e.title, day, name, line, flag, if (e.watched) "Watched" else null).joinToString(", ")
     Column(Modifier.width(150.dp)) {
-        Focusable(onClick, Modifier.size(150.dp, 225.dp), label = spoken) { _ ->
-            Box {
-                Art(e.posterUrl, Modifier.size(150.dp, 225.dp))
-                flag?.let {
-                    T(it, Type.caption, color = Color.Black, maxLines = 1,
-                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0xFFFFC83D), CircleShape).padding(horizontal = 4.dp, vertical = 1.dp))
-                }
-                if (e.watched) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp).background(Color(0xCC000000), RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.check, 14.dp, G.ink)
-                }
+        if (day != null) { T(day, Type.meta, color = G.inkDim, maxLines = 1); Gap(h = 4.dp) }
+        Focusable(onClick, Modifier.size(144.dp, 216.dp), label = spoken) { _ ->
+            Art(e.posterUrl, Modifier.size(144.dp, 216.dp))
+            flag?.let {
+                T(it, Type.caption, color = G.onAccent, maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(G.accent, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+            if (e.watched) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(G.artShade.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.check, 14.dp, G.onArt)
             }
         }
         Gap(h = 8.dp)
         T(e.title, Type.label, color = G.ink, maxLines = 1)
-        T(line, Type.caption, color = G.inkDim, maxLines = 1)
-        e.episodeTitle?.let { T(it, Type.caption, color = G.muted, maxLines = 1) }
+        T(line, Type.meta, color = G.inkDim, maxLines = 1)
+        // Under its own date a card is a line taller already: the episode's name waits on its page.
+        if (day == null) name?.let { T(it, Type.meta, color = G.muted, maxLines = 1) }
     }
 }

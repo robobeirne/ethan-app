@@ -20,15 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.Profile
 import app.aurora.silo.lounge.Advent
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Gap
-import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.RowHeading
 import app.aurora.tv.ui.components.TitleCard
 import app.aurora.tv.ui.components.focusSoon
@@ -43,7 +40,7 @@ import app.aurora.tv.ui.theme.Type
 import java.time.ZoneId
 
 /** One door on the profile's page: a name, where the profile stands, and where it leads. */
-class YouDoor(val key: String, val name: String, val line: String, val icon: ImageVector, val tint: Long, val route: Route)
+class YouDoor(val key: String, val name: String, val line: String, val route: Route)
 
 /** The door the profile last went through, so Back lands on it. A new profile starts on the first. */
 object YouMemo {
@@ -55,11 +52,14 @@ object YouMemo {
  * The doors on the profile's page, in order, under the household's faces. Notifications show only
  * where the server sends them.
  */
-fun youDoors(unread: Int, notifications: Boolean, coming: String?, festive: Boolean, adventLine: String?): List<YouDoor> = buildList {
-    if (notifications) add(YouDoor("inbox", "Notifications", when (unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "$unread unread." }, Icons.bell, 0xFFF2994A, Route.Inbox))
-    add(YouDoor("coming", "Coming Up", coming?.let { "Next: $it." } ?: "New episodes and releases over the next 30 days.", Icons.calendar, 0xFF2D9CDB, Route.Coming))
-    add(YouDoor("lounge", "The Lounge", adventLine ?: "Sagas, channels, Movie Night, a quiz, your year and badges.", if (festive) Icons.gift else Icons.ticket, if (festive) 0xFFC62828 else 0xFF9B51E0, Route.Lounge))
+fun youDoors(unread: Int, notifications: Boolean, coming: String?, adventLine: String?): List<YouDoor> = buildList {
+    if (notifications) add(YouDoor("inbox", "Notifications", when (unread) { 0 -> "Nothing new."; 1 -> "1 unread."; else -> "$unread unread." }, Route.Inbox))
+    add(YouDoor("coming", "Coming Up", coming?.let { "Next: $it." } ?: "New episodes and home releases.", Route.Coming))
+    add(YouDoor("lounge", "The Lounge", adventLine ?: "Channels, film nights and a quiz.", Route.Lounge))
 }
+
+/** The face after [own] in the household's order, round to the first again. Null for a household of one. */
+internal fun nextFace(ids: List<String>, own: String?): String? = if (ids.size < 2) null else ids[(ids.indexOf(own) + 1) % ids.size]
 
 /**
  * The profile's own page, opened from the top of the side rail: the household's faces, what is new,
@@ -81,24 +81,29 @@ fun YouTab() {
     val festive = festive(graph)
     val adventLine = if (festive) {
         val day = Advent.openUpTo(today.toKotlinLocalDate())
-        if (day !in Advent.opened(graph.settings.adventOpened, today.year)) "Advent: door $day is ready to open." else null
+        if (day !in Advent.opened(graph.settings.adventOpened, today.year)) "Advent: door $day is ready." else null
     } else null
-    val doors = youDoors(graph.unread, graph.features.notifications, days?.let { nextUpLine(it, today) }, festive, adventLine)
+    val doors = youDoors(graph.unread, graph.features.notifications, days?.let { nextUpLine(it, today) }, adventLine)
     if (YouMemo.profile != p?.id) { YouMemo.profile = p?.id; YouMemo.last = null }
     val back = remember { FocusRequester() }
     val start = remember { YouMemo.last }
     // Until the household has answered, this profile's own face stands alone.
     val faces = household?.takeIf { it.isNotEmpty() } ?: listOfNotNull(p)
+    // Whoever opens this page by the face in the side bar is that face already: focus waits on the next one along,
+    // so one press changes who is watching. A household of one starts on the first door.
+    val next = nextFace(faces.map { it.id }, p?.id)
+    val art = shareArt(listOf(days.orEmpty().firstOrNull { it.items.isNotEmpty() }?.items?.first()?.target?.let { id -> seen.firstOrNull { it.seriesId == id || it.id == id } }?.let { it.seriesBackdropUrl ?: it.backdropUrl }) + List(doors.size - 1) { null }, seen.mapNotNull { it.seriesBackdropUrl ?: it.backdropUrl })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = G.safeTop + 8.dp, bottom = 48.dp)) {
         item(key = "faces") {
             Column {
                 MarqueeText(listOfNotNull(Today.greeting(), p?.name).joinToString(", "), 40.sp, Modifier.padding(start = G.contentX))
                 Gap(h = 16.dp)
-                LazyRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                // A tile is 8 dp wider than its face: the row starts 4 dp early, so the first face stands under the greeting's first letter.
+                LazyRow(contentPadding = PaddingValues(start = G.contentX - 4.dp, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     items(faces.size, key = { faces[it].id }) { i ->
                         val who = faces[i]
                         val here = who.id == p?.id
-                        ProfileTile(who, avatarColors[i % avatarColors.size], if (here && start == null) back else null, size = 80.dp, note = "Watching now".takeIf { here }, onFocus = { YouMemo.last = null }) {
+                        ProfileTile(who, if (start == null && who.id == next) back else null, size = 80.dp, note = "Watching now".takeIf { here }, onFocus = { YouMemo.last = null }) {
                             when { here -> nav.go(Route.Profiles); who.hasPin -> pinFor = who; else -> become(graph, nav, who) }
                         }
                     }
@@ -108,8 +113,8 @@ fun YouTab() {
         }
         item(key = "doors") {
             Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-                doors.forEach { d ->
-                    LoungeTile(d.name, d.line, d.icon, Color(d.tint), null, Modifier.weight(1f), if (d.key == start) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
+                doors.forEachIndexed { i, d ->
+                    LoungeTile(d.name, d.line, art.getOrNull(i), Modifier.weight(1f), if (d.key == start || start == null && next == null && i == 0) back else null, onFocus = { YouMemo.last = d.key }) { YouMemo.last = d.key; nav.go(d.route) }
                 }
             }
         }

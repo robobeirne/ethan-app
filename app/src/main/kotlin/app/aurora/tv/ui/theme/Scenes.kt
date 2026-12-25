@@ -50,13 +50,16 @@ object SceneArt {
         art.also { kept = Key(scene, size.width, size.height) to it }
     }
 
-    /** The whole 960 x 540 page of [scene], drawn [wide] dp wide. */
-    suspend fun small(scene: Scene, wide: Float, density: Float): ImageBitmap = withContext(Dispatchers.Default) {
-        val d = density * wide / 960f
-        val size = IntSize((960 * d).toInt(), (540 * d).toInt())
-        ImageBitmap(size.width, size.height).also { art ->
-            CanvasDrawScope().draw(Density(d), LayoutDirection.Ltr, Canvas(art), Size(size.width.toFloat(), size.height.toFloat())) { marks(Scenery.of(scene, 960f, 540f)) }
-        }
+    /**
+     * A look seen through a doorway of [wide] by [tall] dp: the right-hand strip of its whole 960 x 540
+     * page, from top to foot, where a scene keeps what it has to show.
+     */
+    suspend fun door(scene: Scene, wide: Float, tall: Float, density: Float): ImageBitmap = withContext(Dispatchers.Default) {
+        val d = density * tall / 540f
+        val art = ImageBitmap((wide * density).toInt().coerceAtLeast(1), (tall * density).toInt().coerceAtLeast(1))
+        val canvas = Canvas(art).apply { translate(art.width - 960f * d, 0f) }
+        CanvasDrawScope().draw(Density(d), LayoutDirection.Ltr, canvas, Size(960f * d, 540f * d)) { marks(Scenery.of(scene, 960f, 540f)) }
+        art
     }
 }
 
