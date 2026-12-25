@@ -103,7 +103,7 @@ fun TouchApp(env: TouchEnv) {
     // A title played again belongs in Continue Watching again, and what the server then knows of it is right.
     LaunchedEffect(plays) { Changed.watchedAnew() }
     TouchTheme {
-        StatusInk(dark = Look.now.light && nav.pages.lastOrNull()?.dark != true)
+        StatusInk(dark = nav.pages.lastOrNull().palette.light)
         LaunchedEffect(env.store.profile?.id, env.demo, nav.gate) {
             if (nav.gate == Gate.Library) runCatching { Roaming.load(env.catalog) }
         }
@@ -264,10 +264,10 @@ private fun LibraryShell(nav: Nav) {
                 }
             }
         }
-        if (rail) app.aurora.touch.design.Wear(if (nav.pages.lastOrNull()?.dark == true) Look.stage else Look.now) {
+        if (rail) app.aurora.touch.design.Wear(nav.pages.lastOrNull().palette) {
             Rail(nav, beside, frost)
-            // The garland hangs in front of the rail, over the whole width of the window.
-            if (nav.pages.lastOrNull()?.dark != true) Box(Modifier.width(beside.dp).clipToBounds()) {
+            // The garland hangs in front of the rail, over the whole width of the window, on a film's page as on Home. A game has none.
+            if (nav.pages.lastOrNull() !is Page.Lounge) Box(Modifier.width(beside.dp).clipToBounds()) {
                 app.aurora.touch.design.SceneHem(Modifier.layout { m, c -> val w = this@BoxWithConstraints.constraints.maxWidth; val p = m.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, p.height) { p.place(0, 0) } })
             }
         }
@@ -285,7 +285,9 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
     val still = LocalStill.current
     AnimatedVisibility(nav.barShown, modifier, enter = if (still) fadeIn() else slideInVertically(Motion.soft(still)) { it } + fadeIn(), exit = if (still) fadeOut() else slideOutVertically(Motion.soft(still)) { it } + fadeOut()) {
         NavText {
-            Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 1f to G.ground.copy(alpha = if (G.busy) 0.8f else 0.95f), startY = 0f, endY = with(LocalDensity.current) { 24.dp.toPx() })).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth()
+                // Full ground by the middle of the pill, so no word shows beside it or under it. Over a painted scene the page itself ends there instead (SkyBox).
+                .then(if (G.busy) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 1f to G.ground, startY = 0f, endY = with(LocalDensity.current) { 40.dp.toPx() }))).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {
                 Frosted(frost, shape)

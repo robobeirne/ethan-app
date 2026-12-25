@@ -78,7 +78,10 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val id get() = spec.id
     /** Classic has no scene: true black, larger pictures and closer letters are its own idea. */
     val bare: Boolean = spec.id == "classic"
-    val ground = if (bare) Color.Black else Color(if (worn == Worn.Art) spec.artShade else spec.ground)
+    /** A look that melts no picture into the page: on paper a film is a plate, in Classic a cinema's frame. */
+    val framed: Boolean get() = light || bare
+    /** Classic's black is the warm one of a dark house, not the cold one of a set that is off. */
+    val ground = if (bare) Color(0xFF090605) else Color(if (worn == Worn.Art) spec.artShade else spec.ground)
     /** How much larger this look draws the pictures of its rows. */
     val grown: Float = if (bare) 1.2f else 1f
     val surface = Color(spec.surface)
@@ -87,7 +90,7 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val panel = Color(spec.panel)
     val ink = Color(if (worn == Worn.Art) spec.onArt else spec.ink)
     val inkDim = if (worn == Worn.Art) ink.copy(alpha = 0.82f) else Color(spec.inkDim)
-    val muted = if (worn == Worn.Art) ink.copy(alpha = 0.7f) else if (spec.light && worn == Worn.Page) lerp(Color(spec.muted), Color(spec.ink), 0.10f) else Color(spec.muted)
+    val muted = if (worn == Worn.Art) ink.copy(alpha = 0.7f) else if (spec.light && worn == Worn.Page) lerp(Color(spec.muted), Color(spec.ink), 0.10f) else if (spec.id == "house") lerp(Color(spec.muted), Color(spec.ink), 0.24f) else Color(spec.muted)
     val accent = Color(spec.accent)
     /** Ink for text and icons that sit on [accent]. */
     val onAccent = Color(spec.onAccent)
@@ -124,8 +127,8 @@ class Palette(val spec: LookSpec, val worn: Worn = Worn.Page) {
     val chosen: Color = if (light) lerp(surface, accent, 0.17f) else fill(0.18f)
     /** What floats over a page and lets it through: the bar, round buttons. */
     val veil = lerp(ground, surfaceHi, if (light) 0f else 0.35f).copy(alpha = if (light) 0.95f else 0.66f)
-    /** Where you are. Classic says it in white: its red is for Play and for how far a film has got, and for nothing else. */
-    val accentLine: Brush = if (bare) SolidColor(ink) else if (spec.accent == spec.accentTo) SolidColor(accent) else Brush.horizontalGradient(listOf(accent, Color(spec.accentTo)))
+    /** Where you are. Classic says it with its one red line. */
+    val accentLine: Brush = if (bare) SolidColor(red) else if (spec.accent == spec.accentTo) SolidColor(accent) else Brush.horizontalGradient(listOf(accent, Color(spec.accentTo)))
     val frame: Brush? = spec.frameLine.takeIf { it.size > 1 }?.let { l -> Brush.linearGradient(l.map { Color(it) }) }
 
     /**
@@ -305,6 +308,8 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = f
     private val name = TextStyle(fontFamily = cut, fontWeight = if (p.round) FontWeight.SemiBold else FontWeight.Bold, color = p.ink, letterSpacing = if (p.bare) (-0.035).em else 0.sp, fontFeatureSettings = if (broad) LINING else null, fontStyle = if (p.spec.slant) FontStyle.Italic else null,
         // A name in neon is a tube of light: it glows on the wall behind it.
         shadow = if (p.neon) androidx.compose.ui.graphics.Shadow(p.accent.copy(alpha = 0.75f), Offset.Zero, 22f) else null)
+    /** The same without the glow: under 28 sp it fills the letters' own openings and blurs them. */
+    private val plain = name.copy(shadow = null)
     /** A number that fills the page: a year, a countdown. */
     val number = name.copy(fontSize = 84.sp, lineHeight = 84.sp)
     /** The name of a place, and big words. */
@@ -314,12 +319,12 @@ class TypeSet(f: Faces, p: Palette, roomy: Boolean = false, inSheet: Boolean = f
     fun called(@Suppress("UNUSED_PARAMETER") place: String): TextStyle = display
     /** The name of a page that another led to, and of a tile. */
     val page = if (roomy) name.copy(fontSize = 40.sp, lineHeight = if (broad) 46.sp else 44.sp) else name.copy(fontSize = 28.sp, lineHeight = if (broad) 34.sp else 32.sp)
-    val tile = if (roomy) name.copy(fontSize = 24.sp, lineHeight = if (broad) 29.sp else 26.sp) else name.copy(fontSize = 20.sp, lineHeight = if (broad) 25.sp else 22.sp)
+    val tile = if (roomy) plain.copy(fontSize = 24.sp, lineHeight = if (broad) 29.sp else 26.sp) else plain.copy(fontSize = 20.sp, lineHeight = if (broad) 25.sp else 22.sp)
     /** The page's own name in its bar once the page has moved: its own face, small. */
-    val bar = name.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 26.sp)
+    val bar = plain.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 26.sp)
     val headline = base.copy(fontSize = if (roomy) 24.sp else 28.sp, lineHeight = if (roomy) 30.sp else 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
     /** What names a sheet or a list wears the face of the page names, whatever it was opened from. */
-    val sheet = if (roomy) name.copy(fontSize = 24.sp, lineHeight = if (broad) 30.sp else 28.sp) else name.copy(fontSize = 20.sp, lineHeight = if (broad) 26.sp else 24.sp)
+    val sheet = if (roomy) plain.copy(fontSize = 24.sp, lineHeight = if (broad) 30.sp else 28.sp) else plain.copy(fontSize = 20.sp, lineHeight = if (broad) 26.sp else 24.sp)
     /** The name above a row. In a sheet it is the sheet's own name. */
     val lead = if (inSheet) sheet else base.copy(fontSize = if (roomy) 24.sp else 20.sp, lineHeight = if (roomy) 30.sp else 25.sp, fontWeight = if (p.bare || broad) FontWeight.Bold else FontWeight.SemiBold, fontFamily = if (p.spec.headings == Face.Wide) f.syne else f.of(p.spec.headings), letterSpacing = if (p.bare) (-0.02).em else 0.sp)
     val title = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
