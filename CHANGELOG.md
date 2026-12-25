@@ -32,12 +32,16 @@ Phone and tablet
 - Kids mode, with the same places as on the television. A PIN or the device's own screen lock keeps the ways out: Switch profile, Settings and Exit. Wrong guesses wait longer each time, also after a restart. Downloads keep to the child's age too. With neither PIN nor screen lock, your Silo password opens the door. The app says so before Kids mode begins. A child sees why a download is not ready yet, and may call off one of its own.
 - A menu on every card, Undo after every removal, pages that follow your finger, and Back to where you were.
 - Play stands after three lines on a title page, and Continue Watching shows on the first screen of Home.
-- The player holds the episode list, chapters, a sleep timer, subtitle size and timing, and quality. Held upright, a phone shows four buttons and keeps the rest behind More. A quality you pick holds for that film or series, or for all of them if you say so.
+- The player holds the episode list, chapters, a sleep timer, subtitle size and timing, and quality. Held upright, a phone shows a second row of tools where it has the height, and keeps them behind More where it has not. A quality you pick holds for that film or series, or for all of them if you say so.
 - On Android a film which lost its connection waits and goes on by itself once the network is back.
 - Ready to watch: downloads which play on the spot stand in a row on Home, in Kids mode and Simple mode too.
 - Mark or download a season or a whole series in one step. The series page has a Download button with the word on it. "All before this" marks the earlier seasons too.
 - Forgot the grown-ups' PIN? The screen lock or your Silo password leads straight to a new one. Nobody is signed out and no download is lost.
 - After a jump, a countdown or the next episode, a pill leads back to where you were.
+- On Android, "Are you still watching?" after three episodes nobody touched. Settings changes the count or turns it off. The iPhone app does not ask yet.
+- In Kids mode and Simple mode no error page, ended sign-in, link or notice leads to another server, to Sign out or to Settings. All of them wait behind the grown-ups' door. Downloading a whole season asks there too.
+- In Kids mode the big Play starts the film or the next episode.
+- My List has a fixed place at the head of Home. Three dots beside a card's words open its menu. On a tablet, Settings stands at the foot of the side rail.
 - Films and series in other languages stand in International. Settings, Home screen puts them among all titles if you prefer. The app no longer calls a title foreign when nothing is known about its language or country, on the television too.
 - Sound and subtitle languages: more than 70, the ones in use first, with a search field.
 - Every row on Home has a button that takes it to the top.
