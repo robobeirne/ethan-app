@@ -61,7 +61,7 @@ class PlayerBeautyTest : UseBase() {
         play("s0e1x4", length("s0e1x4") - 9.0, 2500)
         snap("b-next")
         assertTrue(focusedLabel(), focusedLabel().startsWith("Next episode in"))
-        assertEquals("the words on it stand still", 1, all().count { it == "Next episode" })
+        assertEquals("the words on it stand still", 1, all().count { it == "Next episode in" })
         settle(3000); snap("b-next-later")
     }
 

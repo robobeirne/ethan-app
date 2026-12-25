@@ -48,6 +48,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -269,6 +270,8 @@ fun Art(
             if (onColor != null) LaunchedEffect(resolved) { artMood(ctx, resolved)?.let(onColor) }
             val picture: @Composable (Boolean, Modifier) -> Unit = { bare, over -> AsyncImage(
                 model = request,
+                onSuccess = if (ink) ({ Lettering.keep(resolved, it.result.image) }) else null,
+                onError = if (ink) ({ Lettering.lost[resolved] = true }) else null,
                 contentDescription = null,
                 contentScale = scale,
                 alignment = alignment,
@@ -293,6 +296,45 @@ fun Art(
                     else -> clipRect(right = w * f) { this@drawWithContent.drawContent() }
                 }
             })
+        }
+    }
+}
+
+/**
+ * The lettering drawn last, kept so the next page has it in its first frame: from the title page into the film it is
+ * one piece of lettering, and never a name in type for the moment a logo takes to load.
+ */
+object Lettering {
+    private val kept = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
+    private val order = ArrayDeque<String>()
+    /** Logos the server would not give: their titles are written in type. */
+    val lost = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    /** The lettering at [url], where it has been drawn. */
+    fun of(url: String): androidx.compose.ui.graphics.ImageBitmap? = kept[url]
+    /** Keeps the largest copy of each, and of the last few titles only. */
+    fun keep(url: String, image: coil3.Image) {
+        lost.remove(url)
+        if ((kept[url]?.width ?: 0) >= image.width) { order.remove(url); order.add(url); return }
+        val bmp = runCatching { image.toBitmap().asImageBitmap() }.getOrNull() ?: return
+        kept[url] = bmp
+        order.remove(url); order.add(url)
+        while (order.size > 4) kept.remove(order.removeFirst())
+    }
+    fun forget() { kept.clear(); order.clear(); lost.clear() }
+
+    /** [url]'s lettering, low on the left of its box, the letters themselves on the edge. */
+    @Composable
+    fun Drawn(url: String, name: String, modifier: Modifier) {
+        val bmp = kept[url] ?: return
+        val filter = if (Look.now.spec.mono) MONO else null
+        androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = name }) {
+            val fit = minOf(size.width / bmp.width, size.height / bmp.height)
+            val w = bmp.width * fit; val h = bmp.height * fit
+            val m = InkOnly.margins[url]
+            val x = if (m == null) 0f else -m.left * w / m.width
+            val y = size.height - h + if (m == null) 0f else m.bottom * h / m.height
+            drawImage(bmp, dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), colorFilter = filter, filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
         }
     }
 }

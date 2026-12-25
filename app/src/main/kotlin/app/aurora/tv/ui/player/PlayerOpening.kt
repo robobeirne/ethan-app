@@ -2,13 +2,14 @@ package app.aurora.tv.ui.player
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector3D
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -22,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.tv.Graph
 import app.aurora.tv.LocalGraph
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import app.aurora.tv.ui.components.Lettering
 import app.aurora.tv.ui.components.TitleArt
 import app.aurora.tv.ui.nav.Lift
 import app.aurora.tv.ui.nav.Navigator
@@ -38,8 +40,8 @@ import app.aurora.tv.ui.screens.DetailsMemo
 import app.aurora.tv.ui.theme.Aura
 import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Motion
-import coil3.SingletonImageLoader
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /*
  * How a film opens. The picture of the page Play was pressed on stays from the first frame, and the title's own
@@ -89,11 +91,13 @@ internal enum class NameAt { Page, Centre, Bar }
 internal class NameStage {
     var letters by mutableStateOf<Size?>(null)
     var logo by mutableStateOf(false)
+    /** The name stands in the middle: what is written round it there may come. */
+    var centred by mutableStateOf(false)
 
-    /** How much smaller the lettering stands in [w] by [h] than in its own box. */
-    fun fit(w: Float, h: Float, d: Density): Float {
-        val l = letters ?: return 1f
-        if (logo) return minOf(w / l.width, h / l.height)
+    /** How much smaller lettering of the size [l] stands in [w] by [h] than in its own box. */
+    fun fit(w: Float, h: Float, d: Density, l: Size? = letters, drawn: Boolean = logo): Float {
+        if (l == null) return 1f
+        if (drawn) return minOf(w / l.width, h / l.height)
         // Type follows the sizes the title pages use: a short name on one line, a long one on two.
         val boxH = h / d.density
         val long = l.height > d.density * 80
@@ -120,99 +124,95 @@ private val SpotMove = TwoWayConverter<Spot, AnimationVector3D>({ AnimationVecto
 internal const val NAME_HOLD_MS = 180
 /** A film which is there this soon needs no curtain: the name goes straight from the page to the bar. */
 internal const val NAME_STAY_MS = 420
-private const val NAME_RISE_MS = 520
-private const val NAME_HOME_MS = 600
-/** How long a logo is waited for before the name comes in type. */
-private const val NAME_WAIT_MS = 80L
-
-/** Asks for the logo of [w] without showing it, and says when it is at hand. */
-@Composable
-private fun LogoFor(w: Item, onReady: () -> Unit) {
-    val graph = LocalGraph.current
-    val ctx = LocalContext.current
-    TitleArt(w, NameStage.BOX_W, NameStage.BOX_H, Modifier.graphicsLayer { alpha = 0f })
-    LaunchedEffect(w.logoUrl) {
-        val address = graph.catalog.imageUrl(w.logoUrl) ?: return@LaunchedEffect
-        val cache = SingletonImageLoader.get(ctx).memoryCache ?: return@LaunchedEffect
-        while (cache.keys.none { it.key == "$address#ink" }) delay(200)
-        onReady()
-    }
-}
+/** How long a logo which is not at hand is waited for before the name comes in type after all. */
+private const val NAME_WAIT_MS = 4000L
 
 /**
  * The film's name over the curtain and over the film. It is laid out once and only moved, so its light never changes
  * on the way. Out of sight it is put where it is wanted next. In sight it always travels.
+ *
+ * A film which has its own lettering is known by nothing else. The page Play was pressed on has drawn it already and
+ * hands it over ([Lettering]), so it is there in the first frame. Type is for a film without a logo, or one whose logo
+ * does not come: then it stays while it is in sight, and gives way the next time the name does.
  */
 @Composable
 internal fun StageName(w: Item, stage: NameStage, at: NameAt, seen: Boolean, from: Rect? = null, barDrop: Dp = 0.dp) {
-    val hasLogo = !w.logoUrl.isNullOrBlank() && LocalGraph.current.features.titleArt
-    // A film's name is never missing: a logo which is not at hand at once leaves the place to the name in type, and
-    // comes the next time the name does. In sight one never turns into the other.
-    var typed by remember(w.id, w.logoUrl) { mutableStateOf(false) }
-    var ready by remember(w.id, w.logoUrl) { mutableStateOf(false) }
-    if (hasLogo) LaunchedEffect(w.id, w.logoUrl, seen, ready) {
-        if (!seen) { delay(G.normal.toLong()); if (ready) typed = false; return@LaunchedEffect }
-        if (!ready) { delay(NAME_WAIT_MS); if (!ready) typed = true }
+    val graph = LocalGraph.current
+    val address = w.logoUrl?.takeIf { it.isNotBlank() && graph.features.titleArt }?.let { graph.catalog.imageUrl(it) }
+    val held = address != null && Lettering.of(address) != null
+    val lost = address != null && address in Lettering.lost
+    var typed by remember(w.id) { mutableStateOf(false) }
+    LaunchedEffect(w.id, address, seen, held, lost) {
+        when {
+            address == null -> if (seen) typed = true
+            held -> if (typed && !seen) { delay(G.normal.toLong()); typed = false }
+            lost -> typed = true
+            seen && !typed -> { delay(NAME_WAIT_MS); typed = true }
+        }
     }
-    // While the type stands, the logo is fetched out of sight, at the size it will be drawn in.
-    if (typed && !ready) LogoFor(w) { ready = true }
-    val named = if (typed) w.copy(logoUrl = null) else w
-    androidx.compose.runtime.key(typed) { NameOnStage(named, stage, at, seen, from, barDrop) { ready = true } }
+    val type = typed || address == null
+    // What is held may be the small copy from a card: the full one is fetched out of sight and takes its place, the same letters only finer.
+    if (address != null) TitleArt(w, NameStage.BOX_W, NameStage.BOX_H, Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { })
+    key(type) { NameOnStage(if (type) w.copy(logoUrl = null) else w, address.takeIf { !type }, stage, at, seen, from, barDrop) }
 }
 
 @Composable
-private fun NameOnStage(w: Item, stage: NameStage, at: NameAt, seen: Boolean, from: Rect?, barDrop: Dp, onLogo: () -> Unit) {
-    val graph = LocalGraph.current
-    val ctx = LocalContext.current
+private fun NameOnStage(w: Item, logo: String?, stage: NameStage, at: NameAt, seen: Boolean, from: Rect?, barDrop: Dp) {
     val density = LocalDensity.current
-    val logo = w.logoUrl?.takeIf { it.isNotBlank() && graph.features.titleArt }
     val name = if (w.isEpisode) w.seriesTitle ?: w.title else w.title
     if (name.isBlank() && logo == null) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = constraints.maxWidth.toFloat()
         key(logo ?: name) {
-            val resolved = remember { graph.catalog.imageUrl(logo) }
-            LaunchedEffect(resolved) {
-                stage.logo = resolved != null
-                if (resolved == null) return@LaunchedEffect
-                stage.letters = null
-                val box = with(density) { Size(NameStage.BOX_W.toPx(), NameStage.BOX_H.toPx()) }
-                val cache = SingletonImageLoader.get(ctx).memoryCache
-                var tries = 0
-                while (stage.letters == null) {
-                    // The logo is kept under its address and the size it was cut for: the address alone finds it.
-                    val img = cache?.keys?.firstOrNull { it.key == "$resolved#ink" }?.let { cache[it]?.image }
-                    if (img != null && img.width > 0 && img.height > 0) { val f = minOf(box.width / img.width, box.height / img.height); stage.letters = Size(img.width * f, img.height * f); onLogo() }
-                    else delay(if (tries++ < 100) 40 else 500)
+            var typeSize by remember { mutableStateOf<Size?>(null) }
+            val drawn = logo?.let { Lettering.of(it) }
+            val letters = if (logo == null) typeSize else drawn?.let { d ->
+                with(density) { val f = minOf(NameStage.BOX_W.toPx() / d.width, NameStage.BOX_H.toPx() / d.height); Size(d.width * f, d.height * f) }
+            }
+            SideEffect { stage.logo = logo != null; stage.letters = letters }
+            fun goal(l: Size): Spot {
+                fun px(d: Dp) = with(density) { d.toPx() }
+                fun fit(w: Float, h: Float) = stage.fit(w, h, density, l, logo != null)
+                return when {
+                    at == NameAt.Page && from != null -> Spot(from.left, from.bottom, fit(maxOf(from.width, if (logo != null) 0f else l.width), from.height))
+                    at == NameAt.Bar -> Spot(px(G.contentX), px(G.safeTop + NAME_H + barDrop), fit(px(NameStage.BAR_W), px(NAME_H)).let { if (logo != null) it else if (l.height > px(80.dp)) 20f / 44f else 28f / 72f })
+                    else -> fit(px(NameStage.CENTRE_W), px(NameStage.CENTRE_H)).let { s -> Spot((wide - l.width * s) / 2f, px(NameStage.CENTRE_FOOT), s) }
                 }
             }
+            // Lettering which came along from the page stands in its place from the first frame.
             val shown = remember { Animatable(if (seen && from != null) 1f else 0f) }
-            val move = remember { Animatable(Spot(0f, 0f, 1f), SpotMove) }
-            var placed by remember { mutableStateOf(false) }
+            val move = remember { Animatable(letters?.let(::goal) ?: Spot(0f, 0f, 1f), SpotMove) }
+            var placed by remember { mutableStateOf(letters != null) }
             val there by remember { derivedStateOf { shown.value > 0.01f } }
-            val letters = stage.letters
+            // The speed it had where it was turned back: the way bends there and never stops.
+            val pace = remember { arrayOf(STILL) }
             LaunchedEffect(at, letters, wide, barDrop, from) {
                 val l = letters ?: return@LaunchedEffect
-                fun px(d: Dp) = with(density) { d.toPx() }
-                val to = when {
-                    at == NameAt.Page && from != null -> Spot(from.left, from.bottom, stage.fit(maxOf(from.width, if (stage.logo) 0f else l.width), from.height, density))
-                    at == NameAt.Bar -> Spot(px(G.contentX), px(G.safeTop + NAME_H + barDrop), stage.fit(px(NameStage.BAR_W), px(NAME_H), density).let { if (stage.logo) it else if (l.height > px(80.dp)) 20f / 44f else 28f / 72f })
-                    else -> stage.fit(px(NameStage.CENTRE_W), px(NameStage.CENTRE_H), density).let { s -> Spot((wide - l.width * s) / 2f, px(NameStage.CENTRE_FOOT), s) }
-                }
+                val to = goal(l)
+                if (at != NameAt.Centre) stage.centred = false
+                val near = with(density) { 4.dp.toPx() }
                 if (!placed || !there || Motion.reduced) { move.snapTo(to); placed = true }
-                else if (move.value != to) move.animateTo(to, tween(if (at == NameAt.Bar) NAME_HOME_MS else NAME_RISE_MS, easing = FastOutSlowInEasing))
+                else if (move.value != to) move.animateTo(to, Motion.soft(), pace[0]) {
+                    pace[0] = velocity
+                    if (at == NameAt.Centre && abs(value.x - to.x) < near && abs(value.foot - to.foot) < near) stage.centred = true
+                }
+                pace[0] = STILL
+                stage.centred = at == NameAt.Centre
             }
             LaunchedEffect(seen, placed) { if (placed) shown.animateTo(if (seen) 1f else 0f, tween(Motion.ms(if (seen) G.normal else G.fast))) }
             val lift = with(density) { 8.dp.toPx() }
-            if (seen || there) TitleArt(w, NameStage.BOX_W, NameStage.BOX_H, Modifier
-                .onSizeChanged { if (logo == null) stage.letters = Size(it.width.toFloat(), with(density) { (if (name.length > 18) 92.dp else 76.dp).toPx() }) }
-                .graphicsLayer {
+            if (seen || there) {
+                val moved = Modifier.graphicsLayer {
                     transformOrigin = TransformOrigin(0f, 1f)
                     val s = move.value
                     scaleX = s.scale; scaleY = s.scale
                     translationX = s.x; translationY = s.foot - size.height - if (at == NameAt.Bar) (1f - shown.value) * lift else 0f
                     alpha = if (placed) shown.value else 0f
-                })
+                }
+                if (logo != null) Lettering.Drawn(logo, name, Modifier.size(NameStage.BOX_W, NameStage.BOX_H).then(moved))
+                else TitleArt(w, NameStage.BOX_W, NameStage.BOX_H, Modifier.onSizeChanged { typeSize = Size(it.width.toFloat(), with(density) { (if (name.length > 18) 92.dp else 76.dp).toPx() }) }.then(moved))
+            }
         }
     }
 }
+private val STILL = Spot(0f, 0f, 0f)

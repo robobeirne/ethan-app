@@ -178,6 +178,12 @@ class Settings(private val prefs: SharedPreferences) {
         get() = prefs.getString("faces", "").orEmpty()
         set(v) { prefs.edit().putString("faces", v).apply() }
 
+    /** When this television asks who is watching: one of [Door.choices], the same for everyone. */
+    private val asked = mutableStateOf(prefs.getString("ask_who", null) ?: Door.BREAK)
+    var askWho: String
+        get() = asked.value
+        set(v) { asked.value = v; prefs.edit().putString("ask_who", v).apply() }
+
     fun load(profileId: String?) {
         profile = profileId ?: "none"
         all.forEach { it.reload() }

@@ -65,7 +65,9 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
     override var server: String? get() = str("server"); set(v) = put("server", v)
     override var accessToken: String? get() = str("access"); set(v) = put("access", v)
     override var refreshToken: String? get() = str("refresh"); set(v) = put("refresh", v)
-    override var profileToken: String? get() = str("ptoken"); set(v) = put("ptoken", v)
+    /** What a right PIN earned. It lives as long as the app does: the next start asks for the PIN again. */
+    @Volatile override var profileToken: String? = null
+    init { if (prefs.contains("ptoken")) put("ptoken", null) }
     override var account: Account?
         get() = str("account")?.let { runCatching { SiloJson.decodeFromString(Account.serializer(), it) }.getOrNull() }
         set(v) = put("account", v?.let { SiloJson.encodeToString(Account.serializer(), it) })
@@ -77,6 +79,17 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
     var demo: Boolean
         get() = prefs.getBoolean("demo", false)
         set(v) = prefs.edit().putBoolean("demo", v).apply()
+
+    /** When the app was last on screen. 0 where nobody has noted it yet. */
+    var seenAt: Long
+        get() = prefs.getLong("seen_at", 0L)
+        set(v) = prefs.edit().putLong("seen_at", v).apply()
+
+    /** Everyone who watches here, as the server last said it: the faces stand at once as the app opens, and with the server gone. */
+    var household: List<Profile>
+        get() = str(house)?.let { runCatching { SiloJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Profile.serializer()), it) }.getOrNull() }.orEmpty()
+        set(v) = put(house, SiloJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(Profile.serializer()), v))
+    private val house get() = if (demo) "household:demo" else "household:${server.orEmpty()}|${account?.id.orEmpty()}"
 
     /** When the app last looked for an update on its own. */
     var updateCheckedAt: Long
@@ -243,7 +256,7 @@ class Graph(context: Context) {
     private var homeBump: kotlinx.coroutines.Job? = null
     private var foreground = false
 
-    val live = LiveEvents(scope, { if (demo || store.profile == null || store.accessToken == null) null else silo }) { a ->
+    val live = LiveEvents(scope, { if (demo || store.accessToken == null || store.profile.let { it == null || it.hasPin && store.profileToken == null }) null else silo }) { a ->
         when (a) {
             LiveAction.Home -> bumpHome()
             is LiveAction.Notification -> {
@@ -276,7 +289,27 @@ class Graph(context: Context) {
     fun playbackEnded() = bumpHome()
 
     /** The app came on screen or left it. The socket runs only while it is on screen. */
-    fun onScreen(on: Boolean) { foreground = on; if (on) live.start() else live.stop() }
+    fun onScreen(on: Boolean) {
+        foreground = on
+        if (on) { if (left) { left = false; atDoor = asks(cold = false) }; live.start() } else { live.stop(); left = true; store.seenAt = System.currentTimeMillis() }
+    }
+    private var left = false
+
+    // ---- Who is watching ----
+    /** What the app asks before it shows a page again. The root answers it and puts it back to nothing. */
+    var atDoor by mutableStateOf(Door.Asks.Nothing)
+
+    /** What stands before the pages now. [cold]: the app has just started, and no PIN typed before counts. */
+    fun asks(cold: Boolean): Door.Asks {
+        val p = store.profile ?: return Door.Asks.Nothing
+        val seen = store.seenAt
+        val a = Door.asks(settings.askWho, store.household.size, p.hasPin, store.profileToken != null, settings.simpleMode || kids, cold, if (seen == 0L) 0L else System.currentTimeMillis() - seen)
+        if (a != Door.Asks.Nothing) store.profileToken = null
+        return a
+    }
+
+    /** The profiles of this account, kept for the next start. */
+    suspend fun household(): List<Profile> = catalog.profiles().also { if (it.isNotEmpty()) store.household = it }
 
     private fun restartLive() { live.stop(); if (foreground) live.start() }
 
@@ -384,7 +417,8 @@ class Graph(context: Context) {
 
     /** Reads the saved Home on a background thread at launch, so the first screen needs no disk read. */
     fun warmHome() {
-        if (demo || store.profile == null) return
+        // Behind a PIN nothing is read before the PIN is.
+        if (demo || store.profile == null || store.profile?.hasPin == true) return
         val key = homeKey
         scope.launch { readHomeFile()?.let { if (memHome == null && homeKey == key) memHome = key to it } }
     }

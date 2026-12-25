@@ -228,11 +228,25 @@ class Navigator(start: Route) {
         settling = false
     }
 
+    /** What this TV asks before it shows a page again, while the profiles page stands there for that. */
+    var door by mutableStateOf(app.aurora.tv.Door.Asks.Nothing)
+        private set
+
+    /** Asks who is watching. The pages of [profile] stay behind the question, and come back when it is still them. */
+    fun askWho(profile: String?, asks: app.aurora.tv.Door.Asks) {
+        if (current is Route.SignIn || current == Route.Connect) return
+        // A film picks up from the place the server keeps.
+        val pages = stack.map { if (it is Route.Player) Route.Player(it.request.copy(startAt = null)) else it }.takeIf { it.first() is Route.Main } ?: listOf(Route.Main())
+        reset(Route.Profiles)
+        left = Left(profile, pages)
+        door = asks
+    }
+
     /** Swap the current page, for flows such as sign-in that should not come back on Back. */
     fun replace(route: Route) { stack[stack.lastIndex] = route }
 
     /** Start over at [route], forgetting everything before. */
-    fun reset(route: Route) { stack.clear(); stack += route; resets++; aside = null; if (route is Route.Main || route == Route.Connect) left = null; Lift.keep(emptySet()) }
+    fun reset(route: Route) { stack.clear(); stack += route; resets++; aside = null; door = app.aurora.tv.Door.Asks.Nothing; if (route is Route.Main || route == Route.Connect) left = null; Lift.keep(emptySet()) }
 
     /** The pages that stood open when the sign-in ran out, and who was watching. */
     private class Left(val profile: String?, val pages: List<Route>)

@@ -95,7 +95,7 @@ fun YouTab() {
     val days = rememberLoader("you-coming" to (p?.id to graph.demo)) {
         graph.catalog.calendar(today.toString(), today.plusDays(30).toString(), "following", zone)
     }.load.value
-    val household = rememberLoader("you-faces" to graph.demo) { graph.catalog.profiles() }.load.value
+    val household = rememberLoader("you-faces" to graph.demo) { graph.household() }.load.value
     val seen = rememberLoader("you-seen" to (p?.id to graph.demo)) { graph.catalog.watchHistory(limit = 12).items }.load.value.orEmpty()
     // What this profile is in the middle of: the title Home would carry on with.
     val now = rememberLoader("you-now" to (p?.id to graph.demo)) { mergeResumeRows(graph.memoryHome() ?: graph.catalog.home()).firstOrNull { it.isResumeRow }?.items?.firstOrNull()?.let(::listOf).orEmpty() }.load.value?.firstOrNull()

@@ -101,6 +101,8 @@ interface Engine {
     val errorKind: String? get() = null
     /** True when the error came from the app's own sound decoder. Silo then plans the next route without it. */
     val ownSoundFailed: Boolean get() = false
+    /** The track the player gave up on, where it says which. */
+    val errorFormat: androidx.media3.common.Format? get() = null
     val speed: Float
     /**
      * True while the sound leaves as a surround bitstream for the receiver to decode. Sound in
@@ -244,6 +246,8 @@ class ExoEngine(
     override var error by mutableStateOf<String?>(null); private set
     override var errorKind: String? = null; private set
     override var ownSoundFailed: Boolean = false; private set
+    /** The track the player gave up on, where it says which. */
+    @Volatile override var errorFormat: androidx.media3.common.Format? = null; private set
     override var speed by mutableFloatStateOf(1f); private set
     override var speedLocked by mutableStateOf(false); private set
     override var videoFrameRate by mutableStateOf<Float?>(null); private set
@@ -459,6 +463,7 @@ class ExoEngine(
             override fun onPlayerError(e: PlaybackException) {
                 val renderer = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.takeIf { it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }?.rendererName
                 ownSoundFailed = app.aurora.silo.lounge.OwnSound.failed(renderer)
+                errorFormat = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat
                 Trace.say("error ${e.errorCodeName}" + (renderer?.let { " in $it" } ?: ""))
                 errorKind = when (e.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> null

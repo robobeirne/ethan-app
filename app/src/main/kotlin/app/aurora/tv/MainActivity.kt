@@ -111,13 +111,13 @@ fun linkRoute(intent: Intent?, graph: Graph): Route? {
     }
 }
 
-/** Where a launch begins: sign-in when there is no server, profiles when no one is picked, else Home. */
+/** Where a launch begins: sign-in when there is no server, profiles when no one is picked or the door asks who it is, else Home. */
 fun startRoute(graph: Graph): Route = when {
-    graph.demo -> if (graph.store.profile == null) Route.Profiles else Route.Main()
+    graph.demo -> if (graph.store.profile == null || graph.asks(cold = true) != Door.Asks.Nothing) Route.Profiles else Route.Main()
     // A fresh install with the family server built in goes straight to the login.
     graph.store.server == null && Brand.SERVER.isNotEmpty() -> Route.SignIn(Brand.SERVER)
     graph.store.server == null || graph.store.accessToken == null -> Route.Connect
-    graph.store.profile == null -> Route.Profiles
+    graph.store.profile == null || graph.asks(cold = true) != Door.Asks.Nothing -> Route.Profiles
     else -> Route.Main()
 }
 
@@ -128,16 +128,22 @@ private val THEATRE = setOf(Route.WatchTonight, Route.Advent, Route.YearReview, 
 @Composable
 fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link: Route? = null, onLinkUsed: () -> Unit = {}) {
     // A fresh start owes no panel its focus back.
-    val nav = remember { app.aurora.tv.ui.components.FocusTrail.returning = null; app.aurora.tv.ui.components.FocusTrail.lastWord = null; app.aurora.tv.ui.components.FocusTrail.openers.clear(); Navigator(start) }
+    val nav = remember { app.aurora.tv.ui.components.FocusTrail.returning = null; app.aurora.tv.ui.components.FocusTrail.lastWord = null; app.aurora.tv.ui.components.FocusTrail.openers.clear(); graph.atDoor = Door.Asks.Nothing
+        Navigator(start).also { n -> if (start == Route.Profiles) graph.asks(cold = true).let { if (it != Door.Asks.Nothing) n.askWho(graph.store.profile?.id, it) } } }
+    // Back after a long time: the one in front of the screen may be somebody else. Their pages wait behind the question.
+    LaunchedEffect(graph.atDoor) { val a = graph.atDoor; if (a != Door.Asks.Nothing) { graph.atDoor = Door.Asks.Nothing; nav.askWho(graph.store.profile?.id, a) } }
+    // A household nobody has counted yet is counted once, when the app has settled.
+    LaunchedEffect(Unit) { if (!graph.demo && graph.store.profile != null && graph.store.household.isEmpty()) { delay(20_000); runCatching { graph.household() } } }
     app.aurora.tv.ui.components.FocusHandBack()
     // A link is someone asking for something: it wakes the app's own screensaver as a key press does.
     var linkSeen by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    // Links open only once someone is signed in and a profile is chosen.
-    LaunchedEffect(link) {
+    // Links open only once someone is signed in and a profile is chosen. At the door a link waits for the answer.
+    LaunchedEffect(link, nav.door) {
+        if (nav.door != Door.Asks.Nothing) return@LaunchedEffect
         // Simple mode has one page: a voice search or a link opens nothing there.
         // A link to a main page while one is already open switches its tab: opening "the same page"
         // again changed nothing, so a search link was lost whenever the app sat on Home.
-        if (link != null && start is Route.Main && !graph.settings.simpleMode) { if (link is Route.Main) nav.home(link.tab) else nav.go(link) }
+        if (link != null && nav.stack.first() is Route.Main && !graph.settings.simpleMode) { if (link is Route.Main) nav.home(link.tab) else nav.go(link) }
         if (link != null) { linkSeen++; onLinkUsed() }
     }
     // The server ended the session (refresh token revoked or expired): back to sign-in, once.

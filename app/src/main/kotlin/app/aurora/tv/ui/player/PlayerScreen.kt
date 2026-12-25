@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -234,6 +235,10 @@ fun PlayerScreen(initial: PlayRequest) {
     var lookSample by remember { mutableStateOf(false) }
     /** The range Silo's setting skipped a moment ago, while its Undo pill shows. */
     var skipUndo by remember { mutableStateOf<MarkerSegment?>(null) }
+    /** Where a long jump left from, for the few seconds the way back is offered. A row of jumps keeps the first place. */
+    var jumpedFrom by remember(req.contentId) { mutableStateOf<Double?>(null) }
+    var jumpedAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var jumpHeld by remember { mutableStateOf(false) }
     var fit by remember { mutableStateOf(PictureFit.of(settings.pictureFit)) }
     var liveStats by remember { mutableStateOf(settings.liveStats) }
     var autoplays by remember { mutableIntStateOf(0) }
@@ -312,6 +317,7 @@ fun PlayerScreen(initial: PlayRequest) {
     /** The chapter strip was opened from the bare picture, and closes to that. */
     var stripOverPicture by remember { mutableStateOf(false) }
     val skipUndoFocus = remember { FocusRequester() }
+    val jumpFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
 
     // ---------------------------------------------------------------- time, in source seconds
@@ -1107,7 +1113,7 @@ fun PlayerScreen(initial: PlayRequest) {
     /** Where the series end page shows: the last episode on the server, played to its end in the usual way. */
     val seriesEndPage = w != null && w.isEpisode && channelId == null && req.shuffleId == null && next == null && settings.filmEndPage && sleepChoice != -1 && !incognito && !settings.simpleMode
     // On the bare picture the Skip button has the focus, from the first second. With the bar up it waits above the time line.
-    LaunchedEffect(skip != null, controls, phase, panel) { if (skip != null && !controls && phase == Phase.Playing && panel == Panel.None) skipFocus.focusSoon() }
+    LaunchedEffect(skip != null, controls, phase, panel, jumpedFrom == null) { if (skip != null && jumpedFrom == null && !controls && phase == Phase.Playing && panel == Panel.None) skipFocus.focusSoon() }
 
     fun playNext(auto: Boolean) {
         val n = next ?: return
@@ -1194,6 +1200,20 @@ fun PlayerScreen(initial: PlayRequest) {
         }
     }
     fun skipNow() { val m = skip?.first ?: return; skipped["${m.kind}@${m.start}"] = true; seekSource(m.end); touch() }
+    /** The film went from [from] to [to] by hand. */
+    fun jumped(from: Double, to: Double) {
+        val home = jumpedFrom ?: from
+        jumpedFrom = home.takeIf { kotlin.math.abs(to - home) >= JumpBack.FAR_S }
+        jumpedAt = System.currentTimeMillis()
+    }
+    fun jumpBack() {
+        // The press which made the jump may come twice.
+        if (System.currentTimeMillis() - jumpedAt < JumpBack.DEAF_MS) return
+        val home = jumpedFrom ?: return
+        jumpedFrom = null; touch()
+        if (seekSource(home)) refocus = scrubFocus
+        else if (controls) scope.launch { delay(16); scrubFocus.focusSoon() }
+    }
     fun undoSkip() { val m = skipUndo ?: return; skipUndo = null; seekSource(m.start); touch() }
     /** The button of a buffering note: the Menu key does it, and no other key on the remote changes meaning. */
     fun takeOffer(): Boolean = when {
@@ -1241,7 +1261,7 @@ fun PlayerScreen(initial: PlayRequest) {
     // What could follow is looked for while the credits run, so the end page has it as it opens.
     LaunchedEffect(w?.id, filmEndPage && atCredits) { if (filmEndPage && atCredits) runCatching { graph.lounge.films() } }
     // Controls that hide themselves hand focus back to the screen, so the next press scrubs or pauses.
-    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null) { if (panel == Panel.None && !postPlay && !controls && skip == null && skipUndo == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
+    LaunchedEffect(controls, skip == null, breakAsk, breakLeft != null, skipUndo == null, jumpedFrom == null) { if (panel == Panel.None && !postPlay && !controls && skip == null && skipUndo == null && jumpedFrom == null && !breakAsk && breakLeft == null && phase == Phase.Playing) rootFocus.focusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -1302,7 +1322,20 @@ fun PlayerScreen(initial: PlayRequest) {
                 // A sheet gives way to a key which means something else. Work in hand (a search, a timing, a report) keeps the screen.
                 val yields = phase == Phase.Playing && panel != Panel.FindSubs && panel != Panel.SubTiming && panel != Panel.Report
                 fun sheet(p: Panel) { if (panel == p) closePanel() else { lookList = null; quiet = false; panel = p } }
+                // On the way back to where a jump left from, the arrows go on jumping, and Down goes to the line.
+                if (clear && controls && jumpHeld && jumpedFrom != null) when (code) {
+                    AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_DPAD_RIGHT -> {
+                        scrubSec = (srcPos() + scrubStep(0, code == AKey.KEYCODE_DPAD_RIGHT, graph.features.skipBackSeconds.toDouble(), graph.features.skipForwardSeconds.toDouble())).coerceIn(0.0, srcDuration())
+                        scrubFocus.requestFocus(); return@onPreviewKeyEvent true
+                    }
+                    AKey.KEYCODE_DPAD_DOWN -> { scrubFocus.requestFocus(); return@onPreviewKeyEvent true }
+                }
                 when (code) {
+                    // Sound and subtitles, from the film or from its bar, and away again. A buffering note takes this key first.
+                    AKey.KEYCODE_MENU -> if ((clear && !postPlay) || (yields && panel == Panel.Audio)) {
+                        if (ev.nativeKeyEvent.repeatCount == 0 && !(clear && takeOffer())) { if (hasTracks) sheet(Panel.Audio) else if (!controls) showControls() else Toast.show("This title has one sound track and no subtitles.") }
+                        true
+                    } else false
                     // Remotes with their own keys for these: subtitles, stream details, the next and last thing.
                     AKey.KEYCODE_CAPTIONS -> { if (yields && ev.nativeKeyEvent.repeatCount == 0) { if (hasTracks) sheet(Panel.Audio) else Toast.show("This title has one sound track and no subtitles.") }; true }
                     AKey.KEYCODE_INFO -> { if (yields && ev.nativeKeyEvent.repeatCount == 0) sheet(Panel.Speed); true }
@@ -1335,8 +1368,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     // A panel owns the arrows and OK while it is open, however it was opened: the Info and
                     // subtitles keys open one over a clean screen, with the controls still hidden.
                     // A buffering note takes the Menu key and no other: OK, the arrows and Back keep their meaning.
-                    else -> if (code == AKey.KEYCODE_MENU && clear && ev.nativeKeyEvent.repeatCount == 0 && takeOffer()) true
-                    else if (!controls && phase == Phase.Playing && !postPlay && panel == Panel.None) {
+                    else -> if (!controls && phase == Phase.Playing && !postPlay && panel == Panel.None) {
                         when (code) {
                             AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_DPAD_RIGHT -> {
                                 // Netflix-style: left or right from a clean screen starts scrubbing.
@@ -1344,7 +1376,7 @@ fun PlayerScreen(initial: PlayRequest) {
                                 showControls(focusScrub = true); true
                             }
                             AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER -> {
-                                if (skip != null || breakAsk || skipUndo != null) false else {
+                                if (skip != null || breakAsk || skipUndo != null || jumpedFrom != null) false else {
                                     if (ev.nativeKeyEvent.repeatCount == 0) okDown = true
                                     else if (okDown && !okHeld) {
                                         okHeld = true
@@ -1365,7 +1397,7 @@ fun PlayerScreen(initial: PlayRequest) {
                                 else -> { showControls(); true }
                             }
                             // Down brings the controls, whatever else stands on the picture.
-                            AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_MENU -> { showControls(); true }
+                            AKey.KEYCODE_DPAD_DOWN -> { showControls(); true }
                             else -> false
                         }
                     } else false
@@ -1377,7 +1409,12 @@ fun PlayerScreen(initial: PlayRequest) {
 
         // One curtain from the press to the first picture: it is never taken down for a black screen in between, and it fades to the film.
         val curtain = phase == Phase.Loading || (phase == Phase.Playing && shownOn !== e)
-        val titled = watch?.takeIf { it.id == req.contentId } ?: early ?: w
+        // A title keeps the lettering it was opened with: an answer that comes later may leave it out, or name another.
+        val letters = remember(req.contentId) { arrayOfNulls<String>(1) }
+        val titled = (watch?.takeIf { it.id == req.contentId } ?: early ?: w)?.let { t ->
+            if (letters[0].isNullOrBlank()) letters[0] = t.logoUrl
+            if (t.logoUrl == letters[0]) t else t.copy(logoUrl = letters[0])
+        }
         AnimatedVisibility(curtain, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut(tween(app.aurora.tv.ui.theme.Motion.ms(CURTAIN_MS)))) {
             LoadingCurtain(titled, stage = stage, leaving = !curtain, picture = if (req.contentId == initial.contentId) from.picture ?: pictureOf(titled) else pictureOf(titled), house = House.name(settings.cinemaName, profile?.name), channel = channel,
                 joining = req.startAt?.takeIf { channelId != null && it >= 60 }, jumpTo = seekingTo,
@@ -1410,6 +1447,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     changeQuality({ s, p -> s.lower(p, observed) }) { r -> if (r !is QualityChange.Lowered) { noLower = true; Toast.show("Your server has no lower quality for this one.") } }
                 }) else null,
                 onSignIn = if (ph.signIn) ({ graph.signedOut = true }) else null,
+                why = e?.errorFormat?.let { StreamFault.why(ph.message, version, it.sampleMimeType, it.width.coerceAtLeast(0)) },
                 onRetry = { val at = if (engine != null) srcPos() else req.startAt; if (at != null) openAgain(at) else reopen++ }, onBack = { nav.back() })
             is Phase.Stalled -> StalledCurtain(w, ph.message, begun = e?.begun == true,
                 canLower = !noLower && session?.canLower == true,
@@ -1419,7 +1457,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     Trace.say("the viewer restarts the app at ${at.toInt()} s")
                     scope.launch {
                         kotlinx.coroutines.withTimeoutOrNull(1_500) { withContext(NonCancellable) { runCatching { s?.stop(at, false) } } }
-                        PlayerHealth.restart(context, w?.let { android.net.Uri.parse("${app.aurora.tv.Brand.KEY}://item/${it.seriesId ?: it.id}") })
+                        graph.store.seenAt = System.currentTimeMillis(); PlayerHealth.restart(context, w?.let { android.net.Uri.parse("${app.aurora.tv.Brand.KEY}://item/${it.seriesId ?: it.id}") })
                     }
                 }) else null,
                 onRetry = { reopens = 0; restarts = 0; Trace.say("the viewer asked for a fresh start"); openAgain(srcPos()) },
@@ -1453,7 +1491,7 @@ fun PlayerScreen(initial: PlayRequest) {
             val soft = app.aurora.tv.ui.theme.Motion.soft<Float>()
             AnimatedVisibility((controls || (quiet && named)) && panel == Panel.None && !postPlay, enter = fadeIn(soft), exit = fadeOut(soft)) {
                 Controls(
-                    w = w, e = e, pos = pos, dur = dur, scrubSec = scrubSec, trick = trick, next = next, open = opened, hint = hint,
+                    w = w, e = e, pos = pos, dur = dur, scrubSec = scrubSec, trick = trick, next = next, open = opened, hint = if (!hint) null else if (moreItems.isEmpty()) "Cast" else if (moreCast.isEmpty()) "Continue Watching" else "Continue Watching and cast",
                     hasTracks = hasTracks,
                     chapters = chapters,
                     marks = segments.ifEmpty { listOfNotNull(credits?.let { MarkerSegment("credits", it.start, it.end) }) },
@@ -1463,10 +1501,11 @@ fun PlayerScreen(initial: PlayRequest) {
                     back = graph.features.skipBackSeconds.toDouble(), forward = graph.features.skipForwardSeconds.toDouble(),
                     onPlayPause = ::togglePause,
                     onScrub = { s -> scrubSec = s?.coerceIn(0.0, dur); touch() },
-                    onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); if (seekSource(to)) refocus = scrubFocus; peekSubtitles(from, to) }; scrubSec = null },
+                    onCommitScrub = { scrubSec?.let { to -> val from = srcPos(); jumped(from, to); if (seekSource(to)) refocus = if (jumpedFrom != null) jumpFocus else scrubFocus; peekSubtitles(from, to) }; scrubSec = null },
                     onPanel = { if (it == Panel.Chapters) openStrip() else { panel = it; touch() } },
                     // Up from the time line: the button standing above it, else the chapters.
                     onUp = when {
+                        jumpedFrom != null -> ({ jumpFocus.requestFocus(); Unit })
                         skip != null -> ({ skipFocus.requestFocus(); Unit })
                         skipUndo != null -> ({ skipUndoFocus.requestFocus(); Unit })
                         breakAsk -> ({ breakFocus.requestFocus(); Unit })
@@ -1474,7 +1513,7 @@ fun PlayerScreen(initial: PlayRequest) {
                         else -> null
                     },
                     // From the buttons Up goes straight to a button which stands over them, one press away.
-                    onSkip = when { skip != null -> ({ skipFocus.requestFocus(); Unit }); skipUndo != null -> ({ skipUndoFocus.requestFocus(); Unit }); breakAsk -> ({ breakFocus.requestFocus(); Unit }); else -> null },
+                    onSkip = when { jumpedFrom != null -> ({ jumpFocus.requestFocus(); Unit }); skip != null -> ({ skipFocus.requestFocus(); Unit }); skipUndo != null -> ({ skipUndoFocus.requestFocus(); Unit }); breakAsk -> ({ breakFocus.requestFocus(); Unit }); else -> null },
                     onStrip = if (stops.any) ::openStrip else null,
                     onMore = if (moreCast.isNotEmpty() || moreItems.isNotEmpty()) ({ MoreHint.known(context); panel = Panel.More; touch() }) else null,
                     onNext = { playNext(false) },
@@ -1483,22 +1522,32 @@ fun PlayerScreen(initial: PlayRequest) {
                 )
             }
 
-            // One column for the lines at the top: below the header while it shows, so nothing is written over anything.
-            Column(Modifier.align(Alignment.TopCenter).padding(top = if (controls || quiet) 104.dp else G.safeTop), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (heldFrom != null) FilmNote("${SpeedBook.label(SpeedBook.HOLD)} while you hold OK", icon = Icons.speed)
-                modeNote?.let { FilmNote("Display $it") }
-                tip?.takeIf { !controls && !quiet && panel == Panel.None && heldFrom == null && !postPlay && breakLeft == null }?.let { FilmNote(it.text) }
-                if (incognito && controls && panel == Panel.None) FilmNote("Incognito: not saved to your history", icon = Icons.eyeOff)
-                if (stingerShown && stingerNote != null && panel == Panel.None && breakLeft == null) FilmNote(stingerNote, icon = Icons.reel)
+            // One line at the top at a time, the one that matters most now: below the header while it shows, so nothing is written over anything.
+            Box(Modifier.align(Alignment.TopCenter).padding(top = if (controls || quiet) 104.dp else G.safeTop)) {
+                val bareTip = tip?.takeIf { !controls && !quiet && panel == Panel.None && !postPlay && breakLeft == null }
+                when {
+                    heldFrom != null -> FilmNote("${SpeedBook.label(SpeedBook.HOLD)} while you hold OK", icon = Icons.speed)
+                    stingerShown && stingerNote != null && panel == Panel.None && breakLeft == null -> FilmNote(stingerNote, icon = Icons.reel)
+                    incognito && controls && panel == Panel.None -> FilmNote("Incognito: not saved to your history", icon = Icons.eyeOff)
+                    bareTip != null -> FilmNote(bareTip.text)
+                    modeNote != null -> FilmNote("Display $modeNote")
+                }
             }
 
             // What stands low on the right rises with the bar, on the bar's own spring.
-            val foot by androidx.compose.animation.core.animateDpAsState(when { controls -> if (hint) BAR_H else BAR_H - HINT_H; quiet && named -> 96.dp; else -> G.safeBottom + 24.dp }, app.aurora.tv.ui.theme.Motion.soft(), label = "foot")
+            val foot by androidx.compose.animation.core.animateDpAsState(when { controls -> if (hint && (moreCast.isNotEmpty() || moreItems.isNotEmpty())) BAR_H else BAR_H - HINT_H; quiet && named -> 96.dp; else -> G.safeBottom + 24.dp }, app.aurora.tv.ui.theme.Motion.soft(), label = "foot")
             val low = Modifier.align(Alignment.BottomEnd).padding(end = G.safeX).offset { IntOffset(0, -foot.roundToPx()) }
             val sk = skip
             val su = skipUndo
             when {
                 panel != Panel.None || postPlay || breakLeft != null -> Unit
+                // After a long jump: where it left from, one press away. A press on the arrows jumps on.
+                jumpedFrom != null -> {
+                    Box(low.then(Modifier.onFocusChanged { jumpHeld = it.hasFocus })) { FilmButton("Back to ${clock(jumpedFrom ?: 0.0)}", Icons.restart, jumpFocus, ::jumpBack) }
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { jumpHeld = false } }
+                    LaunchedEffect(jumpedAt, curtain) { if (!curtain) { delay(48); jumpFocus.focusSoon() } }
+                    LaunchedEffect(jumpedAt, curtain) { if (!curtain) { delay(JumpBack.STAYS_MS); val had = jumpHeld; jumpedFrom = null; if (had && controls) scrubFocus.focusSoon() } }
+                }
                 sk != null -> Box(low) { FilmButton(sk.second, focus = skipFocus, onClick = ::skipNow) }
                 // After an automatic skip: what was skipped, and a way back to it.
                 su != null -> {
@@ -1610,7 +1659,8 @@ fun PlayerScreen(initial: PlayRequest) {
                         req = req.copy(fileId = v.fileId, startAt = srcPos(), audioTrackIndex = null, subtitleTrackIndex = null)
                     },
                     sleep = sleepChoice, sleepLeft = sleepLeft, episode = w.isEpisode, onSleep = { setSleep(it); if (sleepOnly) closePanel() },
-                    onReport = if (graph.features.issues != null) ({ panel = Panel.Report }) else null,
+                    onChapters = if (w.isEpisode && stops.any) ::openStrip else null,
+                    onReport = if (graph.features.issues != null && !graph.kids) ({ panel = Panel.Report }) else null,
                     quality = session?.quality ?: "auto", lowered = session?.lowered == true,
                     onQuality = if (graph.demo) null else ({ label ->
                         val s = session
@@ -1632,7 +1682,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     sessionId = started?.sessionId?.takeIf { !graph.demo }) { panel = Panel.None; showControls() }
                 // The episode playing now closes the strip and leaves the film running.
                 Panel.Episodes -> EpisodesStrip(w) { id, from -> panel = Panel.None; if (id == w.id) showControls() else { touch(); req = PlayRequest(id, startAt = from, incognito = incognito) } }
-                Panel.Chapters -> ChaptersStrip(stops, pos, w, tiles) { c -> seekSource(if (c.start > 0) c.start + 0.5 else 0.0); closeStrip() }
+                Panel.Chapters -> ChaptersStrip(stops, pos, w, tiles) { c -> val to = if (c.start > 0) c.start + 0.5 else 0.0; jumped(srcPos(), to); seekSource(to); closeStrip() }
                 Panel.FindSubs -> FindSubtitlesPanel((version ?: w.versions.firstOrNull())?.fileId.orEmpty(), w, busy = fetching, onFetch = { res, failed ->
                     val file = (version ?: w.versions.firstOrNull())?.fileId.orEmpty()
                     val name = langName(res.language) ?: "The new"
