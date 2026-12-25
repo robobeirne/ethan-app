@@ -189,11 +189,15 @@ private class PageData(
     val alerts: NotificationPrefs? = null,
     val libraries: List<UserLibrary> = emptyList(),
     val children: List<app.aurora.silo.Profile> = emptyList(),
-)
+) {
+    /** The server gave no answer: the page says so, and claims nothing. */
+    var lost = false
+}
 
 private suspend fun loadPage(id: String, c: Catalog): PageData {
-    suspend fun <T> safe(v: T, f: suspend () -> T): T = runCatching { f() }.getOrDefault(v)
-    return when (id) {
+    var lost = false
+    suspend fun <T> safe(v: T, f: suspend () -> T): T = runCatching { f() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (unreached(it)) lost = true; v }
+    val page = when (id) {
         "kids" -> PageData(children = safe(emptyList()) { c.profiles().filter { it.isChild } })
         "devices" -> PageData(devices = safe(emptyList()) { c.devices() })
         "libraries" -> PageData(libraries = safe(emptyList()) { c.allLibraries() })
@@ -201,6 +205,7 @@ private suspend fun loadPage(id: String, c: Catalog): PageData {
         "sessions" -> PageData(sessions = safe(emptyList()) { c.loginSessions() })
         else -> PageData()
     }
+    return page.also { it.lost = lost }
 }
 
 /**
@@ -257,7 +262,13 @@ private fun QuickSettings(onLook: () -> Unit) {
     val scope = rememberCoroutineScope()
     var remote by remember { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
-    LaunchedEffect(env.store.profile?.id, env.demo) { remote = readSettings(env.catalog, listOf(SettingKeys.AUTO_NEXT, SettingKeys.SUB_MODE)) }
+    var lost by remember { mutableStateOf(false) }
+    var round by remember { mutableStateOf(0) }
+    LaunchedEffect(env.store.profile?.id, env.demo, round) {
+        val told = askSettings(env.catalog, listOf(SettingKeys.AUTO_NEXT, SettingKeys.SUB_MODE))
+        lost = told == null
+        if (told != null) remote = told
+    }
     fun save(key: String, v: JsonElement) {
         val before = remote
         remote = remote + (key to v)
@@ -269,6 +280,7 @@ private fun QuickSettings(onLook: () -> Unit) {
     }
     val o = rememberOffline()
     val rows = buildList {
+        if (lost) add(SRow.Go("Couldn't reach your server", "Autoplay and subtitles show once it answers.", "Try again") { round++ })
         remote[SettingKeys.AUTO_NEXT]?.let { v -> add(SRow.Pick("Autoplay", "The next episode starts by itself.", listOf("true" to "On", "false" to "Off"), v.toString()) { save(SettingKeys.AUTO_NEXT, JsonPrimitive(it == "true")) }) }
         remote[SettingKeys.SUB_MODE]?.let { v ->
             add(SRow.Pick("Subtitles", "", listOf("auto" to "Automatic", "always" to "Always on", "off" to "Off"), (v as? JsonPrimitive)?.content ?: "auto") { save(SettingKeys.SUB_MODE, JsonPrimitive(it)) })
@@ -310,13 +322,20 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
     var remote by remember(id) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
     var data by remember(id) { mutableStateOf(PageData()) }
     var loading by remember(id) { mutableStateOf(true) }
+    var lost by remember(id) { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
     var settingPin by remember { mutableStateOf(false) }
+    var doorPin by remember { mutableStateOf(false) }
+    var goneDevice by remember { mutableStateOf<String?>(null) }
     var actions by remember { mutableStateOf<Triple<String, List<Pair<String, String>>, (String) -> Unit>?>(null) }
     LaunchedEffect(id, reload, env.store.profile?.id, env.demo) {
-        remote = readSettings(c, keysOf(id))
-        data = loadPage(id, c)
+        val told = askSettings(c, keysOf(id))
+        // What was read before stays on the page when a second reading fails.
+        if (told != null) remote = told
+        val fresh = loadPage(id, c)
+        lost = told == null || fresh.lost
+        if (!fresh.lost) data = fresh
         if (id == "downloads" && !env.demo) runCatching { env.offline?.capability() }
         loading = false
     }
@@ -355,13 +374,14 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
     val offline = rememberOffline()
     val signOut = rememberSignOut()
     val rows: List<SRow> = buildList {
+        if (lost) add(SRow.Go("Couldn't reach your server", "What it keeps for this profile shows here once it answers.", "Try again") { reload++ })
         when (id) {
             "playback" -> {
                 remotePick(SettingKeys.QUALITY, "Preferred quality", "Where each title starts. Auto picks the best your device and connection carry.",
                     listOf("auto" to "Auto", "original" to "Original file", "2160p" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.MAX_BITRATE, "Maximum bitrate", "Auto never asks for more than this. For a slow or metered link.",
                     listOf<Pair<JsonElement, String>>(JsonNull to "No limit") + listOf(80_000, 40_000, 20_000, 12_000, 8_000, 4_000, 2_000).map { JsonPrimitive(it) to kbpsText(it) })?.let(::add)
-                add(SRow.Pick("Picture size", "Fit shows the whole picture, with bars where the shapes differ. Fill covers the screen and trims the edges. A pinch on the picture switches while you watch.",
+                add(SRow.Pick("Picture size", "Fit shows the whole picture. Fill covers the screen and trims the edges.",
                     listOf("fit" to "Fit", "fill" to "Fill"), Prefs.pictureFit) { Prefs.choosePictureFit(it) })
                 if (env.smallWindow) add(SRow.Pick(SMALL_WINDOW, "The film goes on in a corner while you use another app. Off pauses it.", onOff, b(Prefs.smallWindow)) { Prefs.chooseSmallWindow(it == "on") })
                 if (env.louderVoices) add(SRow.Pick(LOUDER, "Lifts speech and holds down loud effects.", onOff, b(Prefs.louderVoices)) { Prefs.chooseLouderVoices(it == "on") })
@@ -377,8 +397,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 remotePick(SettingKeys.NEXT_PROMPT, "Next Up opens", "How long before the end the next episode is offered. An episode with marked credits offers it as they start.",
                     listOf(0 to "At the end", 10 to "10 seconds before", 20 to "20 seconds before", 30 to "30 seconds before", 45 to "45 seconds before", 60 to "1 minute before", 90 to "90 seconds before", 120 to "2 minutes before")
                         .map { JsonPrimitive(it.first) to it.second })?.let(::add)
-                add(SRow.Pick("Next episode countdown", "How long before the next episode starts on this device. Off never starts one by itself.",
-                    listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds", "0" to "Off"), Prefs.nextCountdown.toString()) { Prefs.chooseNextCountdown(it.toInt()) })
+                add(SRow.Pick("Next episode countdown", "How long the next episode waits before it starts, on this device.",
+                    listOf("5" to "5 seconds", "10" to "10 seconds", "20" to "20 seconds") + (if (Prefs.nextCountdown == 0) listOf("0" to "It waits for you") else emptyList()), Prefs.nextCountdown.toString()) { Prefs.chooseNextCountdown(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
             }
@@ -402,7 +422,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 if (o != null && o.mine.isNotEmpty()) add(SRow.Go("Delete all downloads", "${o.mine.size} on this ${o.device} for this profile.", OfflineRules.size(o.library.used(o.mine))) {
                     val size = OfflineRules.size(o.library.used(o.mine))
                     Ask.put(Ask.Question("Delete all downloads?", "This frees $size on this ${o.device}. What you watched stays marked.", listOf(
-                        Ask.Choice("Delete ${o.mine.size}, $size", danger = true) { scope.launch { o.library.remove(o.mine.map { it.key }); Notice.show("Deleted from this ${o.device}") } },
+                        Ask.Choice("Delete ${o.mine.size}, $size", danger = true) { scope.launch { runCatching { o.library.remove(o.mine.map { it.key }) }.onSuccess { Notice.show("Deleted from this ${o.device}") }.onFailure { Notice.show("Couldn't delete them all. Try again.") } } },
                     )))
                 })
             }
@@ -415,7 +435,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 remotePick(SettingKeys.METADATA_LANG, "Title and description language", "The language of titles, descriptions and artwork, when Silo has it.", langs("Server default"))?.let(::add)
                 add(SRow.Head("How subtitles look here"))
                 addAll(subtitleRows())
-                if (remote.isEmpty() && !loading) add(SRow.Go("Languages", "This server keeps no language settings for profiles. The player's audio and subtitle menus still work."))
+                if (remote.isEmpty() && !loading && !lost) add(SRow.Go("Languages", "This server keeps no language settings for profiles. The player's audio and subtitle menus still work."))
             }
             "kids" -> {
                 val name = env.store.profile?.name ?: "this profile"
@@ -429,6 +449,11 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 fun level(who: String, now: String, set: (String) -> Unit) = SRow.Pick("Age limit" + (if (who.isEmpty()) "" else " for $who"), Kids.level(now).note,
                     app.aurora.silo.discover.KidsLevel.entries.map { it.key to "${it.label}. ${it.note.substringBefore(". ").trimEnd('.')}" }, now, set)
                 add(level("", Prefs.kidsLevel) { v -> Prefs.chooseKidsLevel(v); KidsMode.fresh() })
+                add(SRow.Go("What opens the grown-ups' door", "A sum a child can't do yet, or a PIN of four digits. Three wrong tries and the pad rests for half a minute.", if (Prefs.grownPin.isEmpty()) "A sum" else "A PIN") {
+                    actions = Triple("What opens the grown-ups' door", listOf("pin" to if (Prefs.grownPin.isEmpty()) "A PIN" else "Another PIN", "sum" to "A sum")) { v ->
+                        if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show("A sum opens the door now") }
+                    }
+                })
                 add(SRow.Go("Where the pages stand", "A night sky, the sea, outer space, a jungle or a sweet shop. A child can change it from Home.", app.aurora.silo.look.Looks.child(Prefs.kidsLook).name) { nav.open(Page.Places) })
                 val others = if (KidsMode.on) emptyList() else data.children.filter { it.id != env.store.profile?.id }
                 if (others.isNotEmpty()) add(SRow.Head("Children on this device"))
@@ -440,8 +465,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 add(SRow.Go("Simple mode", "Large type, large pictures and three choices: Carry on, Films and Series. A tap plays. No menus and no settings. A PIN of four digits leads back.", if (Prefs.simple) "On" else "Set up") { settingPin = true })
             }
             "devices" -> {
-                if (data.devices.isEmpty() && !loading) add(SRow.Go("No devices yet", "Devices show here once they play something on this profile."))
-                data.devices.forEach { d ->
+                if (data.devices.isEmpty() && !loading && !lost) add(SRow.Go("No devices yet", "Devices show here once they play something on this profile."))
+                data.devices.filter { it.id != goneDevice }.forEach { d ->
                     val bits = listOfNotNull(d.platform.takeIf { it.isNotBlank() }, d.lastSeenAt.takeIf { it.length >= 10 }?.let { "Last used ${it.take(10)}" },
                         if (d.changedCount > 0) "${d.changedCount} setting${if (d.changedCount == 1) "" else "s"} of its own" else "Uses the profile's settings")
                     add(SRow.Go(d.shownName, bits.joinToString(" · "), if (d.current) "This device" else "") {
@@ -450,10 +475,12 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                             if (!d.current) add("remove" to "Forget this device")
                         }
                         if (opts.isNotEmpty()) actions = Triple(d.shownName, opts) { v ->
-                            scope.launch {
+                            // The server hears after the five seconds of Undo.
+                            if (v != "reset") goneDevice = d.id
+                            Notice.undoable(if (v == "reset") "${d.shownName} now uses the profile's settings" else "${d.shownName} forgotten", { goneDevice = null }) {
                                 runCatching { if (v == "reset") c.resetDeviceSettings(d.id) else c.removeDevice(d.id) }
-                                    .onSuccess { Notice.show(if (v == "reset") "${d.shownName} now uses the profile's settings" else "${d.shownName} forgotten"); reload++ }
-                                    .onFailure { Notice.show(failureText(it)) }
+                                    .onSuccess { reload++ }
+                                    .onFailure { goneDevice = null; Notice.show("Nothing changed. " + failureText(it)) }
                             }
                         }
                     })
@@ -488,7 +515,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                         else save(SettingKeys.HIDDEN_LIBRARIES, SettingKeys.libraryIdsJson(now))
                     })
                 }
-                if ((data.libraries.isEmpty() || SettingKeys.HIDDEN_LIBRARIES !in remote) && !loading) add(SRow.Go("Libraries", "This server keeps no library choices for profiles."))
+                if ((data.libraries.isEmpty() || SettingKeys.HIDDEN_LIBRARIES !in remote) && !loading && !lost) add(SRow.Go("Libraries", "This server keeps no library choices for profiles."))
             }
             "personalize" -> {
                 remotePick(SettingKeys.AUTO_REQUEST, "Request titles saved to My List", "A title you save that your server lacks is requested for you.", listOf(yes to "On", no to "Off"))?.let(::add)
@@ -496,7 +523,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
             }
             "notifications" -> {
                 val a = data.alerts
-                if (a == null) { if (!loading) add(SRow.Go("Notifications", "This server keeps no alerts for profiles.")) }
+                if (a == null) { if (!loading && !lost) add(SRow.Go("Notifications", "This server keeps no alerts for profiles.")) }
                 else {
                     add(SRow.Pick("Alerts", "New episodes of series you watch, and requests that arrive, in Notifications.", onOff, b(a.enabled)) { v ->
                         scope.launch { runCatching { c.setNotificationPrefs(enabled = v == "on") }.onSuccess { reload++ }.onFailure { Notice.show(failureText(it)) } }
@@ -515,7 +542,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 add(web("Password and sign-in methods", "Change your password or link a sign-in method.", "account"))
             }
             "sessions" -> {
-                if (data.sessions.isEmpty() && !loading) add(SRow.Go("No sessions", "This server lists no sign-ins for this account."))
+                if (data.sessions.isEmpty() && !loading && !lost) add(SRow.Go("No sessions", "This server lists no sign-ins for this account."))
                 data.sessions.forEach { s ->
                     val bits = listOfNotNull(s.platform?.takeIf { it.isNotBlank() }, s.lastSeenAt?.takeIf { it.length >= 10 }?.let { "Last used ${it.take(10)}" })
                     add(SRow.Go(s.deviceName.ifBlank { "Unnamed device" }, bits.joinToString(" · "), if (s.current) "This device" else "") {
@@ -530,7 +557,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
                 add(SRow.Go("About", "${env.brandName} is an independent app for Silo servers. It is not made by the Silo project."))
             }
         }
-    }
+    // A heading over nothing says nothing: with the server away its rows are gone, so it goes too.
+    }.let { all -> all.filterIndexed { i, r -> r !is SRow.Head || (i < all.lastIndex && all[i + 1] !is SRow.Head) } }
 
     val list = rememberLazyListState()
     val lead = 1 + (if (loading && rows.isEmpty()) 1 else 0) + (if (id == "downloads" && offline?.shown == true) 1 else 0)
@@ -556,7 +584,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
             SettingLine(rows[i], first = i == 0 || rows[i - 1] is SRow.Head, last = i == rows.lastIndex || rows[i + 1] is SRow.Head, lit = lit == rows[i].title) { r -> open = r }
         }
     }
-    if (settingPin) SimpleSetUp { settingPin = false }
+    if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it) }
+    if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
     actions?.let { (title, opts, run) -> ChoiceSheet(title, opts, null, { run(it) }) { actions = null } }
 }
@@ -589,16 +618,16 @@ internal fun SubtitleSample(modifier: Modifier = Modifier) {
     }
 }
 
-/** Simple mode's PIN, typed twice, then the mode turns on. */
+/** A new PIN, typed twice. [onPin] gets its hash. */
 @Composable
-private fun SimpleSetUp(onClose: () -> Unit) {
+private fun PinSetUp(title: String, line: String, onClose: () -> Unit, onPin: (String) -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
     val f = first
     androidx.compose.runtime.key(f) {
-        if (f == null) PadSheet("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", SimpleLock.DIGITS, hide = true, onClose = onClose) { pin -> first = pin; null }
-        else PadSheet("Simple mode, once more", "Type the same PIN again.", SimpleLock.DIGITS, hide = true, onClose = onClose) { pin ->
+        if (f == null) PadSheet(title, line, SimpleLock.DIGITS, hide = true, onClose = onClose) { pin -> first = pin; null }
+        else PadSheet("$title, once more", "Type the same PIN again.", SimpleLock.DIGITS, hide = true, onClose = onClose) { pin ->
             if (pin != f) { first = null; Notice.show("Those two PINs differ. Start again."); null }
-            else { onClose(); Prefs.chooseSimple(true, SimpleLock.hash(pin)); null }
+            else { onClose(); onPin(SimpleLock.hash(pin)); null }
         }
     }
 }

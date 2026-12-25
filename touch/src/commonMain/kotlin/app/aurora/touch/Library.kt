@@ -58,7 +58,6 @@ import app.aurora.touch.design.Gap
 import app.aurora.touch.design.tap
 import androidx.compose.foundation.layout.aspectRatio
 import app.aurora.touch.design.LocalTopTen
-import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
@@ -97,7 +96,8 @@ class LibraryPage(val rows: List<HomeSection>, val doors: LibraryDoors?)
 fun LibraryScreen(kind: String, width: Int) {
     val nav = LocalNav.current
     val word = if (kind == MOVIES) "Films" else "Series"
-    val tabs = remember(kind) { LibraryTabs.of(kind, kids = false) }
+    // "All films", not "All": the tab says what it holds, so the page needs no second button for it.
+    val tabs = remember(kind) { LibraryTabs.of(kind, kids = false).map { if (it.id == LibraryTabs.ALL) it.copy(label = "All ${word.lowercase()}") else it } }
     var tab by rememberSaveable(kind) { mutableStateOf(LibraryTabs.HOME) }
     LaunchedEffect(nav.libraryTab) { nav.libraryTab?.let { want -> if (tabs.any { it.id == want }) { tab = want; nav.libraryTab = null } } }
     val choose: (LibraryTabs.Tab) -> Unit = { t ->
@@ -115,7 +115,7 @@ fun LibraryScreen(kind: String, width: Int) {
     }
     SystemBack(tab != LibraryTabs.HOME && nav.pages.isEmpty(), remember { BackDrag() }) { tab = LibraryTabs.HOME }
     SkyBox(follow = tab == LibraryTabs.HOME) {
-        if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width, header) { tab = LibraryTabs.ALL }
+        if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width, header)
         else Column(Modifier.fillMaxSize()) {
             header()
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -155,7 +155,7 @@ fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, onPick: (LibraryTabs.
 
 /** The Home tab of Films or Series: billboard, genres, rows, then strips of tiles. */
 @Composable
-private fun LibraryHome(kind: String, word: String, width: Int, header: @Composable () -> Unit, onAll: () -> Unit) {
+private fun LibraryHome(kind: String, word: String, width: Int, header: @Composable () -> Unit) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
@@ -166,7 +166,8 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
             val doors = async { runCatching { libraryDoors(env.catalog, typeOf(kind), true) }.getOrNull() }
             val d = runCatching { Shelves.discovery(env.catalog, profile, true) }.getOrNull()
             val book = async { Continue.book(env.catalog) }
-            LibraryPage(libraryHomeRows(d?.library.orEmpty(), kind, fresh.await(), book = book.await()), doors.await())
+            val rows = libraryHomeRows(d?.library.orEmpty(), kind, fresh.await(), book = book.await())
+            LibraryPage(rows, doors.await()).sure(env.catalog) { rows.none { it.items.isNotEmpty() } }
         }
     }
     val waysKey = "ways:$kind:${env.demo}:$profile"
@@ -196,11 +197,6 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
                         Box {
                             if (featured != null) Billboard(featured, width, head = 136.dp) else Spacer(Modifier.height(120.dp))
                             header()
-                        }
-                    }
-                    item(key = "all") {
-                        Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-                            PillButton("All ${word.lowercase()}", Icons.grid, onClick = onAll)
                         }
                     }
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
@@ -296,7 +292,7 @@ private fun ForYouGrid(kind: String, width: Int) {
     val profile = env.store.profile?.id
     val load = rememberLoad(kind, env.demo, profile) {
         val d = Shelves.discovery(env.catalog, profile, true)
-        d.taste to d.taste.topPicks(kind, 60).filter { !it.isForeign }
+        d.taste to d.taste.topPicks(kind, 60).filter { !it.isForeign }.sure(env.catalog) { it.isEmpty() }
     }
     when (val s = load.state) {
         Load.Waiting -> Waiting()
@@ -409,7 +405,12 @@ private fun CollectionsGrid(width: Int) {
             items(s.value.size) { i ->
                 val c = s.value[i]
                 Column(Modifier.tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
-                    Art(c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }, c.name, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)))
+                    // No picture of its own: the first title in it lends one. The name stands below, once.
+                    val own = c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }
+                    val lent by androidx.compose.runtime.produceState<String?>(null, c.id) {
+                        if (own == null) value = runCatching { env.catalog.personalCollectionItems(c.id, null, 1).items.firstOrNull()?.let { it.backdropUrl ?: it.posterUrl } }.getOrNull()
+                    }
+                    Art(own ?: env.catalog.imageUrl(lent), c.name, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)), placeholder = G.surface)
                     Gap(h = 4.dp)
                     T(c.name, Type.label, maxLines = 1)
                     T(listOfNotNull("${c.itemCount} titles", "MDBList".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · "), Type.caption, maxLines = 1)

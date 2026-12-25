@@ -141,7 +141,7 @@ fun YouScreen(width: Int) {
             .padding(horizontal = G.gutter, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center) { T(profile?.name?.take(1)?.uppercase() ?: "?", Type.headline, color = G.onAccent) }
+            app.aurora.touch.design.Face(profile?.name, 56.dp)
             Gap(w = 16.dp)
             Column(Modifier.weight(1f)) {
                 T(listOfNotNull(greeting(), profile?.name).joinToString(", "), Type.headline, maxLines = 2)
@@ -189,7 +189,7 @@ private fun DoorRow(d: YouDoor, modifier: Modifier) {
     }
 }
 
-/** A door as the TV's Lounge tiles draw them: a wash of its colour, a large faint icon, the name and a line. */
+/** A door as the TV's Lounge tiles draw them: a wash of its colour, its icon, the name and a line. */
 @Composable
 private fun DoorTile(d: YouDoor, modifier: Modifier, height: Int) {
     val tint = G.tone(Color(d.tint))
@@ -199,10 +199,8 @@ private fun DoorTile(d: YouDoor, modifier: Modifier, height: Int) {
             .background(Brush.linearGradient(listOf(G.wash(tint, 0.55f), G.wash(tint, 0.16f))))
             .tap("${d.name}. ${d.line}", null, d.go),
     ) {
-        Icon(d.icon, null, Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp).size(76.dp), tint = G.ink.copy(alpha = 0.08f))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
-            Icon(d.icon, null, Modifier.size(20.dp), tint = G.ink)
-            Gap(h = 4.dp)
+        Icon(d.icon, null, Modifier.align(Alignment.TopStart).padding(12.dp).size(28.dp), tint = G.ink)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp)) {
             T(d.name, Type.tile, maxLines = 1, shadow = true)
             T(d.line, Type.caption, color = G.inkDim, maxLines = 2, shadow = true)
         }
@@ -219,7 +217,7 @@ fun ComingUpScreen(width: Int) {
     val nav = LocalNav.current
     var filter by remember { mutableStateOf("following") }
     val load = rememberLoad(env.demo, env.store.profile?.id, filter) { monthAhead(env.catalog, filter) }
-    val card = if (width >= 600) 150 else 116
+    val across = if (width >= 840) 2 else 1
     SkyBox { Column(Modifier.fillMaxSize()) {
         BackBar("Coming up")
         T("New episodes and home releases over the next 30 days.", Type.meta, Modifier.padding(horizontal = G.gutter))
@@ -238,14 +236,18 @@ fun ComingUpScreen(width: Int) {
                 "watchlist" -> "Add a series or an upcoming film to My List to see its dates here."
                 else -> "Silo has no air dates or release dates in the next 30 days."
             }) else LazyColumn(contentPadding = PaddingValues(bottom = foot(32)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                s.value.filter { it.items.isNotEmpty() }.forEach { day ->
-                    item(key = day.date) {
-                        Column {
-                            T(dayHeading(day.date), Type.title, Modifier.padding(start = G.gutter))
-                            Gap(h = 8.dp)
-                            LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-                                items(day.items, key = { it.contentId + it.localAirDate }) { e -> EventCard(e, card) { nav.open(Page.Title(e.target, e.title)) } }
+                // On a tablet two days stand side by side, so a quiet month does not leave half the page bare.
+                s.value.filter { it.items.isNotEmpty() }.chunked(across).forEach { days ->
+                    item(key = days.first().date) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            days.forEach { day ->
+                                Column(Modifier.weight(1f)) {
+                                    T(dayHeading(day.date), Type.lead)
+                                    Gap(h = 8.dp)
+                                    day.items.forEach { e -> EventRow(e, Modifier.fillMaxWidth()) { nav.open(Page.Title(e.target, e.title)) } }
+                                }
                             }
+                            repeat(across - days.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -254,27 +256,22 @@ fun ComingUpScreen(width: Int) {
     } }
 }
 
+/** One arrival: its poster, its name, what comes and when, and in a word what is special about it. */
 @Composable
-private fun EventCard(e: CalendarEvent, width: Int, onTap: () -> Unit) {
+private fun EventRow(e: CalendarEvent, modifier: Modifier, onTap: () -> Unit) {
     val env = LocalEnv.current
     val line = eventLine(e)
     val flag = eventFlag(e)
     val spoken = listOfNotNull(e.title, e.episodeTitle, line, flag, if (e.watched) "Watched" else null).joinToString(", ")
-    Column(Modifier.width(width.dp)) {
-        Box(Modifier.size(width.dp, (width * 1.5f).dp).clip(RoundedCornerShape(G.rCard)).tap(spoken, null, onTap)) {
-            Art(env.catalog.imageUrl(e.posterUrl), e.title, Modifier.fillMaxSize())
-            flag?.let {
-                T(it, Type.caption, color = G.onAccent, maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(G.accent, RoundedCornerShape(G.rSmall)).padding(horizontal = 4.dp, vertical = 1.dp))
-            }
-            if (e.watched) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp).background(Color(0xCC000000), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.check, null, Modifier.size(14.dp), tint = G.ink)
-            }
+    Row(modifier.tap(spoken, null, onTap).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Art(env.catalog.imageUrl(e.posterUrl), e.title, Modifier.size(64.dp, 96.dp).clip(RoundedCornerShape(G.rCard)))
+        Gap(w = 16.dp)
+        Column(Modifier.weight(1f)) {
+            T(e.title, Type.title, color = G.ink, maxLines = 1)
+            e.episodeTitle?.let { T(it, Type.meta, color = G.inkDim, maxLines = 1) }
+            T(listOfNotNull(flag, line).joinToString(" · "), Type.meta, color = if (flag != null) G.lit(G.accent) else G.muted, maxLines = 1)
         }
-        Gap(h = 8.dp)
-        T(e.title, Type.label, color = G.ink, maxLines = 1)
-        T(line, Type.caption, color = G.inkDim, maxLines = 1)
-        e.episodeTitle?.let { T(it, Type.caption, maxLines = 1) }
+        if (e.watched) Icon(Icons.check, null, Modifier.size(22.dp), tint = G.muted)
     }
 }
 
@@ -409,7 +406,7 @@ fun HiddenGrid(width: Int) {
         Pager { cursor -> env.catalog.notInterestedTitles(cursor, 60).let { p -> p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true } } }
     }
     PagedGrid(pager, width, rememberLazyGridState(),
-        empty = "Nothing hidden" to "Press Not interested on a title page and it leaves your recommendations. It shows here, to bring back.",
+        empty = "Nothing hidden" to "Titles you mark Not interested leave your suggestions and wait here, so you can bring them back.",
         actions = { item -> listOf("Show in recommendations again" to {
             val at = pager.items.indexOf(item).coerceAtLeast(0)
             fun back() { if (item !in pager.items) pager.items.add(at.coerceAtMost(pager.items.size), item) }

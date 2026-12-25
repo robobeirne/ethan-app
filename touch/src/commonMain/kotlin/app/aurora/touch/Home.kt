@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.font.FontWeight
@@ -100,7 +101,7 @@ fun HomeScreen(width: Int) {
             is Load.Failed -> Problem(s.message, onRetry = load::retry, more = if (rememberOffline()?.mine?.isNotEmpty() == true) "Watch your downloads" to { nav.open(Page.Place(Tab.Downloads)) } else null)
             is Load.Done -> {
                 val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
-                if (sections.isEmpty()) { Problem("Nothing here yet. Add films and series to Silo and they will show up here."); return@SkyBox }
+                if (sections.isEmpty()) { EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here."); return@SkyBox }
                 val featured = remember(sections) { resumeLead(sections) ?: featuredOf(sections) }
                 val topTen = remember(sections) { topTenOf(sections) }
                 val shelf = remember(sections) { shelfRow(sections) }
@@ -179,7 +180,11 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
             }
             if (head > 0.dp) Gap(h = 12.dp)
         } }; return }
-        Box(Modifier.fillMaxWidth().heightIn(min = 380.dp).aspectRatio(2.1f)) {
+        // A phone on its side is wide and low: the picture stops short of the foot, so the next row shows.
+        val seen = windowHigh()
+        val low = seen < 480
+        val tall = if (low) maxOf(seen - 88, head.value.toInt() + 230, 300) else 0
+        Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else 380.dp, if (low) tall.dp else 640.dp)) {
             // The art fades out to its left and below, so the sky behind runs on under it with no edge.
             Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxSize()
                 .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.6f), 0.7f to Color.Black))
@@ -187,7 +192,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
                 Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
                 if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
             }
-            WideWords(item, word, inList, play, info, Modifier.align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp))
+            WideWords(item, word, inList, play, info, Modifier.align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), brief = low)
         }
         return
     }
@@ -234,12 +239,12 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
 
 /** The billboard's words on a tablet: the name, one line, the story and three buttons. */
 @Composable
-private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Unit, info: () -> Unit, modifier: Modifier) {
+private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Unit, info: () -> Unit, modifier: Modifier, brief: Boolean = false) {
     val env = LocalEnv.current
     Column(modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TitleArt(item, env.catalog::imageUrl, height = 88.dp, maxWidth = 340.dp)
         BillboardLine(item, center = false)
-        (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 2) }
+        (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() && !brief }?.let { T(it, Type.body, maxLines = 2) }
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PillButton(word, Icons.play, onClick = play, primary = true)
@@ -250,9 +255,20 @@ private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Uni
     }
 }
 
-/** The height of the window in dp. */
+/** The height of the window in dp, as it is. */
 @Composable
-internal fun screenHigh(): Int = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }.coerceIn(480, 1100)
+internal fun windowHigh(): Int = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
+
+/** The height pages are planned with: never so low that a name and a button would collide. */
+@Composable
+internal fun screenHigh(): Int = windowHigh().coerceIn(480, 1100)
+
+/** A picture nearly half as high as it is wide, between two bounds. It never asks for more width than there is. */
+private fun Modifier.wideHero(least: androidx.compose.ui.unit.Dp, most: androidx.compose.ui.unit.Dp) = layout { m, c ->
+    val h = (c.maxWidth / 2.1f).toInt().coerceIn(least.roundToPx(), most.roundToPx())
+    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, h))
+    layout(p.width, p.height) { p.place(0, 0) }
+}
 
 /** The one line under the billboard's name: what is left of a title begun, else why it is here, with its facts. */
 @Composable
@@ -290,7 +306,7 @@ private fun TopDoors(modifier: Modifier, name: String? = null) {
             if (going > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(G.accent))
         }
         Box(Modifier.size(48.dp).tap("Profile, ${env.store.profile?.name.orEmpty()}", null) { nav.to(Tab.More) }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center) { T(env.store.profile?.name?.take(1)?.uppercase() ?: "?", Type.title, color = G.onAccent, weight = FontWeight.Bold) }
+            app.aurora.touch.design.Face(env.store.profile?.name, 40.dp)
         }
     }
 }

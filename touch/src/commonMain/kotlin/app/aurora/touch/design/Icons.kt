@@ -20,7 +20,7 @@ object Icons {
         }.build()
 
     val play = icon("play", fill = "M7 4.8v14.4a1 1 0 0 0 1.5.86l12-7.2a1 1 0 0 0 0-1.72l-12-7.2A1 1 0 0 0 7 4.8z")
-    val pause = icon("pause", fill = "M6 4h4v16H6zM14 4h4v16h-4z")
+    val pause = icon("pause", fill = "M7 4h2.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14.5 4H17a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z")
     val plus = icon("plus", stroke = "M12 5v14M5 12h14", width = 2.4f)
     /** The three lines on the remote's Menu key. */
     val menuKey = icon("menuKey", stroke = "M4 7h16M4 12h16M4 17h16", width = 2.2f)
@@ -31,6 +31,8 @@ object Icons {
     val forward = icon("forward", stroke = "M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5")
     val next = icon("next", fill = "M5 5.2v13.6a1 1 0 0 0 1.5.86L17 13.2V19h2V5h-2v5.8L6.5 4.34A1 1 0 0 0 5 5.2z")
     val subtitles = icon("subtitles", stroke = "M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM7 13h4M13 13h4M7 16h7")
+    /** A film cut in parts: a bar with its marks, and the place you are. */
+    val chapters = icon("chapters", stroke = "M3 17h18M8 14v6M14 14v6M12 4v6l5-3z", width = 2f)
     val episodes = icon("episodes", stroke = "M4 6h12M4 11h12M4 16h8M19 14v6l3-3z", width = 2f)
     val speed = icon("speed", stroke = "M12 20a8 8 0 1 1 8-8M12 12l4-3")
     val search = icon("search", stroke = "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16.5 16.5L21 21", width = 2.2f)

@@ -54,7 +54,7 @@ fun PersonScreen(id: String, name: String, width: Int) {
                         PillButton(if (d.actor) "${d.name}: their films in order" else "${d.name}: every film in order", Icons.film, onClick = { nav.open(Page.Saga(d.id)) })
                     }
                     Gap(h = 8.dp)
-                    T("On your server", Type.title)
+                    T("On your server", Type.lead)
                 }
             },
             caption = { it.year?.toString() },

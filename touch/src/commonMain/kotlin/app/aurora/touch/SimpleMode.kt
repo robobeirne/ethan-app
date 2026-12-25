@@ -78,6 +78,7 @@ fun SimpleShell() {
     val plays by env.playbacks.collectAsState()
     var at by rememberSaveable { mutableStateOf(Easy.CarryOn) }
     var asking by remember { mutableStateOf(false) }
+    val leave = rememberSignOut()
     val load = rememberLoad(env.store.profile?.id, env.demo, plays, memo = "simple:${env.demo}:${env.store.profile?.id}") { tidyHome(env.catalog.home()) }
     SkyBox { Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -119,7 +120,7 @@ fun SimpleShell() {
             }
         }
     } }
-    if (asking) PadSheet("Grown-ups", "Enter the PIN to leave Simple mode", SimpleLock.DIGITS, hide = true, onClose = { asking = false }) { pin ->
+    if (asking) PadSheet("Grown-ups", "Enter the PIN to leave Simple mode", SimpleLock.DIGITS, hide = true, guard = "simple", forgot = { forgotPin { leave() } }, onClose = { asking = false }) { pin ->
         if (!SimpleLock.opens(Prefs.simplePin, pin)) "Wrong PIN. Try again."
         else { asking = false; Prefs.chooseSimple(false); Notice.show("Simple mode is off. Settings turns it on again."); null }
     }

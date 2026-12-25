@@ -61,15 +61,18 @@ import kotlinx.coroutines.launch
 /** A poster for a title that is not on the server yet, with its request state along the foot, as on the TV. */
 @Composable
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, modifier: Modifier = Modifier, onTap: () -> Unit) {
-    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)).tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
-        Art(posterUrl, title, Modifier.fillMaxSize())
-        // The band goes near solid behind the words, so a title printed on the art never shows through them.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0xE0000000), 1f to Color(0xF2000000))).padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)) {
-            Column {
-                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, weight = FontWeight.Bold, maxLines = 1)
-                if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
+    // The words stand under the poster, as on every other card: the art's own lettering stays clean.
+    Column(modifier.tap(listOfNotNull(title, status ?: "Request").joinToString(", "), null, onTap)) {
+        Box(Modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall))) {
+            Art(posterUrl, title, Modifier.fillMaxSize())
+            if (progress != null) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))))
+                ProgressLine(progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp))
             }
         }
+        Gap(h = 8.dp)
+        T(title, Type.caption, color = G.ink, maxLines = 1)
+        T(status ?: "Request", Type.caption, color = if (status == null) G.accent else G.muted, maxLines = 1)
     }
 }
 
@@ -124,11 +127,13 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         saved = if (m.onServer || m.availability == "partially_available" || !runCatching { env.catalog.watchlistTitlesOn() }.getOrDefault(false)) null
         else runCatching { env.catalog.watchlistTitles().any { it.tmdbId == m.tmdbId && it.mediaType == m.mediaType } }.getOrNull()
     }
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface) {
+    // Open in full, so the button is never under the edge; on a phone on its side the picture gives way to the words.
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars)) {
-            Box(Modifier.fillMaxWidth().height(180.dp)) {
+            Box(Modifier.fillMaxWidth().height(if (windowHigh() < 480) 104.dp else 180.dp)) {
                 Art(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.surface)))
+                SheetGrip(Modifier.align(Alignment.TopCenter))
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
                 T(m.title, Type.headline, maxLines = 2)
@@ -170,7 +175,7 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                     }
                     r != null && r.outcome == "active" -> {
                         T(r.statusText, Type.title)
-                        r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(240.dp)) }
+                        r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(240.dp), onArt = false) }
                         detail?.seasons?.filter { it.requested }?.takeIf { it.isNotEmpty() && it.size < (detail?.seasons?.size ?: 0) }?.let { s ->
                             Gap(h = 8.dp)
                             T(s.joinToString(", ", prefix = "Asked for ") { it.label }, Type.meta)
@@ -188,7 +193,11 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                                 }
                             }, active = f)
                         } else PillButton("Cancel request", Icons.close, onClick = {
-                            scope.launch { runCatching { env.catalog.cancelRequest(r.id) }; request = null; onChanged() }
+                            // The sheet goes, so the line with Undo can be seen. The server hears of it when Undo is over.
+                            onClose()
+                            Notice.undoable("Request for ${m.title} cancelled", undo = {}) {
+                                runCatching { env.catalog.cancelRequest(r.id) }.onSuccess { onChanged() }.onFailure { Notice.show("Couldn't cancel that request. Try again.") }
+                            }
                         })
                     }
                     else -> {
@@ -234,7 +243,7 @@ private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange
 @Composable
 fun RequestRow(title: String, line: String?, titles: List<RequestMedia>, cardWidth: Dp, onOpen: (RequestMedia) -> Unit) {
     Column(Modifier.padding(top = 16.dp)) {
-        T(title, Type.title, Modifier.padding(horizontal = G.gutter))
+        T(title, Type.lead, Modifier.padding(horizontal = G.gutter))
         if (line != null) T(line, Type.meta, Modifier.padding(horizontal = G.gutter))
         Gap(h = 8.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -249,7 +258,7 @@ fun SavedTitlesGrid(titles: List<WatchlistTitle>, width: Int, onOpen: (Watchlist
     if (titles.isEmpty()) { EmptyNote("Nothing saved yet", "Search for a title that isn't on your server, then tap Add to My List."); return }
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 16.dp, bottom = foot(24)),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(titles, key = { it.mediaType + it.tmdbId }) { t ->
@@ -264,7 +273,7 @@ fun RequestsGrid(requests: List<MediaRequest>, width: Int, onOpen: (MediaRequest
     if (requests.isEmpty()) { EmptyNote("No requests yet", "Search for a title that isn't on your server, then tap Request."); return }
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 16.dp, bottom = foot(24)),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(requests, key = { it.id }) { r -> RequestCard(r.title.orEmpty(), r.posterUrl, r.cardText, r.download?.percent?.let { it / 100f }) { onOpen(r) } }

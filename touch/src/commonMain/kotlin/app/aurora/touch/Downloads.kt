@@ -93,7 +93,10 @@ private val Leaving = androidx.compose.runtime.mutableStateMapOf<String, Boolean
 /** Takes downloads off this device, with five seconds to think again. */
 private fun away(o: Offline, keys: List<String>, said: String) {
     keys.forEach { Leaving[it] = true }
-    Notice.undoable(said, undo = { keys.forEach { Leaving -= it } }) { runCatching { o.library.remove(keys) }; keys.forEach { Leaving -= it } }
+    Notice.undoable(said, undo = { keys.forEach { Leaving -= it } }) {
+        runCatching { o.library.remove(keys) }.onFailure { Notice.show("Couldn't delete that. Try again.") }
+        keys.forEach { Leaving -= it }
+    }
 }
 
 /**
@@ -434,13 +437,13 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
             if (chosen == null && !series && d.stage == Stage.Done) Box(Modifier.align(Alignment.Center).size(28.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, null, Modifier.size(16.dp), tint = Color.White)
             }
-            if (!series && d.stage == Stage.Done) d.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(4.dp)) }
+            if (!series && d.stage == Stage.Done) d.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
         }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             T(title, Type.label, color = G.ink, maxLines = 2)
             T(line, Type.caption, color = if (!series && d.stage == Stage.Failed) G.alert else G.inkDim, maxLines = 3)
             if (!series && d.watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(12.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.caption, color = G.inkDim) }
-            if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 8.dp).fillMaxWidth())
+            if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 8.dp).fillMaxWidth(), onArt = false)
         }
         if (chosen == null && !series) IconButton(onClick = onMore, Modifier.semantics { contentDescription = "Options for $title" }) { Icon(Icons.moreUp, null, tint = G.inkDim) }
     }
@@ -454,7 +457,7 @@ fun StorageBar(o: Offline) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.fill(0.05f)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         T("Storage", Type.label, color = G.ink)
         Gap(h = 8.dp)
-        ProgressLine(if (used + free > 0) (used.toFloat() / (used + free)) else 0f, Modifier.fillMaxWidth(), height = 6.dp)
+        ProgressLine(if (used + free > 0) (used.toFloat() / (used + free)) else 0f, Modifier.fillMaxWidth(), height = 8.dp, onArt = false)
         Gap(h = 8.dp)
         T("Downloads take ${OfflineRules.size(used)}. ${OfflineRules.size(free)} is free on this ${o.device}. 1 GB always stays free.", Type.caption, color = G.muted)
     }

@@ -132,7 +132,7 @@ private fun MovieNightPage(width: Int) {
     LaunchedEffect(seed, tick) {
         if (Lounge.night != null) { state = Load.Done(Unit); return@LaunchedEffect }
         state = Load.Waiting
-        state = runCatching { Lounge.bracket(env, seed) }.fold(
+        state = runCatching { Lounge.bracket(env, seed).sure(env.catalog) { it == null } }.fold(
             { b -> Lounge.night = b; Lounge.nightCounted = false; empty = b == null; Load.Done(Unit) },
             { Load.Failed(failureText(it)) },
         )
@@ -183,9 +183,9 @@ private fun MovieNightPage(width: Int) {
                 Gap(h = 12.dp)
                 val pair = b.pair ?: return@LoungePage
                 if (isWide(width)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Contender(pair.first, Modifier.weight(1f)) { Lounge.night = b.pick(true) }
+                    Contender(pair.first, Modifier.weight(1f), large = width >= 840) { Lounge.night = b.pick(true) }
                     MarqueeText("VS", 40.sp, Modifier.width(64.dp), color = Trophy, align = TextAlign.Center)
-                    Contender(pair.second, Modifier.weight(1f)) { Lounge.night = b.pick(false) }
+                    Contender(pair.second, Modifier.weight(1f), large = width >= 840) { Lounge.night = b.pick(false) }
                 } else Column {
                     Contender(pair.first, Modifier.fillMaxWidth()) { Lounge.night = b.pick(true) }
                     MarqueeText("VS", 28.sp, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Trophy, align = TextAlign.Center)
@@ -202,17 +202,18 @@ private fun MovieNightPage(width: Int) {
 }
 
 @Composable
-private fun Contender(item: Item, modifier: Modifier, onPick: () -> Unit) {
+private fun Contender(item: Item, modifier: Modifier, large: Boolean = false, onPick: () -> Unit) {
     val env = LocalEnv.current
     Row(modifier.clip(RoundedCornerShape(G.rCard)).background(G.fill(0.12f)).tap("${item.title}. Pick as the winner", null, onPick).padding(8.dp)) {
-        Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
-        Gap(w = 12.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            T(item.title, Type.title, maxLines = 2)
+        Art(env.catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.width(if (large) 220.dp else 96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rSmall)))
+        Gap(w = if (large) 16.dp else 12.dp)
+        Column(Modifier.padding(top = if (large) 8.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(if (large) 8.dp else 4.dp)) {
+            T(item.title, if (large) Type.headline else Type.title, maxLines = 2)
             T(listOfNotNull(item.year?.toString(), minutes(item)).joinToString(" · "), Type.caption, color = G.inkDim, maxLines = 1)
             if (item.genres.isNotEmpty()) T(item.genres.take(2).joinToString(" · "), Type.caption, maxLines = 1)
             RatingsStrip(item, max = 2)
-            T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 4, size = 14.sp)
+            if (large) T(item.overview ?: item.tagline.orEmpty(), Type.body, maxLines = 7)
+            else T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = 4, size = 14.sp)
         }
     }
 }
@@ -226,7 +227,7 @@ private fun QuizPage(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     var seed by rememberSaveable { mutableLongStateOf(today().toEpochDays().toLong()) }
-    val load = rememberLoad(seed, Lounge.key(env)) { Lounge.quiz(env, seed) }
+    val load = rememberLoad(seed, Lounge.key(env)) { Lounge.quiz(env, seed).sure(env.catalog) { it.size < 3 } }
     var index by remember(seed) { mutableIntStateOf(0) }
     /** The answer given to this question: -1 when the clock ran out. */
     var picked by remember(seed) { mutableStateOf<Int?>(null) }
@@ -359,7 +360,7 @@ private fun BlindTicketPage(width: Int) {
     val nav = LocalNav.current
     var n by rememberSaveable { mutableIntStateOf(0) }
     var revealed by rememberSaveable(n) { mutableStateOf(false) }
-    val load = rememberLoad(n, Lounge.key(env)) { Lounge.ticket(env, n) }
+    val load = rememberLoad(n, Lounge.key(env)) { Lounge.ticket(env, n).sure(env.catalog) { it == null } }
     LoungePage("Blind Ticket", "A film picked for you. No name, no poster, no trailer. Take your seat and find out.", StubRed) {
         when (val l = load.state) {
             Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
@@ -481,7 +482,7 @@ private fun TimeShelf(title: String, items: List<Item>) {
     if (items.isEmpty()) return
     val env = LocalEnv.current
     val nav = LocalNav.current
-    T(title, Type.title, Modifier.padding(top = 8.dp, bottom = 8.dp))
+    T(title, Type.lead, Modifier.padding(top = 8.dp, bottom = 8.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
         items(items, key = { it.id }) { item -> PosterCard(item, env.catalog, Modifier.width(112.dp)) { nav.open(Page.Title(item.detailTarget, item.title)) } }
     }
@@ -492,7 +493,7 @@ private fun TimeShelf(title: String, items: List<Item>) {
 @Composable
 private fun ChannelsPage(width: Int) {
     val env = LocalEnv.current
-    val load = rememberLoad(Lounge.key(env)) { Lounge.channels(env) }
+    val load = rememberLoad(Lounge.key(env)) { Lounge.channels(env).sure(env.catalog) { it.isEmpty() } }
     var now by remember { mutableLongStateOf(Lounge.clock()) }
     // The guide follows the clock: a film that ends while the page is open gives way to the next.
     LaunchedEffect(Unit) { while (true) { delay(20_000); now = Lounge.clock() } }
@@ -920,8 +921,8 @@ private fun BadgesPage(width: Int) {
                 val across = if (width >= 900) 6 else if (isWide(width)) 5 else 3
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     l.value.chunked(across).forEachIndexed { r, row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEachIndexed { i, b -> BadgeCell(b, BADGE_TINTS[(r * across + i) % BADGE_TINTS.size], Modifier.weight(1f)) }
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEachIndexed { i, b -> BadgeCell(b, BADGE_TINTS[(r * across + i) % BADGE_TINTS.size], Modifier.weight(1f).fillMaxHeight()) }
                             repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
@@ -935,7 +936,7 @@ private fun BadgesPage(width: Int) {
 private fun BadgeCell(b: Badge, tint: Color, modifier: Modifier) {
     val state = if (b.earned) "earned" else b.count ?: "not yet earned"
     Column(
-        modifier.clip(RoundedCornerShape(G.rCard)).background(if (b.earned) tint.copy(alpha = 0.16f).compositeOver(G.surface) else Color(0xFF17171A))
+        modifier.clip(RoundedCornerShape(G.rCard)).background(if (b.earned) tint.copy(alpha = 0.16f).compositeOver(G.surface) else G.surface)
             .tap("${b.name}, $state. ${b.how}", null) { Notice.show(if (b.earned) "${b.name}: earned." else "${b.name}: ${b.how.replaceFirstChar { it.lowercase() }}.") }
             .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -960,7 +961,7 @@ private fun BadgeCell(b: Badge, tint: Color, modifier: Modifier) {
             Icon(badgeIcon(b.icon), null, Modifier.size(22.dp), tint = if (b.earned) Color(0xFF1A1A1C) else G.muted)
         }
         Gap(h = 8.dp)
-        T(b.name, Type.label, maxLines = 1, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
+        T(b.name, Type.label, maxLines = 2, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
         T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, maxLines = 1, color = if (b.earned) tint else G.muted)
     }
 }

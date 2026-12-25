@@ -62,7 +62,7 @@ internal val tileShape: RoundedCornerShape
 fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp to 90.dp, onAll: (() -> Unit)? = null, tile: @Composable (T) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
         Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.Bottom) {
-            T(title, Type.title)
+            T(title, Type.lead)
             Gap(w = 8.dp)
             T("${items.size}", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
         }
@@ -115,15 +115,14 @@ fun MakerStrip(title: String, tiles: List<NetworkTile>, onAll: () -> Unit, onOpe
 /** One network or studio: its colour, its logo or its name, and how many titles it has here. */
 @Composable
 fun NetworkCard(tile: NetworkTile, modifier: Modifier, onClick: () -> Unit) =
-    BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
-        modifier, if (tile.count == null) tile.name else "${tile.name}, ${tile.holds()}", tile.count?.toString(), onClick)
+    BrandCard(tile.name, tile.tint, tile.holds(), modifier, if (tile.count == null) tile.name else "${tile.name}, ${tile.holds()}", tile.count?.toString(), onClick)
 
 /**
  * A maker's tile: its colour, its logo in white with its name in small type under it, or, with no
  * logo or one that fails to load, its name in the marquee face over [caption]. The demo has no logos.
  */
 @Composable
-fun BrandCard(name: String, tint: Long, caption: String, icon: ImageVector, modifier: Modifier, spoken: String = name, tally: String? = null, onClick: () -> Unit) {
+fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spoken: String = name, tally: String? = null, onClick: () -> Unit) {
     val env = LocalEnv.current
     val colour = G.tone(Color(tint))
     val logo = remember(name, env.demo) { if (env.demo) null else BrandArt.logo(name) }
@@ -131,7 +130,6 @@ fun BrandCard(name: String, tint: Long, caption: String, icon: ImageVector, modi
     val typed = logo == null || failed
     Box(modifier.clip(tileShape).tap(spoken, null, onClick)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        if (typed) Icon(icon, null, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp).size(54.dp), tint = Color.White.copy(alpha = 0.09f))
         if (logo != null && !failed) {
             AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), contentScale = ContentScale.Fit,
                 onError = { failed = true })
@@ -178,10 +176,10 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
                 T(r.saga.name, Type.tile, color = G.lit(tint), maxLines = 1)
                 T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 1)
                 Gap(h = 8.dp)
-                ProgressLine(r.progress, Modifier.fillMaxWidth(0.9f), height = 4.dp)
+                ProgressLine(r.progress, Modifier.fillMaxWidth(0.9f), onArt = false)
                 Gap(h = 8.dp)
-                T(roadNext(r), Type.caption, color = G.muted, maxLines = 1)
-                if (countdown != null) T(countdown, Type.caption, color = G.lit(tint), maxLines = 1)
+                // One line of news: the film still to come, else where to go on.
+                T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.lit(tint) else G.muted, maxLines = 1)
             }
         }
         if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(tint, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
@@ -194,7 +192,7 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
 @Composable
 fun ShelfHeading(title: String, size: Int, modifier: Modifier = Modifier) {
     Row(modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-        T(title, Type.title)
+        T(title, Type.lead)
         Gap(w = 8.dp)
         T("$size", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
     }

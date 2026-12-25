@@ -45,6 +45,8 @@ object Prefs {
     /** Simple mode: large cards and three places. [simplePin] is the hash of the PIN that leaves it. */
     var simple by mutableStateOf(false); private set
     var simplePin = ""; private set
+    /** The hash of the PIN that opens the grown-ups' door on this device; empty, a sum does. */
+    var grownPin by mutableStateOf(""); private set
 
     /** How the player draws subtitles on this device: size in percent, colour, ground, height. */
     var subSize by mutableStateOf(100); private set
@@ -69,6 +71,7 @@ object Prefs {
         kidsMode = read("kidsMode") ?: "auto"
         kidsLevel = read("kidsLevel") ?: "kids"
         simplePin = read("simplePin").orEmpty()
+        grownPin = keep["prefs.grownPin"].orEmpty()
         simple = read("simple") == "true" && simplePin.isNotEmpty()
         subSize = read("subSize")?.toIntOrNull() ?: 100
         subColor = read("subColor") ?: "white"
@@ -94,6 +97,8 @@ object Prefs {
     fun levelOf(id: String): String = keep["prefs.$id.kidsLevel"] ?: "kids"
     fun chooseLevelFor(id: String, v: String) { if (id == profile) chooseKidsLevel(v) else keep["prefs.$id.kidsLevel"] = v }
     fun chooseSimple(on: Boolean, pin: String = simplePin) { simplePin = pin; simple = on; write("simplePin", pin); write("simple", on.toString()) }
+    fun chooseGrownPin(hash: String) { grownPin = hash; keep["prefs.grownPin"] = hash }
+    fun clearPins() { chooseGrownPin(""); chooseSimple(false, "") }
     fun chooseSubSize(v: Int) { subSize = v; write("subSize", v.toString()) }
     fun chooseSubColor(v: String) { subColor = v; write("subColor", v) }
     fun chooseSubGround(v: String) { subGround = v; write("subGround", v) }
@@ -157,9 +162,17 @@ object Roaming {
 }
 
 /** Reads [keys] in one call; an older server refuses a batch with a key it doesn't know, so then one at a time. */
-suspend fun readSettings(c: Catalog, keys: List<String>): Map<String, JsonElement> {
+suspend fun readSettings(c: Catalog, keys: List<String>): Map<String, JsonElement> = askSettings(c, keys).orEmpty()
+
+/** True when the server gave no answer at all, which is not the same as an answer that it keeps no such thing. */
+fun unreached(e: Throwable): Boolean = e !is app.aurora.silo.SiloException || e.isOffline || e.status >= 500
+
+/** As [readSettings], but null when the server could not be reached. */
+suspend fun askSettings(c: Catalog, keys: List<String>): Map<String, JsonElement>? {
     if (keys.isEmpty()) return emptyMap()
-    return runCatching { c.profileSettings(keys) }.getOrElse {
+    return runCatching { c.profileSettings(keys) }.getOrElse { e ->
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        if (unreached(e)) return null
         keys.mapNotNull { k -> runCatching { c.profileSettings(listOf(k))[k] }.getOrNull()?.let { k to it } }.toMap()
     }
 }

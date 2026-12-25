@@ -143,9 +143,9 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
 }
 
 @Composable
-fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 3.dp, track: Color = Color(0x59FFFFFF)) {
-    Box(modifier.height(height).clip(RoundedCornerShape(height)).background(track)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(G.accentLine))
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, onArt: Boolean = true) {
+    Box(modifier.height(height).clip(CircleShape).background(if (onArt) Color(0x66FFFFFF) else G.fill(0.2f))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(CircleShape).background(if (onArt) Color.White else G.ink))
     }
 }
 
@@ -160,14 +160,14 @@ fun Badge(text: String, modifier: Modifier = Modifier) {
 /** A title's score on its artwork: "8.3" or "93%" in a dark tab. */
 @Composable
 fun ScoreMark(text: String, modifier: Modifier) {
-    Box(modifier.clip(CircleShape).background(Color(0xE6101012)).padding(horizontal = 4.dp, vertical = 1.dp)) {
-        T(text, Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
+    Box(modifier.heightIn(min = 24.dp).clip(CircleShape).background(MarkGround).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        T(text, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 /** What a card shouts about, in the order that matters most. */
-enum class Callout(val short: String) {
-    NewSeries("New series"), NewSeason("New season"), NewEpisode("New episode"), Finale("Season finale"), Added("Just added"),
+enum class Callout(val short: String, val brief: String = "New") {
+    NewSeries("New series"), NewSeason("New season"), NewEpisode("New episode"), Finale("Season finale", "Finale"), Added("Just added"),
 }
 
 fun calloutOf(item: Item, day: LocalDate = today()): Callout? {
@@ -184,27 +184,38 @@ fun calloutOf(item: Item, day: LocalDate = today()): Callout? {
 }
 
 @Composable
-fun CalloutStrip(c: Callout, modifier: Modifier) {
-    Box(modifier.padding(8.dp).clip(CircleShape).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else G.onAccent, weight = FontWeight.Bold, maxLines = 1)
-    }
+fun CalloutStrip(c: Callout, modifier: Modifier, brief: Boolean = false) {
+    Mark(modifier) { T(if (brief) c.brief else c.short, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable
 fun TopTenMark(modifier: Modifier) {
-    Box(modifier.padding(8.dp).clip(CircleShape).background(G.accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        T("Top 10", Type.caption, color = G.onAccent, weight = FontWeight.Bold, maxLines = 1)
+    Mark(modifier) { T("Top 10", Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
+}
+
+/** The colours a profile's face may wear, each deep enough for a white letter. */
+private val faces = listOf(0xFFB93A1E, 0xFF0E7C7B, 0xFF9A5B00, 0xFF7D5BA6, 0xFF2B7A57, 0xFF2A6FA8).map { Color(it) }
+
+/** A profile's face: its letter on its own colour, the same on every page, so people know themselves at a glance. */
+@Composable
+fun Face(name: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val n = name.orEmpty()
+    val style = when { size >= 80.dp -> Type.display; size >= 52.dp -> Type.headline; else -> Type.title }
+    Box(modifier.size(size).clip(CircleShape).background(G.tone(faces[(n.hashCode() and 0x7fffffff) % faces.size])), contentAlignment = Alignment.Center) {
+        T(n.take(1).uppercase().ifBlank { "?" }, style, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
-/** A quiet dark disc for a tick: the accent is for what is new and for progress. */
+private val MarkGround = Color(0xB80F0F12)
+
+/** The one mark a card may wear, always the same: small, dark, white letters, at the picture's top left. */
 @Composable
-fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.padding(8.dp).size(22.dp).clip(CircleShape).background(Color(0xCC0F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape), contentAlignment = Alignment.Center, content = content)
+fun Mark(modifier: Modifier, tight: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.padding(8.dp).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clip(CircleShape).background(MarkGround).padding(horizontal = if (tight) 4.dp else 8.dp), contentAlignment = Alignment.Center, content = content)
 }
 
 @Composable
-fun Tick(modifier: Modifier) = CornerMark(modifier) { Icon(Icons.check, null, Modifier.size(12.dp), tint = Color.White) }
+fun Tick(modifier: Modifier) = Mark(modifier, tight = true) { Icon(Icons.check, null, Modifier.size(16.dp), tint = Color.White) }
 
 /** Episodes not yet watched on a series not finished. Null on films, finished series and when Silo sends no count. */
 fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)
@@ -213,11 +224,7 @@ fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatc
 @Composable
 fun LeftMark(left: Int, modifier: Modifier) {
     val label = if (left > 999) "999+" else left.toString()
-    Box(
-        modifier.padding(8.dp).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clip(CircleShape).background(Color(0xD90F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape)
-            .padding(horizontal = if (label.length > 2) 4.dp else 4.dp),
-        contentAlignment = Alignment.Center,
-    ) { T(label, Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1) }
+    Mark(modifier, tight = label.length < 3) { T(label, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 /** A card's name for screen readers: title, episode, rank and progress. */
@@ -252,8 +259,9 @@ private val SOURCES = listOf(
 
 /** Outside scores as plain marks: a coloured value and the source's name. No third-party logos. TMDB only when nothing else is known. */
 @Composable
-fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, wrap: Boolean = false) {
-    val all = item.allRatings
+fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, wrap: Boolean = false, said: String? = null) {
+    // [said]: the source whose score the page gives already, so no number stands there twice.
+    val all = item.allRatings.filter { it.source != said }
     val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
     val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)
     if (shown.isEmpty()) return

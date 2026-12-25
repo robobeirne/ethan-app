@@ -100,7 +100,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
     }
     val featured = remember(rows) { featuredOf(rows) }
     val card = cardWidthDp(width).dp
-    val allTitle = "All ${cut.word}Kids $word"
+    val allTitle = "All ${cut.word.lowercase()}kids ${word.lowercase()}"
     CompositionLocalProvider(LocalTopTen provides emptyMap()) {
         LazyColumn(Modifier.fillMaxSize()) {
             item(key = "billboard") {
@@ -115,8 +115,8 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
                 }
             }
             if (tiles.isNotEmpty()) item(key = "makers") {
-                TileStrip("Studios and Channels", tiles, { it.name }) { t ->
-                    BrandCard(t.name, t.tint, word, if (type == "movie") Icons.film else Icons.tv, Modifier.size(160.dp, 90.dp), "${t.name}, $word") {
+                TileStrip("Studios and channels", tiles, { it.name }) { t ->
+                    BrandCard(t.name, t.tint, word, Modifier.size(160.dp, 90.dp), "${t.name}, $word") {
                         nav.open(Page.Browse(makerFilter(type, page.makers, t)))
                     }
                 }

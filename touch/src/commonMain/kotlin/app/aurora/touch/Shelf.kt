@@ -154,7 +154,7 @@ fun PagedGrid(
         items(if (actions != null) pager.items else Changed.left(pager.items, false), key = { it.id }) { item ->
             Column {
                 PosterCard(item, env.catalog, onHold = { CardMenu.open(item, extra = actions?.invoke(item).orEmpty()) }, modifier = Modifier.animateItem()) { nav.open(Page.Title(item.detailTarget, item.title)) }
-                caption?.invoke(item)?.let { T(it, Type.caption, Modifier.padding(start = 2.dp), color = G.muted, maxLines = 1) }
+                caption?.invoke(item)?.let { T(it, Type.caption, color = G.muted, maxLines = 1) }
             }
         }
         pager.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
@@ -200,9 +200,9 @@ fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, onCli
 @Composable
 fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?, onPick: (K) -> Unit, onClose: () -> Unit) {
     if (title == null) return
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-            T(title, Type.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            T(title, Type.lead, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 items(options, key = { it.second }) { (k, label) ->
                     val on = k == current

@@ -80,7 +80,7 @@ fun RoadsScreen(which: String, width: Int) {
     val profile = env.store.profile?.id
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(which, env.demo, profile, plays) {
-        when (which) { "directors" -> Shelves.directors(env.catalog, profile); "actors" -> Shelves.actors(env.catalog, profile); else -> Shelves.sagas(env.catalog, profile) }
+        when (which) { "directors" -> Shelves.directors(env.catalog, profile); "actors" -> Shelves.actors(env.catalog, profile); else -> Shelves.sagas(env.catalog, profile) }.sure(env.catalog) { it.isEmpty() }
     }
     val name = when (which) { "directors" -> "Directors"; "actors" -> "Actors"; else -> "Sagas" }
     SkyBox(follow = true) { Column(Modifier.fillMaxSize()) {
@@ -136,7 +136,7 @@ fun SagaScreen(id: String) {
     val tint = Color(saga.accent)
     val lit = G.lit(tint)
     val plays by env.playbacks.collectAsState()
-    val load = rememberLoad(id, env.demo, env.store.profile?.id, plays) { if (saga.person) Directors.road(env.catalog, saga) else Sagas.road(env.catalog, saga) }
+    val load = rememberLoad(id, env.demo, env.store.profile?.id, plays) { (if (saga.person) Directors.road(env.catalog, saga) else Sagas.road(env.catalog, saga)).sure(env.catalog) { it.owned == 0 } }
     var byStory by rememberSaveable(id) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(G.ground)) {
         when (val s = load.state) {
@@ -166,16 +166,16 @@ fun SagaScreen(id: String) {
                     Column(Modifier.padding(horizontal = G.gutter)) {
                         Spacer(Modifier.height(40.dp))
                         T(when {
-                            saga.actor -> "ACTOR · ${road.stops.size} FILMS"
-                            saga.director -> "DIRECTOR · ${road.stops.size} FILMS"
-                            saga.award -> "AWARD · ${saga.titles.size} WINNERS"
-                            saga.best -> "THE CRITICS' CHOICE · ${saga.titles.size} ${if (saga.titles.all { it.series }) "SERIES" else "FILMS"}"
-                            else -> "SAGA · ${saga.titles.size} TITLES" + if (road.byStory) " · STORY ORDER" else ""
+                            saga.actor -> "Actor · ${road.stops.size} films"
+                            saga.director -> "Director · ${road.stops.size} films"
+                            saga.award -> "Award · ${saga.titles.size} winners"
+                            saga.best -> "The critics' choice · ${saga.titles.size} ${if (saga.titles.all { it.series }) "series" else "films"}"
+                            else -> "Saga · ${saga.titles.size} titles" + if (road.byStory) " · story order" else ""
                         }, Type.caption, color = lit, shadow = true)
                         T(saga.name, Type.display, shadow = true)
                         T(roadLine(road), Type.meta, shadow = true)
                         Gap(h = 8.dp)
-                        ProgressLine(road.progress, Modifier.width(220.dp), height = 4.dp)
+                        ProgressLine(road.progress, Modifier.width(220.dp))
                         Gap(h = 16.dp)
                         val target = next ?: road.stops.first { it.owned }
                         val item = target.item!!
@@ -269,7 +269,7 @@ private fun RoadStop(stop: SagaStop, index: Int, tint: Color, isNext: Boolean, c
         val top = nodeY(index) - 12.dp - POSTER_H
         val card = Modifier.offset(x = (CELL_W - POSTER_W) / 2, y = top).width(POSTER_W)
         if (item != null) {
-            Box(card) { PosterCard(item, env.catalog, Modifier.width(POSTER_W), named = false) { nav.open(Page.Title(item.detailTarget, item.title)) } }
+            Box(card) { PosterCard(item, env.catalog, Modifier.width(POSTER_W), named = false, small = true) { nav.open(Page.Title(item.detailTarget, item.title)) } }
         } else {
             val radius = G.rCard
             Box(card.height(POSTER_H).clip(RoundedCornerShape(radius)).background(G.surface).drawBehind {
@@ -305,7 +305,7 @@ private fun RoadEnd(title: String, date: String, index: Int, tint: Color) {
             Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.flag, null, Modifier.size(18.dp), tint = lit)
                 Gap(h = 4.dp)
-                T(if ((days ?: 1) > 0) "TO COME" else "OUT NOW", Type.caption, color = lit, maxLines = 1)
+                T(if ((days ?: 1) > 0) "To come" else "Out now", Type.caption, color = lit, maxLines = 1)
                 Gap(h = 4.dp)
                 T(title, Type.label, align = TextAlign.Center, maxLines = 3, size = 14.sp)
             }

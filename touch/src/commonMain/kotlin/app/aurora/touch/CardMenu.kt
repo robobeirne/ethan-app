@@ -197,6 +197,10 @@ private fun MenuSheet(o: CardMenu.Open) {
     }
 }
 
+/** The short bar at the top of a sheet: it follows the finger. */
+@Composable
+internal fun SheetGrip(modifier: Modifier) = Box(modifier.padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(G.rSmall)).background(G.ink.copy(alpha = 0.5f)))
+
 /** A sheet of actions, each an icon and words. [head] stands on top. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -208,7 +212,7 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Box(Modifier.fillMaxWidth()) {
                 head()
-                Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(G.rSmall)).background(G.ink.copy(alpha = 0.5f)))
+                SheetGrip(Modifier.align(Alignment.TopCenter))
             }
             Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
                 acts.forEach { a ->
@@ -290,6 +294,6 @@ fun MoreDots(label: String, modifier: Modifier = Modifier, onTap: () -> Unit) {
 /** Another person, another place: no question, menu, line or mark of the last one stays. What was still waiting for Undo is carried out first. */
 fun clearTheTable() {
     Notice.settle()
-    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.asking = false
+    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.asking = false; PadGuard.clear()
     Changed.clear(); Listed.now.clear()
 }

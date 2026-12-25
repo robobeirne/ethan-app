@@ -152,19 +152,23 @@ private fun facetRows(kind: String, facets: app.aurora.silo.Facets?): List<Pair<
 
 /** Each tile's artwork, kept while the app runs, at most four asked at once. */
 private object TileArt {
-    val found = HashMap<String, Item?>()
+    val found = androidx.compose.runtime.mutableStateMapOf<String, Item?>()
     val gate = Semaphore(4)
 }
 
 /** The top title of a tile's grid, asked once. Null until known; a tile with none holds an empty marker. */
 @Composable
-private fun tileTop(key: String, ask: suspend () -> Item?): Pair<Boolean, Item?> {
+private fun tileTop(key: String, ask: suspend () -> List<Item>): Pair<Boolean, Item?> {
     val known = TileArt.found.containsKey(key)
     val state by produceState(known to TileArt.found[key], key) {
         if (!known) {
             delay(150)
-            val top = TileArt.gate.withPermit { runCatching { ask() }.getOrNull() }
-            TileArt.found[key] = top
+            val asked = TileArt.gate.withPermit { runCatching { ask() } }
+            // No answer is not "none": the tile stays, and asks again next time.
+            // Two tiles side by side never wear the same picture while the grid holds another.
+            val worn = TileArt.found.values.mapNotNullTo(HashSet()) { it?.id }
+            val top = asked.getOrNull()?.let { all -> all.firstOrNull { it.id !in worn && it.backdropUrl != null } ?: all.firstOrNull() }
+            if (asked.isSuccess) TileArt.found[key] = top
             value = true to top
         }
     }
@@ -174,18 +178,22 @@ private fun tileTop(key: String, ask: suspend () -> Item?): Pair<Boolean, Item?>
 @Composable
 private fun TileRow(title: String, tiles: List<Tile>) {
     val nav = LocalNav.current
-    TileStrip(title, tiles, { it.filter.hashCode().toString() + it.name }) { t -> CategoryTile(t) { nav.open(Page.Browse(t.filter)) } }
+    val env = LocalEnv.current
+    // A tile that proved empty steps out: a door to nothing is no door.
+    val full = tiles.filterNot { t -> t.artKey(env).let { it in TileArt.found && TileArt.found[it] == null } }
+    if (full.isNotEmpty()) TileStrip(title, full, { it.filter.hashCode().toString() + it.name }) { t -> CategoryTile(t) { nav.open(Page.Browse(t.filter)) } }
 }
 
-/** A grid as a wide tile, under the artwork of its top title. One the server cannot fill says so and dims. */
+private fun Tile.artKey(env: TouchEnv) = "$filter|${env.demo}|${env.store.profile?.id}"
+
+/** A grid as a wide tile, under the artwork of its top title. */
 @Composable
 private fun CategoryTile(t: Tile, onClick: () -> Unit) {
     val env = LocalEnv.current
-    val (known, top) = tileTop("${t.filter}|${env.demo}|${env.store.profile?.id}") {
-        env.catalog.query(t.filter.toQuery(true).copy(limit = 1, skipTotal = true)).items.firstOrNull()
+    val (_, top) = tileTop(t.artKey(env)) {
+        env.catalog.query(t.filter.toQuery(true).copy(limit = 8, skipTotal = true)).items
     }
-    val empty = known && top == null
-    WideTile(t.name, if (empty) "None on your server yet" else t.tag, top?.backdropUrl ?: top?.posterUrl, Modifier.alpha(if (empty) 0.45f else 1f), onClick = if (empty) ({}) else onClick)
+    WideTile(t.name, t.tag, top?.backdropUrl ?: top?.posterUrl, onClick = onClick)
 }
 
 /** A list as a wide tile: the artwork of its top title, its name and size. */
@@ -209,7 +217,7 @@ private fun AwardTile(road: Saga, onClick: () -> Unit) {
     val (_, top) = tileTop("award|${road.id}|${env.demo}|${env.store.profile?.id}") {
         // The newest winners sit in a prize's last question; a year's best leads with its best scored.
         val asked = Sagas.queries(road).asReversed().map { if (road.best) it.copy(sort = "rating_imdb") else it }
-        asked.firstNotNullOfOrNull { q -> runCatching { env.catalog.query(q.copy(desc = true, limit = 1)).items.firstOrNull() }.getOrNull() }
+        asked.firstNotNullOfOrNull { q -> runCatching { env.catalog.query(q.copy(desc = true, limit = 4)).items }.getOrNull()?.takeIf { it.isNotEmpty() } }.orEmpty()
     }
     val line = if (road.best) "${road.titles.size} ${if (road.titles.all { it.series }) "series" else "films"}, the critics' order" else "${road.titles.size} winners, oldest first"
     WideTile(road.name, line, top?.backdropUrl ?: top?.seriesBackdropUrl ?: top?.posterUrl, tint = Color(road.accent), onClick = onClick)
@@ -222,7 +230,7 @@ private fun WideTile(name: String, line: String, art: String?, modifier: Modifie
         if (art != null) Art(env.catalog.imageUrl(art) ?: art, name, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to (tint?.copy(alpha = 0.18f) ?: Color(0x22000000)), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-            T(name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            T(app.aurora.silo.look.RowNames.plain(name), Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
             T(line, Type.caption, color = Color(0xCCFFFFFF), maxLines = 1)
         }
     }

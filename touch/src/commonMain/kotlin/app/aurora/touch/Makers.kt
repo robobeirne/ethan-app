@@ -41,7 +41,7 @@ fun MakersScreen(studios: Boolean, width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val profile = env.store.profile?.id
-    val load = rememberLoad(studios, env.demo, profile) { if (studios) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile) }
+    val load = rememberLoad(studios, env.demo, profile) { (if (studios) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile)).sure(env.catalog) { it.isEmpty() } }
     val word = if (studios) "Studios" else "Networks"
     val columns = when { width >= 840 -> 4; width >= 600 -> 3; else -> 2 }
     SkyBox { Column(Modifier.fillMaxSize()) {
@@ -91,7 +91,7 @@ fun BrandScreen(filter: BrowseFilter, width: Int) {
                     val items = runCatching { env.catalog.query(filter.copy(sort = sort).toQuery(foreignApart = true).copy(limit = 30, skipTotal = true)).items }.getOrDefault(emptyList())
                     HomeSection("brand-$id", heading, id, items = items)
                 }
-            }.awaitAll().filter { it.items.isNotEmpty() }
+            }.awaitAll().filter { it.items.isNotEmpty() }.sure(env.catalog) { it.isEmpty() }
         }
     }
     SkyBox(follow = true) { Column(Modifier.fillMaxSize()) {

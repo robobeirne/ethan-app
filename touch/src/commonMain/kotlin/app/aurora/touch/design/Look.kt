@@ -262,6 +262,11 @@ fun DesignRoot(stage: Boolean = false, content: @Composable () -> Unit) {
 }
 
 /** Text in the design system's style, with ellipsis on overflow. */
+/** A printer's apostrophe between letters: "Can’t", not "Can't". */
+fun curled(s: String): String = if ('\'' in s) s.replace(STRAIGHT, "’") else s
+
+private val STRAIGHT = Regex("(?<=\\p{L})'(?=\\p{L})|(?<=s)'(?= )")
+
 @Composable
 fun T(
     text: String,
@@ -277,7 +282,7 @@ fun T(
     // Dark words on paper throw no shadow. Light ones over a picture do.
     val soft = shadow && !G.light
     BasicText(
-        text = text,
+        text = curled(text),
         modifier = modifier,
         style = style.merge(
             TextStyle(

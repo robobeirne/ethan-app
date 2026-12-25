@@ -60,6 +60,7 @@ import app.aurora.silo.DiscoverRow
 import app.aurora.silo.Item
 import app.aurora.silo.RequestMedia
 import app.aurora.touch.design.G
+import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
@@ -130,6 +131,8 @@ fun SearchScreen(width: Int) {
     var requestsOn by remember { mutableStateOf(false) }
     var requestsWhy by remember { mutableStateOf<String?>(null) }
     var requestable by remember { mutableStateOf<List<RequestMedia>>(emptyList()) }
+    /** Whether the request service answered for these words: null while it is asked, false when it failed. */
+    var asked by remember { mutableStateOf<Boolean?>(null) }
     var discover by remember { mutableStateOf<List<DiscoverRow>>(emptyList()) }
     var boxSets by remember { mutableStateOf<List<BoxSet>>(emptyList()) }
     var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
@@ -174,9 +177,12 @@ fun SearchScreen(width: Int) {
     // Titles the server could fetch, asked after the library search, a little later.
     LaunchedEffect(text, requestsOn, tick) {
         val q = text.trim()
-        if (!requestsOn || q.length < 2) { requestable = emptyList(); return@LaunchedEffect }
+        if (!requestsOn || q.length < 2) { requestable = emptyList(); asked = null; return@LaunchedEffect }
+        asked = null
         delay(SEARCH_PAUSE_MS + 150)
-        requestable = runCatching { env.catalog.searchRequests(q).filter { !it.onServer } }.getOrDefault(emptyList())
+        runCatching { env.catalog.searchRequests(q).filter { !it.onServer } }
+            .onSuccess { requestable = it; asked = true }
+            .onFailure { if (it is CancellationException) throw it; requestable = emptyList(); asked = false }
     }
 
     val moved = rememberSaveable { mutableStateOf(false) }
@@ -211,16 +217,23 @@ fun SearchScreen(width: Int) {
                 val titles = if (!typed) suggestions else found.orEmpty()
                 if (typed && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
                     Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
-                        T("“${text.trim()}” isn't on your server", Type.title)
+                        T("“${text.trim()}” isn't on your server", Type.lead)
                         Gap(h = 8.dp)
-                        T(if (requestsOn) "Titles your server can fetch are below. Tap one to request it." else "Try another spelling, an actor, or a genre.", Type.body)
+                        T(when {
+                            !requestsOn -> "Try another spelling, an actor, or a genre."
+                            requestable.isNotEmpty() -> "Your server can fetch these. Tap one to ask for it."
+                            asked == null -> "Asking what your server can fetch…"
+                            asked == false -> "Couldn't ask what your server can fetch."
+                            else -> "Your server can't fetch it either. Try another spelling, an actor, or a genre."
+                        }, Type.body)
+                        if (requestsOn && asked == false) { Gap(h = 16.dp); PillButton("Try again", Icons.restart, onClick = { tick++ }) }
                         if (!requestsOn) requestsWhy?.let { Gap(h = 8.dp); T(it, Type.meta) }
                     }
                 }
                 if (!typed && recent.isNotEmpty()) item(key = "recent") {
                     Column(Modifier.padding(top = 2.dp)) {
                         Row(Modifier.fillMaxWidth().padding(start = G.gutter, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            T("Recent searches", Type.title, Modifier.weight(1f).semantics { heading() })
+                            T("Recent searches", Type.lead, Modifier.weight(1f).semantics { heading() })
                             Box(Modifier.heightIn(min = 48.dp).tap("Clear recent searches", null) {
                                 val before = recent
                                 recent = emptyList()
@@ -233,8 +246,10 @@ fun SearchScreen(width: Int) {
                         }
                     }
                 }
-                if (!typed && tiles.isNotEmpty()) {
-                    item(key = "genre-head") { T("Browse by genre", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 8.dp).semantics { heading() }) }
+                // Nothing found is no dead end: the genres stand under the words.
+                val none = typed && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty() && requestable.isEmpty()
+                if ((!typed || none) && tiles.isNotEmpty()) {
+                    item(key = "genre-head") { T("Browse by genre", Type.lead, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 8.dp).semantics { heading() }) }
                     val across = if (isWide(width)) 4 else 2
                     tiles.chunked(across).forEachIndexed { i, line ->
                         item(key = "genre-$i") {
@@ -247,7 +262,7 @@ fun SearchScreen(width: Int) {
                 }
                 if (typed && boxSets.isNotEmpty()) item(key = "boxsets") {
                     Column(Modifier.padding(top = 16.dp)) {
-                        T("Box sets", Type.title, Modifier.padding(horizontal = G.gutter))
+                        T("Box sets", Type.lead, Modifier.padding(horizontal = G.gutter))
                         Gap(h = 8.dp)
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                             boxSets.forEach { b ->
@@ -262,7 +277,7 @@ fun SearchScreen(width: Int) {
                     }
                 }
                 if (titles.isNotEmpty()) {
-                    item(key = "titles-head") { T(if (!typed) "Top picks for you" else "Titles", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 4.dp)) }
+                    item(key = "titles-head") { T(if (!typed) "Top picks for you" else "Titles", Type.lead, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 4.dp)) }
                     titles.chunked(cols).forEachIndexed { i, row ->
                         item(key = "titles-$i") {
                             Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,7 +289,7 @@ fun SearchScreen(width: Int) {
                 }
                 if (people.isNotEmpty()) item(key = "people") {
                     Column(Modifier.padding(top = 16.dp)) {
-                        T("People", Type.title, Modifier.padding(horizontal = G.gutter))
+                        T("People", Type.lead, Modifier.padding(horizontal = G.gutter))
                         Gap(h = 8.dp)
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             people.forEach { p -> PersonChip(p) { keep(); p.personId?.let { nav.open(Page.Person(it, p.name)) } } }
@@ -286,7 +301,7 @@ fun SearchScreen(width: Int) {
                 }
                 if (typed && genreHits.isNotEmpty()) item(key = "genres") {
                     Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp)) {
-                        T("Genres", Type.title)
+                        T("Genres", Type.lead)
                         Gap(h = 8.dp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             genreHits.take(18).forEach { g -> Chip(g) { keep(); nav.open(Page.Browse(BrowseFilter(genre = g, title = g))) } }
@@ -296,7 +311,7 @@ fun SearchScreen(width: Int) {
                 if (!typed && discover.isNotEmpty()) {
                     item(key = "discover-head") {
                         Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 24.dp)) {
-                            T("Not on your server yet", Type.title)
+                            T("Not on your server yet", Type.lead)
                             T("Tap one to ask your server for it.", Type.meta)
                         }
                     }

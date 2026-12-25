@@ -139,7 +139,7 @@ fun KidsHomeScreen(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
-    val load = rememberLoad(env.store.profile?.id, env.demo, Prefs.kidsLevel, plays, memo = "kids-home:${env.demo}:${env.store.profile?.id}:${Prefs.kidsLevel}") { kidsRows(env.catalog) }
+    val load = rememberLoad(env.store.profile?.id, env.demo, Prefs.kidsLevel, plays, memo = "kids-home:${env.demo}:${env.store.profile?.id}:${Prefs.kidsLevel}") { kidsRows(env.catalog).sure(env.catalog) { it.isEmpty() } }
     // On a phone the fish, the rocket and the parrot get a strip of their own under the greeting.
     val band = if (width < 600 && G.scene != app.aurora.silo.look.Scene.Sweets) 56.dp else 0.dp
     SkyBox(low = band) {
@@ -184,7 +184,7 @@ private fun KidsHeader() {
     val nav = LocalNav.current
     val name = env.store.profile?.name
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(52.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { T(name?.take(1)?.uppercase() ?: "?", Type.lead, color = G.onMain, size = 28.sp) }
+        app.aurora.touch.design.Face(name, 52.dp)
         Gap(w = 12.dp)
         Column(Modifier.weight(1f)) {
             T(name?.let { "Hi, $it!" } ?: "Hi!", Type.page, maxLines = 1)
@@ -211,7 +211,7 @@ private fun KidsCard(item: Item, wide: Boolean, scale: Float, onTap: () -> Unit)
             if (wide) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0x99000000))))
                 Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(28.dp), tint = G.onMain) }
-                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), height = 5.dp) }
+                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), height = 8.dp) }
             }
         }
         Gap(h = 8.dp)
@@ -236,9 +236,9 @@ fun KidsTypeScreen(films: Boolean, width: Int) {
         }
     }
     SkyBox { Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()), verticalAlignment = Alignment.CenterVertically) {
+        // The place's own figures stand on the right here. The door for grown-ups is on Home, one tap away.
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             T(if (films) "Films" else "Series", Type.display, Modifier.weight(1f), maxLines = 1)
-            GrownUpsButton()
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KINDS.forEachIndexed { i, (word, genre) ->
@@ -295,8 +295,11 @@ internal object GrownUps {
         val nav = LocalNav.current
         val leave = rememberSignOut()
         if (asking) {
+            val pin = Prefs.grownPin
             val sum = remember { GrownUpSum.of(seed()) }
-            PadSheet("Grown-ups only", "What is ${sum.text}?", 2, onClose = { asking = false }) { typed ->
+            if (pin.isNotEmpty()) PadSheet("Grown-ups only", "Enter the PIN", SimpleLock.DIGITS, hide = true, guard = "grown", forgot = { forgotPin { leave() } }, onClose = { asking = false }) { typed ->
+                if (!SimpleLock.opens(pin, typed)) "Wrong PIN. Try again." else { asking = false; passed = true; null }
+            } else PadSheet("Grown-ups only", "What is ${sum.text}?", 2, guard = "grown", onClose = { asking = false }) { typed ->
                 if (typed.toIntOrNull() != sum.answer) "Not quite. What is ${sum.text}?" else { asking = false; passed = true; null }
             }
         }
@@ -308,25 +311,54 @@ internal object GrownUps {
     }
 }
 
+/** A way back for whoever forgot the PIN: the Silo password proves who they are. */
+internal fun forgotPin(leave: () -> Unit) = Ask.put(Ask.Question("Forgot the PIN?",
+    "Sign out, then sign in with your Silo password. That clears the PIN on this device.",
+    listOf(Ask.Choice("Sign out", danger = true) { Prefs.clearPins(); leave() })))
+
+/** Wrong tries at each pad. After three the pad rests for half a minute, so nobody guesses their way in. */
+object PadGuard {
+    const val TRIES = 3
+    const val REST = 30
+    private val wrong = HashMap<String, Int>()
+    private val until = HashMap<String, kotlin.time.TimeMark>()
+    /** Tests set their own clock. */
+    var clock: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic
+
+    fun left(id: String): Int = until[id]?.let { -it.elapsedNow().inWholeSeconds.toInt() }?.coerceAtLeast(0) ?: 0
+    fun missed(id: String) {
+        val n = (wrong[id] ?: 0) + 1
+        if (n >= TRIES) { wrong.remove(id); until[id] = clock.markNow() + with(kotlin.time.Duration) { REST.seconds } } else wrong[id] = n
+    }
+    fun opened(id: String) { wrong.remove(id); until.remove(id) }
+    fun clear() { wrong.clear(); until.clear(); clock = kotlin.time.TimeSource.Monotonic }
+}
+
 /**
  * A sheet with a number pad, for the sum and for Simple mode's PIN. [onFull] gets the digits once
  * all [digits] are in, and answers with the words for a wrong one, or null when it is done with them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PadSheet(title: String, line: String, digits: Int, hide: Boolean = false, onClose: () -> Unit, onFull: (String) -> String?) {
+fun PadSheet(title: String, line: String, digits: Int, hide: Boolean = false, guard: String? = null, forgot: (() -> Unit)? = null, onClose: () -> Unit, onFull: (String) -> String?) {
     var typed by remember(title) { mutableStateOf("") }
     var wrong by remember(title) { mutableStateOf<String?>(null) }
+    var rest by remember(title) { mutableStateOf(guard?.let { PadGuard.left(it) } ?: 0) }
+    androidx.compose.runtime.LaunchedEffect(rest > 0) { while (guard != null && rest > 0) { kotlinx.coroutines.delay(500); rest = PadGuard.left(guard) } }
     fun press(d: String) {
+        if (rest > 0) return
         wrong = null
         typed += d
-        if (typed.length == digits) { wrong = onFull(typed); typed = "" }
+        if (typed.length == digits) {
+            wrong = onFull(typed); typed = ""
+            if (guard != null) { if (wrong != null) PadGuard.missed(guard) else PadGuard.opened(guard); rest = PadGuard.left(guard) }
+        }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T(title, Type.lead)
             Gap(h = 8.dp)
-            T(wrong ?: line, Type.title, color = if (wrong != null) G.alert else G.inkDim, align = androidx.compose.ui.text.style.TextAlign.Center)
+            T(if (rest > 0) "Three wrong tries. Wait $rest second${if (rest == 1) "" else "s"}." else wrong ?: line, Type.title, color = if (wrong != null || rest > 0) G.alert else G.inkDim, align = androidx.compose.ui.text.style.TextAlign.Center)
             Gap(h = 16.dp)
             Row(Modifier.semantics { contentDescription = "${typed.length} of $digits digits entered" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(digits) { i ->
@@ -351,6 +383,7 @@ fun PadSheet(title: String, line: String, digits: Int, hide: Boolean = false, on
             }
             Gap(h = 12.dp)
             WideButton("Cancel", onClick = onClose)
+            if (forgot != null) androidx.compose.material3.TextButton(onClick = { onClose(); forgot() }) { T("Forgot the PIN?", Type.label, color = G.inkDim) }
         }
     }
 }

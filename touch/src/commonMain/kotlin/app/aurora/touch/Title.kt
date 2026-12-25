@@ -244,9 +244,11 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             FactsLine(item, watched = watched)
             Gap(h = 16.dp)
             val left = remainingText(target)
-            PlayPill(playLabel + (left?.let { ", $it" } ?: ""), Modifier.fillMaxWidth()) { play(target, PlayRequest(target.id, fileId = picked)) }
+            // On a wide page the button stands under the name, not across the picture.
+            val span = if (wide) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth()
+            PlayPill(playLabel + (left?.let { ", $it" } ?: ""), span) { play(target, PlayRequest(target.id, fileId = picked)) }
             Gap(h = 8.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(span, horizontalArrangement = Arrangement.SpaceBetween) {
                 WordButton("My List", if (listed) Icons.check else Icons.plus, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
                 }
@@ -254,7 +256,13 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     val t = thumbOf(rating)
                     WordButton(when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, label = "Rate", active = t != null) { rateOpen = true }
                 }
-                if (keeps) FilmDownload(item, picked) else if (!kids) WordButton("Trailer", Icons.film, onClick = ::trailer)
+                val clip = item.bestTrailer() != null
+                if (keeps) FilmDownload(item, picked)
+                else if (!kids && clip) WordButton("Trailer", Icons.film, onClick = ::trailer)
+                // No trailer, no button that promises one: the place goes to what is used next most.
+                else if (!kids) WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) {
+                    if (item.isSeries) Ask.put(seriesWatched(item, !watched) { markWatched() }) else markWatched()
+                }
                 WordButton("More", Icons.more) { moreOpen = true }
             }
             Gap(h = 16.dp)
@@ -267,7 +275,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 T("Plot hidden until you watch it. Tap to read it.", Type.body, Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Read the plot") { synopsis = true }, color = G.inkDim)
             else Synopsis(item.overview ?: item.tagline.orEmpty(), 3) { synopsis = true }
             if (!kids) {
-                RatingsStrip(item, Modifier.padding(top = 16.dp), full = wide, max = 5, wrap = true)
+                RatingsStrip(item, Modifier.padding(top = 16.dp), max = 5, wrap = true, said = "imdb")
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
                 val stars = if (item.isSeries) emptyList() else item.cast.take(3)
                 val maker = item.crew.firstOrNull { it.job.equals("Director", true) || it.job.equals("Creator", true) }.takeIf { !item.isSeries }
@@ -370,13 +378,17 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         // The same thumb again clears it.
         val score = if (chosen == thumbOf(before)) null else chosen.score
         rating = score
-        scope.launch { runCatching { env.catalog.setRating(item.id, score); app.aurora.touch.library.Books.forget() }.onFailure { rating = before; Notice.show(NO_REACH) } }
+        Notice.scope.launch {
+            runCatching { env.catalog.setRating(item.id, score); app.aurora.touch.library.Books.forget() }
+                .onSuccess { Notice.show(when (thumbOf(score)) { null -> "Rating removed"; Thumb.Down -> "Noted. Fewer like this."; else -> "Rating saved" }) }
+                .onFailure { rating = before; Notice.show(NO_REACH) }
+        }
     }) { rateOpen = false }
 
     if (moreOpen) ActSheet(buildList {
         if (resumable) add(Act("Play from the start", Icons.restart) { play(target, PlayRequest(target.id, startAt = 0.0, fileId = picked)) })
         if (!kids) {
-            if (keeps) add(Act("Trailer", Icons.film) { trailer() })
+            if (item.bestTrailer() == null) add(Act("Look for a trailer", Icons.film) { trailer() }) else if (keeps) add(Act("Trailer", Icons.film) { trailer() })
             add(Act(if (watched) "Mark as unwatched" else "Mark as watched", if (watched) Icons.circle else Icons.checkCircle) {
                 if (item.isSeries) Ask.put(seriesWatched(item, !watched) { markWatched() }) else markWatched()
             })
@@ -402,11 +414,14 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         ActSheet(o.map { c ->
             val on = c.contains != true
             Act(c.name, if (on) Icons.folderPlus else Icons.check, if (on) null else "In this one") {
-                Notice.scope.launch {
-                    runCatching { env.catalog.setInCollection(c, item.id, on) }
-                        .onSuccess { Notice.show(if (on) "Added to ${c.name}" else "Removed from ${c.name}"); collectTick++ }
-                        .onFailure { Notice.show("Couldn't change ${c.name}. Try again.") }
+                fun put(want: Boolean, tell: Boolean) {
+                    Notice.scope.launch {
+                        runCatching { env.catalog.setInCollection(c, item.id, want) }
+                            .onSuccess { collectTick++; if (tell) Notice.undoable(if (want) "Added to ${c.name}" else "Removed from ${c.name}", undo = { put(!want, false) }, commit = null) }
+                            .onFailure { Notice.show("Couldn't change ${c.name}. Try again.") }
+                    }
                 }
+                put(on, true)
             }
         }, { own = null }) { T("Add to a collection", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
     }
@@ -444,15 +459,16 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
     val (lead, rest) = remember(text) { leadOf(text) }
     val long = text.length > lines * 48
     val ink = G.ink
+    val curl = app.aurora.touch.design.curled(text)
     val set = remember(text, ink) {
         buildAnnotatedString {
-            if (rest.isEmpty()) { if (text.length <= 170) pushStyle(SpanStyle(color = ink)); append(text) }
-            else { pushStyle(SpanStyle(color = ink, fontWeight = FontWeight.Medium)); append(lead); pop(); append(" "); append(rest) }
+            if (rest.isEmpty()) { if (text.length <= 170) pushStyle(SpanStyle(color = ink)); append(curl) }
+            else { pushStyle(SpanStyle(color = ink, fontWeight = FontWeight.Medium)); append(app.aurora.touch.design.curled(lead)); pop(); append(" "); append(app.aurora.touch.design.curled(rest)) }
         }
     }
     Column(if (long) Modifier.clickable(role = Role.Button, onClickLabel = "Read all of it", onClick = onOpen) else Modifier) {
         androidx.compose.foundation.text.BasicText(set, style = Type.body, maxLines = lines, overflow = TextOverflow.Ellipsis)
-        if (long) T("More…", Type.caption, color = G.inkDim)
+        if (long) T("Read more", Type.label, Modifier.padding(top = 4.dp), color = G.ink)
     }
 }
 
@@ -460,9 +476,9 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TextSheet(title: String, parts: List<Pair<String, String>>, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            T(title, Type.title, maxLines = 2)
+            T(title, Type.lead, maxLines = 2)
             parts.forEach { (head, body) ->
                 if (head.isNotBlank()) T(head, Type.label)
                 if (body.isNotBlank()) T(body, Type.body, maxLines = 80)
@@ -522,8 +538,9 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
     val episodes = rememberLoad(series.id, season, tick) { season?.let { env.catalog.episodes(series.id, it) } ?: emptyList() }
     var held by remember { mutableStateOf<Item?>(null) }
     Column {
-        if (list != null && list.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            list.forEach { s -> Chip(seasonName(s), selected = s.number == season) { season = s.number } }
+        // The strip opens on the season in hand, however far along it is.
+        if (list != null && list.size > 1) LazyRow(state = rememberLazyListState((list.indexOfFirst { it.number == season } - 1).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(list, key = { it.number }) { s -> Chip(seasonName(s), selected = s.number == season) { season = s.number } }
         }
         list?.firstOrNull { it.number == season }?.let { s ->
             // A 44pt tall target: caption text alone is about 16pt.
@@ -567,11 +584,20 @@ private fun askSeason(env: TouchEnv, series: Item, s: Season, done: () -> Unit) 
     fun mark(on: Boolean) {
         Notice.scope.launch {
             runCatching {
+                // What each episode was, so Undo gives that back and not merely the opposite.
+                val changed = env.catalog.episodes(series.id, s.number).filter { it.played != on }
                 val id = s.contentId
-                if (id != null) env.catalog.setWatched(id, on)
-                else env.catalog.episodes(series.id, s.number).filter { it.played != on }.forEach { env.catalog.setWatched(it.id, on) }
-            }.onSuccess { Changed.played.clear(); Notice.show("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}"); done() }
-                .onFailure { Notice.show(NO_REACH) }
+                if (id != null) env.catalog.setWatched(id, on) else changed.forEach { env.catalog.setWatched(it.id, on) }
+                changed
+            }.onSuccess { changed ->
+                Changed.played.clear(); done()
+                Notice.undoable("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}", {
+                    Notice.scope.launch {
+                        runCatching { changed.forEach { env.catalog.setWatched(it.id, !on) } }
+                            .onSuccess { Changed.played.clear(); done(); Notice.show("${seasonName(s)} is as it was") }.onFailure { done(); Notice.show(NO_REACH) }
+                    }
+                }, null)
+            }.onFailure { Notice.show(NO_REACH) }
         }
     }
     Ask.put(Ask.Question(
@@ -593,9 +619,7 @@ private fun EpisodeRow(series: Item, e: Item, wide: Boolean, blurStill: Boolean 
                 Icon(Icons.play, null, Modifier.size(18.dp), tint = Color.White)
             }
             e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
-            if (seen) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.check, null, Modifier.size(11.dp), tint = G.onAccent)
-            }
+            if (seen) app.aurora.touch.design.Tick(Modifier.align(Alignment.TopStart))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 2)

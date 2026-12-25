@@ -1,6 +1,9 @@
 package app.aurora.touch
 
 import app.aurora.touch.design.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,21 +84,21 @@ internal fun Modifier.grey(): Modifier = drawWithContent {
  * under the poster on a phone, where a name helps more than on a wall of art.
  */
 @Composable
-fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, named: Boolean = true, onTap: () -> Unit) {
+fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, named: Boolean = true, small: Boolean = false, onTap: () -> Unit) {
     val rank = LocalTopTen.current[item.detailTarget]
     val resume = LocalResumeRow.current
     // A hold opens the card's menu, on every card in the app.
     Column(modifier.origin().tap(spokenTitle(item, rank), onHold ?: { CardMenu.open(item, resume) }, onTap)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(cardShape)) {
             Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(item))
-            item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (item.progress != null) 16.dp else 8.dp)) }
+            item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (item.progress != null) 20.dp else 8.dp)) }
             // For a child nothing is news: the picture alone.
             val callout = calloutOf(item).takeUnless { KidsMode.on }
             // One mark a card: what is new says more than what is left.
-            if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
-            else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
-            else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopEnd))
-            else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
+            if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart), brief = small)
+            else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
+            else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopStart))
+            else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
             item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
         }
         if (named) T(item.title, Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 1)
@@ -137,9 +140,9 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
         // A card in Continue Watching wears its menu, for a hold is found by few.
         if (resume) MoreDots("Options for $name", Modifier.align(Alignment.TopEnd), menu)
         else if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
-        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopEnd))
-        else if (Changed.played(item) && !item.isSeries) Tick(Modifier.align(Alignment.TopEnd))
-        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopEnd)) }
+        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
+        else if (Changed.played(item) && !item.isSeries) Tick(Modifier.align(Alignment.TopStart))
+        else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) }
     }
 }
@@ -210,8 +213,13 @@ fun Waiting(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), content
 @Composable
 fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, more: Pair<String, () -> Unit>? = null) {
     Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        T(message, Type.body, Modifier.widthIn(max = 420.dp), align = TextAlign.Center)
+        // What happened in one line, what to do about it in the next.
+        val head = message.substringBefore(". ", "")
+        Box(Modifier.size(64.dp).clip(CircleShape).background(G.fill(0.08f)), contentAlignment = Alignment.Center) { Icon(Icons.alert, null, Modifier.size(28.dp), tint = G.inkDim) }
+        Spacer(Modifier.height(16.dp))
+        if (head.isNotEmpty()) { T(head, Type.headline, Modifier.widthIn(max = 420.dp), align = TextAlign.Center); Spacer(Modifier.height(8.dp)) }
+        T(message.substringAfter(". "), Type.body, Modifier.widthIn(max = 420.dp), color = G.inkDim, align = TextAlign.Center)
         if (onRetry != null) { Spacer(Modifier.height(16.dp)); PillButton("Try again", Icons.restart, onClick = onRetry) }
-        if (more != null) { Spacer(Modifier.height(10.dp)); PillButton(more.first, onClick = more.second) }
+        if (more != null) { Spacer(Modifier.height(8.dp)); PillButton(more.first, onClick = more.second) }
     }
 }

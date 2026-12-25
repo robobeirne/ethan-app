@@ -216,7 +216,11 @@ private fun LibraryShell(nav: Nav) {
                     CompositionLocalProvider(LocalFoot provides foot) {
                         // One place gives way to the next in a quick fade, as places side by side do.
                         val still = LocalStill.current
-                        AnimatedContent(nav.tab, transitionSpec = { fadeIn(tween(if (still) 0 else 200)) togetherWith fadeOut(tween(if (still) 0 else 90)) }, label = "tab") { t ->
+                        val rise = with(LocalDensity.current) { 12.dp.roundToPx() }
+                        AnimatedContent(nav.tab, transitionSpec = {
+                            if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(60))
+                            else (fadeIn(tween(200, 70)) + slideInVertically(tween(260, 70, androidx.compose.animation.core.FastOutSlowInEasing)) { rise }) togetherWith fadeOut(tween(90))
+                        }, label = "tab") { t ->
                             tabs.SaveableStateProvider(t.name) { TabPage(t, width) }
                         }
                     }
@@ -313,10 +317,7 @@ private fun Rail(nav: Nav) = NavText {
     ) {
         val name = env.store.profile?.name.orEmpty()
         Box {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(G.accent).clickable(role = Role.Button) { nav.choose(Tab.More) }.semantics { contentDescription = "Profile ${name.ifBlank { "" }}" + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" },
-                contentAlignment = Alignment.Center) {
-                T(name.take(1).uppercase().ifBlank { "?" }, Type.title, color = G.onAccent, weight = FontWeight.Bold)
-            }
+            app.aurora.touch.design.Face(name, 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button) { nav.choose(Tab.More) }.semantics { contentDescription = "Profile ${name.ifBlank { "" }}" + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" })
             // Unread notifications show as a dot by the profile.
             if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(11.dp).clip(CircleShape).background(G.alert))
         }

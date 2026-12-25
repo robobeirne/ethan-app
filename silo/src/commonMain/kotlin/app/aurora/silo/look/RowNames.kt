@@ -12,11 +12,13 @@ object RowNames {
         "releases rewatch road saved season seasons series server short short-lived shorts show shows similar soon started still suggested tell the these things this time title titles to today tonight " +
         "top trending tv under unfinished unwatched up upcoming view viewed want watch watched watching week weekend what with worth year years you you're you've your").split(' ').toSet() - "tv"
     /** What comes after these is somebody's name or a title. */
-    private val before = listOf("because you watched ", "because you liked ", "because you loved ", "because you enjoy ", "more like ", "inspired by ", "similar to ", "from ", "starring ", "directed by ")
+    private val before = listOf("because you watched ", "because you liked ", "because you loved ", "more like ", "inspired by ", "similar to ", "from ", "starring ", "directed by ")
 
     fun plain(title: String): String {
         val lower = title.lowercase()
         val stop = before.firstOrNull { lower.startsWith(it) && !lower.startsWith("more like this") && !lower.startsWith("from your") }?.length ?: title.length
+        // "Because you enjoy" is followed by a kind of story, never by a name.
+        if (lower.startsWith("because you enjoy ")) return title.take(1) + lower.drop(1)
         var first = true
         val head = Regex("[\\p{L}\\p{N}'’-]+").replace(title.take(stop)) { m ->
             val w = m.value

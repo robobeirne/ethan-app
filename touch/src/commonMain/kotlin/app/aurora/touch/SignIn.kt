@@ -63,6 +63,7 @@ fun SignInScreen() {
     var server by remember { mutableStateOf(env.store.server?.removePrefix("https://")?.removePrefix("http://").orEmpty()) }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var plain by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -109,12 +110,13 @@ fun SignInScreen() {
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 password, { password = it }, label = { Text("Password") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (plain) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { androidx.compose.material3.IconButton(onClick = { plain = !plain }) { androidx.compose.material3.Icon(if (plain) app.aurora.touch.design.Icons.eyeOff else app.aurora.touch.design.Icons.eye, if (plain) "Hide the password" else "Show the password", Modifier.size(22.dp)) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { go() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
+            error?.let { Text(app.aurora.touch.design.curled(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
             Spacer(Modifier.height(24.dp))
             WideButton(if (busy) "Signing in" else "Sign in", primary = true) { go() }
             Spacer(Modifier.height(12.dp))
@@ -129,8 +131,6 @@ suspend fun afterSignIn(env: TouchEnv): Gate {
     if (only != null && !only.hasPin) { env.store.profileToken = null; env.store.profile = only; return Gate.Library }
     return Gate.Profiles
 }
-
-private val avatarColours = listOf(0xFFE4572E, 0xFF17BEBB, 0xFFF3A712, 0xFF7D5BA6, 0xFF43AA8B, 0xFF5BC0EB).map { Color(it) }
 
 @Composable
 fun ProfilesScreen() {
@@ -162,10 +162,7 @@ fun ProfilesScreen() {
                         Modifier.clickable { if (p.hasPin && !env.demo) pinFor = p else choose(p, null) }.semantics { contentDescription = p.name },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        val colour = avatarColours[(p.name.hashCode() and 0x7fffffff) % avatarColours.size]
-                        Box(Modifier.size(88.dp).clip(CircleShape).background(colour), contentAlignment = Alignment.Center) {
-                            app.aurora.touch.design.T(p.name.take(1).uppercase(), app.aurora.touch.design.Type.display, color = Color.White)
-                        }
+                        app.aurora.touch.design.Face(p.name, 88.dp)
                         app.aurora.touch.design.T(p.name, app.aurora.touch.design.Type.title, Modifier.padding(top = 8.dp), maxLines = 1)
                         if (p.hasPin) app.aurora.touch.design.T("PIN", app.aurora.touch.design.Type.caption)
                     }
@@ -190,7 +187,7 @@ fun ProfilesScreen() {
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     )
-                    wrong?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+                    wrong?.let { Text(app.aurora.touch.design.curled(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
                 }
             },
             confirmButton = {
