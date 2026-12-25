@@ -166,10 +166,11 @@ Rendered by the test suite against the demo library at 1920x1080. `./gradlew :ap
 | ![](docs/screenshots/215-home-tonight.png) | ![](docs/screenshots/14-top-ten.png) |
 | ![](docs/screenshots/05-details.png) | ![](docs/screenshots/06-episodes.png) |
 | ![](docs/screenshots/33-all-series.png) | ![](docs/screenshots/35-categories-films.png) |
-| ![](docs/screenshots/07-search.png) | ![](docs/screenshots/27-player-chapters.png) |
+| ![](docs/screenshots/07-search.png) | ![](docs/screenshots/230-chapters-over-film.png) |
 | ![](docs/screenshots/220-speed-on-this-fire-tv.png) | ![](docs/screenshots/15-card-menu.png) |
 | ![](docs/screenshots/221-rail-six.png) | ![](docs/screenshots/222-you.png) |
 | ![](docs/screenshots/224-home-poster-shelf.png) | ![](docs/screenshots/177-playback-panel.png) |
+| ![](docs/screenshots/240-looks.png) | ![](docs/screenshots/241-places.png) |
 | ![](docs/screenshots/198-kids-big-names.png) | ![](docs/screenshots/199-kids-maker-grid.png) |
 
 ## Build it yourself

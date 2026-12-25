@@ -286,6 +286,19 @@ class AuroraLookTest {
         snap("219-home-classic")
     }
 
+    @Test fun everyLookHasADoor() {
+        show(Route.Looks(kids = false)); settle(1500)
+        listOf("Aurora", "Daylight", "Picture House", "Noir", "Neon", "Classic").forEach { assertTrue(it, has(it)) }
+        snap("240-looks")
+    }
+
+    @Test fun aChildPicksAPlace() {
+        graph.settings.kidsMode = "on"; graph.kidsChanged()
+        show(Route.Looks(kids = true)); settle(1500)
+        listOf("Bedtime", "Deep Sea", "Outer Space", "Jungle", "Sweet Shop").forEach { assertTrue(it, has(it)) }
+        snap("241-places")
+    }
+
     @Test fun theLookIsASetting() {
         show(Route.SettingsPage("interface"))
         assertTrue(has("Look"))
