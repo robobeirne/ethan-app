@@ -55,7 +55,7 @@ fun MakersScreen(studios: Boolean, width: Int) {
                 else EmptyNote("No networks yet", "Networks show once your server holds a series with a channel on record.")
             } else {
                 val shelves = remember(s.value) { Networks.shelves(s.value) }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = 32.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = foot(32))) {
                     item(key = "blurb") {
                         T(if (studios) "Every studio your server holds films from. ${s.value.size} in all." else "Every channel and streaming service your server holds series from. ${s.value.size} in all.",
                             Type.body, color = G.inkDim)
@@ -109,7 +109,7 @@ fun BrandScreen(filter: BrowseFilter, width: Int) {
                         }
                     }
                     items(s.value, key = { it.id }) { sec -> SectionRow(sec, shelf = false, card = card) }
-                    item(key = "end") { Spacer(Modifier.height(32.dp)) }
+                    item(key = "end") { Spacer(Modifier.height(foot(32))) }
                 }
             }
         }

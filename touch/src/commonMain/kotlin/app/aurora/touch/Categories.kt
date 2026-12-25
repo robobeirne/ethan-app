@@ -132,7 +132,7 @@ fun CategoriesScreen(start: String, width: Int) {
                     }
                 }
             }
-            item(key = "end") { Spacer(Modifier.height(32.dp)) }
+            item(key = "end") { Spacer(Modifier.height(foot(32))) }
         }
     } }
 }

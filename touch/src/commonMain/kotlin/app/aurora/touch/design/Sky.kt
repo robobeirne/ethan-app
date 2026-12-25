@@ -108,6 +108,7 @@ object Aurora {
  */
 @Composable
 fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null) {
+    if (Look.kids) { KidsSky(modifier); return }
     if (Look.classic) { Canvas(modifier) { drawRect(G.ground) }; return }
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val lead by animateColorAsState(lit ?: G.aurora, tween(900), label = "sky-lead")
@@ -143,4 +144,14 @@ private fun DrawScope.curtain(mask: ImageBitmap, color: Color, alpha: Float, shi
 @Composable
 fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.fillMaxSize()) { Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint); content() }
+}
+
+/** Kids mode's sky: a deep blue night with three soft lights far off. */
+@Composable
+private fun KidsSky(modifier: Modifier) = Canvas(modifier) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF2A1B7A), Color(0xFF1B2470), Color(0xFF0C2A55))))
+    fun light(c: Color, x: Float, y: Float, r: Float) = drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), Offset(x * size.width, y * size.height), r * size.minDimension), r * size.minDimension, Offset(x * size.width, y * size.height))
+    light(Color(0x40FF6BD6), 0.9f, 0.02f, 0.8f)
+    light(Color(0x3340E0D0), 0f, 0.6f, 0.75f)
+    light(Color(0x26FFD23F), 0.7f, 0.95f, 0.6f)
 }

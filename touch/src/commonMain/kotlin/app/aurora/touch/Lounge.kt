@@ -212,9 +212,10 @@ fun LoungeScreen(width: Int) {
     val across = if (width >= 900) 4 else if (wide) 3 else 2
     SkyBox {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = G.gutter, vertical = 12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         ) {
+            if (LocalAsPage.current) BackBar("") else Gap(h = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } + 12.dp)
+            Column(Modifier.padding(horizontal = G.gutter)) {
             MarqueeText("The Lounge", 40.sp)
             T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body)
             Gap(h = 14.dp)
@@ -224,7 +225,8 @@ fun LoungeScreen(width: Int) {
                     repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Gap(h = 20.dp)
+            Gap(h = foot(20))
+            }
         }
     }
 }

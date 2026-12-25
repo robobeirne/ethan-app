@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,12 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -74,16 +77,82 @@ fun PillButton(
     val bg = when { primary -> G.ink; active -> Color(0x80F3EFE9); else -> Color(0x33F3EFE9) }
     val fg = if (primary) Color.Black else G.ink
     Row(
-        modifier.clip(RoundedCornerShape(8.dp)).background(bg)
-            .combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label ?: text)
+        modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label ?: text)
             .semantics { (label ?: text)?.let { contentDescription = it } }
-            .height(44.dp).padding(horizontal = if (text == null) 11.dp else 16.dp),
+            .clip(RoundedCornerShape(24.dp)).background(bg)
+            .heightIn(min = 48.dp).padding(horizontal = if (text == null) 13.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = if (active && !primary) G.accent else fg)
         else if (active) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = fg)
         if (text != null) T(text, Type.label, color = fg, maxLines = 1)
+    }
+}
+
+/**
+ * The one button a page is about: white, full width, with a soft light under it. [text] says what
+ * happens and how much is left, so no second line has to.
+ */
+@Composable
+fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Filled.PlayArrow, onClick: () -> Unit) {
+    Row(
+        modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = text).semantics { contentDescription = text }
+            .glow().clip(RoundedCornerShape(27.dp)).background(if (Look.kids) G.sun else Color.White).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(28.dp), tint = Color(0xFF0B0C10))
+        Gap(w = 8.dp)
+        T(text, Type.title, color = Color(0xFF0B0C10), weight = FontWeight.SemiBold, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** A faint white light around a pill, drawn in rings so it needs no blur the system may lack. */
+private fun Modifier.glow(): Modifier = drawBehind {
+    val r = size.height / 2
+    for (i in 16 downTo 1) {
+        val out = (i * 1.6f).dp.toPx()
+        drawRoundRect(
+            Color.White.copy(alpha = 0.0011f * (17 - i)), topLeft = androidx.compose.ui.geometry.Offset(-out, -out + 4.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height + 2 * out), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + out),
+        )
+    }
+}
+
+/** An icon over its word. A row of four stands under Play; no icon in the app has to be guessed. */
+@Composable
+fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit, mark: @Composable () -> Unit) {
+    Column(
+        modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label).semantics { contentDescription = label }
+            .defaultMinSize(minWidth = 72.dp, minHeight = 60.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { mark() }
+        T(word, Type.meta, color = if (active) G.ink else G.inkDim, maxLines = 1)
+    }
+}
+
+@Composable
+fun WordButton(word: String, icon: ImageVector, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit) =
+    WordButton(word, modifier, label, active, onClick) { Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink) }
+
+/** One line of plain facts: "2016  2 h 11 min  12  7.7 IMDb". What does not fit is left off whole. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item.played, center: Boolean = false) {
+    val year = item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull()
+    val len = if (item.isSeries && item.seasonCount != null) (if (item.seasonCount == 1) "1 season" else "${item.seasonCount} seasons") else runtimeShort(item.totalSeconds)
+    val score = item.allRatings.firstOrNull { it.source == "imdb" }?.let { it.display.ifBlank { it.score.toString() } }
+    androidx.compose.foundation.layout.FlowRow(
+        modifier, maxLines = 1, verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
+    ) {
+        if (year != null) T("$year", Type.fact, maxLines = 1)
+        if (len.isNotEmpty()) T(len, Type.fact, maxLines = 1)
+        item.contentRating?.takeIf { it.isNotBlank() }?.let { T(it, Type.fact, maxLines = 1) }
+        if (score != null) Row { T(score, Type.fact, color = G.ink, weight = FontWeight.Bold, maxLines = 1); T(" IMDb", Type.fact, maxLines = 1) }
+        if (watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Check, null, Modifier.size(15.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.fact, color = G.ink, maxLines = 1) }
+        (item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution)?.let(::resolutionBadge)?.let { T(it, Type.fact, maxLines = 1) }
     }
 }
 
@@ -256,14 +325,14 @@ fun moodLine(item: Item, max: Int = 4): String =
 fun runtimeShort(seconds: Double): String {
     if (seconds <= 0) return ""
     val m = (seconds / 60).roundToInt()
-    return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
+    return if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60} min"
 }
 
 fun remainingText(item: Item): String? {
     val left = item.totalSeconds - item.resumeSeconds
     if (item.progress == null || left <= 0) return null
     val m = (left / 60).roundToInt().coerceAtLeast(1)
-    return if (m >= 60) "${m / 60}h ${m % 60}m left" else "$m min left"
+    return if (m < 60) "$m min left" else if (m % 60 == 0) "${m / 60} h left" else "${m / 60} h ${m % 60} min left"
 }
 
 private fun nowTime() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time
@@ -324,9 +393,8 @@ fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Mo
 @Composable
 fun RowHead(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-        T(title, Type.title, Modifier.weight(1f), maxLines = 1)
-        if (onSeeAll != null) T("See all", Type.label, Modifier.clip(RoundedCornerShape(6.dp))
-            .combinedClickable(onClick = onSeeAll, role = Role.Button).padding(horizontal = 6.dp, vertical = 6.dp), color = G.accent)
+        T(title, Type.lead, Modifier.weight(1f), maxLines = 1)
+        if (onSeeAll != null) Box(Modifier.heightIn(min = 48.dp).combinedClickable(onClick = onSeeAll, role = Role.Button).semantics { contentDescription = "See all, $title" }.padding(start = 12.dp), contentAlignment = Alignment.Center) { T("See all", Type.label, color = G.accent) }
     }
 }
 

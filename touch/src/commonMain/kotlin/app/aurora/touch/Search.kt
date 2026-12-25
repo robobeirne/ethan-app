@@ -1,6 +1,18 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import app.aurora.touch.library.Door
+import app.aurora.touch.library.openDoors
+import app.aurora.touch.library.searchGenreDoors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,8 +38,8 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +70,9 @@ import app.aurora.touch.library.BrowseFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
+/** Genre tiles before anything is typed. */
+private const val TILES = 8
+
 /** Pause after the last key before asking the server, so each letter does not send a search. */
 const val SEARCH_PAUSE_MS = 350L
 
@@ -65,10 +80,32 @@ const val SEARCH_PAUSE_MS = 350L
 object RecentSearches {
     private const val KEY = "search.recent"
     fun all(env: TouchEnv): List<String> = env.keep[KEY].orEmpty().lines().filter { it.isNotBlank() }
+    fun set(env: TouchEnv, words: List<String>) { env.keep[KEY] = words.joinToString("\n") }
     fun note(env: TouchEnv, text: String) {
         val t = text.trim().takeIf { it.length >= 2 } ?: return
         env.keep[KEY] = (listOf(t) + all(env).filter { !it.equals(t, true) }).take(8).joinToString("\n")
     }
+}
+
+/**
+ * The field to type in, for Search and for Settings: one round glass bar, 52 dp high, with a
+ * cross that empties it. The keyboard's own microphone takes spoken words.
+ */
+@Composable
+fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, onDone: () -> Unit = {}, onText: (String) -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    TextField(
+        text, onText, singleLine = true, placeholder = { T(hint, Type.body, color = G.muted, maxLines = 1) }, textStyle = Type.body.copy(color = G.ink, fontSize = 17.sp),
+        leadingIcon = { Icon(Icons.Filled.Search, null, tint = G.inkDim) },
+        trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { onText("") }) { Icon(Icons.Filled.Clear, contentDescription = "Clear", tint = G.inkDim) } },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onDone() }),
+        shape = shape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = G.surfaceHi, unfocusedContainerColor = G.surface, cursorColor = G.accent, focusedTextColor = G.ink, unfocusedTextColor = G.ink,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier.fillMaxWidth().border(1.dp, G.glassLine, shape),
+    )
 }
 
 /** The last search and its titles, so Back from a result shows them at once. */
@@ -89,6 +126,8 @@ fun SearchScreen(width: Int) {
     var results by remember { mutableStateOf<Load<List<Item>>?>(null) }
     var suggestions by remember { mutableStateOf<List<Item>>(emptyList()) }
     var genres by remember { mutableStateOf<List<String>>(emptyList()) }
+    var tiles by remember { mutableStateOf<List<Door>>(emptyList()) }
+    var again by remember { mutableStateOf(0) }
     var requestsOn by remember { mutableStateOf(false) }
     var requestsWhy by remember { mutableStateOf<String?>(null) }
     var requestable by remember { mutableStateOf<List<RequestMedia>>(emptyList()) }
@@ -104,6 +143,10 @@ fun SearchScreen(width: Int) {
     LaunchedEffect(env.demo) {
         suggestions = runCatching { env.catalog.home().let { s -> (s.firstOrNull { it.featured } ?: s.firstOrNull { !it.isResumeRow && it.items.isNotEmpty() })?.items.orEmpty().take(12) } }.getOrDefault(emptyList())
         genres = runCatching { env.catalog.facets(null).genres }.getOrDefault(emptyList())
+        // The tiles stand at once in their colours; each takes the picture of its best title when that is known.
+        tiles = searchGenreDoors(genres).take(TILES)
+        if (genres.isNotEmpty()) runCatching { app.aurora.touch.library.Books.get("search-tiles", "${env.demo}:${env.store.profile?.id}:${KidsMode.on}") { openDoors(env.catalog, searchGenreDoors(genres).take(TILES + 4), foreignApart = false) } }
+            .getOrNull()?.takeIf { it.size >= 4 }?.let { tiles = it.take(TILES) }
         val status = runCatching { env.catalog.requestStatus() }.getOrNull()
         requestsOn = status?.usable == true
         requestsWhy = requestsOffLine(status)
@@ -113,7 +156,7 @@ fun SearchScreen(width: Int) {
         discover = if (!requestsOn) emptyList() else runCatching { env.catalog.requestDiscover() }.getOrDefault(emptyList())
             .map { r -> r.copy(results = r.results.filter { !it.onServer }) }.filter { it.results.isNotEmpty() }.take(6)
     }
-    LaunchedEffect(text, env.demo) {
+    LaunchedEffect(text, env.demo, again) {
         val q = text.trim()
         if (q.length < 2) { results = null; return@LaunchedEffect }
         SearchMemo.results?.takeIf { SearchMemo.query == q }?.let { results = Load.Done(it); return@LaunchedEffect }
@@ -137,6 +180,7 @@ fun SearchScreen(width: Int) {
         requestable = runCatching { env.catalog.searchRequests(q).filter { !it.onServer } }.getOrDefault(emptyList())
     }
 
+    val moved = rememberSaveable { mutableStateOf(false) }
     val q = text.trim().lowercase()
     val found = (results as? Load.Done)?.value
     val people = remember(found, q, serverPeople) {
@@ -149,23 +193,22 @@ fun SearchScreen(width: Int) {
     val cols = posterColumns(width)
     val cardWidth = if (isWide(width)) 140.dp else 112.dp
 
+    // The tiles arrive after the first rows. A list keeps its place when something comes in above, which
+    // would leave them out of sight: until a finger has moved the list, it stays at its top.
+    val list = rememberLazyListState()
+    LaunchedEffect(tiles.isNotEmpty(), recent.isNotEmpty()) { if (q.length < 2 && !list.isScrollInProgress && list.firstVisibleItemIndex <= 6 && !moved.value) list.scrollToItem(0) }
+    LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { if (it) moved.value = true } }
+
     SkyBox { Column(Modifier.fillMaxSize()) {
-        T("Search", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 12.dp, end = G.gutter))
-        OutlinedTextField(
-            text, { text = it }, singleLine = true, placeholder = { Text("Titles, people, genres") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") } },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
-            keyboardActions = KeyboardActions(onSearch = { keep(); keyboard?.hide(); focus.clearFocus() }),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = G.gutter, vertical = 10.dp),
-        )
+        T("Search", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 12.dp, end = G.gutter).semantics { heading() })
+        // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
+        SearchField(text, "Titles, people, genres", Modifier.padding(horizontal = G.gutter, vertical = 10.dp), onDone = { keep(); keyboard?.hide(); focus.clearFocus() }) { text = it }
         val r = results
         val typed = q.length >= 2
         when {
             typed && (r == null || r == Load.Waiting) -> Waiting()
-            r is Load.Failed -> Problem(r.message)
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+            r is Load.Failed -> Problem(r.message, onRetry = { results = Load.Waiting; again++ })
+            else -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot(32))) {
                 val titles = if (!typed) suggestions else found.orEmpty()
                 if (typed && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
                     Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
@@ -176,11 +219,30 @@ fun SearchScreen(width: Int) {
                     }
                 }
                 if (!typed && recent.isNotEmpty()) item(key = "recent") {
-                    Column(Modifier.padding(top = 6.dp)) {
-                        T("Recent searches", Type.title, Modifier.padding(horizontal = G.gutter))
-                        Gap(h = 8.dp)
+                    Column(Modifier.padding(top = 2.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(start = G.gutter, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            T("Recent searches", Type.title, Modifier.weight(1f).semantics { heading() })
+                            Box(Modifier.heightIn(min = 48.dp).tap("Clear recent searches", null) {
+                                val before = recent
+                                recent = emptyList()
+                                RecentSearches.set(env, emptyList())
+                                Notice.undoable("Recent searches cleared", undo = { recent = before; RecentSearches.set(env, before) }, commit = null)
+                            }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T("Clear", Type.label, color = G.accent) }
+                        }
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            recent.take(6).forEach { s -> Chip(s) { text = s } }
+                            recent.take(8).forEach { s -> Chip(s) { text = s } }
+                        }
+                    }
+                }
+                if (!typed && tiles.isNotEmpty()) {
+                    item(key = "genre-head") { T("Browse by genre", Type.title, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 6.dp).semantics { heading() }) }
+                    val across = if (isWide(width)) 4 else 2
+                    tiles.chunked(across).forEachIndexed { i, line ->
+                        item(key = "genre-$i") {
+                            Row(Modifier.padding(horizontal = G.gutter, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                line.forEach { d -> DoorTile(d, "genre", Modifier.weight(1f).height(if (isWide(width)) 104.dp else 84.dp)) { d.filter?.let { nav.open(Page.Browse(it)) } } }
+                                repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
@@ -223,9 +285,9 @@ fun SearchScreen(width: Int) {
                 if (requestable.isNotEmpty()) item(key = "requestable") {
                     RequestRow("Not on your server", null, requestable, cardWidth) { open = it }
                 }
-                if (genreHits.isNotEmpty()) item(key = "genres") {
+                if (typed && genreHits.isNotEmpty()) item(key = "genres") {
                     Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 18.dp)) {
-                        T(if (!typed) "Browse by genre" else "Genres", Type.title)
+                        T("Genres", Type.title)
                         Gap(h = 8.dp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             genreHits.take(18).forEach { g -> Chip(g) { keep(); nav.open(Page.Browse(BrowseFilter(genre = g, title = g))) } }

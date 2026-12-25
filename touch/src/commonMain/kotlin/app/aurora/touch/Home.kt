@@ -1,5 +1,16 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import app.aurora.touch.design.FactsLine
+import app.aurora.touch.design.Gap
+import app.aurora.touch.design.PlayPill
+import app.aurora.touch.design.remainingText
+import app.aurora.touch.design.tap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +103,7 @@ fun HomeScreen(width: Int) {
     SkyBox(follow = true) {
         when (val s = load.state) {
             Load.Waiting -> Waiting()
-            is Load.Failed -> Problem(s.message, onRetry = load::retry, more = if (rememberOffline()?.mine?.isNotEmpty() == true) "Watch your downloads" to { nav.tab = Tab.Downloads } else null)
+            is Load.Failed -> Problem(s.message, onRetry = load::retry, more = if (rememberOffline()?.mine?.isNotEmpty() == true) "Watch your downloads" to { nav.open(Page.Place(Tab.Downloads)) } else null)
             is Load.Done -> {
                 val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
                 if (sections.isEmpty()) { Problem("Nothing here yet. Add films and series to Silo and they will show up here."); return@SkyBox }
@@ -102,16 +113,19 @@ fun HomeScreen(width: Int) {
                 val card = cardWidthDp(width).dp
                 CompositionLocalProvider(LocalTopTen provides topTen) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        if (featured != null) item(key = "billboard") { Billboard(featured, width) }
+                        if (featured != null) item(key = "billboard") { Box { Billboard(featured, width); if (!isWide(width)) TopDoors(Modifier) } }
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
+                        // What was begun stands right under the picture; the way to everything comes after it.
+                        val (begun, rest) = sections.partition { it.isResumeRow || it.isNextUpRow }
+                        items(begun, key = { it.id }) { sec -> SectionRow(sec, false, card) }
                         item(key = "pills") {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.padding(top = 22.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PillButton("All films", Icons.Filled.GridView, onClick = { nav.openLibrary(Tab.Films, app.aurora.silo.discover.LibraryTabs.ALL) })
                                 PillButton("All series", Icons.Filled.GridView, onClick = { nav.openLibrary(Tab.Series, app.aurora.silo.discover.LibraryTabs.ALL) })
                             }
                         }
-                        items(sections, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
-                        item(key = "end") { Spacer(Modifier.height(32.dp)) }
+                        items(rest, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
+                        item(key = "end") { Spacer(Modifier.height(foot(32))) }
                     }
                 }
             }
@@ -129,45 +143,35 @@ internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp) {
         shelf -> RowKind.Posters
         else -> RowKind.Wide
     }
-    ShelfRow(
+    CompositionLocalProvider(LocalResumeRow provides resume) { ShelfRow(
         sec.title, if (kind == RowKind.TopTen) sec.items.take(10) else sec.items, env.catalog, wide = kind == RowKind.Wide, cardWidth = card, kind = kind,
         onSeeAll = if (sec.hasMore || sec.totalCount > sec.items.size) ({
             // A row that is the first page of a grid opens that grid; a server row opens the server's section.
             nav.open(app.aurora.touch.library.RowFilters.filter(sec.id)?.let { Page.Browse(it) } ?: Page.Row(sec.id, sec.title))
         }) else null,
-        onHold = { nav.open(Page.Title(it.detailTarget, it.title)) },
     ) { item ->
         // A card in Continue Watching plays at once, as on the TV; every other card opens its page.
         if (resume && !env.demo) env.play(item, PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
-    }
+    } }
 }
 
 /**
- * The billboard: the title's art, its logo, why it is here, the facts, two scores, the story and
- * the buttons. On a tablet the art stands top right and the words sit over its faded left side,
- * as on the TV; on a phone the art leads and the words follow under it.
+ * The billboard. On a phone: the art over the top half, the name, one line and one button, so the
+ * first row shows without a scroll. The whole picture opens the title's page; a hold opens its
+ * menu. On a tablet the words sit over the art's faded left side, as on the TV.
  */
 @Composable
 fun Billboard(item: Item, width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
     val wide = isWide(width)
     val art = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl ?: item.posterUrl
     val name = item.seriesTitle?.takeIf { item.isEpisode } ?: item.title
     val play = { if (env.demo) nav.open(Page.Title(item.detailTarget, item.title)) else env.play(item, PlayRequest(item.playTarget)) }
     val info = { nav.open(Page.Title(item.detailTarget, item.title)) }
-    val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
-    val buttons: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            PillButton(if (item.progress != null) "Resume" else "Play", Icons.Filled.PlayArrow, onClick = play, primary = true)
-            PillButton("More info", Icons.Filled.Info, onClick = info)
-            PillButton(null, if (inList) Icons.Filled.Check else Icons.Filled.Add, active = inList, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
-                scope.launch { runCatching { env.catalog.setWatchlist(item.detailTarget, !inList) }.onSuccess { Listed.now[item.detailTarget] = !inList } }
-            })
-        }
-    }
+    val word = if (item.progress != null) "Resume" else "Play"
     if (wide) {
+        val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
         Box(Modifier.fillMaxWidth().heightIn(min = 380.dp).aspectRatio(2.1f)) {
             // The art fades out to its left and below, so the sky behind runs on under it with no edge.
             Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxSize()
@@ -175,58 +179,82 @@ fun Billboard(item: Item, width: Int) {
                 .fade(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent))) {
                 Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = G.gutter + 8.dp, bottom = 12.dp).widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BillboardWords(item, center = false)
+            Column(Modifier.align(Alignment.BottomStart).padding(start = G.gutter + 8.dp, bottom = 12.dp).widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TitleArt(item, env.catalog::imageUrl, height = 88.dp, maxWidth = 340.dp)
+                BillboardLine(item, center = false)
+                (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 2) }
                 Spacer(Modifier.height(4.dp))
-                buttons()
-            }
-        }
-    } else {
-        Column {
-            Box(Modifier.fillMaxWidth().aspectRatio(0.92f)) {
-                Box(Modifier.fillMaxSize().fade(Brush.verticalGradient(0.55f to Color.Black, 1f to Color.Transparent))) {
-                    Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
-                }
-                // A shade under the status bar, so the clock reads on a bright picture.
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.18f to Color.Transparent)))
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = G.gutter), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TitleArt(item, env.catalog::imageUrl, height = 84.dp, center = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PillButton(word, Icons.Filled.PlayArrow, onClick = play, primary = true)
+                    PillButton("More info", Icons.Outlined.Info, onClick = info)
+                    PillButton("My List", if (inList) Icons.Filled.Check else Icons.Filled.Add, active = inList, label = if (inList) "Remove from My List" else "Add to My List",
+                        onClick = { Doing.list(env, item.detailTarget, !inList) })
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = G.gutter).offset(y = (-4).dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BillboardWords(item, center = true, logo = false)
-                Spacer(Modifier.height(4.dp))
-                buttons()
+        }
+        return
+    }
+    val high = screenHigh()
+    // The button and the line keep their size at any text size; the picture takes what is left of two thirds.
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().heightIn(min = (high * 0.565f).dp).origin().tap("More info", { CardMenu.open(item, resume = item.progress != null) }, info), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.matchParentSize().fade(Brush.verticalGradient(0.52f to Color.Black, 0.82f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent))) {
+                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
+            }
+            // A shade under the status bar, so the clock and the buttons read on a bright picture.
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x73000000), 0.22f to Color.Transparent)))
+            Column(Modifier.padding(top = 140.dp, start = G.gutter, end = G.gutter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                TitleArt(item, env.catalog::imageUrl, height = 92.dp, maxWidth = 300.dp, center = true)
+                Gap(h = 14.dp)
+                BillboardLine(item, center = true)
             }
         }
+        Gap(h = 18.dp)
+        PlayPill(word, Modifier.padding(horizontal = G.gutter).fillMaxWidth(), onClick = play)
+        Gap(h = 14.dp)
     }
 }
 
+/** The height of the window in dp. */
 @Composable
-private fun BillboardWords(item: Item, center: Boolean, logo: Boolean = true) {
-    val env = LocalEnv.current
+internal fun screenHigh(): Int = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }.coerceIn(480, 1100)
+
+/** The one line under the billboard's name: what is left of a title begun, else why it is here, with its facts. */
+@Composable
+private fun BillboardLine(item: Item, center: Boolean) {
     val rank = LocalTopTen.current[item.detailTarget]
-    val callout = calloutOf(item)
-    val h = if (center) Alignment.CenterHorizontally else Alignment.Start
-    Column(horizontalAlignment = h, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (logo) TitleArt(item, env.catalog::imageUrl, height = 72.dp)
-        when {
-            item.progress != null -> T("CARRY ON", Type.label, color = G.accent, weight = FontWeight.Bold)
-            rank != null -> Row(verticalAlignment = Alignment.CenterVertically) { TopTenMark(Modifier.offset(x = (-5).dp)); T("#$rank on your server today", Type.label) }
-            callout != null -> T(callout.short, Type.label, color = G.accent, weight = FontWeight.Bold)
+    val left = remainingText(item)
+    if (left != null) {
+        val ends = remainingEnds(item)?.removePrefix(left).orEmpty()
+        val at = item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " }.orEmpty()
+        androidx.compose.foundation.text.BasicText(
+            androidx.compose.ui.text.buildAnnotatedString {
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = G.ink, fontWeight = FontWeight.SemiBold)); append(at + left); pop(); append(ends)
+            }, style = Type.fact, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        return
+    }
+    val why = if (rank != null) "Number $rank today" else calloutOf(item)?.short
+    if (item.isEpisode) T(listOfNotNull(why, item.episodeLabel, item.title).joinToString("  "), Type.fact, maxLines = 1)
+    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (why != null) T(why, Type.fact, color = G.accent, weight = FontWeight.SemiBold, maxLines = 1)
+        FactsLine(item, center = center && why == null)
+    }
+}
+
+/** Over the picture of Home: one tap to what is on this device, and one to You. */
+@Composable
+private fun TopDoors(modifier: Modifier) {
+    val env = LocalEnv.current
+    val nav = LocalNav.current
+    val going = rememberOffline()?.mine?.count { it.active } ?: 0
+    Row(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+        if (rememberOffline()?.shown == true) Box(Modifier.size(48.dp).tap(if (going > 0) "Downloads, $going on the way" else "Downloads", null) { nav.open(Page.Place(Tab.Downloads)) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x66101114)).border(1.dp, G.glassLine, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.FileDownload, null, Modifier.size(22.dp), tint = Color.White) }
+            if (going > 0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(10.dp).clip(CircleShape).background(G.accent))
         }
-        MetaLine(item, ends = true)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RatingsStrip(item, max = 2)
-            val kind = moodLine(item, max = 2)
-            if (kind.isNotEmpty()) T(kind, Type.caption, color = G.inkDim, maxLines = 1)
-        }
-        val text = item.overview ?: item.tagline
-        if (!text.isNullOrBlank()) T(text, Type.body, maxLines = if (center) 3 else 2, align = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
-        remainingEnds(item)?.let { left ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ProgressLine(item.progress ?: 0f, Modifier.size(110.dp, 3.dp)); T(left, Type.caption, color = G.inkDim)
-            }
+        Box(Modifier.size(48.dp).tap("Profile, ${env.store.profile?.name.orEmpty()}", null) { nav.to(Tab.More) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(G.accent), contentAlignment = Alignment.Center) { T(env.store.profile?.name?.take(1)?.uppercase() ?: "?", Type.title, color = G.onAccent, weight = FontWeight.Bold) }
         }
     }
 }

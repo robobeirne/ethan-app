@@ -31,10 +31,16 @@ interface TouchEnv {
     /** The app's version, for the More page. */
     val version: String
 
-    val catalog: Catalog get() = if (demo) demoCatalog else silo
+    /** What every screen reads. In Kids mode each list has been through the age check first. */
+    val catalog: Catalog get() = KidsMode.over(if (demo) demoCatalog else silo)
 
     /** Small things this device keeps between launches: the Lounge's scores and doors, the look. */
     val keep: Keep get() = Keep.Memory
+
+    /** The player can go on in a small window over other apps. */
+    val smallWindow: Boolean get() = false
+    /** The player has the Louder voices effect. */
+    val louderVoices: Boolean get() = false
 
     /** The titles kept on this device. Null where the app has no downloads. */
     val offline: OfflineLibrary? get() = null

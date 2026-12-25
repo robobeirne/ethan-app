@@ -52,7 +52,9 @@ import app.aurora.silo.HomeSection
 import app.aurora.silo.discover.LibraryTabs
 import app.aurora.silo.discover.MOVIES
 import app.aurora.silo.discover.isForeign
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import app.aurora.touch.design.G
+import app.aurora.touch.design.notch
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.tap
 import androidx.compose.foundation.layout.aspectRatio
@@ -112,7 +114,7 @@ fun LibraryScreen(kind: String, width: Int) {
             TabStrip(tabs, tab, choose)
         }
     }
-    SystemBack(enabled = tab != LibraryTabs.HOME && nav.pages.isEmpty()) { tab = LibraryTabs.HOME }
+    SystemBack(tab != LibraryTabs.HOME && nav.pages.isEmpty(), remember { BackDrag() }) { tab = LibraryTabs.HOME }
     SkyBox(follow = tab == LibraryTabs.HOME) {
         if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width, header) { tab = LibraryTabs.ALL }
         else Column(Modifier.fillMaxSize()) {
@@ -135,21 +137,19 @@ fun LibraryScreen(kind: String, width: Int) {
  */
 @Composable
 fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, onPick: (LibraryTabs.Tab) -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal = G.gutter)) {
-        FlowRow(
-            Modifier.clip(shape).background(Color(0xB3141418)).border(1.dp, Color(0x1FFFFFFF), shape).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            tabs.forEach { t ->
-                val on = t.id == current
-                Box(
-                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Color(0x47FFFFFF) else Color.Transparent)
-                        .clickable(role = Role.Tab) { onPick(t) }.semantics { selected = on; contentDescription = t.label }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) { T(t.label, Type.meta, color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
-            }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // One line that slides: two lines of tabs stood over the picture's best part.
+    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tabs.forEach { t ->
+            val on = t.id == current
+            val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+            LaunchedEffect(on) { if (on) runCatching { seen.bringIntoView() } }
+            Box(
+                Modifier.bringIntoViewRequester(seen).heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onPick(t) }.semantics { selected = on; contentDescription = t.label }
+                    .padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(if (on) G.ink else Color(0x80141820)).border(1.dp, if (on) Color.Transparent else G.glassLine, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { T(t.label, Type.meta, color = if (on) Color.Black else G.ink, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
         }
     }
 }
@@ -207,7 +207,7 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
                     items(rows, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
                     libraryStrips(kind, word, s.value.doors?.decades.orEmpty(), ways, open)
-                    item(key = "end") { Spacer(Modifier.height(32.dp)) }
+                    item(key = "end") { Spacer(Modifier.height(foot(32))) }
                 }
             }
         }
@@ -341,7 +341,7 @@ fun MyListScreen(width: Int) {
     }
     val sorts = listOf("added" to "Order added", "az" to "A to Z", "score" to "IMDb score", "tmdb" to "TMDB score", "unwatched" to "Not watched")
     SkyBox { Column(Modifier.fillMaxSize()) {
-        T("My List", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 8.dp, end = G.gutter, bottom = 8.dp))
+        PlaceHead("My List")
         // The TV's chips: the saved titles with their order, then what was watched and what was hidden.
         Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Saved", selected = shelf == "saved") { shelf = "saved" }
@@ -380,7 +380,7 @@ fun MyListScreen(width: Int) {
                 val pager = remember(items) { Pager.of(items) }
                 PagedGrid(pager, width, rememberLazyGridState(),
                     caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
-                    empty = if (all.isEmpty()) "Your list is empty" to "Press My List on a title's page, or + on the billboard, to save it here."
+                    empty = if (all.isEmpty()) "Your list is empty" to "Hold any title, or open its page, and press My List to save it here."
                         else "Everything here is watched" to "Choose Order added to see your whole list.")
             }
         }
@@ -404,7 +404,7 @@ private fun CollectionsGrid(width: Int) {
         is Load.Done -> if (s.value.isEmpty()) EmptyNote("No collections yet", "Open a title, then tap More, then Add to a collection.")
         else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (isWide(width)) 4 else 2), Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(s.value.size) { i ->

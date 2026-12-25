@@ -101,7 +101,7 @@ private fun LoungePage(title: String, line: String?, tint: Color?, content: @Com
                 line?.let { T(it, Type.body) }
                 Gap(h = 14.dp)
                 content()
-                Gap(h = 28.dp)
+                Gap(h = foot(28))
             }
         }
     }

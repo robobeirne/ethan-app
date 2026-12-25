@@ -98,7 +98,7 @@ fun RoadsScreen(which: String, width: Int) {
                 val roads = s.value
                 LazyVerticalGrid(
                     GridCells.Fixed(if (width >= 600) 2 else 1), Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = foot(32)),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -216,7 +216,7 @@ fun SagaScreen(id: String) {
                         }
                         saga.finale?.let { f -> item("finale") { RoadEnd(f.title, f.date, stops.size, tint) } }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(foot(24)))
                 }
             }
         }

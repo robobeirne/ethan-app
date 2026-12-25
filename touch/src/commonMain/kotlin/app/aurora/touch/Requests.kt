@@ -253,7 +253,7 @@ fun SavedTitlesGrid(titles: List<WatchlistTitle>, width: Int, onOpen: (Watchlist
     if (titles.isEmpty()) { EmptyNote("Nothing saved yet", "Search for a title that isn't on your server, then tap Add to My List."); return }
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         items(titles, key = { it.mediaType + it.tmdbId }) { t ->
@@ -268,7 +268,7 @@ fun RequestsGrid(requests: List<MediaRequest>, width: Int, onOpen: (MediaRequest
     if (requests.isEmpty()) { EmptyNote("No requests yet", "Search for a title that isn't on your server, then tap Request."); return }
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         items(requests, key = { it.id }) { r -> RequestCard(r.title.orEmpty(), r.posterUrl, r.cardText, r.download?.percent?.let { it / 100f }) { onOpen(r) } }

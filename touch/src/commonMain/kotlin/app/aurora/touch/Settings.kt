@@ -1,6 +1,27 @@
 package app.aurora.touch
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import app.aurora.silo.discover.Kids
+import app.aurora.touch.design.flick
+import app.aurora.touch.design.notch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,17 +72,25 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Silo's groups of settings, in the web app's order, as the TV lists them. */
-enum class SettingsSection(val title: String) { Playback("Playback"), Appearance("Appearance"), Home("Home & Discovery"), Account("Account"), App("This app") }
+enum class SettingsSection(val title: String) { Playback("Playback"), People("Children and easy use"), Appearance("Appearance"), Home("Home & Discovery"), Account("Account"), App("This app") }
 
 /** A page of settings. [web] is its path under /settings on Silo's web app. */
 class SettingsPage(val id: String, val section: SettingsSection, val title: String, val blurb: String, val web: String = id)
 
+/** One setting as the search field finds it: its name, the page it is on, and other words a person may type for it. */
+class SettingFind(val title: String, val page: String, val words: String = "")
+
+private const val SMALL_WINDOW = "Small window when you leave"
+private const val LOUDER = "Louder voices"
+
 object SettingsPages {
     val all = listOf(
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping and the next episode."),
-        SettingsPage("language", SettingsSection.Playback, "Language & Subtitles", "Audio and subtitle languages.", "subtitle-appearance"),
+        SettingsPage("language", SettingsSection.Playback, "Language & Subtitles", "Languages, size, colour and place of subtitles.", "subtitle-appearance"),
         SettingsPage("downloads", SettingsSection.Playback, "Downloads", "Quality, Wi-Fi and storage."),
         SettingsPage("devices", SettingsSection.Playback, "Your Devices", "Where this profile plays."),
+        SettingsPage("kids", SettingsSection.People, "Kids Mode", "Pages for a child, and an age limit."),
+        SettingsPage("simple", SettingsSection.People, "Simple Mode", "Large type and three choices."),
         SettingsPage("interface", SettingsSection.Appearance, "Navigation & Cards", "The look and the scores on cards."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Title Pages", "Title art, spoilers and plots."),
         SettingsPage("home-screen", SettingsSection.Home, "Home Screen", "Next Up and watched titles."),
@@ -73,13 +102,55 @@ object SettingsPages {
         SettingsPage("app", SettingsSection.App, "About", "This app's version."),
     )
     val byId = all.associateBy { it.id }
+
+    /** Every setting by name, for the search field. A test opens each page and looks for them. */
+    val finds = listOf(
+        SettingFind("Preferred quality", "playback", "4k 1080p resolution video"), SettingFind("Maximum bitrate", "playback", "data mobile slow speed limit"),
+        SettingFind("Picture size", "playback", "fit fill zoom crop black bars"), SettingFind("Skip intros", "playback", "opening titles"),
+        SettingFind(SMALL_WINDOW, "playback", "picture in picture pip background"), SettingFind(LOUDER, "playback", "dialogue speech sound quiet volume boost"),
+        SettingFind("Skip recaps", "playback", "previously on"), SettingFind("Skip credits", "playback", "end"),
+        SettingFind("Rewind interval", "playback", "back seconds jump"), SettingFind("Fast-forward interval", "playback", "forward seconds jump"),
+        SettingFind("Play the next episode", "playback", "autoplay auto play"), SettingFind("Next Up opens", "playback", "next episode prompt"),
+        SettingFind("Next episode countdown", "playback", "autoplay seconds"), SettingFind("Go back on resume", "playback", "rewind continue"),
+        SettingFind("Audio language", "language", "sound dub track voice"), SettingFind("Subtitles", "language", "captions cc on off"),
+        SettingFind("Subtitle language", "language", "captions"), SettingFind("Forced subtitles", "language", "foreign signs"),
+        SettingFind("Title and description language", "language", "metadata"), SettingFind("Subtitle size", "language", "captions text larger smaller font"),
+        SettingFind("Subtitle colour", "language", "captions color yellow white"), SettingFind("Behind the letters", "language", "subtitle background box shadow outline"),
+        SettingFind("Subtitle height", "language", "captions position higher lower"),
+        SettingFind("Download quality", "downloads", "smaller copy size"), SettingFind("Download on mobile data", "downloads", "wifi cellular 4g 5g roaming"),
+        SettingFind("Delete after watching", "downloads", "storage space remove"),
+        SettingFind("Your Devices", "devices", "phone tv tablet forget"),
+        SettingFind("Kids mode", "kids", "child children parental control"), SettingFind("Age limit", "kids", "child children rating certificate pg parental control"),
+        SettingFind("Simple mode", "simple", "easy large grandparents pin"),
+        SettingFind("Score on cards", "interface", "imdb rotten tomatoes rating"), SettingFind("Theme", "interface", "look aurora classic dark colour"),
+        SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
+        SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
+        SettingFind("Continue Watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
+        SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind("Libraries", "libraries", "hide show folders"),
+        SettingFind("Request titles saved to My List", "personalize", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
+        SettingFind("Sign out", "account", "log out leave server password"), SettingFind("Switch profile", "account", "who is watching change"),
+        SettingFind("Signed-in sessions", "sessions", "devices sign out"), SettingFind("Version", "app", "about update"),
+    )
+
+    /** What the typed words find: every word must begin a word of the name, its page or its other words. */
+    fun search(q: String): List<SettingFind> {
+        val words = q.lowercase().split(' ', '-').filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        return finds.filter { f ->
+            val hay = (f.title + " " + byId[f.page]?.title.orEmpty() + " " + f.words).lowercase().split(' ', '-', '&').filter { it.isNotBlank() }
+            words.all { w -> hay.any { it.startsWith(w) } }
+        }.sortedBy { f -> if (f.title.lowercase().split(' ').any { it.startsWith(words.first()) }) 0 else 1 }
+    }
 }
 
 /** A line on a Settings page. */
 sealed interface SRow {
     val title: String
     /** Opens a list of values; [current] is the key of the one in force. */
-    class Pick(override val title: String, val help: String, val options: List<Pair<String, String>>, val current: String, val set: (String) -> Unit) : SRow
+    class Pick(override val title: String, val help: String, val options: List<Pair<String, String>>, val current: String, val set: (String) -> Unit) : SRow {
+        /** The key that means on, when the choice is only on or off: then it is a switch, one tap and no list. */
+        val onKey: String? get() = options.takeIf { it.size == 2 && it.map { o -> o.second }.toSet() == setOf("On", "Off") }?.first { it.second == "On" }?.first
+    }
     /** Does something, or only tells. */
     class Go(override val title: String, val help: String, val value: String = "", val onClick: (() -> Unit)? = null) : SRow
     /** A small heading inside a page. */
@@ -117,11 +188,13 @@ private class PageData(
     val sessions: List<LoginSession> = emptyList(),
     val alerts: NotificationPrefs? = null,
     val libraries: List<UserLibrary> = emptyList(),
+    val children: List<app.aurora.silo.Profile> = emptyList(),
 )
 
 private suspend fun loadPage(id: String, c: Catalog): PageData {
     suspend fun <T> safe(v: T, f: suspend () -> T): T = runCatching { f() }.getOrDefault(v)
     return when (id) {
+        "kids" -> PageData(children = safe(emptyList()) { c.profiles().filter { it.isChild } })
         "devices" -> PageData(devices = safe(emptyList()) { c.devices() })
         "libraries" -> PageData(libraries = safe(emptyList()) { c.allLibraries() })
         "notifications" -> PageData(alerts = safe(null) { c.notificationPrefs() })
@@ -141,45 +214,78 @@ fun SettingsScreen(width: Int) {
     // Two panes need room for both: below 840dp (a tablet split in half) the list opens pages.
     val wide = width >= 840
     var chosen by rememberSaveable { mutableStateOf(SettingsPages.all.first().id) }
+    var chosenAt by remember { mutableStateOf<String?>(null) }
+    var q by rememberSaveable { mutableStateOf("") }
+    val finds = remember(q) { SettingsPages.search(q).filter { (it.page != "downloads" || env.offline != null) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) } }
+    fun go(id: String, at: String? = null) { if (wide) { chosen = id; chosenAt = at } else nav.open(Page.Settings(id, at)) }
     SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar("")
+        BackBar("Settings")
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(if (wide) Modifier.width(280.dp).fillMaxHeight() else Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = if (wide) 8.dp else G.gutter, bottom = 32.dp)) {
-                item(key = "head") {
-                    Column {
-                        T("Settings", Type.page)
-                        T(env.store.profile?.name?.let { "For $it" } ?: "For this profile", Type.meta)
+            LazyColumn(if (wide) Modifier.width(340.dp).fillMaxHeight() else Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = if (wide) 12.dp else G.gutter, bottom = foot(32))) {
+                item(key = "find") { SearchField(q, "Search settings", Modifier.padding(top = 4.dp, bottom = 14.dp)) { q = it } }
+                if (q.isNotBlank()) {
+                    if (finds.isEmpty()) item(key = "none") { T("No setting by that name. Try one word, like subtitles or autoplay.", Type.body, Modifier.padding(vertical = 12.dp)) }
+                    itemsIndexed(finds, key = { _, f -> f.page + ":" + f.title }) { i, f ->
+                        Line(f.title, SettingsPages.byId[f.page]?.title.orEmpty(), "", first = i == 0, last = i == finds.lastIndex, opens = true) { go(f.page, f.title) }
                     }
-                }
-                SettingsSection.entries.forEach { sec ->
-                    item(key = "sec:" + sec.name) { T(sec.title.uppercase(), Type.caption, Modifier.padding(top = 18.dp, bottom = 4.dp), color = G.muted) }
-                    items(SettingsPages.all.filter { it.section == sec && (it.id != "downloads" || env.offline != null) }, key = { it.id }) { p ->
-                        val on = wide && p.id == chosen
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (on) Color(0x1AF5F5F2) else Color.Transparent)
-                                .clickable(role = Role.Button) { if (wide) chosen = p.id else nav.open(Page.Settings(p.id)) }
-                                .semantics { selected = on }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            T(p.title, Type.label, color = if (on) G.ink else G.inkDim, maxLines = 1)
-                            if (!wide) T(p.blurb, Type.caption, maxLines = 2)
+                } else {
+                    item(key = "quick") { QuickSettings() }
+                    SettingsSection.entries.forEach { sec ->
+                        val pages = SettingsPages.all.filter { it.section == sec && (it.id != "downloads" || env.offline != null) }
+                        item(key = "sec:" + sec.name) { T(sec.title, Type.title, Modifier.padding(top = 22.dp, bottom = 8.dp).semantics { heading() }) }
+                        itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
+                            Line(p.title, p.blurb, "", first = i == 0, last = i == pages.lastIndex, opens = true, on = wide && p.id == chosen) { go(p.id) }
                         }
                     }
                 }
             }
             if (wide) {
                 Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 24.dp).background(G.line))
-                Box(Modifier.weight(1f)) { androidx.compose.runtime.key(chosen) { SettingsPageBody(chosen, inPane = true) } }
+                Box(Modifier.weight(1f)) { androidx.compose.runtime.key(chosen, chosenAt) { SettingsPageBody(chosen, inPane = true, at = chosenAt) } }
             }
         }
     } }
 }
 
+/**
+ * The four choices people come here for, on the first page: the next episode, subtitles, mobile
+ * data and the look. A switch turns in one tap.
+ */
+@Composable
+private fun QuickSettings() {
+    val env = LocalEnv.current
+    val scope = rememberCoroutineScope()
+    var remote by remember { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
+    var open by remember { mutableStateOf<SRow.Pick?>(null) }
+    LaunchedEffect(env.store.profile?.id, env.demo) { remote = readSettings(env.catalog, listOf(SettingKeys.AUTO_NEXT, SettingKeys.SUB_MODE)) }
+    fun save(key: String, v: JsonElement) {
+        val before = remote
+        remote = remote + (key to v)
+        scope.launch {
+            runCatching { env.catalog.saveProfileSetting(key, v); if (key in SettingKeys.deviceScoped) runCatching { env.catalog.clearDeviceSetting(key) } }
+                .onSuccess { if (key in Roaming.KEYS) Roaming.put(key, v) }
+                .onFailure { remote = before; Notice.show("Couldn't save that to Silo. Try again.") }
+        }
+    }
+    val o = rememberOffline()
+    val rows = buildList {
+        remote[SettingKeys.AUTO_NEXT]?.let { v -> add(SRow.Pick("Autoplay", "The next episode starts by itself.", listOf("true" to "On", "false" to "Off"), v.toString()) { save(SettingKeys.AUTO_NEXT, JsonPrimitive(it == "true")) }) }
+        remote[SettingKeys.SUB_MODE]?.let { v ->
+            add(SRow.Pick("Subtitles", "", listOf("auto" to "Automatic", "always" to "Always on", "off" to "Off"), (v as? JsonPrimitive)?.content ?: "auto") { save(SettingKeys.SUB_MODE, JsonPrimitive(it)) })
+        }
+        if (o?.capability?.usable == true) add(SRow.Pick("Download on mobile data", "Off waits for Wi-Fi.", listOf("on" to "On", "off" to "Off"), if (o.book.settings.wifiOnly) "off" else "on") { v -> scope.launch { o.library.choose { it.copy(wifiOnly = v != "on") } } })
+        add(SRow.Pick("Theme", "", listOf("aurora" to "Aurora", "classic" to "Classic"), Prefs.look) { Prefs.chooseLook(it) })
+    }
+    Column { rows.forEachIndexed { i, r -> SettingLine(r, i == 0, i == rows.lastIndex) { open = it } } }
+    open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
+}
+
 /** One Settings page on its own, as a phone opens it. */
 @Composable
-fun SettingsPageScreen(id: String) {
+fun SettingsPageScreen(id: String, at: String? = null) {
     SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar("")
-        SettingsPageBody(id, inPane = false)
+        BackBar(SettingsPages.byId[id]?.title.orEmpty())
+        SettingsPageBody(id, inPane = false, at = at)
     } }
 }
 
@@ -188,7 +294,7 @@ fun SettingsPageScreen(id: String) {
  * other devices agree. What needs a browser names the web page that does it.
  */
 @Composable
-private fun SettingsPageBody(id: String, inPane: Boolean) {
+private fun SettingsPageBody(id: String, inPane: Boolean, at: String? = null) {
     val page = SettingsPages.byId[id] ?: return
     val env = LocalEnv.current
     val nav = LocalNav.current
@@ -199,6 +305,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
     var loading by remember(id) { mutableStateOf(true) }
     var reload by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
+    var settingPin by remember { mutableStateOf(false) }
     var actions by remember { mutableStateOf<Triple<String, List<Pair<String, String>>, (String) -> Unit>?>(null) }
     LaunchedEffect(id, reload, env.store.profile?.id, env.demo) {
         remote = readSettings(c, keysOf(id))
@@ -249,6 +356,8 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
                     listOf<Pair<JsonElement, String>>(JsonNull to "No limit") + listOf(80_000, 40_000, 20_000, 12_000, 8_000, 4_000, 2_000).map { JsonPrimitive(it) to kbpsText(it) })?.let(::add)
                 add(SRow.Pick("Picture size", "Fit shows the whole picture, with bars where the shapes differ. Fill covers the screen and trims the edges. A pinch on the picture switches while you watch.",
                     listOf("fit" to "Fit", "fill" to "Fill"), Prefs.pictureFit) { Prefs.choosePictureFit(it) })
+                if (env.smallWindow) add(SRow.Pick(SMALL_WINDOW, "The film goes on in a corner while you use another app. Off pauses it.", onOff, b(Prefs.smallWindow)) { Prefs.chooseSmallWindow(it == "on") })
+                if (env.louderVoices) add(SRow.Pick(LOUDER, "Lifts speech and holds down loud effects.", onOff, b(Prefs.louderVoices)) { Prefs.chooseLouderVoices(it == "on") })
                 add(SRow.Head("Skipping"))
                 remotePick(Roaming.SKIP_MODE, "Skip intros", "Ask shows a Skip Intro button. Automatically skips by itself.",
                     listOf("ask" to "Ask", "always" to "Automatically", "never" to "Never").map { JsonPrimitive(it.first) to it.second })?.let(::add)
@@ -275,7 +384,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
                         (listOf(OfflineSettings.AUTO) + OfflineRules.offered(cap)).map { it to OfflineRules.presetName(it, cap) }, o.book.settings.quality.takeIf { it in cap.presets } ?: OfflineSettings.AUTO) { v ->
                         scope.launch { o.library.choose { it.copy(quality = v) } }
                     })
-                    add(SRow.Pick("Download on Wi-Fi only", "Off uses mobile data too. A film takes 2 to 60 GB as it is.", onOff, b(o.book.settings.wifiOnly)) { v -> scope.launch { o.library.choose { it.copy(wifiOnly = v == "on") } } })
+                    add(SRow.Pick("Download on mobile data", "Off waits for Wi-Fi. A film takes 2 to 60 GB as it is.", onOff, b(!o.book.settings.wifiOnly)) { v -> scope.launch { o.library.choose { it.copy(wifiOnly = v != "on") } } })
                     add(SRow.Pick("Delete after watching", "Takes a title off this ${o.device} once you watched it to the end.", onOff, b(o.book.settings.deleteWatched)) { v -> scope.launch { o.library.choose { it.copy(deleteWatched = v == "on") } } })
                 } else add(SRow.Go("Downloads", when {
                     env.demo -> "The demo library has nothing to download."
@@ -284,7 +393,10 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
                     else -> "Your server does not offer downloads to this account. Ask whoever runs it."
                 }))
                 if (o != null && o.mine.isNotEmpty()) add(SRow.Go("Delete all downloads", "${o.mine.size} on this ${o.device} for this profile.", OfflineRules.size(o.library.used(o.mine))) {
-                    actions = Triple("Delete all downloads?", listOf("all" to "Delete ${o.mine.size}  ·  ${OfflineRules.size(o.library.used(o.mine))}")) { _ -> scope.launch { o.library.remove(o.mine.map { it.key }); Notice.show("Deleted from this ${o.device}") } }
+                    val size = OfflineRules.size(o.library.used(o.mine))
+                    Ask.put(Ask.Question("Delete all downloads?", "This frees $size on this ${o.device}. What you watched stays marked.", listOf(
+                        Ask.Choice("Delete ${o.mine.size}, $size", danger = true) { scope.launch { o.library.remove(o.mine.map { it.key }); Notice.show("Deleted from this ${o.device}") } },
+                    )))
                 })
             }
             "language" -> {
@@ -294,7 +406,30 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
                 remotePick(SettingKeys.SUB_LANG, "Subtitle language", "The language Silo looks for first.", langs("Same as audio"))?.let(::add)
                 remotePick(SettingKeys.FORCED, "Forced subtitles", "Lines for foreign speech and signs in a film that is otherwise in your language.", listOf(yes to "Show", no to "Hide"))?.let(::add)
                 remotePick(SettingKeys.METADATA_LANG, "Title and description language", "The language of titles, descriptions and artwork, when Silo has it.", langs("Server default"))?.let(::add)
+                add(SRow.Head("How subtitles look here"))
+                addAll(subtitleRows())
                 if (remote.isEmpty() && !loading) add(SRow.Go("Languages", "This server keeps no language settings for profiles. The player's audio and subtitle menus still work."))
+            }
+            "kids" -> {
+                val name = env.store.profile?.name ?: "this profile"
+                val auto = if (env.store.profile?.isChild == true) "On for a child's profile, and $name is one." else "On for a child's profile. $name is not one."
+                add(SRow.Pick("Kids mode", "A Home made for a child, and an age check on every list in the app. $auto A sum guards Settings, Switch profile and Sign out.", KIDS_MODES, Prefs.kidsMode) { v ->
+                    val was = KidsMode.on
+                    Prefs.chooseKidsMode(v)
+                    KidsMode.apply(env, true)
+                    if (KidsMode.on != was) Notice.show(if (KidsMode.on) "Kids mode is on. Grown-ups, on Home, leads back here." else "Kids mode is off for $name")
+                })
+                fun level(who: String, now: String, set: (String) -> Unit) = SRow.Pick("Age limit" + (if (who.isEmpty()) "" else " for $who"), Kids.level(now).note,
+                    app.aurora.silo.discover.KidsLevel.entries.map { it.key to "${it.label}. ${it.note.substringBefore(". ").trimEnd('.')}" }, now, set)
+                add(level("", Prefs.kidsLevel) { v -> Prefs.chooseKidsLevel(v); KidsMode.fresh() })
+                val others = if (KidsMode.on) emptyList() else data.children.filter { it.id != env.store.profile?.id }
+                if (others.isNotEmpty()) add(SRow.Head("Children on this device"))
+                others.forEach { p -> add(level(p.name, Prefs.levelOf(p.id)) { v -> Prefs.chooseLevelFor(p.id, v); reload++ }) }
+                add(SRow.Go("What passes", "A title passes when its certificate and its advised age are under the limit. Horror never passes. A title with no certificate passes only when it is filed as Family or Kids. Requests are off."))
+                add(SRow.Go("Where the limit counts", "On this device only. Your server's own limit for the profile counts everywhere, and whoever runs the server sets it."))
+            }
+            "simple" -> {
+                add(SRow.Go("Simple mode", "Large type, large pictures and three choices: Carry on, Films and Series. A tap plays. No menus and no settings. A PIN of four digits leads back.", if (Prefs.simple) "On" else "Set up") { settingPin = true })
             }
             "devices" -> {
                 if (data.devices.isEmpty() && !loading) add(SRow.Go("No devices yet", "Devices show here once they play something on this profile."))
@@ -319,7 +454,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
             "interface" -> {
                 add(SRow.Pick("Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), Prefs.cardScore) { Prefs.chooseCardScore(it) })
-                add(SRow.Pick("Look", "Aurora draws northern light across every page and marks progress in green. Classic is the plain dark ground and red accent of the TV app's earlier versions.",
+                add(SRow.Pick("Theme", "Aurora draws northern light across every page and marks progress in green. Classic is the plain dark ground and red accent of the TV app's earlier versions.",
                     listOf("aurora" to "Aurora", "classic" to "Classic"), Prefs.look) { Prefs.chooseLook(it) })
                 add(web("Menu and card buttons", "The web app's menu order and card buttons. This app keeps its own tabs."))
             }
@@ -367,7 +502,7 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
             }
             "account" -> {
                 add(SRow.Go("Server", if (env.demo) "The demo library, on this device." else env.store.server.orEmpty()))
-                add(SRow.Go("Profile", env.store.profile?.name ?: "None", "Switch") { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) })
+                add(SRow.Go("Switch profile", env.store.profile?.name?.let { "$it is watching now." } ?: "Change who is watching.") { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) })
                 add(SRow.Go(if (env.demo) "Leave the demo" else "Sign out", if (env.demo) "Back to sign-in." else "Signs this device out of your Silo server.") {
                     signOut()
                 })
@@ -391,47 +526,129 @@ private fun SettingsPageBody(id: String, inPane: Boolean) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val list = rememberLazyListState()
+    val lead = 1 + (if (loading && rows.isEmpty()) 1 else 0) + (if (id == "downloads" && offline?.shown == true) 1 else 0)
+    // Search led here for one setting: the page opens on it and lights it for a moment.
+    var lit by remember(id, at) { mutableStateOf(at) }
+    LaunchedEffect(at, loading) {
+        val i = rows.indexOfFirst { it.title == at }
+        if (at == null || loading || i < 0) return@LaunchedEffect
+        list.scrollToItem((lead + i - 1).coerceAtLeast(0))
+        kotlinx.coroutines.delay(1_600)
+        lit = null
+    }
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = foot(32))) {
         item(key = "title") {
-            Column(Modifier.padding(bottom = 8.dp)) {
-                T(page.section.title.uppercase(), Type.caption, color = G.muted)
-                T(page.title, Type.headline)
+            Column(Modifier.padding(bottom = 12.dp)) {
+                if (inPane) T(page.title, Type.page) else T(page.blurb, Type.body)
             }
         }
         if (loading && rows.isEmpty()) item(key = "wait") { Box(Modifier.fillMaxWidth().heightIn(min = 120.dp)) { Waiting() } }
-        if (id == "downloads" && offline?.shown == true) item(key = "storage") { StorageBar(offline) }
-        items(rows.size) { i -> SettingLine(rows[i]) { r -> open = r } }
+        if (id == "downloads" && offline?.shown == true) item(key = "storage") { Box(Modifier.padding(bottom = 10.dp)) { StorageBar(offline) } }
+        items(rows.size) { i ->
+            if (rows[i].title == "Subtitle size") SubtitleSample(Modifier.padding(bottom = 10.dp))
+            SettingLine(rows[i], first = i == 0 || rows[i - 1] is SRow.Head, last = i == rows.lastIndex || rows[i + 1] is SRow.Head, lit = lit == rows[i].title) { r -> open = r }
+        }
     }
+    if (settingPin) SimpleSetUp { settingPin = false }
     open?.let { r -> ChoiceSheet(r.title, r.options, r.current, { r.set(it) }) { open = null } }
     actions?.let { (title, opts, run) -> ChoiceSheet(title, opts, null, { run(it) }) { actions = null } }
 }
 
-/** One setting: its name and a line of help, its value on the right. */
+/** How subtitles look on this device. The player's own panel changes the same choices. */
+internal fun subtitleRows(): List<SRow.Pick> = listOf(
+    SRow.Pick("Subtitle size", "", SUB_SIZES.map { it.toString() to subSizeWord(it) }, Prefs.subSize.toString()) { Prefs.chooseSubSize(it.toInt()) },
+    SRow.Pick("Subtitle colour", "", SUB_COLOURS, Prefs.subColor) { Prefs.chooseSubColor(it) },
+    SRow.Pick("Behind the letters", "", SUB_GROUNDS, Prefs.subGround) { Prefs.chooseSubGround(it) },
+    SRow.Pick("Subtitle height", "", SUB_HEIGHTS, Prefs.subHeight) { Prefs.chooseSubHeight(it) },
+)
+
+val SUB_SIZES = listOf(75, 100, 125, 150, 200)
+fun subSizeWord(v: Int): String = when (v) { 75 -> "Small"; 100 -> "Normal"; 125 -> "Large"; 150 -> "Larger"; 200 -> "Largest"; else -> "$v%" }
+val SUB_COLOURS = listOf("white" to "White", "yellow" to "Yellow", "cyan" to "Light blue", "green" to "Green")
+val SUB_GROUNDS = listOf("shadow" to "Shadow", "outline" to "Outline", "box" to "Dark box")
+val SUB_HEIGHTS = listOf("low" to "Low", "middle" to "A little higher", "high" to "High")
+fun subColour(key: String): Color = when (key) { "yellow" -> Color(0xFFFFE45C); "cyan" -> Color(0xFF8BE9FF); "green" -> Color(0xFF9CF29C); else -> Color.White }
+
+/** Two lines of subtitle over a night picture, drawn as the player will draw them. */
 @Composable
-private fun SettingLine(row: SRow, onPick: (SRow.Pick) -> Unit) {
-    when (row) {
-        is SRow.Head -> T(row.title, Type.title, Modifier.padding(top = 14.dp, bottom = 2.dp))
-        is SRow.Pick -> Line(row.title, row.help, row.options.firstOrNull { it.first == row.current }?.second ?: "") { onPick(row) }
-        is SRow.Go -> Line(row.title, row.help, row.value, row.onClick)
+internal fun SubtitleSample(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(0xFF31506E), Color(0xFF8C6A4E), Color(0xFF1B1D22)))), contentAlignment = Alignment.BottomCenter) {
+        val up = when (Prefs.subHeight) { "high" -> 44.dp; "middle" -> 26.dp; else -> 10.dp }
+        val box = Prefs.subGround == "box"
+        T("This is how subtitles look.", Type.title.copy(
+            fontSize = (16 * Prefs.subSize / 100f).sp, lineHeight = (21 * Prefs.subSize / 100f).sp, fontWeight = FontWeight.Medium,
+            shadow = if (box) null else androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 2f), if (Prefs.subGround == "outline") 3f else 10f),
+        ), Modifier.padding(start = 16.dp, end = 16.dp, bottom = up).then(if (box) Modifier.background(Color(0xB3000000), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier), color = subColour(Prefs.subColor), align = TextAlign.Center, maxLines = 2)
     }
 }
 
+/** Simple mode's PIN, typed twice, then the mode turns on. */
 @Composable
-private fun Line(title: String, help: String, value: String, onClick: (() -> Unit)?) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x0DF5F5F2))
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            T(title, Type.label, color = G.ink)
-            if (help.isNotBlank()) T(help, Type.caption, color = G.muted, maxLines = 4)
+private fun SimpleSetUp(onClose: () -> Unit) {
+    var first by remember { mutableStateOf<String?>(null) }
+    val f = first
+    androidx.compose.runtime.key(f) {
+        if (f == null) PadSheet("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", SimpleLock.DIGITS, hide = true, onClose = onClose) { pin -> first = pin; null }
+        else PadSheet("Simple mode, once more", "Type the same PIN again.", SimpleLock.DIGITS, hide = true, onClose = onClose) { pin ->
+            if (pin != f) { first = null; Notice.show("Those two PINs differ. Start again."); null }
+            else { onClose(); Prefs.chooseSimple(true, SimpleLock.hash(pin)); null }
         }
-        if (value.isNotEmpty()) {
-            Gap(w = 12.dp)
+    }
+}
+
+/** One setting: its name and a line of help, its value on the right. On or off is a switch. */
+@Composable
+private fun SettingLine(row: SRow, first: Boolean, last: Boolean, lit: Boolean = false, onPick: (SRow.Pick) -> Unit) {
+    when (row) {
+        is SRow.Head -> T(row.title, Type.title, Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() })
+        is SRow.Pick -> {
+            val key = row.onKey
+            if (key == null) Line(row.title, row.help, row.options.firstOrNull { it.first == row.current }?.second?.substringBefore(". ") ?: "", first, last, lit = lit) { onPick(row) }
+            else Line(row.title, row.help, "", first, last, lit = lit, switch = row.current == key) { row.set(if (row.current == key) row.options.first { it.first != key }.first else key) }
+        }
+        is SRow.Go -> Line(row.title, row.help, row.value, first, last, lit = lit, onClick = row.onClick)
+    }
+}
+
+/** A line of a card: the first and last carry the round corners, a hairline parts the others. */
+@Composable
+private fun Line(title: String, help: String, value: String, first: Boolean, last: Boolean, opens: Boolean = false, on: Boolean = false, lit: Boolean = false, switch: Boolean? = null, onClick: (() -> Unit)?) {
+    val haptic = LocalHapticFeedback.current
+    val round = 16.dp
+    val shape = RoundedCornerShape(topStart = if (first) round else 0.dp, topEnd = if (first) round else 0.dp, bottomStart = if (last) round else 0.dp, bottomEnd = if (last) round else 0.dp)
+    val ground by androidx.compose.animation.animateColorAsState(if (lit) G.accent.copy(alpha = 0.28f) else if (on) Color(0x2EF5F5F2) else Color(0x12F5F5F2), label = "line")
+    Column(Modifier.fillMaxWidth().clip(shape).background(ground)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .then(when {
+                    onClick == null -> Modifier
+                    switch != null -> Modifier.toggleable(switch, role = Role.Switch) { haptic.flick(it); onClick() }
+                    else -> Modifier.clickable(role = Role.Button) { if (!opens) haptic.notch(); onClick() }
+                })
+                .semantics { if (on) selected = true }
+                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                T(title, Type.fact, color = G.ink, weight = FontWeight.SemiBold)
+                if (help.isNotBlank()) T(help, Type.caption.copy(fontSize = 13.sp, lineHeight = 17.sp), Modifier.padding(top = 2.dp), color = G.muted)
+            }
             // What is switched off reads fainter, so a page of settings shows at a glance what is on.
-            T(value, Type.label, color = if (value == "Off") G.muted else G.ink, maxLines = 1)
+            if (value.isNotEmpty()) { Gap(w = 12.dp); T(value, Type.label, Modifier.widthIn(max = 160.dp), color = if (value == "Off") G.muted else G.accent, maxLines = 2, align = TextAlign.End) }
+            if (switch != null) { Gap(w = 12.dp); SwitchMark(switch) }
+            if (opens) { Gap(w = 8.dp); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(22.dp), tint = G.muted) }
         }
+        if (!last) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(G.line))
+    }
+}
+
+/** The switch itself. The whole line takes the tap. */
+@Composable
+fun SwitchMark(on: Boolean) {
+    val x by androidx.compose.animation.core.animateDpAsState(if (on) 22.dp else 2.dp, androidx.compose.animation.core.spring(0.7f, 600f), label = "switch")
+    val ground by androidx.compose.animation.animateColorAsState(if (on) G.accent else Color(0x33F5F5F2), label = "switch-ground")
+    Box(Modifier.size(50.dp, 30.dp).clip(RoundedCornerShape(15.dp)).background(ground)) {
+        Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(Color.White))
     }
 }

@@ -65,9 +65,8 @@ fun KidsScreen(width: Int) {
     val load = rememberLoad(type, cut, env.demo, profile, memo = "kids:$type:$cut:${env.demo}:$profile") { kidsPage(env.catalog, profile, type, cut) }
     val open: (Door) -> Unit = { d -> d.way?.let(nav::go) ?: d.filter?.let { nav.open(Page.Browse(it)) } }
     val header: @Composable () -> Unit = {
-        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, bottom = 6.dp)) {
-            T("Kids", Type.page, Modifier.padding(horizontal = G.gutter), shadow = true)
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.padding(bottom = 6.dp)) {
+            PlaceHead("Kids")
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip("Films", selected = films) { films = true }
                 Chip("Series", selected = !films) { films = false }
@@ -133,7 +132,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
                 page.languages.takeIf { it.isNotEmpty() }?.let { Triple(6, "Languages", it) },
             )
             kidsRows(rows, mids, word, card, open)
-            item(key = "end") { Spacer(Modifier.height(32.dp)) }
+            item(key = "end") { Spacer(Modifier.height(foot(32))) }
         }
     }
 }

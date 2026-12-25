@@ -57,9 +57,9 @@ fun WorldScreen(width: Int) {
     val pages = (load.state as? Load.Done)?.value
     val wide = isWide(width)
     SkyBox(follow = true) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars).padding(G.gutter)) {
-            T("International", Type.page)
-            Gap(h = 4.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            PlaceHead("International")
+            Column(Modifier.padding(horizontal = G.gutter)) {
             T("Films and series in every language but English, newest to your server first.", Type.body, color = G.inkDim)
             Gap(h = 20.dp)
             val tiles: @Composable (Modifier) -> Unit = { m ->
@@ -72,6 +72,8 @@ fun WorldScreen(width: Int) {
             }
             if (wide) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { tiles(Modifier.weight(1f)) }
             else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { tiles(Modifier.fillMaxWidth()) }
+            Gap(h = foot(24))
+            }
         }
     }
 }

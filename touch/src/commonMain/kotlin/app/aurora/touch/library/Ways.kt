@@ -70,6 +70,10 @@ fun libraryGenreDoors(type: String, genres: List<String>): List<Door> {
         }
 }
 
+/** Search's genre tiles, films and series together, in the same order and colours. */
+fun searchGenreDoors(genres: List<String>): List<Door> =
+    libraryGenreDoors("movie", genres).map { d -> Door("search:" + d.name, d.name, BrowseFilter(genre = d.name, sort = "rating_imdb", title = d.name), d.tint) }
+
 fun libraryDecadeDoors(type: String): List<Door> {
     val word = if (type == "movie") "Films" else "Series"
     return (2020 downTo 1930 step 10).mapIndexed { i, d ->

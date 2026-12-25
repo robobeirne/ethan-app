@@ -58,11 +58,13 @@ sealed interface Page {
     /** A film franchise in release order, as Silo groups it. */
     @Serializable data class BoxSet(val id: String, val libraryId: String?, val name: String) : Page
     /** Settings: every page when [id] is null, else one page of them. */
-    @Serializable data class Settings(val id: String? = null) : Page
+    @Serializable data class Settings(val id: String? = null, val at: String? = null) : Page
     /** The episodes of one series kept on this device. */
     @Serializable data class Downloaded(val seriesId: String, val name: String) : Page
     /** A page behind a Lounge tile: night, quiz, ticket, time, channels, advent, year, badges or tonight. */
     @Serializable data class Lounge(val what: String) : Page
+    /** A place of the app opened from You or Home on a phone, with Back to where it was opened: Kids, My List, Downloads. */
+    @Serializable data class Place(val tab: Tab) : Page
 }
 
 class Nav(gate: Gate) {
@@ -72,7 +74,16 @@ class Nav(gate: Gate) {
     /** A tab of the Films or Series page asked for from elsewhere ("All films" on Home). That page takes it and clears it. */
     var libraryTab by mutableStateOf<String?>(null)
 
-    fun open(p: Page) { pages += p }
+    /** A held Back swipe. */
+    val drag = BackDrag()
+    /** True when the pages went because a tab was chosen, and not by Back. */
+    var jumped = false
+        private set
+
+    fun open(p: Page) { jumped = false; if (pages.lastOrNull() != p) pages += p }
+
+    /** Goes to a tab and closes every page over it. */
+    fun to(t: Tab) { jumped = true; pages.clear(); tab = t }
 
     /** Opens what a tile leads to. */
     fun go(way: app.aurora.touch.library.Way) = open(when (way) {
@@ -88,13 +99,14 @@ class Nav(gate: Gate) {
     /** Words for the Search page to look for, as a missing stop on a road asks. Search takes them and clears them. */
     var searchText by mutableStateOf<String?>(null)
 
-    fun searchFor(text: String) { pages.clear(); searchText = text; tab = Tab.Search }
+    fun searchFor(text: String) { searchText = text; to(Tab.Search) }
 
     /** The Films or Series page, opened on one of its own tabs. */
-    fun openLibrary(t: Tab, libraryTab: String) { pages.clear(); this.libraryTab = libraryTab; tab = t }
+    fun openLibrary(t: Tab, libraryTab: String) { this.libraryTab = libraryTab; to(t) }
 
     /** Steps back once. False when there is nothing left to close, so the system may leave the app. */
     fun back(): Boolean {
+        jumped = false
         if (pages.isNotEmpty()) { pages.removeAt(pages.lastIndex); return true }
         if (gate == Gate.Library && tab != Tab.Home) { tab = Tab.Home; return true }
         return false
@@ -102,7 +114,7 @@ class Nav(gate: Gate) {
 
     val canGoBack: Boolean get() = pages.isNotEmpty() || (gate == Gate.Library && tab != Tab.Home)
 
-    fun reset(to: Gate) { pages.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
+    fun reset(to: Gate) { clearTheTable(); pages.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
 
     @Serializable
     private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>)
@@ -129,6 +141,16 @@ class Nav(gate: Gate) {
 val LocalEnv = staticCompositionLocalOf<TouchEnv> { error("No TouchEnv") }
 val LocalNav = staticCompositionLocalOf<Nav> { error("No Nav") }
 
-/** The system Back gesture or key. Android hands it to [onBack]; iOS has no such key and ignores it. */
+/** The system's way back: Android's key and swipe, iOS's swipe from the edge. [drag] follows a held swipe. */
 @Composable
-expect fun SystemBack(enabled: Boolean, onBack: () -> Unit)
+expect fun SystemBack(enabled: Boolean, drag: BackDrag, onBack: () -> Unit)
+
+/** True inside a [Page.Place]: the place then wears a Back arrow beside its name. */
+val LocalAsPage = staticCompositionLocalOf { false }
+
+/** The room the phone's floating bar takes at the foot of every list. */
+val LocalFoot = staticCompositionLocalOf { 0 }
+
+/** Padding for the foot of a list: [base] dp and the bar's room. */
+@Composable
+fun foot(base: Int = 24): androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp((base + LocalFoot.current).toFloat())

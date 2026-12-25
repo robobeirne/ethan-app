@@ -128,12 +128,6 @@ fun PagedGrid(
     val env = LocalEnv.current
     val nav = LocalNav.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // A hold on a poster offers the grid's own actions, as the TV's menu does, with Open first.
-    var held by remember { mutableStateOf<Item?>(null) }
-    held?.let { h ->
-        val list = listOf("Open" to { nav.open(Page.Title(h.detailTarget, h.title)) }) + actions!!(h)
-        ChoiceSheet(h.title, list.indices.map { it to list[it].first }, null, { list[it].second() }) { held = null }
-    }
     LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.more() }
     LaunchedEffect(pager, state) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
@@ -153,17 +147,25 @@ fun PagedGrid(
     }
     LazyVerticalGrid(
         GridCells.Fixed(posterColumns(width)), state = state, modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
         horizontalArrangement = Arrangement.spacedBy(G.cardGap), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-        items(pager.items, key = { it.id }) { item ->
+        // The grid's own actions (Remove from history) join the card's menu.
+        items(if (actions != null) pager.items else Changed.left(pager.items, false), key = { it.id }) { item ->
             Column {
-                PosterCard(item, env.catalog, onHold = { if (actions != null) held = item else nav.open(Page.Title(item.detailTarget, item.title)) }) { nav.open(Page.Title(item.detailTarget, item.title)) }
+                PosterCard(item, env.catalog, onHold = { CardMenu.open(item, extra = actions?.invoke(item).orEmpty()) }, modifier = Modifier.animateItem()) { nav.open(Page.Title(item.detailTarget, item.title)) }
                 caption?.invoke(item)?.let { T(it, Type.caption, Modifier.padding(start = 2.dp), color = G.muted, maxLines = 1) }
             }
         }
-        pager.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) { T(e, Type.body, color = Color(0xFFFF8A80)) } }
+        pager.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                T(e, Type.body, align = androidx.compose.ui.text.style.TextAlign.Center)
+                Gap(h = 10.dp)
+                app.aurora.touch.design.PillButton("Try again", onClick = { scope.launch { pager.more() } })
+            }
+        } }
+        if (pager.busy && pager.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Waiting(Modifier.height(72.dp)) }
     }
 }
 

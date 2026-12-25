@@ -36,6 +36,24 @@ object Prefs {
     /** The player's picture: "fit" shows all of it, "fill" covers the screen and trims the edges. The TV's key. */
     var pictureFit by mutableStateOf("fit"); private set
 
+    /** Kids mode for this profile on this device: "auto" (on for a child's profile), "on" or "off". */
+    var kidsMode by mutableStateOf("auto"); private set
+    /** The age band Kids mode keeps to: a [app.aurora.silo.discover.KidsLevel] key. */
+    var kidsLevel by mutableStateOf("kids"); private set
+    /** Simple mode: large cards and three places. [simplePin] is the hash of the PIN that leaves it. */
+    var simple by mutableStateOf(false); private set
+    var simplePin = ""; private set
+
+    /** How the player draws subtitles on this device: size in percent, colour, ground, height. */
+    var subSize by mutableStateOf(100); private set
+    var subColor by mutableStateOf("white"); private set
+    var subGround by mutableStateOf("shadow"); private set
+    var subHeight by mutableStateOf("low"); private set
+    /** Lifts quiet speech and holds down loud effects. */
+    var louderVoices by mutableStateOf(false); private set
+    /** Leaving the app while a film plays keeps it going in a small window. */
+    var smallWindow by mutableStateOf(true); private set
+
     fun load(env: TouchEnv) {
         keep = env.keep
         profile = env.store.profile?.id ?: "none"
@@ -45,6 +63,16 @@ object Prefs {
         nextCountdown = read("nextCountdown")?.toIntOrNull() ?: 10
         resumeRewind = read("resumeRewind")?.toIntOrNull() ?: 5
         pictureFit = read("pictureFit")?.takeIf { it == "fill" } ?: "fit"
+        kidsMode = read("kidsMode") ?: "auto"
+        kidsLevel = read("kidsLevel") ?: "kids"
+        simplePin = read("simplePin").orEmpty()
+        simple = read("simple") == "true" && simplePin.isNotEmpty()
+        subSize = read("subSize")?.toIntOrNull() ?: 100
+        subColor = read("subColor") ?: "white"
+        subGround = read("subGround") ?: "shadow"
+        subHeight = read("subHeight") ?: "low"
+        louderVoices = read("louderVoices") == "true"
+        smallWindow = read("smallWindow") != "false"
         Look.classic = look == "classic"
     }
 
@@ -56,6 +84,18 @@ object Prefs {
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }
     fun chooseResumeRewind(v: Int) { resumeRewind = v; write("resumeRewind", v.toString()) }
+    fun chooseKidsMode(v: String) { kidsMode = v; write("kidsMode", v) }
+    fun chooseKidsLevel(v: String) { kidsLevel = v; write("kidsLevel", v) }
+    /** The age band of another profile on this device, for a grown-up who sets it from their own. */
+    fun levelOf(id: String): String = keep["prefs.$id.kidsLevel"] ?: "kids"
+    fun chooseLevelFor(id: String, v: String) { if (id == profile) chooseKidsLevel(v) else keep["prefs.$id.kidsLevel"] = v }
+    fun chooseSimple(on: Boolean, pin: String = simplePin) { simplePin = pin; simple = on; write("simplePin", pin); write("simple", on.toString()) }
+    fun chooseSubSize(v: Int) { subSize = v; write("subSize", v.toString()) }
+    fun chooseSubColor(v: String) { subColor = v; write("subColor", v) }
+    fun chooseSubGround(v: String) { subGround = v; write("subGround", v) }
+    fun chooseSubHeight(v: String) { subHeight = v; write("subHeight", v) }
+    fun chooseSmallWindow(v: Boolean) { smallWindow = v; write("smallWindow", v.toString()) }
+    fun chooseLouderVoices(v: Boolean) { louderVoices = v; write("louderVoices", v.toString()) }
     fun choosePictureFit(v: String) { pictureFit = v; write("pictureFit", v) }
 }
 

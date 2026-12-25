@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.aurora.touch.res.Res
 import app.aurora.touch.res.demo_bebas_neue
@@ -53,32 +54,38 @@ import kotlin.math.floor
  */
 object Look {
     var classic by mutableStateOf(false)
+    /** Kids mode's own look over either: a blue night sky, a sunny accent, round cards. */
+    var kids by mutableStateOf(false)
 }
 
 object G {
-    val ground: Color get() = if (Look.classic) Color(0xFF0F0F10) else Color(0xFF0B0C10)
-    val surface = Color(0xFF1C1C1E)
-    val surfaceHi = Color(0xFF2A2A2D)
+    val ground: Color get() = if (Look.kids) Color(0xFF131E5B) else if (Look.classic) Color(0xFF0F0F10) else Color(0xFF0B0C10)
+    val surface: Color get() = if (Look.kids) Color(0xFF232C7C) else Color(0xFF1C1C1E)
+    val surfaceHi: Color get() = if (Look.kids) Color(0xFF323C96) else Color(0xFF2A2A2D)
+    /** The floating bar and other glass over a page. */
+    val glass: Color get() = if (Look.kids) Color(0xF02A3388) else Color(0xF0171C24)
+    val glassLine = Color(0x24F5F5F2)
     val scrim = Color(0xD90F0F10)
     val ink = Color(0xFFF5F5F2)
     val inkDim = Color(0xFFCACAC5)
     val muted = Color(0xFFA2A2A7)
     val line = Color(0x33F5F5F2)
-    val accent: Color get() = if (Look.classic) Color(0xFFE8473B) else aurora
-    val onAccent: Color get() = if (Look.classic) Color.White else Color(0xFF04241A)
+    val accent: Color get() = if (Look.kids) sun else if (Look.classic) Color(0xFFE8473B) else aurora
+    val onAccent: Color get() = if (Look.kids) Color(0xFF2A1B7A) else if (Look.classic) Color.White else Color(0xFF04241A)
+    val sun = Color(0xFFFFD23F)
     val aurora = Color(0xFF52E8B4)
     val auroraIce = Color(0xFF45C8F2)
     val auroraFar = Color(0xFF9B7BFF)
-    val accentLine: Brush get() = if (Look.classic) SolidColor(accent) else Brush.horizontalGradient(listOf(aurora, auroraIce))
+    val accentLine: Brush get() = if (Look.classic || Look.kids) SolidColor(accent) else Brush.horizontalGradient(listOf(aurora, auroraIce))
     val alert = Color(0xFFFF6B5E)
     val good = Color(0xFF46C96E)
     val fair = Color(0xFFF0B43C)
     val poor = Color(0xFFE5574B)
 
     // Layout for touch: a 16 dp gutter, cards a thumb can hit, room for the bottom bar.
-    val gutter = 16.dp
-    val cardGap = 10.dp
-    val cardRadius = 8.dp
+    val gutter = 20.dp
+    val cardGap = 12.dp
+    val cardRadius: androidx.compose.ui.unit.Dp get() = if (Look.kids) 18.dp else 12.dp
 }
 
 /** The faces, loaded once at the root. */
@@ -98,9 +105,10 @@ class TypeSet(f: Faces) {
     val title = base.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
     val body = base.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal, color = G.inkDim)
     val meta = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = G.inkDim)
+    val fact = base.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = G.inkDim)
     val label = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
     val caption = base.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = G.muted)
-    val marquee = TextStyle(fontFamily = f.marquee, color = G.ink, fontSize = 40.sp, lineHeight = 40.sp, letterSpacing = 1.sp)
+    val marquee = TextStyle(fontFamily = f.marquee, color = G.ink, fontSize = 40.sp, lineHeight = 1.04.em, letterSpacing = 1.sp)
     /** Page headings in the condensed display face, as on the TV. */
     val page = TextStyle(fontFamily = f.marquee, color = G.ink, fontSize = 30.sp, lineHeight = 32.sp, letterSpacing = 0.8.sp)
     val kids = base.copy(fontFamily = f.rounded, fontWeight = FontWeight.SemiBold)
