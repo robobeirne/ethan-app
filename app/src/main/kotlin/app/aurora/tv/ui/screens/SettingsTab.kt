@@ -32,6 +32,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
+import app.aurora.tv.ui.components.focusSoon
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.tv.LocalGraph
@@ -50,10 +54,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Settings in three columns of type on the sky: a search and eight groups on the left, the chosen
- * group's most used settings in the middle, with doors to the full pages under them, and what the
- * setting in focus is for on the right. Moving down the left shows each
- * group; Right or OK moves into it, and Back returns to its name.
+ * Settings in three columns of type on a quiet sky: a search and eight groups on the left, all of the
+ * chosen group's settings in the middle, and what the setting in focus is for on the right. The page
+ * opens on the group left last. Moving down the left shows each group; Right or OK moves into it, and
+ * Back returns to its name. Back from a page a setting opened lands on that setting.
  */
 @Composable
 fun SettingsTab() {
@@ -69,6 +73,8 @@ fun SettingsTab() {
     val names = remember { hubs.associate { it.id to FocusRequester() } }
     val find = remember { FocusRequester() }
     val first = remember { FocusRequester() }
+    /** The setting the remote stands on, while it is in the page and not on the groups. */
+    val spot = rememberSaveable { mutableStateOf<String?>(null) }
 
     /** Into the page: its first row, once it has drawn. */
     fun enter() = scope.launch {
@@ -81,23 +87,24 @@ fun SettingsTab() {
         }
     }
 
-    val listW = 224.dp
-    val paneX = G.contentX + listW + 24.dp
-    Box(Modifier.fillMaxSize()) {
+    val listW = 212.dp
+    // The bar of the group in focus hangs left of the margin, so its words and the page's name stand on it.
+    val listX = G.contentX - 12.dp
+    val paneX = listX + listW + 24.dp
+    Box(Modifier.fillMaxSize().calm()) {
         Column(
-            Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(listW).fillMaxHeight().onPreviewKeyEvent { e ->
+            Modifier.padding(start = listX, top = G.safeTop + 8.dp).width(listW).fillMaxHeight().onPreviewKeyEvent { e ->
                 // Right goes to the page's first setting, wherever on the list you are.
                 if (e.key == Key.DirectionRight) { if (e.type == KeyEventType.KeyDown) enter(); true } else false
             },
         ) {
-            app.aurora.tv.ui.components.FitLine("Settings", Type.page, listOf(40.sp, 28.sp))
-            Gap(h = 2.dp)
-            T(graph.store.profile?.name?.let { "For $it" } ?: "For this profile", Type.meta)
-            Gap(h = 16.dp)
-            NavRow("Find a setting", Icons.search, false, null, find, onFocus = {}) { nav.go(Route.SettingsPage(FIND_SETTING)) }
+            SettingsHeading("Settings", graph.store.profile?.name?.let { "For $it" } ?: "For this profile", Type.page, Modifier.padding(start = 12.dp))
             Gap(h = 8.dp)
-            hubs.forEach { h ->
-                NavRow(h.title, h.icon, h.id == selected, if (h.id == "about" && pending) "Update" else null, names.getValue(h.id), onFocus = { selected = h.id }) { selected = h.id; enter() }
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+                NavRow("Find a setting", Icons.search, false, null, find, onFocus = { spot.value = null }) { nav.go(Route.SettingsPage(FIND_SETTING)) }
+                hubs.forEach { h ->
+                    NavRow(h.title, h.icon, h.id == selected, if (h.id == "about" && pending) "Update" else null, names.getValue(h.id), onFocus = { selected = h.id; spot.value = null }) { selected = h.id; enter() }
+                }
             }
         }
         fun back() { runCatching { names.getValue(shown).requestFocus() } }
@@ -105,9 +112,11 @@ fun SettingsTab() {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             if (e.key == Key.DirectionLeft && FocusTrail.panels == 0) { if (e.type == KeyEventType.KeyDown) back(); true } else false
         }) {
-            key(shown) { SettingsPageContent(shown, start = paneX, width = 912.dp - paneX, full = false, first = first, onBack = ::back) }
+            key(shown) { SettingsPageContent(shown, start = paneX, width = 912.dp - paneX, full = false, first = first, onBack = ::back, spot = spot) }
         }
     }
+    // The remote starts on the group in sight, one press from its settings, and not on the search above it.
+    LaunchedEffect(Unit) { if (spot.value == null) names.getValue(selected).focusSoon() }
 }
 
 /** A group's name on the left: type on the sky, filled while focused, with a short mark beside the one on show. */
@@ -126,6 +135,9 @@ private fun NavRow(title: String, icon: ImageVector, on: Boolean, note: String?,
     }
 }
 
+/** The look's scene stays a hint behind a page of small type: the ground comes up over it, from the foot to just under the top. */
+internal fun Modifier.calm(): Modifier = background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0.45f), 0.25f to G.ground.copy(alpha = 0.82f), 1f to G.ground.copy(alpha = 0.92f)))
+
 /** What the setting in focus is for, shown in its own place beside the list. */
 class RowHelp(val title: String, val text: String, val hint: String? = null, val from: String? = null)
 
@@ -134,8 +146,10 @@ val LocalRowHelp = androidx.compose.runtime.staticCompositionLocalOf<androidx.co
 
 /** The fixed place for help, right of the list: the setting's name, what it does, and what OK does to it. */
 @Composable
-fun HelpPane(modifier: Modifier = Modifier) {
-    val h = LocalRowHelp.current?.value ?: return
+fun HelpPane(modifier: Modifier = Modifier, rest: RowHelp? = null) {
+    val h = rest ?: LocalRowHelp.current?.value
+    // The place is kept while it is empty: the list beside it never changes its width.
+    if (h == null) { androidx.compose.foundation.layout.Spacer(modifier); return }
     Column(modifier) {
         if (h.from != null) { T(h.from, Type.caption, color = G.accent); Gap(h = 4.dp) }
         // The row in focus has said its name already: a screen reader hears it once.
@@ -146,7 +160,7 @@ fun HelpPane(modifier: Modifier = Modifier) {
 }
 
 /** A row of settings is this tall, always: nothing on the page moves as focus does. */
-private val ROW_H = 48.dp
+private val ROW_H = 40.dp
 
 /**
  * One setting: its name, and its value on the right. The lines are type on the page's own ground, and
@@ -154,23 +168,53 @@ private val ROW_H = 48.dp
  * such place. A value that OK [flips] draws a switch beside it. An [off] row is greyed: its server is not answering.
  */
 @Composable
-fun SettingRow(title: String, help: String, value: String, door: Boolean = false, off: Boolean = false, hint: String? = null, from: String? = null, flips: Boolean = false, onClick: () -> Unit) {
+fun SettingRow(title: String, help: String, value: String, door: Boolean = false, off: Boolean = false, hint: String? = null, from: String? = null, flips: Boolean = false, focusRequester: FocusRequester? = null,
+    /** A place in a list, in a column of its own, so every name starts on one line. */
+    place: Int? = null,
+    /** Drawn as a tick, or nothing, where a word would say the same on every row. [value] is still spoken. */
+    ticked: Boolean? = null,
+    onClick: () -> Unit) {
     val pane = LocalRowHelp.current
     val inside = pane == null && help.isNotBlank()
-    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, label = listOf(title, value, if (inside) help else "", if (off) "not available now" else "").filter { it.isNotBlank() }.joinToString(", ")) { f ->
+    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = focusRequester, label = listOf(title, value, if (inside) help else "", if (off) "not available now" else "").filter { it.isNotBlank() }.joinToString(", ")) { f ->
         if (f && pane != null) androidx.compose.runtime.LaunchedEffect(title, help, hint, from) { pane.value = RowHelp(title, help, hint, from) }
         Row(Modifier.fillMaxWidth().height(if (inside) 56.dp else ROW_H).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (place != null) { T("$place", Type.label.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End), Modifier.width(24.dp), color = if (f) G.onFocusDim else G.muted, maxLines = 1); Gap(w = 16.dp) }
             Column(Modifier.weight(1f)) {
-                T(title, Type.label, color = if (f) G.onFocus else if (off) G.muted else G.ink, maxLines = 1)
+                T(title, Type.label, color = if (f) G.onFocus else if (off || ticked == false) G.muted else G.ink, maxLines = 1)
                 if (inside) T(help, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
             }
             Gap(w = 16.dp)
             val on = value == "On"
             // What is switched off reads fainter, so a page of settings shows at a glance what is on.
-            if (value.isNotBlank()) T(value, Type.label, Modifier.widthIn(max = 180.dp), color = if (f) G.onFocus else if (off || value == "Off") G.muted else G.inkDim, maxLines = 1)
+            if (ticked == true) Icon(Icons.check, 18.dp, if (f) G.onFocus else G.accent)
+            else if (value.isNotBlank()) T(value, Type.label, Modifier.widthIn(max = 180.dp), color = if (f) G.onFocus else if (off || value == "Off") G.muted else G.inkDim, maxLines = 1)
             if (flips && (on || value == "Off")) { Gap(w = 12.dp); Switch(on, f) }
             if (door) { Gap(w = 8.dp); Icon(Icons.chevronRight, 16.dp, if (f) G.onFocus else G.muted) }
         }
+    }
+}
+
+/** Words that are no setting: a name, what it says, and a value at the right. Nothing lights up and the remote passes by. */
+@Composable
+internal fun FactLine(title: String, help: String, value: String) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}) {
+    Column(Modifier.weight(1f)) {
+        T(title, Type.label, color = G.inkDim, maxLines = 1)
+        if (help.isNotBlank()) T(help, Type.caption, maxLines = 4)
+    }
+    if (value.isNotBlank()) { Gap(w = 16.dp); T(value, Type.label, Modifier.widthIn(max = 200.dp), color = G.inkDim, maxLines = 1) }
+}
+
+/** A figure to stand on and read about: a quiet fill in focus, never the white of a button, because OK has nothing to do. */
+@Composable
+internal fun FactRow(title: String, help: String, value: String) {
+    val pane = LocalRowHelp.current
+    var on by remember { mutableStateOf(false) }
+    if (on && pane != null) LaunchedEffect(title, help) { pane.value = RowHelp(title, help) }
+    Row(Modifier.fillMaxWidth().height(ROW_H).onFocusChanged { on = it.isFocused }.focusable().semantics(mergeDescendants = true) {}
+        .background(if (on) G.fill(0.14f) else Color.Transparent, RoundedCornerShape(G.rCard)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(title, Type.label, Modifier.weight(1f), color = if (on) G.ink else G.inkDim, maxLines = 1)
+        if (value.isNotBlank()) { Gap(w = 16.dp); T(value, Type.label, color = if (on) G.ink else G.inkDim, maxLines = 1) }
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,22 +35,26 @@ import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * A slip can be undone. What a press took away stays named at the foot of the screen for a few
- * seconds, and the Menu key brings it back. Focus never moves for it: the row stays under the hand.
+ * A slip can be undone. What a press took away is named at the top of the screen, clear of the cards.
+ * The Menu key brings it back: at once where Menu has no other work, and as the first line of a card's
+ * menu where it has. Focus never moves for it: the row stays under the hand.
  *
- * [later] waits with the server until the time is up, for changes the server can't take back.
+ * The offer stands until the next change, the next page, or the app leaving the screen, so nobody has
+ * to be quick. The words leave sooner, except while a screen reader is on.
+ *
+ * [later] waits with the server until then, for changes the server can't take back.
  * [after] has already happened, and Undo sends its opposite.
  */
 object Undo {
-    const val STAND_MS = 6_000L
+    /** How long the words stand on the screen. The offer itself stands longer. */
+    const val STAND_MS = 12_000L
 
-    private class Offer(val text: String, val back: () -> Unit, val due: (suspend () -> Unit)?, val failed: () -> Unit, val done: () -> Unit, var timer: Job? = null)
+    private class Offer(val text: String, val back: () -> Unit, val due: (suspend () -> Unit)?, val failed: () -> Unit, val done: () -> Unit) { var page: Any? = null }
 
     private var offer by mutableStateOf<Offer?>(null)
     /** Tests put a scope of their own here. */
@@ -67,14 +72,18 @@ object Undo {
     private fun put(o: Offer) {
         flush()
         offer = o
-        o.timer = scope.launch { delay(STAND_MS); if (offer === o) flush() }
+    }
+
+    /** A key was pressed on [page]. The offer belongs to the page it was made on, and goes with it. */
+    fun on(page: Any) {
+        val o = offer ?: return
+        if (o.page == null) o.page = page else if (o.page != page) flush()
     }
 
     /** The Menu key while an offer stands. False when there is nothing to take back. */
     fun take(): Boolean {
         val o = offer ?: return false
         offer = null
-        o.timer?.cancel()
         o.back()
         // What waited was never sent, so it is undone here and now. A change sent back to the server speaks for itself once the server agrees.
         if (o.due != null) Toast.show("Undone")
@@ -85,7 +94,6 @@ object Undo {
     fun flush() {
         val o = offer ?: return
         offer = null
-        o.timer?.takeIf { it.isActive }?.let { t -> if (o.due == null) t.cancel() }
         val due = o.due ?: return
         scope.launch { try { due(); o.done() } catch (e: CancellationException) { throw e } catch (e: Exception) { o.failed() } }
     }
@@ -96,10 +104,16 @@ object Undo {
         // The words stay while the bar fades, when there is no offer any more.
         var last by remember { mutableStateOf("") }
         if (now != null) last = now.text
-        AnimatedVisibility(now != null, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {
-            Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom, end = G.safeX), contentAlignment = Alignment.BottomEnd) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var gone by remember(now) { mutableStateOf(false) }
+        LaunchedEffect(now) {
+            val spoken = ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+            if (now != null && !spoken) { delay(STAND_MS); gone = true }
+        }
+        AnimatedVisibility(now != null && !gone && FocusTrail.panels == 0, enter = fadeIn(tween(Motion.ms(G.fast))) + slideInVertically(Motion.soft()) { -it / 24 }, exit = fadeOut(tween(Motion.ms(G.normal)))) {
+            Box(Modifier.fillMaxSize().padding(top = G.safeTop, end = G.safeX), contentAlignment = Alignment.TopEnd) {
                 Row(
-                    Modifier.background(G.surface.copy(alpha = 0.94f), RoundedCornerShape(50)).padding(horizontal = 16.dp).height(40.dp)
+                    Modifier.background(G.surface, RoundedCornerShape(G.rCard)).padding(horizontal = 16.dp).height(40.dp)
                         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "$last. Press Menu to undo." },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

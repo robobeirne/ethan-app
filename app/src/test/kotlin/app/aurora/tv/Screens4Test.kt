@@ -107,16 +107,16 @@ class Screens4Test : ScreensBase() {
     /** Settings in two panes: Silo's sections and pages on the left, the chosen page on the right. Back returns to its name. */
     @Test fun settingsSections() {
         show(Route.Main(Tab.Settings)); settle(1500)
-        listOf("Find a setting", "Watching", "Sound and subtitles", "Look", "Home", "Profiles and kids", "Connections", "Account", "About and updates").forEach { assertTrue(it, rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()) }
+        listOf("Find a setting", "Watching", "Sound and subtitles", "Profiles and kids", "Look", "Accessibility", "Home", "Account", "About and updates").forEach { assertTrue(it, rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()) }
         // The first group shows beside the list straight away.
-        rule.onNodeWithText("Preferred quality").assertExists()
+        rule.onNodeWithText("Play the next episode").assertExists()
         snap("84-settings-sections")
         rule.onNodeWithText("Account").performClick(); settle(2000)
-        assertTrue("focus never moved into the page", focused().single().left > 640f)
+        assertTrue("focus never moved into the page", focused().single().left > 600f)
         snap("97-settings-sessions-pane")
         back(); settle(800)
         val onName = focused().single()
-        assertTrue("Back didn't return to the page's name: $onName", onName.left < 640f && onName.left > 100f)
+        assertTrue("Back didn't return to the page's name: $onName", onName.left < 600f && onName.left > 100f)
         rule.onNodeWithText("Signed-in sessions").performClick(); settle(2000)
         rule.onNodeWithText("Firefox on macOS").assertExists()
     }
@@ -124,14 +124,14 @@ class Screens4Test : ScreensBase() {
     /** Moving down the list shows each page; Left from a setting returns to its page's name. */
     @Test fun settingsPaneFollowsFocus() {
         show(Route.Main(Tab.Settings)); settle(1500)
-        // Find a setting, Watching, then Sound and subtitles.
-        keys(listOf(Key.DirectionDown, Key.DirectionDown), after = 1500)
-        rule.onNodeWithText("Audio language").assertExists()
+        // Focus opens on Watching, so one press down is Sound and subtitles.
+        keys(listOf(Key.DirectionDown), after = 1500)
+        rule.onNodeWithText("Subtitle language").assertExists()
         keys(listOf(Key.DirectionRight), after = 1500)
-        assertTrue("Right didn't enter the page", focused().single().left > 640f)
+        assertTrue("Right didn't enter the page", focused().single().left > 600f)
         keys(listOf(Key.DirectionLeft), after = 1000)
-        assertTrue("Left didn't return to the list", focused().single().left < 640f)
-        rule.onNodeWithText("Audio language").assertExists()
+        assertTrue("Left didn't return to the list", focused().single().left < 600f)
+        rule.onNodeWithText("Subtitle language").assertExists()
     }
 
     /** "Default version": which file of a title plays on this Fire TV when none is ticked. Best is the default. */

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import app.aurora.tv.ui.components.Screensaver
@@ -175,11 +176,10 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             when {
                 saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
                 swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
-                // While something can be taken back the Menu key takes it back, wherever focus is.
-                e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.take() -> { swallowUp = true; true }
-                else -> false
+                else -> { if (e.type == KeyEventType.KeyDown) app.aurora.tv.ui.components.Undo.on(nav.current.key to nav.tab); false }
             }
-        }) {
+            // While something can be taken back the Menu key takes it back, unless the card in focus has a menu to open: there it is the first line.
+        }.onKeyEvent { e -> (e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.take()).also { if (it) swallowUp = true } }) {
             // A film's own pages and the player lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
             remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
@@ -230,6 +230,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Inbox -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.InboxTab() } }
                 }
             }
+            app.aurora.tv.ui.components.Side.Host()
             if (saver) Screensaver()
             app.aurora.tv.ui.components.Confirm.Host()
             app.aurora.tv.ui.components.Toast.Host()

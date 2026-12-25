@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -97,9 +98,8 @@ fun LooksScreen(kids: Boolean) {
                         }, Modifier.size(wide, 304.dp), RoundedCornerShape(G.rCard), scale = 1.04f, focusRequester = if (l.id == worn) first else null, onFocus = { if (it) on = l }, label = l.name + if (l.id == worn) ", in use" else "") {
                             LookDoor(p, Modifier.fillMaxSize())
                         }
-                        Gap(h = 16.dp)
                         // The name in the look's own letters, under its door: no mark ever covers the picture.
-                        T(l.name, Type.title.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight), color = if (here) G.ink else G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
+                        T(l.name, Type.title.copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight), Modifier.fillMaxWidth().paddingFromBaseline(top = 38.dp), color = if (here) G.ink else G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
                         Gap(h = 4.dp)
                         Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (l.id == worn) { Icon(Icons.check, 14.dp, G.accent); Gap(w = 8.dp); T("In use", Type.caption, color = G.inkDim) }

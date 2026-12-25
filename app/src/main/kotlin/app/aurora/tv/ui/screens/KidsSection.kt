@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.HomeSection
@@ -387,15 +388,15 @@ fun KidsTab() {
                         strip = if (!strips) null else { restore, onTile ->
                             Column {
                                 if (tiles.isNotEmpty()) MakerStrip(tiles, films, restore, onTile, open)
-                                if (page.genres.isNotEmpty()) DoorStrip("Genres", page.genres, word, restore, onTile, enter)
-                                if (page.decades.isNotEmpty()) DoorStrip("Decades", page.decades, word, restore, onTile, enter)
+                                if (page.genres.isNotEmpty()) DoorStrip("Genres", page.genres.placed(), word, restore, onTile, enter)
+                                if (page.decades.isNotEmpty()) DoorStrip("Decades", page.decades.placed(), word, restore, onTile, enter)
                             }
                         },
                         // Three more ways in, each between rows: the top of the page stays three strips deep.
                         midStrips = listOfNotNull(
                             page.worlds.takeIf { it.isNotEmpty() }?.let { MidStrip(2, "worlds") { restore, onTile -> DoorStrip("Characters and worlds", it, word, restore, onTile, enter) } },
-                            page.ages.takeIf { it.isNotEmpty() }?.let { MidStrip(4, "ages") { restore, onTile -> DoorStrip("Ages", it, word, restore, onTile, enter) } },
-                            page.languages.takeIf { it.isNotEmpty() }?.let { MidStrip(6, "languages") { restore, onTile -> DoorStrip("Languages", it, word, restore, onTile, enter) } },
+                            page.ages.takeIf { it.isNotEmpty() }?.let { MidStrip(4, "ages") { restore, onTile -> DoorStrip("Ages", it.placed(), word, restore, onTile, enter) } },
+                            page.languages.takeIf { it.isNotEmpty() }?.let { MidStrip(6, "languages") { restore, onTile -> DoorStrip("Languages", it.placed(), word, restore, onTile, enter) } },
                         ),
                         startFocus = chip.takeIf { switched },
                     )
@@ -405,6 +406,22 @@ fun KidsTab() {
         }
     }
 }
+
+/** In a child's place every tile is cut from the place's own colours, deep enough for white letters. Elsewhere a maker keeps its own. */
+@Composable
+private fun placeTint(i: Int, own: Long): Long {
+    val look = app.aurora.tv.ui.theme.Look.now
+    if (look.spec !in app.aurora.silo.look.Looks.children) return own
+    val marks = look.marks.ifEmpty { listOf(look.accent, look.accentTo) }
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(marks[i.coerceAtLeast(0) % marks.size].toArgb(), hsv)
+    // Yellow and green are bright at a value where blue is dark: they go down further.
+    val top = (if (hsv[0] in 35f..190f) 0.52f else 0.68f) + if (look.spec.light) 0.2f else 0f
+    return android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1].coerceIn(0.55f, 0.85f), top)).toLong() and 0xFFFFFFFFL
+}
+
+@Composable
+private fun List<KidsDoor>.placed(): List<KidsDoor> = mapIndexed { i, d -> KidsDoor(d.key, d.name, d.filter, placeTint(i, d.tint), d.art, d.route) }
 
 /**
  * The makers as a row of tiles. [restore] names the tile Back returns to. [onTile] tells the
@@ -422,7 +439,7 @@ private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, restore: String?, 
         CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
             items(tiles, key = { it.name }) { t ->
                 BrandCard(
-                    t.name, t.tint, "", if (films) Icons.film else Icons.tv, Modifier.size(172.dp, 86.dp),
+                    t.name, placeTint(tiles.indexOf(t), t.tint), "", if (films) Icons.film else Icons.tv, Modifier.size(172.dp, 86.dp),
                     fr = if (t.name == restore) back else null, nameSize = 20, spoken = "${t.name}, $word",
                     onFocus = { if (it) onTile(t.name) },
                 ) { onOpen(t) }

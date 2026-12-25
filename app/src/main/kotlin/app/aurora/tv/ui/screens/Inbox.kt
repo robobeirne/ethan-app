@@ -34,7 +34,7 @@ import app.aurora.silo.PlayRequest
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Centered
-import app.aurora.tv.ui.components.EmptyNote
+import app.aurora.tv.ui.components.EmptyPage
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -93,10 +93,10 @@ fun InboxTab() {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.items.isEmpty()) {
-                Centered { EmptyNote("No notifications", "New episodes of shows you’re watching and requests that are ready show here.") }
+                EmptyPage("No notifications", "New episodes of shows you’re watching and requests that are ready show here.", app.aurora.tv.ui.components.Icons.bell, "See what’s coming up", Modifier.padding(start = G.contentX, top = 48.dp)) { nav.go(Route.Coming) }
             } else {
                 val page = l.value
-                Row(Modifier.padding(start = G.contentX, bottom = 8.dp).focusGroup()) {
+                Row(Modifier.padding(start = G.contentX, bottom = 16.dp).focusGroup()) {
                     if (page.items.any { it.unread }) Chip("Mark all as read") {
                         scope.launch {
                             runCatching { graph.catalog.markAllNotificationsRead(page.readCutoff) }
@@ -126,7 +126,8 @@ fun InboxTab() {
                         }
                     }
                 }
-                LaunchedEffect(Unit) { if (page.items.none { it.unread }) return@LaunchedEffect; first.focusSoon() }
+                // The first line always holds focus: on opening, and again when the chip above has done its work and gone.
+                LaunchedEffect(page.items.any { it.unread }) { first.focusSoon() }
             }
         }
     }
@@ -152,7 +153,7 @@ private fun NotificationCard(n: NotificationItem, fr: FocusRequester?, width: an
     val (head, sub) = notificationText(n)
     val spoken = listOfNotNull(if (n.unread) "Unread" else null, head, sub, watchedWhen(n.createdAt)).joinToString(", ")
     Focusable(onClick, Modifier.width(width).then(if (fr != null) Modifier.focusRequester(fr) else Modifier), shape = RoundedCornerShape(G.rCard), scale = 1.02f, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.fill(0.15f) else G.fill(0.06f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(if (f) G.surfaceHi else G.surface).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(if (n.unread) G.accent else Color.Transparent, CircleShape))
             Gap(w = 12.dp)
             Art(n.posterUrl, Modifier.size(48.dp, 72.dp))

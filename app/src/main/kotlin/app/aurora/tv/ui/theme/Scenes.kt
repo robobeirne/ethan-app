@@ -57,11 +57,32 @@ object SceneArt {
     suspend fun door(scene: Scene, wide: Float, tall: Float, density: Float): ImageBitmap = withContext(Dispatchers.Default) {
         val d = density * tall / 540f
         val art = ImageBitmap((wide * density).toInt().coerceAtLeast(1), (tall * density).toInt().coerceAtLeast(1))
+        // A child's place keeps its friends at the ceiling and on the floor. Each end is drawn larger, and the middle, where nothing stands, is left out.
+        if (scene in Places) {
+            val near = density * 0.78f * tall / 304f
+            val marks = Scenery.of(scene, 960f, 540f)
+            val page = Size(960f * near, 540f * near); val high = art.height.toFloat()
+            fun end(floor: Boolean) {
+                val canvas = Canvas(art)
+                canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, art.width.toFloat(), high), androidx.compose.ui.graphics.Paint())
+                canvas.save(); canvas.translate(art.width - page.width, if (floor) high - page.height else 0f)
+                CanvasDrawScope().draw(Density(near), LayoutDirection.Ltr, canvas, page) { marks(marks) }
+                canvas.restore()
+                if (floor) CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, Size(art.width.toFloat(), high)) {
+                    drawRect(Brush.verticalGradient(0.42f to Color.Transparent, 0.62f to Color.Black, startY = 0f, endY = high), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                }
+                canvas.restore()
+            }
+            end(false); end(true)
+            return@withContext art
+        }
         val canvas = Canvas(art).apply { translate(art.width - 960f * d, 0f) }
         CanvasDrawScope().draw(Density(d), LayoutDirection.Ltr, canvas, Size(960f * d, 540f * d)) { marks(Scenery.of(scene, 960f, 540f)) }
         art
     }
 }
+
+private val Places = setOf(Scene.Night, Scene.Sea, Scene.Space, Scene.Jungle, Scene.Sweets)
 
 /** Draws [marks], whose numbers are in dp. */
 fun DrawScope.marks(marks: List<Mark>) = scale(density, density, Offset.Zero) {

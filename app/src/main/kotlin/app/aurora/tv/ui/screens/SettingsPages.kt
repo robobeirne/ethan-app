@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.paddingFromBaseline
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +32,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,7 +66,10 @@ import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.OptionPanel
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.Toast
+import app.aurora.tv.ui.components.PillButton
+import app.aurora.tv.ui.components.QrCode
 import app.aurora.tv.ui.components.focusSoon
+import app.aurora.tv.ui.components.modal
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.nav.Tab
@@ -88,7 +99,9 @@ internal sealed interface SRow {
     /** A setting the server keeps, while the server is not answering: greyed, with what it said last. OK asks again. */
     class Off(override val title: String, val help: String, val value: String, private val id: String = title) : SRow { override val key get() = id }
     /** Does something, or opens another page. */
-    class Go(override val title: String, val help: String, val value: String = "", val quiet: Boolean = false, val opens: Boolean = false, val onClick: () -> Unit) : SRow
+    class Go(override val title: String, val help: String, val value: String = "", val opens: Boolean = false, val onClick: () -> Unit) : SRow
+    /** Something to know and nothing to change: words on the page, which never light up like a setting. [read] ones can be stood on, and are explained beside the list. */
+    class Fact(override val title: String, val help: String, val value: String = "", val read: Boolean = false) : SRow
     /** A small heading inside a page. */
     class Head(override val title: String) : SRow
     /** The way to a page of its own. */
@@ -123,46 +136,58 @@ object SettingsPages {
         SettingsPage("profiles", SettingsSection.Account, "Profiles", "Who watches on this account."),
         SettingsPage("account", SettingsSection.Account, "Account", "Server, sign-in and password."),
         SettingsPage("sessions", SettingsSection.Account, "Signed-in sessions", "Every place this account is signed in."),
-        SettingsPage("app", SettingsSection.App, "Updates and profile", "This app’s version, updates and who’s watching."),
+        SettingsPage("app", SettingsSection.App, "Updates", "This app’s version and updates."),
         SettingsPage("speed", SettingsSection.App, "Speed on this Fire TV", "How fast the app runs here, against Amazon’s bars."),
     )
     val byId = all.associateBy { it.id }
 
     /**
-     * What the Settings tab shows: eight groups. Each opens on its most used settings, and the
-     * full pages stand under them. A line is "page/key" for one setting, a page's id for a door,
-     * and "page/" for all of a page.
+     * What the Settings tab shows: eight groups, each one page with everything in it. A line is "page/key"
+     * for one setting, "page/" for all of a page, "#Words" for a heading, and a page's id for the door to
+     * one that is a list of the server's own.
      */
     val hubs = listOf(
-        SettingsHub("watching", "Watching", Icons.play, "Quality, skipping and what plays next.",
-            listOf("playback/${SettingKeys.AUTO_NEXT}", "playback/next", "playback/${ServerFeatures.SKIP_MODE}", "playback/intro", "playback/${ServerFeatures.SKIP_CREDITS}", "playback/${SettingKeys.QUALITY}", "playback/still", "playback/Test connection speed", "playback")),
+        SettingsHub("watching", "Watching", Icons.play, "What plays next, skipping and quality.",
+            listOf("playback/${SettingKeys.AUTO_NEXT}", "playback/next", "playback/${SettingKeys.NEXT_PROMPT}", "playback/credits", "playback/filmend", "playback/stinger",
+                "#Skipping", "playback/${ServerFeatures.SKIP_MODE}", "playback/intro", "playback/${ServerFeatures.SKIP_RECAP}", "playback/recap", "playback/${ServerFeatures.SKIP_CREDITS}",
+                "playback/${SettingKeys.SKIP_BACK}", "playback/${SettingKeys.SKIP_FORWARD}", "playback/rewind",
+                "#Picture and quality", "playback/${SettingKeys.QUALITY}", "playback/${SettingKeys.MAX_BITRATE}", "playback/buffer", "playback/version", "playback/rate",
+                "#Fallen asleep?", "playback/still", "playback/still-count", "playback/still-bed",
+                "#Film nights", "playback/intermission", "playback/house",
+                "#Connection", "playback/Test connection speed", "playback/Limit learned from buffering")),
         SettingsHub("sound", "Sound and subtitles", Icons.subtitles, "Languages, and how subtitles look.",
-            listOf("language/${SettingKeys.AUDIO_LANG}", "language/${SettingKeys.SUB_MODE}", "language/${SettingKeys.SUB_LANG}", "language/${SettingKeys.FORCED}", "language/Subtitle style", "playback/foreign-subs", "playback/peek", "language")),
-        SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and movement.",
-            listOf("interface/Look", "interface/facts", "interface/cardscore", "interface/colour", "accessibility/motion", "interface", "title-pages", "accessibility")),
-        SettingsHub("homes", "Home", Icons.home, "Which rows you see, and what comes first.",
-            listOf("home-screen/Home rows", "home-screen/opens", "home-screen/merge", "home-screen/hide", "home-screen/tonight", "home-screen", "libraries", "personalize")),
+            listOf("language/${SettingKeys.SUB_MODE}", "language/${SettingKeys.SUB_LANG}", "language/Subtitle style", "language/${SettingKeys.FORCED}", "playback/foreign-subs", "playback/peek",
+                "#Sound", "language/${SettingKeys.AUDIO_LANG}", "playback/own-sound", "#Titles", "language/${SettingKeys.METADATA_LANG}", "language/Languages")),
         SettingsHub("people", "Profiles and kids", Icons.kids, "Who is watching, and what a child may see.",
-            listOf("app/Switch profile", "interface/Kids mode", "interface/Simple mode", "profiles")),
-        SettingsHub("services", "Connections", Icons.globe, "Other apps and services that work with your server.",
-            listOf("watch-providers", "connect-apps", "webhook-sync", "history-import")),
-        SettingsHub("yours", "Account", Icons.person, "Sign-in, alerts and your data.",
-            listOf("account", "notifications", "devices", "sessions", "your-data")),
-        SettingsHub("about", "About and updates", Icons.info, "This app and this Fire TV.", listOf("app/", "account/Your reports", "speed")),
+            listOf("interface/Kids mode", "interface/Simple mode", "#Who’s watching", "profiles/")),
+        SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and title pages.",
+            listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/logos", "interface/ok", "interface/lift",
+                "#Title pages", "interface/facts", "interface/scores", "title-pages/")),
+        SettingsHub("access", "Accessibility", Icons.eye, "Easier to see, hear and use.",
+            listOf("accessibility/motion", "language/Subtitle style", "interface/Simple mode", "accessibility/saver", "accessibility/Contrast and language", "accessibility/Text size", "accessibility/Screen reader")),
+        SettingsHub("homes", "Home", Icons.home, "Which rows you see, and what comes first.",
+            listOf("home-screen/", "#For you", "personalize/", "#Libraries", "libraries/")),
+        SettingsHub("yours", "Account", Icons.person, "Sign-in, alerts, your data and other services.",
+            listOf("account/", "sessions", "devices", "your-data", "#Alerts", "notifications/", "#Other services", "watch-providers", "connect-apps", "webhook-sync", "history-import")),
+        SettingsHub("about", "About and updates", Icons.info, "This app and this Fire TV.", listOf("app/", "speed")),
     )
 
-    /** What a full page is called at the foot of its own group, where its bare name would say the group's again. */
-    val whole = mapOf("playback" to "All playback settings", "language" to "All language settings", "home-screen" to "All Home settings", "profiles" to "Everyone on this account")
+    /** Pages that stand whole inside a group. Only the others need a door. */
+    val inside: Set<String> = setOf("playback", "language", "interface", "title-pages", "accessibility", "home-screen", "libraries", "personalize", "profiles", "account", "notifications", "app")
+
+    /** The group a setting is found in, for the line over a search result. */
+    internal fun groupOf(page: String, key: String): String =
+        hubs.firstOrNull { "$page/$key" in it.lines || "$page/" in it.lines }?.title ?: byId.getValue(page).title
 
     /** The pages "Find a setting" looks through, one line at a time. The others need the server's own lists, and open whole. */
-    val searched = listOf("playback", "language", "interface", "title-pages", "accessibility", "home-screen", "personalize", "libraries", "app")
+    val searched = listOf("playback", "language", "interface", "title-pages", "accessibility", "home-screen", "personalize", "libraries", "app", "profiles")
 
     /** Other words people use for a setting, by its key. */
     private val alsoCalled = mapOf(
         SettingKeys.AUTO_NEXT to "autoplay auto play continue binge", "next" to "autoplay auto play timer", SettingKeys.QUALITY to "resolution 4k hd picture", SettingKeys.MAX_BITRATE to "data speed bandwidth",
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font size colour",
         SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "own-sound" to "truehd dts atmos audio",
-        "Kids mode" to "child children parental age", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server",
+        "Kids mode" to "child children parental age", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", "Text size" to "font zoom bigger large", "Screen reader" to "voiceview talkback blind speak",
         "sessions" to "log out devices", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
     )
 
@@ -170,7 +195,7 @@ object SettingsPages {
     internal fun match(row: SRow, query: String): Int {
         val typed = query.lowercase().split(' ').filter { it.isNotBlank() }
         if (typed.isEmpty()) return 0
-        val help = when (row) { is SRow.Pick -> row.choice.help + " " + row.choice.options.joinToString(" ") { it.second }; is SRow.Go -> row.help; is SRow.Off -> row.help; is SRow.Door -> row.page.blurb; is SRow.Head -> return 0 }
+        val help = when (row) { is SRow.Pick -> row.choice.help + " " + row.choice.options.joinToString(" ") { it.second }; is SRow.Go -> row.help; is SRow.Fact -> row.help; is SRow.Off -> row.help; is SRow.Door -> row.page.blurb; is SRow.Head -> return 0 }
         val also = alsoCalled[if (row is SRow.Door) row.page.id else row.key].orEmpty()
         fun hit(text: String): Boolean { val words = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")); return typed.all { t -> words.any { it.startsWith(t) } } }
         return when { hit(row.title) -> 3; hit(row.title + " " + also) -> 2; hit(row.title + " " + also + " " + help) -> 1; else -> 0 }
@@ -266,9 +291,14 @@ internal suspend fun readSettings(c: Catalog, keys: List<String>): Map<String, J
 private val SERVED = setOf("devices", "connect-apps", "watch-providers", "webhook-sync", "history-import", "notifications", "your-data", "profiles", "account", "sessions", "libraries")
 
 private suspend fun loadPage(id: String, c: Catalog): PageData {
-    if (id in SERVED) c.profiles()
+    // A group holds what its pages hold.
+    val pages = SettingsPages.hubs.firstOrNull { it.id == id }?.pages ?: listOf(id)
+    if (pages.any { it in SERVED }) c.profiles()
+    return pages.fold(PageData(loading = false)) { d, p -> fillPage(d, p, c) }
+}
+
+private suspend fun fillPage(d: PageData, id: String, c: Catalog): PageData {
     suspend fun <T> safe(v: T, f: suspend () -> T): T = try { f() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (id in SERVED && noAnswer(e)) throw e; v }
-    val d = PageData(loading = false)
     return when (id) {
         "playback" -> d.copy(connection = safe(null) { c.playbackConnection() })
         "devices" -> d.copy(devices = safe(emptyList()) { c.devices() })
@@ -299,6 +329,7 @@ fun SettingsPageScreen(id: String) {
     if (id == FIND_SETTING) return FindSetting()
     if (id == HIDDEN_TITLES) return HiddenTitles()
     app.aurora.tv.ui.theme.SkyBox {
+        Box(Modifier.fillMaxSize().calm())
         SettingsPageContent(id, start = G.contentX - 16.dp, width = 928.dp - G.contentX, full = true, first = remember { FocusRequester() })
     }
 }
@@ -324,6 +355,7 @@ private fun FindSetting() {
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val keys = remember { FocusRequester() }
     app.aurora.tv.ui.theme.SkyBox {
+        Box(Modifier.fillMaxSize().calm())
         Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(260.dp)) {
             SearchField(query, "Find a setting")
             Gap(h = 12.dp)
@@ -344,6 +376,8 @@ private fun FindSetting() {
 internal fun SettingsPageContent(
     id: String, start: androidx.compose.ui.unit.Dp, width: androidx.compose.ui.unit.Dp, full: Boolean,
     first: FocusRequester, onBack: (() -> Unit)? = null, query: String = "",
+    /** The row the remote stands on, or stood on when it opened another page: Back lands there again. */
+    spot: androidx.compose.runtime.MutableState<String?> = androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(null) },
 ) {
     val hub = SettingsPages.hubs.firstOrNull { it.id == id }
     if (hub == null && id != FIND_SETTING && id !in SettingsPages.byId) return
@@ -363,6 +397,9 @@ internal fun SettingsPageContent(
     var auth by remember { mutableStateOf<Pair<WatchProvider, ProviderDeviceAuth>?>(null) }
     var server by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf<SRow.Go?>(null) }
+    var phoneAt by remember { mutableStateOf("") }
+    var pinFor by remember { mutableStateOf<Profile?>(null) }
     var update by remember { mutableStateOf(false) }
     var listFocused by remember { mutableStateOf(false) }
     // Bumped on each change so the page shows local settings as they now stand.
@@ -453,9 +490,8 @@ internal fun SettingsPageContent(
     if (tick < 0) return
     fun rowsOf(id: String): List<SRow> = buildList {
         val page = SettingsPages.byId.getValue(id)
-        fun web(title: String, help: String, path: String = page.web) = SRow.Go(title, "$help On the web: ${webAddress(graph.store.server, path)}", "", quiet = true) {
-            Toast.show("Open ${webAddress(graph.store.server, path)} on a phone or computer.")
-        }
+        // What needs a browser opens there: OK shows a code for the phone, and the address for a computer.
+        fun web(title: String, help: String, path: String = page.web): SRow.Go { var row: SRow.Go? = null; return SRow.Go(title, help, "On your phone") { phoneAt = path; phone = row }.also { row = it } }
         when (id) {
             "playback" -> {
                 remotePick(SettingKeys.QUALITY, "Preferred quality", "Where each title starts. Auto picks the best your Fire TV and connection carry. The player’s quality menu changes one title.",
@@ -527,12 +563,12 @@ internal fun SettingsPageContent(
                 remotePick(SettingKeys.SUB_LANG, "Subtitle language", "The language Silo looks for first.", langs("Same as audio"))?.let(::add)
                 remotePick(SettingKeys.FORCED, "Forced subtitles", "Lines for foreign speech and signs in a film that is otherwise in your language.", listOf(yes to "Show", no to "Hide"))?.let(::add)
                 remotePick(SettingKeys.METADATA_LANG, "Title and description language", "The language of titles, descriptions and artwork, when Silo has it.", langs("Server default"))?.let(::add)
-                if (remote.isEmpty() && !data.loading && !data.gone) add(SRow.Go("Languages", "This server keeps no language settings for profiles. The player’s audio and subtitle menus still work.", "") {})
+                if (remote.isEmpty() && !data.loading && !data.gone) add(SRow.Fact("Languages", "This server keeps no language settings for profiles. The player’s audio and subtitle menus still work.", ""))
                 add(SRow.Head("Look"))
                 add(SRow.Go("Subtitle style", "Size, font, colour, background and position.", "", opens = true) { nav.go(Route.SubtitleStyle) })
             }
             "devices" -> {
-                if (data.devices.isEmpty() && !data.loading && !data.gone) add(SRow.Go("No devices yet", "Devices show here once they play something on this profile.", "") {})
+                if (data.devices.isEmpty() && !data.loading && !data.gone) add(SRow.Fact("No devices yet", "Devices show here once they play something on this profile.", ""))
                 data.devices.forEach { d ->
                     val bits = listOfNotNull(d.platform.takeIf { it.isNotBlank() }, seenWhen(d.lastSeenAt)?.let { "Last used $it" },
                         if (d.changedCount > 0) "${d.changedCount} setting${if (d.changedCount == 1) "" else "s"} of its own" else "Uses the profile’s settings")
@@ -577,8 +613,8 @@ internal fun SettingsPageContent(
                 add(local("ok", "OK on a title", "Open its page to check scores and languages first, or start it at once. The Play key always plays.",
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
                 add(SRow.Go("Kids mode", "A Home made for a child. Nothing above the age you choose, and no horror.",
-                    if (graph.kids) "On" else "Off") { nav.go(Route.KidsSetup) })
-                add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off") { nav.go(Route.SimpleSetup) })
+                    if (graph.kids) "On" else "Off", opens = true) { nav.go(Route.KidsSetup) })
+                add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off", opens = true) { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app’s menu order and card buttons. The Fire TV keeps its own side menu."))
             }
             "title-pages" -> {
@@ -603,8 +639,9 @@ internal fun SettingsPageContent(
                 })
                 add(local("saver", "Screensaver", "Artwork from your library after a while with no button pressed.",
                     listOf("2" to "After 2 minutes", "3" to "After 3 minutes", "5" to "After 5 minutes", "10" to "After 10 minutes", "0" to "Off"), s.screensaverMinutes.toString()) { s.screensaverMinutes = it.toInt() })
-                add(SRow.Go("Text size", "Fire TV sets text size for every app: Settings, Accessibility, Text Banner and Screen Magnifier.", "") {})
-                add(web("Contrast, dates and app language", "These change Silo’s web app. The Fire TV follows its own system settings."))
+                add(web("Contrast and language", "These change Silo’s web app. The Fire TV follows its own system settings."))
+                add(SRow.Fact("Text size", "Fire TV sets it for every app. Leave this app, then Settings, Accessibility, Text Banner or Screen Magnifier."))
+                add(SRow.Fact("Screen reader", "Hold Back and Menu together for two seconds. VoiceView then reads what you stand on. The same keys turn it off."))
             }
             "home-screen" -> {
                 add(SRow.Go("Home rows", "Hide rows you never use, add rows from your server’s gallery, make rows of your own and put your favourites first.", "", opens = true) { nav.go(Route.HomeRows) })
@@ -649,23 +686,23 @@ internal fun SettingsPageContent(
             }
             "connect-apps" -> {
                 val ci = data.connect
-                if (ci == null && !data.loading && !data.gone) add(SRow.Go("Other apps", "Your server offers no sign-in for other apps.", "") {})
+                if (ci == null && !data.loading && !data.gone) add(SRow.Fact("Other apps", "Your server offers no sign-in for other apps.", ""))
                 ci?.let { info ->
                     val j = info.jellyfin
-                    add(SRow.Go("Jellyfin apps", if (j.enabled) "Add a server in any Jellyfin app with this address, then sign in as you do here." +
+                    add(SRow.Fact("Jellyfin apps", if (j.enabled) "Add a server in any Jellyfin app with this address, then sign in as you do here." +
                         (if (j.serverName.isNotBlank()) " It shows as ${j.serverName}." else "") else "Your server owner hasn’t turned on sign-in for Jellyfin apps.",
-                        if (j.enabled) j.publicUrl.removePrefix("https://").removePrefix("http://") else "Off") {})
-                    add(SRow.Go("How to sign in", when {
+                        if (j.enabled) j.publicUrl.removePrefix("https://").removePrefix("http://") else "Off"))
+                    add(SRow.Fact("How to sign in", when {
                         info.account.password -> "Use your Silo username and password."
                         info.account.directory -> "Use your directory username" + (info.account.directoryUsername?.let { " ($it)" } ?: "") + " and password."
                         else -> "Set a password for other apps on the web first."
-                    }, "") {})
+                    }, ""))
                 }
-                data.identities.forEach { add(SRow.Go(it.providerName.ifBlank { "Linked sign-in" }, listOf(it.displayName, it.username, it.email).firstOrNull { s -> s.isNotBlank() }.orEmpty(), "Linked") {}) }
+                data.identities.forEach { add(SRow.Fact(it.providerName.ifBlank { "Linked sign-in" }, listOf(it.displayName, it.username, it.email).firstOrNull { s -> s.isNotBlank() }.orEmpty(), "Linked")) }
                 add(web("API keys and app passwords", "Make them on a computer, where you can copy them."))
             }
             "watch-providers" -> {
-                if (data.providers.isEmpty() && !data.loading && !data.gone) add(SRow.Go("No services", "Your server owner hasn’t added Trakt or other services yet.", "") {})
+                if (data.providers.isEmpty() && !data.loading && !data.gone) add(SRow.Fact("No services", "Your server owner hasn’t added Trakt or other services yet.", ""))
                 data.providers.forEach { (p, conn) ->
                     val on = conn?.connected == true
                     val help = if (on) listOfNotNull(conn?.username?.let { "Signed in as $it" }, seenWhen(conn?.lastInbound ?: conn?.lastOutbound)?.let { "synced $it" },
@@ -689,29 +726,29 @@ internal fun SettingsPageContent(
             }
             "webhook-sync" -> {
                 val hooks = data.webhooks
-                if (hooks == null && !data.loading && !data.gone) add(SRow.Go("Main profile only", "The household’s main profile sets up webhook sync.", "") {})
+                if (hooks == null && !data.loading && !data.gone) add(SRow.Fact("Main profile only", "The household’s main profile sets up webhook sync.", ""))
                 hooks?.forEach { h ->
-                    add(SRow.Go(h.serverName.ifBlank { h.provider.replaceFirstChar { it.uppercase() } },
+                    add(SRow.Fact(h.serverName.ifBlank { h.provider.replaceFirstChar { it.uppercase() } },
                         (h.lastError?.takeIf { it.isNotBlank() }?.let { "Last error: $it" } ?: seenWhen(h.lastReceived)?.let { "Last play received $it" } ?: "No plays received yet") +
-                            " · " + h.provider.replaceFirstChar { it.uppercase() }, "") {})
+                            " · " + h.provider.replaceFirstChar { it.uppercase() }))
                 }
-                if (hooks?.isEmpty() == true) add(SRow.Go("No servers yet", "Send plays from Plex, Emby or Jellyfin to Silo, so watched titles agree.", "") {})
+                if (hooks?.isEmpty() == true) add(SRow.Fact("No servers yet", "Send plays from Plex, Emby or Jellyfin to Silo, so watched titles agree.", ""))
                 add(web("Add a server", "Needs the other server’s address and a token, so it’s done on a computer."))
             }
             "history-import" -> {
                 val cap = data.importCap
-                if (cap != null && !cap.on) add(SRow.Go("Not available", "Your server owner hasn’t turned on history import.", "") {})
+                if (cap != null && !cap.on) add(SRow.Fact("Not available", "Your server owner hasn’t turned on history import.", ""))
                 data.imports.forEach { r ->
-                    add(SRow.Go("${r.source.replaceFirstChar { it.uppercase() }} import", listOfNotNull(seenWhen(r.createdAt)?.let { "Started $it" },
+                    add(SRow.Fact("${r.source.replaceFirstChar { it.uppercase() }} import", listOfNotNull(seenWhen(r.createdAt)?.let { "Started $it" },
                         "${r.matched} titles matched", r.unmatched.takeIf { it > 0 }?.let { "$it not found" }, r.error?.takeIf { it.isNotBlank() }).joinToString(" · "),
-                        when (r.status) { "completed", "succeeded" -> "Done"; "failed" -> "Failed"; "canceled", "cancelled" -> "Stopped"; else -> if (r.terminal) "Done" else "Running" }) {})
+                        when (r.status) { "completed", "succeeded" -> "Done"; "failed" -> "Failed"; "canceled", "cancelled" -> "Stopped"; else -> if (r.terminal) "Done" else "Running" }))
                 }
                 if (cap?.on == true) add(web("Start an import", "Needs the other server’s address and your password there, so it’s done on a computer."))
             }
             "notifications" -> {
                 data.alerts?.let { a ->
-                    add(SRow.Pick(Choice("alerts", "Alerts on this Fire TV", "New episodes of series you watch, and requests that arrive, in Notifications.",
-                        listOf("all" to "New episodes and requests", "requests" to "Requests only", "off" to "Off"),
+                    add(SRow.Pick(Choice("alerts", "Alerts on this TV", "New episodes of series you watch, and requests that arrive, in Notifications.",
+                        listOf("all" to "All alerts", "requests" to "Requests only", "off" to "Off"),
                         when { !a.enabled -> "off"; a.notifyNextUp -> "all"; else -> "requests" }) { v ->
                         val before = data
                         data = data.copy(alerts = NotificationPrefs(v != "off", v == "all"))
@@ -730,21 +767,25 @@ internal fun SettingsPageContent(
                         scope.launch { runCatching { c.setEmailMode(v) }.onSuccess { p -> p?.let { data = data.copy(email = it) } }.onFailure { data = before; failed() } }
                     }))
                 }
-                if (data.alerts == null && data.email == null && !data.loading && !data.gone) add(SRow.Go("No alerts", "This server doesn’t send alerts.", "") {})
+                if (data.alerts == null && data.email == null && !data.loading && !data.gone) add(SRow.Fact("No alerts", "This server doesn’t send alerts.", ""))
                 add(web("Discord and webhooks", "Links that need pasting, so they’re set on a computer."))
             }
             "your-data" -> {
                 val cap = data.exportCap
                 if (data.gone) add(SRow.Off("Download or restore", "Your watch history, ratings, lists and settings as one file.", "")) else add(if (cap?.on == true) web("Download or restore", "Your watch history, ratings, lists and settings as one file. A file needs a computer to keep or send.")
-                else SRow.Go("Download or restore", if (data.loading) "" else "Your server owner hasn’t turned this on.", "") {})
+                else SRow.Fact("Download or restore", if (data.loading) "" else "Your server owner hasn’t turned this on."))
             }
             "profiles" -> {
-                add(SRow.Go("Switch profile", "Choose who’s watching.", graph.store.profile?.name.orEmpty()) { nav.go(Route.Profiles) })
+                // Until the household is known there is one way to the others.
+                if (data.profiles.isEmpty()) add(SRow.Go("Switch profile", "Choose who’s watching.", graph.store.profile?.name.orEmpty(), opens = true) { nav.go(Route.Profiles) })
                 data.profiles.forEach { p ->
-                    add(SRow.Go(p.name, listOfNotNull("Main profile".takeIf { p.isPrimary }, "Kids".takeIf { p.isChild }, "PIN".takeIf { p.hasPin }).joinToString(" · ").ifBlank { "Profile" },
-                        if (p.id == graph.store.profile?.id) "Watching now" else "") {})
+                    val here = p.id == graph.store.profile?.id
+                    val what = listOfNotNull("Main profile".takeIf { p.isPrimary }, "A child’s profile".takeIf { p.isChild }, "Asks for a PIN".takeIf { p.hasPin }).joinToString(". ").let { if (it.isBlank()) "" else "$it." }
+                    add(SRow.Go(p.name, (what + if (here) " Watching now." else " OK switches to ${p.name}.").trim(), if (here) "Watching now" else "") {
+                        when { here -> nav.go(Route.Profiles); p.hasPin -> pinFor = p; else -> become(graph, nav, p) }
+                    })
                 }
-                add(web("Add or change profiles", "Names, pictures, PINs and limits. The main profile manages these."))
+                add(web("Add or change profiles", "A new profile, a name, a picture, a PIN or a child’s limits. The main profile does this in Silo on a phone or computer."))
             }
             "account" -> {
                 add(SRow.Go(if (graph.demo) "Leave the demo library" else "Server", if (graph.demo) "Connect to your own Silo server."
@@ -752,9 +793,7 @@ internal fun SettingsPageContent(
                     if (graph.demo) { graph.enterDemo(false); nav.reset(Route.Connect) } else server = true
                 })
                 if (data.passwordCap?.on == true) add(web("Password", "Change it on a computer or phone, where typing is easier."))
-                data.identities.forEach { add(SRow.Go(it.providerName.ifBlank { "Linked sign-in" }, listOf(it.displayName, it.username, it.email).firstOrNull { s -> s.isNotBlank() }.orEmpty(), "Linked") {}) }
-                add(SRow.Head("${Brand.NAME}"))
-                if (Brand.UPDATES) PendingUpdate.offer?.let { o -> add(SRow.Go("Update ready: ${Brand.NAME} ${o.release.version.removePrefix("v")}", "Press OK to see what’s new and install it.", "Install") { nav.go(Route.Main(Tab.Settings)) }) }
+                data.identities.forEach { add(SRow.Fact(it.providerName.ifBlank { "Linked sign-in" }, listOf(it.displayName, it.username, it.email).firstOrNull { s -> s.isNotBlank() }.orEmpty(), "Linked")) }
                 if (f.issues != null) add(SRow.Go("Your reports", "Problems you reported, and what your server owner said. Say when one is fixed.", "", opens = true) { nav.go(Route.Reports) })
             }
             "app" -> {
@@ -763,19 +802,18 @@ internal fun SettingsPageContent(
                     add(SRow.Go("Update ready: ${Brand.NAME} ${o.release.version.removePrefix("v")}", "Press OK to see what’s new and install it.", "Install") { update = true })
                 }
                 if (Brand.UPDATES) add(SRow.Go("Check for updates", "Installs the newest ${Brand.NAME} from GitHub. Sign-in and settings stay.", "Version ${app.aurora.tv.BuildConfig.VERSION_NAME}") { update = true })
-                add(SRow.Go("Switch profile", "Choose who’s watching.", graph.store.profile?.name.orEmpty()) { nav.go(Route.Profiles) })
                 add(SRow.Go("About this Fire TV", "Decoders, HDR, sound, display modes and server reply time.", "") { about = true })
             }
             "speed" -> {
                 // Measured by the app as it is used. Nothing is sent anywhere.
                 val report = app.aurora.tv.Pulse.report(app.aurora.tv.Pulse.memoryMb())
-                app.aurora.tv.Pulse.lines(report).forEach { l -> add(SRow.Go(l.title, l.help, l.value, quiet = true) {}) }
+                app.aurora.tv.Pulse.lines(report).forEach { l -> add(SRow.Fact(l.title, l.help, l.value, read = true)) }
                 add(SRow.Go("Measure again", "The numbers come from this session. Use the app for a minute, start a film, then come back here.", "") { tick++ })
-                add(SRow.Go("This Fire TV", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}. ${Brand.NAME} ${app.aurora.tv.BuildConfig.VERSION_NAME}.", "", quiet = true) {})
+                add(SRow.Fact("This Fire TV", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}. ${Brand.NAME} ${app.aurora.tv.BuildConfig.VERSION_NAME}.", read = true))
             }
             "sessions" -> {
                 val cap = data.sessionsCap
-                if (cap != null && !cap.on && !data.loading && !data.gone) add(SRow.Go("Not available", "This server doesn’t list sign-ins.", "") {})
+                if (cap != null && !cap.on && !data.loading && !data.gone) add(SRow.Fact("Not available", "This server doesn’t list sign-ins.", ""))
                 data.sessions.forEach { x ->
                     add(SRow.Go(x.deviceName.ifBlank { x.platform ?: "Unknown device" },
                         listOfNotNull(x.platform?.takeIf { it.isNotBlank() && it != x.deviceName }, seenWhen(x.lastSeenAt ?: x.createdAt)?.let { "Last active $it" },
@@ -792,22 +830,25 @@ internal fun SettingsPageContent(
         }
     }
 
-    fun door(id: String, inside: Boolean = false) = SettingsPages.byId.getValue(id).let { p -> SRow.Door(p, SettingsPages.whole[id]?.takeIf { inside } ?: p.title) { nav.go(Route.SettingsPage(p.id)) } }
+    fun door(id: String) = SettingsPages.byId.getValue(id).let { p -> SRow.Door(p) { nav.go(Route.SettingsPage(p.id)) } }
     // Where each result comes from, said under its name.
     val from = HashMap<SRow, String>()
     val rows: List<SRow> = when {
         hub != null -> {
             val pages = hub.pages.associateWith(::rowsOf)
-            hub.lines.flatMap { line ->
+            val all = hub.lines.flatMap { line ->
                 val at = line.substringBefore('/')
                 when {
-                    '/' !in line -> listOf(door(line, inside = true))
-                    line.endsWith("/") -> pages.getValue(at)
+                    line.startsWith("#") -> listOf(SRow.Head(line.drop(1)))
+                    '/' !in line -> listOf(door(line))
+                    line.endsWith("/") -> pages.getValue(at).filter { it !is SRow.Head }
                     else -> pages.getValue(at).filter { it.key == line.substringAfter('/') }
                 }
             }
+            // A heading with nothing under it says nothing.
+            all.filterIndexed { i, r -> r !is SRow.Head || all.getOrNull(i + 1).let { it != null && it !is SRow.Head } }
         }
-        id == FIND_SETTING -> (SettingsPages.searched.flatMap { p -> rowsOf(p).filter { it !is SRow.Head }.onEach { from[it] = SettingsPages.byId.getValue(p).title } } + SettingsPages.all.map { door(it.id).also { d -> from[d] = "Page" } })
+        id == FIND_SETTING -> (SettingsPages.searched.flatMap { p -> rowsOf(p).filter { it !is SRow.Head && it !is SRow.Fact }.onEach { from[it] = SettingsPages.groupOf(p, it.key) } } + SettingsPages.all.filter { it.id !in SettingsPages.inside }.map { door(it.id).also { d -> from[d] = SettingsPages.hubs.firstOrNull { h -> d.page.id in h.lines }?.title ?: "Page" } })
             .map { it to SettingsPages.match(it, query) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.key }.take(12)
         else -> rowsOf(id)
     }
@@ -815,56 +856,89 @@ internal fun SettingsPageContent(
     val pane = remember(id) { mutableStateOf<RowHelp?>(null) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
 
+    // Each row's own place for focus, by its key: when an answer changes the rows, the one stood on is found again.
+    val places = remember(id) { HashMap<String, FocusRequester>() }
+    val keyed = rows.mapIndexed { i, r -> "${r.key}#${rows.take(i).count { it.key == r.key }}" }
+    var lostFocused by remember { mutableStateOf(false) }
+
     // The list keeps to its own column. Help stands right of it, level with the first row, and never moves.
-    val helpW = if (full) 288.dp else if (id == FIND_SETTING) 176.dp else 208.dp
+    val helpW = if (full) 288.dp else if (id == FIND_SETTING) 176.dp else 200.dp
     Box(Modifier.fillMaxSize()) {
         androidx.compose.runtime.CompositionLocalProvider(LocalRowHelp provides pane) {
             Column(Modifier.padding(start = start, top = G.safeTop + 8.dp).width(width)) {
-                Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(page?.title ?: hub?.title ?: if (query.isBlank()) "Find a setting" else if (rows.isEmpty()) "No setting for \u201c${query.trim()}\u201d" else "Settings for \u201c${query.trim()}\u201d", if (full) Type.page else Type.title, maxLines = 1)
-                    if (data.loading) { Gap(w = 16.dp); Spinner(18.dp, G.muted) }
-                }
-                Gap(h = 4.dp)
-                T((page?.blurb ?: hub?.blurb ?: if (query.isBlank()) "Type a word: autoplay, captions, theme." else if (rows.isEmpty()) "Try one shorter word." else "Press one to change it here.")
-                    + if (full) " For ${graph.store.profile?.name ?: "this profile"}." else "", Type.meta, Modifier.padding(start = 16.dp), maxLines = 1)
-                Gap(h = 16.dp)
+                val title = page?.title ?: hub?.title ?: if (query.isBlank()) "Find a setting" else if (rows.isEmpty()) "No setting for \u201c${query.trim()}\u201d" else "Settings for \u201c${query.trim()}\u201d"
+                // A group says what it holds in the help's own place, until a setting takes that over.
+                val said = if (hub != null) "" else (page?.blurb ?: if (query.isBlank()) "Type a word: autoplay, captions, theme." else if (rows.isEmpty()) "Try one shorter word." else "Press one to change it here.") +
+                    if (full) " For ${graph.store.profile?.name ?: "this profile"}." else ""
+                SettingsHeading(title, said, if (full) Type.page else Type.title, Modifier.padding(start = 16.dp)) { if (data.loading) { Gap(w = 16.dp); Spinner(16.dp, G.muted) } }
+                Gap(h = 8.dp)
                 Row {
                     Column(Modifier.weight(1f)) {
                     // Above the list, so it stays in sight however far down the page you are.
-                    if (data.gone) Box(Modifier.focusRequester(first).padding(bottom = 2.dp)) {
+                    if (data.gone) Box(Modifier.focusRequester(first).padding(bottom = 2.dp).onFocusChanged { lostFocused = it.hasFocus }) {
                         SettingRow("Couldn’t reach your server", "What your server keeps is greyed out until it answers. What this Fire TV keeps still works.", if (data.loading) "Trying\u2026" else "Try again") { reload++ }
                     }
-                    LazyColumn(Modifier.fillMaxWidth().onFocusChanged { listFocused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(2.dp), state = listState, contentPadding = PaddingValues(bottom = 80.dp)) {
-                        val firstFocusable = rows.indexOfFirst { it !is SRow.Head }
-                        itemsIndexed(rows, key = { i, r -> "${r.key}#${rows.take(i).count { it.key == r.key }}" }) { i, r ->
-                            Box(if (i == firstFocusable && !data.gone) Modifier.focusRequester(first) else Modifier) {
-                                val came = from[r]
+                    KeepInSight(above = 72.dp, below = 96.dp) { LazyColumn(Modifier.fillMaxWidth().softEnds { listState.canScrollBackward }.onFocusChanged { listFocused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(2.dp), state = listState, contentPadding = PaddingValues(bottom = 80.dp)) {
+                        val firstFocusable = rows.indexOfFirst { it !is SRow.Head && !(it is SRow.Fact && !it.read) }
+                        itemsIndexed(rows, key = { i, _ -> keyed[i] }) { i, r ->
+                            // One row is drawn in one place whatever its state, so the row in focus lives through the server's answer.
+                            val k = keyed[i]
+                            Box((if (i == firstFocusable && !data.gone) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.hasFocus) spot.value = k }) {
                                 when (r) {
-                                    is SRow.Head -> T(r.title, Type.meta, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), color = G.accent)
-                                    is SRow.Go -> SettingRow(r.title, r.help, r.value, door = r.opens, from = came, onClick = r.onClick)
-                                    is SRow.Off -> SettingRow(r.title, r.help, r.value, off = true, from = came, hint = if (data.gone) "Your server isn’t answering. OK tries again." else null) { if (data.gone) reload++ }
-                                    is SRow.Door -> SettingRow(r.title, r.page.blurb, "", door = true, from = came, onClick = r.onClick)
-                                    is SRow.Pick -> {
-                                        val ch = r.choice
+                                    is SRow.Head -> T(r.title, Type.meta, Modifier.padding(start = 16.dp, top = if (i == 0) 0.dp else 16.dp, bottom = 4.dp).semantics { heading() }, color = G.accent)
+                                    is SRow.Fact -> if (r.read) FactRow(r.title, r.help, r.value) else FactLine(r.title, r.help, r.value)
+                                    else -> {
+                                        val ch = (r as? SRow.Pick)?.choice
                                         // Two values need no list: OK flips from one to the other, right here.
-                                        val other = ch.options.takeIf { it.size == 2 }?.firstOrNull { it.first != ch.current }
-                                        SettingRow(ch.title, ch.help, ch.options.firstOrNull { it.first == ch.current }?.second ?: ch.current, from = came,
-                                            flips = other != null, hint = if (other != null) "OK changes it to ${other.second}." else "OK shows ${ch.options.size} choices.") { if (other != null) ch.set(other.first) else open = ch }
+                                        val other = ch?.options?.takeIf { it.size == 2 }?.firstOrNull { it.first != ch.current }
+                                        SettingRow(
+                                            title = r.title,
+                                            help = when (r) { is SRow.Go -> r.help; is SRow.Off -> r.help; is SRow.Door -> r.page.blurb; else -> ch?.help.orEmpty() },
+                                            value = when (r) { is SRow.Go -> r.value; is SRow.Off -> r.value; is SRow.Door -> ""; else -> ch?.let { c0 -> c0.options.firstOrNull { it.first == c0.current }?.second ?: c0.current }.orEmpty() },
+                                            door = r is SRow.Door || r is SRow.Go && r.opens,
+                                            off = r is SRow.Off,
+                                            hint = when {
+                                                r is SRow.Off -> if (data.gone) "Your server isn’t answering. OK tries again." else null
+                                                ch == null -> null
+                                                other != null -> "OK changes it to ${other.second}."
+                                                else -> "OK shows ${ch.options.size} choices."
+                                            },
+                                            from = from[r], flips = other != null, focusRequester = places.getOrPut(k) { FocusRequester() },
+                                        ) {
+                                            when (r) {
+                                                is SRow.Go -> r.onClick()
+                                                is SRow.Door -> r.onClick()
+                                                is SRow.Off -> if (data.gone) reload++
+                                                else -> if (ch != null) { if (other != null) ch.set(other.first) else open = ch }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
+                    } }
                     }
-                    }
-                    Gap(w = 32.dp)
-                    HelpPane(Modifier.width(helpW).padding(top = 12.dp))
+                    Gap(w = if (full) 32.dp else 24.dp)
+                    HelpPane(Modifier.width(helpW).padding(top = 8.dp), rest = hub?.takeIf { !listFocused && !lostFocused }?.let { RowHelp(it.blurb, "", "Press Right to change one.") })
                 }
                 // The line about a lost server comes and goes above the rows, and focus with it.
                 var wasGone by remember(id) { mutableStateOf(data.gone) }
-                LaunchedEffect(data.gone) { if (data.gone != wasGone) { wasGone = data.gone; if (full || listFocused) { first.focusSoon() } } }
+                LaunchedEffect(data.gone) { if (data.gone != wasGone) { wasGone = data.gone; if (full || listFocused || lostFocused) { first.focusSoon() } } }
                 // A new word is a new answer: its best match stands first, whatever stood there before.
-                LaunchedEffect(query) { listState.scrollToItem(0) }
-                if (full) LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty()) first.focusSoon() }
+                LaunchedEffect(query) { if (id == FIND_SETTING) listState.scrollToItem(0) }
+                // A page on its own always holds the remote, and a row that went with the answer hands it to the next best one.
+                var opened by remember(id) { mutableStateOf(spot.value) }
+                LaunchedEffect(keyed, data.loading) {
+                    repeat(30) {
+                        val stood = spot.value
+                        val ours = opened != null || full || stood != null && FocusTrail.last != null && FocusTrail.last === places[stood]
+                        if (listFocused || lostFocused) { opened = null; return@LaunchedEffect }
+                        if (!ours || FocusTrail.panels > 0 || rows.isEmpty() && !data.gone) return@LaunchedEffect
+                        val there = stood?.takeIf { it in keyed }?.let { places[it] }
+                        if (there == null || !runCatching { there.requestFocus() }.getOrDefault(false)) runCatching { first.requestFocus() }
+                        delay(60)
+                    }
+                }
             }
         }
         val o = open
@@ -885,9 +959,73 @@ internal fun SettingsPageContent(
                 if (conn != null) { Toast.show("${p.name} connected" + (conn.username?.let { " as $it" } ?: "")); reload++ }
             })
         }
+        phone?.let { p -> HandoffPanel(p.title, p.help, graph.store.server, phoneAt) { phone = null } }
+        pinFor?.let { who -> ProfilePin(who, onCancel = { pinFor = null }) { token -> pinFor = null; become(graph, nav, who, token) } }
         if (about) DiagnosticsPanel { about = false }
         if (update) UpdatePanel(PendingUpdate.offer) { update = false }
     }
+}
+
+/** A page's name and its one line, on the same two lines of type wherever they stand: the group's name at the left and its page at the right read as one row. */
+@Composable
+internal fun SettingsHeading(title: String, line: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, beside: @Composable () -> Unit = {}) {
+    Column(modifier.height(88.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) { app.aurora.tv.ui.components.FitLine(title, style, listOf(style.fontSize, 28.sp, 20.sp).filter { it <= style.fontSize }, Modifier.paddingFromBaseline(top = 40.dp).semantics { heading() }); beside() }
+        T(line, Type.meta, Modifier.paddingFromBaseline(top = 24.dp), maxLines = 1)
+    }
+}
+
+/** A list of small type runs out softly at both ends: nothing of a row that has gone up shows close under the heading. */
+internal fun Modifier.softEnds(moved: () -> Boolean): Modifier = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val clear = androidx.compose.ui.graphics.Color.Transparent; val black = androidx.compose.ui.graphics.Color.Black; val keep = androidx.compose.ui.graphics.BlendMode.DstIn
+    val top = 48.dp.toPx(); val foot = 44.dp.toPx()
+    if (moved()) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to clear, 0.4f to clear, 1f to black, endY = top), size = size.copy(height = top), blendMode = keep)
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to black, 0.8f to clear, 1f to clear, startY = size.height - foot, endY = size.height), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - foot), size = size.copy(height = foot), blendMode = keep)
+}
+
+/** Keeps the row in focus clear of the list's edges, where the list fades: [above] and [below] are never crossed while there is more to show. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun KeepInSight(above: androidx.compose.ui.unit.Dp, below: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val spec = remember(density, above, below) {
+        val top = with(density) { above.toPx() }; val foot = with(density) { below.toPx() }
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+                offset < top -> offset - top
+                offset + size > containerSize - foot -> offset + size - (containerSize - foot)
+                else -> 0f
+            }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec, content = content)
+}
+
+/** What a phone or a computer does better: a code to scan, and the address in letters. */
+@Composable
+internal fun HandoffPanel(title: String, help: String, server: String?, path: String, onClose: () -> Unit) {
+    val done = remember { FocusRequester() }
+    BackHandler { onClose() }
+    val address = webAddress(server, path)
+    val known = !server.isNullOrBlank()
+    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.97f)).padding(start = G.contentX, end = G.safeX).semantics { paneTitle = title }, contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.modal(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(if (known) 480.dp else 560.dp)) {
+                T(title, Type.page, maxLines = 2)
+                Gap(h = 8.dp)
+                T(help, Type.body)
+                Gap(h = 24.dp)
+                T(if (known) "Scan the code with your phone, or open" else "On your phone or computer, open", Type.meta)
+                Gap(h = 4.dp)
+                T(address, Type.title, maxLines = 3)
+                Gap(h = 32.dp)
+                PillButton("Done", onClick = onClose, focusRequester = done)
+            }
+            if (known) { Gap(w = 64.dp); QrCode(server!!.trimEnd('/') + "/settings/" + path, Modifier.size(224.dp)) }
+        }
+    }
+    LaunchedEffect(Unit) { done.focusSoon() }
 }
 
 /**

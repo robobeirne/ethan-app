@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,8 +70,8 @@ import kotlinx.coroutines.launch
 /**
  * Letter grid on the left; results on the right, grouped the way people
  * search: titles, then people, then genres. Results follow each key press.
- * An empty result says so, and offers what comes close. Back goes from the results to the keys,
- * then clears the word, then leaves. A word that is not cleared is still there on the next visit.
+ * An empty result says so, and offers what comes close. Back goes from the results to the keys, then
+ * leaves. The word stays for the next visit; holding Delete clears it.
  */
 @Composable
 fun SearchTab() {
@@ -80,8 +82,12 @@ fun SearchTab() {
     var results by remember { mutableStateOf(SearchMemo.results.takeIf { SearchMemo.query == query && query.isNotBlank() }) }
     // A voice search that arrives while this page is already open replaces the query.
     graph.pendingSearch?.let { spoken -> LaunchedEffect(spoken) { query = spoken; graph.pendingSearch = null } }
-    // Back from a result lands on that result, not on the keyboard.
+    // Back from anything on the page lands on it again, not on the keyboard: "title|id", "person|name", "box|id".
     var lastId by rememberSaveable { mutableStateOf<String?>(null) }
+    var touched by remember { mutableStateOf(false) }
+    // Titles a card's menu has taken away.
+    var hidden by remember { mutableStateOf(setOf<String>()) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val back = remember { FocusRequester() }
     var menu by remember { mutableStateOf<Item?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -120,7 +126,11 @@ fun SearchTab() {
     }
 
     LaunchedEffect(Unit) {
-        if (lastId != null && results?.any { it.id == lastId } == true) back.focusSoon() else firstKey.focusSoon()
+        // What was opened last may come with a later answer (people, box sets): the keys hold focus until then, or until a key is pressed.
+        if (lastId == null || !back.focusSoon()) {
+            firstKey.focusSoon()
+            if (lastId != null) scope.launch { repeat(40) { delay(100); if (touched || runCatching { back.requestFocus() }.getOrDefault(false)) return@launch } }
+        }
         suggestions = runCatching { featuredRow(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home()) }.getOrDefault(emptyList())
         genres = runCatching { graph.catalog.facets(null).genres }.getOrDefault(emptyList())
         val status = runCatching { graph.catalog.requestStatus() }.getOrNull()
@@ -162,10 +172,11 @@ fun SearchTab() {
     val firstResult = remember { FocusRequester() }
     var onKeys by remember { mutableStateOf(false) }
     var inResults by remember { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler(enabled = (inResults || query.isNotEmpty()) && menu == null && open == null && app.aurora.tv.ui.components.FocusTrail.panels == 0) {
-        if (inResults) firstKey.focusSoonIn(scope) else query = ""
+    androidx.activity.compose.BackHandler(enabled = inResults && menu == null && open == null && app.aurora.tv.ui.components.FocusTrail.panels == 0) {
+        firstKey.focusSoonIn(scope)
     }
     Row(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp).onPreviewKeyEvent { e ->
+        if (e.type == KeyEventType.KeyDown) touched = true
         if (!onKeys || e.key != Key.MediaPlayPause && e.key != Key.MediaPlay ) false
         else { if (e.type == KeyEventType.KeyDown) scope.launch {
             // The answer to the last letter may still be on its way: wait for it, up to three seconds.
@@ -189,8 +200,9 @@ fun SearchTab() {
             when {
                 error != null -> app.aurora.tv.ui.components.ErrorPanel(error!!, { error = null; busy = true; attempt++; scope.launch { firstKey.focusSoon() } }, Modifier.align(Alignment.Center), grab = false)
                 shown == null && query.isNotBlank() -> Box(Modifier.padding(start = 32.dp, top = 8.dp)) { Spinner(28.dp) }
-                else -> LazyColumn(contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.footFade()) {
-                    val titles = if (query.isBlank()) suggestions else shown.orEmpty()
+                else -> LazyColumn(state = listState, contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.footFade()) {
+                    val titles = (if (query.isBlank()) suggestions else shown.orEmpty()).filter { "*|${it.detailTarget}" !in hidden }
+                    fun spot(key: String): Modifier = (if (key == lastId) Modifier.focusRequester(back) else Modifier).onFocusChanged { if (it.hasFocus) lastId = key }
                     val nothing = query.isNotBlank() && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && !busy
                     if (nothing) item {
                         Column(Modifier.width(500.dp)) {
@@ -198,6 +210,7 @@ fun SearchTab() {
                             Gap(h = 4.dp)
                             // Only what is on the page is promised.
                             T(if (requestable.isNotEmpty()) "Your server can fetch these. Press one to ask for it." else "Try another spelling, an actor or a genre.", Type.body)
+                            Gap(h = 8.dp)
                             if (!requestsOn) requestsWhy?.let { Gap(h = 4.dp); T(it, Type.meta, maxLines = 2) }
                         }
                     }
@@ -208,15 +221,15 @@ fun SearchTab() {
                         }
                     }
                     if (nothing && near.isNotEmpty()) {
-                        item { T("Close to it", Type.title) }
-                        item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { near.forEach { n -> TitleCard(n, onClick = { openItem(nav, n, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = n }) } } }
+                        item(key = head("Close to it")) { Heading("Close to it", listState) }
+                        item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { near.forEach { n -> TitleCard(n, onClick = { openItem(nav, n, graph.settings.okAction == "play") }, width = 168.dp, modifier = spot("near|${n.id}"), onMenu = { menu = n }) } } }
                     } else if (nothing && requestable.isEmpty() && suggestions.isNotEmpty()) {
-                        item { T("Top picks for you", Type.title) }
-                        item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { suggestions.take(3).forEach { n -> TitleCard(n, onClick = { openItem(nav, n, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = n }) } } }
+                        item(key = head("Top picks for you")) { Heading("Top picks for you", listState) }
+                        item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { suggestions.take(3).forEach { n -> TitleCard(n, onClick = { openItem(nav, n, graph.settings.okAction == "play") }, width = 168.dp, modifier = spot("near|${n.id}"), onMenu = { menu = n }) } } }
                     }
                     if (nothing && genres.isNotEmpty()) {
-                        item { T("Browse by genre", Type.title) }
-                        item { GenreChips(genres.take(8)) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) } }
+                        item(key = head("Browse by genre")) { Heading("Browse by genre", listState) }
+                        item { GenreChips(genres.take(8), ::spot) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) } }
                     }
                     val recent = graph.settings.recentSearches.lines().filter { it.isNotBlank() }
                     if (query.isBlank() && recent.isNotEmpty()) item {
@@ -229,11 +242,11 @@ fun SearchTab() {
                         }
                     }
                     if (query.isNotBlank() && boxSets.isNotEmpty()) {
-                        item { T("Box sets", Type.title) }
+                        item(key = head("Box sets")) { Heading("Box sets", listState) }
                         item {
                             CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(boxSets, key = { it.id }) { b ->
-                                    app.aurora.tv.ui.components.CollectionCard(app.aurora.silo.Collection(b.id, b.title, posterUrl = b.posterUrl, backdropUrl = b.backdropUrl, itemCount = b.movieCount)) {
+                                    app.aurora.tv.ui.components.CollectionCard(app.aurora.silo.Collection(b.id, b.title, posterUrl = b.posterUrl, backdropUrl = b.backdropUrl, itemCount = b.movieCount), spot("box|${b.id}").size(168.dp, 95.dp)) {
                                         graph.settings.rememberSearch(query); nav.go(Route.BoxSet(b.id, b.libraryId, b.title))
                                     }
                                 }
@@ -241,14 +254,13 @@ fun SearchTab() {
                         }
                     }
                     if (titles.isNotEmpty()) {
-                        item { T(if (query.isBlank()) "Top picks for you" else "Titles", Type.title) }
+                        item(key = head(if (query.isBlank()) "Top picks for you" else "Titles")) { Heading(if (query.isBlank()) "Top picks for you" else "Titles", listState) }
                         titles.chunked(3).forEachIndexed { line, row ->
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     row.forEach { item ->
-                                        Box((if (line == 0 && item === row.first()) Modifier.focusRequester(firstResult) else Modifier).onFocusChanged { if (it.hasFocus) lastId = item.id }) {
-                                            TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp,
-                                                modifier = if (item.id == lastId) Modifier.focusRequester(back) else Modifier, onMenu = { menu = item })
+                                        Box((if (line == 0 && item === row.first()) Modifier.focusRequester(firstResult) else Modifier).then(spot("title|${item.id}"))) {
+                                            TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp, onMenu = { menu = item })
                                         }
                                     }
                                 }
@@ -256,15 +268,15 @@ fun SearchTab() {
                         }
                     }
                     if (people.isNotEmpty()) {
-                        item { T("People", Type.title) }
+                        item(key = head("People")) { Heading("People", listState) }
                         item {
                             CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(people) { p -> PersonChip(p) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
+                                items(people) { p -> PersonChip(p, spot("person|${p.name}")) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
                             }
                         }
                     }
                     if (requestable.isNotEmpty()) {
-                        item { T("Not on your server", Type.title) }
+                        item(key = head("Not on your server")) { Heading("Not on your server", listState) }
                         item {
                             CardRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(requestable, key = { it.mediaType + it.tmdbId }) { r ->
@@ -274,14 +286,14 @@ fun SearchTab() {
                         }
                     }
                     if (genreHits.isNotEmpty()) {
-                        item { T(if (query.isBlank()) "Browse by genre" else "Genres", Type.title) }
+                        item(key = head(if (query.isBlank()) "Browse by genre" else "Genres")) { Heading(if (query.isBlank()) "Browse by genre" else "Genres", listState) }
                         item {
-                            GenreChips(genreHits.take(18)) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) }
+                            GenreChips(genreHits.take(18), ::spot) { g -> nav.go(Route.Browse(BrowseFilter(genre = g))) }
                         }
                     }
                     if (query.isBlank() && discover.isNotEmpty()) {
-                        item {
-                            Column {
+                        item(key = head("Not on your server yet")) {
+                            Column(Modifier.whole(head("Not on your server yet"), listState)) {
                                 T("Not on your server yet", Type.title)
                                 Gap(h = 4.dp)
                                 T("Press one to ask your server for it.", Type.meta)
@@ -307,7 +319,21 @@ fun SearchTab() {
         }
     }
     RequestPanel(open, onClose = { open = null }, onChanged = { requestTick++ })
-    ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = { SearchMemo.results = null }, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
+    ActionPanel(menu, menu?.let { cardActions(it, null, graph.catalog, nav, scope, 
+        // What the menu did shows at once: the card leaves and the next one takes focus, or the server is asked again and the tick appears.
+        hide = { key ->
+            val near = results.orEmpty().ifEmpty { suggestions }.filter { r -> "*|${r.detailTarget}" !in hidden }
+            val at = near.indexOfFirst { r -> r.id == it.id }
+            val next = if (at < 0) null else near.getOrNull(at + 1) ?: near.getOrNull(at - 1)
+            hidden = hidden + key
+            lastId = next?.let { n -> "title|${n.id}" }
+            scope.launch { delay(160); if (next == null || !back.focusSoon()) firstKey.focusSoon() }
+        },
+        unhide = { key -> hidden = hidden - key },
+        refresh = {
+            SearchMemo.results = null
+            if (query.isBlank()) scope.launch { runCatching { featuredRow(graph.catalog.home()) }.onSuccess { suggestions = it } } else attempt++
+        }, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
 }
 
 /** The last search and its titles, so Back from a result shows them at once. */
@@ -321,6 +347,18 @@ object SearchMemo {
 
 private fun FocusRequester.focusSoonIn(scope: kotlinx.coroutines.CoroutineScope) { scope.launch { focusSoon() } }
 
+private fun head(text: String) = "head|$text"
+
+/** The name of a part of the page. */
+@Composable
+private fun Heading(text: String, list: androidx.compose.foundation.lazy.LazyListState) = T(text, Type.title, Modifier.whole(head(text), list).semantics { heading() })
+
+/** A heading shows whole or not at all: one that comes to rest in the soft foot of the list waits for the next row. */
+private fun Modifier.whole(key: String, list: androidx.compose.foundation.lazy.LazyListState): Modifier = graphicsLayer {
+    val i = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+    alpha = if (i == null) 1f else ((list.layoutInfo.viewportEndOffset - 44.dp.toPx() - (i.offset + i.size)) / 12.dp.toPx()).coerceIn(0f, 1f)
+}
+
 /** Lets a list run out softly at the screen's safe edge, so no row is ever cut across. */
 private fun Modifier.footFade(): Modifier = padding(bottom = G.safeBottom).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
@@ -328,14 +366,14 @@ private fun Modifier.footFade(): Modifier = padding(bottom = G.safeBottom).graph
 }
 
 @Composable
-private fun GenreChips(names: List<String>, onPick: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    names.forEach { g -> Chip(g) { onPick(g) } }
+private fun GenreChips(names: List<String>, spot: (String) -> Modifier, onPick: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    names.forEach { g -> Box(spot("genre|$g")) { Chip(g) { onPick(g) } } }
 }
 
 /**
  * The letters of the search page, six to a row, with Delete and Space standing tall at their right: from
  * any letter both are in the same direction and never more than six presses off. Up from the first row
- * comes round to the last. Holding Delete clears the word, as Back does.
+ * comes round to the last. Holding Delete clears the word.
  */
 @Composable
 internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: () -> Unit, first: FocusRequester) {
@@ -360,7 +398,7 @@ internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: 
 
 @Composable
 private fun SearchKey(text: String?, icon: androidx.compose.ui.graphics.vector.ImageVector?, said: String, modifier: Modifier, fr: FocusRequester?, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
-    Focusable(onClick, modifier, shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong, label = said) { f ->
+    Focusable(onClick, modifier, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong, label = said) { f ->
         Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
             val c = if (f) G.onFocus else G.ink
             if (text != null) T(text, Type.label, color = c)
@@ -373,7 +411,7 @@ private fun SearchKey(text: String?, icon: androidx.compose.ui.graphics.vector.I
 @Composable
 internal fun SearchField(query: String, hint: String) {
     Row(
-        Modifier.width(260.dp).height(40.dp).clip(RoundedCornerShape(G.rSmall)).background(G.fill(0.12f)).padding(horizontal = 12.dp),
+        Modifier.width(260.dp).height(40.dp).clip(RoundedCornerShape(G.rCard)).background(G.fill(0.12f)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.search, 16.dp, G.muted)
@@ -384,8 +422,8 @@ internal fun SearchField(query: String, hint: String) {
 
 /** A round photo with a name and a role. Opens the person's page. Someone without a page stands there and takes no focus. */
 @Composable
-fun PersonChip(p: CastMember, onClick: () -> Unit) {
-    Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+fun PersonChip(p: CastMember, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val face: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
             Art(p.photoUrl, Modifier.fillMaxSize().clip(CircleShape))
             if (p.photoUrl == null) T(p.name.split(' ').mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.title, Modifier.align(Alignment.Center), color = G.inkDim)
