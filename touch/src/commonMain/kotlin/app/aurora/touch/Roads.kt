@@ -43,7 +43,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import app.aurora.touch.design.rise
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -105,8 +106,8 @@ fun RoadsScreen(which: String, width: Int) {
         when (which) { "directors" -> Shelves.directors(env.catalog, profile); "actors" -> Shelves.actors(env.catalog, profile); else -> Shelves.sagas(env.catalog, profile) }.sure(env.catalog) { it.isEmpty() }
     }
     val name = when (which) { "directors" -> "Directors"; "actors" -> "Actors"; else -> "Sagas" }
-    SkyBox(follow = true) { Headed(name) {
-        when (val s = load.state) {
+    SkyBox(follow = true) { Headed(name) { app.aurora.touch.design.Arrive(load.state, { it::class }) { s ->
+        when (s) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> if (s.value.isEmpty()) when (which) {
@@ -135,11 +136,11 @@ fun RoadsScreen(which: String, width: Int) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) { sum() }
-                    items(roads, key = { it.saga.id }) { r -> SagaCard(r, tall = isWide(width)) { nav.open(Page.Saga(r.saga.id)) } }
+                    itemsIndexed(roads, key = { _, r -> r.saga.id }) { i, r -> SagaCard(r, Modifier.fillMaxWidth().rise(i), tall = isWide(width) && windowHigh() >= 480, high = maxOf(roadHigh(), minOf(200.dp, ((windowHigh() - 280) / roads.size - 12).dp))) { nav.open(Page.Saga(r.saga.id)) } }
                 }
             }
         }
-    } }
+    } } }
 }
 
 private val SWING = 16.dp
@@ -181,8 +182,8 @@ fun SagaScreen(id: String, width: Int) {
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(id, env.demo, env.store.profile?.id, plays) { (if (saga.person) Directors.road(env.catalog, saga) else Sagas.road(env.catalog, saga)).sure(env.catalog) { it.owned == 0 } }
     var byStory by rememberSaveable(id) { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(G.ground)) {
-        when (val s = load.state) {
+    Box(Modifier.fillMaxSize().background(G.ground)) { app.aurora.touch.design.Arrive(load.state, { it::class }) { s -> Box(Modifier.fillMaxSize()) {
+        when (s) {
             Load.Waiting -> Headed(saga.name) { Waiting() }
             is Load.Failed -> Headed(saga.name) { Problem(s.message, onRetry = load::retry) }
             is Load.Done -> {
@@ -267,7 +268,7 @@ fun SagaScreen(id: String, width: Int) {
                 }
             }
         }
-    }
+    } } }
 }
 
 /** The road through one cell: half a wave, so neighbouring cells draw one winding road. */
