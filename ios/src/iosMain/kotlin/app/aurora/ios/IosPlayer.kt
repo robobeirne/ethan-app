@@ -281,7 +281,9 @@ class IosPlayer(private val env: IosEnv) {
             try {
                 val i = env.silo.watch(req.contentId)
                 if (!app.aurora.touch.KidsMode.allows(env, i)) { problem(app.aurora.touch.KidsMode.NOT_HERE); return@launch }
-                load(req, s.start(wishFor(i)?.ask(req, i, s.device, size.qualityPreference) ?: req, i), play)
+                // The version picked for this title before is played again, from wherever it is started.
+                val asked = if (req.fileId == null) versions().of(i)?.let { req.copy(fileId = it) } ?: req else req
+                load(req, s.start(wishFor(i)?.ask(asked, i, s.device, size.qualityPreference) ?: asked, i), play)
             } catch (e: PlaybackUnavailable) {
                 problem(e.message ?: "This title can't play here.")
             } catch (e: CancellationException) {
@@ -401,6 +403,7 @@ class IosPlayer(private val env: IosEnv) {
     private fun sounds() = SoundMemory(env.keep, env.store.profile?.id)
 
     /** The sound picked by hand for [i]: a moment ago, or in an episode of the series some other day. */
+    private fun versions() = app.aurora.touch.VersionMemory(env.keep, env.store.profile?.id)
     private fun wishFor(i: Item): SoundWish? = soundWish?.takeIf { it.holds(i) } ?: sounds().of(i)
 
     private fun heard(o: AVMediaSelectionOption) = SoundWish.Track(o.extendedLanguageTag, o.displayName, SoundWish.describes(o.displayName) || o.hasMediaCharacteristic(AVMediaCharacteristicDescribesVideoForAccessibility))
@@ -561,11 +564,17 @@ class IosPlayer(private val env: IosEnv) {
             val n = next ?: findNext().also { next = it; nextAsked = true }
             if (lastRequest != of) return@launch
             if (n == null) { if (nextLost) lostNext(::playNext) else sheet("This is the last episode", null, emptyList()); return@launch }
-            val at = position().takeIf { loaded == of && !over && it > 0 }
-            val words = at?.let { NextEpisode.back(started?.watch, clock(it)) }
-            start(nextRequest(n))
-            if (at != null) { cameFrom = of.copy(startAt = at); retitle(cameButton, words.orEmpty()); refresh() }
+            goOn(n)
         }
+    }
+
+    /** The next one in this one's place, by a tap or by itself: for a few seconds a pill leads back to the second this one was left at. */
+    private fun goOn(n: Item) {
+        val of = lastRequest
+        val at = position().takeIf { of != null && loaded == of && it > 0 }?.let { if (over) (it - NextEpisode.BEFORE_END_MS / 1000.0).coerceAtLeast(0.0) else it }
+        val words = at?.let { NextEpisode.back(started?.watch, clock(it)) }
+        start(nextRequest(n))
+        if (of != null && at != null) { cameFrom = of.copy(startAt = at); retitle(cameButton, words.orEmpty()); refresh() }
     }
 
     /** The server gave no answer about the next episode: Try again asks for that, and not for this one from its start. */
@@ -592,7 +601,7 @@ class IosPlayer(private val env: IosEnv) {
         } else if (nextShown && !over) { nextShown = false; countLeft = null; nextDismissed = false }
         countLeft?.let { left ->
             if (!nextShown || nextDismissed) countLeft = null
-            else if (left <= 0) { next?.let { n -> start(nextRequest(n)) }; return }
+            else if (left <= 0) { next?.let { n -> goOn(n) }; return }
             else if (playing() || over) countLeft = left - 1
         }
         refresh()
@@ -616,7 +625,7 @@ class IosPlayer(private val env: IosEnv) {
             when {
                 n == null && nextLost -> lostNext(::ended)
                 n == null -> close()
-                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> start(nextRequest(n))
+                EpisodeEnd.playsOn(nextDismissed, PlayMarks.countdown()) -> goOn(n)
                 // Asked for the credits, or no countdown wanted: the card comes back and waits.
                 else -> { nextDismissed = false; nextShown = true; countLeft = null; refresh() }
             }
@@ -681,7 +690,7 @@ class IosPlayer(private val env: IosEnv) {
 
         val head = label(14.0, true)
         val name = label(18.0, false)
-        val play = pill("Play next episode", true) { next?.let { n -> start(nextRequest(n)) } }
+        val play = pill("Play next episode", true) { next?.let { n -> goOn(n) } }
         val hide = pill(EpisodeEnd.CREDITS, false) { if (over) close() else { nextDismissed = true; countLeft = null; refresh() } }
         val buttons = UIStackView(arrangedSubviews = listOf(play, hide)).apply { axis = UILayoutConstraintAxisHorizontal; spacing = 12.0 }
         val nextBox = card(UILayoutConstraintAxisVertical, listOf(head, name, buttons))
@@ -753,7 +762,7 @@ class IosPlayer(private val env: IosEnv) {
         }
         val files = st.watch.versions.takeIf { it.size > 1 }.orEmpty().map { v ->
             "Version: " + versionLabel(v) + (if (v.fileId == st.playing.fileId) " ✓" else "") to {
-                if (v.fileId != st.playing.fileId) lastRequest?.let { r -> start(r.copy(fileId = v.fileId, startAt = position(), audioTrackIndex = null, subtitleTrackIndex = null)) }; Unit
+                if (v.fileId != st.playing.fileId) lastRequest?.let { r -> if (!r.incognito) versions().put(st.watch, v.fileId); start(r.copy(fileId = v.fileId, startAt = position(), audioTrackIndex = null, subtitleTrackIndex = null)) }; Unit
             }
         }
         sheet("Quality", now + if (sizes.isEmpty()) "\nYour server sends this title in one size only." else "", sizes + files)
@@ -840,7 +849,7 @@ class IosPlayer(private val env: IosEnv) {
         note()
         val vc = screen ?: return
         val a = UIAlertController.alertControllerWithTitle("Sleep timer: playback stopped", "Your place is saved.", UIAlertControllerStyleAlert)
-        a.addAction(UIAlertAction.actionWithTitle("Keep watching", UIAlertActionStyleDefault) { _ -> fade?.alpha = 0.0; if (over) next?.let { start(nextRequest(it)) } ?: ended() else player?.play() })
+        a.addAction(UIAlertAction.actionWithTitle("Keep watching", UIAlertActionStyleDefault) { _ -> fade?.alpha = 0.0; if (over) next?.let { goOn(it) } ?: ended() else player?.play() })
         a.addAction(UIAlertAction.actionWithTitle("Close", UIAlertActionStyleCancel) { _ -> close() })
         vc.presentViewController(a, animated = true, completion = null)
     }
